@@ -175,7 +175,7 @@ describe("approved release notes body extraction", () => {
   it("strips disallowed control characters and bounds oversized text without breaking surrogate pairs", () => {
     const dirty = sampleApprovedNotes(
       "0.10.0",
-      "Line 1\r\nLine\u0000\u0007\u001b 2\uFFFE"
+      "Line 1\r\nLine\u0000\u0007\u001B 2\uFFFE"
     );
     expect(releaseNotesBodyOf(dirty, "0.10.0")).toBe("Line 1\nLine 2");
 
@@ -188,7 +188,7 @@ describe("approved release notes body extraction", () => {
     expect(bounded.endsWith("…")).toBe(true);
     // Surrogate pair right at the boundary must not leave a lone high surrogate.
     const lastBeforeEllipsis = bounded.charCodeAt(bounded.length - 2);
-    expect(lastBeforeEllipsis < 0xd800 || lastBeforeEllipsis > 0xdbff).toBe(
+    expect(lastBeforeEllipsis < 0xd8_00 || lastBeforeEllipsis > 0xdb_ff).toBe(
       true
     );
   });
@@ -233,7 +233,7 @@ describe("Sparkle appcast.xml release notes embedding", () => {
     const valid = sampleAppcast("0.10.0");
     expect(() =>
       embedAppcastReleaseNotes(
-        valid + "<!-- sparkle-signatures: signed -->",
+        `${valid}<!-- sparkle-signatures: signed -->`,
         "0.10.0",
         "Notes"
       )
@@ -387,12 +387,12 @@ describe("embed-release-notes CLI and Mac-only / failure modes", () => {
       winPath,
     ]);
     expect(both.code).toBe(0);
-    const appcastAfter = await readFile(appcastPath, "utf8");
+    const appcastAfter = await readFile(appcastPath, "utf-8");
     expect(appcastAfter).toContain(
       '<description sparkle:format="plain-text">- Better Mac &amp; Windows updates</description>'
     );
     expect(appcastAfter).not.toContain("Independent privacy audit:");
-    const winAfter = JSON.parse(await readFile(winPath, "utf8")) as {
+    const winAfter = JSON.parse(await readFile(winPath, "utf-8")) as {
       Assets: { ReleaseNotes?: string; Type: string; Version: string }[];
     };
     expect(
@@ -412,7 +412,7 @@ describe("embed-release-notes CLI and Mac-only / failure modes", () => {
       version: "0.10.0",
     });
     expect(macOnlyRes.updatedWindows).toBe(false);
-    expect(await readFile(macAppcast, "utf8")).toContain(
+    expect(await readFile(macAppcast, "utf-8")).toContain(
       '<description sparkle:format="plain-text">Mac only fix</description>'
     );
   });
@@ -452,7 +452,7 @@ describe("embed-release-notes CLI and Mac-only / failure modes", () => {
   });
 
   it("keeps Mac Sparkle Info.plist hourly default and disables silent auto-installs", async () => {
-    const packaging = await readFile(APP_PACKAGING_PATH, "utf8");
+    const packaging = await readFile(APP_PACKAGING_PATH, "utf-8");
     expect(packaging).toContain(
       "<key>SUScheduledCheckInterval</key><integer>3600</integer>"
     );

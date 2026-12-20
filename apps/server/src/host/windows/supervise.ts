@@ -449,7 +449,9 @@ export function quitOf(steps: QuitSteps) {
         }
         steps.release();
         try {
-          if (refused) steps.restartUnchanged?.();
+          if (refused) {
+            steps.restartUnchanged?.();
+          }
         } finally {
           steps.exit();
         }
@@ -768,7 +770,9 @@ export async function superviseCommand(): Promise<number> {
       rmSync(SETUP_PAGE_FILE, { force: true });
     },
     restartUnchanged: () => {
-      if (outcome()?.phase !== "failed") return;
+      if (outcome()?.phase !== "failed") {
+        return;
+      }
       const program = process.execPath;
       Bun.spawn([program], {
         detached: true,
@@ -847,8 +851,9 @@ export async function superviseCommand(): Promise<number> {
       if (
         action.prompt !== updates.trayUpdate()?.prompt ||
         action.deferred !== updates.deferred()
-      )
+      ) {
         return;
+      }
       if (action.action === "accept") {
         void updates.accept(action.version);
       } else {

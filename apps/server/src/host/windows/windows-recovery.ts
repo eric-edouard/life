@@ -47,7 +47,9 @@ function readSmall<T>(file: string) {
 
 export function takeDecision(folder: string, id: string, now: number) {
   const file = join(folder, `decision-${id}.json`);
-  if (!existsSync(file)) return;
+  if (!existsSync(file)) {
+    return;
+  }
   const d = readSmall<{
     offerId: string;
     action: "update" | "later";
@@ -61,24 +63,28 @@ export function takeDecision(folder: string, id: string, now: number) {
     now >= d.at &&
     now - d.at < 60 * SECOND &&
     (d.action === "update" || d.action === "later")
-  )
+  ) {
     return d.action;
+  }
   return "invalid";
 }
 
-type Transaction = {
+interface Transaction {
   phase: string;
   target: string;
   old: string;
   id: string;
   watcher: number;
-};
+}
 function transaction() {
   const file = join(dir, "transaction.json");
-  if (!existsSync(file)) return;
+  if (!existsSync(file)) {
+    return;
+  }
   const t = readSmall<Transaction>(file);
-  if (!t || !semver.test(t.target) || !semver.test(t.old))
+  if (!t || !semver.test(t.target) || !semver.test(t.old)) {
     return { phase: "manual" } as const;
+  }
   return t;
 }
 // No installer started and the supervisor has drained. Relaunch only after its single-instance guard is released.
@@ -94,29 +100,37 @@ export function outcome() {
     const failed = readSmall<{ old: string; target: string }>(
       join(dir, "refused.json")
     );
-    if (failed?.old === windowsVersion && semver.test(failed.target))
+    if (failed?.old === windowsVersion && semver.test(failed.target)) {
       return { phase: "failed", target: failed.target };
+    }
   }
-  if (!t) return;
+  if (!t) {
+    return;
+  }
   const target = "target" in t ? t.target : undefined;
   switch (t.phase) {
-    case "updated":
+    case "updated": {
       return windowsVersion === target ? { phase: t.phase, target } : undefined;
+    }
     case "failed":
-    case "rolledBack":
+    case "rolledBack": {
       return "old" in t && windowsVersion === t.old
         ? { phase: t.phase, target }
         : undefined;
-    case "manual":
+    }
+    case "manual": {
       return { phase: t.phase, target };
+    }
     case "prepared":
     case "installing":
     case "validating":
     case "restoring":
-    case "restarting":
+    case "restarting": {
       return { phase: "checking", target };
-    default:
+    }
+    default: {
       return { phase: "manual", target };
+    }
   }
 }
 
@@ -127,15 +141,17 @@ export function mayOffer(asset: FeedAsset) {
       !local ||
       !semver.test(windowsVersion) ||
       !["updated", "rolledBack", "failed", undefined].includes(outcome()?.phase)
-    )
+    ) {
       return false;
+    }
     if (
       process.execPath.toLowerCase() !==
         join(current, "life.exe").toLowerCase() ||
       LIFE_STATE_DIR.toLowerCase() !==
         join(local, "Life", "state").toLowerCase()
-    )
+    ) {
       return false;
+    }
     for (const p of [
       root,
       current,
@@ -143,21 +159,25 @@ export function mayOffer(asset: FeedAsset) {
       process.execPath,
       join(root, "Update.exe"),
     ]) {
-      if (realpathSync.native(p).toLowerCase() !== p.toLowerCase())
+      if (realpathSync.native(p).toLowerCase() !== p.toLowerCase()) {
         return false;
+      }
     }
     if (
       !compatibleFull(
         asset,
         readFileSync(
           join(current, "resources", "rollback-shape.txt"),
-          "utf8"
+          "utf-8"
         ).trim()
       )
-    )
+    ) {
       return false;
+    }
     const disk = statfsSync(root);
-    if (disk.bavail * disk.bsize < asset.Size * 3) return false;
+    if (disk.bavail * disk.bsize < asset.Size * 3) {
+      return false;
+    }
     const probe = join(root, crypto.randomUUID());
     writeFileSync(probe, "", { flag: "wx" });
     rmSync(probe);
@@ -186,7 +206,9 @@ export function reportHelpers(
   complete: boolean
 ) {
   const t = transaction();
-  if (!t || !("id" in t) || outcome()?.phase !== "checking") return;
+  if (!t || !("id" in t) || outcome()?.phase !== "checking") {
+    return;
+  }
   writeJson(join(dir, "helpers.json"), {
     id: t.id,
     at: realTime(),
@@ -199,7 +221,9 @@ export function reportHelpers(
 }
 
 export async function armRecovery(asset: FeedAsset) {
-  if (!mayOffer(asset)) throw new Error("Windows recovery unavailable");
+  if (!mayOffer(asset)) {
+    throw new Error("Windows recovery unavailable");
+  }
   rmSync(join(dir, "refused.json"), { force: true });
   const script = join(dir, "recover-update.ps1");
   writeWhole(script, readFileSync(recovery));
@@ -260,6 +284,8 @@ export async function armRecovery(asset: FeedAsset) {
     }
     await Bun.sleep(250);
   }
-  if (watcher.exitCode === null) watcher.kill();
+  if (watcher.exitCode === null) {
+    watcher.kill();
+  }
   throw new Error("Windows recovery did not arm");
 }

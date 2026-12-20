@@ -4819,9 +4819,6 @@
     }
   },
   "apps/server/src/host/windows/update.ts": {
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },

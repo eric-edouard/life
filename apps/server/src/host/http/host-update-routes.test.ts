@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 import { MIN, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
-import { admittedPort, type Verify } from "./auth";
+import { admittedPort } from "./auth";
+import type { Verify } from "./auth";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 
 const verify: Verify = (token) =>
@@ -49,7 +50,7 @@ const fixture = () => {
     app.request("/host-update", {
       method: body ? "POST" : "GET",
       headers: {
-        authorization: "Bearer " + token,
+        authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
@@ -95,7 +96,7 @@ test("no command for a stale, oversized, malformed or desktop-only publication",
     { phase: "desktop", offerId: undefined },
     { target: f.status.current },
     { notes: "x".repeat(2001) },
-    { notes: "x".repeat(17000) },
+    { notes: "x".repeat(17_000) },
     { path: "/tmp/other" },
     { offerId: crypto.randomUUID() },
   ]) {
@@ -114,9 +115,9 @@ test("no command for a stale, oversized, malformed or desktop-only publication",
       (await f.request("phone", { ...f.decision, ...fields })).status
     ).toBe(400);
   }
-  expect((await f.request("phone", { action: "x".repeat(10000) })).status).toBe(
-    413
-  );
+  expect(
+    (await f.request("phone", { action: "x".repeat(10_000) })).status
+  ).toBe(413);
   expect(readdirSync(f.dir)).toEqual(["status.json"]);
 });
 
@@ -152,7 +153,9 @@ test("recovery gets fresh process evidence only through a serving connector", as
   const timer = watchServingConnector(server.port!, f.dir);
   try {
     const at = join(f.dir, "serving.json");
-    for (let i = 0; i < 100 && !readJson(at); i++) await Bun.sleep(10);
+    for (let i = 0; i < 100 && !readJson(at); i++) {
+      await Bun.sleep(10);
+    }
     expect(readJson(at)).toMatchObject({
       pid: process.pid,
       at: expect.any(Number),

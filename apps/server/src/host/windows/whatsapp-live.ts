@@ -154,7 +154,9 @@ export function whatsappLive(
     },
     status: () => ({ state, qr }),
     failure(): "down" | "signed_out" | undefined {
-      if (!lostLink && state !== "retrying") return undefined;
+      if (!lostLink && state !== "retrying") {
+        return undefined;
+      }
       if (!on()) {
         lostLink = false;
         return undefined;

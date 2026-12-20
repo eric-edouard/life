@@ -41,19 +41,28 @@ const Status = z.strictObject({
 export function readHostUpdateStatus(dir: string, now: number) {
   const file = join(dir, "status.json");
   const stat = statSync(file, { throwIfNoEntry: false });
-  if (stat?.isFile() !== true || stat.size > MAX_STATUS_BYTES) return undefined;
+  if (stat?.isFile() !== true || stat.size > MAX_STATUS_BYTES) {
+    return undefined;
+  }
   const parsed = Status.safeParse(readJson(file));
-  if (!parsed.success) return undefined;
+  if (!parsed.success) {
+    return undefined;
+  }
   const { at, ...status } = parsed.data;
-  if (at > now || now - at >= MIN) return undefined;
+  if (at > now || now - at >= MIN) {
+    return undefined;
+  }
   if (status.phase === "available") {
     if (
       status.offerId === undefined ||
       status.target === undefined ||
       status.target === status.current
-    )
+    ) {
       return undefined;
-  } else if (status.offerId !== undefined) return undefined;
+    }
+  } else if (status.offerId !== undefined) {
+    return undefined;
+  }
   return { at, status };
 }
 
@@ -64,12 +73,16 @@ export function requestHostUpdate(
   now = realTime(),
   enabled = settings().updateChecks !== false
 ) {
-  if (!enabled)
+  if (!enabled) {
     return { error: "Update checks are turned off on this computer." };
+  }
   const current = readHostUpdateStatus(dir, now)?.status;
-  if (!current) return { error: "The installed updater is not responding." };
-  if (current.phase === "manual")
+  if (!current) {
+    return { error: "The installed updater is not responding." };
+  }
+  if (current.phase === "manual") {
     return { error: "Recovery needs attention on this computer." };
+  }
   if (
     ![
       "current",
@@ -79,8 +92,9 @@ export function requestHostUpdate(
       "rolledBack",
       "failed",
     ].includes(current.phase)
-  )
+  ) {
     return { error: "An update is already in progress." };
+  }
   writeJson(join(dir, "check.json"), now);
   return {
     state: "check_queued",
@@ -91,7 +105,9 @@ export function requestHostUpdate(
 export function takeHostUpdateCheck(dir = folder, now = realTime()) {
   const file = join(dir, "check.json");
   const stat = lstatSync(file, { throwIfNoEntry: false });
-  if (!stat?.isFile()) return false;
+  if (!stat?.isFile()) {
+    return false;
+  }
   const at = stat.size <= 32 ? readJson(file) : undefined;
   unlinkSync(file);
   return (

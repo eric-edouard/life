@@ -407,7 +407,7 @@ export function updateLoopOf(
   let checking: Promise<void> | undefined;
   let downloading: Promise<void> | undefined;
   let minutes = 0;
-  const phone = machine.phone;
+  const { phone } = machine;
   let installing: string | undefined;
   const enabled = () => !phone || phone.enabled();
   const withdraw = () => {
@@ -424,7 +424,9 @@ export function updateLoopOf(
     onChange?.();
   }
   function heartbeat() {
-    if (!phone) return;
+    if (!phone) {
+      return;
+    }
     try {
       const requested = machine.takeCheck?.();
       const result = phone.result();
@@ -454,7 +456,9 @@ export function updateLoopOf(
       const target = active.asset.Version;
       const details = { target, notes: active.notes };
       if (active.state !== "available") {
-        if (requested && active.state === "error") reopen(active);
+        if (requested && active.state === "error") {
+          reopen(active);
+        }
         phone.publish({
           ...details,
           phase: {
@@ -467,18 +471,23 @@ export function updateLoopOf(
       }
       if (result?.target === target) {
         active.offerId = undefined;
-        if (requested) reopen(active);
+        if (requested) {
+          reopen(active);
+        }
         phone.publish(result);
         return;
       }
-      if (!active.offerId && phone.eligible(active.asset))
+      if (!active.offerId && phone.eligible(active.asset)) {
         active.offerId = crypto.randomUUID();
+      }
       const id = active.offerId;
       if (id) {
         const decision = phone.take(id);
         if (decision) {
           active.offerId = undefined;
-          if (decision === "later") later(target);
+          if (decision === "later") {
+            later(target);
+          }
           if (
             decision === "update" &&
             enabled() &&
@@ -491,7 +500,9 @@ export function updateLoopOf(
           return;
         }
       }
-      if (requested) reopen(active);
+      if (requested) {
+        reopen(active);
+      }
       phone.publish({
         ...details,
         phase: id ? "available" : "desktop",
@@ -499,7 +510,9 @@ export function updateLoopOf(
         deferred: active.deferred,
       });
     } catch (error) {
-      if (offer) offer.offerId = undefined;
+      if (offer) {
+        offer.offerId = undefined;
+      }
       onError?.(error);
     }
   }
@@ -545,8 +558,9 @@ export function updateLoopOf(
           const armed = await phone
             .arm(accepted.asset)
             .finally(() => clearInterval(heartbeatTimer));
-          if (!enabled() || !armed())
+          if (!enabled() || !armed()) {
             throw new Error("Windows update cancelled");
+          }
           await handoff();
         } catch (error) {
           if (phone.result()?.phase !== "checking") {
@@ -555,7 +569,9 @@ export function updateLoopOf(
           throw error;
         }
       });
-    } else quit(handoff);
+    } else {
+      quit(handoff);
+    }
     offer = undefined;
     return true;
   };
@@ -620,7 +636,9 @@ export function updateLoopOf(
           offer.asset.SHA256 !== asset.SHA256 ||
           offer.asset.Size !== asset.Size ||
           offer.asset.FileName !== asset.FileName;
-        if (changed) promptSeq += 1;
+        if (changed) {
+          promptSeq += 1;
+        }
         offer = {
           ...offer,
           asset,

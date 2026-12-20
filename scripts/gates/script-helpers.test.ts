@@ -75,7 +75,7 @@ describe("script-helpers 1", () => {
       .filter((f) => !f.endsWith(".test.ts"))
       .map((f): [string, string] => [
         f,
-        readFileSync(join(LIFE_CODE_DIR, f), "utf8"),
+        readFileSync(join(LIFE_CODE_DIR, f), "utf-8"),
       ]);
     expect(scriptHelperViolationsOf(files)).toStrictEqual({
       bunShell: [],
@@ -112,22 +112,22 @@ describe("script-helpers 2", () => {
       "scripts/release/install-phone-ota.ts",
       "scripts/release/testflight.ts",
     ]) {
-      const text = readFileSync(join(LIFE_CODE_DIR, rel), "utf8");
+      const text = readFileSync(join(LIFE_CODE_DIR, rel), "utf-8");
       expect(text, `${rel} imports dsyms archive`).toMatch(DSYMS_IMPORT);
       expect(text, `${rel} calls archive(...)`).toMatch(DSYMS_CALL);
     }
     expect(
       readFileSync(
         join(LIFE_CODE_DIR, "scripts/release/install-phone-usb.ts"),
-        "utf8"
+        "utf-8"
       )
     ).not.toContain(".claude/worktrees/install-build");
     const pkg = JSON.parse(
-      readFileSync(join(LIFE_CODE_DIR, "package.json"), "utf8")
+      readFileSync(join(LIFE_CODE_DIR, "package.json"), "utf-8")
     ) as { scripts: Record<string, string> };
     const releasing = readFileSync(
       join(LIFE_CODE_DIR, "docs/releasing.md"),
-      "utf8"
+      "utf-8"
     );
     const phoneScripts = Object.keys(pkg.scripts).filter((k) =>
       k.startsWith("install:phone")
@@ -445,7 +445,7 @@ describe("script-helpers 3", () => {
     ];
     await Promise.all(
       workflows.map((path) =>
-        checkWorkflow(readFileSync(join(LIFE_CODE_DIR, path), "utf8"))
+        checkWorkflow(readFileSync(join(LIFE_CODE_DIR, path), "utf-8"))
       )
     );
     const docs = new Glob(
@@ -453,7 +453,7 @@ describe("script-helpers 3", () => {
     ).scanSync(LIFE_CODE_DIR);
     expect(
       [...docs].flatMap((path) =>
-        missingScriptRefs(readFileSync(join(LIFE_CODE_DIR, path), "utf8")).map(
+        missingScriptRefs(readFileSync(join(LIFE_CODE_DIR, path), "utf-8")).map(
           (ref) => `${path}: ${ref}`
         )
       )

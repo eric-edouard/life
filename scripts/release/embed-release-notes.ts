@@ -24,17 +24,17 @@ const SPARKLE_ENCLOSURE_SIG = /\bsparkle:edSignature="([^"]+)"/u;
 const SPARKLE_EXTERNAL_NOTES = /<sparkle:(?:fullR|r)eleaseNotesLink\b/u;
 const SPARKLE_DESCRIPTION =
   /<description\b[^>]*>[\s\S]*?<\/description>|<description\b[^>]*\/>/u;
-const HIGH_SURROGATE_START = 0xd800;
-const HIGH_SURROGATE_END = 0xdbff;
+const HIGH_SURROGATE_START = 0xd8_00;
+const HIGH_SURROGATE_END = 0xdb_ff;
 const ASCII_SPACE = 0x20;
 const ASCII_TAB = 0x09;
 const ASCII_LF = 0x0a;
 const ASCII_DEL = 0x7f;
-const XML_NONCHAR_FFFE = 0xfffe;
-const XML_NONCHAR_FFFF = 0xffff;
+const XML_NONCHAR_FFFE = 0xff_fe;
+const XML_NONCHAR_FFFF = 0xff_ff;
 
 const escapeRegex = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  text.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 const assertNumericVersion = (version: string): void => {
   if (!NUMERIC_VERSION.test(version)) {
@@ -43,7 +43,7 @@ const assertNumericVersion = (version: string): void => {
 };
 
 const sanitizePlainText = (raw: string): string => {
-  const normalized = raw.replace(/\r\n?/gu, "\n");
+  const normalized = raw.replaceAll(/\r\n?/gu, "\n");
   let out = "";
   for (let i = 0; i < normalized.length; i += 1) {
     const code = normalized.charCodeAt(i);
@@ -93,7 +93,7 @@ const validateNotesBody = (body: string): string => {
  */
 const releaseNotesBodyOf = (approvedNotes: string, version: string): string => {
   assertNumericVersion(version);
-  const normalized = approvedNotes.replace(/\r\n?/gu, "\n");
+  const normalized = approvedNotes.replaceAll(/\r\n?/gu, "\n");
   const headerPattern = new RegExp(
     `^Life v${escapeRegex(version)}\\n` +
       "Commit: [0-9a-f]{40}\\n" +
@@ -255,10 +255,10 @@ interface EmbedFeedsOptions {
 const embedReleaseNotesInFeeds = async (
   options: EmbedFeedsOptions
 ): Promise<{ body: string; updatedWindows: boolean }> => {
-  const approvedNotes = await readFile(options.notesFile, "utf8");
+  const approvedNotes = await readFile(options.notesFile, "utf-8");
   const body = releaseNotesBodyOf(approvedNotes, options.version);
 
-  const appcast = await readFile(options.appcastFile, "utf8");
+  const appcast = await readFile(options.appcastFile, "utf-8");
   const updatedAppcast = embedAppcastReleaseNotes(
     appcast,
     options.version,
@@ -267,7 +267,7 @@ const embedReleaseNotesInFeeds = async (
   await writeFile(options.appcastFile, updatedAppcast, "utf8");
 
   if (options.windowsFeedFile !== undefined) {
-    const winFeed = await readFile(options.windowsFeedFile, "utf8");
+    const winFeed = await readFile(options.windowsFeedFile, "utf-8");
     const updatedWinFeed = embedWindowsReleaseNotes(
       winFeed,
       options.version,
@@ -291,7 +291,7 @@ if (import.meta.main) {
     usage:
       "Usage: bun scripts/release/embed-release-notes.ts --version <x.y.z> --notes <approved-notes.md> --appcast <appcast.xml> [--windows <releases.win.json>]",
   });
-  const version = values.version;
+  const { version } = values;
   const notesFile = values.notes;
   const appcastFile = values.appcast;
   const windowsFeedFile = values.windows;

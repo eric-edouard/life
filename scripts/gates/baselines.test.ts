@@ -405,7 +405,7 @@ test("baselines: tableOf skips comments, whose `;` or quote ends nothing", () =>
 test("baselines: every registered table reads, and every ratchet-named table is registered", () => {
   for (const [file, name] of CODE_TABLES) {
     expect(
-      tableOf(readFileSync(join(LIFE_CODE_DIR, file), "utf8"), name),
+      tableOf(readFileSync(join(LIFE_CODE_DIR, file), "utf-8"), name),
       `${file} ${name}`
     ).toBeDefined();
   }
@@ -418,7 +418,7 @@ test("baselines: every registered table reads, and every ratchet-named table is 
     [".test.ts"]
   ).flatMap((file) =>
     [
-      ...readFileSync(join(LIFE_CODE_DIR, file), "utf8").matchAll(
+      ...readFileSync(join(LIFE_CODE_DIR, file), "utf-8").matchAll(
         /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*))\b/gm
       ),
     ]

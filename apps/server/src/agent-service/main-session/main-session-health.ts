@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { MIN, realTime } from "../../core/clock";
 import { CHAT_CHANGES, LIFE_STATE_DIR } from "../../core/paths";
 import { WINDOWS } from "../../core/platform";
-import { settings, type Settings } from "../../core/settings";
+import { settings } from "../../core/settings";
+import type { Settings } from "../../core/settings";
 import { withReadOnlyDb } from "../../core/sqlite";
 import { readHostUpdateStatus } from "../../host/status/host-update-status";
 import {
@@ -15,15 +16,18 @@ import { signedOutProvidersAt } from "../runtimes/t3/t3-catalog";
 
 function readUpdate(dir: string, now: number) {
   const snapshot = readHostUpdateStatus(dir, now);
-  if (!snapshot) return undefined;
+  if (!snapshot) {
+    return undefined;
+  }
   const { current, deferred, phase, platform, target } = snapshot.status;
   if (
     deferred === true ||
     (phase !== "desktop" && phase !== "available") ||
     target === undefined ||
     Bun.semver.order(target, current) !== 1
-  )
+  ) {
     return undefined;
+  }
   return {
     at: snapshot.at,
     update: {
@@ -44,7 +48,9 @@ interface Reach {
 }
 
 function readMessaging(path: string, sources: readonly string[]) {
-  if (!sources.length) return [];
+  if (!sources.length) {
+    return [];
+  }
   return withReadOnlyDb(
     path,
     (db) =>
@@ -106,19 +112,22 @@ export function mainSessionHealthAt(now: number) {
         !Number.isSafeInteger(observed) ||
         observed > now ||
         now - observed >= MIN
-      )
+      ) {
         return [];
+      }
       return [
         {
           source,
           state,
           ...(reads === 1 ? { reads: true } : {}),
-          ...(recovery !== undefined ? { recovery } : {}),
+          ...(recovery === undefined ? {} : { recovery }),
         },
       ];
     }
   );
-  if (!update && !signIn.length && !networks.length) return undefined;
+  if (!update && !signIn.length && !networks.length) {
+    return undefined;
+  }
   return {
     ...(update ? { update } : {}),
     ...(signIn.length ? { signIn } : {}),

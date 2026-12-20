@@ -3,7 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { updateLoopOf, type FeedAsset } from "./update";
+import { updateLoopOf } from "./update";
+import type { FeedAsset } from "./update";
 import { compatibleFull, mayOffer, takeDecision } from "./windows-recovery";
 
 const shape = "a".repeat(64);
@@ -40,19 +41,19 @@ test("decisions bind to one fresh offer, are bounded and consumed once", () => {
     const d = { offerId, action: "update", at: 100 };
     for (const value of [
       { ...d, at: 0 },
-      { ...d, at: 60001 },
+      { ...d, at: 60_001 },
       { ...d, offerId: "other" },
       { ...d, path: "bad" },
       { ...d, action: "bad" },
       "x".repeat(5000),
     ]) {
       writeFileSync(file, JSON.stringify(value));
-      expect(takeDecision(dir, offerId, 60000)).toBe("invalid");
-      expect(takeDecision(dir, offerId, 60000)).toBeUndefined();
+      expect(takeDecision(dir, offerId, 60_000)).toBe("invalid");
+      expect(takeDecision(dir, offerId, 60_000)).toBeUndefined();
     }
     writeFileSync(file, JSON.stringify(d));
-    expect(takeDecision(dir, offerId, 60000)).toBe("update");
-    expect(takeDecision(dir, offerId, 60000)).toBeUndefined();
+    expect(takeDecision(dir, offerId, 60_000)).toBe("update");
+    expect(takeDecision(dir, offerId, 60_000)).toBeUndefined();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -172,8 +173,9 @@ test("failed arming cannot reach Velopack, and recovery suppresses the failed re
         result: () =>
           refused ? { phase: "failed", target: full.Version } : undefined,
         publish: (status) => {
-          if ("offerId" in status && typeof status.offerId === "string")
+          if ("offerId" in status && typeof status.offerId === "string") {
             id = status.offerId;
+          }
         },
         refused: () => {
           refused = true;
@@ -259,7 +261,9 @@ test("explicit check reopens Later and a suppressed cold-start target on desktop
     expect(loop.deferred()).toBe(false);
     expect(loop.trayUpdate()?.prompt).toBeGreaterThan(before);
     expect(status.phase).toBe(rolledBack ? "rolledBack" : "available");
-    if (rolledBack) expect(status.offerId).toBeUndefined();
+    if (rolledBack) {
+      expect(status.offerId).toBeUndefined();
+    }
     expect(downloads).toBe(0);
   }
 });

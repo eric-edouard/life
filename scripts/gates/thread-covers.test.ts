@@ -43,7 +43,7 @@ const files = [
   ),
 ].sort();
 const code = (file: string) =>
-  readFileSync(join(APP, file), "utf8")
+  readFileSync(join(APP, file), "utf-8")
     .split("\n")
     .filter((line) => !line.trim().startsWith("//"));
 
@@ -245,7 +245,7 @@ test("external deep links close open modals before opening the target (deep-link
   // as the launch tab's target (a modal has no tab), then it opens.
   const pages = readFileSync(
     join(APP, "../Kit/Sources/LifeNavigation/Navigation/TabbedPages.swift"),
-    "utf8"
+    "utf-8"
   );
   expect(pages).toContain(
     "public func replace(with what: Page) {\n        let tab = what.isPushed ? what.tab ?? .life : .life\n        close(shown.filter { !$0.what.isPushed || $0.tab == tab })\n        if what.isPushed { selectedTab = tab; linkedTab = tab }\n        open(what)\n    }"

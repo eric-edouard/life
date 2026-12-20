@@ -7,6 +7,7 @@ import { isNewerVersion } from "@life/server/src/host/windows/update";
 
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import { isSignedBy } from "./sparkle-signature";
+
 export { isSignedBy } from "./sparkle-signature";
 
 // The release's install, update and rollback proof, on the runner that built it, before anything is published:
@@ -76,7 +77,7 @@ async function check(newZip: string, appcastFile: string, oldZip: string) {
     }
     const zipName = newZip.split("/").at(-1) ?? newZip;
     const signature = edSignatureOf(
-      await readFile(appcastFile, "utf8"),
+      await readFile(appcastFile, "utf-8"),
       zipName
     );
     const previousKey = await readInfo(previous, "SUPublicEDKey");

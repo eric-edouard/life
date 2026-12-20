@@ -116,8 +116,17 @@ async function notarize(file: string, staple: string) {
     const notaryKey = join(notary, "key.p8");
     await writeFile(notaryKey, ascKeyP8, { mode: 0o600 });
     await run([
-      ...["xcrun", "notarytool", "submit", file, "--wait"],
-      ...["--key", notaryKey, "--key-id", ascKeyId, "--issuer", ascIssuerId],
+      "xcrun",
+      "notarytool",
+      "submit",
+      file,
+      "--wait",
+      "--key",
+      notaryKey,
+      "--key-id",
+      ascKeyId,
+      "--issuer",
+      ascIssuerId,
     ]);
   });
   await run(["xcrun", "stapler", "staple", staple]);

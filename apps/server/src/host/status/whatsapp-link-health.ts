@@ -24,8 +24,11 @@ export function publishLinkFailure(
   at = realTime()
 ) {
   try {
-    if (state) writeJson(file, { at, state });
-    else if (isThere(file)) rmSync(file);
+    if (state) {
+      writeJson(file, { at, state });
+    } else if (isThere(file)) {
+      rmSync(file);
+    }
   } catch {
     // An old observation expires on its own. Never interrupt the supervisor.
   }
@@ -33,7 +36,9 @@ export function publishLinkFailure(
 
 export function readLinkFailure(file: string) {
   const result = Failure.safeParse(readJson(file));
-  if (!result.success) return undefined;
+  if (!result.success) {
+    return undefined;
+  }
   const { at, state } = result.data;
   const recovery =
     state === "signed_out"
