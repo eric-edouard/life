@@ -1244,6 +1244,107 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
       "Hey Life, remind me to call the bank",
       "Life, check my flights for tomorrow morning",
     ]);
+
+    // 4. An accelerated cut holding only a wake-marked "Life." waits for the question instead of dispatching empty.
+    const bareServer = voiceServer({
+      "/transcription-jobs/job-bare-life/transcript": () => ({
+        turns: [{ speakerId: "p-me", text: "Life." }],
+      }),
+      "/transcription-jobs/job-bare-q/transcript": () => ({
+        turns: [{ speakerId: "p-me", text: "what is on my calendar?" }],
+      }),
+    });
+    try {
+      apply(
+        store,
+        pageFixture({
+          conversations: [conversation("c-bare-life", { closed: false })],
+          jobs: [
+            {
+              captureEnd: "2026-10-19T10:06:02.000Z",
+              captureStart: "2026-10-19T10:06:00.000Z",
+              endedOnSilence: false,
+              id: "job-bare-life",
+              wakeRange: {
+                end: "2026-10-19T10:06:01.500Z",
+                start: "2026-10-19T10:06:00.000Z",
+              },
+            },
+          ],
+          turns: [
+            {
+              ...fed(
+                0,
+                "2026-10-19T10:06:00.000Z",
+                "p-me",
+                "Me",
+                "c-bare-life",
+                true
+              ),
+              endAt: "2026-10-19T10:06:02.000Z",
+              jobId: "job-bare-life",
+            },
+          ],
+        }),
+        "2026-10-19T10:06:05.000Z"
+      );
+      expect(
+        (
+          await hear(
+            store,
+            "c-bare-life",
+            "2026-10-19T10:06:00.000Z",
+            Date.parse("2026-10-19T10:06:05Z")
+          )
+        ).heard
+      ).toBe(false);
+      expect(readTasks()).toHaveLength(3);
+
+      apply(
+        store,
+        pageFixture({
+          conversations: [conversation("c-bare-life", { closed: false })],
+          jobs: [
+            {
+              captureEnd: "2026-10-19T10:06:08.000Z",
+              captureStart: "2026-10-19T10:06:05.000Z",
+              endedOnSilence: true,
+              id: "job-bare-q",
+            },
+          ],
+          turns: [
+            {
+              ...fed(
+                0,
+                "2026-10-19T10:06:05.000Z",
+                "p-me",
+                "Me",
+                "c-bare-life",
+                true
+              ),
+              endAt: "2026-10-19T10:06:08.000Z",
+              jobId: "job-bare-q",
+            },
+          ],
+        }),
+        "2026-10-19T10:06:39.000Z"
+      );
+      expect(
+        (
+          await hear(
+            store,
+            "c-bare-life",
+            "2026-10-19T10:06:00.000Z",
+            Date.parse("2026-10-19T10:06:39Z")
+          )
+        ).heard
+      ).toBe(true);
+      expect(readTasks().at(-1)?.ask.instruction.quote).toBe(
+        "Life. what is on my calendar?"
+      );
+    } finally {
+      bareServer.close();
+    }
   } finally {
     server.close();
     await rm(LEDGER, { force: true });
