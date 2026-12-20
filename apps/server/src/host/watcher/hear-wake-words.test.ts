@@ -23,6 +23,7 @@ import {
 } from "../../test-data/store-fixtures";
 import type { Turn } from "./hear-wake-words";
 import { hear, hearPress, spansIn, speechIn, wakes } from "./hear-wake-words";
+import { fold, type Pending } from "./hearing-queue";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', (): void => {
   for (const said of [
@@ -907,7 +908,7 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
           ],
           turns: [
             {
-              ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+              ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", false),
               endAt: "2026-10-19T10:00:10.000Z",
               jobId: "job-1",
             },
@@ -941,11 +942,17 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
           ],
         });
       }
-      // Poll 3 reassigns job-2:0 to another speaker.
+      // Poll 3 names job-1:0 as owner AND reassigns job-2:0 to another speaker in the same page.
       return pageFixture({
         conversations: [conversation("c1", { closed: false })],
         cursor: "3",
         jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:10.000Z",
+            captureStart: "2026-10-19T10:00:00.000Z",
+            endedOnSilence: false,
+            id: "job-1",
+          },
           {
             captureEnd: "2026-10-19T10:00:18.000Z",
             captureStart: "2026-10-19T10:00:13.000Z",
@@ -954,6 +961,11 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
           },
         ],
         turns: [
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:10.000Z",
+            jobId: "job-1",
+          },
           {
             ...fed(
               0,
@@ -1010,17 +1022,14 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
         .map((r) => `${r.job_id}:${r.turn_index}`);
     expect(marksOf()).toStrictEqual(["job-1:0", "job-2:0", "job-other:0"]);
 
-    // Poll 3 reassigns job-2:0 to another speaker -> feed enqueues hearing -> hear removes job-2:0's mark only.
+    // Poll 3 reassigns job-2:0 to another speaker AND names earlier job-1:0 as owner in one page.
+    // fold() keeps earliest from (job-1:0), and hear() still removes job-2:0's stale mark while preserving job-other:0.
     const third = await poll(store, 0);
-    expect(third.owner.map((o) => o.at)).toStrictEqual([
-      "2026-10-19T10:00:13.000Z",
-    ]);
-    await hear(
-      store,
-      "c1",
-      "2026-10-19T10:00:13.000Z",
-      Date.parse("2026-10-19T10:00:50Z")
-    );
+    const pending: Pending = new Map();
+    fold(pending, third.owner, Date.parse("2026-10-19T10:00:50Z"));
+    const foldedFrom = pending.get("c1")?.from ?? "";
+    expect(foldedFrom).toBe("2026-10-19T10:00:00.000Z");
+    await hear(store, "c1", foldedFrom, Date.parse("2026-10-19T10:00:50Z"));
     expect(marksOf()).toStrictEqual(["job-1:0", "job-other:0"]);
   } finally {
     server.close();

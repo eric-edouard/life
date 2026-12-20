@@ -406,6 +406,12 @@ export const hear = async (
   const continuationCandidateRefs = [
     ...(hasPriorWake && turns[firstAtFrom] ? [turns[firstAtFrom].ref] : []),
     ...tailContinuations.map((c) => c.ref),
+    ...turns
+      .filter(
+        (t) =>
+          t.at >= from && readAskForRef(t.ref)?.after.trigger === "continuation"
+      )
+      .map((t) => t.ref),
   ];
   // Each span is a mark: its unit carries it and is always read (units.ts, episodes.ts).
   const marked = writeMarks(
