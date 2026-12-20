@@ -59,6 +59,10 @@ describe("promotion rehearsal: repair", () => {
     expect(repairs(r)[0]).toContain(
       "Land each fix on focused proof, list hosted runs as pending, and never wait on them before landing."
     );
+    // repair-adds-no-type-errors: round-1 repairs that skipped the one-second type check cost a whole round.
+    expect(repairs(r)[0]).toContain(
+      "each fix adds no type or lint error in the files it touches"
+    );
     expect(repairs(r)[0]).toContain("Only report fixes needed by this batch");
     const evidence = failed.repair?.evidence ?? "";
     expect(await Bun.file(join(evidence, "failure.md")).exists()).toBe(true);
