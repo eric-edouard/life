@@ -25,5 +25,5 @@ Keep automatic release checks on macOS and Windows while requiring explicit user
 
 - [x] Windows runtime · Separate check from accepted download, sanitize `ReleaseNotes`, add nonblocking tray prompt and menu reentry.
 - [x] Windows tests & docs · Unit tests for consent/sanitization/recovery, real UIA installed upgrade proof without bypass, Windows docs.
-- [ ] Mac & release feed · Parent embeds `ReleaseNotes` in release workflow and aligns Mac Sparkle flow.
-- [ ] Verification & landing · Parent runs independent review, Windows runner proof and merges to `main`.
+- [x] Mac & release feed · Embed `ReleaseNotes` in release workflow and align Mac Sparkle flow.
+- [ ] Verification & landing · Run independent review, Windows runner proof and merge to `main`.
