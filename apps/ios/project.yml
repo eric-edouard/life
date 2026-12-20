@@ -128,6 +128,20 @@ targetTemplates:
     # Settings shows beside the version and build date: every build and install carries it, and the file is signed with the bundle. The sandbox is off for
     # this target because git reads `.git`, which sits outside the source folder in a worktree.
     postBuildScripts:
+      # Xcode injects a stub built for the app's OS into this resource-free static framework,
+      # but leaves the older MinimumOSVersion in its plist (ITMS-90208). Life links the real code.
+      - name: Omit the static ONNX runtime stub
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          [ "$PLATFORM_NAME" = iphoneos ] || exit 0
+          embedded="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/onnxruntime.framework"
+          [ -d "$embedded" ] || exit 0
+          if ! file -b "$BUILT_PRODUCTS_DIR/onnxruntime.framework/onnxruntime" | grep -q 'ar archive'; then
+            echo "error: Expected a static ONNX runtime before removing the embedded stub." >&2
+            exit 1
+          fi
+          rm -rf "$embedded"
       - name: Stamp the build
         outputFiles: [$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/build-stamp.txt]
         basedOnDependencyAnalysis: false
