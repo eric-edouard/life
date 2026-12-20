@@ -17,6 +17,7 @@ import {
   enabledSources,
   readySources,
   SOURCES,
+  WAITING_FOR_WHATSAPP,
 } from "../../memory/units/sources";
 import { providerOf, readEngine, readEngineCheck } from "../../models/llm";
 import { payments } from "../../payments/backend";
@@ -241,6 +242,7 @@ export function integrationFactsOf(
   const failing = r.failingStores.get(d.name);
   return {
     ...base,
+    awaitingArchive: base.missing === WAITING_FOR_WHATSAPP,
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys ? bridge.text : undefined,
     canReconnectFromPhone: bridge?.canReconnectFromPhone,

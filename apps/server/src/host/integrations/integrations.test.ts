@@ -95,6 +95,40 @@ test("each network is one messaging row, in NETWORKS order, with its network's t
   );
 });
 
+test("a missing Photos library and a first WhatsApp copy are distinct from a missing permission", () => {
+  const photos = sourceOf("photos");
+  const whatsapp = sourceOf("whatsapp");
+  if (!appHere(photos) || !whatsapp.store?.app) {
+    return;
+  }
+  const r = reads({
+    fullDiskAccess: "done",
+    missing: new Map([
+      ["photos", photos.missing?.()],
+      ["whatsapp", whatsapp.missing?.()],
+    ]),
+    on: new Set(["photos", "whatsapp"]),
+  });
+  const health = (d: Descriptor) =>
+    integrationHealthOf(integrationFactsOf(d, r));
+  expect(health(photos).why).toContain("Pictures");
+  expect(health(whatsapp)).toMatchObject({ state: "connecting", tone: "idle" });
+  r.failingStores.set("whatsapp", {
+    at: r.now.toISOString(),
+    error: "Copy failed",
+    kind: "run.error",
+    step: "archive.whatsapp",
+  });
+  expect(health(whatsapp)).toMatchObject({
+    state: "broken",
+    why: "Copy failed",
+  });
+  r.fullDiskAccess = "missing";
+  for (const d of [photos, whatsapp]) {
+    expect(health(d).why).toContain("Full Disk Access");
+  }
+});
+
 test("a network's requirements: its app keys first, then signing in", () => {
   const telegram = sourceOf("telegram");
   expect(requirementsOf(telegram)).toEqual([

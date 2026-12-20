@@ -130,3 +130,30 @@ import Testing
         #expect(r.ran.filter { $0.first == "pair" }.count == 1)
     }
 }
+
+@MainActor @Test("Menu rows explain progress and open permissions only for a blocked requirement")
+func menuIntegrationStatus() throws {
+    let pendant = try fixtureIntegration("pendant", ["state": "connecting"])
+    #expect(pendant.menuStatus.contains("speech"))
+    #expect(pendant.menuHelp.contains("phone"))
+    let waiting = try fixtureIntegration("source:notes", ["state": "waiting_on_user"])
+    #expect(waiting.menuOpensDiskAccess)
+    let unknown = try fixtureIntegration("source:notes", ["state": "future"])
+    #expect(!unknown.menuOpensDiskAccess)
+    #expect(unknown.menuStatus == "Status unavailable")
+    let archive = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "connecting", "id": "network:whatsapp", "why": "Waiting for a copy", "backfill": "Reading history",
+        ])
+    #expect(!archive.menuOpensDiskAccess)
+    #expect(archive.menuStatus == "Waiting for a copy")
+    #expect(archive.menuHelp.contains("WhatsApp"))
+    let photos = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "broken", "id": "source:photos", "requirements": [], "why": "Library unavailable",
+        ])
+    #expect(!photos.menuOpensDiskAccess)
+    #expect(photos.menuHelp.contains("Pictures"))
+}

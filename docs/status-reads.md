@@ -234,8 +234,10 @@ helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `voice 
   LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integrations/integration-health.ts`): a
   requirement not met (a permission, its keys, signing in), then `missing()` (set up?), then its real read, `newest()` (its own
   store read now), and its bridge's check; a failed read is red with its error.
-- **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is
-  broken. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
+- **The menu.** Each enabled integration has a dot and a status line, with problems first. Click the row for help or, when
+  the permission check fails, to open Full Disk Access. Sign-in remains a separate button. A failed refresh hides stale rows.
+  A missing Photos library has its own explanation. While WhatsApp awaits its first local copy, the menu and snapshot
+  show it waiting unless a permission, archive incident or bridge failure needs attention. Life’s L flags broken integrations. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
   and the pairing code for any app), Quit Life.
 - **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
   (`docs/design/2026-11-28-onboarding/`). Once the phone pairs, the last step shows the web address: the random name kept,

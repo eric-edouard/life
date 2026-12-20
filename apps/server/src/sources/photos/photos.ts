@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { HOUR, iso } from "../../core/clock";
-import { FULL_DISK, unreadable } from "../../core/file-access";
+import { unreadable } from "../../core/file-access";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
@@ -633,7 +633,12 @@ export const photosSource: Descriptor = {
   kind: "photos",
   label: "Photos",
   macOnly: true,
-  missing: () => unreadable(PHOTOS_DB, FULL_DISK),
+  missing: () =>
+    unreadable(
+      PHOTOS_DB,
+      "Life can’t read the Photos library in Pictures.",
+      "Life couldn’t find Photos Library.photoslibrary in Pictures."
+    ),
   name: "photos",
   newest: newestPhoto,
   photos: {

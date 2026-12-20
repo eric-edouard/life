@@ -18,11 +18,15 @@ const GUARDED_FOLDERS = [
 ].map((folder) => join(homedir(), "Library", folder));
 
 /** `why`, unless this process can open `path` (macOS refuses a protected file without Full Disk Access). */
-export function unreadable(path: string, why: string): string | undefined {
+export function unreadable(
+  path: string,
+  why: string,
+  absent = why
+): string | undefined {
   try {
     closeSync(openSync(path, "r"));
-  } catch {
-    return why;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? absent : why;
   }
   return undefined;
 }

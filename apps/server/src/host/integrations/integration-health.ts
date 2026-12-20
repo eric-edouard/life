@@ -87,6 +87,7 @@ export type IntegrationFacts = {
 } & (
   | {
       kind: "source";
+      awaitingArchive?: boolean;
       imported?: boolean;
       read: { ok: true; at: string | null } | { ok: false; error: string };
       storeFailing?: string;
@@ -139,6 +140,18 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
           ? "On your phone, open Life → Settings → Messaging."
           : requirementWhyOf(unmet),
       word: "can't read",
+    };
+  }
+  if (f.kind === "source" && f.awaitingArchive) {
+    const failure = f.storeFailing || f.bridgeDown;
+    if (failure) {
+      return { state: "broken", tone: "bad", why: failure, word: "unreadable" };
+    }
+    return {
+      state: "connecting",
+      tone: "idle",
+      why: f.missing,
+      word: "waiting for first copy",
     };
   }
   if (f.missing !== undefined && f.missing !== "") {

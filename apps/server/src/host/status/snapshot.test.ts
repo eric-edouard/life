@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { WINDOWS } from "../../core/platform";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { quietestAt, toneOf } from "../integrations/integration-health";
 import { alertKeyOf, redCards } from "../outputs/report";
@@ -40,9 +41,17 @@ test(
     const later = performance.now() + MIN;
     const timer = spyOn(performance, "now").mockReturnValue(later);
     try {
-      const red = new Map(redCards(await snapshot()).map((c) => [c.id, c]));
+      const cards = await snapshot();
+      const red = new Map(redCards(cards).map((c) => [c.id, c]));
       // The made-up data has no WhatsApp archive and no repos folder; claude.ai is imported or not, by the tests before.
-      expect(red.get("whatsapp")?.headline).toBe("WhatsApp not archived yet");
+      if (WINDOWS) {
+        expect(red.get("whatsapp")?.headline).toBe("WhatsApp not archived yet");
+      } else {
+        expect(red.has("whatsapp")).toBe(false);
+        expect(cards.find((c) => c.id === "whatsapp")?.headline).toBe(
+          "waiting for first copy"
+        );
+      }
       expect(red.get("git")?.headline).not.toBe("unreadable");
       expect(red.has("claude")).toBe(false);
     } finally {

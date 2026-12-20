@@ -9,6 +9,7 @@ import SwiftUI
 struct MenuBar: View {
     let supervisor: Supervisor
     let updates: MacUpdates?
+    @State private var checked = false
 
     private func retry(_ id: Supervisor.Failure.ID) { Task { await supervisor.retry(id) } }
 
@@ -45,14 +46,13 @@ struct MenuBar: View {
                                         network: network, title: integration.name, supervisor: supervisor)
                                 }
                             } : nil,
-                        onOpenFDA: integration.isMissingFullDiskAccess
-                            ? {
-                                if let url = URL(
-                                    string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
-                                {
-                                    NSWorkspace.shared.open(url)
-                                }
-                            } : nil
+                        openDiskAccess: {
+                            if let url = URL(
+                                string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+                            {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
                     )
                 }
             }
@@ -64,8 +64,11 @@ struct MenuBar: View {
         .font(Brand.sans(Brand.TextSize.line))
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
+        .onDisappear { checked = false }
         .task {
             await supervisor.refreshIntegrations()
+            guard !Task.isCancelled else { return }
+            checked = true
             await supervisor.refreshHandoffs()
         }
     }
@@ -137,12 +140,12 @@ struct MenuBar: View {
 
     /// True right after launch while the supervisor is still reading Life's state or waiting for the gateway's first read.
     private var isLoadingIntegrations: Bool {
-        supervisor.info == nil || (supervisor.info?.started == true && !supervisor.integrationsLoaded)
+        supervisor.info == nil || (supervisor.info?.started == true && (!checked || !supervisor.integrationsLoaded))
     }
 
     /// The rows: nothing while Life isn't started, else what is broken or waits on him, then the list's own order.
     private var rows: [Integration] {
-        guard supervisor.info?.started == true else { return [] }
+        guard checked, supervisor.info?.started == true, supervisor.integrationsFailure == nil else { return [] }
         let on = supervisor.integrations.filter(\.isSwitchedOn)
         return on.filter(needsHim) + on.filter { !needsHim($0) }
     }
