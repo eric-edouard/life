@@ -111,12 +111,18 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
     let custom = try decoder.decode(
         ServerClient.Switches.self,
         from: Data(
-            #"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true,"heyLifeThreshold":0.96}"#.utf8))
+            #"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true,"heyLifeThreshold":0.96,"heyLifeModelSha":"abc123"}"#
+                .utf8
+        ))
     #expect(custom.heyLifeThreshold == 0.96)
+    #expect(custom.heyLifeModelSha == "abc123")
 
     let reset = try decoder.decode(
         ServerClient.Switches.self,
         from: Data(
-            #"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true,"heyLifeThreshold":0.94}"#.utf8))
+            #"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true,"heyLifeThreshold":0.94,"heyLifeModelSha":null}"#
+                .utf8
+        ))
     #expect(reset.heyLifeThreshold == 0.94)
+    #expect(reset.heyLifeModelSha == nil)
 }

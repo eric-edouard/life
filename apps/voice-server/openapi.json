@@ -478,6 +478,9 @@
               },
               "problemsLast24h": {
                 "description": "Crashes and errors, by kind"
+              },
+              "wakeDrift": {
+                "description": "Cached wake-word drift report (no raw text or audio)"
               }
             }
           }
@@ -2350,6 +2353,10 @@
               {
                 "type": "object",
                 "properties": {
+                  "heyLifeModelSha": {
+                    "type": ["string", "null"],
+                    "description": "SHA-256 hex of the active on-device Hey Life ONNX model on this Mac, or null if none is installed"
+                  },
                   "heyLifeThreshold": {
                     "type": "number",
                     "minimum": 0.5,

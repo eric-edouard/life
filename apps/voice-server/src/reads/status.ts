@@ -27,6 +27,7 @@ import {
   runningSummaries,
   switches,
 } from "../store/index";
+import type { WakeDriftCache } from "../wake/index";
 import { summaryWait, summaryWaits } from "./conversation-state";
 import { latency } from "./latency";
 
@@ -35,6 +36,7 @@ interface Parts {
   mac: MacSocket;
   restic: Restic | null;
   rolling: Rolling;
+  wakeDrift?: WakeDriftCache;
 }
 
 // `GET /status/live`, which the Mac host polls every 30 s: only what is cheap to read. What the
@@ -77,6 +79,8 @@ export function status(db: Db, parts: Parts) {
     ),
     // Latency: median and 90th percentile seconds over the last day, speech end to upload to words.
     transcription: { ...live.transcription, latency: latency(db, day) },
+    // Cached wake-word drift report (zero raw text or audio), refreshed on the background cycle.
+    wakeDrift: parts.wakeDrift?.get() ?? null,
   };
 }
 

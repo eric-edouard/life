@@ -24,7 +24,7 @@ import {
 import { json, router, TimedWords } from "./common";
 import { Person } from "./speakers";
 import { SwitchesView } from "./switches";
-import { effectiveWakeThreshold } from "./wake-model";
+import { activeWakeModelSha, effectiveWakeThreshold } from "./wake-model";
 
 // Opened by the Mac helper's own token only (app.ts), at `?protocol=` MAC_PROTOCOL. Its events
 // travel on it.
@@ -227,6 +227,13 @@ const Feed = z
         "Rows that no longer exist (a turn moved off its map, a person merged away, a job's last speaker row, unsent audio withdrawn): drop them"
       ),
     switches: SwitchesView.extend({
+      heyLifeModelSha: z
+        .string()
+        .nullable()
+        .optional()
+        .describe(
+          "SHA-256 hex of the active on-device Hey Life ONNX model on this Mac, or null if none is installed"
+        ),
       heyLifeThreshold: z
         .number()
         .min(0.5)
@@ -339,6 +346,7 @@ export function syncRoutes({
             pushTokenRegistered: Boolean(latestPushToken(db)),
             switches: {
               ...switches(),
+              heyLifeModelSha: activeWakeModelSha(config),
               heyLifeThreshold: effectiveWakeThreshold(config),
             },
           },

@@ -46,9 +46,9 @@ final class SyncStore {
     private(set) var pending = PendingEdits([])
     /// The last complete pull: the Mac, the switches, and when it ended (`pulledAt`).
     private(set) var feed = ServerClient.FeedState()
-    /// Called whenever `feed.switches?.heyLife` or `heyLifeThreshold` syncs so the shadow detector loads, updates its
-    /// threshold, or releases its model.
-    @ObservationIgnored var onHeyLifeSwitch: ((Bool, Float?, ServerClient?) -> Void)?
+    /// Called whenever `feed.switches?.heyLife`, `heyLifeThreshold`, or `heyLifeModelSha` syncs so the shadow detector
+    /// loads, hot-swaps, updates its threshold, or releases its model.
+    @ObservationIgnored var onHeyLifeSwitch: ((Bool, Float?, String?, ServerClient?) -> Void)?
     /// Called on server forget or pairing change so any cached wake model is cleared.
     @ObservationIgnored var onHeyLifePairingReset: (() -> Void)?
     /// Live conversations waiting, by the feed's reason.
@@ -467,7 +467,9 @@ final class SyncStore {
             await readState()
         } else {
             feed = (try? await library?.feed()) ?? feed
-            onHeyLifeSwitch?(feed.switches?.heyLife ?? false, feed.switches?.heyLifeThreshold, client)
+            onHeyLifeSwitch?(
+                feed.switches?.heyLife ?? false, feed.switches?.heyLifeThreshold, feed.switches?.heyLifeModelSha, client
+            )
         }
     }
 
@@ -494,7 +496,8 @@ final class SyncStore {
         guard let library else { return }
         pending = (try? await library.pendingEdits()) ?? pending
         feed = (try? await library.feed()) ?? feed
-        onHeyLifeSwitch?(feed.switches?.heyLife ?? false, feed.switches?.heyLifeThreshold, client)
+        onHeyLifeSwitch?(
+            feed.switches?.heyLife ?? false, feed.switches?.heyLifeThreshold, feed.switches?.heyLifeModelSha, client)
         waiting = (try? await library.waiting()) ?? waiting
         if let uploader = driver?.uploader {
             uploads = (try? await uploader.status()) ?? uploads

@@ -19,9 +19,11 @@ extension ServerClient {
         public var heyLife: Bool
         /// Effective on-phone "Hey Life" wake-word confidence threshold (0.50–0.99), when supplied by `/changes`.
         public var heyLifeThreshold: Float?
+        /// SHA-256 hex of the active on-device "Hey Life" ONNX model on the Mac, when supplied by `/changes`.
+        public var heyLifeModelSha: String?
 
         private enum CodingKeys: String, CodingKey {
-            case transcription, ai, engine, openAppAfterMinutes, heyLife, heyLifeThreshold
+            case transcription, ai, engine, openAppAfterMinutes, heyLife, heyLifeThreshold, heyLifeModelSha
         }
 
         public init(from decoder: any Decoder) throws {
@@ -32,6 +34,7 @@ extension ServerClient {
             openAppAfterMinutes = try values.decode(Int.self, forKey: .openAppAfterMinutes)
             heyLife = try values.decodeIfPresent(Bool.self, forKey: .heyLife) ?? false
             heyLifeThreshold = try values.decodeIfPresent(Float.self, forKey: .heyLifeThreshold)
+            heyLifeModelSha = try values.decodeIfPresent(String.self, forKey: .heyLifeModelSha)
         }
 
     }

@@ -102,15 +102,16 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
     expect(custom.headers.get("x-wake-threshold")).toBe("0.96");
     expect(custom.headers.get("etag")).toBe(`"${expectedSha}:0.96"`);
 
-    // GET /changes carries the effective threshold on every sync (set and reset) without re-fetching model bytes.
+    // GET /changes carries the effective threshold and active model SHA on every sync.
     const changesCustom = await app.request("/changes", {
       headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
     });
     expect(changesCustom.status).toBe(200);
     const customFeed = (await changesCustom.json()) as {
-      switches: { heyLifeThreshold?: number };
+      switches: { heyLifeModelSha?: string | null; heyLifeThreshold?: number };
     };
     expect(customFeed.switches.heyLifeThreshold).toBe(0.96);
+    expect(customFeed.switches.heyLifeModelSha).toBe(expectedSha);
 
     // Resetting voice.heyLifeThreshold returns switches.heyLifeThreshold to the default 0.94.
     writeFileSync(join(dir, "settings.json"), JSON.stringify({ voice: {} }));

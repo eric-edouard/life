@@ -32,6 +32,7 @@ import type { PageProcessor, VadWorker } from "./thin-phone/index";
 import { pageProcessor, vadWorker } from "./thin-phone/index";
 import type { JobWorker, MaiTransport } from "./transcribe/index";
 import { jobWorker } from "./transcribe/index";
+import { createWakeDriftCache } from "./wake/index";
 import {
   ARCHIVE_COPY_WORKER_URL,
   VAD_WORKER_URL,
@@ -139,6 +140,7 @@ export function services(
     // A thin phone's audio waits to be labeled until the Mac vouches for it (page-labels.ts).
     pages.poke();
   });
+  const wakeDrift = createWakeDriftCache(db, config);
   return {
     audio,
     config,
@@ -157,6 +159,7 @@ export function services(
     speakerUpkeep,
     states,
     tiering,
+    wakeDrift,
     worker,
   };
 }

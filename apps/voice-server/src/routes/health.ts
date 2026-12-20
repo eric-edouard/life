@@ -83,10 +83,18 @@ const Status = LiveStatus.extend({
   lastStepsLast24h: z.unknown().describe("Each chain step's latest event"),
   problemsLast24h: z.unknown().describe("Crashes and errors, by kind"),
   transcription: z.unknown().describe("Transcription status and latency"),
+  wakeDrift: z
+    .unknown()
+    .nullable()
+    .optional()
+    .describe("Cached wake-word drift report (no raw text or audio)"),
 }).openapi("Status");
 
 export function healthRoutes(
-  s: Pick<Services, "db" | "excerpts" | "mac" | "notice" | "restic" | "rolling">
+  s: Pick<
+    Services,
+    "db" | "excerpts" | "mac" | "notice" | "restic" | "rolling" | "wakeDrift"
+  >
 ) {
   const { db } = s;
   return router()

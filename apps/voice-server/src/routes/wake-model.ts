@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
@@ -11,7 +11,15 @@ import { router } from "./common";
 const DEFAULT_THRESHOLD = 0.94;
 const DEFAULT_MODEL_NAME = "lk_priv_all51.onnx";
 
-const stateDirOf = (): string =>
+interface CachedModelSha {
+  mtimeMs: number;
+  path: string;
+  sha: string;
+  size: number;
+}
+let cachedModelSha: CachedModelSha | null = null;
+
+export const wakeStateDirOf = (): string =>
   process.env.LIFE_STATE_DIR ??
   join(homedir(), "Library", "Application Support", "Life", "state");
 
@@ -19,11 +27,108 @@ const defaultWakeModelPath = (): string | null => {
   if (process.platform !== "darwin") {
     return null;
   }
-  return join(stateDirOf(), "wake-eval", "models", DEFAULT_MODEL_NAME);
+  return join(wakeStateDirOf(), "wake-eval", "models", DEFAULT_MODEL_NAME);
 };
 
+export function activeWakeModelPath(
+  config: Pick<Config, "WAKE_MODEL_PATH">
+): string | null {
+  const modelPath = config.WAKE_MODEL_PATH ?? defaultWakeModelPath();
+  return modelPath && existsSync(modelPath) ? modelPath : null;
+}
+
+/**
+ * Returns the SHA-256 hex of the active on-device wake model, stat-cached by path/mtime/size
+ * so `/changes` can advertise model updates without re-hashing the ONNX file on every sync.
+ */
+export function activeWakeModelSha(
+  config: Pick<Config, "WAKE_MODEL_PATH">
+): string | null {
+  const modelPath = activeWakeModelPath(config);
+  if (!modelPath) {
+    return null;
+  }
+  try {
+    const st = statSync(modelPath);
+    if (
+      cachedModelSha &&
+      cachedModelSha.path === modelPath &&
+      cachedModelSha.mtimeMs === st.mtimeMs &&
+      cachedModelSha.size === st.size
+    ) {
+      return cachedModelSha.sha;
+    }
+    const sha = sha256Hex(readFileSync(modelPath));
+    cachedModelSha = {
+      mtimeMs: st.mtimeMs,
+      path: modelPath,
+      sha,
+      size: st.size,
+    };
+    return sha;
+  } catch {
+    return null;
+  }
+}
+
+export interface WakeModelBaseline {
+  deployedAt: string | null;
+  faPerHour: number;
+  recall: number;
+}
+
+const DEFAULT_BASELINE: WakeModelBaseline = {
+  deployedAt: null,
+  faPerHour: 0.35,
+  recall: 0.92,
+};
+
+export function readWakeManifestBaseline(
+  config: Pick<Config, "WAKE_MODEL_PATH">
+): WakeModelBaseline {
+  const modelPath = activeWakeModelPath(config);
+  if (!modelPath) {
+    return DEFAULT_BASELINE;
+  }
+  const manifestPath = join(dirname(modelPath), "manifest.json");
+  if (!existsSync(manifestPath)) {
+    return DEFAULT_BASELINE;
+  }
+  try {
+    const raw = JSON.parse(readFileSync(manifestPath, "utf-8")) as {
+      created?: string;
+      models?: {
+        deployed_at?: string;
+        file?: string;
+        test_fa_per_h?: number;
+        test_owner_recall?: number;
+        unseen_test_fa_per_h?: number;
+      }[];
+    };
+    const file = basename(modelPath);
+    const entry = raw.models?.find((m) => m.file === file);
+    if (!entry) {
+      return DEFAULT_BASELINE;
+    }
+    const fa =
+      typeof entry.unseen_test_fa_per_h === "number"
+        ? entry.unseen_test_fa_per_h
+        : typeof entry.test_fa_per_h === "number"
+          ? entry.test_fa_per_h
+          : DEFAULT_BASELINE.faPerHour;
+    const recall =
+      typeof entry.test_owner_recall === "number"
+        ? entry.test_owner_recall
+        : DEFAULT_BASELINE.recall;
+    const deployedAt = entry.deployed_at ?? raw.created ?? null;
+    return { deployedAt, faPerHour: fa, recall };
+  } catch {
+    return DEFAULT_BASELINE;
+  }
+}
+
 const settingsThreshold = (): number | null => {
-  const settingsPath = join(stateDirOf(), "settings.json");
+  const settingsPath = join(wakeStateDirOf(), "settings.json");
   if (!existsSync(settingsPath)) {
     return null;
   }
