@@ -13,7 +13,7 @@ import type {
 } from "@voice/db/schema";
 
 import { startsOf } from "../shared/index";
-import type { quietIn, WakeMark } from "../store/index";
+import { overlapsWake, type quietIn, type WakeMark } from "../store/index";
 import {
   assignmentsByJob,
   earliestBusyCapture,
@@ -64,8 +64,8 @@ export function wakeClipOf(
   if (job.sourceId !== mark.sourceId || !job.map) {
     return null;
   }
-  const seg = job.map.segments.find(
-    ([from, to]) => from <= mark.end && mark.start < to
+  const seg = job.map.segments.find(([from, to]) =>
+    overlapsWake(from, to, mark)
   );
   if (!seg) {
     return null;

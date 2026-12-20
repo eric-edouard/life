@@ -68,23 +68,28 @@ export async function sendPush(
   fields: Fields = {}
 ): Promise<{ reason?: string; sent: boolean }> {
   const baseLogged: Fields = { about, kind: push.kind, ...fields };
-  const tokens = listPushTokens(db);
-  if (tokens.length === 0) {
-    record(db, "apns.skipped", {
-      ...baseLogged,
-      reason: "no_token",
-    });
-    return { reason: "no_token", sent: false };
+  try {
+    const tokens = listPushTokens(db);
+    if (tokens.length === 0) {
+      record(db, "apns.skipped", {
+        ...baseLogged,
+        reason: "no_token",
+      });
+      return { reason: "no_token", sent: false };
+    }
+    const results = await Promise.all(
+      tokens.map((pushToken) =>
+        sendPushToToken(db, pusher, pushToken, push, baseLogged)
+      )
+    );
+    if (results.some((r) => r.sent)) {
+      return { sent: true };
+    }
+    return { reason: results[0]?.reason ?? "failed", sent: false };
+  } catch (error) {
+    record(db, "apns.failed", { ...baseLogged, error: String(error) });
+    return { reason: "failed", sent: false };
   }
-  const results = await Promise.all(
-    tokens.map((pushToken) =>
-      sendPushToToken(db, pusher, pushToken, push, baseLogged)
-    )
-  );
-  if (results.some((r) => r.sent)) {
-    return { sent: true };
-  }
-  return { reason: results[0]?.reason ?? "failed", sent: false };
 }
 
 async function sendPushToToken(

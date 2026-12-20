@@ -157,9 +157,16 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
   return isAcceleratedCut(store, last.jobId) ? "accelerated" : "open";
 };
 
+/** True when a span holds only the greeting phrase (and punctuation), with no question after it yet. */
+const isBareGreeting = (quote: string) =>
+  quote
+    .replace(new RegExp(wakes().wake, "gi"), "")
+    .replace(/[\s.,!?;:'"()-]+/g, "").length === 0;
+
 /**
  * Hears one conversation from `from` on and records its marks and asks at once, whoever is named yet: `heard` false
- * only while a misheard wake with no speaker waits for the voice server to name him; `marked` when its marks (its spans) changed. The words are fetched from the voice server; a
+ * while a misheard wake with no speaker waits for the voice server to name him, or while an accelerated cut holds only
+ * a bare greeting within the continuation window; `marked` when its marks (its spans) changed. The words are fetched from the voice server; a
  * failed fetch throws (the watcher hears the conversation again), never reads as silence.
  */
 export const hear = async (
@@ -183,6 +190,17 @@ export const hear = async (
     who: whose(t),
   }));
   const spans = spansIn(turns, from);
+  // On an accelerated wake-cut, hold a bare greeting ("Hey Life.") across separate polls for GAP_MS
+  // so a question spoken a few seconds later in the next job joins the same ask instead of being dropped.
+  if (
+    speechIn(store, conversation, from) === "accelerated" &&
+    spans.some(
+      (a) =>
+        isBareGreeting(a.quote) && now - Date.parse(a.timing.ended) < GAP_MS
+    )
+  ) {
+    return { heard: false, marked: false };
+  }
   for (const a of spans) {
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },

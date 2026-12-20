@@ -140,7 +140,12 @@ export {
   storeHeartbeat,
 } from "./heartbeats";
 export { inTransaction } from "./in-transaction";
-export { claimDueJobs, coversWake, type WakeMark } from "./job-claim";
+export {
+  claimDueJobs,
+  coversWake,
+  overlapsWake,
+  type WakeMark,
+} from "./job-claim";
 export {
   insertJobTranscript,
   markExcerptAttempted,

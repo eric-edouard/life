@@ -201,6 +201,14 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
     onSilence: false,
     wakeAt: null,
   });
+  // Regression: a nonzero mark ending right as an unrelated segment starts must NOT match it.
+  expect(close(6000, { end: 0, start: -500 }).last).toBeNull();
+  // Point marks (start === end) still match when contained in the fragment.
+  expect(close(6000, { end: 1000, start: 1000 })).toEqual({
+    last: 0,
+    onSilence: false,
+    wakeAt: null,
+  });
 });
 
 const postWake = (app: App, source: string, start: number, end: number) =>

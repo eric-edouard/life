@@ -12,8 +12,10 @@ import {
 import { eq } from "drizzle-orm";
 
 import { oggOpusSeconds } from "../cut/index";
+import { coversWake } from "../store/index";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
+import { wakeClipOf } from "./transcript";
 
 const {
   admitFragment,
@@ -459,6 +461,30 @@ test.each([
     ).toHaveLength(1);
   }
 );
+
+test("wakeClipOf and coversWake clamp 19ms pre-fragment starts and reject touching edges", () => {
+  const job = {
+    map: {
+      segments: [[10_000, 14_000]] as [number, number][],
+      separatorMs: 0,
+    },
+    preparedDurationSeconds: 4,
+    sourceId: SOURCE,
+  };
+  const jobFull = job as unknown as Parameters<typeof coversWake>[0];
+  // 19ms pre-fragment start clamps to segment start (0 s), never earlier speech.
+  const preMark = { end: 10_600, sourceId: SOURCE, start: 9981 };
+  expect(coversWake(jobFull, preMark)).toBe(true);
+  expect(wakeClipOf(job, preMark)).toStrictEqual({ end: 4, start: 0 });
+  // Nonzero mark ending exactly when the segment starts must NOT authorize it.
+  const touching = { end: 10_000, sourceId: SOURCE, start: 9500 };
+  expect(coversWake(jobFull, touching)).toBe(false);
+  expect(wakeClipOf(job, touching)).toBeNull();
+  // Point mark inside the segment still matches.
+  const point = { end: 11_000, sourceId: SOURCE, start: 11_000 };
+  expect(coversWake(jobFull, point)).toBe(true);
+  expect(wakeClipOf(job, point)).toStrictEqual({ end: 4, start: 1 });
+});
 
 test("Hey Life on MAI, MAI hears no words in the clip: its local words stay", async () => {
   setSwitches(env.db, { heyLife: true, heyLifeTranscriber: "mai" });

@@ -36,6 +36,15 @@ import Testing
     // When the server drops the token, marking it unsent makes the next run upload it again without a relaunch.
     #expect(await PushToken.send(with: client, in: defaults) == nil)
     PushToken.markUnsent(in: defaults)
-    #expect(await PushToken.send(with: client, in: defaults)?["outcome"] == "sent")
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+    #expect(await PushToken.send(with: client, in: defaults, now: t0)?["outcome"] == "sent")
     #expect(puts() == 5)
+    // Bounded refresh: another phone staying registered cannot mask a dropped token forever.
+    #expect(
+        await PushToken.send(with: client, in: defaults, now: t0.addingTimeInterval(PushToken.refreshInterval - 1))
+            == nil)
+    #expect(
+        await PushToken.send(with: client, in: defaults, now: t0.addingTimeInterval(PushToken.refreshInterval))?[
+            "outcome"] == "sent")
+    #expect(puts() == 6)
 }

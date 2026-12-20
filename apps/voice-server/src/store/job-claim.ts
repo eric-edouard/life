@@ -39,17 +39,26 @@ const pendingPressWindows = (db: Db): ClaimWindow[] =>
       to: at.getTime(),
     }));
 
+// Positive overlap for nonzero wake ranges so a mark ending right as an unrelated segment starts
+// never authorizes it; point marks (start === end) still match when contained in the segment.
+export const overlapsWake = (
+  start: number,
+  end: number,
+  mark: Pick<WakeMark, "end" | "start">
+) =>
+  mark.start === mark.end
+    ? start <= mark.start && mark.start <= end
+    : start < mark.end && mark.start < end;
+
 // A mark inside trimmed silence does not identify a job. Priority never changes authorization.
-// Overlap with [start, end] handles detector start jitter a few ms before VAD opens a fragment.
 export const coversWake = (
   job: typeof jobs.$inferSelect,
   mark: WakeMark | undefined
 ) =>
   mark !== undefined &&
   job.sourceId === mark.sourceId &&
-  job.map?.segments.some(
-    ([start, end]) => start <= mark.end && mark.start <= end
-  ) === true;
+  job.map?.segments.some(([start, end]) => overlapsWake(start, end, mark)) ===
+    true;
 
 /** The bounded eligible claim, ordered by attempts before age. */
 export const claimDueJobsQuery = (

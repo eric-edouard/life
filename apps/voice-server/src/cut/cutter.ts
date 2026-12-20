@@ -37,6 +37,7 @@ import {
   insertFragment,
   inTransaction,
   openFragments,
+  overlapsWake,
   pendingPressesForSource,
   record,
   reportError,
@@ -133,8 +134,7 @@ export const blockFrom = (
     if (
       greeting !== undefined &&
       start !== undefined &&
-      start <= greeting.end &&
-      greeting.start <= end
+      overlapsWake(start, end, greeting)
     ) {
       marked = true;
     }
