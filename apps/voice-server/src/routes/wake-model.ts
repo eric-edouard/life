@@ -28,9 +28,9 @@ const settingsThreshold = (): number | null => {
     return null;
   }
   try {
-    const raw = JSON.parse(readFileSync(settingsPath, "utf-8")) as {
-      voice?: { heyLifeThreshold?: unknown };
-    };
+    const raw = z
+      .object({ voice: z.object({ heyLifeThreshold: z.unknown() }).optional() })
+      .parse(JSON.parse(readFileSync(settingsPath, "utf-8")));
     const v = raw.voice?.heyLifeThreshold;
     if (typeof v === "number" && Number.isFinite(v) && v >= 0.5 && v <= 0.99) {
       return v;
@@ -82,7 +82,9 @@ export function effectiveWakeThreshold(
 ): number {
   const modelPath = config.WAKE_MODEL_PATH ?? defaultWakeModelPath();
   const manifest =
-    modelPath && existsSync(modelPath) ? manifestThreshold(modelPath) : null;
+    modelPath !== null && existsSync(modelPath)
+      ? manifestThreshold(modelPath)
+      : null;
   return (
     config.WAKE_MODEL_THRESHOLD ??
     settingsThreshold() ??
