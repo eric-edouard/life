@@ -4,7 +4,9 @@ Created: 2026-12-20
 
 Updated: 2026-12-20
 
-Branch: t3/private-user-artifact-hosting
+Branch: t3/artifact-design-preferences
+
+PRs: #4070 (private previews, merged)
 
 An artifact is a document or interactive page the owner makes with their agent. A published version is a self-contained snapshot that visitors can open in a browser while the owner's computer is online.
 
@@ -39,7 +41,7 @@ After normal Life setup, pairing and agent sign-in, a standard user with a locke
 
 ## Public boundary
 
-Planning only. Before enabling publication obtain the owner's explicit exception to AGENTS.md and SECURITY.md (Life serves no page), approval for any new outward traffic, storage and publishing authority. Keep the connector unchanged. Update the rules, privacy inventory, glossary, product and operations docs alongside implementation. No new connector write or alternate message send.
+Conditional owner approval, 2026-12-20. Only after isolation is proved for a platform, Life may serve exact phone-approved snapshots on a separate hostedbyme.app hostname, including the necessary DNS, certificate and relay metadata. This is the entire exception to the no-page and outward traffic rules. No live provisioning before proof. No public access to drafts, no publication by an agent, no new content processor and no authorization to send a link. A platform without proof stays private. No further owner exception is needed within this scope. Keep the connector unchanged. Update the rules, privacy inventory, glossary, product and operations docs alongside implementation. No new connector write or alternate message send.
 
 * Reuse the web relay's TLS passthrough (apps/web-relay/WIRE.md) and host-held keys. Prove a dedicated random publishing hostname per installation, separate from the connector, with the relay, DNS, CAA, certificate monitoring, signup limits, retirement and renewal. This requires new provisioning. Current aliases serve the connector and cannot be reused as-is. Validate SNI and Host together and reject unknown or mismatched routes. Route only to an isolated static reader with no connector fallback, owner files, credentials or directory listing. Disable public access when sharing or the connector is off. No cloud fallback.
 * The operator sees hostname, addresses, timing and volume. Certificate names are public. Keep titles and link tokens out of DNS, logs, analytics and error reports. Normal forwarding cannot read paths or content. Domain control could allow active interception despite certificate monitoring. Anyone with the URL can read it. Never promise operator-proof secrecy. Use no-store, no-referrer and noindex. Explain that copies and cached previews cannot be withdrawn.
@@ -58,7 +60,7 @@ Keep the verifier, paired key binding, current revision and revocation history o
 - [ ] Isolation · Before external exposure, prove the dedicated origin and constrained reader with synthetic fixtures. Exercise hostile Markdown, HTML, SVG, JS, CSS, imports, redirects, frames, cross-artifact reads, connector access, storage, navigation and network probes in supported browsers. Prove zero unexpected requests and no access to private data. Fail closed on unsupported content.
 - [ ] Sharing · From a full agent session try local state edits, CLI and tool calls to publish, replace, extend or revive a link without a fresh tap. Verify rejection including replay after restart and restore. After permissions, test owner approval and denial, edits after preview, secret and readable links, explicit duration, no expiry, restart, clock boundaries, rotation, withdrawal, address changes and host sleep. Repeat the locked-host test through first publication, update, revocation, host restart after login and Life upgrade. Check default firewalls, blocked inbound connections and denied local network access. Record prompts, child processes, new listeners and failures separately from baseline pairing. Exercise renewal, relay limits, offline recovery and disablement. Verify one synthetic link from an independent browser through real TLS on each platform, inspect relay logs for leaks and revoke it. Keep publishing off if isolation, availability reporting or revocation fails.
 
-Implementation authorized on 2026-12-20. Start with private preview. Public activation remains gated on separate permission and isolation proof.
+Implementation authorized on 2026-12-20. Start with private preview. The owner subsequently granted the narrow exception above, conditional on platform isolation proof.
 
 ## Implementation checkpoint
 
@@ -67,3 +69,19 @@ The private draft tool and paired binary preview are implemented locally. The ho
 The first WebKit experiment showed an empty frame when page JavaScript was disabled. A macOS WebKit probe using a fixed in-memory URL for the inner document instead of loading srcdoc directly produced 30.00 for 120 divided by four and updated to 40.00 for 160. Keep page JavaScript off. Only the reviewed declarative controls run in the phone's isolated script world. No arbitrary author scripting, remote dependencies or build step. Verify the integrated app separately.
 
 Open checks include installed, locked macOS and Windows hosts, phone interaction, latency, protected publication state and separate origin provisioning. No public activation or deployment is claimed.
+
+
+## Verification follow-up
+
+Private creation landed on main at 7970c24c95. Local WebKit regression tests rendered Markdown and a working calculator with author scripts disabled. The full simulator build hit a pre-existing Swift closure error in HostUpdateRow. Release records did not yet include the feature. Paired device and clean locked-host acceptance remain open.
+
+Independent verification found two gaps in optional design help. Check the native Codex skill directory and remember the one-time offer even without an answer. Keep owner preference changes separate from recording an offer. No installation or public hosting follows from previewing a draft.
+
+
+## Isolation evidence before provisioning
+
+The current verifier accepts caller-supplied trust state. A valid signature against that state alone does not establish who selected the key. Neither a different folder nor an in-process permission check separates a publisher from a full turn with the same OS identity.
+
+First prove a protected reader and trust store with synthetic data, offline, using the actual installer and agent identity on each OS. Include initial key enrollment, replacement, rollback after restore, revocation after restart and the hostname-to-reader routing path including TLS key custody. Demonstrate a valid tapped revision and rejection of an agent-supplied replacement key, altered bytes, stale signed state and a substituted listener. Record host build and effective isolation mechanism. A simulated state machine or a successful private preview cannot pass this gate. If isolation needs elevated setup or additional egress, keep that platform private and revisit the design.
+
+Static review found no independent publisher identity on either platform. The macOS user LaunchAgent and Windows per-user startup run the host and full-access agent under the same account. Process groups and job objects manage lifetime. The existing web relay forwards HTTP-01 challenges to the host whose iroh and TLS keys live in user state. Reusing these keys would let the same authority control routing and certificate issuance. Require the protected publisher to own its own enrollment, relay identity, challenge responses, certificate keys and retirement state before the first live name. The synthetic publication suite passed 31 assertions with supplied trust state. This is not platform isolation proof.
