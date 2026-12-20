@@ -353,7 +353,7 @@ function nowOf(
     { isForWakes, last, now, status }
   );
   const runtimeSwitch = switchOf(db, a.id, now);
-  const selection = runSelectionOf(a);
+  const selection = runSelectionOf(a, undefined, { db, id: a.id });
   return {
     ...subject,
     branch: readBranch(a.folder),

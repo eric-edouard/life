@@ -409,6 +409,12 @@ test("setup subscription requires the primary signed-in account and one declared
     ["codex", "chatgpt"],
     ["claudeAgent", "pro"],
     ["claudeAgent", "max"],
+    ["claudeAgent", "Max"],
+    ["claudeAgent", "max5"],
+    ["claudeAgent", "max20"],
+    ["claudeAgent", "claude_max_20x_subscription"],
+    ["claudeAgent", "claude_pro_subscription"],
+    ["claudeAgent", "claude_max_subscription"],
   ] as const) {
     const account = {
       ...provider,

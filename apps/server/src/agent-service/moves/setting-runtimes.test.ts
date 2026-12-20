@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import {
   agentChangeOf,
   agentInRole,
+  runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { latestMoveOf } from "../../agent-service-reads/move-read";
 import { writeJson } from "../../core/files";
@@ -128,4 +129,25 @@ test("an explicit setup retry moves a standing main once the chosen account is r
   claude.blocked = undefined;
   await followRuntimeSettings(t.agentService);
   expect(moveOf()?.to_runtime).toBe("codex");
+});
+
+test("a completed hand-over of main outranks setup, never a pending or failed one", async () => {
+  const { db } = t.agentService;
+  t.agentService.runtimes.codex = claude.runtime;
+  setSettings({ agentService: { setupProvider: "codex" } });
+  await followRuntimeSettings(t.agentService);
+  const a = agentInRole(db, "main")!;
+  const after = { ...a, runtime: "claude" };
+  const current = () => runSelectionOf(after, undefined, { db, id: a.id });
+  expect(current().setupProvider).toBe("codex");
+  seeding(db).run(
+    "insert into move(ask, agent_id, to_runtime, asked_at) select 'pick', ?, 'claude', seen_at from role_runtime_seen where role = 'main'",
+    [a.id]
+  );
+  expect(current().setupProvider).toBe("codex");
+  seeding(db).run("update move set moved_at = asked_at where ask = 'pick'");
+  expect(current().setupProvider).toBeUndefined();
+  expect(current().instanceId).toBe("claude");
+  seeding(db).run("update move set failed = 'refused' where ask = 'pick'");
+  expect(current().setupProvider).toBe("codex");
 });

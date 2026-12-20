@@ -193,10 +193,23 @@ function setupRefusalOf(
       p.auth.status === "authenticated"
   );
   const account = accounts[0];
+  // T3 forwards Claude's raw subscriptionType. Match the Pro/Max spellings its label accepts.
+  const type = account?.auth.type;
   const subscription =
     picked === "codex"
       ? account?.auth.type === "chatgpt"
-      : account?.auth.type === "pro" || account?.auth.type === "max";
+      : typeof type === "string" &&
+        [
+          "pro",
+          "max",
+          "maxplan",
+          "max5",
+          "max20",
+          "claudeprosubscription",
+          "claudemaxsubscription",
+          "claudemax5xsubscription",
+          "claudemax20xsubscription",
+        ].includes(type.toLowerCase().replace(/[\s_-]+/g, ""));
   if (
     accounts.length !== 1 ||
     account?.instanceId !== id ||
@@ -293,7 +306,12 @@ export async function requireT3Selection(
     );
   }
   if (s.setupProvider) {
-    if (s.setupProvider === "none" || s.instanceId !== s.setupProvider) {
+    if (s.setupProvider === "none") {
+      throw new SelectionRefused(
+        "DeepSeek covers memory only. Choose an account in Settings › Agents."
+      );
+    }
+    if (s.instanceId !== s.setupProvider) {
       throw new SelectionRefused(
         "This session is on a different account. Check Agent accounts or choose a model in Settings › Agents."
       );

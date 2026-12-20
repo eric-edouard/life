@@ -5,7 +5,7 @@ import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
 import type { SelectionOption } from "../core/model-selection";
-import { optionsOf } from "../core/model-selection";
+import { optionsOf, selectionKeyOf } from "../core/model-selection";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { AGENT_SERVICE_STORE } from "../core/paths";
@@ -712,7 +712,8 @@ const MAIN_REASONING = "medium";
  */
 export function runSelectionOf(
   a: Pick<AgentRow, "model" | "options" | "role" | "runtime">,
-  scope?: readonly string[]
+  scope?: readonly string[],
+  standing?: { db: Database; id: string }
 ): AgentSelection {
   const own = agentSelectionOf(a, scope);
   if (a.role !== "main") return own;
@@ -723,7 +724,25 @@ export function runSelectionOf(
     !service.defaultSelection &&
     !service.roleSelections?.main
   ) {
-    own.setupProvider = service.setupProvider;
+    // An explicit switch after this setting took effect wins. Never mistake the previous
+    // session, a pending switch or a rolled-back move for a new account choice.
+    const desired = selectionOf({ role: "main" });
+    const switched =
+      standing &&
+      a.runtime !== service.setupProvider &&
+      standing.db
+        .query(
+          `select 1 from move m join role_runtime_seen r on r.role = 'main'
+       where m.agent_id = ? and m.assignment_id is null and m.to_runtime = ?
+       and r.runtime = ? and m.asked_at >= r.seen_at and m.ask not like 'setting:%'
+       and m.moved_at is not null and m.failed is null limit 1`
+        )
+        .get(
+          standing.id,
+          a.runtime,
+          desired ? selectionKeyOf(desired) : "none"
+        );
+    if (!switched) own.setupProvider = service.setupProvider;
   }
   return withReasoningOf(own, MAIN_REASONING);
 }

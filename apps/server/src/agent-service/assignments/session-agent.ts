@@ -159,7 +159,7 @@ export function sessionAgentFor(
       ? assignmentOf(db, start.assignmentId)?.matter_id
       : undefined
   );
-  const selection = runSelectionOf(a, scope);
+  const selection = runSelectionOf(a, scope, { db, id: a.id });
   const since = requestedWorkSince();
   const isOtherWork =
     since !== undefined &&
