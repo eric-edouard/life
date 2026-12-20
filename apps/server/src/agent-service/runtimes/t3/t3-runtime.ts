@@ -16,6 +16,7 @@ import {
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
 } from "../../../core/paths";
+import { WINDOWS, isMac } from "../../../core/platform";
 import { readPreferences } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
@@ -242,12 +243,15 @@ const DELEGATED_TASKS =
  */
 export const instructionsOf = (
   agent: Pick<Agent, "inForce" | "power" | "recipients" | "rules">,
-  servers: string[]
+  servers: string[],
+  host: string = WINDOWS ? "Windows" : isMac ? "macOS" : "unknown"
 ) =>
   [
     agent.rules?.trim(),
     agent.inForce?.trim(),
-    agent.power === "reads" ? readsLimitOf(servers) : DELEGATED_TASKS,
+    agent.power === "reads"
+      ? readsLimitOf(servers)
+      : `${DELEGATED_TASKS}\nCurrent host: ${host}. This supersedes any platform assumed in the brief. Verify tools and account access as needed. Browser, shell, skills and 1Password are possibilities, not verified access.`,
     agent.recipients &&
       `This work's scope lets only these agent programs see it: ${agent.recipients.join(", ")}. A task you delegate names one of them as \`target.providerInstanceId\`; any other is refused.`,
   ]

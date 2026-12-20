@@ -1763,6 +1763,18 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
   expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
 });
 
+test.each(["Windows", "macOS"])(
+  "instructionsOf identifies %s without promising tools",
+  (host) => {
+    const words = instructionsOf({ power: "full" }, [], host);
+    expect(words).toContain(`Current host: ${host}.`);
+    expect(words).toContain("not verified access");
+    expect(
+      instructionsOf({ power: "reads" }, ["agent_service"], host)
+    ).toContain("only the tools of");
+  }
+);
+
 test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
   const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
   expect(tasks).toHaveLength(1);

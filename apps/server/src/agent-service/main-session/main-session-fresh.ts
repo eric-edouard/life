@@ -8,6 +8,7 @@ import { sha256Hex } from "../../core/hash";
 import { isGoneOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isPending } from "../../memory/owner-requests/draft-contest";
+import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
 import { receiptOfStored } from "../../wire/main-session-wire";
@@ -72,16 +73,14 @@ const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
  */
 export function carriedOf(db: AgentService["db"], entry: number) {
   const exchanges = carriedExchanges(db, entry);
-  if (exchanges.length === 0) {
-    return "";
-  }
   const gone = deletionsNow().refs;
   const open = {
     cards: readOpenSubmittedRequests()
-      .filter((d) => isPending(d) && !gone.has(d.id))
+      .filter((d) => isPending(d) && !isHiddenByDeletion(gone, d))
       .map((d) => ({ ref: d.id, title: d.title })),
     handed: undeliveredWork(db),
   };
+  if (!exchanges.length && !open.cards.length && !open.handed.length) return "";
   return `${briefText("main-session-carried.v2", [], {
     exchanges: asDataOf("carried_exchanges", exchanges.join("\n")),
     open: asDataOf("still_open", JSON.stringify(open)),

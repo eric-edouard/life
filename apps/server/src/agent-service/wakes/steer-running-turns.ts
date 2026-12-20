@@ -27,6 +27,7 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { readAssignmentPower } from "../assignments/assignment-power";
+import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { isUnaskedReplyAssignmentOf } from "../assignments/reply-assignment";
 import { runtimeFor } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
@@ -241,7 +242,12 @@ async function steerTurn(
     return;
   }
   const text = [
-    ...(events.length > 0 ? [steeredEventsOf(events)] : []),
+    ...(events.length > 0
+      ? [
+          steeredEventsOf(events),
+          ...forwardedWordsOf(agentService, own, events),
+        ]
+      : []),
     ...(siblings.length > 0 ? [siblingLinesOf(siblings)] : []),
   ].join("\n\n");
   if (!(await runtime.steer(a.session, text).catch(() => false))) {
