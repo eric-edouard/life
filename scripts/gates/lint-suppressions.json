@@ -2712,20 +2712,11 @@
     "require-await": {
       "count": 2
     },
-    "typescript/no-unsafe-assignment": {
-      "count": 10
-    },
-    "typescript/no-unsafe-call": {
-      "count": 3
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 18
-    },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/server/src/host/http/mcp-progress.test.ts": {
