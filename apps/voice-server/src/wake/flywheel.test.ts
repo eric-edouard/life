@@ -336,5 +336,33 @@ describe("createWakeFlywheel", () => {
     expect(existsSync(join(pyState, "wake-eval", "flywheel-split.json"))).toBe(
       true
     );
+
+    // After a newer --deployed-at cutoff, previously archived holdout clips no longer count.
+    const postDeploy = spawnSync(
+      "python3",
+      [
+        script,
+        "--state-dir",
+        pyState,
+        "--active-model",
+        modelPath,
+        "--clips-manifest",
+        manifestPath,
+        "--threshold",
+        "0.94",
+        "--deployed-at",
+        "2099-01-01T00:00:00Z",
+        "--min-holdout",
+        "15",
+      ],
+      { encoding: "utf-8" }
+    );
+    expect(postDeploy.status).toBe(0);
+    const postOut = JSON.parse(postDeploy.stdout.trim()) as {
+      holdoutPositives: number;
+      status: string;
+    };
+    expect(postOut.status).toBe("holdout_collecting");
+    expect(postOut.holdoutPositives).toBe(0);
   });
 });

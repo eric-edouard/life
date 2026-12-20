@@ -172,15 +172,30 @@ def archive_clips(
     return added_pos, added_neg
 
 
-def distinct_holdout_recordings(holdout_pos: list[Path], historical_ids: set[str]) -> set[str]:
-    """Counts distinct recording job IDs in holdout positives, excluding historical training jobs."""
+def distinct_holdout_recordings(
+    holdout_pos: list[Path],
+    historical_ids: set[str],
+    deployed_at_ms: int | None,
+) -> tuple[list[Path], set[str]]:
+    """Filters post-deployment independent holdout WAVs and returns (eligible_wavs, distinct_job_ids)."""
+    eligible_wavs: list[Path] = []
     jobs: set[str] = set()
     for wav_path in holdout_pos:
         stem = wav_path.stem
-        job_id = stem.rsplit("_", 1)[0] if "_" in stem else stem
-        if job_id and job_id not in historical_ids:
-            jobs.add(job_id)
-    return jobs
+        if "_" not in stem:
+            continue
+        job_id, ts_part = stem.rsplit("_", 1)
+        if not job_id or job_id in historical_ids:
+            continue
+        try:
+            capture_ms = int(ts_part)
+        except ValueError:
+            continue
+        if deployed_at_ms is not None and capture_ms < deployed_at_ms:
+            continue
+        eligible_wavs.append(wav_path)
+        jobs.add(job_id)
+    return eligible_wavs, jobs
 
 
 def read_wav_int16(path: Path):
@@ -345,8 +360,10 @@ def main() -> int:
     split_tmp.write_text(json.dumps(split, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(split_tmp, split_path)
 
-    holdout_pos = sorted((archive_dir / "holdout" / "pos").glob("*.wav"))
-    independent_jobs = distinct_holdout_recordings(holdout_pos, historical_ids)
+    all_holdout_pos = sorted((archive_dir / "holdout" / "pos").glob("*.wav"))
+    holdout_pos, independent_jobs = distinct_holdout_recordings(
+        all_holdout_pos, historical_ids, deployed_at_ms
+    )
     if len(independent_jobs) < args.min_holdout:
         emit(
             {
@@ -373,8 +390,22 @@ def main() -> int:
         )
         return 0
 
+    from dataclasses import replace
+
     import numpy as np
-    from livekit.wakeword_train import load_config, run_train  # type: ignore
+    from livekit.wakeword_train import load_config  # type: ignore
+    from livekit.wakeword_train.encoders import load_pretrained  # type: ignore
+    from livekit.wakeword_train.export import calibrate, export_streaming  # type: ignore
+    from livekit.wakeword_train.loop import (  # type: ignore
+        TrainConfig,
+        calibration_logit,
+        default_aug,
+        train,
+    )
+    from livekit.wakeword_train.pipeline import (  # type: ignore
+        STANDARD_P_PARTY,
+        train_datasets,
+    )
 
     # Use held-out tail (last 25%) of pendant_neg.npy + holdout hard negatives for FA/h.
     neg_all = np.load(eval_dir / "pendant_neg.npy", mmap_mode="r")
@@ -387,8 +418,41 @@ def main() -> int:
     out_dir = Path(tempfile.mkdtemp(prefix="flywheel-train-", dir=str(eval_dir)))
     try:
         cfg = load_config(eval_dir / "train-config.yaml")
-        cfg = cfg.model_copy(update={"output_dir": out_dir})
-        candidate_path = run_train(cfg, type="standard", device="cpu")
+        base_datasets = train_datasets(cfg)
+        # Stage archived flywheel train clips in LiveKit v2.2.0's dataset layout (train/{positive,adversarial}).
+        flywheel_ds = out_dir / "flywheel_dataset"
+        ds_pos = flywheel_ds / "train" / "positive"
+        ds_adv = flywheel_ds / "train" / "adversarial"
+        ds_pos.mkdir(parents=True, exist_ok=True)
+        ds_adv.mkdir(parents=True, exist_ok=True)
+        for p in sorted((archive_dir / "train" / "pos").glob("*.wav")):
+            shutil.copy2(p, ds_pos / p.name)
+        for n in sorted((archive_dir / "train" / "neg").glob("*.wav")):
+            shutil.copy2(n, ds_adv / n.name)
+
+        datasets = [*base_datasets, str(flywheel_ds)]
+        start = load_pretrained("standard").bake(cfg.wakeword)
+        aug = default_aug(start)
+        train_aug = replace(aug, p_party=STANDARD_P_PARTY)
+        det = train(
+            start,
+            datasets,
+            TrainConfig(steps=cfg.steps, aug=train_aug),
+            device="cpu",
+        )
+        c = calibration_logit(det, target_fpph=cfg.target_fpph, device="cpu", aug=aug)
+        candidate_path = out_dir / "candidate.onnx"
+        export_streaming(
+            calibrate(det.cpu(), c),
+            candidate_path,
+            metadata={
+                "format": "livekit-wakeword-v2",
+                "language": cfg.language,
+                "threshold": "0.5",
+                "wake_word": cfg.wakeword,
+            },
+        )
+
         cur_metrics = eval_streaming_onnx(active_model, holdout_pos, holdout_neg_pcm, args.threshold)
         cand_metrics = eval_streaming_onnx(candidate_path, holdout_pos, holdout_neg_pcm, args.threshold)
 
