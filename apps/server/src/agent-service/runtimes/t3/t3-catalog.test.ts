@@ -344,6 +344,28 @@ test("a missing, unready or signed-out instance refuses in T3's own words", asyn
   ).toBe("it isn't signed in (unauthenticated)");
 });
 
+test("signed-out accounts point to Life’s account menu without exposing raw provider errors", async () => {
+  const account = {
+    ...provider,
+    enabled: true,
+    installed: true,
+    auth: { status: "unauthenticated" },
+    status: "error",
+    message: "run a command in a private folder",
+  };
+  const signIn =
+    "On your computer, open Life’s menu and choose Agent accounts. Sign in to Studio, then ask again.";
+  expect(await refusalOf([account])).toEqual({ signIn });
+  const client = {
+    config: async () => ({ settings: lifeSettings, providers: [account] }),
+  };
+  expect(await readT3Catalog(client)).toEqual([]);
+  await expect(
+    requireT3Selection(client, { instanceId: account.instanceId })
+  ).rejects.toThrow(signIn);
+  expect(await refusalOf([account], {})).toContain("send guard");
+});
+
 test("a driver short of any host hook refuses, naming each it lacks", async () => {
   const { hostHooks: _, ...bare } = provider;
   expect(await refusalOf([bare])).toBe(

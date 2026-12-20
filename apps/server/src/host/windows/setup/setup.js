@@ -266,6 +266,7 @@ function draw() {
         draw();
       });
   }
+  if (entering && step === "agents") loadAccounts();
   if (entering && step === "sources") whatsapp.poll();
   const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
   patch(
@@ -431,7 +432,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-web],[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
+    "[data-accounts],[data-web],[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -554,13 +555,14 @@ function tap(el) {
   if (canLeaveSources()) {
     return;
   }
-  if (el.dataset.web === "open") {
+  if (el.dataset.web === "open" || el.dataset.accounts !== undefined) {
+    const step = el.dataset.web === "open" ? "address" : "agents";
     S.done = false;
-    reportStep("address");
+    reportStep(step);
     sessionStorage.removeItem("done");
-    S.current = S.explicitStep = "address";
-    sessionStorage.setItem("step", "address");
-    sessionStorage.setItem("explicitStep", "address");
+    S.current = S.explicitStep = step;
+    sessionStorage.setItem("step", step);
+    sessionStorage.setItem("explicitStep", step);
     draw();
     return;
   }
@@ -934,6 +936,24 @@ async function providersAsk(ask, isRead = false) {
 }
 /** How many taps on the agents page have asked T3 for a change: a poll's list read before one is older than its answer. */
 let agentTaps = 0;
+
+// The helper owns sign-in. Remember only which account this tab asked for, never the URL or code.
+/** @param {typeof AGENTS.signIn} flow */
+function setSignIn(flow) {
+  AGENTS.signIn = flow;
+  if (flow) sessionStorage.setItem("signingIn", flow.instanceId);
+  else sessionStorage.removeItem("signingIn");
+}
+
+async function loadAccounts() {
+  const instanceId = sessionStorage.getItem("signingIn");
+  if (instanceId && !AGENTS.signIn) {
+    AGENTS.signIn = { instanceId, step: { phase: "starting" } };
+    await readAgentSignIn();
+  }
+  await readAgents(true);
+  draw();
+}
 /** The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in. A poll's list
  * is dropped when a tap asked T3 for a change while it was read, so an older list never overwrites a newer one. */
 async function readAgents(isPoll = false) {
@@ -955,7 +975,7 @@ async function readAgents(isPoll = false) {
     flow !== undefined &&
     rows.some((a) => a.instanceId === flow.instanceId && a.signedIn)
   ) {
-    AGENTS.signIn = undefined;
+    setSignIn(undefined);
   }
 }
 /** The tab reserved on his Sign in tap (a browser blocks a later open), kept until T3 names the page or the sign-in
@@ -972,23 +992,25 @@ const closeSignInTab = () => {
  * @param {unknown} step */
 function showSignIn(instanceId, step) {
   if (!isAgentStep(step)) {
-    AGENTS.signIn = undefined;
+    setSignIn(undefined);
     closeSignInTab();
     return;
   }
   const isOver = ["idle", "succeeded", "cancelled", "failed"].includes(
     step.phase
   );
-  if (step.phase === "failed") {
-    AGENTS.why = step.message ?? "Sign-in did not finish.";
+  if (step.phase === "failed" || step.phase === "idle") {
+    AGENTS.why =
+      step.message || "Sign-in ended. Choose Sign in again to get a new code.";
   }
-  if (step.url !== undefined && signInTab !== null) {
+  if (!isOver && step.url !== undefined && signInTab !== null) {
     signInTab.location.href = step.url;
     signInTab = null;
   } else if (isOver || step.phase !== "starting") {
     closeSignInTab();
   }
-  AGENTS.signIn = isOver ? undefined : { instanceId, step };
+  setSignIn(isOver ? undefined : { instanceId, step });
+  draw();
 }
 /** A running sign-in's state from T3, read on the page's poll: its page or code once T3 has it. */
 async function readAgentSignIn() {
@@ -1001,7 +1023,7 @@ async function readAgentSignIn() {
     true
   );
   // A failed read ends nothing: only a step T3 returned does.
-  if (isAgentStep(step) && AGENTS.signIn?.instanceId === flow.instanceId) {
+  if (isAgentStep(step) && AGENTS.signIn === flow && !isBusyNow()) {
     showSignIn(flow.instanceId, step);
   }
 }
@@ -1043,6 +1065,7 @@ function agentRunOf(d) {
     );
     const pasted = paste === null ? "" : paste.value.trim();
     if (fields.length === 0 && pasted === "") {
+      paste?.focus();
       return undefined;
     }
     return async () => {
@@ -1062,7 +1085,7 @@ function agentRunOf(d) {
   }
   if (d.agentCancel !== undefined && flow !== undefined) {
     return async () => {
-      AGENTS.signIn = undefined;
+      setSignIn(undefined);
       closeSignInTab();
       if (flow.step.flowId !== undefined) {
         await providersAsk({
@@ -1418,6 +1441,15 @@ function closePage() {
 // MARK: - Reading again, and starting
 /** The window opened: what this PC is, drawn at once, then the helper's answers, and a read every 3 seconds after. */
 async function start() {
+  // Draw the accounts and follow sign-in even if the PC or integration checks stall.
+  const accounts = S.explicitStep === "agents";
+  if (accounts) {
+    S.started = true;
+    draw();
+    reportStep("agents");
+    setTimeout(poll, 3000);
+    readJson("/app").then(takeApp).then(draw);
+  }
   // Pairing from the tray needs only the local app and settings. The other checks can take a minute.
   const pairing = S.explicitStep === "pair";
   if (pairing) {
@@ -1441,7 +1473,7 @@ async function start() {
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
   draw();
   reportStep(stepNow());
-  if (!pairing) {
+  if (!pairing && !accounts) {
     await Promise.all([readState(), readVoiceKey()]);
   } else {
     readVoiceKey().then(draw);
@@ -1458,15 +1490,13 @@ async function start() {
   if (stepNow() === "backup") {
     await readFolders();
   }
-  if (stepNow() === "agents") {
-    await readAgents();
-  }
   if (!pairing && stepNow() === "pair") {
     enterPair(S.app);
   }
   // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
   if (
     !pairing &&
+    !accounts &&
     !sessionStorage.getItem("explicitStep") &&
     isFinished(S.app)
   ) {
@@ -1475,15 +1505,15 @@ async function start() {
   S.started = true;
   draw();
   setInterval(tick, 1000);
-  poll();
+  if (!accounts) poll();
 }
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
-  await readState(stepNow() === "pair" && !S.done);
-  const isDone = /** @type {{ done?: unknown }} */ (S).done === true;
-  if (stepNow() === "agents" && !isDone) {
+  if (shownStep() === "agents") {
     await readAgentSignIn();
     await readAgents(true);
+  } else {
+    await readState(shownStep() === "pair");
   }
   if (!(document.activeElement instanceof HTMLInputElement)) {
     draw();

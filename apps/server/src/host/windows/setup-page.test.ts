@@ -53,7 +53,77 @@ test.skipIf(browser === null)(
 );
 
 test.skipIf(!browser)(
-  "Pair an app reopens a finished tab, even while unrelated checks stall",
+  "Claude sign-in resumes in the same tab, masks the code and submits it once",
+  async () => {
+    if (!browser) return;
+    const page = await browser.newPage();
+    let starts = 0;
+    let finishes = 0;
+    try {
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true } })
+      );
+      await page.route("**/run", async (route) => {
+        const { args, input } = route.request().postDataJSON();
+        const reply = (data: unknown) =>
+          route.fulfill({ body: JSON.stringify(data) + "\nexit: 0" });
+        if (args[0] !== "agent-service") return reply({});
+        const ask = JSON.parse(input);
+        if (ask.op === "list")
+          return reply([
+            {
+              instanceId: "claudeAgent",
+              label: "Claude",
+              enabled: true,
+              canSignIn: !finishes,
+              signedIn: !!finishes,
+              note: finishes ? undefined : "run claude auth login",
+            },
+          ]);
+        if (ask.op === "sign-in") {
+          starts++;
+          return reply({ phase: "starting", flowId: "one" });
+        }
+        if (ask.op === "sign-in-state")
+          return reply({ phase: "waiting", flowId: "one", pasteBack: "code" });
+        if (
+          ask.op === "finish-sign-in" &&
+          ask.flowId === "one" &&
+          ask.callback === "synthetic#example"
+        ) {
+          finishes++;
+          return reply({ phase: "succeeded" });
+        }
+        return reply({ phase: "failed" });
+      });
+      await page.goto(setupPageUrlOf(setup.url, "agents"));
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByText("Preparing to sign in.").waitFor();
+      await page.reload();
+      const paste = page.locator("#agent-paste");
+      await paste.waitFor({ timeout: 4000 });
+      expect(await paste.getAttribute("type")).toBe("password");
+      expect(
+        await page.getByRole("button", { name: "Done", exact: true }).count()
+      ).toBe(0);
+      await paste.fill("synthetic#example");
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page
+        .getByText("Signed in", { exact: true })
+        .waitFor({ timeout: 4000 });
+      expect([starts, finishes]).toEqual([1, 1]);
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("signingIn"))
+      ).toBeNull();
+    } finally {
+      await page.context().close();
+    }
+  },
+  15000
+);
+
+test.skipIf(!browser)(
+  "Pair an app and Agent accounts reopen a finished tab while unrelated checks stall",
   async () => {
     if (!browser) return;
     const page = await browser.newPage();
@@ -71,6 +141,17 @@ test.skipIf(!browser)(
       await page.route("**/run", async (route) => {
         const { args } = route.request().postDataJSON();
         if (args[0] === "computer" && stall) await computer.promise;
+        if (args[0] === "agent-service") {
+          const rows = [
+            {
+              instanceId: "claudeAgent",
+              label: "Claude",
+              enabled: true,
+              canSignIn: true,
+            },
+          ];
+          return route.fulfill({ body: JSON.stringify(rows) + "\nexit: 0" });
+        }
         if (args[0] === "pair") pairs++;
         await route.fulfill({
           body:
@@ -83,6 +164,16 @@ test.skipIf(!browser)(
       await page.getByText("Life is set up", { exact: true }).waitFor();
       await page.evaluate(() => sessionStorage.setItem("done", "1"));
       stall = true;
+      await page.goto(setupPageUrlOf(setup.url, trayStepOf("agent-accounts")));
+      const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+      await signIn.waitFor({ timeout: 3000 });
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Agent accounts", exact: true })
+        .click({ timeout: 2000 });
+      await signIn.waitFor({ timeout: 3000 });
+      await page.getByRole("button", { name: "Done", exact: true }).click();
+
       await page.goto(setupPageUrlOf(setup.url, trayStepOf("pair-an-app")));
       const show = page.getByText("Show the code");
       await show.waitFor({ timeout: 3500 });
@@ -219,13 +310,11 @@ test.skipIf(!browser)(
       await page.locator("#whatsapp img").waitFor();
       await page.getByText("Cancel linking").click();
       await page.locator("#whatsapp img").waitFor({ state: "detached" });
-      await page
-        .locator("#whatsapp-file")
-        .setInputFiles({
-          name: "chat.txt",
-          mimeType: "text/plain",
-          buffer: Buffer.from("example"),
-        });
+      await page.locator("#whatsapp-file").setInputFiles({
+        name: "chat.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("example"),
+      });
       await page.getByText(/Chat saved/).waitFor();
       expect(actions).toEqual(["link", "cancel", "import"]);
       await page.locator("#back").click();

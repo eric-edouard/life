@@ -164,7 +164,7 @@ export function stepAnswerOf(id, ctx) {
     case "ai":
       return S.flows.ai?.done === true ? "Continue" : null;
     case "agents":
-      return "Done";
+      return AGENTS.signIn ? null : "Done";
     case "backup":
       if (S.backupKey) {
         return "I saved it";
@@ -707,6 +707,9 @@ const agentStateOf = (a) => {
   if (a.signedIn) {
     return a.account === undefined ? "Signed in" : `Signed in as ${a.account}`;
   }
+  if (AGENTS.signIn?.instanceId === a.instanceId) return "Signing in…";
+  if (a.canInstall) return "Not installed";
+  if (a.canSignIn) return "Not signed in";
   return a.note ?? (a.ready ? "Not signed in" : "Not ready");
 };
 
@@ -729,7 +732,7 @@ const agentSignInOf = (a) => {
       ? step.phase === "starting"
         ? '<div class="say">Preparing to sign in.</div>'
         : ""
-      : `<div class="say">Finish signing in on the page in your browser. <a href="${esc(step.url)}" target="_blank" rel="noopener noreferrer">Open it again</a></div>`;
+      : `<div class="say">${step.pasteBack === "code" ? "Copy the code from the other tab, then come back here." : "Finish signing in on the page in your browser."} <a href="${esc(step.url)}" target="_blank" rel="noopener noreferrer">Open it again</a></div>`;
   const code =
     step.userCode === undefined
       ? ""
@@ -737,7 +740,7 @@ const agentSignInOf = (a) => {
   const paste =
     step.pasteBack === undefined
       ? ""
-      : `<div class="field"><label for="agent-paste">${step.pasteBack === "code" ? "Paste the code from the page" : "Paste the address the page ended on"}</label><input id="agent-paste" autocomplete="off"></div>`;
+      : `<div class="field"><label for="agent-paste">${step.pasteBack === "code" ? "Paste the code from the page" : "Paste the address the page ended on"}</label><input type="password" id="agent-paste" autocomplete="off" spellcheck="false"></div>`;
   const fields = (step.fields ?? [])
     .map(
       (f) =>
@@ -793,7 +796,7 @@ const agentChipsOf = (a) => {
 /** Agent accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
 export function agentsPage() {
   const lead =
-    '<p class="lead">Your agents run on these accounts. Turn on the ones you use and sign in.</p>';
+    '<p class="lead">Sign in to the account you use for Ask Life. You can leave the others alone.</p>';
   if (AGENTS.rows === undefined) {
     return `${mark()}<h2 class="q">Agent accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
   }
@@ -1032,7 +1035,7 @@ export function createStepsUI(ctx) {
         S.app?.phonePaired === true
           ? "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>"
           : "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>";
-      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>First results take a while, often a few hours. They grow overnight.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-web="open">Web address</button><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>Ask Life uses a separate sign-in. Check <b>Agent accounts</b> before asking a question.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Agent accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-accounts>Agent accounts</button><button type="button" class="chip" data-web="open">Web address</button><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();

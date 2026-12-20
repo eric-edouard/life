@@ -118,7 +118,7 @@ const descriptorsOf = (
 export function t3RefusalOf(
   config: T3Config,
   instanceId: string
-): string | undefined {
+): string | { signIn: string } | undefined {
   const settings = config.settings;
   if ((settings?.toolHooks ?? []).length === 0) {
     return "T3 runs without the send guard's tool hooks (it didn't take Life's settings)";
@@ -132,6 +132,18 @@ export function t3RefusalOf(
   const p = config.providers.find((each) => each.instanceId === instanceId);
   if (p === undefined) {
     return `T3 lists no instance ${instanceId}`;
+  }
+  // An installed provider can report both error and unauthenticated. Its raw message refers to
+  // controls in another app and may include a private path. Keep both refusal paths actionable.
+  if (
+    p.auth.status === "unauthenticated" &&
+    p.installed === true &&
+    p.enabled === true
+  ) {
+    const name = p.displayName || p.instanceId;
+    return {
+      signIn: `On your computer, open Life’s menu and choose Agent accounts. Sign in to ${name}, then ask again.`,
+    };
   }
   if (p.status !== "ready") {
     return `its status is ${p.status}${p.message === undefined ? "" : `: ${p.message}`}`;
@@ -221,6 +233,7 @@ export async function requireT3Selection(
   );
   if (!instance) {
     const why = await readT3Refusal(client, s.instanceId);
+    if (typeof why === "object") throw new SelectionRefused(why.signIn);
     throw new SelectionRefused(
       `${s.instanceId} can't run agents on T3 now (${why ?? "it just left T3's list"}): pick another in Settings › Agents`
     );

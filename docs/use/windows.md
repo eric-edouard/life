@@ -24,6 +24,11 @@ needed and opens your browser. Finish sign-in on this PC. Choose **Open it again
 If sign-in stalls, choose **Cancel** and **Try again**. After a failed attempt you can choose
 **Set up Claude later** and pair your phone. Return to **Set up Life…** to finish signing in before using memory.
 
+For Ask Life, open **Agent accounts…** from the **L** menu or **Agent accounts** on the last setup page.
+Find Claude and choose **Sign in** if needed. If the browser gives you a code, copy it, return to that same
+Life tab and paste it into the field under Claude. Choose **Continue**. Wait for **Signed in**, then try
+your question again. Leave other accounts alone. Never share a sign-in code.
+
 ## Pair your phone
 
 [Install Life through TestFlight](install.md#on-your-iphone) on your iPhone. Choose **Show the code** on the PC, keep Life open and
