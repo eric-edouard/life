@@ -405,7 +405,7 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     queue.invalidateStale();
     const afterAnswerPromise = queue.itemsStale();
     let resolvedEarly = false;
-    afterAnswerPromise.then(() => {
+    void afterAnswerPromise.then(() => {
       resolvedEarly = true;
     });
     await Promise.resolve();

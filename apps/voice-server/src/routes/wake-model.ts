@@ -47,9 +47,18 @@ const manifestThreshold = (modelPath: string): number | null => {
     return null;
   }
   try {
-    const raw = JSON.parse(readFileSync(manifestPath, "utf-8")) as {
-      models?: { file?: string; threshold_0_5_val?: number }[];
-    };
+    const raw = z
+      .object({
+        models: z
+          .array(
+            z.object({
+              file: z.string().optional(),
+              threshold_0_5_val: z.number().optional(),
+            })
+          )
+          .optional(),
+      })
+      .parse(JSON.parse(readFileSync(manifestPath, "utf-8")));
     const file = basename(modelPath);
     const entry = raw.models?.find((m) => m.file === file);
     if (
@@ -107,7 +116,7 @@ export function wakeModelRoutes(
     }),
     (c) => {
       const modelPath = config.WAKE_MODEL_PATH ?? defaultWakeModelPath();
-      if (!modelPath || !existsSync(modelPath)) {
+      if (modelPath === null || !existsSync(modelPath)) {
         return c.body(null, 404);
       }
       const bytes = readFileSync(modelPath);

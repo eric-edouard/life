@@ -180,7 +180,9 @@ export function google(
           ? ["--show-completed", "--show-hidden", "--show-deleted"]
           : []),
       ]);
-      return tasks.filter((t) => !t.parent).map((t) => itemOfTask(l, t));
+      return tasks
+        .filter((t) => (t.parent ?? "") === "")
+        .map((t) => itemOfTask(l, t));
     },
     label: "Google Tasks",
     lists,
