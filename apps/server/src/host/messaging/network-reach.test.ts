@@ -110,7 +110,15 @@ describe("messaging integration evidence", () => {
     const reaches = networkReachesOf(
       {
         bridges: new Map([
-          ["line", { ok: false, signedIn: false, text: "signed out" }],
+          [
+            "line",
+            {
+              canReconnectFromPhone: true,
+              ok: false,
+              signedIn: false,
+              text: "signed out",
+            },
+          ],
         ]) as never,
         failingStores: new Map(),
         isHomeserverMissing: undefined,
@@ -127,7 +135,10 @@ describe("messaging integration evidence", () => {
     );
     expect(Object.fromEntries(reaches)).toStrictEqual({
       imessage: { state: "connecting" },
-      line: { state: "signed_out", why: "Sign in in Life on your Mac." },
+      line: {
+        state: "signed_out",
+        why: "On your phone, open Life → Settings → Messaging.",
+      },
     });
   });
 

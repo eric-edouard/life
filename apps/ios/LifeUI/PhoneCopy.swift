@@ -136,6 +136,7 @@ nonisolated public enum PhoneCopy {
     public static let handoffShownMenuBar: String = "Open Life in your computer’s menu bar to finish."
     public static let handoffShownTray: String = "Open Life in your computer’s tray to finish."
     public static let handoffShownComputer: String = "Open Life on your computer to finish."
+    public static let handoffSignIn: String = "You can sign in here or on your computer."
     /// Pending-handoff captions keyed by the server’s `desktopSurface`.
     public static let handoffPendingMenuBar: String =
         "Life puts this in its menu bar as soon as your computer answers."

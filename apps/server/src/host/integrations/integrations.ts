@@ -234,6 +234,7 @@ export function integrationFactsOf(
     ...base,
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys ? bridge.text : undefined,
+    canReconnectFromPhone: bridge?.canReconnectFromPhone,
     imported: d.imported,
     kind: "source",
     now: r.t,
@@ -299,7 +300,13 @@ export interface Integration {
 export function integrationOf(
   o: Omit<
     Integration,
-    "isHiddenInSetup" | "privacy" | "requirements" | "state" | "value" | "why"
+    | "canReconnectFromPhone"
+    | "isHiddenInSetup"
+    | "privacy"
+    | "requirements"
+    | "state"
+    | "value"
+    | "why"
   > & {
     facts: IntegrationFacts;
     isHiddenInSetup?: boolean;
@@ -310,7 +317,9 @@ export function integrationOf(
   return {
     ...(o.backfill ? { backfill: o.backfill } : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
-    ...(o.canReconnectFromPhone ? { canReconnectFromPhone: true } : {}),
+    ...(o.facts.kind === "source" && o.facts.canReconnectFromPhone
+      ? { canReconnectFromPhone: true }
+      : {}),
     group: o.group,
     ...(o.holds ? { holds: o.holds } : {}),
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
@@ -573,7 +582,6 @@ export const networkIntegrationsOf = (
     return integrationOf({
       ...linesFor(d),
       bridgeLinked: b?.signedIn === true,
-      ...(b?.canReconnectFromPhone && { canReconnectFromPhone: true }),
       facts: integrationFactsOf(d, reads),
       group: "messaging",
       icon: n.name,

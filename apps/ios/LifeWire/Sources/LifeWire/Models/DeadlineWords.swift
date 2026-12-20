@@ -69,6 +69,11 @@ extension RequestForOwner {
         ["fix:signed-out/", "fix:not-linked/"].first { ref.hasPrefix($0) }.map { String(ref.dropFirst($0.count)) }
     }
 
+    /// Showing the card on a computer leaves phone sign-in available. A PIN means sign-in is already underway.
+    public var phoneSignInNetwork: String? {
+        needs?.isEmpty == false ? nil : signInNetwork
+    }
+
     /// Who an ask of his list is about, under its title (the prototype's `sub`): the chat or network it comes
     /// through, else "A voice, Sat 14 Nov", else the matter it serves when the title is not already that matter.
     public func rowWho(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {

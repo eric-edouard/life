@@ -200,6 +200,16 @@ extension CanonicalWireTests {
         #expect(card.options.first?.role == .showOnComputer)
         #expect(card.computerHandoff?.state == .shown)
         #expect(card.computerHandoff?.acknowledgedAt != nil)
+        #expect(card.phoneSignInNetwork == "messenger")
+
+        let line = cardJson.replacingOccurrences(of: "messenger", with: "line")
+        let shown = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(line.utf8))
+        #expect(shown.phoneSignInNetwork == "line")
+        let pin = line.replacingOccurrences(
+            of: #""clips": []"#,
+            with: #""needs": [{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}], "clips": []"#)
+        let confirming = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(pin.utf8))
+        #expect(confirming.phoneSignInNetwork == nil)
 
         let resultJson = """
             {

@@ -91,6 +91,7 @@ export type IntegrationFacts = {
       read: { ok: true; at: string | null } | { ok: false; error: string };
       storeFailing?: string;
       bridgeDown?: string;
+      canReconnectFromPhone?: true;
       silentAfter: number;
       now: number;
     }
@@ -130,7 +131,13 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     return {
       state: "waiting_on_user",
       tone: "bad",
-      why: requirementWhyOf(unmet),
+      why:
+        unmet.kind === "sign_in" &&
+        unmet.with === "network" &&
+        f.kind === "source" &&
+        f.canReconnectFromPhone
+          ? "On your phone, open Life → Settings → Messaging."
+          : requirementWhyOf(unmet),
       word: "can't read",
     };
   }
