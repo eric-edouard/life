@@ -1,6 +1,7 @@
 import { describe, expect, test as it, setSystemTime } from "bun:test";
 import { rm } from "node:fs/promises";
 
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ASK_TOLD } from "../../events/events";
 import { readActionLog } from "../../host/agents/action-log";
@@ -18,6 +19,7 @@ import {
   START_HELD_REF_PREFIX,
 } from "../../records/ledger-entry";
 import { KEEP_AT } from "../../records/unit";
+import { readAgentTurnContext } from "../assignments/agent-packet";
 import {
   openAssignment,
   register,
@@ -243,6 +245,21 @@ describe("start-held-single-action-line", (): void => {
     try {
       const f = await seedHeldStartFixture();
       const summary = await readConsumerSummary(f);
+      const assignment = assignmentOf(f.agentService.db, f.assignmentId);
+      if (!assignment) {
+        throw new Error("Missing held assignment");
+      }
+      const packet = await readAgentTurnContext(
+        f.agentService,
+        assignment,
+        false
+      );
+      expect(packet).toContain(
+        JSON.stringify({ ask: f.derivedAsk.id, words: FOLLOW_UP_WORDS })
+      );
+      expect(packet).toContain(
+        JSON.stringify({ ask: f.ordinaryId, words: ORDINARY_WORDS })
+      );
       const expectedIds = [f.startAsk.id, f.ordinaryId];
       expect(f.started).toStrictEqual({ id: f.worker });
       expect(isSpokenOrForwardedOwnerAsk(f.derivedAsk)).toBe(true);

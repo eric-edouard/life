@@ -119,14 +119,13 @@ export function forwardedWordsOf(
     }
     try {
       const { entry, words } = readForwardedOwnerAsk(service, s, ask);
-      return entry === undefined
-        ? []
-        : [
-            asDataOf(
-              "read_forwarded_owner_ask",
-              JSON.stringify({ ask, entry, words })
-            ),
-          ];
+      // A Start on held work has no thread entry. The authorized quote still belongs here.
+      return [
+        asDataOf(
+          "read_forwarded_owner_ask",
+          JSON.stringify({ ask, entry, words })
+        ),
+      ];
     } catch (error) {
       if (error instanceof Refused) {
         return [];
