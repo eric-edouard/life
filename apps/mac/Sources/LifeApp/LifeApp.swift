@@ -17,7 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         supervisor = Supervisor(
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
-            refreshVoice: { await Helper.run(["voice", "start", "--refresh"]).code })
+            refreshVoice: { await Helper.run(["voice", "start", "--refresh"]).code },
+            readEmbedderModel: { await $0.status.embedderModel() },
+            setSemanticModelAction: { enabled in
+                await Helper.run(["settings", "set", "search.semanticModel", enabled ? "true" : "false"]).code
+            })
         super.init()
     }
 

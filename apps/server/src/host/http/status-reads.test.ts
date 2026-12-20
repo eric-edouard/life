@@ -448,3 +448,58 @@ test("POST /network/sign-in streams live stages as NDJSON and aborts server work
     await srv.stop(true);
   }
 });
+
+test("GET /status/embedder requires local key, loopback Host, no Origin, and returns disk-derived progress", async () => {
+  const key = localKey();
+  const reading = createStatusReads(
+    keyRefusal(),
+    LOCAL_PORT,
+    undefined,
+    readFastIntegrations,
+    undefined,
+    {},
+    () => ({
+      downloadedBytes: 120_000_000,
+      state: "downloading",
+      totalBytes: 333_590_944,
+    })
+  );
+  const ok = await reading.request(
+    new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+      headers: {
+        authorization: `Bearer ${key}`,
+        host: `127.0.0.1:${LOCAL_PORT}`,
+      },
+    })
+  );
+  expect([ok.status, await ok.json()]).toStrictEqual([
+    200,
+    {
+      downloadedBytes: 120_000_000,
+      state: "downloading",
+      totalBytes: 333_590_944,
+    },
+  ]);
+  const unauth = await reading.request(
+    new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+      headers: { host: `127.0.0.1:${LOCAL_PORT}` },
+    })
+  );
+  expect(unauth.status).toBe(401);
+  const crossOrigin = await reading.request(
+    new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+      headers: {
+        authorization: `Bearer ${key}`,
+        host: `127.0.0.1:${LOCAL_PORT}`,
+        origin: `http://127.0.0.1:${LOCAL_PORT}`,
+      },
+    })
+  );
+  expect(crossOrigin.status).toBe(403);
+  const pub = await publicPortRoutes(undefined).request(
+    new Request("http://127.0.0.1:46200/status/embedder", {
+      headers: { authorization: `Bearer ${key}` },
+    })
+  );
+  expect(pub.status).not.toBe(200);
+});

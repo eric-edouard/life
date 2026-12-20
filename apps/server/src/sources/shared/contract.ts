@@ -513,6 +513,8 @@ export type Descriptor = {
   capturesOnItsOwn?: true;
   /** What keeps it from being read now (a permission, an app never opened, a part not set up); nothing when it can be. */
   missing?: () => string | undefined;
+  /** True when the underlying local store path itself is absent (`ENOENT`), distinct from a permission denial. */
+  storeAbsent?: () => boolean;
   /** Its chats as Messaging reads them (glossary "messaging reads"); none for a source Messaging doesn't list. */
   messaging?: MessagingReads;
   /** How `bun life import` brings in its own export; none for a source without one. */

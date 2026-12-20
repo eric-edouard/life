@@ -297,3 +297,24 @@ test("payments go red once no bank sync worked for 12 hours, as when the watcher
     word: "can't read",
   });
 });
+
+test("an absent local store (`storeAbsent: true`) is reported as not found before blaming Full Disk Access", () => {
+  const result = integrationHealthOf({
+    kind: "source",
+    missing: "Life couldn’t find Photos Library.photoslibrary in Pictures.",
+    now,
+    on: true,
+    read: { error: "ENOENT", ok: false },
+    requirements: [
+      { check: "full_disk_access", done: false, kind: "permission" },
+    ],
+    silentAfter: 7 * 24 * HOUR,
+    storeAbsent: true,
+  });
+  expect(result).toEqual({
+    state: "waiting_on_user",
+    tone: "idle",
+    why: "Life couldn’t find Photos Library.photoslibrary in Pictures.",
+    word: "not found",
+  });
+});

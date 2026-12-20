@@ -90,6 +90,7 @@ export type IntegrationFacts = {
       awaitingArchive?: boolean;
       imported?: boolean;
       read: { ok: true; at: string | null } | { ok: false; error: string };
+      storeAbsent?: boolean;
       storeFailing?: string;
       bridgeDown?: string;
       canReconnectFromPhone?: true;
@@ -134,10 +135,24 @@ const awaitingArchiveHealthOf = (
       };
 };
 
-/** An integration's state, in the order the user meets it: off, a requirement missing, not readable, then by kind. */
+/** An integration's state, in the order the user meets it: off, absent local store, a requirement missing, not readable, then by kind. */
 export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
   if (!f.on) {
     return { state: "off", tone: "idle", word: "off" };
+  }
+  // An absent local library (`ENOENT`, e.g. no Photos Library in Pictures) must never falsely blame Full Disk Access.
+  if (
+    f.kind === "source" &&
+    f.storeAbsent === true &&
+    f.missing !== undefined &&
+    f.missing !== ""
+  ) {
+    return {
+      state: "waiting_on_user",
+      tone: "idle",
+      why: f.missing,
+      word: "not found",
+    };
   }
   // A device is no step of its own to wait on: the voice server's own `missing` and the phone's silence judge it. An
   // optional key (a fallback router's) never blocks.

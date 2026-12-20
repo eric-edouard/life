@@ -28,6 +28,7 @@ import {
   ensureEmbedderModel,
   isEmbedderModelDisabled,
   parseValidContentRange,
+  readEmbedderModelStatus,
   retryEmbedderModelDownload,
   verifyCachedEmbedderModel,
 } from "./embedder-model";
@@ -622,5 +623,53 @@ describe("on-demand embedder download lifecycle (M7)", () => {
     } finally {
       srv.stop();
     }
+  });
+
+  test("readEmbedderModelStatus derives pending, downloading, disabled, and ready purely from disk", async () => {
+    const dir = scratch();
+    const payload = new Uint8Array(64 * 1024).fill(7);
+    const sha256 = sha256Hex(payload);
+    const file = {
+      bytes: payload.length,
+      sha256,
+      url: "http://127.0.0.1/m.gguf",
+    };
+
+    expect(readEmbedderModelStatus(dir, file, true)).toEqual({
+      downloadedBytes: 0,
+      state: "pending",
+      totalBytes: payload.length,
+    });
+
+    writeFileSync(embedderPartPath(dir, file), payload.subarray(0, 16_384));
+    expect(readEmbedderModelStatus(dir, file, true)).toEqual({
+      downloadedBytes: 16_384,
+      state: "downloading",
+      totalBytes: payload.length,
+    });
+
+    cancelEmbedderModelDownload(dir, file);
+    expect(readEmbedderModelStatus(dir, file, true)).toEqual({
+      downloadedBytes: 0,
+      state: "disabled",
+      totalBytes: payload.length,
+    });
+
+    retryEmbedderModelDownload(dir, file);
+    expect(readEmbedderModelStatus(dir, file, false)).toEqual({
+      downloadedBytes: 0,
+      state: "disabled",
+      totalBytes: payload.length,
+    });
+
+    writeFileSync(embedderModelPath(dir, file), payload);
+    expect(await verifyCachedEmbedderModel(dir, file)).toBe(
+      embedderModelPath(dir, file)
+    );
+    expect(readEmbedderModelStatus(dir, file, true)).toEqual({
+      downloadedBytes: payload.length,
+      state: "ready",
+      totalBytes: payload.length,
+    });
   });
 });

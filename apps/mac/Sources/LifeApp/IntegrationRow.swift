@@ -1,3 +1,4 @@
+import AppKit
 import LifeAppWire
 import LifeWire
 import SwiftUI
@@ -7,12 +8,15 @@ struct IntegrationRow: View {
     let integration: Integration
     var onSignIn: (() -> Void)?
     let openDiskAccess: () -> Void
+    var showInFinder: () -> Void = {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+    }
     @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
             Button {
-                if integration.menuOpensDiskAccess { openDiskAccess() } else { expanded.toggle() }
+                expanded.toggle()
             } label: {
                 HStack(alignment: .top, spacing: Brand.Spacing.row) {
                     Circle().fill(dot).frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot)
@@ -23,21 +27,34 @@ struct IntegrationRow: View {
                             .font(Brand.sans(Brand.FontSize.caption))
                             .foregroundStyle(integration.state == .broken ? Brand.flag : Brand.muted)
                         if integration.menuOpensDiskAccess {
-                            Text("Open System Settings").font(Brand.sans(Brand.FontSize.caption))
+                            if expanded {
+                                Text(
+                                    "Switch Life on in Full Disk Access. If Life isn’t listed, click + or drag Life from Finder, then choose Quit & Reopen."
+                                )
+                                .font(Brand.sans(Brand.FontSize.caption))
+                                .foregroundStyle(Brand.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            }
                         } else if expanded {
-                            Text(integration.menuHelp).font(Brand.sans(Brand.FontSize.caption))
+                            Text(integration.menuHelp)
+                                .font(Brand.sans(Brand.FontSize.caption))
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: Brand.Size.none)
-                    Image(
-                        systemName: integration.menuOpensDiskAccess
-                            ? "arrow.up.right" : expanded ? "chevron.up" : "chevron.down"
-                    )
-                    .foregroundStyle(Brand.muted)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(Brand.muted)
                 }
                 .menuRow()
             }
             .buttonStyle(.plain)
+            if integration.menuOpensDiskAccess {
+                HStack(spacing: Brand.Spacing.s) {
+                    Chip(words: "Open Full Disk Access", small: true, act: openDiskAccess)
+                    Chip(words: "Show Life in Finder", small: true, act: showInFinder)
+                }
+                .padding(.horizontal, Brand.Spacing.row)
+            }
             if let onSignIn {
                 Chip(words: "Sign back in", small: true, act: onSignIn)
                     .padding(.horizontal, Brand.Spacing.row)

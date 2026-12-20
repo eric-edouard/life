@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { HOUR, iso } from "../../core/clock";
-import { unreadable } from "../../core/file-access";
+import { isFileAbsent, unreadable } from "../../core/file-access";
 import { HOME } from "../../core/platform";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
@@ -639,6 +639,7 @@ export const photosSource: Descriptor = {
       "Life can’t read the Photos library in Pictures.",
       "Life couldn’t find Photos Library.photoslibrary in Pictures."
     ),
+  storeAbsent: () => isFileAbsent(PHOTOS_DB),
   name: "photos",
   newest: newestPhoto,
   photos: {

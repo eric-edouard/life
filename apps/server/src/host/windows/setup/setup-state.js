@@ -4,13 +4,8 @@
 import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
-/** Pairing ends Windows setup, so choose the address just before it. */
-export const STEPS = SETUP_CATALOG.pages.flatMap((id) => {
-  if (id === "messaging" || id === "address") {
-    return [];
-  }
-  return id === "pair" ? ["address", id] : [id];
-});
+/** Windows setup follows the shared catalog order (`backup -> address -> pair`), skipping Mac-only `messaging`. */
+export const STEPS = SETUP_CATALOG.pages.filter((id) => id !== "messaging");
 /** The languages setup offers, in the design's order. */
 export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
 /** The three answers of "How far back", by the range's place (the helper offers exactly these three). */

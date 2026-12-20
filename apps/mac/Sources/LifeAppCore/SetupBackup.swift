@@ -5,7 +5,13 @@ extension Setup {
     public var backupAnswer: String { folders.isEmpty ? "Skip for now" : "Back up here" }
     public func submitBackup() async {
         guard !startingBackup else { return }
-        if folders.isEmpty { advance() } else { await startBackup() }
+        if folders.isEmpty { await advanceFromBackup() } else { await startBackup() }
+    }
+
+    /// Ensures the web address has been read after `started` flipped before leaving Backup so `.address` is live ahead of `.pair`.
+    public func advanceFromBackup() async {
+        await ensureAddressLoaded()
+        advance()
     }
 
     // MARK: - Step 8: the copy
@@ -50,12 +56,18 @@ extension Setup {
         await refreshVoiceConfiguration()
     }
 
-    /// "I saved it": the key leaves the page, and the last step comes.
+    /// "I saved it": the key leaves the page, and the next step comes (ensuring `.address` is loaded first).
     public func savedKey() {
         guard backupKey != nil else { return }
         // Clearing the key removes Backup from the live steps. Move from Backup while it is still shown.
         advance()
         backupKey = nil
+    }
+
+    public func finishSavedKey() async {
+        guard backupKey != nil else { return }
+        await ensureAddressLoaded()
+        savedKey()
     }
 
     /// A folder tapped: where the copy would go.

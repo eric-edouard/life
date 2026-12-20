@@ -198,6 +198,7 @@ extension Setup {
             codexStatus = "Signed in to ChatGPT for voice summaries."
             lastCodexFeedbackAction = .signingInForVoice
             lastFailedCodexAction = nil
+            host.activate()
             await refresh()
         }
     }

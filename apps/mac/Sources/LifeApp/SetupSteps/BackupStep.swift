@@ -54,7 +54,10 @@ struct BackupStep: View {
                         }
                     }
                 }
-                Part(at: 4) { Chip(words: "Skip for now") { setup.advance() }.disabled(setup.startingBackup) }
+                Part(at: 4) {
+                    Chip(words: "Skip for now") { Task { await setup.advanceFromBackup() } }
+                        .disabled(setup.startingBackup)
+                }
                 Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
             }
             if let why = setup.backupWhy {
@@ -78,7 +81,7 @@ struct BackupStep: View {
 
     /// The key, once: what he copies, and the one sentence saying nobody else can open the copy.
     private func saved(_ key: String) -> some View {
-        SetupPage(setup: setup, answer: "I saved it", act: { setup.savedKey() }) {
+        SetupPage(setup: setup, answer: "I saved it", act: { Task { await setup.finishSavedKey() } }) {
             Part(at: 0) { Question("Keep this key somewhere safe") }
             Part(at: 1) { Lead("It opens your backup if this Mac is lost. It is shown only now.") }
             Part(at: 2) { KeyBlock(key: key) }

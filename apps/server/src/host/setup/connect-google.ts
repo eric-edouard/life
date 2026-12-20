@@ -33,6 +33,10 @@ const AUTH_MS = 6 * MIN;
 const NOT_FINISHED_WORDS =
   /timed out|timeout waiting|deadline exceeded|cancel|access_denied|didn't answer|interrupt/iu;
 
+/** Google Workspace admin policy blocks (explicit OAuth or browser policy errors). */
+const WORKSPACE_BLOCKED_WORDS =
+  /admin_policy_enforced|org_internal|not authorized to access google workspace|blocked by your organization/iu;
+
 /** What `connectGoogle` runs gog through, and the client JSON this build carries; a test passes both. */
 interface ConnectOptions {
   /** The JSON `scripts/packaging/app.ts` copied in, `<LIFE_CODE_DIR>/google-client.json` by default. */
@@ -134,10 +138,18 @@ export async function applyGoogleConnectDefaults(address: string) {
   }
 }
 
+/** What setup shows when a Google Workspace admin blocks OAuth for Life. */
+export const SIGN_IN_WORKSPACE_BLOCKED =
+  "Your Google Workspace admin blocked Life. Ask your admin to allow it, or connect a personal Google account.";
+
 /** What setup shows when he closed, refused or let the browser's sign-in run out. */
 export const SIGN_IN_NOT_FINISHED =
-  "Sign-in wasn't finished. Connect again to retry.";
+  "Sign-in wasn't finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now.";
 
-/** What setup shows for gog's words: plain words for a sign-in he didn't finish, else gog's own words. */
-export const signInWhyOf = (gogWords: string): string =>
-  NOT_FINISHED_WORDS.test(gogWords) ? SIGN_IN_NOT_FINISHED : gogWords;
+/** What setup shows for gog's words: Workspace policy guidance, plain words for a sign-in he didn't finish, else gog's own words. */
+export const signInWhyOf = (gogWords: string): string => {
+  if (WORKSPACE_BLOCKED_WORDS.test(gogWords)) {
+    return SIGN_IN_WORKSPACE_BLOCKED;
+  }
+  return NOT_FINISHED_WORDS.test(gogWords) ? SIGN_IN_NOT_FINISHED : gogWords;
+};

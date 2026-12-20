@@ -50,6 +50,10 @@ public final class Supervisor {
     /// A failed gateway read leaves setup's known steps and the last successful list intact.
     public private(set) var integrations: [Integration] = []
     public private(set) var integrationsLoaded = false
+    /// Disk-derived on-demand semantic search model download status (`GET /status/embedder`).
+    public private(set) var embedderModel: EmbedderModelStatus?
+    public private(set) var embedderActionBusy = false
+    public private(set) var embedderPausedInMenu = false
     /// Active steps sent from the phone ("Show on my computer") to Life's menu bar; acknowledged as soon as loaded.
     public private(set) var handoffs: [ComputerHandoff] = []
     public private(set) var helperFailure: HelperReadFailure?
@@ -70,6 +74,8 @@ public final class Supervisor {
     private let now: @MainActor () -> Date
     private let makeTimer: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer
     private let readIntegrations: @MainActor (Info) async -> Result<[Integration], HelperReadFailure>
+    private let readEmbedderModel: @MainActor (Info) async -> Result<EmbedderModelStatus, HelperReadFailure>
+    private let setSemanticModelAction: @MainActor (Bool) async -> Int32
     private let readHandoffs: @MainActor (Info, String?, Int) async -> Result<ComputerHandoffsReply, HelperReadFailure>
     private let ackHandoffs: @MainActor (Info, [String]) async -> Bool
     private let openHandoffAction: @MainActor (Info, String) async -> Bool
@@ -137,6 +143,10 @@ public final class Supervisor {
         readIntegrations: @escaping @MainActor (Info) async -> Result<[Integration], HelperReadFailure> = {
             await $0.status.integrations()
         },
+        readEmbedderModel: @escaping @MainActor (Info) async -> Result<EmbedderModelStatus, HelperReadFailure> = { _ in
+            .failure(.unreachable)
+        },
+        setSemanticModelAction: @escaping @MainActor (Bool) async -> Int32 = { _ in 1 },
         readHandoffs:
             @escaping @MainActor (Info, String?, Int) async -> Result<ComputerHandoffsReply, HelperReadFailure> = {
                 await $0.status.handoffs(after: $1, waitMs: $2)
@@ -158,7 +168,8 @@ public final class Supervisor {
         }
     ) {
         self.readInfo = readInfo; self.process = process; self.refreshVoice = refreshVoice
-        self.delay = delay; self.readIntegrations = readIntegrations; self.readHandoffs = readHandoffs
+        self.delay = delay; self.readIntegrations = readIntegrations; self.readEmbedderModel = readEmbedderModel
+        self.setSemanticModelAction = setSemanticModelAction; self.readHandoffs = readHandoffs
         self.ackHandoffs = ackHandoffs; self.openHandoffAction = openHandoffAction
         self.dismissHandoffAction = dismissHandoffAction; self.handoffDelay = handoffDelay
         self.now = now; self.runProcess = runProcess; self.makeTimer = makeTimer
@@ -250,7 +261,39 @@ public final class Supervisor {
         case .success(let loaded): integrations = loaded; integrationsFailure = nil
         case .failure(let failure): integrationsFailure = failure
         }
-        if info.started { integrationsLoaded = true }
+        if info.started {
+            integrationsLoaded = true
+            await refreshEmbedderModel()
+        } else {
+            embedderModel = nil
+        }
+    }
+
+    public func refreshEmbedderModel() async {
+        guard !isStopped, !isAsleep, let info, info.started else {
+            embedderModel = nil
+            return
+        }
+        let current = generation
+        if case .success(let status) = await readEmbedderModel(info) {
+            guard !isStopped, !isAsleep, generation == current else { return }
+            embedderModel = status
+            if status.state == .ready || status.state == .downloading {
+                embedderPausedInMenu = false
+            }
+        }
+    }
+
+    /// Toggles the on-demand semantic search model strictly through `settings-gate.ts` (`search.semanticModel`).
+    public func setSemanticModel(enabled: Bool) async {
+        guard !embedderActionBusy else { return }
+        embedderActionBusy = true
+        defer { embedderActionBusy = false }
+        let code = await setSemanticModelAction(enabled)
+        if code == 0 {
+            embedderPausedInMenu = !enabled
+            await refreshEmbedderModel()
+        }
     }
 
     /// Reads active menu-bar handoffs now and immediately acknowledges any newly arrived steps back to the gateway.

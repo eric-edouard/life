@@ -41,6 +41,7 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   newest: new Map(),
   now: new Date("2026-11-28T09:00:00.000Z"),
   on: new Set(["telegram"]),
+  storeAbsent: new Map(),
   t: Date.parse("2026-11-28T09:00:00.000Z"),
   turn: { ok: true, value: null },
   ...over,

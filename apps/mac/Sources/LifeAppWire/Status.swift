@@ -1,6 +1,28 @@
 import Foundation
 import LifeWire
 
+/// Disk-derived on-demand semantic search model download status (`GET /status/embedder`).
+public struct EmbedderModelStatus: Decodable, Equatable, Sendable {
+    public enum State: String, Decodable, Equatable, Sendable {
+        case disabled, downloading, pending, ready
+    }
+
+    public let state: State
+    public let downloadedBytes: Int64
+    public let totalBytes: Int64
+
+    public init(state: State, downloadedBytes: Int64, totalBytes: Int64) {
+        self.state = state
+        self.downloadedBytes = downloadedBytes
+        self.totalBytes = totalBytes
+    }
+
+    public var fraction: Double {
+        guard totalBytes > 0 else { return 0 }
+        return min(1, max(0, Double(downloadedBytes) / Double(totalBytes)))
+    }
+}
+
 /// The gateway's status reads on this Mac (`apps/server/src/host/http/status-reads.ts`, the local port) and the key
 /// that opens them.
 public struct Status: Decodable, Sendable {
@@ -33,6 +55,10 @@ public struct Status: Decodable, Sendable {
 
     public func integrations() async -> Result<[Integration], HelperReadFailure> {
         await readResult("status/integrations")
+    }
+
+    public func embedderModel() async -> Result<EmbedderModelStatus, HelperReadFailure> {
+        await readResult("status/embedder")
     }
 
     /// Reads active menu-bar handoffs (`GET /status/handoffs`). Pass `after` and `waitMs` to long-poll for changes.

@@ -10,6 +10,11 @@ struct AddressStep: View {
 
     private func pick() { Task { await picker.pick() } }
 
+    /// True during initial onboarding when pairing still follows the web address step.
+    private var advancesToPair: Bool {
+        setup.live.contains(.pair) && !setup.paired && setup.supervisor.info?.phonePaired != true
+    }
+
     var body: some View {
         Group {
             if picker.phase == .picking {
@@ -19,7 +24,14 @@ struct AddressStep: View {
                     isAnswerOn: picker.canContinue, act: { pick() }
                 ) { picking }
             } else {
-                SetupPage(setup: setup, answer: "Done", isAnswerOn: picker.phase != .making, act: { setup.finish() }) {
+                SetupPage(
+                    setup: setup,
+                    answer: advancesToPair ? "Continue" : "Done",
+                    isAnswerOn: picker.phase != .making,
+                    act: {
+                        if advancesToPair { setup.advance() } else { setup.finish() }
+                    }
+                ) {
                     after
                 }
             }

@@ -9,6 +9,7 @@ import { integrationsNow } from "../integrations/integrations";
 import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
 import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
 import { SiteUse } from "../owner-requests/signed-in-site-call";
+import { readEmbedderModelStatus } from "../processes/embedder-model";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
@@ -24,6 +25,7 @@ const HandoffIdBody = z.object({ id: z.string().min(1).max(200) }).strict();
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
+// - `GET /status/embedder`: disk-derived on-demand semantic search model download status (`host/processes/embedder-model.ts`).
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
@@ -43,7 +45,8 @@ export function createStatusReads(
     clear?: typeof clearComputerHandoff;
     open?: typeof openComputerHandoffAction;
     read?: typeof readComputerHandoffsReply;
-  } = {}
+  } = {},
+  readEmbedder = readEmbedderModelStatus
 ) {
   const admit = localAdmission(port, refusal);
   const readHandoffs = handoffOps.read ?? readComputerHandoffsReply;
@@ -54,6 +57,9 @@ export function createStatusReads(
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
     .get("/status/integrations", async () =>
       Response.json(await readIntegrations(), { headers: HEADERS })
+    )
+    .get("/status/embedder", () =>
+      Response.json(readEmbedder(), { headers: HEADERS })
     )
     .get("/status/handoffs", async (c) => {
       const after = c.req.query("after");

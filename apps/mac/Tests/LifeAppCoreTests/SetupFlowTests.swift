@@ -126,8 +126,8 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "pair")
     }
 
-    @Test("setup-backup-pair: saving the key lands on pairing even when an address is available")
-    func savedBackupLeadsToPairing() async throws {
+    @Test("setup-backup-address-pair: saving the key lands on address when a name is available, then pairing")
+    func savedBackupLeadsToAddressThenPairing() async throws {
         let replay = try Replay()
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
@@ -137,10 +137,14 @@ struct SetupReplayGateway: WebAddressGateway {
         setup.backupKey = "sample"
         setup.hasBackup = true
         #expect(setup.step == .backup && setup.live.contains(.address))
-        setup.savedKey()
-        #expect(setup.backupKey == nil && setup.step == .pair)
-        setup.savedKey()  // A repeated tap cannot advance past pairing.
-        #expect(setup.step == .pair && replay.setup().step == .pair)
+        await setup.finishSavedKey()
+        #expect(setup.backupKey == nil && setup.step == .address && setup.canGoBack)
+        setup.savedKey()  // A repeated tap cannot advance past address.
+        let reopened = replay.setup()
+        await reopened.refresh()
+        #expect(setup.step == .address && reopened.step == .address)
+        setup.advance()
+        #expect(setup.step == .pair)
     }
 
     @Test("setup-flow-order: steps come in the catalog's order, an answered one skipped, and the place is kept")
@@ -151,7 +155,7 @@ struct SetupReplayGateway: WebAddressGateway {
         await replay.supervisor.refresh()
         await setup.address.read()
         // Started: "you" is answered. Not answered yet: the AI (not working), far (no pick), the copy (none).
-        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .backup, .pair, .address])
+        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .backup, .address, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -179,27 +183,24 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     @Test(
-        "setup-phone-pairs: pairing on the pairing step goes to the address, or ends setup when there is none to pick")
-    func phonePairingGoesToAddressOrFinishes() async throws {
+        "setup-phone-pairs: pairing on the final pairing step finishes setup even with a pending address name")
+    func phonePairingFinishesWithoutBouncingBackToAddress() async throws {
         for hasName in [true, false] {
             let replay = try Replay()
             replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
             let setup = replay.setup(
                 step: .pair, gateway: SetupReplayGateway(name: hasName ? "k3f9q2m7xa.hostedbyme.app" : nil))
             await replay.supervisor.refresh()
+            await setup.ensureAddressLoaded()
             setup.enterPair()
             try await eventually { setup.pairingCode == "ABC123" }
             #expect(setup.qr != nil && !setup.pairedAtEntry)
             replay.info = try answer(paired: true, wanted: [])
             await setup.refresh()
-            #expect(setup.paired)
-            if hasName {
-                try await eventually { setup.step == .address }
-                #expect(replay.closed == 0)
-            } else {
-                try await eventually { replay.closed == 1 }
-                #expect(replay.defaults.string(forKey: Setup.keptStep) == nil)
-            }
+            #expect(setup.paired && !setup.canGoBack)
+            try await eventually { replay.closed == 1 }
+            #expect(replay.defaults.string(forKey: Setup.keptStep) == nil)
+            #expect(replay.defaults.stringArray(forKey: Setup.keptTicked) == nil)
         }
     }
 
@@ -410,16 +411,19 @@ func replayEverySetupPage() async throws {
     #expect(setup.step == .far)
     await setup.submitFar()
     #expect(setup.step == .backup)
+    replay.info = try answer(started: true, paired: false, wanted: [])
+    await setup.refresh()
     await setup.submitBackup()
+    #expect(setup.step == .address)
+    await setup.address.pick()
+    #expect(setup.address.phase == .waiting)
+    setup.advance()
     #expect(setup.step == .pair)
     setup.enterPair()
     try await eventually { setup.pairingCode == "fixture-code" }
     replay.info = try answer(paired: true, wanted: [])
     await setup.refresh()
-    try await eventually { setup.step == .address }
-    await setup.address.pick()
-    #expect(setup.address.phase == .waiting)
-    setup.finish()
+    try await eventually { replay.closed == 1 }
     #expect(replay.closed == 1 && replay.defaults.string(forKey: Setup.keptStep) == nil)
 }
 
@@ -836,7 +840,8 @@ internal func googleSignInOneAtATime() async throws {
     release.finish()
     await first.value
     #expect(!setup.isSigningInToGoogle && setup.googleSignInNote == nil)
-    #expect(setup.rowWhy["google"] == "Sign-in wasn't finished. Connect again to retry.")
+    #expect(setup.rowWhy["google"]?.contains("Google Workspace") == true)
+    #expect(!setup.ticked.contains("google"))
 }
 
 @MainActor
@@ -849,7 +854,7 @@ internal func fullDiskAccessWhenLifeIsNotListed() async throws {
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
     setup.askForFullDiskAccess()
-    #expect(setup.say.contains("If Life isn't in the list, press + and choose Life in Applications."))
+    #expect(setup.say.contains { $0.contains("drag Life from Finder") })
     #expect(setup.say.contains { $0.contains("Quit & Reopen") })
 }
 

@@ -17,6 +17,7 @@ extension Setup {
         agents = rows
         if let flow = agentSignIn, rows.contains(where: { $0.instanceId == flow.instanceId && $0.signedIn }) {
             agentSignIn = nil
+            host.activate()
         }
     }
 
