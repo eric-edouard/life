@@ -98,7 +98,7 @@ export interface ArtifactCapabilitiesSnapshot {
   designSkills: {
     installed: DiscoveredDesignSkill[];
     offerState: ArtifactPreferences["designSkillOffer"];
-    pinnedFrontendDesignSource: PinnedDesignSkillSource | null;
+    pinnedFrontendDesignSource: PinnedDesignSkillSource;
     preferredAvailable: string | null;
     shouldOfferFrontendDesign: boolean;
   };
@@ -417,9 +417,7 @@ export function readArtifactCapabilities(
     designSkills: {
       installed,
       offerState: preferences.designSkillOffer,
-      pinnedFrontendDesignSource: shouldOfferFrontendDesign
-        ? PINNED_FRONTEND_DESIGN_SOURCE
-        : null,
+      pinnedFrontendDesignSource: PINNED_FRONTEND_DESIGN_SOURCE,
       preferredAvailable,
       shouldOfferFrontendDesign,
     },

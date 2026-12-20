@@ -193,12 +193,25 @@ const PrefsSchema = z.object({
 const ContextSchema = z.object({
   designSkills: z.object({
     offerState: PrefsSchema.shape.designSkillOffer,
-    pinnedFrontendDesignSource: PinnedSourceSchema.nullable(),
+    pinnedFrontendDesignSource: PinnedSourceSchema,
     preferredAvailable: z.string().nullable(),
     shouldOfferFrontendDesign: z.boolean(),
   }),
   preferences: PrefsSchema,
 });
+
+const PrefsResponseSchema = z.object({ preferences: PrefsSchema });
+
+const EXPECTED_PINNED_DIGESTS = [
+  {
+    path: "SKILL.md",
+    sha256: "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3",
+  },
+  {
+    path: "LICENSE.txt",
+    sha256: "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+  },
+];
 
 describe("artifact designSkill reset and pinned frontend-design source", () => {
   test("owner-quoted resetDesignSkill restores automatic discovery after null opt-out and custom names without repeating offers", async () => {
@@ -217,6 +230,27 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
         await callAgentToolOf(t, mainId, "read_artifact_context", {}),
         ContextSchema
       );
+    const updatePrefs = async (args: object) =>
+      toolJsonOf(
+        await callAgentToolOf(t, mainId, "update_artifact_preferences", args),
+        PrefsResponseSchema
+      ).preferences;
+    const expectDesignSkills = async (expected: {
+      preferredAvailable: string | null;
+      shouldOfferFrontendDesign: boolean;
+    }) => {
+      const ctx = await readContext();
+      expect(ctx.designSkills.preferredAvailable).toBe(
+        expected.preferredAvailable
+      );
+      expect(ctx.designSkills.shouldOfferFrontendDesign).toBe(
+        expected.shouldOfferFrontendDesign
+      );
+      expect(ctx.designSkills.pinnedFrontendDesignSource).toEqual(
+        eligible.designSkills.pinnedFrontendDesignSource
+      );
+      return ctx;
+    };
 
     // 1. Fresh context is eligible and supplies the exact verified pinned upstream source.
     openMainTurn(t, mainId, "Make a weekend trip guide.");
@@ -245,23 +279,40 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
       url: "https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design",
     });
 
-    // Record the one-time offer once; subsequent reads hide pinnedFrontendDesignSource and never re-offer.
-    const offered = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkillOffer: {
-          scope: "user",
-          source: PINNED_FRONTEND_DESIGN_SOURCE.repository,
-          status: "offered",
-          version: PINNED_FRONTEND_DESIGN_SOURCE.commit,
-        },
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(offered.preferences.designSkillOffer.status).toBe("offered");
+    // Record the one-time offer once; subsequent turns keep pinnedFrontendDesignSource readable without re-offering.
+    const offerPayload = {
+      designSkillOffer: {
+        scope: "user",
+        source: PINNED_FRONTEND_DESIGN_SOURCE.repository,
+        status: "offered",
+        version: PINNED_FRONTEND_DESIGN_SOURCE.commit,
+      },
+    };
+    const offered = await updatePrefs(offerPayload);
+    expect(offered.designSkillOffer.status).toBe("offered");
 
-    const afterOffer = await readContext();
-    expect(afterOffer.designSkills.shouldOfferFrontendDesign).toBe(false);
-    expect(afterOffer.designSkills.pinnedFrontendDesignSource).toBeNull();
+    // Real separate owner approval turn re-reads both pinned digests and confirms no repeat offer.
+    openMainTurn(t, mainId, "Yes, install frontend-design for my artifacts.");
+    const approvalContext = await expectDesignSkills({
+      preferredAvailable: null,
+      shouldOfferFrontendDesign: false,
+    });
+    expect(approvalContext.designSkills.offerState.status).toBe("offered");
+    expect(
+      approvalContext.designSkills.pinnedFrontendDesignSource.files.map(
+        ({ path, sha256 }) => ({ path, sha256 })
+      )
+    ).toEqual(EXPECTED_PINNED_DIGESTS);
+    const repeatOfferOnApprovalTurn = toolAnswerOf(
+      await callAgentToolOf(
+        t,
+        mainId,
+        "update_artifact_preferences",
+        offerPayload
+      )
+    );
+    expect(repeatOfferOnApprovalTurn.isError).toBe(true);
+    expect(repeatOfferOnApprovalTurn.text).toContain("not eligible");
 
     // 2. Owner opts out (`designSkill: null`) alongside custom standing prefs while an active skill exists.
     const frontendDir = join(codexHome, "skills", "frontend-design");
@@ -274,33 +325,30 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
     const optOutTurn =
       "Disable artifact design skills, remove the default footer, use neutral styling, hide theme switch, and default shares to 7 days.";
     openMainTurn(t, mainId, optOutTurn);
-    const optedOut = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        defaultShareDays: 7,
-        designSkill: null,
-        footer: null,
-        said: optOutTurn,
-        themeSwitch: false,
-        useLifeTheme: false,
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(optedOut.preferences.designSkill).toBeNull();
-    expect((await readContext()).designSkills.preferredAvailable).toBeNull();
+    const optedOut = await updatePrefs({
+      defaultShareDays: 7,
+      designSkill: null,
+      footer: null,
+      said: optOutTurn,
+      themeSwitch: false,
+      useLifeTheme: false,
+    });
+    expect(optedOut.designSkill).toBeNull();
+    await expectDesignSkills({
+      preferredAvailable: null,
+      shouldOfferFrontendDesign: false,
+    });
 
     // 3. Owner-quoted reset after `designSkill: null` restores automatic discovery and preserves everything else.
     const resetFromNullTurn =
       "Go back to automatic design skill discovery for artifacts.";
     openMainTurn(t, mainId, resetFromNullTurn);
-    const resetFromNull = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        resetDesignSkill: true,
-        said: resetFromNullTurn,
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(resetFromNull.preferences.designSkill).toBeUndefined();
-    expect(resetFromNull.preferences).toMatchObject({
+    const resetFromNull = await updatePrefs({
+      resetDesignSkill: true,
+      said: resetFromNullTurn,
+    });
+    expect(resetFromNull.designSkill).toBeUndefined();
+    expect(resetFromNull).toMatchObject({
       defaultShareDays: 7,
       designSkillOffer: {
         scope: "user",
@@ -312,62 +360,51 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
       themeSwitch: false,
       useLifeTheme: false,
     });
-    const ctxAfterNullReset = await readContext();
-    expect(ctxAfterNullReset.designSkills.preferredAvailable).toBe(
-      "frontend-design"
-    );
-    expect(ctxAfterNullReset.designSkills.shouldOfferFrontendDesign).toBe(
-      false
-    );
-    expect(
-      ctxAfterNullReset.designSkills.pinnedFrontendDesignSource
-    ).toBeNull();
+    await expectDesignSkills({
+      preferredAvailable: "frontend-design",
+      shouldOfferFrontendDesign: false,
+    });
 
     // 4. Setting a custom skill literally named "auto" works (not reserved), then reset restores auto discovery.
     const customTurn = "Use my auto skill for artifacts.";
     openMainTurn(t, mainId, customTurn);
-    const setAuto = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkill: "auto",
-        said: customTurn,
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(setAuto.preferences.designSkill).toBe("auto");
-    expect((await readContext()).designSkills.preferredAvailable).toBe("auto");
+    const setAuto = await updatePrefs({
+      designSkill: "auto",
+      said: customTurn,
+    });
+    expect(setAuto.designSkill).toBe("auto");
+    await expectDesignSkills({
+      preferredAvailable: "auto",
+      shouldOfferFrontendDesign: false,
+    });
 
     const resetFromCustomTurn =
       "Stop pinning a custom artifact design skill and detect automatically.";
     openMainTurn(t, mainId, resetFromCustomTurn);
-    const resetFromCustom = toolJsonOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        resetDesignSkill: true,
-        said: resetFromCustomTurn,
-      }),
-      z.object({ preferences: PrefsSchema })
-    );
-    expect(resetFromCustom.preferences.designSkill).toBeUndefined();
-    expect(resetFromCustom.preferences.defaultShareDays).toBe(7);
-    expect(resetFromCustom.preferences.footer).toBeNull();
-    expect(resetFromCustom.preferences.designSkillOffer.status).toBe("offered");
+    const resetFromCustom = await updatePrefs({
+      resetDesignSkill: true,
+      said: resetFromCustomTurn,
+    });
+    expect(resetFromCustom.designSkill).toBeUndefined();
+    expect(resetFromCustom.defaultShareDays).toBe(7);
+    expect(resetFromCustom.footer).toBeNull();
+    expect(resetFromCustom.designSkillOffer.status).toBe("offered");
 
     // Even after removing all installed skills, the preserved offer history prevents any repeat offer.
     rmSync(frontendDir, { force: true, recursive: true });
     rmSync(autoSkillDir, { force: true, recursive: true });
-    const ctxAfterRemove = await readContext();
-    expect(ctxAfterRemove.designSkills.preferredAvailable).toBeNull();
-    expect(ctxAfterRemove.designSkills.shouldOfferFrontendDesign).toBe(false);
-    expect(ctxAfterRemove.designSkills.pinnedFrontendDesignSource).toBeNull();
+    await expectDesignSkills({
+      preferredAvailable: null,
+      shouldOfferFrontendDesign: false,
+    });
 
     const repeatOffer = toolAnswerOf(
-      await callAgentToolOf(t, mainId, "update_artifact_preferences", {
-        designSkillOffer: {
-          scope: "user",
-          source: PINNED_FRONTEND_DESIGN_SOURCE.repository,
-          status: "offered",
-          version: PINNED_FRONTEND_DESIGN_SOURCE.commit,
-        },
-      })
+      await callAgentToolOf(
+        t,
+        mainId,
+        "update_artifact_preferences",
+        offerPayload
+      )
     );
     expect(repeatOffer.isError).toBe(true);
     expect(repeatOffer.text).toContain("not eligible");
@@ -491,6 +528,8 @@ describe("artifact designSkill reset and pinned frontend-design source", () => {
       expect(contextPage).toContain("SKILL.md");
       expect(contextPage).toContain("LICENSE.txt");
       expect(contextPage).toContain("never overwrite");
+      expect(contextPage).toContain("independent of offer eligibility");
+      expect(contextPage).not.toContain("present only when eligible");
 
       const prefPage = await fetchAtReadsOf(
         agentService,

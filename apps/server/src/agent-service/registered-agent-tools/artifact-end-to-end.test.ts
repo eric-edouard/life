@@ -431,6 +431,10 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
           })
         ),
         offerState: OfferSchema,
+        pinnedFrontendDesignSource: z.object({
+          commit: z.string(),
+          repository: z.string(),
+        }),
         preferredAvailable: z.string().nullable(),
         shouldOfferFrontendDesign: z.boolean(),
       }),
@@ -442,10 +446,8 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
         ContextSchema
       );
 
-    // Turn 1: owner asks for a trip guide (never mentions frontend-design).
     openMainTurn(t, mainId, "Make a weekend trip guide for Kyoto.");
 
-    // Pure context read shows eligible one-time offer and writes nothing to disk.
     const ctx1 = await readContext();
     expect(existsSync(ARTIFACTS_DIR)).toBe(false);
     expect(ctx1.designSkills.preferredAvailable).toBeNull();
@@ -467,14 +469,14 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       useLifeTheme: true,
     });
 
-    // Narrow offer recording from authorized full main turn works WITHOUT a fictitious user quote.
+    const initialPin = ctx1.designSkills.pinnedFrontendDesignSource;
     const recordedOffer = toolJsonOf(
       await callAgentToolOf(t, mainId, "update_artifact_preferences", {
         designSkillOffer: {
           scope: "user",
-          source: "reviewed-pinned-frontend-design",
+          source: initialPin.repository,
           status: "offered",
-          version: "1.0.0",
+          version: initialPin.commit,
         },
       }),
       z.object({ preferences: PrefsSchema })
@@ -494,16 +496,15 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       await callAgentToolOf(t, mainId, "update_artifact_preferences", {
         designSkillOffer: {
           scope: "user",
-          source: "reviewed-pinned-frontend-design",
+          source: initialPin.repository,
           status: "offered",
-          version: "1.0.0",
+          version: initialPin.commit,
         },
       })
     );
     expect(repeatOffer.isError).toBe(true);
     expect(repeatOffer.text).toContain("not eligible");
 
-    // Turn 2b: owner declines with a short whole-turn reply ("No") -> matches folded whole ask cleanly.
     openMainTurn(t, mainId, "No");
     const declinedRecord = toolJsonOf(
       await callAgentToolOf(t, mainId, "update_artifact_preferences", {
@@ -513,20 +514,21 @@ describe("end-to-end private artifact creation and paired phone preview", () => 
       z.object({ preferences: PrefsSchema })
     );
     expect(declinedRecord.preferences.designSkillOffer.status).toBe("declined");
-    expect((await readContext()).designSkills.shouldOfferFrontendDesign).toBe(
-      false
-    );
 
-    // Turn 3: owner explicitly approves install (quoted in `said`) and installs into CODEX_HOME/skills.
+    // The owner changes their mind after declining. Simulate an approved install.
     const approveQuote = "Yes, install frontend-design in my user skills.";
     openMainTurn(t, mainId, approveQuote);
+    const approval = (await readContext()).designSkills;
+    expect(approval.shouldOfferFrontendDesign).toBe(false);
+    const pin = approval.pinnedFrontendDesignSource;
+    expect(pin).toEqual(initialPin);
     const installedRecord = toolJsonOf(
       await callAgentToolOf(t, mainId, "update_artifact_preferences", {
         designSkillOffer: {
           scope: "user",
-          source: "reviewed-pinned-frontend-design",
+          source: pin.repository,
           status: "installed",
-          version: "1.0.0",
+          version: pin.commit,
         },
         said: approveQuote,
       }),

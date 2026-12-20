@@ -4,9 +4,9 @@ Created: 2026-12-20
 
 Updated: 2026-12-20
 
-Branch: t3/artifact-skill-reset
+Branch: t3/artifact-followup-source
 
-PRs: #4070 (private previews, merged), #4077 (optional design preferences, merged)
+PRs: #4070 (private previews, merged), #4077 (optional design preferences, merged), #4080 (automatic selection, merged)
 
 An artifact is a document or interactive page the owner makes with their agent. A published version is a self-contained snapshot that visitors can open in a browser while the owner's computer is online.
 
@@ -88,4 +88,4 @@ Static review found no independent publisher identity on either platform. The ma
 
 ## Automatic selection and optional install
 
-The owner can ask to restore automatic skill selection after opting out or naming a replacement. Preserve other defaults and prior offer decisions. When an offer is eligible, supply the agent with the pinned upstream revision, paths, license and SHA-256 digests for the two files. Both files matched the reference installation during development. The agent must obtain explicit approval and verify the actual files before installation through the existing workflow. No automatic download or bundled skill.
+The owner can ask to restore automatic skill selection after opting out or naming a replacement. Preserve other defaults and prior offer decisions. Keep the pinned upstream revision, paths, license and SHA-256 digests available on every context read. Recording an offer previously hid them on the approval turn. Offer eligibility controls only whether to suggest installation. A later explicit request can use the same verified source even after a decline. Both files matched the reference installation during development. The agent must obtain explicit approval and verify the actual files before installation through the existing workflow. No automatic download or bundled skill.

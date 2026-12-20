@@ -646,16 +646,23 @@ describe("artifact-context: optional preferences, design skills and capabilities
     ).toBe("frontend-design");
   });
 
-  test("pinnedFrontendDesignSource exposes verified commit, license and file digests only when offer is eligible", () => {
+  test("pinnedFrontendDesignSource exposes verified commit, license and file digests independently of offer eligibility", () => {
     const baseDir = makeTempDir();
     const skillsRoot = makeTempDir();
+    const readDesignSkills = () =>
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills;
+    const expectOfferState = (shouldOffer: boolean) => {
+      const skills = readDesignSkills();
+      expect(skills.shouldOfferFrontendDesign).toBe(shouldOffer);
+      expect(skills.pinnedFrontendDesignSource).toEqual(
+        PINNED_FRONTEND_DESIGN_SOURCE
+      );
+    };
 
-    const eligible = readArtifactCapabilities({
-      baseDir,
-      skillRoots: [skillsRoot],
-    });
-    expect(eligible.designSkills.shouldOfferFrontendDesign).toBe(true);
-    expect(eligible.designSkills.pinnedFrontendDesignSource).toEqual({
+    const eligible = readDesignSkills();
+    expect(eligible.shouldOfferFrontendDesign).toBe(true);
+    expect(eligible.pinnedFrontendDesignSource).toEqual({
       commit: "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
       directory: "skills/frontend-design/",
       files: [
@@ -678,24 +685,16 @@ describe("artifact-context: optional preferences, design skills and capabilities
       url: "https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design",
     });
 
-    // Ineligible when opted out, custom skill chosen, replacement installed, disabled, or already offered/declined/installed.
+    // Offer gating stays false when opted out, custom-pinned, replaced, disabled or already offered/declined/installed,
+    // while pinnedFrontendDesignSource stays non-null reference metadata for owner-approved installs.
     updateArtifactPreferences({ designSkill: null }, baseDir);
-    expect(
-      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-        .designSkills.pinnedFrontendDesignSource
-    ).toBeNull();
+    expectOfferState(false);
 
     updateArtifactPreferences({ designSkill: "custom-style" }, baseDir);
-    expect(
-      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-        .designSkills.pinnedFrontendDesignSource
-    ).toBeNull();
+    expectOfferState(false);
 
     updateArtifactPreferences({ resetDesignSkill: true }, baseDir);
-    expect(
-      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-        .designSkills.pinnedFrontendDesignSource
-    ).toEqual(PINNED_FRONTEND_DESIGN_SOURCE);
+    expectOfferState(true);
 
     const replacementDir = join(skillsRoot, "design-taste-frontend");
     mkdirSync(replacementDir, { recursive: true });
@@ -704,10 +703,7 @@ describe("artifact-context: optional preferences, design skills and capabilities
       "# design-taste-frontend\n",
       "utf8"
     );
-    expect(
-      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-        .designSkills.pinnedFrontendDesignSource
-    ).toBeNull();
+    expectOfferState(false);
     rmSync(replacementDir, { force: true, recursive: true });
 
     const disabledFrontendDir = join(skillsRoot, "frontend-design");
@@ -717,10 +713,7 @@ describe("artifact-context: optional preferences, design skills and capabilities
       "---\nname: frontend-design\nenabled: false\n---\n",
       "utf8"
     );
-    expect(
-      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-        .designSkills.pinnedFrontendDesignSource
-    ).toBeNull();
+    expectOfferState(false);
     rmSync(disabledFrontendDir, { force: true, recursive: true });
 
     recordDesignSkillOffer(
@@ -731,17 +724,11 @@ describe("artifact-context: optional preferences, design skills and capabilities
       },
       baseDir
     );
-    expect(
-      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-        .designSkills.pinnedFrontendDesignSource
-    ).toBeNull();
+    expectOfferState(false);
 
     for (const status of ["declined", "installed"] as const) {
       updateArtifactPreferences({ designSkillOffer: { status } }, baseDir);
-      expect(
-        readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
-          .designSkills.pinnedFrontendDesignSource
-      ).toBeNull();
+      expectOfferState(false);
     }
   });
 });
