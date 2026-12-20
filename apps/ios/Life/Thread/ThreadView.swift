@@ -332,7 +332,9 @@ struct ThreadView: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .scrollBounceBehavior(.always, axes: .vertical)
-        .defaultScrollAnchor(timeline.isOpeningOnly ? .top : .bottom, for: .alignment)
+        .defaultScrollAnchor(
+            timeline.isOpeningOnly && !thread.hasPendingSpokenWake ? .top : .bottom, for: .alignment
+        )
         .defaultScrollAnchor(
             !timeline.isOpeningOnly && move?.destination == .bottom ? .bottom : nil, for: .sizeChanges
         )
@@ -368,7 +370,7 @@ struct ThreadView: View {
         }
         .onChange(of: move, initial: true) { previous, move in
             guard let move, let destination = thread.scroll.destination(of: move, after: previous) else { return }
-            if timeline.isOpeningOnly, destination == .bottom {
+            if timeline.isOpeningOnly, !thread.hasPendingSpokenWake, destination == .bottom {
                 position.scrollTo(edge: .top)
                 return
             }

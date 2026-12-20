@@ -1,0 +1,72 @@
+import Foundation
+import Testing
+import Wire
+@testable import LifeThreadState
+@testable import LifeWire
+
+private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
+    try JSONDecoder.json().decode(ThreadWireEntry.self, from: Data(json.utf8))
+}
+
+@MainActor @Test func adoptCachedExchangePreservesRicherStateAndKeepsExchangeRevealThroughActivation() throws {
+    let thread = LifeThread(api: FakeLife())
+    var answered = try decodeWireEntry(
+        #"{"id":10,"at":787924800,"words":"Weather?","answer":"Sunny","answeredAt":787924805,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    answered.memoryReceipt = MemoryReceipt(words: ["Sunny"])
+    var inFlight = try decodeWireEntry(
+        #"{"id":11,"at":787924810,"words":"Check flights","handed":[],"reactions":[],"refs":[],"progress":{"verb":"Checking","what":"calendar","at":787924815}}"#
+    )
+    inFlight.memoryReceipt = MemoryReceipt(words: ["Toulouse"])
+    thread.adopt([answered, inFlight])
+
+    // Stale unsettled snapshot for entry 10 + older-progress snapshot for entry 11.
+    let staleHeard10 = try decodeWireEntry(
+        #"{"id":10,"at":787924800,"words":"Weather?","handed":[],"reactions":[],"refs":[]}"#
+    )
+    let olderProgress11 = try decodeWireEntry(
+        #"{"id":11,"at":787924810,"words":"Check flights","handed":[],"reactions":[],"refs":[],"progress":{"verb":"Reading","what":"mail","at":787924812}}"#
+    )
+    thread.adoptCachedExchange(entries: [staleHeard10, olderProgress11], matchedEntryId: 10)
+
+    let entry10 = try #require(thread.entries.first { $0.entry == 10 })
+    #expect(entry10.answer == "Sunny")
+    #expect(entry10.memoryReceipt?.words == ["Sunny"])
+
+    let entry11 = try #require(thread.entries.first { $0.entry == 11 })
+    #expect(entry11.progress?.verb == "Checking")
+    #expect(entry11.memoryReceipt?.words == ["Toulouse"])
+
+    // Focus stays protected across scene activation until resolvePendingExchangeReveal runs.
+    #expect(thread.hasPendingExchangeReveal)
+    thread.resolvePendingExchangeReveal()
+    #expect(!thread.hasPendingExchangeReveal)
+}
+
+@MainActor @Test func pendingSpokenWakeReconcilesNewSpokenAskAndInvokesClearCallback() throws {
+    let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    var clearedCount = 0
+    thread.onPendingSpokenWakeCleared = { clearedCount += 1 }
+
+    let oldEntry = try decodeWireEntry(
+        #"{"id":1,"at":787924800,"words":"Old ask","answer":"Old","answeredAt":787924805,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    thread.adopt([oldEntry])
+
+    thread.noteSpokenWake(at: t0)
+    #expect(thread.hasPendingSpokenWake)
+
+    // Re-adopting an already-known entry does NOT clear the wake bubble.
+    thread.adopt([oldEntry])
+    #expect(thread.hasPendingSpokenWake)
+    #expect(clearedCount == 0)
+
+    // A newly arrived spoken ask clears both in-memory wake and triggers persistence cleanup.
+    let newSpoken = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","handed":[],"reactions":[],"refs":[]}"#
+    )
+    thread.adopt([oldEntry, newSpoken])
+    #expect(!thread.hasPendingSpokenWake)
+    #expect(clearedCount == 1)
+}

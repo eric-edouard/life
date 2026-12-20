@@ -209,6 +209,9 @@ final class LifeStore {
             cards.read.apply(.succeeded(value, kept.at))
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
+        thread.onPendingSpokenWakeCleared = {
+            ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults, key: AppGroup.Key.pendingSpokenWake)
+        }
         cards.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
         messaging.noteRead = { [weak self] result, asked in
             let event: ReadState<Bool>.Event =

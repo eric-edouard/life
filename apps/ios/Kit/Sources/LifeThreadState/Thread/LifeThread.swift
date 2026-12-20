@@ -110,6 +110,7 @@ public final class LifeThread {
     public static let pendingSpokenWakeTTL: TimeInterval = 30
     public private(set) var pendingSpokenWake: PendingSpokenWake?
     public var hasPendingSpokenWake: Bool { pendingSpokenWake != nil }
+    @ObservationIgnored public var onPendingSpokenWakeCleared: (() -> Void)?
     @ObservationIgnored private var pendingSpokenWakeExpiry: Task<Void, Never>?
 
     public var scroll = ThreadScroll()
@@ -446,9 +447,11 @@ public final class LifeThread {
     }
 
     public func clearPendingSpokenWake() {
+        let hadWake = pendingSpokenWake != nil
         pendingSpokenWakeExpiry?.cancel()
         pendingSpokenWakeExpiry = nil
         pendingSpokenWake = nil
+        if hadWake { onPendingSpokenWakeCleared?() }
     }
 
     /// Clears the optimistic wake bubble once a newly arrived server-originated spoken ask lands.
@@ -466,16 +469,29 @@ public final class LifeThread {
         if matched { clearPendingSpokenWake() }
     }
 
-    /// Whether `existing` is already at least as settled as `incoming`, so a stale notification cache
-    /// (e.g. an older `thread.heard` snapshot) never overwrites an existing answer or error.
-    private static func isMoreSettled(_ existing: ThreadWireEntry, than incoming: ThreadWireEntry) -> Bool {
-        let existingSettled = existing.answeredAt != nil || existing.answer != nil || existing.error != nil
+    /// Merges a cached notification snapshot onto an existing entry without ever losing a more-settled
+    /// answer/error, a local `memoryReceipt`, or a newer grounded `progress` step.
+    private static func mergeCachedEntry(_ incoming: ThreadWireEntry, over current: ThreadWireEntry) -> ThreadWireEntry
+    {
+        let currentSettled = current.answeredAt != nil || current.answer != nil || current.error != nil
         let incomingSettled = incoming.answeredAt != nil || incoming.answer != nil || incoming.error != nil
-        return existingSettled && !incomingSettled
+        if currentSettled && !incomingSettled {
+            return current
+        }
+        var merged = incoming
+        merged.memoryReceipt = incoming.memoryReceipt ?? current.memoryReceipt
+        if !currentSettled && !incomingSettled, let currentProgress = current.progress {
+            let incomingAt = incoming.progress?.at ?? .distantPast
+            let currentAt = currentProgress.at ?? .distantPast
+            if incoming.progress == nil || currentAt > incomingAt {
+                merged.progress = currentProgress
+            }
+        }
+        return merged
     }
 
     /// Synchronously adopts a cached notification snapshot before the network refresh lands,
-    /// without ever regressing a more-settled entry already in memory.
+    /// without regressing richer existing state or dropping `exchangeReveal` before scene activation.
     public func adoptCachedExchange(
         entries incomingEntries: [ThreadWireEntry], matchedEntryId: Int?, calendar: Calendar = .current
     ) {
@@ -484,21 +500,24 @@ public final class LifeThread {
         let existingByID = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
         let merged = incomingEntries.compactMap { entry -> ThreadWireEntry? in
             guard !deletedIDs.contains(entry.id) else { return nil }
-            if let current = existingByID[entry.id], Self.isMoreSettled(current, than: entry) {
-                return current
+            if let current = existingByID[entry.id] {
+                return Self.mergeCachedEntry(entry, over: current)
             }
             return entry
         }
         let pendingID: Int? = if case .entry(let id) = exchangeReveal { id } else { nil }
         let targetID: Int? = matchedEntryId ?? pendingID ?? merged.first { $0.follows == nil }?.id
-        if let targetID { pinnedEntryID = targetID }
+        if let targetID {
+            pinnedEntryID = targetID
+            exchangeReveal = .entry(targetID)
+        }
         if !merged.isEmpty {
             let incomingIDs = Set(merged.map(\.id))
             wire = (wire.filter { !incomingIDs.contains($0.id) } + merged).sorted { $0.at < $1.at }
             reconcilePendingSpokenWake(incoming: merged, previouslyKnownIDs: existingIDs)
             save()
         }
-        if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }
+        _ = revealEntry(targetID, calendar: calendar)
     }
 
     /// Merges a targeted single-exchange read without discarding the cache, then reveals and scrolls to it.
