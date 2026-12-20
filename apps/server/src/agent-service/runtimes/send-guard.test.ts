@@ -6,6 +6,8 @@ import {
   agentActOf,
   delegationRefusalOf,
   programsOf,
+  READS_THREAD,
+  readsRefusalOf,
   sendRefusalOf,
 } from "./send-guard";
 
@@ -238,6 +240,16 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
     ["mcp__t3-code__t3_mcp_server_update", {}],
     ["mcp__t3_code__t3_thread_read", {}],
     ["mcp__t3-code-direct__t3_thread_wait", {}],
+  ] as const) {
+    const refusal = sendRefusalOf(
+      { tool_input: input, tool_name: tool },
+      facts
+    );
+    expect(refusal).toContain("T3's own tools");
+    expect(refusal).toContain("embedded runtime");
+    expect(refusal).toContain("personal T3");
+  }
+  for (const [tool, input] of [
     // A task in another environment leaves the Mac; a target the guard can't read might.
     [
       "mcp__t3-code__delegate_task",
@@ -254,6 +266,16 @@ test("t3-orchestration-tools-listed: every T3 tool but a local task is refused o
       sendRefusalOf({ tool_input: input, tool_name: tool }, facts)
     ).toContain("T3's own tools");
   }
+  // Full-power turns keep normal local access to the owner's personal T3 via the `t3` CLI; read-only turns still refuse Bash.
+  for (const command of [
+    "t3 thread list --project /tmp/demo",
+    "t3 thread show thr_123",
+    't3 thread start --project /tmp/demo "hello"',
+    't3 thread send thr_123 "follow up"',
+  ]) {
+    expect(sendRefusalOf(bash(command), facts)).toBeUndefined();
+  }
+  expect(readsRefusalOf(`${READS_THREAD}1`, "Bash")).toContain("read-only");
   for (const [tool, input] of [
     [
       "mcp__t3-code__delegate_task",

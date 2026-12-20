@@ -99,8 +99,9 @@ const othersIn = (text: string, own: string[]) =>
   );
 
 /**
- * T3's own servers, as every runtime names their tools (`mcp__t3-code__…`, `mcp__t3_code_direct__…`): launching,
- * steering and reading threads, scheduling, changing T3's servers. This holds on every driver, whatever its config.
+ * Life's embedded T3's own MCP servers, as every runtime names their tools (`mcp__t3-code__…`, `mcp__t3_code_direct__…`):
+ * launching, steering and reading Life's internal threads, scheduling, changing embedded T3's servers. This holds on every
+ * driver, whatever its config; a full-power turn still keeps normal local access to the owner's own personal T3 on the machine.
  */
 const T3_OWN_TOOL = /^mcp__t3[-_]code(?:[-_]direct)?__/i;
 
@@ -194,10 +195,10 @@ export function delegationRefusalOf(
     : `This work's scope lets only ${recipients.join(", ") || "no agent program"} see it (his agent choices per scope): name one as \`target.providerInstanceId\`.`;
 }
 
-/** Why T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
+/** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
 function t3RefusalOf(c: GuardedCall) {
   if (!T3_TASK_TOOL.test(c.tool_name)) {
-    return "Agents don't start, steer or read T3 threads: work goes on only through Life (`forward_owner_ask_to_agent`, your assignment). Delegate a task of your turn with `delegate_task`.";
+    return "This `t3-code` MCP server is Life's own embedded runtime, not the owner's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and sub-tasks through `delegate_task`). For the owner's personal T3 on this machine, use the `t3` CLI (for example `t3 thread list`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or its local files directly.";
   }
   if (c.tool_name.endsWith("delegate_task")) {
     return isElsewhere(c.tool_input)

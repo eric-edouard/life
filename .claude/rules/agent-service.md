@@ -214,8 +214,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). Its conversation is its runtime's to keep and compact, whatever its length or idle time (his word of 17 Dec 2026, "unhobble this and give max freedom to native/default implementation"); never add a size, idle or compaction rule of Life's. Only a gone or full session, a missing or changed `session.rules_digest` or a deletion since it began starts a fresh one, told his exchanges, corrections and open work as data (`main-session-fresh.ts`). It stays quick (glossary, "main session"):
   on every driver it carries what his own sessions do, from the instance's native home (instruction files, skills
-  and MCP servers; none of his own hooks or plugins), never T3's own servers but its task tools (no agent starts or steers a thread but through Life; the send guard
-  refuses them) (the web for a public fact he asks, his word of 8 Dec 2026).
+  and MCP servers; none of his own hooks or plugins), never Life's embedded T3 servers but its task tools (no agent starts or steers Life's internal T3 threads except through Life; the send guard
+  refuses them, while a full-power turn keeps normal local access to his personal T3 on the machine, e.g. via the `t3` CLI — the owner's ruling of 20 Dec 2026) (the web for a public fact he asks, his word of 8 Dec 2026).
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - **A Siri ask is his ask of the main session** (the owner's ruling of 19 Dec 2026: "If I ask Siri to do something within
   life, it should be able to do so… If the user says never do an action with Siri, then that's it", and "Require
