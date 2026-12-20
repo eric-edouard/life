@@ -16,7 +16,7 @@ import { memoryAudioStore } from "../store/index";
 import { testDb } from "../test-support/testing";
 import { extractWakeClips, mapContinuousAudioOffset } from "./clips";
 import type { WakeDriftAssessment } from "./drift";
-import { createWakeFlywheel } from "./flywheel";
+import { createWakeFlywheel, defaultPythonBin } from "./flywheel";
 
 const root = mkdtempSync(join(tmpdir(), "wake-flywheel-test-"));
 const modelPath = join(root, "wake-eval", "models", "lk_priv_all51.onnx");
@@ -280,6 +280,22 @@ describe("createWakeFlywheel", () => {
     expect(calls).toBe(2);
     expect(second.outcome).toBe("promoted");
     expect(second.lastWatermark).not.toBeNull();
+  });
+
+  test("defaultPythonBin prefers wake-eval/.venv/bin/python over system python3", () => {
+    const prevEnv = process.env.WAKE_RETRAIN_PYTHON;
+    delete process.env.WAKE_RETRAIN_PYTHON;
+    const venvDir = join(root, "venv-state", "wake-eval", ".venv", "bin");
+    mkdirSync(venvDir, { recursive: true });
+    const venvPy = join(venvDir, "python");
+    writeFileSync(venvPy, "#!/bin/sh\n");
+    try {
+      expect(defaultPythonBin(join(root, "venv-state"))).toBe(venvPy);
+    } finally {
+      if (prevEnv !== undefined) {
+        process.env.WAKE_RETRAIN_PYTHON = prevEnv;
+      }
+    }
   });
 
   test("python trainer counts distinct independent recordings, not raw WAV count", () => {

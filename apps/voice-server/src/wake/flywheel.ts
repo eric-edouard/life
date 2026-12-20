@@ -100,14 +100,18 @@ const DEFAULT_STATE: FlywheelState = {
   requiredHoldoutPositives: MIN_INDEPENDENT_HOLDOUT,
 };
 
-function defaultScriptPath(): string | null {
+export function defaultScriptPath(): string | null {
   const envPath = process.env.WAKE_RETRAIN_SCRIPT;
   if (envPath && existsSync(envPath)) {
     return envPath;
   }
-  // Repo checkout relative to apps/voice-server/src/wake/flywheel.ts
+  // Packaged Life.app (Contents/Helpers/voice-server -> Contents/Resources/retrain-wake-model.py)
+  // and repo checkout paths.
+  const execDir = dirname(process.execPath);
   const here = dirname(fileURLToPath(import.meta.url));
   const candidates = [
+    resolve(execDir, "../Resources/retrain-wake-model.py"),
+    join(execDir, "retrain-wake-model.py"),
     resolve(here, "../../../../scripts/voice/retrain-wake-model.py"),
     resolve(process.cwd(), "scripts/voice/retrain-wake-model.py"),
   ];
@@ -119,9 +123,13 @@ function defaultScriptPath(): string | null {
   return null;
 }
 
-function defaultPythonBin(): string | null {
+export function defaultPythonBin(stateDir?: string): string | null {
+  const venvPython = stateDir
+    ? join(stateDir, "wake-eval", ".venv", "bin", "python")
+    : undefined;
   const candidates = [
     process.env.WAKE_RETRAIN_PYTHON,
+    venvPython,
     "/opt/homebrew/bin/python3",
     "/usr/local/bin/python3",
     "/Library/Frameworks/Python.framework/Versions/3.11/bin/python3",
@@ -303,7 +311,7 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
 
       const activeModelPath = activeWakeModelPath(deps.config);
       const ffmpegBin = resolveLocalFfmpeg(deps.config.FFMPEG_BINARY);
-      const pythonBin = deps.pythonBin ?? defaultPythonBin();
+      const pythonBin = deps.pythonBin ?? defaultPythonBin(stateDir);
       const scriptPath = deps.scriptPath ?? defaultScriptPath();
       const missing: string[] = [];
       if (!activeModelPath) {
