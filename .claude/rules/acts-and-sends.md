@@ -187,7 +187,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
-### Updating the paired computer
+## Updating the paired computer
 
 On his instruction of 20 Dec 2026, the still-paired owner's phone alone can read the host's current offer
 and answer Update or Later for that one release. This is a direct authenticated control, never a tool,
