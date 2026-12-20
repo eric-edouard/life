@@ -79,6 +79,37 @@ export function readSyncState(
   );
 }
 
+interface NetworkReachIssueRow {
+  at: string;
+  reads: number | null;
+  source: string;
+  state: "down" | "signed_out";
+}
+
+/** Each enabled source's stored `down` or `signed_out` reach with its `reach:` cursor timestamp; empty while absent. */
+export function readNetworkReachIssues(
+  sources: readonly string[],
+  path = CHAT_CHANGES
+) {
+  if (sources.length === 0) {
+    return [];
+  }
+  return withReadOnlyDb(
+    path,
+    (db) =>
+      db
+        .query<NetworkReachIssueRow, []>(
+          `select r.source, r.state, r.reads, c.cursor as at from network_reach r
+     join cursors c on c.source = 'reach:' || r.source
+     where r.state in ('down', 'signed_out')`
+        )
+        .all()
+        .filter((r) => sources.includes(r.source)),
+    [],
+    CHAT_CHANGES_SCHEMA
+  );
+}
+
 /** His app's held-poll event: a chat moved (message, receipt, typing, marks, draft, network reach). Facts only, his token only. */
 export const CHAT_CHANGED = "chat.changed";
 
