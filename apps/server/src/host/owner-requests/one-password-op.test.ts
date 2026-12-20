@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, statSync } from "node:fs";
 
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import type { OpItemDetail, OpListItem, OpRunner } from "./one-password-op";
 import {
   classifyOpFailure,
@@ -143,6 +144,48 @@ describe("opEnvOf and runOp isolation", () => {
         which: () => "should-not-be-called",
       })
     ).toBeUndefined();
+  });
+
+  test("findOpBinary defaults platform selection to hostPlatform.windows for macOS and Windows", () => {
+    const saved = hostPlatform.windows;
+    const mutable = hostPlatform as { windows: boolean };
+    try {
+      mutable.windows = hostPlatformFor(false).windows;
+      const macCalls: { bin: string; path: string }[] = [];
+      expect(
+        findOpBinary("/repo/node_modules/.bin:/opt/homebrew/bin", {
+          pathDelimiter: ":",
+          which: (bin, { PATH }) => {
+            macCalls.push({ bin, path: PATH });
+            return "/opt/homebrew/bin/op";
+          },
+        })
+      ).toBe("/opt/homebrew/bin/op");
+      expect(macCalls).toStrictEqual([
+        { bin: "op", path: "/opt/homebrew/bin" },
+      ]);
+
+      mutable.windows = hostPlatformFor(true).windows;
+      const winCalls: { bin: string; path: string }[] = [];
+      expect(
+        findOpBinary(
+          "C:\\repo\\node_modules\\.bin;C:\\Program Files\\1Password CLI",
+          {
+            which: (bin, { PATH }) => {
+              winCalls.push({ bin, path: PATH });
+              return bin === "op.exe"
+                ? "C:\\Program Files\\1Password CLI\\op.exe"
+                : null;
+            },
+          }
+        )
+      ).toBe("C:\\Program Files\\1Password CLI\\op.exe");
+      expect(winCalls).toStrictEqual([
+        { bin: "op.exe", path: "C:\\Program Files\\1Password CLI" },
+      ]);
+    } finally {
+      mutable.windows = saved;
+    }
   });
 
   test("empty-token guard refuses before finding or spawning op", async () => {

@@ -4,9 +4,9 @@ import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
-import { WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { notDone } from "../../core/refused";
+import { hostPlatform } from "../platform/host-platform";
 import { isOnOrigin } from "./signed-in-page";
 
 // Running 1Password's `op` CLI for Life Vault (slice 3a, his ruling of 18 Dec 2026): spawned directly (no shell, stdin
@@ -155,7 +155,7 @@ const findOpBinary = (
     ) => string | null | undefined;
   } = {}
 ): string | undefined => {
-  const isWin = opts.isWindows ?? WINDOWS;
+  const isWin = opts.isWindows ?? hostPlatform.windows;
   const pathDelimiter = opts.pathDelimiter ?? (isWin ? ";" : delimiter);
   const which = opts.which ?? Bun.which;
   const cleanPath = envPath
