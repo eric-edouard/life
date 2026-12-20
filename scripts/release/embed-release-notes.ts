@@ -293,7 +293,11 @@ if (import.meta.main) {
   const windowsFeedFile = values.windows;
   if (
     version === undefined ||
+    version === "" ||
     notesFile === undefined ||
+    notesFile === "" ||
+    appcastFile === "" ||
+    windowsFeedFile === "" ||
     (appcastFile === undefined && windowsFeedFile === undefined)
   ) {
     throw new Error("--version, --notes and at least one feed are required");

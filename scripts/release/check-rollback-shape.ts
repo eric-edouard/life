@@ -40,9 +40,13 @@ if (import.meta.main) {
     process.env;
   if (
     LIFE_VERSION === undefined ||
+    LIFE_VERSION === "" ||
     GITHUB_REPOSITORY === undefined ||
+    GITHUB_REPOSITORY === "" ||
     WINDOWS_RESULT === undefined ||
-    MAC_RESULT === undefined
+    WINDOWS_RESULT === "" ||
+    MAC_RESULT === undefined ||
+    MAC_RESULT === ""
   ) {
     throw new Error("Missing release context");
   }

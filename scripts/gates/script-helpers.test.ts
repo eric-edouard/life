@@ -37,6 +37,8 @@ const EXPORT_META = /^export const meta/mu;
 const SCRIPT_REFS =
   /(?:scripts|\.claude\/workflows)\/[\w./-]+\.(?:ts|js|sh)\b/gu;
 const DSYMS_CALL = /\barchive(?:Dsyms)?\(/u;
+const stepRun = (run: string | undefined) => run ?? "";
+const stepUses = (uses: string | undefined) => uses ?? "";
 
 const scriptHelperViolationsOf = (files: [string, string][]) => {
   const handArgv: string[] = [];
@@ -271,12 +273,12 @@ describe("hosted Mac runner capacity", () => {
 
 describe("release prerequisites", () => {
   const preflightIndex = release.steps.findIndex((s) =>
-    (s.run ?? "").includes("brew install librsvg")
+    stepRun(s.run).includes("brew install librsvg")
   );
   const preflight = release.steps[preflightIndex];
   it("release-icon-prerequisite: installs and checks the renderer before signing", () => {
     const keychain = release.steps.findIndex((s) =>
-      (s.run ?? "").includes("security create-keychain")
+      stepRun(s.run).includes("security create-keychain")
     );
     expect(preflightIndex).toBeGreaterThanOrEqual(0);
     expect(preflightIndex).toBeLessThan(keychain);
@@ -335,10 +337,10 @@ describe("release-ref-boundary", () => {
   });
   it("uses the approved annotation before signing and at publication", () => {
     const check = prepare.steps.findIndex((s) =>
-      (s.run ?? "").includes("release-notes.ts verify")
+      stepRun(s.run).includes("release-notes.ts verify")
     );
     const sign = release.steps.findIndex((s) =>
-      (s.run ?? "").includes("security create-keychain")
+      stepRun(s.run).includes("security create-keychain")
     );
     expect(check).toBeGreaterThan(0);
     expect(sign).toBeGreaterThan(0);
@@ -351,11 +353,11 @@ describe("release-ref-boundary", () => {
     expect(prepare.steps[check]?.if).toBe("github.event_name == 'push'");
     expect(
       prepare.steps.find((s) =>
-        (s.run ?? "").includes("dist/approved-notes.md")
+        stepRun(s.run).includes("dist/approved-notes.md")
       )?.if
     ).toBe("github.event_name == 'push'");
     const create = publish.steps.find((s) =>
-      (s.run ?? "").includes("gh release create")
+      stepRun(s.run).includes("gh release create")
     );
     expect(create?.run).toContain("--verify-tag");
     expect(create?.run).toContain("--notes-file dist/approved-notes.md");
@@ -374,7 +376,7 @@ describe("release-ref-boundary", () => {
         job.steps.filter(
           (s) =>
             (s.uses ?? "").startsWith("actions/attest-") ||
-            /gh release (create|upload|edit|delete)/u.test(s.run ?? "")
+            /gh release (create|upload|edit|delete)/u.test(stepRun(s.run))
         )
       ).toStrictEqual([]);
     }
@@ -400,13 +402,13 @@ describe("release-ref-boundary", () => {
       (s.uses ?? "").startsWith("actions/attest-")
     );
     const create = publish.steps.findIndex((s) =>
-      (s.run ?? "").includes("gh release create")
+      stepRun(s.run).includes("gh release create")
     );
     const checkout = publish.steps.find((s) =>
       (s.uses ?? "").startsWith("actions/checkout@")
     );
     const embedIndex = publish.steps.findIndex((s) =>
-      (s.run ?? "").includes("scripts/release/embed-release-notes.ts")
+      stepRun(s.run).includes("scripts/release/embed-release-notes.ts")
     );
     const embed = publish.steps[embedIndex];
     expect(checkout?.with?.["persist-credentials"]).toBe(false);
@@ -421,7 +423,7 @@ describe("release-ref-boundary", () => {
     expect(embed?.run).toContain("--appcast dist/updates/appcast.xml");
     expect(embed?.run).toContain("release-assets.ts name-windows");
     const carry = publish.steps.findIndex((s) =>
-      (s.run ?? "").includes("release-assets.ts carry")
+      stepRun(s.run).includes("release-assets.ts carry")
     );
     expect(attest).toBeLessThan(carry);
     expect(carry).toBeLessThan(create);
