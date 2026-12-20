@@ -251,7 +251,7 @@ export const instructionsOf = (
     agent.inForce?.trim(),
     agent.power === "reads"
       ? readsLimitOf(servers)
-      : `${DELEGATED_TASKS}\nCurrent host: ${host}. Verify tools and account access as needed. Browser, shell, skills and 1Password are possibilities, not verified access.`,
+      : `${DELEGATED_TASKS}\nCurrent host: ${host}. Within the tools permitted for this session, verify availability and account access as needed.`,
     agent.recipients &&
       `This work's scope lets only these agent programs see it: ${agent.recipients.join(", ")}. A task you delegate names one of them as \`target.providerInstanceId\`; any other is refused.`,
   ]

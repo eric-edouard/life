@@ -1768,7 +1768,14 @@ test.each(["Windows", "macOS"])(
   (host) => {
     const words = instructionsOf({ power: "full" }, [], host);
     expect(words).toContain(`Current host: ${host}.`);
-    expect(words).toContain("not verified access");
+    expect(words).toContain("verify availability and account access");
+    const second = instructionsOf(
+      { power: "full", rules: "You have your registered agent tools only." },
+      ["agent_service"],
+      host
+    );
+    expect(second).toContain("registered agent tools only");
+    expect(second).not.toContain("1Password");
     expect(
       instructionsOf({ power: "reads" }, ["agent_service"], host)
     ).toContain("only the tools of");
