@@ -9,7 +9,7 @@ import ServerAPI
 import Synchronization
 import Timeline
 
-private nonisolated struct GateState: Sendable {
+nonisolated private struct GateState: Sendable {
     var isEnabled = false
     var isConnected = false
     var isLoaded = false
@@ -20,7 +20,7 @@ private nonisolated struct GateState: Sendable {
     var active: Bool { isEnabled && isConnected }
 }
 
-private nonisolated struct CachedMeta: Codable, Sendable {
+nonisolated private struct CachedMeta: Codable, Sendable {
     var sha256: String
     var threshold: Float
     var name: String
@@ -33,7 +33,7 @@ private nonisolated struct CachedMeta: Codable, Sendable {
 /// drops incoming pages immediately when busy so storage and ACK are never delayed, and releases all model memory on
 /// disconnect or disable. Logs shadow candidates and health metrics only — never posts a wake mark or notification.
 final class HeyLifeShadowDetector {
-    private nonisolated let worker: ShadowWorker
+    nonisolated private let worker: ShadowWorker
     private var syncTask: Task<Void, Never>?
 
     init(cacheDirectory: URL = HeyLifeShadowDetector.defaultCacheDirectory()) {
@@ -142,7 +142,7 @@ final class HeyLifeShadowDetector {
         await worker.commitAndLoad(downloaded: downloaded, generation: generation)
     }
 
-    private nonisolated static func defaultCacheDirectory() -> URL {
+    nonisolated private static func defaultCacheDirectory() -> URL {
         let base =
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
@@ -178,8 +178,14 @@ private actor ShadowWorker {
     }
 
     func readCachedMeta() -> CachedMeta? {
-        guard let data = try? Data(contentsOf: metaFileURL) else { return nil }
-        return try? JSONDecoder().decode(CachedMeta.self, from: data)
+        guard FileManager.default.fileExists(atPath: metaFileURL.path) else { return nil }
+        do {
+            let data = try Data(contentsOf: metaFileURL)
+            return try JSONDecoder().decode(CachedMeta.self, from: data)
+        } catch {
+            appEvent("hey_life.shadow.meta_read_failed", ["error": String(describing: error)])
+            return nil
+        }
     }
 
     func commitAndLoad(downloaded: (data: Data, meta: CachedMeta)?, generation: UInt64) {
@@ -224,7 +230,11 @@ private actor ShadowWorker {
         let started = ContinuousClock.now
         if let prev = lastPageIndex, page.pageIndex != prev + 1 {
             model.reset()
-            if let fresh = try? LiveOpusDecoder() { decoder = fresh }
+            do {
+                decoder = try LiveOpusDecoder()
+            } catch {
+                appEvent("hey_life.shadow.decoder_reset_failed", ["error": String(describing: error)])
+            }
         }
         lastPageIndex = page.pageIndex
 
@@ -338,7 +348,12 @@ private actor ShadowWorker {
     private var metaFileURL: URL { cacheDirectory.appendingPathComponent("meta.json") }
 
     private func clearCache() {
-        try? FileManager.default.removeItem(at: cacheDirectory)
+        guard FileManager.default.fileExists(atPath: cacheDirectory.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: cacheDirectory)
+        } catch {
+            appEvent("hey_life.shadow.cache_clear_failed", ["error": String(describing: error)])
+        }
     }
 
     private func saveCachedModel(data: Data, meta: CachedMeta) throws {
@@ -347,7 +362,11 @@ private actor ShadowWorker {
         var dir = cacheDirectory
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? dir.setResourceValues(values)
+        do {
+            try dir.setResourceValues(values)
+        } catch {
+            appEvent("hey_life.shadow.backup_exclude_failed", ["error": String(describing: error)])
+        }
         try data.write(to: modelFileURL, options: .atomic)
         let encoded = try JSONEncoder().encode(meta)
         try encoded.write(to: metaFileURL, options: .atomic)
