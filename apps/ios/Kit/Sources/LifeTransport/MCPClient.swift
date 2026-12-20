@@ -459,7 +459,7 @@ extension MCPClient {
         }
         try Task.checkCancellation()
         let (data, response) = try await http.data(for: request, followingRedirects: false)
-        let phone = PhoneCompatibility(
+        let phone = PhoneVersionFit(
             range: response.value(forHTTPHeaderField: "Life-Protocol"),
             pilot: response.value(forHTTPHeaderField: "Life-Pilot-Build"),
             installed: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)

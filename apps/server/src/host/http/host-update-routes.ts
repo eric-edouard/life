@@ -89,7 +89,9 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
         const status = readHostUpdateStatus(host.dir, now)?.status;
         if (!parsed) {
           const build = host.pilot(host.dir, now);
-          if (build) headers.set("Life-Pilot-Build", build);
+          if (build !== undefined && build !== "") {
+            headers.set("Life-Pilot-Build", build);
+          }
           return status
             ? Response.json(status, { headers })
             : new Response(null, { status: 204, headers });

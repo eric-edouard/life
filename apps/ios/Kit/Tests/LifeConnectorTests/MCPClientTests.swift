@@ -472,7 +472,7 @@ private func header(_ seen: Seen, _ name: String) -> String? {
                 chunks: code == 200 ? [Data(#"{"phase":"future"}"#.utf8)] : [])
         }
         guard case .inactive(let phone) = try await mcp.hostUpdate(for: target, decision: nil) else {
-            Issue.record("missing compatibility check")
+            Issue.record("missing phone version fit")
             return
         }
         #expect(phone?.advice == .updatePhone)

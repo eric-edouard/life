@@ -22,7 +22,7 @@ public final class HostUpdates {
     private var showSuccess = false
     private var lostSince: Date?
     private var later: (offer: String, until: Date)?
-    public private(set) var phone: PhoneCompatibility?
+    public private(set) var phone: PhoneVersionFit?
     public private(set) var status: HostUpdate?
     public private(set) var notice: String?
     public private(set) var sending = false
