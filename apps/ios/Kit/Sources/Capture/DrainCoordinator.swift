@@ -238,7 +238,8 @@ public actor DrainCoordinator: OmiUpdateDrain {
         if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
             await resumeDownloadIfReady(generation)
         } else if let current = session, current.kind == .omi,
-            case .live(.legacyPersisted) = current.omiCustodyState, current.drain == nil
+            case .live(.legacyPersisted) = current.omiCustodyState,
+            current.drain == nil, current.omiOfflineDrainCaughtUp
         {
             await flushLegacyLive(generation)
         } else {
@@ -782,7 +783,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
                 guard let current = session, current.generation == generation else { return }
                 if current.kind == .omi {
-                    if case .live(.legacyPersisted) = current.omiCustodyState, current.drain == nil {
+                    if case .live(.legacyPersisted) = current.omiCustodyState,
+                        current.drain == nil, current.omiOfflineDrainCaughtUp
+                    {
                         await flushLegacyLive(generation)
                     } else {
                         await startCycle(generation)

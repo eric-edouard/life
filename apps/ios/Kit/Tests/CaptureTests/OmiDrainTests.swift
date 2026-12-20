@@ -1415,6 +1415,15 @@ extension OmiFirmwareGate {
             #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
             let links = await harness.fake.connectionCount
             await harness.clock.advance(by: .seconds(6))
+            #expect(
+                await eventually {
+                    let conn = await harness.coordinator.status.connection
+                    if case .ready = conn {
+                        return await harness.fake.connectionCount == links + 1
+                    }
+                    return true
+                })
+            await harness.clock.advance(by: .seconds(2))
             #expect(await eventually { await harness.fake.connectionCount == links + 1 })
             #expect(!(await harness.fake.commands.contains(.custodyEnable())))
             await harness.fake.releaseAdvances()
@@ -1663,7 +1672,7 @@ extension OmiFirmwareGate {
         #expect(try await harness.sink.store.incidents().isEmpty)
     }
 
-    @Test func incompleteOfflineDrainIsNeverOverwrittenByLiveFlushOrCaughtUp() async throws {
+    @Test func incompleteOfflineDrainIsNeverOverwrittenByLiveFlushAndRetriesOnSyncNow() async throws {
         let harness = OmiHarness(
             freesOnDelivery: true, custody: false,
             timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(5), pageIdleTimeout: .seconds(2)),
@@ -1672,23 +1681,33 @@ extension OmiFirmwareGate {
         await harness.fake.holdRead(afterRecords: 10)
         await harness.run {
             #expect(await eventually { await harness.fake.liveStreamingEnabled })
-            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(2)...(.seconds(2))) })
+            #expect(await eventually { await harness.sink.pages.count == 10 })
+            await harness.clock.advance(by: .seconds(3))
             await harness.clock.advance(by: .seconds(3))
             #expect(
                 await eventually {
                     if case .failed(.incomplete) = await harness.coordinator.status.sync { true } else { false }
                 })
 
-            // Live frames still persist durably, but syncNow() must NOT overwrite .failed(.incomplete) with .caughtUp.
-            for i in 0..<10 {
+            // Live frames still persist durably, and steady-state live publishing must NOT overwrite
+            // `.failed(.incomplete)` with `.caughtUp`.
+            await harness.clock.advance(by: .seconds(6))
+            for i in 0..<11 {
                 await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
             }
-            await harness.coordinator.syncNow()
+            #expect(await eventually { await harness.sink.pages.count >= 12 })
             if case .failed(.incomplete) = await harness.coordinator.status.sync {
                 // Expected: incomplete offline drain preserved, heardThrough never advanced past missing records.
             } else {
                 Issue.record("Expected .failed(.incomplete), got \(await harness.coordinator.status.sync)")
             }
+
+            // On the next syncNow(), legacy live retries the incomplete offline drain instead of staying frozen,
+            // recovers the remaining records, and reaches `.caughtUp`.
+            await harness.fake.holdRead(afterRecords: 100)
+            await harness.coordinator.syncNow()
+            #expect(await harness.isLive())
+            #expect(await eventually { await harness.sink.pages.count >= 22 })
         }
     }
 

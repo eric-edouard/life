@@ -1,9 +1,9 @@
-# Instant Hey Life & live streaming on all Omi CV1 firmware (`3.0.20+`) [IMPLEMENTING]
+# Instant Hey Life & live streaming on all Omi CV1 firmware (`3.0.20+`) [DONE]
 
 Created: 2026-12-20
 Updated: 2026-12-20
 Branch: `t3/omi-legacy-live-hey-life`
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/4082
 
 ## Goal
 

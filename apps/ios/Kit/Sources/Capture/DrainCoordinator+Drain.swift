@@ -562,6 +562,10 @@ extension DrainCoordinator {
                 }) ?? nil
         else { return }
         session?.drain = nil
+        if var codec = session?.codec as? OmiCodec {
+            codec.resetWindow()
+            session?.codec = codec
+        }
         session?.unackedTail = sinceAck
         // One pushed page saying nothing about the mode is not the whole flash saying nothing.
         if flashMode != nil || !drain.pushed { await applyRecording(.flash(flashMode), generation) }
@@ -591,7 +595,9 @@ extension DrainCoordinator {
         if session?.kind == .omi {
             if session?.catchUpPending == true {
                 session?.catchUpPending = false
-                if case .live(.legacyPersisted) = session?.omiCustodyState {
+                if case .live(.legacyPersisted) = session?.omiCustodyState,
+                    session?.omiOfflineDrainCaughtUp == true
+                {
                     await flushLegacyLive(generation)
                 } else {
                     await startCycle(generation)

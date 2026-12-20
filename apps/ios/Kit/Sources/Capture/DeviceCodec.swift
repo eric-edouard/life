@@ -97,6 +97,12 @@ struct OmiCodec: DeviceCodec {
         if custodyEnableRequestID == requestID { custodyEnableRequestID = nil }
     }
 
+    /// Clears any in-flight 3.0.21 read window and half-assembled record bytes once a drain ends.
+    mutating func resetWindow() {
+        window = nil
+        records = OmiRecordStream()
+    }
+
     mutating func encode(_ command: PendantCommand) -> (writes: [(WriteTarget, Data)], requestID: Int64)? {
         let requestID = nextRequestID
         let write: (WriteTarget, Data)

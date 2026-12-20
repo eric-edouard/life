@@ -428,13 +428,14 @@ extension DrainCoordinator {
             }
             guard !current.omiLegacyPersistQueue.isEmpty else {
                 current.omiLegacyPersisting = false
+                let shouldEmitTrailing = current.omiLegacyPackFrames.isEmpty && current.omiLiveIdleDeadline == nil
                 session = current
+                if shouldEmitTrailing {
+                    emitOmiLiveBatch(generation, includePendingReassemblerFrame: false)
+                }
                 return
             }
-            let item = current.omiLegacyPersistQueue.removeFirst()
             var liveLife = current.omiLiveLife
-            session = current
-
             if liveLife == nil {
                 do {
                     let created = try await sink.flashLife(
@@ -450,7 +451,17 @@ extension DrainCoordinator {
                     return
                 }
             }
-            guard let liveLife else { return }
+            guard var currentAfterLife = session, currentAfterLife.generation == generation,
+                case .live(.legacyPersisted) = currentAfterLife.omiCustodyState,
+                let liveLife
+            else { return }
+            guard !currentAfterLife.omiLegacyPersistQueue.isEmpty else {
+                currentAfterLife.omiLegacyPersisting = false
+                session = currentAfterLife
+                return
+            }
+            let item = currentAfterLife.omiLegacyPersistQueue.removeFirst()
+            session = currentAfterLife
 
             let raw = RawPage(
                 key: PageKey(deviceID: deviceIDs(.omi), index: liveLife.base + item.seq),
@@ -515,7 +526,7 @@ extension DrainCoordinator {
             let lastAt = current.omiLegacyLastPersistedAt,
             let existingStorage = status.storage?.value
         else { return }
-        let at = max(lastAt, now())
+        let at = lastAt
         status.storage = Observed(existingStorage, at: at)
         status.backlog = Observed(
             Backlog(pages: 0, estimatedDuration: .zero, savedPage: liveLife.base + lastSeq), at: at)
