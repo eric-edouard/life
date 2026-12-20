@@ -7,6 +7,7 @@ import LiveKitWakeWord
 import PendantProtocol
 import ServerAPI
 import Synchronization
+import Timeline
 
 /// I03 shadow-mode wake-word detector on live Limitless Pendant pages.
 ///
@@ -278,8 +279,10 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
                     "rss_mb": String(format: "%.1f", Self.footprintMB()),
                 ])
             let endDate: Date
-            if page.deviceTimeMillis >= 1_000_000_000_000 {
-                let endMs = page.deviceTimeMillis + Int64(page.packets.count) * DeviceKind.packetMillis
+            let (durationMs, mulOverflow) = Int64(page.packets.count).multipliedReportingOverflow(
+                by: DeviceKind.packetMillis)
+            let (endMs, addOverflow) = page.deviceTimeMillis.addingReportingOverflow(durationMs)
+            if page.deviceTimeMillis > ClockModel.earliestPlausibleMillis, !mulOverflow, !addOverflow {
                 endDate = Date(timeIntervalSince1970: Double(endMs) / 1000.0)
             } else {
                 endDate = page.receivedAt
