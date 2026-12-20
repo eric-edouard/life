@@ -284,6 +284,11 @@ export const NETWORKS = [
   string,
   unknown
 >)[];
+
+/** WhatsApp's missing text before the Mac's first copy of its chats: the host tells it apart as "awaiting the archive". */
+export const WAITING_FOR_WHATSAPP =
+  "Waiting for the first copy of WhatsApp chats from this Mac.";
+
 /** The network named `name`: one of NETWORKS, by its typed name. */
 export const networkNamed = (name: Network["name"]): Network =>
   NETWORKS.find((n) => n.name === name) as Network;

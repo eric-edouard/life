@@ -17,7 +17,6 @@ import {
   enabledSources,
   readySources,
   SOURCES,
-  WAITING_FOR_WHATSAPP,
 } from "../../memory/units/sources";
 import { providerOf, readEngine, readEngineCheck } from "../../models/llm";
 import { payments } from "../../payments/backend";
@@ -27,7 +26,7 @@ import type {
   Newest,
 } from "../../sources/shared/contract";
 import type { Network } from "../../sources/shared/networks";
-import { NETWORKS } from "../../sources/shared/networks";
+import { NETWORKS, WAITING_FOR_WHATSAPP } from "../../sources/shared/networks";
 import { readVoiceServerStatus } from "../../sources/voice-server/voice-server-status";
 import { newestTurn } from "../../sources/voice-server/voice-store";
 import type { IntegrationTerms, Requirement } from "../../wire/integration";
