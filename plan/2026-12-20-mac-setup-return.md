@@ -7,3 +7,8 @@ The pilot got past the Git failure, then saw Connect 7 after Google consent and 
 - Test the six-source case, stale reads, duplicate taps, declined sign-in, continuation and focus with synthetic inputs. Exercise a signed private build and land on main. Real OAuth stays with the pilot.
 
 Keep Skip for now visible beside Connect with any selections, including stale off rows and failures. It advances without consent or writes, preserves saved choices, and is the sole action when nothing is selected. Test skipping with ticks. A single busy state guards all edits during sign-in, save and refresh. Progress stays visible beside the actions. A confirmed save removes that ID from the Connect count even if the integration still reads off. Only a fresh integration result can show working. Restore the prior activation policy when setup closes.
+
+## Additional pilot reports
+
+- Offer Full Disk Access on the sources page before WhatsApp. Save the active page before leaving for System Settings. Restore on relaunch even when paired and let reopening Life return to setup. Show progress and confirmation for WhatsApp Enable even with a delayed gateway. Show what first-time messaging setup installs, elapsed wait, available progress from the helper and an exit, without invented percentages.
+- Separately extend the existing Share setup progress control and closed event schema to Mac during unfinished setup, with a visible opt-out before reporting, no new destination, no user content or arguments. Report step, operation outcome and time, including stalls. Stop at pairing or opt-out. Verify fake captures and document the new platform. No real pilot events during tests.
