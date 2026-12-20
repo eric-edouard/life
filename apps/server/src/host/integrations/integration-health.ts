@@ -17,7 +17,7 @@ export function toneOf(
   limit: number,
   now: number
 ): { tone: Tone; word: string } {
-  if (!at) {
+  if (at === undefined || at === null || at === "") {
     return { tone: "idle", word: "nothing yet" };
   }
   const quiet = now - Date.parse(at);
@@ -31,7 +31,7 @@ export function toneOf(
 
 /** When a source last heard anything, or for one with parts (the bridged networks) its quietest part: one quiet network shows. */
 export const quietestAt = (n: Newest) =>
-  n.parts?.length
+  (n.parts?.length ?? 0) > 0
     ? n.parts.map((p) => p.at).reduce((a, b) => (a < b ? a : b))
     : n.at;
 
@@ -141,9 +141,9 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
       word: "can't read",
     };
   }
-  if (f.missing) {
+  if (f.missing !== undefined && f.missing !== "") {
     const why = f.missing;
-    return f.kind === "source" && f.imported
+    return f.kind === "source" && f.imported === true
       ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
       : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
   }
@@ -179,7 +179,7 @@ type VoiceFacts = Extract<IntegrationFacts, { kind: "voice" }>;
 
 /** A source's health: unreadable or bridge down is broken, nothing yet is connecting, else its tone. */
 function sourceHealthOf(f: SourceFacts): IntegrationHealth {
-  if (f.storeFailing) {
+  if (f.storeFailing !== undefined && f.storeFailing !== "") {
     return {
       state: "broken",
       tone: "bad",
@@ -196,7 +196,11 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
     };
   }
   // An optional sending bridge can sign out while its app keeps reading. Report native failures first.
-  if (f.bridgeDown && f.canReconnectFromPhone) {
+  if (
+    f.bridgeDown !== undefined &&
+    f.bridgeDown !== "" &&
+    f.canReconnectFromPhone === true
+  ) {
     return {
       state: "waiting_on_user",
       tone: "bad",
@@ -204,7 +208,7 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
       word: "read only",
     };
   }
-  if (f.bridgeDown) {
+  if (f.bridgeDown !== undefined && f.bridgeDown !== "") {
     return {
       state: "broken",
       tone: "bad",
@@ -267,21 +271,23 @@ function paymentsHealthOf(f: PaymentsFacts): IntegrationHealth {
     };
   }
   const { okAt, error } = f.sync;
-  if (okAt && f.now - Date.parse(okAt) < PAYMENTS_STALE_MS) {
+  if (okAt !== null && f.now - Date.parse(okAt) < PAYMENTS_STALE_MS) {
     return { state: "working", tone: "ok", word: "fresh" };
   }
-  if (!(okAt || error)) {
+  if (okAt === null && error === null) {
     return { state: "connecting", tone: "idle", word: "nothing yet" };
   }
-  const last = okAt
-    ? `Last bank sync ${Math.floor((f.now - Date.parse(okAt)) / HOUR)} hours ago`
-    : "No bank sync yet";
+  const last =
+    okAt !== null
+      ? `Last bank sync ${Math.floor((f.now - Date.parse(okAt)) / HOUR)} hours ago`
+      : "No bank sync yet";
   return {
     state: "broken",
     tone: "bad",
-    why: error
-      ? `${last}; the bank read fails: ${error}`
-      : `${last}; nothing has synced since.`,
+    why:
+      error !== null
+        ? `${last}; the bank read fails: ${error}`
+        : `${last}; nothing has synced since.`,
     word: "stale",
   };
 }

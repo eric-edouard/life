@@ -32,17 +32,19 @@ export function networkReachOf(f: IntegrationFacts): NetworkReach {
   if (isWorkingOrConnecting(h.state)) {
     return { state: h.state === "working" ? "ready" : "connecting" };
   }
-  const why = h.why ? { why: h.why } : {};
+  const why = h.why !== undefined && h.why !== "" ? { why: h.why } : {};
   const state = h.state === "waiting_on_user" ? "signed_out" : "down";
   const reads =
     f.kind === "source" &&
     f.on &&
     f.read.ok &&
-    !f.storeFailing &&
-    !f.missing &&
-    Boolean(f.bridgeDown) &&
+    (f.storeFailing === undefined || f.storeFailing === "") &&
+    (f.missing === undefined || f.missing === "") &&
+    f.bridgeDown !== undefined &&
+    f.bridgeDown !== "" &&
     (state === "down" ||
-      (f.canReconnectFromPhone && f.requirements.every((r) => r.done)));
+      (f.canReconnectFromPhone === true &&
+        f.requirements.every((r) => r.done)));
   return { state, ...why, ...(reads ? { reads: true } : {}) };
 }
 
@@ -56,7 +58,7 @@ export const networkReachesOf = (
 ) =>
   new Map(
     sources
-      .filter((d) => d.messaging && appHere(d))
+      .filter((d) => d.messaging !== undefined && appHere(d))
       .map((d) => [
         d.name as string,
         networkReachOf(integrationFactsOf(d, reads)),
@@ -69,9 +71,9 @@ interface Row {
   why: string | null;
 }
 const reachOfRow = (r: Row): NetworkReach => ({
-  ...(r.reads ? { reads: true } : {}),
+  ...((r.reads ?? 0) !== 0 ? { reads: true } : {}),
   state: r.state,
-  ...(r.why ? { why: r.why } : {}),
+  ...(r.why !== null && r.why !== "" ? { why: r.why } : {}),
 });
 
 /** Each source's stored network reach; a source with no row yet reads as unknown. */

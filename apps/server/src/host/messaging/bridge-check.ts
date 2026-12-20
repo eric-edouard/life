@@ -33,11 +33,11 @@ export async function readBridgeCheck(
   n: Network
 ): Promise<BridgeCheck | undefined> {
   // A network its own app is read from (WhatsApp) has a bridge only for sending: no bridge or never linked is no problem.
-  if (n.readByItsApp && !matrixService.isBridgeAdded(n.name)) {
-    return;
+  if (n.readByItsApp === true && !matrixService.isBridgeAdded(n.name)) {
+    return undefined;
   }
   const check = await readLiveBridgeCheck(n);
-  if (n.readByItsApp && check.neverLinked) {
+  if (n.readByItsApp === true && check.neverLinked === true) {
     // Offer optional sending in Settings without marking the native reader as broken.
     return {
       canReconnectFromPhone: true,

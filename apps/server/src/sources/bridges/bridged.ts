@@ -96,7 +96,7 @@ function portalRowsOf(bridge: string, bridges: string) {
 
 /** A ghost may have JSON null instead of a list. A bad field affects only this ghost's optional identifiers. */
 const identifiersOf = (raw: string | null): string[] => {
-  if (!raw) {
+  if (raw === null || raw === "") {
     return [];
   }
   try {

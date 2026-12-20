@@ -179,11 +179,12 @@ export async function readMacStepStatuses(
         }
         const network = integrations.find((i) => i.id === step.id);
         // An installed bridge that cannot answer is not an installation request.
-        if (network?.canReconnectFromPhone) {
+        if (network?.canReconnectFromPhone === true) {
           return false;
         }
         return (
-          network?.needsSignIn || !isAdded(step.id.slice("network:".length))
+          network?.needsSignIn === true ||
+          !isAdded(step.id.slice("network:".length))
         );
       })
       .map((s) => {
