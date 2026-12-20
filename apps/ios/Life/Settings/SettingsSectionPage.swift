@@ -17,9 +17,7 @@ struct SettingsSectionPage: View {
                 MessagingOutOfReach()
                 MessagingSignIns()
             }
-            if let view, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
-                MacStepRows(steps: view.macSteps(in: id), words: words)
-            }
+            if !isMessaging { setupSteps }
             SettingsSectionParts(id: id, isBefore: true, path: $path)
             // His defaults on Everything lead their section, written as his instructions.
             ForEach(life.instructions.value?.defaults?.filter { $0.section == id } ?? []) { row in
@@ -35,9 +33,18 @@ struct SettingsSectionPage: View {
                 LiveSettingRow(setting: setting) { path.append(.value(setting.key)) }
             }
             SettingsSectionParts(id: id, isBefore: false, path: $path)
-            if isMessaging { MessagingSettings() }
+            if isMessaging {
+                MessagingSettings()
+                setupSteps
+            }
         }
         .navigationTitle(view?.sections.first { $0.id == id }?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    @ViewBuilder private var setupSteps: some View {
+        if let view = life.settings.value, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
+            MacStepRows(steps: view.macSteps(in: id), words: words)
+        }
     }
 }

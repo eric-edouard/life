@@ -15,6 +15,7 @@ import type { Settings } from "../../core/settings";
 import { isBackupOn, settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
+import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
 import type {
   MacStep,
@@ -36,7 +37,7 @@ import { readAccessNow } from "./mac-access";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
-// setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Network setup steps drop out when phone sign-in is available.
+// setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Messaging only needs this computer for installation or missing app keys.
 
 /** Life.app's link to a page of its setup window (`AppDelegate`, `scripts/packaging/app.ts`'s `CFBundleURLTypes`). */
 
@@ -115,8 +116,10 @@ export async function readMacStepStatuses(
       id: string;
       state: IntegrationState;
       canReconnectFromPhone?: boolean;
+      needsSignIn?: boolean;
     }[]
-  > = integrationsNow
+  > = integrationsNow,
+  isAdded = matrixService.isBridgeAdded
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
@@ -164,15 +167,22 @@ export async function readMacStepStatuses(
   };
   return new Map(
     steps
-      .filter(
-        (step) =>
-          step.page !== "messaging" ||
-          !integrations.some(
-            (i) => i.id === step.id && i.canReconnectFromPhone === true
-          )
-      )
+      .filter((step) => {
+        if (step.page !== "messaging") {
+          return true;
+        }
+        const network = integrations.find((i) => i.id === step.id);
+        // An installed bridge that cannot answer is not an installation request.
+        if (network?.canReconnectFromPhone) {
+          return false;
+        }
+        return (
+          network?.needsSignIn || !isAdded(step.id.slice("network:".length))
+        );
+      })
       .map((s) => {
-        const status = readNow(s);
+        // A healthy native WhatsApp reader does not install its optional sending bridge.
+        const status = s.page === "messaging" ? "needed" : readNow(s);
         const o = opened[s.id];
         const isWaiting =
           o !== undefined &&
@@ -222,7 +232,9 @@ export async function openMacSetupStep(
   const access = step.permission ? await readAccess() : undefined;
   const was = (await readMacStepStatuses([step], now)).get(id);
   if (was === undefined) {
-    throw new Error("Not done: sign in on your phone in Settings → Messaging.");
+    throw new Error(
+      "Not done: no computer setup is needed for this network. Check Settings → Messaging in Life."
+    );
   }
   await open(step, access);
   const opened = readJson<Opened>(OPENED) ?? {};

@@ -55,6 +55,11 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.
     public var network: String? { id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil }
 
+    /// Reading the native store is independent of signing in for sending.
+    public var needsFullDiskAccess: Bool {
+        requirements.contains { $0.kind == "permission" && $0.check == "full_disk_access" && $0.done == false }
+    }
+
     public var isWorkingOrConnecting: Bool { state == .connecting || state == .working }
 }
 

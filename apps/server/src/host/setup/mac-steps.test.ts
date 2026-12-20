@@ -90,20 +90,48 @@ test("an integration in connecting or working counts as a done Mac step", () => 
   expect(macStepStatusOf(undefined)).toBe("needed");
 });
 
-test("phone sign-in replaces computer setup only for an eligible network", async () => {
+test("Messaging only offers desktop setup for missing keys or an uninstalled bridge", async () => {
   const steps = macStepsOf().filter((step) => step.page === "messaging");
-  const statuses = await readMacStepStatuses(steps, undefined, undefined, () =>
-    Promise.resolve([
-      {
-        id: "network:line",
-        state: "waiting_on_user",
-        canReconnectFromPhone: true,
-      },
-      { id: "network:telegram", state: "waiting_on_user" },
-    ])
+  const statuses = await readMacStepStatuses(
+    steps,
+    undefined,
+    undefined,
+    () =>
+      Promise.resolve([
+        {
+          id: "network:line",
+          state: "waiting_on_user",
+          canReconnectFromPhone: true,
+          needsSignIn: true,
+        },
+        { id: "network:telegram", state: "waiting_on_user", needsSignIn: true },
+        { id: "network:messenger", state: "working" },
+        { id: "network:instagram", state: "broken" },
+        { id: "network:linkedin", state: "off" },
+        {
+          id: "network:whatsapp",
+          state: "working",
+          canReconnectFromPhone: true,
+        },
+      ]),
+    (name) => name !== "linkedin"
   );
-  expect(statuses.has("network:line")).toBe(false);
-  expect(statuses.get("network:telegram")).toBe("needed");
+  expect(Object.fromEntries(statuses)).toStrictEqual({
+    "network:telegram": "needed",
+    "network:linkedin": "needed",
+  });
+});
+
+test("native WhatsApp history does not count as installing the optional sending bridge", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "network:whatsapp");
+  const statuses = await readMacStepStatuses(
+    steps,
+    undefined,
+    undefined,
+    async () => [{ id: "network:whatsapp", state: "working" }],
+    () => false
+  );
+  expect(statuses.get("network:whatsapp")).toBe("needed");
 });
 
 test("a paused backup remains set up without reading its password", async () => {

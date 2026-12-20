@@ -275,3 +275,24 @@ private func decodeFixCard(
         #expect(listed.notice == nil)
     }
 }
+
+@Test func optionalWhatsAppSendingDoesNotTurnMissingDiskAccessIntoAChatLogin() throws {
+    let integrations = try JSONDecoder.wire.decode(
+        IntegrationList.self,
+        from: Data(
+            """
+            [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"",
+              "requirements":[{"kind":"permission","check":"full_disk_access","done":false}],
+              "state":"waiting_on_user","bridgeLinked":false,"canReconnectFromPhone":true}]
+            """.utf8))
+    let listed = try JSONDecoder.wire.decode(
+        ListedReach.self,
+        from: Data(
+            """
+            {"source":"whatsapp","label":"WhatsApp","unread":0,"state":"signed_out",
+             "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}
+            """.utf8))
+    #expect(listed.availability(in: integrations.integration("network:whatsapp")) == "Needs access")
+    #expect(listed.reach.reconnectPage(for: "whatsapp", integrations: integrations, card: nil) == nil)
+    #expect(integrations.phoneSignIns.compactMap(\.network) == ["whatsapp"])
+}

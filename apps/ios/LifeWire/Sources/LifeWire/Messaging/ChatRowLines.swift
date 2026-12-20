@@ -47,6 +47,7 @@ public func chatRowTimeOf(_ date: Date, now: Date, calendar: Calendar, locale: L
 extension ListedReach {
     /// A healthy native WhatsApp reader does not establish that sending has been linked.
     public func availability(in integration: Integration?) -> String {
+        if integration?.needsFullDiskAccess == true { return "Needs access" }
         if source == "whatsapp", reach.state == .ready, integration?.bridgeLinked == false { return "Read only" }
         return reach.availability
     }

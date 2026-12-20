@@ -13,6 +13,8 @@ import Wire
     let mac = view.macSteps(in: "mac")
     #expect(mac.contains { $0.status == .broken })
     #expect(view.needsMac("mac"))
+    #expect(view.macSteps(in: "messaging").contains { $0.status.needsHim })
+    #expect(!view.needsMac("messaging"))
     #expect(!view.needsMac("general"))
     let profile = try #require(view.profile)
     #expect(profile.goals.first?.number == 1 && profile.called != nil)

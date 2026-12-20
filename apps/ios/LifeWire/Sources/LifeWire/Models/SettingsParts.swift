@@ -150,8 +150,10 @@ extension SettingsView {
     /// The Mac steps of `section`, in Life's order.
     public func macSteps(in section: String) -> [MacStep] { macSteps.filter { $0.section == section } }
 
-    /// Whether `section` holds a Mac step that needs him: its root row says "On your Mac".
-    public func needsMac(_ section: String) -> Bool { macSteps(in: section).contains { $0.status.needsHim } }
+    /// Optional network setup belongs on that network's row, never on Messaging as a whole.
+    public func needsMac(_ section: String) -> Bool {
+        section != "messaging" && macSteps(in: section).contains { $0.status.needsHim }
+    }
 }
 
 /// `change_todo_item`'s arguments for a to-do he adds: `said`, the words he confirmed.

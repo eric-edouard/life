@@ -15,7 +15,8 @@ extension NetworkReach {
         -> SettingsPlace?
     {
         guard state == .signedOut,
-            integrations?.integration("network:\(source)")?.canReconnectFromPhone == true,
+            let integration = integrations?.integration("network:\(source)"),
+            integration.canReconnectFromPhone == true, !integration.needsFullDiskAccess,
             card?.signInPINRef(for: source) == nil
         else { return nil }
         return .reconnectNetwork(source)

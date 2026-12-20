@@ -154,8 +154,12 @@ struct ChatNetworkNotice: View {
     var body: some View {
         let candidate = reach?.state == .signedOut && !life.isOutOfReach ? source : nil
         HStack(spacing: Metrics.Spacing.s) {
-            NoticeBlock(title: title, message: message, mark: .alert)
-            if let candidate, let reach {
+            let integration = life.integrations.value?.integration("network:\(source)")
+            let needsAccess = candidate != nil && integration?.needsFullDiskAccess == true
+            NoticeBlock(
+                title: needsAccess ? "\(NetworkName.name(source)) needs access" : title,
+                message: needsAccess ? integration?.why : message, mark: .alert)
+            if let candidate, let reach, !needsAccess {
                 let card = life.signInCard(for: candidate)
                 if let ref = card?.signInPINRef(for: candidate) {
                     Button(PhoneCopy.showSignInPIN) { door.openSignInCard(ref) }
