@@ -17,6 +17,16 @@ struct MenuBar: View {
             ForEach(supervisor.handoffs) { handoff in
                 handoffRow(handoff)
             }
+            if supervisor.loginItemNeedsApproval {
+                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                    Text("Allow Life to open at login so it stays running after a restart.")
+                        .foregroundStyle(Brand.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: Brand.Spacing.s) {
+                        Chip(words: "Open Login Items") { supervisor.onOpenLoginItems?() }
+                    }
+                }.menuRow()
+            }
             ForEach(supervisor.failures) { failure in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text(failure.reason).foregroundStyle(Brand.flag)

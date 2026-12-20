@@ -135,7 +135,7 @@ export interface SupervisorAnswer {
 export interface SupervisorMachine {
   /** `life app`'s answer, read in process (`appAnswer`). */
   app: () => Promise<SupervisorAnswer>;
-  applyOpenAtLogin?: (on: boolean) => void;
+  applyOpenAtLogin?: (on: boolean) => boolean | void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
@@ -210,8 +210,9 @@ export function supervisorOf(machine: SupervisorMachine) {
     if (appliedLogin === on) {
       return;
     }
-    machine.applyOpenAtLogin?.(on);
-    appliedLogin = on;
+    if (machine.applyOpenAtLogin?.(on) !== false) {
+      appliedLogin = on;
+    }
   };
   const nameOf = (args: string[]) => args.join(" ");
 
@@ -663,11 +664,18 @@ export async function superviseCommand(): Promise<number> {
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
     applyOpenAtLogin: (on) => {
-      if (on) {
-        writeRunKey();
-      } else {
-        removeRunKey();
+      const result = on ? writeRunKey() : removeRunKey();
+      if (!result.ok) {
+        log("run.error", {
+          code: result.code,
+          error: result.stderr || `reg exited ${result.code}`,
+          step: on
+            ? "windows.open_at_login.add"
+            : "windows.open_at_login.remove",
+        });
+        return false;
       }
+      return true;
     },
     fingerprints: async () => {
       const voice = await readVoiceServerFingerprint();

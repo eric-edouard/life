@@ -1,0 +1,157 @@
+import AppKit
+import ApplicationServices
+import LifeAppCore
+import LifeAppWire
+import LifeWire
+import Testing
+@testable import LifeApp
+
+@MainActor
+internal enum RenderedSetupHarness {
+    internal static let launchAppOnce: Void = {
+        let app: NSApplication = .shared
+        app.setActivationPolicy(.prohibited)
+        app.finishLaunching()
+        let appAX: AXUIElement = AXUIElementCreateApplication(getpid())
+        _ = AXUIElementSetAttributeValue(appAX, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+    }()
+
+    private static var wireFixturesDir: URL {
+        URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../fixtures/wire/life").standardized
+    }
+
+    internal static func makeInfo(started: Bool, paired: Bool) throws -> Info {
+        let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "life_app.json"))
+        var obj: [String: Any] = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        obj["started"] = started
+        obj["phonePaired"] = paired
+        obj["supervised"] = []
+        obj["status"] = ["key": "made-up", "url": "http://invalid.test/"]
+        let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
+        return try JSONDecoder.life().decode(Info.self, from: encoded)
+    }
+
+    internal static func makeIntegration(id: String, name: String, state: String) throws -> Integration {
+        let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "read_integrations.json"))
+        let list: [[String: Any]] = try #require(JSONSerialization.jsonObject(with: raw) as? [[String: Any]])
+        var obj: [String: Any] = try #require(list.first { ($0["id"] as? String) == "source:notes" } ?? list.first)
+        obj["id"] = id
+        obj["name"] = name
+        obj["state"] = state
+        let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
+        return try JSONDecoder.life().decode(Integration.self, from: encoded)
+    }
+
+    internal static func makeSupervisor(info: Info, integrations: [Integration]) -> Supervisor {
+        Supervisor(
+            readInfo: { .success(info) },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            readIntegrations: { _ in .success(integrations) },
+            handoffDelay: { _ in
+                // instant in tests
+            },
+            runProcess: { _ in
+                // no real child process spawned in rendered UI tests
+            })
+    }
+
+    internal static func makeHost(
+        defaults: UserDefaults,
+        run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
+    ) -> SetupHost {
+        SetupHost(
+            progress: SetupProgress { _ in (0, "", "") },
+            run: run,
+            stream: { _, _ in 0 },
+            computer: { .failure(.unreachable) },
+            languageMode: { _, _ in .failure(.unreachable) },
+            icloudAccounts: { "" },
+            open: { _ in
+                // no browser opened in tests
+            },
+            activate: {
+                // activation verified via SetupWindow.policy
+            },
+            closeWindow: {
+                // window close verified directly
+            },
+            signIn: { _, _, _, _ in
+                // bridge sign-in verified separately
+            },
+            qrImage: { QR.image($0) },
+            defaults: defaults,
+            sleep: { duration in
+                try await Task.sleep(for: duration)
+            })
+    }
+
+    internal static func accessibilityTree(of root: AnyObject) -> [AnyObject] {
+        var result: [AnyObject] = [root]
+        var queue: [AnyObject] = [root]
+        var index: Int = 0
+        while index < queue.count {
+            let current: AnyObject = queue[index]
+            index += 1
+            var children: [Any] = []
+            if let accChildren = current.accessibilityChildren?() {
+                children.append(contentsOf: accChildren)
+            }
+            if let view = current as? NSView {
+                children.append(contentsOf: view.subviews)
+            }
+            for child in children {
+                let object: AnyObject = child as AnyObject
+                if !result.contains(where: { $0 === object }) {
+                    result.append(object)
+                    queue.append(object)
+                }
+            }
+        }
+        return result
+    }
+
+    internal static func findButton(named title: String, in root: NSView) -> AnyObject? {
+        for element in accessibilityTree(of: root) {
+            let role: NSAccessibility.Role? = element.accessibilityRole?()
+            guard role == .button else { continue }
+            let label: String = element.accessibilityLabel?() ?? ""
+            let buttonTitle: String = element.accessibilityTitle?() ?? ""
+            if label == title || buttonTitle == title {
+                return element
+            }
+        }
+        return nil
+    }
+
+    internal static func allVisibleText(in root: NSView) -> [String] {
+        var texts: [String] = []
+        for element in accessibilityTree(of: root) {
+            if element.accessibilityRole?() == .staticText,
+                let value: String = element.accessibilityValue?(), !value.isEmpty
+            {
+                texts.append(value)
+            }
+            if let label = element.accessibilityLabel?(), !label.isEmpty {
+                texts.append(label)
+            }
+            if let title = element.accessibilityTitle?(), !title.isEmpty {
+                texts.append(title)
+            }
+        }
+        return texts
+    }
+
+    internal static func pump(_ host: NSView) async {
+        host.window?.layoutIfNeeded()
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        _ = host.accessibilityHitTest(NSPoint(x: host.bounds.midX, y: host.bounds.midY))
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(80))
+        host.window?.layoutIfNeeded()
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+    }
+}

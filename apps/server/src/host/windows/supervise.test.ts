@@ -702,6 +702,22 @@ test("settings-open-at-login-live: every changed known login value is applied on
   await supervisor.stop();
 });
 
+test("settings-open-at-login-retries-on-failure: a failed Run key write retries on the next reconcile", async () => {
+  const answer = answerOf({ openAtLogin: true });
+  const { machine } = fakeMachine(answer);
+  let attempts = 0;
+  machine.applyOpenAtLogin = () => {
+    attempts += 1;
+    return attempts >= 2;
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  await supervisor.reconcile();
+  await supervisor.reconcile();
+  expect(attempts).toBe(2);
+  await supervisor.stop();
+});
+
 describe("hygiene regressions", () => {
   it("windows-tray-pair: setup resumes and pairing always targets its own page, even before start", () => {
     expect(trayStepOf("set-up-life")).toBeUndefined();

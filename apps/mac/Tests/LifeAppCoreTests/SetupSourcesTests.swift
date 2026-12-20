@@ -129,4 +129,53 @@ import Testing
         try await eventually { setup.step == .address }
         #expect(r.ran.filter { $0.first == "pair" }.count == 1)
     }
+
+    @Test("Supervisor restart retries unreachable integrations until the restarted gateway binds")
+    func restartGatewayRebound() async throws {
+        let info = try answer(started: true, paired: false)
+        let working = try fixtureIntegration("source:notes", ["id": "source:notes", "state": "working"])
+        var calls = 0
+        let supervisor = Supervisor(
+            readInfo: { .success(info) },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            readIntegrations: { _ in
+                calls += 1
+                return calls == 1 ? .failure(.unreachable) : .success([working])
+            },
+            handoffDelay: { _ in
+                // instant in tests
+            },
+            runProcess: { _ in
+                // no real child process spawned
+            })
+        defer { supervisor.stop() }
+        await supervisor.restart()
+        #expect(calls == 2)
+        #expect(supervisor.integrationsFailure == nil)
+        #expect(supervisor.integrations.first?.state == .working)
+    }
+
+    @Test("Transient webAddress failure after pairing does not silently close setup")
+    func transientAddressFailureStaysOnPair() async throws {
+        let r = try Replay()
+        r.info = try answer(started: true, paired: false, wanted: [])
+        let setup = r.setup(step: .pair, gateway: SetupReplayGateway(isReachable: false))
+        defer { r.supervisor.stop(); setup.pause() }
+        r.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123", "")
+        await setup.refresh()
+        setup.enterPair()
+        try await eventually { setup.qr != nil }
+        r.info = try answer(started: true, paired: true, wanted: [])
+        await setup.checkPhone()
+        try await eventually { setup.pairCheckNote?.contains("web address") == true }
+        #expect(setup.step == .pair)
+        #expect(r.closed == 0)
+        #expect(setup.address.lastReadFailed)
+    }
+
+    @Test("Local status timeout is bounded well below URLSession default 60s")
+    func boundedLocalStatusTimeout() {
+        #expect(Status.localTimeout == 10)
+    }
 }

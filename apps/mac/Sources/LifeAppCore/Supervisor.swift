@@ -85,7 +85,9 @@ public final class Supervisor {
     private var generation = 0
     private var integrationRead = 0
     private var voiceRefresh: Task<Void, Never>?
+    public var loginItemNeedsApproval = false
     public var onOpenAtLogin: ((Bool) -> Void)?
+    public var onOpenLoginItems: (() -> Void)?
     public var onUpdateChecks: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
 
@@ -122,7 +124,8 @@ public final class Supervisor {
     }
 
     public var isBroken: Bool {
-        !failures.isEmpty || !handoffs.isEmpty || integrations.contains { $0.state == .broken }
+        !failures.isEmpty || !handoffs.isEmpty || loginItemNeedsApproval
+            || integrations.contains { $0.state == .broken }
     }
 
     public init(
@@ -180,7 +183,9 @@ public final class Supervisor {
             let previous = info
             let first = previous == nil
             info = loaded
-            if first || previous?.openAtLogin != loaded.openAtLogin { onOpenAtLogin?(loaded.openAtLogin) }
+            if first || previous?.openAtLogin != loaded.openAtLogin || (loaded.openAtLogin && loginItemNeedsApproval) {
+                onOpenAtLogin?(loaded.openAtLogin)
+            }
             if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
             let changed = startHelpers(previous: previous)
             if first || changed || previous?.settingsFingerprint != loaded.settingsFingerprint {
@@ -395,10 +400,19 @@ public final class Supervisor {
         nightly = nil
     }
 
+    /// Bounded retries after `restart()` so the newly spawned gateway can finish binding before setup reads stale `.off` rows.
+    private static let restartReboundAttempts = 4
+
     public func restart() async {
         generation += 1
         endServices()
         await start()
+        guard !isStopped, !isAsleep, info?.started == true else { return }
+        for _ in 0..<Self.restartReboundAttempts where integrationsFailure == .unreachable {
+            do { try await handoffDelay(1) } catch { return }
+            guard !isStopped, !isAsleep, info?.started == true else { return }
+            await refreshIntegrations()
+        }
     }
 
     public func willSleep() {

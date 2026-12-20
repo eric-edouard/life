@@ -13,6 +13,21 @@ enum SetupWindow {
     @MainActor private static var window: NSWindow?
     @MainActor private static var setup: Setup?
 
+    internal struct PolicyAdapter {
+        internal var current: @MainActor () -> NSApplication.ActivationPolicy
+        internal var set: @MainActor (NSApplication.ActivationPolicy) -> Void
+        internal var activate: @MainActor () -> Void
+    }
+
+    @MainActor internal static var policy: PolicyAdapter = .init(
+        current: { NSApp.activationPolicy() },
+        set: { _ = NSApp.setActivationPolicy($0) },
+        activate: {
+            NSApp.unhide(nil)
+            NSApp.activate()
+        }
+    )
+
     @MainActor private static var priorPolicy: NSApplication.ActivationPolicy?
 
     /// Dock clicks and browser completions only restore a window that is still open.
@@ -20,8 +35,7 @@ enum SetupWindow {
     static func focus() -> Bool {
         guard priorPolicy != nil, let window else { return false }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        NSApp.unhide(nil)
-        NSApp.activate()
+        policy.activate()
         window.makeKeyAndOrderFront(nil)
         return true
     }
@@ -29,9 +43,14 @@ enum SetupWindow {
     /// Setup, at the step he last reached or at `step`'s id (the menu's pairing step), and reading again while it is open.
     @MainActor
     static func show(supervisor: Supervisor, step: String? = nil) {
+        show(supervisor: supervisor, step: step, host: nil)
+    }
+
+    @MainActor
+    internal static func show(supervisor: Supervisor, step: String?, host: SetupHost?) {
         if priorPolicy == nil {
-            priorPolicy = NSApp.activationPolicy()
-            NSApp.setActivationPolicy(.regular)
+            priorPolicy = policy.current()
+            policy.set(.regular)
         }
         if window != nil, let setup {
             setup.openPage(step)
@@ -40,7 +59,7 @@ enum SetupWindow {
             return
         }
         let setup = Setup(
-            supervisor: supervisor, host: .mac(supervisor: supervisor), pageID: step)
+            supervisor: supervisor, host: host ?? .mac(supervisor: supervisor), pageID: step)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -61,7 +80,7 @@ enum SetupWindow {
         ) { _ in
             MainActor.assumeIsolated {
                 setup.pause()
-                if let priorPolicy { NSApp.setActivationPolicy(priorPolicy) }
+                if let priorPolicy { policy.set(priorPolicy) }
                 priorPolicy = nil
             }
         }
@@ -73,6 +92,24 @@ enum SetupWindow {
     @MainActor
     static func close() {
         window?.close()
+    }
+
+    /// Test-only reset to discard the cached singleton window between isolated rendered UI tests.
+    @MainActor
+    internal static func resetForTesting() {
+        setup?.pause()
+        window?.close()
+        window = nil
+        setup = nil
+        priorPolicy = nil
+        policy = .init(
+            current: { NSApp.activationPolicy() },
+            set: { _ = NSApp.setActivationPolicy($0) },
+            activate: {
+                NSApp.unhide(nil)
+                NSApp.activate()
+            }
+        )
     }
 }
 

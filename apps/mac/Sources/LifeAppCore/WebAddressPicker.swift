@@ -55,17 +55,27 @@ public final class WebAddressPicker {
     /// The domain every web address ends in (the setup catalog's).
     public var suffix: String { supervisor.info?.setup.addressSuffix ?? "" }
 
+    /// Whether the most recent `read()` failed to reach the gateway (distinct from affirmatively having no pickable name).
+    public var lastReadFailed = false
+
     /// What the gateway says of this Mac's address, read when setup opens and when the phone pairs.
-    public func read() async {
+    @discardableResult
+    public func read() async -> Bool {
         // Before init the gateway is not running; that is normal first-run setup.
-        guard supervisor.info?.started == true else { return }
-        guard let answer = await status?.webAddress() else {
-            supervisor.report(.unreachable, for: .webAddress)
-            return
+        guard supervisor.info?.started == true else {
+            lastReadFailed = false
+            return true
         }
+        guard let answer = await status?.webAddress() else {
+            lastReadFailed = true
+            supervisor.report(.unreachable, for: .webAddress)
+            return false
+        }
+        lastReadFailed = false
         supervisor.report(nil, for: .webAddress)
         shown = answer.name.map { $0.replacing(suffix, with: "") }
         if let address = answer.readyAddress, phase != .picking { phase = .ready(address: address) }
+        return true
     }
 
     /// He tapped "Pick my own": the name becomes the field, empty.

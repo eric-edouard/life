@@ -7,11 +7,17 @@ public struct Status: Decodable, Sendable {
     public let url: String
     public let key: String
 
-    public func readResult<T: Decodable>(_ path: String) async -> Result<T, HelperReadFailure> {
+    /// Bounded local HTTP timeout for short status reads and mutations (avoids 60 s silent stalls on restarting gateways).
+    public static let localTimeout: TimeInterval = 10
+
+    public func readResult<T: Decodable>(
+        _ path: String, timeout: TimeInterval = localTimeout
+    ) async -> Result<T, HelperReadFailure> {
         guard let url = URL(string: url + path) else {
             HelperRead.log(URLError(.badURL)); return .failure(.unreachable)
         }
         var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         let data: Data
         let response: URLResponse
@@ -37,7 +43,8 @@ public struct Status: Decodable, Sendable {
         if let after, !after.isEmpty { query.append("after=\(after)") }
         if waitMs > 0 { query.append("wait=\(waitMs)") }
         let suffix = query.isEmpty ? "" : "?\(query.joined(separator: "&"))"
-        return await readResult("status/handoffs\(suffix)")
+        let timeout = max(Self.localTimeout, TimeInterval(waitMs) / 1000 + Self.localTimeout)
+        return await readResult("status/handoffs\(suffix)", timeout: timeout)
     }
 
     /// Acknowledges that Life's menu bar holds these handed-off steps (`POST /status/handoffs/ack`).
@@ -63,6 +70,7 @@ public struct Status: Decodable, Sendable {
         }
         var req = URLRequest(url: endpoint)
         req.httpMethod = "POST"
+        req.timeoutInterval = Self.localTimeout
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         do {
