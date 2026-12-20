@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,6 +9,7 @@ import { execOk, untilAnswers } from "@life/server/src/core/proc";
 import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";
+const LIFE_TOKEN = "life-read-token";
 // What the export holds once the Omi's block has closed: the archive, the pages batch and the block
 // its one speech fragment became (the fragment's own file is deleted when the block closes).
 const EXPORTED = [
@@ -34,21 +35,56 @@ const filesIn = async (dir: string): Promise<string[]> =>
     )
     .sort(byPath);
 
-test("the standalone host migrates, labels Omi audio and restores the resulting archive", async () => {
+test("bundled voice-server runs via compiled helper (BUN_BE_BUN=1) isolated from hostile cwd, exercises all 3 workers, and restores the archive", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-host-"));
   try {
-    const [binary, records] = await Promise.all([
-      buildServer(dir),
+    const bundleDir = join(dir, "voice-server");
+    const hostileCwd = join(dir, "hostile-cwd");
+    await mkdir(hostileCwd, { recursive: true });
+    // Plant hostile `.env` (invalid PORT) and `bunfig.toml` (broken preload) in cwd to prove isolation flags hold.
+    await Promise.all([
+      writeFile(join(hostileCwd, ".env"), "PORT=1\nHOSTILE_LEAK=boom\n"),
+      writeFile(
+        join(hostileCwd, "bunfig.toml"),
+        'preload = ["./missing-hostile-preload.js"]\n'
+      ),
+      writeFile(join(dir, "standin-life.ts"), 'console.log("standin");\n'),
+    ]);
+    const compiledHelper = join(
+      dir,
+      process.platform === "win32" ? "life.exe" : "life"
+    );
+    const [entry, records] = await Promise.all([
+      buildServer(bundleDir),
       Bun.file(
         join(import.meta.dir, "../../../fixtures/pages/omi.bin")
       ).bytes(),
+      execOk([
+        "bun",
+        "build",
+        "--compile",
+        join(dir, "standin-life.ts"),
+        "--outfile",
+        compiledHelper,
+      ]),
     ]);
+    const launchArgs = (extra: string[] = []) => [
+      compiledHelper,
+      `--config=${join(bundleDir, "bunfig.toml")}`,
+      "--no-env-file",
+      "--no-install",
+      entry,
+      ...extra,
+    ];
     const port = 40_000 + Math.floor(Math.random() * 10_000);
-    const server = Bun.spawn([binary], {
+    const server = Bun.spawn(launchArgs(), {
+      cwd: hostileCwd,
       env: {
         AUDIO_DIR: join(dir, "audio"),
+        BUN_BE_BUN: "1",
         DATABASE_PATH: join(dir, "archive.sqlite"),
         DEVICE_TOKEN_HASH: sha256Hex(TOKEN),
+        LIFE_TOKEN_HASH: sha256Hex(LIFE_TOKEN),
         PORT: String(port),
         PUBLIC_BASE_URL: "https://mac.example.test",
       },
@@ -56,15 +92,37 @@ test("the standalone host migrates, labels Omi audio and restores the resulting 
       stdout: "ignore",
     });
     try {
-      // A loaded Mac starts the binary and runs its pass late.
+      // A loaded Mac starts the bundled server via the compiled helper and runs its pass late.
       await untilAnswers(
         async () =>
           (await fetch(`http://127.0.0.1:${port}/health`)).ok || undefined,
-        "the host binary",
+        "the bundled voice server",
         20_000,
         100
       );
-      // It labels an Omi's pages itself: Opus and Silero run in its worker, from inside it.
+      // Verify bundled static web UI routes (`voice-page.ts` file assets from hostile cwd) and `voice-map-worker.js` (`/naming-queue`, `/speakers/map`).
+      const [voicesPage, cloudJs, pageJs, plotlyJs, namingQueue, speakerMap] =
+        await Promise.all([
+          fetch(`http://127.0.0.1:${port}/voices`),
+          fetch(`http://127.0.0.1:${port}/voices/cloud.js`),
+          fetch(`http://127.0.0.1:${port}/voices/page.js`),
+          fetch(`http://127.0.0.1:${port}/voices/plotly-4.0.0.min.js`),
+          fetch(`http://127.0.0.1:${port}/naming-queue`, {
+            headers: { Authorization: `Bearer ${LIFE_TOKEN}` },
+          }),
+          fetch(`http://127.0.0.1:${port}/speakers/map`, {
+            headers: { Authorization: `Bearer ${TOKEN}` },
+          }),
+        ]);
+      expect(voicesPage.status).toBe(200);
+      expect(await voicesPage.text()).toMatch(/<!doctype html>/iu);
+      expect(cloudJs.status).toBe(200);
+      expect(pageJs.status).toBe(200);
+      expect(plotlyJs.status).toBe(200);
+      expect(namingQueue.status).toBe(200);
+      expect([200, 202]).toContain(speakerMap.status);
+
+      // It labels an Omi's pages itself: Opus and Silero ONNX on WASM run in `thin-phone/vad-worker.js` from `assets/`.
       const form = new FormData();
       form.append("pages", new File([records], "pages.bin"));
       form.append(
@@ -111,11 +169,13 @@ test("the standalone host migrates, labels Omi audio and restores the resulting 
         CLOSE_WAIT_MS,
         CLOSE_POLL_MS
       );
-      // Its export runs beside it, and goes back into a new install.
+      // Its export/import run through the same compiled helper (`archive-copy-worker.js`) from the hostile cwd.
       const run = (args: string[], at: string): Promise<string> =>
-        execOk([binary, ...args], {
+        execOk(launchArgs(args), {
+          cwd: hostileCwd,
           env: {
             AUDIO_DIR: join(dir, at, "audio"),
+            BUN_BE_BUN: "1",
             DATABASE_PATH: join(dir, at, "archive.sqlite"),
           },
         });

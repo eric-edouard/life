@@ -97,8 +97,9 @@ export function resticFor(
   };
 
   const exec = async (args: string[]) => {
+    const { BUN_BE_BUN: _bunBeBun, ...childEnv } = env;
     const proc = Bun.spawn([RESTIC_BINARY, ...args, "--json"], {
-      env,
+      env: childEnv,
       stderr: "pipe",
       stdout: "pipe",
     });

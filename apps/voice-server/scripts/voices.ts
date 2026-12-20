@@ -21,14 +21,20 @@ export function parseVoiceServer(table: string) {
       pid: Number(pid),
     })
   );
-  const suffix = "/Contents/Helpers/voice-server";
-  // Voice's launchd job: Life.app's server, its parent launchd.
-  const servers = processes.filter(
-    (p) =>
-      p.path.endsWith(suffix) &&
-      p.parent === 1 &&
-      p.path.endsWith(`/Life.app${suffix}`)
-  );
+  const helperSuffix = "/Life.app/Contents/Helpers/life";
+  const entrySuffix = "/Life.app/Contents/Resources/voice-server/index.js";
+  // Voice's launchd job: Life.app's shared `life` binary executing `Resources/voice-server/index.js`, parent launchd.
+  const servers = processes.filter((p) => {
+    if (p.parent !== 1 || !p.path.startsWith("/")) {
+      return false;
+    }
+    const [exePart = ""] = p.path.split(" --");
+    return (
+      exePart.endsWith(helperSuffix) &&
+      !exePart.includes(" /") &&
+      p.path.endsWith(entrySuffix)
+    );
+  });
   if (servers.length !== 1 || !servers[0]) {
     throw new Error(
       "Expected one running voice server; no token or process changed."
@@ -111,7 +117,7 @@ export async function openVoices({
   readToken = readMapToken,
 } = {}) {
   const server = parseVoiceServer(
-    await run(["ps", "-axo", "pid=,ppid=,comm="])
+    await run(["ps", "-axo", "pid=,ppid=,args="])
   );
   const sockets = await run([
     "lsof",

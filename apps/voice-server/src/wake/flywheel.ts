@@ -121,7 +121,7 @@ export function defaultScriptPath(platform = process.platform): string | null {
   if (envPath !== undefined && envPath !== "" && existsSync(envPath)) {
     return envPath;
   }
-  // Packaged Life.app (Contents/Helpers/voice-server -> Contents/Resources/retrain-wake-model.py)
+  // Packaged Life.app (Contents/Helpers/life -> Contents/Resources/retrain-wake-model.py)
   // and repo checkout paths.
   const execDir = dirname(process.execPath);
   const here = import.meta.dirname;

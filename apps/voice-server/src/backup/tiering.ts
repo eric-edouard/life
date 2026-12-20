@@ -102,6 +102,7 @@ export async function transcodeOpus(
   const outputPath = join(dir, "out.ogg");
   try {
     await writeFile(inputPath, input);
+    const { BUN_BE_BUN: _bunBeBun, ...childEnv } = process.env;
     const proc = Bun.spawn(
       [
         ffmpeg,
@@ -127,7 +128,7 @@ export async function transcodeOpus(
         "ogg",
         outputPath,
       ],
-      { stderr: "pipe", stdout: "ignore" }
+      { env: childEnv, stderr: "pipe", stdout: "ignore" }
     );
     let timedOut = false;
     const timer = setTimeout(() => {

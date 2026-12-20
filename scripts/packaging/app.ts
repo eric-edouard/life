@@ -255,9 +255,10 @@ const buildVoiceQuiet = async (): Promise<void> => {
 };
 
 const buildVoiceServer = async (): Promise<void> => {
-  await buildServer(helpers);
+  const voiceBundle = join(resources, "voice-server");
+  await buildServer(voiceBundle);
   await Promise.all([
-    rename(join(helpers, "NOTICE"), join(resources, "voice-NOTICE")),
+    cp(join(voiceBundle, "NOTICE"), join(resources, "voice-NOTICE")),
     cp(
       join(ROOT, "scripts/voice/retrain-wake-model.py"),
       join(resources, "retrain-wake-model.py")
@@ -266,8 +267,6 @@ const buildVoiceServer = async (): Promise<void> => {
       join(ROOT, "apps/voice-server/assets/lk_ship_std.onnx"),
       join(resources, "lk_ship_std.onnx")
     ),
-    // Voice's server is Bun too: the helper's entitlements.
-    signWith(entitlements, join(helpers, "voice-server")),
   ]);
 };
 

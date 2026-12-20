@@ -74,7 +74,7 @@ export const MAC_HOST: HostPlatform = {
     ["chat-sync"],
     ...(host.agentService ? [["agent-service"]] : []),
   ],
-  voiceExecutable: "voice-server",
+  lifeExecutable: "life",
   windows: false,
   words: (text) => text,
 };

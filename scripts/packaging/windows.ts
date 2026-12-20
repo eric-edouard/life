@@ -309,7 +309,7 @@ async function build(version: string) {
     await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
   }
   await stageWhatsApp(APP);
-  await buildServer(APP, "bun-windows-x64");
+  await buildServer(join(APP, "resources", "voice-server"));
 
   if (!existsSync(VPK)) {
     throw new Error(

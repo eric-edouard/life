@@ -52,6 +52,13 @@ const commandOf = (m: RegExpMatchArray) =>
 const RULES: [RegExp, (m: RegExpMatchArray) => string | undefined][] = [
   [new RegExp(`${AT}/llama-server .*--embedding`), () => "embedder"],
   [new RegExp(`${AT}/llama-server `), () => "describer"],
+  // Bundled voice server launched as a separate OS process via the shared `life` binary (`BUN_BE_BUN=1`).
+  [
+    new RegExp(
+      `${AT}/Life\\.app/Contents/Helpers/life .*Contents/Resources/voice-server/index\\.js\\b`
+    ),
+    () => "voice.server",
+  ],
   [new RegExp(`${AT}/Life\\.app/Contents/Helpers/life (\\S+)`), commandOf],
   // Voice's launchd jobs, each its child once `life voice run` replaced itself (`host/processes/voice.ts`).
   [

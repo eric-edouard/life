@@ -1,28 +1,36 @@
 import { expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { buildServer } from "./build-server";
 
-test("the host binary compiles for Windows, its VAD worker and runtime inside", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "voice-host-windows-"));
+test("the cross-platform voice-server bundle ships JS workers, migrations, ONNX/WASM assets, bunfig, and NOTICE with no duplicate Bun binary", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "voice-host-bundle-"));
   try {
-    const binary = await buildServer(dir, "bun-windows-x64");
-    const bytes = await Bun.file(binary).bytes();
-    // A PE executable, with the worker and the runtime's files embedded by name.
-    expect(String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0)).toBe("MZ");
-    const text = new TextDecoder("latin1").decode(bytes);
-    for (const name of [
-      "vad-worker",
-      "voice-map-worker",
-      "archive-copy-worker",
-      "ort-wasm-simd-threaded.wasm",
-      "silero-vad-v6.0-16k",
+    const entry = await buildServer(dir);
+    expect(entry).toBe(join(dir, "index.js"));
+    for (const rel of [
+      "index.js",
+      "thin-phone/vad-worker.js",
+      "naming/voice-map-worker.js",
+      "backup/archive-copy-worker.js",
+      "migrations/meta/_journal.json",
+      "assets/silero-vad-v6.0-16k.onnx",
+      "assets/ort-wasm-simd-threaded.wasm",
+      "assets/ort-wasm-simd-threaded.mjs",
+      "bunfig.toml",
+      "NOTICE",
     ]) {
-      expect(text.includes(name)).toBe(true);
+      expect(existsSync(join(dir, rel))).toBe(true);
     }
-    expect(await Bun.file(join(dir, "NOTICE")).exists()).toBe(true);
+    expect(await Bun.file(join(dir, "bunfig.toml")).text()).toBe(
+      "preload = []\n"
+    );
+    // Wave 3 (M8): no second ~160 MiB compiled Bun executable emitted.
+    expect(existsSync(join(dir, "voice-server"))).toBe(false);
+    expect(existsSync(join(dir, "voice-server.exe"))).toBe(false);
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

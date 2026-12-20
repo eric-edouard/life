@@ -9350,9 +9350,6 @@
   "apps/voice-server/scripts/build-server.ts": {
     "no-console": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
     }
   },
   "apps/voice-server/scripts/check-archive.ts": {
@@ -10788,7 +10785,7 @@
   },
   "apps/voice-server/src/thin-phone/vad-worker.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 1

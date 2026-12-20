@@ -1,9 +1,16 @@
-// Static, data-free assets embedded by Bun in the compiled Host server too.
+// Static, data-free assets bundled beside `index.js` (`scripts/build-server.ts`) or read directly in dev.
+import { isAbsolute, resolve } from "node:path";
+
 import cloud from "../voices/cloud.js" with { type: "file" };
 import page from "../voices/index.html" with { type: "file" };
 import script from "../voices/page.js" with { type: "file" };
 import plotly from "../voices/plotly-4.0.0.min.js" with { type: "file" };
 import { router } from "./common";
+
+// `bun build --target=bun` emits relative `./<hash>` paths for `type: "file"` imports; resolve against
+// `import.meta.dir` so `/voices` works regardless of the server process's working directory.
+const assetPath = (file: string) =>
+  isAbsolute(file) ? file : resolve(import.meta.dir, file);
 
 export function voicePageRoutes() {
   const routes = router();
@@ -17,7 +24,7 @@ export function voicePageRoutes() {
       path,
       () =>
         // Bun types HTML as a bundle even when type: file imports its embedded path.
-        new Response(Bun.file(file as string), {
+        new Response(Bun.file(assetPath(file as string)), {
           headers: {
             // Plotly's WebGL bundle compiles shaders locally. No remote scripts, fonts or requests.
             "Content-Security-Policy":

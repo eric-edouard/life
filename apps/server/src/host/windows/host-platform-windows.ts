@@ -99,7 +99,7 @@ export const WINDOWS_HOST: HostPlatform = {
       : []),
     ...(host.canRunVoiceServer ? [["voice", "run", "server"]] : []),
   ],
-  voiceExecutable: "voice-server.exe",
+  lifeExecutable: "life.exe",
   windows: true,
   words: (text) =>
     text.replaceAll("your Mac", "your computer").replaceAll("Mac", "Computer"),

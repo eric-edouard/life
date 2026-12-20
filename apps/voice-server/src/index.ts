@@ -2,6 +2,10 @@ import { clock } from "@life/server/src/core/clock";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
 import { connect, holdArchive, migrateDb } from "@voice/db";
 
+// Strip BUN_BE_BUN immediately so child processes spawned by the voice server (restic, ffmpeg, etc.)
+// never inherit Bun CLI mode from the shared packaged `life` runtime.
+delete process.env.BUN_BE_BUN;
+
 import { createApp } from "./app";
 import { runCommand, snapshotArchive } from "./backup/index";
 import { regroupDirty } from "./cut/index";

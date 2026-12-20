@@ -19,13 +19,21 @@ import { parseScriptArgs } from "../shared/script-cli";
 
 async function checkWindowsWake(exePath: string) {
   const exe = resolve(exePath);
+  const appDir = dirname(exe);
+  const bundleDir = join(appDir, "resources", "voice-server");
   if (process.platform === "win32") {
     assert.deepEqual(
-      readFileSync(join(dirname(exe), "resources", "retrain-wake-model.py")),
+      readFileSync(join(appDir, "resources", "retrain-wake-model.py")),
       readFileSync(join(import.meta.dir, "../voice/retrain-wake-model.py"))
     );
   }
   const state = mkdtempSync(join(tmpdir(), "Life wake test "));
+  // Plant hostile .env and bunfig.toml in cwd to prove BUN_BE_BUN=1 isolation flags ignore both.
+  writeFileSync(join(state, ".env"), "HOSTILE_WAKE_ENV=leaked\n");
+  writeFileSync(
+    join(state, "bunfig.toml"),
+    'preload = ["./nonexistent-hostile-preload.js"]\n'
+  );
   const token = randomUUID();
   const probe = Bun.serve({
     hostname: "127.0.0.1",
@@ -35,22 +43,32 @@ async function checkWindowsWake(exePath: string) {
   const port = String(probe.port);
   void probe.stop(true);
   const base = `http://127.0.0.1:${port}`;
-  const child = Bun.spawn([exe], {
-    env: {
-      AUDIO_DIR: join(state, "audio"),
-      DATABASE_PATH: join(state, "voice.sqlite"),
-      DEVICE_TOKEN_HASH: sha256Hex(token),
-      LIFE_STATE_DIR: state,
-      LISTEN_HOST: "127.0.0.1",
-      PORT: port,
-      PUBLIC_BASE_URL: base,
-      SystemRoot: process.env.SystemRoot,
-      TEMP: state,
-      TMP: state,
-    },
-    cwd: state,
-    stderr: "inherit",
-  });
+  const child = Bun.spawn(
+    [
+      exe,
+      `--config=${join(bundleDir, "bunfig.toml")}`,
+      "--no-env-file",
+      "--no-install",
+      join(bundleDir, "index.js"),
+    ],
+    {
+      env: {
+        AUDIO_DIR: join(state, "audio"),
+        BUN_BE_BUN: "1",
+        DATABASE_PATH: join(state, "voice.sqlite"),
+        DEVICE_TOKEN_HASH: sha256Hex(token),
+        LIFE_STATE_DIR: state,
+        LISTEN_HOST: "127.0.0.1",
+        PORT: port,
+        PUBLIC_BASE_URL: base,
+        SystemRoot: process.env.SystemRoot,
+        TEMP: state,
+        TMP: state,
+      },
+      cwd: state,
+      stderr: "inherit",
+    }
+  );
   try {
     const headers = {
       Authorization: `Bearer ${token}`,
@@ -134,7 +152,7 @@ if (import.meta.main) {
   } = parseScriptArgs({
     allowPositionals: true,
     usage:
-      "Usage: bun scripts/packaging/check-windows-wake.ts <installed-voice-server.exe>",
+      "Usage: bun scripts/packaging/check-windows-wake.ts <installed-life.exe>",
   });
   if (exe === undefined) {
     throw new Error("missing installed voice server path");

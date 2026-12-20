@@ -3,10 +3,12 @@
 // off the server's thread. Its own globals hold the runtime's Emscripten glue. One request at a time,
 // in order; a piece that goes on in the next batch keeps its decoder and Silero's state here (its
 // stream), so labels never restart where a batch ends (docs/decisions.md, "A thin phone's pages").
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
+
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import * as opus from "opus-decoder";
 
-import modelFile from "../../models/silero-vad-v6.0-16k.onnx" with { type: "file" };
 import type { LabelRequest } from "./page-audio";
 import { SILERO_FRAME as FRAME, PACKET_MS } from "./page-rules";
 
@@ -15,26 +17,37 @@ const SAMPLES_PER_MS = 16;
 const SAMPLES_PER_PACKET = 320;
 const CONTEXT = 64;
 
-// The runtime's WASM and glue: embedded in the compiled server (scripts/build-server.ts), else the
-// package's own files.
-const embedded = (name: string) =>
-  Bun.embeddedFiles.find((f) => (f as File).name === name);
+// The Silero model and onnxruntime-web WASM runtime: loaded from `<bundle>/assets/` beside the
+// bundled worker (`scripts/build-server.ts`), else from the checkout's `models/` and package files.
+const BUNDLED_ASSETS_DIR = resolve(import.meta.dir, "../assets");
+const DEV_MODEL_PATH = resolve(
+  import.meta.dir,
+  "../../models/silero-vad-v6.0-16k.onnx"
+);
+
+function resolveModelPath(): string {
+  const bundled = join(BUNDLED_ASSETS_DIR, "silero-vad-v6.0-16k.onnx");
+  return existsSync(bundled) ? bundled : DEV_MODEL_PATH;
+}
+
 let session: Promise<InferenceSession> | undefined;
 function silero() {
   session ??= (async () => {
     env.logLevel = "error";
     env.wasm.numThreads = 1;
-    const wasm = embedded("ort-wasm-simd-threaded.wasm");
-    const glue = embedded("ort-wasm-simd-threaded.mjs");
-    if (wasm && glue) {
-      env.wasm.wasmBinary = await wasm.bytes();
+    const wasmPath = join(BUNDLED_ASSETS_DIR, "ort-wasm-simd-threaded.wasm");
+    const gluePath = join(BUNDLED_ASSETS_DIR, "ort-wasm-simd-threaded.mjs");
+    if (existsSync(wasmPath) && existsSync(gluePath)) {
+      env.wasm.wasmBinary = await Bun.file(wasmPath).bytes();
       env.wasm.wasmPaths = {
         mjs: URL.createObjectURL(
-          new Blob([await glue.text()], { type: "text/javascript" })
+          new Blob([await Bun.file(gluePath).text()], {
+            type: "text/javascript",
+          })
         ),
       };
     }
-    return InferenceSession.create(await Bun.file(modelFile).bytes());
+    return InferenceSession.create(await Bun.file(resolveModelPath()).bytes());
   })().catch((error: unknown) => {
     session = undefined;
     throw error;

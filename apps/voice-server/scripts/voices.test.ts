@@ -12,18 +12,27 @@ import {
   readMapToken,
 } from "./voices";
 
-const table = "200 1 /Applications/Life.app/Contents/Helpers/voice-server";
+const table =
+  "200 1 /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js";
 
 test("launcher identifies only Life's launchd job, never a separate archive writer", () => {
   expect(parseVoiceServer(table).pid).toBe(200);
   expect(() =>
     parseVoiceServer(
-      "200 50 /Applications/Life.app/Contents/Helpers/voice-server"
+      "200 50 /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js"
+    )
+  ).toThrow();
+  expect(() =>
+    parseVoiceServer("200 1 /Applications/Life.app/Contents/Helpers/life watch")
+  ).toThrow();
+  expect(() =>
+    parseVoiceServer(
+      "200 1 /usr/bin/grep /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js"
     )
   ).toThrow();
   expect(() =>
     parseVoiceServer(
-      `${table}\n201 1 /Applications/Life.app/Contents/Helpers/voice-server`
+      `${table}\n201 1 /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js`
     )
   ).toThrow();
 });

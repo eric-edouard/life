@@ -69,7 +69,8 @@ export interface HostPlatform {
     canRunVoiceServer: boolean;
     useLocalSpeech?: boolean;
   }) => string[][];
-  voiceExecutable: string;
+  /** Compiled Life helper executable (`life` on macOS, `life.exe` on Windows), also used via `BUN_BE_BUN=1` to run the bundled voice server. */
+  lifeExecutable: string;
   windows: boolean;
   words: (text: string) => string;
 }

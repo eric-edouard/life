@@ -1,10 +1,11 @@
-// The server as one file for the Mac host (packaging 4.6b): no Bun, no node_modules, no checkout. Its
-// migrations, the VAD worker (a second entrypoint) and onnxruntime-web's WASM runtime are inside it;
-// NOTICE, the licenses of what it bundles, goes beside it. `out` defaults to `.build/host`; `target`
-// cross-compiles (`bun-windows-x64`).
+// Self-contained Bun bundle for the voice server (Mac `Contents/Resources/voice-server/` and Windows
+// `resources/voice-server/`): executed as its own separate OS process by the shared compiled `life`
+// helper under `BUN_BE_BUN=1` with `--config=<bundle>/bunfig.toml --no-env-file --no-install` so neither
+// platform ships a second ~160 MiB Bun runtime. Contains `index.js`, all three worker bundles,
+// `migrations/`, `assets/` (Silero VAD ONNX + onnxruntime-web WASM/glue), `bunfig.toml`, and `NOTICE`.
 //   bun run --cwd apps/server build:server [out]
-import { copyFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { copyFile, cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 
 import { execOk } from "@life/server/src/core/proc";
 
@@ -12,38 +13,58 @@ import { REPORTING_FLAGS } from "../../../scripts/packaging/reporting-flags";
 import { parseScriptArgs } from "../../../scripts/shared/script-cli";
 
 const root = resolve(import.meta.dir, "..");
+const MIGRATIONS_SRC = resolve(root, "../../packages/voice-db/src/migrations");
+const SILERO_MODEL_SRC = join(root, "models", "silero-vad-v6.0-16k.onnx");
 
-export async function buildServer(out: string, target?: string) {
-  // The runtime's files, from wherever the package is installed (the worker finds them by name).
-  const ort = dirname(Bun.resolveSync("onnxruntime-web", root));
-  const runtime = ["ort-wasm-simd-threaded.wasm", "ort-wasm-simd-threaded.mjs"]
-    .map((name) => relative(root, join(ort, name)))
-    .flatMap((path) => ["--asset", path]);
-  const windows = target
-    ? target.includes("windows")
-    : process.platform === "win32";
-  const binary = join(out, windows ? "voice-server.exe" : "voice-server");
+/**
+ * Builds the cross-platform `voice-server` JS/WASM/ONNX/SQL bundle into `out` and returns `<out>/index.js`.
+ * No compiled Bun executable is emitted; both macOS and Windows run `<out>/index.js` via `Helpers/life` / `life.exe`
+ * with `BUN_BE_BUN=1` and `--config=<out>/bunfig.toml --no-env-file --no-install`.
+ */
+export async function buildServer(out: string): Promise<string> {
+  const dest = resolve(out);
+  await rm(dest, { force: true, recursive: true });
+  await mkdir(dest, { recursive: true });
+
   await execOk(
     [
       "bun",
       "build",
-      "--compile",
+      "--target=bun",
+      "--minify",
+      "--root",
+      "./src",
+      "--outdir",
+      dest,
       ...REPORTING_FLAGS,
-      ...(target ? [`--target=${target}`] : []),
       "./src/index.ts",
       "./src/thin-phone/vad-worker.ts",
       "./src/naming/voice-map-worker.ts",
       "./src/backup/archive-copy-worker.ts",
-      "--asset",
-      "../../packages/voice-db/src/migrations",
-      ...runtime,
-      "--outfile",
-      binary,
     ],
     { cwd: root, timeout: 300_000 }
   );
-  await copyFile(join(root, "NOTICE"), join(out, "NOTICE"));
-  return binary;
+
+  const assetsDir = join(dest, "assets");
+  const ortDir = dirname(Bun.resolveSync("onnxruntime-web", root));
+  await mkdir(assetsDir, { recursive: true });
+  await Promise.all([
+    cp(MIGRATIONS_SRC, join(dest, "migrations"), { recursive: true }),
+    copyFile(SILERO_MODEL_SRC, join(assetsDir, "silero-vad-v6.0-16k.onnx")),
+    copyFile(
+      join(ortDir, "ort-wasm-simd-threaded.wasm"),
+      join(assetsDir, "ort-wasm-simd-threaded.wasm")
+    ),
+    copyFile(
+      join(ortDir, "ort-wasm-simd-threaded.mjs"),
+      join(assetsDir, "ort-wasm-simd-threaded.mjs")
+    ),
+    // Explicit isolated bunfig passed via `--config=` so hostile `bunfig.toml` in cwd can never preload code.
+    writeFile(join(dest, "bunfig.toml"), "preload = []\n"),
+    copyFile(join(root, "NOTICE"), join(dest, "NOTICE")),
+  ]);
+
+  return join(dest, "index.js");
 }
 
 if (import.meta.main) {

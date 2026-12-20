@@ -297,6 +297,32 @@ export const canRunVoiceServerOf = (
   isThere(recordingsEnvOf(v.at.support).DATABASE_PATH);
 
 /**
+ * Separate-process launch specification for the bundled voice server (`Resources/voice-server/index.js` on macOS,
+ * `resources/voice-server/index.js` on Windows): runs via the shared compiled `life` executable under `BUN_BE_BUN=1`
+ * with isolated `--config=<bundle>/bunfig.toml --no-env-file --no-install` flags so hostile `.env`/`bunfig.toml` files
+ * in `cwd` are never loaded and neither platform ships a duplicate ~160 MiB Bun runtime.
+ */
+export function voiceServerLaunchOf(
+  at: VoicePaths,
+  windows: boolean,
+  extraArgs: string[],
+  env: Record<string, string>
+): VoiceLaunch {
+  const bundleDir = join(at.resources, "voice-server");
+  return {
+    args: [
+      `--config=${join(bundleDir, "bunfig.toml")}`,
+      "--no-env-file",
+      "--no-install",
+      join(bundleDir, "index.js"),
+      ...extraArgs,
+    ],
+    binary: join(at.helpers, hostPlatformFor(windows).lifeExecutable),
+    env: { ...env, BUN_BE_BUN: "1" },
+  };
+}
+
+/**
  * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
  */
 export const VOICE_LAUNCHES: Record<
@@ -343,11 +369,7 @@ export const VOICE_LAUNCHES: Record<
     })),
   server: (v) => {
     if (canRunVoiceServerOf(v)) {
-      return {
-        args: [],
-        binary: join(v.at.helpers, hostPlatformFor(v.windows).voiceExecutable),
-        env: serverEnvOf(v),
-      };
+      return voiceServerLaunchOf(v.at, v.windows, [], serverEnvOf(v));
     }
     return v.transcriber === "mai"
       ? "Connect OpenRouter in Life's setup to start transcribing."
@@ -753,13 +775,16 @@ export async function exportRecordings(
   if (verb === "import") {
     await stopVoiceServer();
   }
-  const r = await exec(
-    [join(at.helpers, hostPlatform.voiceExecutable), verb, folder],
-    {
-      env: passedWith(recordingsEnvOf(at.support)),
-      timeout: 3_600_000,
-    }
+  const launch = voiceServerLaunchOf(
+    at,
+    hostPlatform.windows,
+    [verb, folder],
+    recordingsEnvOf(at.support)
   );
+  const r = await exec([launch.binary, ...launch.args], {
+    env: passedWith(launch.env),
+    timeout: 3_600_000,
+  });
   if (verb === "import") {
     await voiceStart(at);
   }

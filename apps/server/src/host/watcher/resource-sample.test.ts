@@ -35,7 +35,7 @@ const PS = `
   404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example
   405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example
   406   100   3.0  30720 /Applications/Life.app/Contents/Helpers/life chat-sync
-  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/voice-server
+  500     1   2.0  20480 /Applications/Life.app/Contents/Helpers/life --config=/Applications/Life.app/Contents/Resources/voice-server/bunfig.toml --no-env-file --no-install /Applications/Life.app/Contents/Resources/voice-server/index.js
   501     1   1.0  10240 /Applications/Life.app/Contents/Helpers/voice-quiet
   502     1  10.0 102400 /Applications/Life.app/Contents/Helpers/llama/llama-server --embedding --port 47615
 `;
