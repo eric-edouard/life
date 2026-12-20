@@ -12,6 +12,8 @@ struct PageLoadingSkeleton: View {
         case profile(title: String?, party: Party?)
     }
 
+    private static let statusDelay: Duration = .seconds(0.25)
+
     let kind: Kind
     var status: String? = nil
     @State private var showStatus = false
@@ -93,12 +95,18 @@ struct PageLoadingSkeleton: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(status ?? "Opening")
         .padding(.top, Metrics.Spacing.s)
-        .task(id: status) {
-            showStatus = false
-            guard status != nil else { return }
-            try? await Task.sleep(for: .seconds(0.25))
-            guard !Task.isCancelled else { return }
-            showStatus = true
+        .task(id: status) { await revealStatus() }
+    }
+
+    private func revealStatus() async {
+        showStatus = false
+        guard status != nil else { return }
+        do {
+            try await Task.sleep(for: Self.statusDelay)
+        } catch {
+            return
         }
+        guard !Task.isCancelled else { return }
+        showStatus = true
     }
 }
