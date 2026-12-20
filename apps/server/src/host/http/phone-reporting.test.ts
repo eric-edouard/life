@@ -163,6 +163,7 @@ describe("POST /reporting/phone", (): void => {
         },
         {
           event: "pendant_sync_state",
+          audioClock: "ahead",
           state: "no_queue",
           words: "old",
           seconds: 2,

@@ -165,6 +165,8 @@ private struct OwnerVoiceSetup: View {
     @State private var stage = Stage.checking
 
     private func reportStage(_ name: String) {
+        // Unavailable practice falls back to the existing profile, even while still in wake mode.
+        if mode == .wake && name == "ready" { return }
         guard sync.pairedServerID == server, let report = reports.voice(name, practice: mode == .wake) else { return }
         onboarding.reporter.send(report)
     }
@@ -185,7 +187,8 @@ private struct OwnerVoiceSetup: View {
             case .stopping: "stopping"
             case .review: "review"
             case .saving: "saving"
-            case .ready, .wakeReady: "ready"
+            case .ready: "ready"
+            case .wakeReady: "practice_saved"
             case .enablingFeedback: "enabling"
             case .denied: "mic_denied"
             case .failed: "failed"

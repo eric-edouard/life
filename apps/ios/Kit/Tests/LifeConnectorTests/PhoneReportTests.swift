@@ -51,6 +51,11 @@ import Testing
     #expect(visit.sync("read_failed", newest: now, now: now)?.words == "unavailable")
     #expect(visit.sync("no_queue", newest: nil, now: now)?.words == "none")
     #expect(visit.sync("no_queue", newest: now.addingTimeInterval(120), now: now)?.words == "ahead")
+    let ahead = visit.sync("no_queue", newest: now, storedThrough: now.addingTimeInterval(2040), now: now)
+    #expect(ahead?.audioClock == "ahead")
+    #expect(ahead?.words == "recent")
+    #expect(visit.sync("no_queue", newest: now, storedThrough: now.addingTimeInterval(2010), now: now) == nil)
+    #expect(visit.sync("no_queue", newest: now, storedThrough: now, now: now)?.audioClock == "not_ahead")
     let recoveryReport = visit.sync("no_queue", newest: now, now: now.addingTimeInterval(9))
     let recovery = try #require(recoveryReport)
     #expect(recovery.words == "recent")
@@ -58,8 +63,8 @@ import Testing
     let encoder = JSONEncoder()
     encoder.outputFormatting = .sortedKeys
     #expect(
-        try String(decoding: encoder.encode(recovery), as: UTF8.self)
-            == #"{"event":"pendant_sync_state","phoneBuild":"20261220.2115","seconds":9,"state":"no_queue","words":"recent"}"#
+        try #require(String(bytes: encoder.encode(recovery), encoding: .utf8))
+            == #"{"audioClock":"unknown","event":"pendant_sync_state","phoneBuild":"20261220.2115","seconds":9,"state":"no_queue","words":"recent"}"#
     )
     var voice = PhoneReport.Screen(now: now, build: "private version")
     let retryReport = voice.voice("retry", practice: false, now: now)

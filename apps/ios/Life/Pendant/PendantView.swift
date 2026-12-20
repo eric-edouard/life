@@ -11,7 +11,7 @@ import Upload
 /// The Pendant, full screen: what state it is in, what to do about it, where its sound is and what was heard last. Reads
 /// the stores and the voice server; `PendantScreen` draws plain values so previews can show every state.
 struct PendantView: View {
-    @Environment(OnboardingStore.self) private var onboarding
+    @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @State private var reports = PhoneReport.Screen()
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
@@ -69,16 +69,19 @@ struct PendantView: View {
                 health.succeeded()
                 readAt = .now
                 if let report = reports.sync(
-                    journey.standing.reportName, newest: result.passages.first?.startAt, now: readAt)
+                    journey.standing.reportName, newest: result.passages.first?.startAt,
+                    storedThrough: sync.uploads?.storedThrough, now: readAt)
                 {
-                    onboarding.reporter.send(report)
+                    onboarding?.reporter.send(report)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 health.failed(error)
                 readAt = .now
-                if let report = reports.sync("read_failed", newest: nil, now: readAt) {
-                    onboarding.reporter.send(report)
+                if let report = reports.sync(
+                    "read_failed", newest: nil, storedThrough: sync.uploads?.storedThrough, now: readAt)
+                {
+                    onboarding?.reporter.send(report)
                 }
             }
             do { try await Task.sleep(for: Self.readsEvery) } catch { return }

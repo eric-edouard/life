@@ -507,7 +507,7 @@
         "default": "On. You can turn this off independently.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
         "title": "Share feature usage",
-        "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training and sync went. It includes the phone app build, time spent and how recent the latest transcript is. Your words, results and devices stay private."
+        "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training and sync went. It includes the phone app build, time spent, whether audio is dated in the future and how recent the latest transcript is. Your words, results and devices stay private."
       },
       "isChanged": false,
       "key": "reporting.analytics",

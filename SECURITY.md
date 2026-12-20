@@ -409,7 +409,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   event names, enum fields (the step, Omi or Limitless, the connection state, the failure class), the pendant's
   firmware version and an Omi firmware update's versions before and after, as numbers ("1.1.20", "3.0.19"), and whole seconds;
   voice setup and Pendant screen reports include the numeric phone app build when available, whole seconds since
-  opening and fixed states. The newest passage is classified as missing, recent, old, ahead or unavailable.
+  opening and fixed states. The newest passage is classified as `none`, `recent`, `old`, `ahead` or `unavailable`.
+  The newest stored audio end compared with the phone clock is `ahead` (over one minute), `not_ahead` or `unknown`.
   No speech timestamps or transcript text leave. Nothing is sent before the phone is paired. Both include the host release. Each switch has its own random install ID, written
   at Life's start where none is stored and replaced after turning off and on. Turning off stops new requests
   immediately. Already sent or in-flight events cannot be recalled. No outbound queue.

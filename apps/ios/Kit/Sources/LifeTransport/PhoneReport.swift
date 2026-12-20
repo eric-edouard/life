@@ -15,6 +15,7 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var to: String?
     public var phoneBuild: String?
     public var words: String?
+    public var audioClock: String?
 
     /// One visit. Retain only categories already observed, never a sample, transcript or error message.
     public struct Screen {
@@ -38,7 +39,9 @@ public struct PhoneReport: Codable, Equatable, Sendable {
         }
 
         /// A passage start can be old even with no queue. A failed read cannot establish freshness.
-        public mutating func sync(_ state: String, newest: Date?, now: Date = .now) -> PhoneReport? {
+        public mutating func sync(_ state: String, newest: Date?, storedThrough: Date? = nil, now: Date = .now)
+            -> PhoneReport?
+        {
             let words: String
             if state == "read_failed" {
                 words = "unavailable"
@@ -48,10 +51,12 @@ public struct PhoneReport: Codable, Equatable, Sendable {
             } else {
                 words = "none"
             }
-            guard seen.insert(state + words).inserted else { return nil }
+            // The server omits future turns. Check the phone timeline independently of the visible words.
+            let clock = storedThrough.map { $0.timeIntervalSince(now) > 60 ? "ahead" : "not_ahead" } ?? "unknown"
+            guard seen.insert(state + words + clock).inserted else { return nil }
             return PhoneReport(
                 event: "pendant_sync_state", seconds: whole(now.timeIntervalSince(opened)),
-                state: state, phoneBuild: build, words: words)
+                state: state, phoneBuild: build, words: words, audioClock: clock)
         }
     }
 

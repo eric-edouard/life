@@ -48,10 +48,10 @@ const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   switch (step) {
     case "crash":
       return "host_crash";
+    case "watch.codex":
     case "supervisor":
     case "embedder.model":
       return "host_setup_failed";
-    case "watch.codex":
     case "sign-in.claude":
       return "account_check_failed";
     case "voice.secrets":
@@ -89,6 +89,7 @@ const PhoneEvent = z.union([
     state: z.enum([
       "offered",
       "profile_saved",
+      "practice_saved",
       "skipped",
       "checking",
       "prompt",
@@ -137,6 +138,7 @@ const PhoneEvent = z.union([
       "checking",
       "read_failed",
     ]),
+    audioClock: z.enum(["unknown", "ahead", "not_ahead"]),
     words: z.enum(["unavailable", "none", "old", "recent", "ahead"]),
   }),
   z

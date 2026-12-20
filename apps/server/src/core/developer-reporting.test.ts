@@ -21,7 +21,7 @@ describe("developer reporting", (): void => {
       ["crash", "host_crash"],
       ["supervisor", "host_setup_failed"],
       ["embedder.model", "host_setup_failed"],
-      ["watch.codex", "account_check_failed"],
+      ["watch.codex", "host_setup_failed"],
       ["sign-in.claude", "account_check_failed"],
       ["voice.secrets", "voice_service_failed"],
       ["watch.arrivals.voice", "voice_feed_failed"],
@@ -43,9 +43,16 @@ describe("developer reporting", (): void => {
     for (const input of [
       { event: "voice_setup_state", step: "voice", state: "profile_saved" },
       { event: "voice_setup_state", step: "hey_life", state: "retry" },
-      { event: "pendant_sync_state", state: "no_queue", words: "old" },
+      { event: "voice_setup_state", step: "hey_life", state: "practice_saved" },
       {
         event: "pendant_sync_state",
+        audioClock: "ahead",
+        state: "no_queue",
+        words: "old",
+      },
+      {
+        event: "pendant_sync_state",
+        audioClock: "ahead",
         state: "read_failed",
         words: "unavailable",
       },
@@ -74,6 +81,7 @@ describe("developer reporting", (): void => {
         { message: "private" },
         { reason: "private" },
         { timestamp: 0 },
+        { audioClock: "12:45" },
       ]) {
         expect(PhoneEvent.safeParse({ ...report, ...invalid }).success).toBe(
           false

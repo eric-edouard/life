@@ -530,10 +530,13 @@ Count pairing attempts separately. For computer setup use the separate setup eve
 Never join the IDs of different switches.
 
 Group `voice_setup_state` by phoneBuild, step and state to separate a saved profile from enabling feedback.
-For `pendant_sync_state`, group by phoneBuild, state and words. The newest passage start is old after five
+For `pendant_sync_state`, group by phoneBuild, state, audioClock and words.
+An `ahead` audioClock means the phone placed audio over one minute in the future. This can delay display
+because the computer only returns turns that have started. Even recent words can belong to older audio. The newest passage start is old after five
 minutes and ahead beyond one minute in the future. A failed read reports unavailable. An empty queue
 with old words can mean silence. Each combination is sent at most once per screen visit, even on repeated
-polls. These observations cannot prove what was said or received. Feature reports require a paired phone
+polls. A retry means at least one retry, and only `practice_saved` confirms a saved practice sample.
+These observations cannot prove what was said or received. Feature reports require a paired phone
 and a reachable updated host. Use the separate error fingerprints by host version for failures.
 
 For a phone with audio waiting, check the last paired heartbeat locally. Five minutes of **queued speech**
