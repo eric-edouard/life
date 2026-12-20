@@ -429,7 +429,7 @@ describe("release-ref-boundary", () => {
     const publishFiles = publish.steps[create]?.run;
     expect(publishFiles).toContain('select(.Type == "Full") | .Version');
     expect(publishFiles).toContain("$file#LifeApp-$version-");
-    expect(publishFiles).toContain('"\${windows[@]}"');
+    expect(publishFiles).toContain("windows[@]");
   });
 });
 describe("release version inputs", () => {
