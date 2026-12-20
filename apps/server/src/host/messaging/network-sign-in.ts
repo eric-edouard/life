@@ -26,6 +26,7 @@ import type { BridgeStage } from "./bridges";
 import {
   afterLinked,
   ensureBridgeAdded,
+  hasCompleteBridgeSetup,
   refuseBridges,
   saveAppKeys,
 } from "./bridges";
@@ -393,6 +394,7 @@ export interface SignInOptions {
 /** Optional dependency hooks for tests; production uses the real bridge helpers. */
 export interface SignInDeps {
   ensureBridgeAdded?: typeof ensureBridgeAdded;
+  hasCompleteBridgeSetup?: typeof hasCompleteBridgeSetup;
   pendingAppKeys?: typeof pendingAppKeys;
   saveAppKeys?: typeof saveAppKeys;
 }
@@ -426,6 +428,7 @@ export async function signInToNetwork(
   }
   const n = networkNamed(a.network);
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
+  const isComplete = deps.hasCompleteBridgeSetup ?? hasCompleteBridgeSetup;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
   const saveKeys = deps.saveAppKeys ?? saveAppKeys;
   if (
@@ -435,8 +438,8 @@ export async function signInToNetwork(
     a.answers === undefined
   ) {
     const chosen = flowOf(n, a.flow);
-    const wasAdded = isBridgeAdded(n.name);
-    if (!wasAdded) {
+    const wasConfigured = isComplete(n);
+    if (!wasConfigured) {
       await ensure(n, { onStage, signal }).catch((error: unknown) => {
         throw refusalOf(error, n);
       });
@@ -452,10 +455,10 @@ export async function signInToNetwork(
     try {
       signInNeeded = await needsSignIn(n, signal);
     } catch (error) {
-      if (isAbortError(error) || !wasAdded) {
+      if (isAbortError(error) || !wasConfigured) {
         throw error;
       }
-      // Config already existed from an interrupted setup before readiness completed: finish starting under bridges.lock.
+      // Config and registration already existed from an interrupted setup before readiness completed: finish starting under bridges.lock.
       await ensure(n, { onStage, signal }).catch((ensureError: unknown) => {
         throw refusalOf(ensureError, n);
       });

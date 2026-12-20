@@ -92,6 +92,25 @@ export function withKeys(config: unknown, values: Record<string, unknown>) {
 export const isAdded = (n: Network): boolean => isBridgeAdded(n.name);
 
 /**
+ * Whether `n` has both its config and its registration file (and, when a homeserver config exists, its registration
+ * entry listed there). False after an interrupted setup that wrote `config.yaml` before registration finished.
+ */
+export function hasCompleteBridgeSetup(n: Network): boolean {
+  if (!isAdded(n)) {
+    return false;
+  }
+  const regPath = join(BRIDGES, n.name, "registration.yaml");
+  if (!existsSync(regPath)) {
+    return false;
+  }
+  if (!existsSync(HOMESERVER_YAML)) {
+    return true;
+  }
+  const listed = readYaml(HOMESERVER_YAML).app_service_config_files;
+  return Array.isArray(listed) && listed.includes(regPath);
+}
+
+/**
  * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
  * stopped is bridged once it is back (up to 500 messages a chat); a chat first seen keeps the bridge's own initial count
  * (50), since a chat begun while signed out would lose its messages at 0 (`docs/use/bridges.md`). Double puppeting on
@@ -792,6 +811,10 @@ export async function saveAppKeys(
     }
     const values = parseAppKeyValues(n, pending, answers);
     writeYaml(configPath(n), withKeys(readYaml(configPath(n)), values));
+    const dir = join(BRIDGES, n.name);
+    if (!hasCompleteBridgeSetup(n) && existsSync(join(dir, "bridge"))) {
+      await ensureRegistration(n, join(dir, "bridge"), dir, signal);
+    }
     onStage?.("starting_server");
     await restartBridges(signal);
     onStage?.("waiting_bridge");
