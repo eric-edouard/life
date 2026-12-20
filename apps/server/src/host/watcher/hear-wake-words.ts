@@ -98,7 +98,7 @@ const wakeOf = (t: Turn): Confidence | undefined => {
 /** The wake words in a turn: Life's name or a misheard one. */
 const wakeWords = (t: Turn): string[] =>
   [...t.text.matchAll(new RegExp(wakes().wake, "gi"))].flatMap((m) =>
-    m[1] ? [m[1]] : []
+    m[1] !== undefined && m[1] !== "" ? [m[1]] : []
   );
 
 /** One turn as the hearing sees it: whose it is (his, unattributed, someone else's) and its words. */
@@ -237,7 +237,7 @@ const continuationStart = (
     ) {
       return undefined;
     }
-    if (!prior.timing?.ended) return firstAtFrom;
+    if ((prior.timing?.ended ?? "") === "") return firstAtFrom;
     const end = Date.parse(prior.timing.ended);
     for (let j = firstAtFrom; j < turns.length; j += 1) {
       const t = turns[j];
@@ -413,7 +413,10 @@ export const hear = async (
   // stable ref so a late naming update cannot run a request after asking for a retry.
   const verified = (span: ReturnType<typeof spansIn>[number]): boolean => {
     const prior = readAskForRef(span.ref);
-    if (prior?.after.confidence === "low" && !prior.instruction?.quote)
+    if (
+      prior?.after.confidence === "low" &&
+      (prior.instruction?.quote ?? "") === ""
+    )
       return false;
     const unknown = span.turns.flatMap((i) => {
       const t = turns[i];
@@ -857,7 +860,7 @@ const freshPressSpan = (
   const registered = readAskForRef(first.ref);
   if (
     registered?.after.conversation !== conversation ||
-    !registered.timing?.ended
+    (registered.timing?.ended ?? "") === ""
   ) {
     return span;
   }
