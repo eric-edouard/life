@@ -142,6 +142,11 @@ extension OutsideThread: TabbedPage {
         get { pages.lifePath }
         set { pages.lifePath = newValue }
     }
+    /// Inbox's `NavigationStack` path (`InboxTab`).
+    var inboxPath: [Shown] {
+        get { pages.inboxPath }
+        set { pages.inboxPath = newValue }
+    }
     /// Messaging's `NavigationStack` path (`MessagingTab`).
     var messagingPath: [Shown] {
         get { pages.messagingPath }

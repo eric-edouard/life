@@ -17,16 +17,11 @@ private func entryJSON(
 @MainActor @Test internal func tappingAThreadNotificationRevealsExactExchangeOnColdOpen() throws {
     let calendar: Calendar = .init(identifier: .gregorian)
     let entryAt: Date = .init(timeIntervalSince1970: 1_790_000_000)
-    // 10 minutes later -> clean opening normally hides earlier turns
     let coldOpenAt: Date = entryAt.addingTimeInterval(600)
     let life: FakeLife = .init()
     let thread: LifeThread = .init(api: life) { coldOpenAt }
 
-    // Cold open: `came()` starts a clean sitting at `coldOpenAt`, setting `shownFrom = coldOpenAt`.
-    #expect(thread.came() == true)
-    #expect(thread.opening.isShown(entryAt) == false, "before tap, earlier turn is behind Show earlier")
-
-    // Tap notification before network arrives -> pending reveal stays active so scenePhase won't jump to top.
+    // Tap notification before network arrives -> pending reveal stays active.
     thread.focusExchange(entryId: 99, calendar: calendar)
     #expect(thread.hasPendingExchangeReveal == true)
 
@@ -38,13 +33,12 @@ private func entryJSON(
     let focusedJSON: String = #"{"matchedEntryId":99,"items":[\#(entry)]}"#
     thread.adoptFocusedExchange(try ThreadRead.parsed(focusedJSON), calendar: calendar)
     #expect(thread.hasPendingExchangeReveal == false)
-    #expect(thread.opening.isShown(entryAt) == true, "targeted exchange is revealed past Show earlier")
     let revealed: ThreadEntry = try #require(thread.entries.first { $0.entry == 99 })
-    #expect(thread.scroll.target == .row(revealed.id))
+    #expect(thread.scroll.jump?.target == .entry(revealed.id))
     #expect(revealed.handed?.first?.matterStatus == "open")
 }
 
-@MainActor @Test internal func tappingAThreadNotificationRevealsCachedExchangeOnWarmOpen() throws {
+@MainActor @Test internal func tappingAThreadNotificationRevealsCachedExchangeAndSupportsRepeatTaps() throws {
     let calendar: Calendar = .init(identifier: .gregorian)
     let entryAt: Date = .init(timeIntervalSince1970: 1_790_000_000)
     let secondAt: Date = entryAt.addingTimeInterval(4_200)
@@ -55,12 +49,16 @@ private func entryJSON(
         answeredAt: entryAt.addingTimeInterval(2))
     let cachedJSON: String = #"{"items":[\#(entry)]}"#
     warmThread.adopt(try ThreadRead.parsed(cachedJSON).entries)
-    #expect(warmThread.came() == true)
-    #expect(warmThread.opening.isShown(entryAt) == false)
     warmThread.focusExchange(entryId: 101, calendar: calendar)
-    #expect(warmThread.opening.isShown(entryAt) == true)
     let cachedRow: ThreadEntry = try #require(warmThread.entries.first { $0.entry == 101 })
-    #expect(warmThread.scroll.target == .row(cachedRow.id))
+    let firstJump = try #require(warmThread.scroll.jump)
+    #expect(firstJump.target == .entry(cachedRow.id))
+
+    // Repeat notification tap to the same entry emits a new jump token.
+    warmThread.focusExchange(entryId: 101, calendar: calendar)
+    let secondJump = try #require(warmThread.scroll.jump)
+    #expect(secondJump.target == .entry(cachedRow.id))
+    #expect(secondJump.token != firstJump.token)
 }
 
 @MainActor @Test internal func tappingAnOlderNotificationTargetSurvivesAFull300EntryCache() throws {
@@ -75,9 +73,9 @@ private func entryJSON(
         return entryJSON(id: id, date: timestamp, words: "Ask \(id)", answer: "Answer \(id)", answeredAt: timestamp)
     }.joined(separator: ",")
     thread.adopt(try ThreadRead.parsed("{\"items\":[\(newerItems)]}").entries)
-    #expect(thread.entries.count == 300)
+    #expect(thread.entries.count == 320)
 
-    // Tap a notification for much older entry #12 -> targeted read arrives and must NOT be evicted by `save()`.
+    // Tap a notification for much older entry #12 -> targeted read arrives and stays pinned in memory & disk.
     let oldAt: Date = baseAt.addingTimeInterval(12 * 60)
     let olderEntry: String = entryJSON(
         id: 12, date: oldAt, words: "Did the hotel confirm late checkout?",
@@ -87,9 +85,8 @@ private func entryJSON(
     thread.focusExchange(entryId: 12, calendar: calendar)
     thread.adoptFocusedExchange(try ThreadRead.parsed(olderJSON), calendar: calendar)
     #expect(thread.hasPendingExchangeReveal == false)
-    #expect(thread.opening.isShown(oldAt) == true)
     let olderRow: ThreadEntry = try #require(thread.entries.first { $0.entry == 12 })
-    #expect(thread.scroll.target == .row(olderRow.id))
+    #expect(thread.scroll.jump?.target == .entry(olderRow.id))
     #expect(olderRow.answer == "Yes, reception confirmed 13:00.")
 }
 
@@ -203,41 +200,25 @@ private func threadNotificationRead(answer: String = "null", error: String = "nu
     #expect(words("a", at: origin) == nil)
 }
 
-// Regression case empty-opening-clocks: a tapped notice reveals a day that began with two empty visits.
-@Test internal func revealingHistorySkipsEmptyVisitsEvenBetweenExchanges() throws {
+// Pure chat timeline emits chronological turns with day marks only (no sitting/clock visit markers).
+@Test internal func timelineShowsChronologicalTurnsWithDayMarksOnly() throws {
     let minute: TimeInterval = 60
     let calendar: Calendar = .init(identifier: .gregorian)
     let start: Date = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_795_111_200)) + 60 * minute
-    var opening: OpeningScreen = .init()
-    for offset in [0, 10, 20, 30, 40, 50] {
-        let date: Date = start + Double(offset) * minute
-        opening.came(at: date)
-        opening.left(at: date + minute)
-    }
-    let first: ThreadEntry = .init(id: UUID(), at: start + 15 * minute, words: "", key: "", phase: .answered)
+    let first: ThreadEntry = .init(id: UUID(), at: start + 15 * minute, words: "First", key: "", phase: .answered)
     let next: ThreadEntry = .init(id: UUID(), at: start + 35 * minute, words: "Next", key: "", phase: .answered)
-    let duringVisit: ThreadEntry = .init(
-        id: UUID(), at: start + 40 * minute + 10, words: "During visit", key: "", phase: .answered)
-    let entries: [ThreadEntry] = [first, next, duringVisit]
-    var tapped: OpeningScreen = opening
-    tapped.reveal(first.at, calendar: calendar)
-    var earlier: OpeningScreen = try JSONDecoder().decode(OpeningScreen.self, from: JSONEncoder().encode(opening))
-    earlier.showEarlier(of: entries.map { ($0.at, $0.timeZone) }, calendar: calendar)
-    for screen in [tapped, earlier] {
-        let timeline: ThreadTimeline = .init(
-            entries: entries, lateReplies: { _ in [] }, opening: screen, calendar: calendar)
-        let clocks: [Date] = timeline.lines.compactMap { line -> Date? in
-            if case .mark(.clock(let date)) = line { return date }
-            return nil
-        }
-        #expect(clocks == [start + 40 * minute, start + 50 * minute])
-        #expect(timeline.firstShown == first.id)
-        #expect(
-            timeline.lines.first
-                == .turn(
-                    .init(entry: first, origin: nil), day: .day(first.at, zone: nil), isDayApart: false, isApart: false)
-        )
-    }
+    let timeline: ThreadTimeline = .init(entries: [first, next], lateReplies: { _ in [] }, calendar: calendar)
+    #expect(timeline.lines.count == 2)
+    #expect(timeline.latest == next.id)
+    #expect(
+        timeline.lines.first
+            == .turn(
+                .init(entry: first, origin: nil), day: .day(first.at, zone: nil), isDayApart: false, isApart: false)
+    )
+    #expect(
+        timeline.lines.last
+            == .turn(.init(entry: next, origin: nil), day: nil, isDayApart: true, isApart: true)
+    )
 }
 
 @MainActor @Test internal func notifiedExchangeBindsReplyAndStopToThePairedMatch() async throws {

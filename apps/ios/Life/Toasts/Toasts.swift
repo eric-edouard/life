@@ -12,6 +12,8 @@ struct Toast: Equatable {
         case voiceNamed
         /// Signed in on a card with a typed password: Save or Update the login on this phone (`LifeStore+SignIn`).
         case loginSaveOffer
+        /// A passing notice any screen posts, keyed by its words.
+        case notice(String)
         /// The component gallery's.
         case sample(Int)
     }
@@ -54,23 +56,6 @@ struct Toast: Equatable {
     private(set) var stack = Stack()
     /// The last toast to land: felt as a tap, said by VoiceOver.
     private(set) var arrival: Arrival?
-    /// Rendered height of the shown toast stack, reported by `ToastHost` so pushed pages keep titles clear of it.
-    var shownHeight: CGFloat = 0
-    /// Global bottom edge (`maxY`) of the shown toast stack, reported by `ToastHost` so pushed pages clear it on every
-    /// navigation bar height (iPhone 18 Pro, Duo folded, and Duo open).
-    var shownBottom: CGFloat = 0
-
-    /// Top inset applied outside a scroll viewport so floating toasts (`ToastHost`) stay clear of titles, rows, and
-    /// pinned section headers at rest and throughout scrolling (SHARED-RULES §5).
-    func clearance(above viewportTopY: CGFloat) -> CGFloat {
-        guard !stack.shown.isEmpty else { return Metrics.Spacing.zero }
-        if shownBottom > 0, viewportTopY > 0 {
-            return max(Metrics.Spacing.zero, shownBottom - viewportTopY + Metrics.Spacing.m)
-        }
-        let toastHeight = shownHeight > 0 ? shownHeight : Metrics.tapTarget
-        return toastHeight + Metrics.Spacing.m
-    }
-
     func post(_ toast: Toast, about subject: Toast.Subject, stay: Stack.Stay) {
         let said = stack.content(about: subject)
         Motion.animate(Motion.toast) { stack.post(toast, about: subject, stay: stay) }

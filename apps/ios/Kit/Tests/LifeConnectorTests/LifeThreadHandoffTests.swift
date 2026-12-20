@@ -39,11 +39,9 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     #expect(entry11.progress?.verb == "Checking")
     #expect(entry11.memoryReceipt?.words == ["Toulouse"])
 
-    // Focus stays protected across clean scene activation (> 5 min away) until resolvePendingExchangeReveal runs.
+    // Focus stays protected until resolvePendingExchangeReveal runs, and the cached entry stays directly in the timeline.
     #expect(thread.hasPendingExchangeReveal)
-    thread.left()
     clock.withLock { $0 = $0.addingTimeInterval(600) }
-    #expect(thread.came())
     #expect(
         thread.timeline(calendar: .current).lines.contains {
             if case .turn(let turn, _, _, _) = $0 { return turn.entry.entry == 10 }

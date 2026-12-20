@@ -8,8 +8,6 @@ struct ItemRow: View {
     let ask: RequestThreadItem
     /// On its matter's page: the row's title is its question (the page's title is the matter's name).
     var isOnTheirMatter = false
-    /// Life brought it to the bottom of the thread on its own: led by a short sentence of why.
-    var isBrought = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.isInThread) private var isInThread
@@ -32,15 +30,6 @@ struct ItemRow: View {
         return .mark(.bubble)
     }
 
-    private var lead: String? {
-        guard isBrought else { return nil }
-        return ask.requestForOwner?.context.map { words in
-            let line = words.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !line.contains("\n") else { return line }
-            return (line.hasSuffix(".") ? String(line.dropLast()) : line) + ":"
-        }
-    }
-
     /// Long press on any row: Later (with its server-chosen return time when `askAgainAt` is present; works online and
     /// offline) or Copy title. Done and Drop live only on the card, where their closure scope shows first (Group 1 Home).
     @ViewBuilder private var menu: some View {
@@ -60,9 +49,6 @@ struct ItemRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if let lead {
-                MarkdownView(text: lead, paragraph: .threadBody)
-            }
             ChatLinkRow(
                 title: title,
                 marker: ask.marker(isQueued: life.cards.isQueued(ask.ref)),

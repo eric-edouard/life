@@ -20,9 +20,6 @@ struct OnboardingView: View {
     /// When true (returning user with existing history or answered steps), collapse unfinished setup into one quiet row
     /// until tapped so the Welcome screen stays clean.
     let isCompactByDefault: Bool
-    /// Current sitting timestamp (`opening.at`): completed setup rows stay visible with green checkmarks during the
-    /// active sitting (including quick Settings switches), and clear when a new sitting begins or the app relaunches.
-    var sittingAt: Date? = nil
     @Binding var isInterviewShown: Bool
     @State private var isExpanded = false
     @Environment(OnboardingStore.self) private var onboarding
@@ -109,14 +106,6 @@ struct OnboardingView: View {
         .onChange(of: showsExpanded) { _, expanded in
             if !expanded { isInterviewShown = false }
             if expanded { putStep() }
-        }
-        .onChange(of: sittingAt) { old, new in
-            guard old != nil, old != new else { return }
-            // New sitting (returned after >5 min): drop previously completed checkmarks so only unfinished items stay.
-            completedThisSitting = []
-            inFlight = []
-            pillStates = [:]
-            showAllSet = false
         }
         .onDisappear {
             isInterviewShown = false

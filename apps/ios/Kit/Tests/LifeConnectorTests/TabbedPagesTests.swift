@@ -159,6 +159,23 @@ enum FakePage: TabbedPage {
     pages.replace(with: .ask(linked))
     #expect(pages.askPages == [linked])
     #expect(pages.topField?.askID == linked)
+
+    // Inbox keeps its own pushed stack and AskField tracks whichever of Life or Inbox is active.
+    pages.selectedTab = .inbox
+    let inboxAskID = UUID()
+    pages.open(.ask(inboxAskID))
+    #expect(pages.inboxPath.count == 1)
+    #expect(pages.askPages == [inboxAskID])
+    #expect(pages.topField?.askID == inboxAskID)
+    pages.selectedTab = .life
+    #expect(pages.askPages == [linked])
+    #expect(pages.topField?.askID == linked)
+    pages.selectedTab = .inbox
+    #expect(pages.askPages == [inboxAskID])
+    pages.closeAll(in: .life)
+    #expect(pages.selectedTab == .life)
+    #expect(pages.lifePath.isEmpty)
+    #expect(pages.inboxPath.count == 1)
 }
 
 /// Regression case `compact-tabs-hide-on-focus`: compact width shows Life's own tabs, hidden while the keyboard is up

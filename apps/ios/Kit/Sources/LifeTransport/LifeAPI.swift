@@ -7,8 +7,10 @@ public protocol LifeAPI: Sendable {
     /// The card a push names, from `target` (nil: the Life paired now).
     func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String
     func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog>
-    /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
-    func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    /// A page of his thread, newest 3 days first (`before` / `beforeId`: the page `earlier` / `nextEntries` named);
+    /// `ifNot` the version held.
+    func readLifeConversation(before: String?, beforeId: Int?, ifNot: String?) async throws
+        -> VersionedReadResponse<ThreadRead>
     /// One exact thread exchange addressed by its opaque notification `pushId` (for notification previews & deep links).
     func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws
         -> ThreadRead
@@ -155,11 +157,19 @@ public struct MCPLifeAPI: LifeAPI {
             try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:]),
             parse: DesignCatalog.parsed)
     }
-    public func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    private struct ConversationRead: Encodable {
+        let before: String?
+        let beforeId: Int?
+        let ifNot: String?
+    }
+
+    public func readLifeConversation(before: String?, beforeId: Int? = nil, ifNot: String?) async throws
+        -> VersionedReadResponse<ThreadRead>
     {
-        let arguments: [String: String] = ["before": before, "ifNot": ifNot].compactMapValues { $0 }
         return try await VersionedReadResponse.decoded(
-            try await client.call("read_life_conversation", arguments), parse: ThreadRead.parsed)
+            try await client.call(
+                "read_life_conversation", ConversationRead(before: before, beforeId: beforeId, ifNot: ifNot)),
+            parse: ThreadRead.parsed)
     }
     public func readLifeConversation(pushId: String, for target: PairingTarget, timeout: TimeInterval? = nil)
         async throws -> ThreadRead

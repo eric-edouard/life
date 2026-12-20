@@ -207,6 +207,8 @@ final class LifeStore {
         if let kept = thread.keptRead, let value = try? ThreadRead.parsed(kept.text) {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             cards.read.apply(.succeeded(value, kept.at))
+            cards.syncInbox(value)
+            thread.seedHistoryCursor(from: value)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onPendingSpokenWakeCleared = {
@@ -332,7 +334,7 @@ final class LifeStore {
         {
             let remaining = max(1, ThreadNotificationCache.pendingWakeTTL - now().timeIntervalSince(wake.at))
             thread.noteSpokenWake(at: wake.at, ttl: remaining)
-            thread.scroll.go(.follow(nil))
+            thread.scroll.go(.bottom)
         }
     }
 
@@ -364,12 +366,13 @@ final class LifeStore {
         let outcome = await read(
             cards.readStore, keep: { self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? []) }
         ) { [api] in
-            try await api.readLifeConversation(before: nil, ifNot: $0)
+            try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: $0)
         }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
-            cards.reconcile(read, asked: asked, scroll: &thread.scroll)
+            cards.reconcile(read, asked: asked)
+            thread.seedHistoryCursor(from: read)
             thread.adopt(read.entries)
             let open = Set(read.cards.compactMap(\.openPushId))
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
@@ -377,6 +380,12 @@ final class LifeStore {
             }
         }
         return outcome
+    }
+
+    /// Explicit pull-to-refresh on the Inbox tab: refreshes the latest read and clears retained settled rows.
+    func refreshInbox() async {
+        _ = await refreshItemsChecked()
+        if let read = cards.read.value { cards.refreshInbox(read) }
     }
 
     /// A card answered anywhere (here, in another app, withdrawn) leaves his notifications too: on a read, only one

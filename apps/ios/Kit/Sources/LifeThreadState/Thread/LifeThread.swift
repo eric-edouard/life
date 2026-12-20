@@ -87,8 +87,24 @@ public final class LifeThread {
         var known: [PhoneChange.Key: PhoneChange.Value]?
         var read: String?
         var readAt: Date?
-        var opening: OpeningScreen?
         var rowIDs: [Int: UUID]?
+    }
+    /// Cursor for loading older pages of this conversation (`read_life_conversation`).
+    public struct HistoryCursor: Equatable, Sendable {
+        public let before: String
+        public let beforeId: Int?
+
+        public init(before: String, beforeId: Int? = nil) {
+            self.before = before
+            self.beforeId = beforeId
+        }
+
+        public static func of(_ read: ThreadRead) -> Self? {
+            if let next = read.nextEntries {
+                return Self(before: next.before, beforeId: next.beforeId)
+            }
+            return read.earlier.map { Self(before: $0, beforeId: nil) }
+        }
     }
     private enum ExchangeReveal { case entry(Int), latest }
     private static let key = "thread"
@@ -114,12 +130,21 @@ public final class LifeThread {
     @ObservationIgnored private var pendingSpokenWakeExpiry: Task<Void, Never>?
 
     public var scroll = ThreadScroll()
-    /// Whether a tapped thread notification still awaits reveal, so cold-launch `came()` keeps its scroll target.
+    /// Whether `ThreadView` is currently scrolled to the bottom of the conversation.
+    public var isAtBottom = true
+    /// Whether `ThreadView` anchors `.sizeChanges` to `.bottom` (true at the bottom or while prepending earlier
+    /// history above; false when new bottom content arrives while scrolled up).
+    public var keepsBottomOnGrowth = true
+    /// Independent backward pagination cursor, seeded once per pairing from the first latest-page read and advanced
+    /// only by matching-pairing history page fetches (never derived from `wire.first` or reset on foreground refresh).
+    public private(set) var historyCursor: HistoryCursor?
+    public private(set) var hasSeededHistoryCursor = false
+    public var hasEarlier: Bool { historyCursor != nil }
+    public private(set) var isLoadingEarlier = false
+    /// Whether a tapped thread notification still awaits reveal.
     public var hasPendingExchangeReveal: Bool { exchangeReveal != nil }
     private var exchangeReveal: ExchangeReveal?
     private var pinnedEntryID: Int?
-    /// The current sitting's opening screen, persisted across launches so a relaunch follows the 5-minute rule.
-    public private(set) var opening: OpeningScreen { didSet { invalidateTimeline() } }
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
@@ -174,7 +199,7 @@ public final class LifeThread {
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         (self.api, self.cache, self.generation, self.now) = (api, cache, generation, now)
-        (pending, wire, changes, known, rowIDs, opening) = ([], [], [], [:], [:], OpeningScreen())
+        (pending, wire, changes, known, rowIDs) = ([], [], [], [:], [:])
         restoreIfNeeded()
     }
 
@@ -192,7 +217,6 @@ public final class LifeThread {
         known.merge(saved.known ?? [:]) { current, _ in current }
         rowIDs.merge(saved.rowIDs ?? [:]) { current, _ in current }
         if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
-        opening = saved.opening?.acrossLaunch(at: now()) ?? opening
         restored = true
         forgetDeleted()
     }
@@ -207,51 +231,69 @@ public final class LifeThread {
         for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
-            opening, latestLandedAnswer, keptRead
-        ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, OpeningScreen(), nil, nil)
+            latestLandedAnswer, keptRead
+        ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, nil, nil)
+        (historyCursor, hasSeededHistoryCursor, isLoadingEarlier, isAtBottom, keepsBottomOnGrowth) = (
+            nil, false, false, true, true
+        )
         scroll = ThreadScroll()
         cache?.clear()
     }
 
-    private func updateOpening<T>(_ change: (inout OpeningScreen) -> T) -> T {
-        let before = opening
-        let result = change(&opening)
-        if opening != before { save() }
-        return result
+    /// Seeds the backward history cursor once per pairing from the first successful latest-page read. Subsequent
+    /// foreground refreshes never overwrite or reset an already-seeded cursor.
+    public func seedHistoryCursor(from read: ThreadRead) {
+        guard !hasSeededHistoryCursor else { return }
+        hasSeededHistoryCursor = true
+        historyCursor = HistoryCursor.of(read)
     }
 
-    /// The app left the foreground: keeps the first leave time across launches for the 5-minute rule.
-    public func left() { updateOpening { $0.left(at: now()) } }
-
-    /// Unfolds the rest of `part`'s asks and keeps it across a short relaunch.
-    public func showMore(_ part: OpeningPart) { updateOpening { $0.showMore(part) } }
-    /// Folds `part` back to its first asks and schedules a one-shot scroll back to that section's header so collapsing
-    /// from a pinned header never leaves the owner stranded down the thread or re-scrolls on later layout changes.
-    public func showLess(_ part: OpeningPart) {
-        updateOpening { $0.showLess(part) }
-        scroll.scrollOnce(to: OpeningScreen.partScrollTarget(part))
-    }
-
-    /// The app is in front again: true when the screen opened clean (first launch, or after `cleanAfter` away).
-    @discardableResult
-    public func came(calendar: Calendar = .current) -> Bool {
-        let isClean = updateOpening { $0.came(at: now()) }
-        if isClean, case .entry(let id) = exchangeReveal {
-            _ = revealEntry(id, calendar: calendar)
+    /// Loads older conversation pages backward using the independent `historyCursor`, omitting `ifNot` and skipping
+    /// empty 3-day windows (up to `maxEmptyPages` per pull so a multi-day quiet gap still delivers older turns, while
+    /// preserving `historyCursor` if more history remains beyond that bound).
+    public func loadEarlier(maxEmptyPages: Int = 10) async {
+        guard !isLoadingEarlier, historyCursor != nil else { return }
+        let pairing = currentPairing
+        isLoadingEarlier = true
+        defer { if currentPairing == pairing { isLoadingEarlier = false } }
+        var emptyPages = 0
+        while let cursor = historyCursor, emptyPages < maxEmptyPages {
+            let response: VersionedReadResponse<ThreadRead>
+            do {
+                response = try await api.readLifeConversation(
+                    before: cursor.before, beforeId: cursor.beforeId, ifNot: nil)
+            } catch {
+                return
+            }
+            guard currentPairing == pairing else { return }
+            guard case .value(let page, _) = response else { return }
+            let added = adoptEarlier(page.entries)
+            historyCursor = HistoryCursor.of(page)
+            if added > 0 { return }
+            emptyPages += 1
         }
-        return isClean
     }
 
-    /// Apply a conversation read to the opening screen.
-    public func takeOpening(_ read: ThreadRead, at now: Date) { updateOpening { $0.take(read, at: now) } }
-
-    /// Show earlier: reveals one more local day and keeps it across a short relaunch.
-    public func showEarlier(of dates: [(at: Date, zone: String?)], calendar: Calendar) {
-        updateOpening { $0.showEarlier(of: dates, calendar: calendar) }
+    /// Adopts older paginated entries while keeping `.bottom` anchored on size changes so prepending above never moves
+    /// the visible viewport. Returns the count of newly added primary entries.
+    private func adoptEarlier(_ page: [ThreadWireEntry]) -> Int {
+        restoreIfNeeded()
+        let read = page.filter { !deletedIDs.contains($0.id) }
+        let existingIDs = Set(wire.map(\.id))
+        let newPrimaryCount = read.filter { $0.follows == nil && !existingIDs.contains($0.id) }.count
+        guard !read.isEmpty else { return 0 }
+        keepsBottomOnGrowth = true
+        let numbers = Set(read.map(\.id))
+        var receipts: [String: MemoryReceipt] = [:]
+        for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
+        let refreshed: [ThreadWireEntry] = read.map { record in
+            var item = record
+            item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
+            return item
+        }
+        wire = (wire.filter { !numbers.contains($0.id) } + refreshed).sorted { $0.at < $1.at }
+        return newPrimaryCount
     }
-
-    /// Reveals a quoted question's hidden day and keeps it across a short relaunch.
-    public func reveal(_ date: Date, calendar: Calendar) { updateOpening { $0.reveal(date, calendar: calendar) } }
 
     private(set) var threadRevision: UInt64 = 0
     @ObservationIgnored private var entriesCache: [ThreadEntry]?
@@ -268,7 +310,7 @@ public final class LifeThread {
         _ = threadRevision
         if let (heldCalendar, timeline) = timelineCache, heldCalendar == calendar { return timeline }
         let timeline = ThreadTimeline(
-            entries: entries, lateReplies: lateReplies(to:), opening: opening, calendar: calendar)
+            entries: entries, lateReplies: lateReplies(to:), calendar: calendar)
         timelineCache = (calendar, timeline)
         return timeline
     }
@@ -342,6 +384,9 @@ public final class LifeThread {
         }
         let existingIDs = Set(wire.map(\.id))
         let numbers = Set(read.map(\.id))
+        let previousNewest = wire.last?.at ?? .distantPast
+        let hasNewBottom = refreshed.contains { !existingIDs.contains($0.id) && $0.at >= previousNewest }
+        if hasNewBottom && !isAtBottom { keepsBottomOnGrowth = false }
         wire = (wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
         reconcilePendingSpokenWake(incoming: refreshed, previouslyKnownIDs: existingIDs)
@@ -553,12 +598,11 @@ public final class LifeThread {
         _ = revealEntry(targetID, calendar: calendar, fallbackLatest: true)
     }
 
-    private func revealEntry(_ id: Int?, calendar: Calendar, fallbackLatest: Bool = false) -> Bool {
+    private func revealEntry(_ id: Int?, calendar _: Calendar, fallbackLatest: Bool = false) -> Bool {
         let found: ThreadEntry? =
             id.flatMap { target in entries.first { $0.entry == target } } ?? (fallbackLatest ? entries.last : nil)
         guard let found else { return false }
-        reveal(found.at, calendar: calendar)
-        scroll.go(.row(found.id))
+        scroll.go(.entry(found.id))
         return true
     }
 
@@ -574,7 +618,8 @@ public final class LifeThread {
             files: files.isEmpty ? nil : files,
             key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
             screen: screen)
-        scroll.go(.follow(entry.id))
+        keepsBottomOnGrowth = true
+        scroll.go(.bottom)
         pending.append(entry)
         traces[entry.key] = AskTrace(began: entry.at)
         save()
@@ -641,7 +686,8 @@ public final class LifeThread {
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, UUID().uuidString, nil)
         traces[pending[at].key] = AskTrace(began: now())
-        scroll.go(.follow(id))
+        keepsBottomOnGrowth = true
+        scroll.go(.bottom)
         save()
         Task { await deliver(id, screen: screen, in: pairing) }
     }
@@ -871,8 +917,10 @@ public final class LifeThread {
     private func save() {
         restoreIfNeeded()
         guard cache == nil || restored else { return }
-        // Assign only what a trim changes: each assignment drops the parsed timeline and answers.
+        // Trim only what is persisted to disk; in-memory scrolled-back history and stable row IDs stay intact for the
+        // current session so pagination never loses loaded turns when a save fires.
         if pending.count > Self.kept { pending = Array(pending.suffix(Self.kept)) }
+        let keptWire: [ThreadWireEntry]
         if wire.count > Self.kept {
             var trimmed: [ThreadWireEntry] = Array(wire.suffix(Self.kept))
             if let pinned: Int = pinnedEntryID {
@@ -881,14 +929,16 @@ public final class LifeThread {
                     wire.filter { ($0.id == pinned || $0.follows == pinned) && !keptIDs.contains($0.id) }
                 if !extra.isEmpty { trimmed = (extra + trimmed).sorted { $0.at < $1.at } }
             }
-            wire = trimmed
+            keptWire = trimmed
+        } else {
+            keptWire = wire
         }
-        let held: Set<Int> = Set(wire.map(\.id))
-        if rowIDs.keys.contains(where: { !held.contains($0) }) { rowIDs = rowIDs.filter { held.contains($0.key) } }
+        let held: Set<Int> = Set(keptWire.map(\.id))
+        let keptRowIDs: [Int: UUID] = rowIDs.filter { held.contains($0.key) }
         guard let cache else { return }
         let kept = Kept(
-            pending: pending, wire: wire, changes: changes, known: known, read: keptRead?.text,
-            readAt: keptRead?.at, opening: opening, rowIDs: rowIDs)
+            pending: pending, wire: keptWire, changes: changes, known: known, read: keptRead?.text,
+            readAt: keptRead?.at, rowIDs: keptRowIDs)
         // Encode and write off the main actor, one save after another so an older one never lands last;
         // the gate drops a save that `startOver()` cleared.
         let gate: ReadCache.WriteGate = cache.writeGate()
@@ -930,7 +980,6 @@ extension LifeThread.Kept {
         known = try? container.decodeIfPresent([PhoneChange.Key: PhoneChange.Value].self, forKey: .known)
         read = try container.decodeIfPresent(String.self, forKey: .read)
         readAt = try container.decodeIfPresent(Date.self, forKey: .readAt)
-        opening = try container.decodeIfPresent(OpeningScreen.self, forKey: .opening)
         rowIDs = try container.decodeIfPresent([Int: UUID].self, forKey: .rowIDs)
     }
 }

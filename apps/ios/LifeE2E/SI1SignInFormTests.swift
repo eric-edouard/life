@@ -8,6 +8,7 @@ import XCTest
         launch("SI1")
         appears(field, "the thread")
         step(1)
+        tap(AID.inboxTab)
         tap(AID.askRow(Self.ask))
         tap(AID.askAnswer(Self.ask, "sign-in"))
         let password = app.secureTextFields["Password"]

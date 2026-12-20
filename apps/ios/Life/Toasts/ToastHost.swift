@@ -2,10 +2,22 @@ import LifeUI
 import SwiftUI
 
 /// Where every toast shows: floating at the top of the app, just under the top bars (never over Back or a bar's
-/// buttons), newest first, each its own glass capsule. It takes no room from the screen, and a touch beside a toast
-/// reaches the page. `RootView` places it, alone; a sheet covers it.
+/// buttons), newest first, each its own glass capsule. A pure overlay: it pushes no content and masks nothing, and a
+/// touch beside a toast reaches the page. `RootView` places it, alone; a sheet covers it.
 struct ToastHost: View {
     @Environment(Toasts.self) private var toasts
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+
+    /// Inbox and Messaging roots have no top-bar buttons (large title sits below), so toasts float neatly in the
+    /// clear band directly below the Dynamic Island instead of covering the large title.
+    private var isClearTopBar: Bool {
+        guard let door else { return false }
+        switch door.selectedTab {
+        case .inbox: return door.inboxPath.isEmpty
+        case .messaging: return door.messagingPath.isEmpty
+        case .life: return false
+        }
+    }
 
     var body: some View {
         // One container, so the capsules bend the same light; its spacing is their gap, so at rest none pulls another.
@@ -16,16 +28,9 @@ struct ToastHost: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: { frame in
-                Motion.animate(Motion.toast) {
-                    toasts.shownHeight = frame.height
-                    toasts.shownBottom = frame.height > 0 ? frame.maxY : 0
-                }
-            }
         }
-        .padding(.top, Metrics.tapTarget + Metrics.Spacing.m)
+        .padding(.top, isClearTopBar ? Metrics.Spacing.xs : Metrics.tapTarget + Metrics.Spacing.s)
+        .motion(Motion.toast, value: isClearTopBar)
         // Each toast is felt and, with VoiceOver, heard as it lands.
         .sensoryFeedback(trigger: toasts.arrival) { _, arrival in
             arrival?.toast.isDone == true ? .success : .impact(weight: .light)

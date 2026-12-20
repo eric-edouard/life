@@ -184,14 +184,15 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let api = MCPLifeAPI(client: mcp)
     _ = try await api.readPendingOwnerRequests(
         pushId: "0123456789abcdef", for: PairingTarget(origin: testURL("https://\(host)")))
-    _ = try await api.readLifeConversation(before: nil, ifNot: nil)
-    _ = try await api.readLifeConversation(before: "2026-11-20", ifNot: "v1")
+    _ = try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: nil)
+    _ = try await api.readLifeConversation(before: "2026-11-20", beforeId: 42, ifNot: "v1")
     let arguments = try sent.withLock {
         try $0.map { try #require(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
     }
     #expect(arguments[0]["pushId"] as? String == "0123456789abcdef")
-    #expect(arguments[1]["before"] == nil && arguments[1]["ifNot"] == nil)
+    #expect(arguments[1]["before"] == nil && arguments[1]["beforeId"] == nil && arguments[1]["ifNot"] == nil)
     #expect(arguments[2]["before"] as? String == "2026-11-20")
+    #expect(arguments[2]["beforeId"] as? Int == 42)
     #expect(arguments[2]["ifNot"] as? String == "v1")
 }
 

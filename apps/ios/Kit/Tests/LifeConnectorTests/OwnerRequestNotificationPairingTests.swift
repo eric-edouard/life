@@ -425,8 +425,7 @@ import Testing
     #expect(opened?.ref == "dec_withdrawn")
     #expect(withdrawnAsks.ask("dec_withdrawn") != nil && !withdrawnAsks.isWithdrawn("dec_withdrawn"))
     let emptyRead = try ThreadRead.parsed(#"{"items":[]}"#)
-    var scroll = ThreadScroll()
-    withdrawnAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
+    withdrawnAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(1))
     #expect(withdrawnAsks.ask("dec_withdrawn") == nil)
     #expect(withdrawnAsks.isWithdrawn("dec_withdrawn"))
 
@@ -446,10 +445,10 @@ import Testing
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"requestForOwner":\#(liveCard)}]}"#
     )
     liveAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(1)))
-    liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
+    liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(1))
     #expect(liveAsks.ask("dec_live") != nil && !liveAsks.isWithdrawn("dec_live"))
     liveAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
-    liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
+    liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2))
     #expect(liveAsks.ask("dec_live") == nil)
     #expect(liveAsks.isWithdrawn("dec_live"))
 
@@ -482,7 +481,7 @@ import Testing
     let raceOverlayID = UUID()
     raceAsks.registerOpenedAsk(id: raceOverlayID)
     raceAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
-    raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
+    raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2))
     let lateRequest = try #require(OwnerRequestNotification.decodeRequestForOwner(liveCard))
     #expect(!raceAsks.hold(RequestThreadItem(requestForOwner: lateRequest), at: epoch.addingTimeInterval(1)))
     #expect(raceAsks.ask("dec_live") == nil)
@@ -492,7 +491,7 @@ import Testing
     // older lookup (`t = 1`) must NOT mark the ref withdrawn or displace the newer hold.
     let twoTapAsks = ThreadRequests(cache: nil)
     twoTapAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
-    twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
+    twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2))
     #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateRequest), at: epoch.addingTimeInterval(3)))
     #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateRequest), at: epoch.addingTimeInterval(1)))
     #expect(twoTapAsks.ask("dec_live") != nil && !twoTapAsks.isWithdrawn("dec_live"))
@@ -502,7 +501,7 @@ import Testing
     let settledOverlayID = UUID()
     liveAsks.registerOpenedAsk(id: settledOverlayID)
     liveAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(3)))
-    liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(3), scroll: &scroll)
+    liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(3))
     liveAsks.changeOpenedAsk(id: settledOverlayID, .open("dec_live"))
     #expect(liveAsks.openedAsk(for: settledOverlayID) == "dec_live")
     liveAsks.changeOpenedAsk(id: settledOverlayID, .clear)
@@ -513,7 +512,7 @@ import Testing
     let evidenceOverlayID = UUID()
     liveAsks.registerOpenedAsk(id: evidenceOverlayID, isCard: false)
     liveAsks.changeOpenedAsk(id: evidenceOverlayID, .open("msg:99"))
-    liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(4), scroll: &scroll)
+    liveAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(4))
     #expect(!liveAsks.isWithdrawn("msg:99"))
     #expect(liveAsks.openedAsk(for: evidenceOverlayID) == "msg:99")
 
@@ -541,13 +540,13 @@ import Testing
     let editOverlayID = UUID()
     editAsks.registerOpenedAsk(id: editOverlayID)
     editAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(5)))
-    editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
+    editAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(5))
     editAsks.changeOpenedAsk(id: editOverlayID, .open("dec_live"))
     editAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_edit", kind: .byHand(original: ["Original"])))
     #expect(editAsks.draftEdit()?.ref == "dec_live")
     editAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(6)))
-    editAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(6), scroll: &scroll)
+    editAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(6))
     #expect(editAsks.draftEdit() == nil)
     for _ in 0..<50 where releasedMatters.withLock({ $0.count }) < 2 {
         try await Task.sleep(for: .milliseconds(10))
@@ -566,7 +565,7 @@ import Testing
         return true
     }
     closedAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(7)))
-    closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7), scroll: &scroll)
+    closedAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(7))
     closedAsks.changeOpenedAsk(id: closedOverlayID, .open("dec_live"))
     #expect(closedAsks.openedAsk(for: closedOverlayID) == "dec_live")
     closedAsks.beginDraftEdit(
@@ -575,7 +574,7 @@ import Testing
         #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"requestForOwner":\#(liveCard)}]}"#
     )
     closedAsks.read.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
-    closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)
+    closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8))
     #expect(closedAsks.draftEdit() == nil)
     #expect(closedAsks.openedAsk(for: closedOverlayID) == nil && closedAsks.openRef(onTop: [closedOverlayID]) == nil)
     #expect(closedAsks.isOpenedAskSettled(id: closedOverlayID))
@@ -660,10 +659,10 @@ import Testing
     olderReadAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: nil, kind: .byHand(original: ["Original"])))
     olderReadAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(5)))
-    olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(5), scroll: &scroll)
+    olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(5))
     #expect(olderReadAsks.draftEdit()?.ref == "dec_live")
     olderReadAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(11)))
-    olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(11), scroll: &scroll)
+    olderReadAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(11))
     #expect(olderReadAsks.draftEdit() == nil)
 
     // Re-pairing BEFORE the scheduled `beginDraftEdit` task even starts executes zero `holdMatter` calls.
@@ -684,13 +683,13 @@ import Testing
     let namingOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: namingOverlayID)
     namingAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
-    namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
+    namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12))
     namingAsks.changeOpenedAsk(id: namingOverlayID, .open("dec_live"))
     namingAsks.startNaming(lateRequest)
     namingAsks.namingWords = "Al"
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
     namingAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))
-    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13), scroll: &scroll)
+    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(13))
     #expect(namingAsks.naming == nil && namingAsks.namingWords.isEmpty)
 
     // An untyped `obs_…` link opened as a card overlay, marked withdrawn by an inbox refresh, and then resolved via
@@ -698,7 +697,7 @@ import Testing
     let obsOverlayID = UUID()
     namingAsks.registerOpenedAsk(id: obsOverlayID, isCard: true)
     namingAsks.changeOpenedAsk(id: obsOverlayID, .open("obs_1"))
-    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15), scroll: &scroll)
+    namingAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(15))
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && namingAsks.isOpenedAskSettled(id: obsOverlayID))
     namingAsks.changeOpenedAsk(id: obsOverlayID, .unresolve)
     #expect(namingAsks.openedAsk(for: obsOverlayID) == nil && !namingAsks.isOpenedAskSettled(id: obsOverlayID))

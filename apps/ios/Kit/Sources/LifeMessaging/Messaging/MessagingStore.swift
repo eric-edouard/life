@@ -398,7 +398,7 @@ public final class MessagingStore {
             event("background.budget", BackgroundBudgetMeter(.messaging).fields)
         }
         let polls = isActive && tab == .messaging
-        let badges = isActive && tab == .life
+        let badges = isActive && tab != .messaging
         if !polls {
             poll?.cancel()
             poll = nil
@@ -428,7 +428,7 @@ public final class MessagingStore {
 
     /// A card's push came: the badge read again (Messaging, in front, is already live).
     public func cardPushed() async {
-        guard front == (true, .life) else { return }
+        guard front.isActive && front.tab != .messaging else { return }
         await list.refresh(isAfterChange: true)
     }
 

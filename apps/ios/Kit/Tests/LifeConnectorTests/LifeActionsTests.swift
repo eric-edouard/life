@@ -23,8 +23,18 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readDesignCatalog(ifNot _: String?) async throws -> VersionedReadResponse<DesignCatalog> {
         try await VersionedReadResponse.decoded("{}", parse: DesignCatalog.parsed)
     }
-    func readLifeConversation(before _: String?, ifNot _: String?) async throws -> VersionedReadResponse<ThreadRead> {
-        try await VersionedReadResponse.decoded("{}", parse: ThreadRead.parsed)
+    /// Optional handler for paginated `read_life_conversation` calls in tests.
+    var conversationPage: (@Sendable (String?, Int?, String?) async throws -> VersionedReadResponse<ThreadRead>)?
+    let conversationCalls = Mutex<[(before: String?, beforeId: Int?, ifNot: String?)]>([])
+
+    func readLifeConversation(before: String?, beforeId: Int?, ifNot: String?) async throws
+        -> VersionedReadResponse<ThreadRead>
+    {
+        conversationCalls.withLock { $0.append((before, beforeId, ifNot)) }
+        if let conversationPage {
+            return try await conversationPage(before, beforeId, ifNot)
+        }
+        return try await VersionedReadResponse.decoded("{}", parse: ThreadRead.parsed)
     }
     /// What `fetch` answers: a test holds it, or fails it.
     var fetched: @Sendable () async throws -> String = { "" }
@@ -289,7 +299,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         -> ThreadRead
     {
         if let notifiedRead { return notifiedRead }
-        switch try await readLifeConversation(before: nil, ifNot: nil) {
+        switch try await readLifeConversation(before: nil, beforeId: nil, ifNot: nil) {
         case .value(let read, _): return read
         case .unchanged: return try ThreadRead.parsed(#"{"items":[]}"#)
         }

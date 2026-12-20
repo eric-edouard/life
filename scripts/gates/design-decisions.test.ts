@@ -258,6 +258,7 @@ const checks: Record<string, () => void> = {
       expect(bar).toContain(part);
     }
     expect(bar).not.toContain("glassPill");
+    expect(app("Items/InboxTab")).toContain("CompactTabsSlot()");
     expect(app("Messaging/MessagingTab")).toContain("CompactTabsSlot()");
   },
   "native-soft-edges": () => {
@@ -265,6 +266,7 @@ const checks: Record<string, () => void> = {
     // what scrolls under it through the glass; nothing of Life's is drawn over the scroll.
     for (const screen of [
       "Thread/ThreadView",
+      "Items/InboxTab",
       "DesignSystem/PageShell",
       "Messaging/ChatListScreen",
       "Messaging/ChatPage",
@@ -275,12 +277,6 @@ const checks: Record<string, () => void> = {
       );
       expect(app(screen)).not.toContain("scrollEdgeEffectHidden");
     }
-    // A pinned header stays above the rows sliding under it, its fill fading on into the gap below (regression: a row
-    // the lazy stack materialized mid-scroll drew over "right now:").
-    expect(app("Thread/ThreadView")).toContain(".zIndex(1)");
-    expect(app("Thread/ThreadView")).toMatch(
-      /\.padding\(\.bottom, -gap\)\s*(?:\/\/[^\n]*\s*)?\.allowsHitTesting\(false\)/u
-    );
     const rootView = app("Root/RootView");
     const bar = rootView.slice(
       rootView.indexOf("private func bottomBar"),
@@ -305,6 +301,11 @@ const checks: Record<string, () => void> = {
     expect(toast).toContain(".glassEffect(.bar");
     expect(toast).toContain(".simultaneousGesture(swipe)");
     expect(app("Toasts/ToastHost")).toContain("GlassEffectContainer(");
+    // Toasts are pure floating overlays: they never push content down or add top fade masks.
+    for (const screen of ["Thread/ThreadView", "DesignSystem/PageShell"]) {
+      expect(app(screen)).not.toContain("toastClearance");
+      expect(app(screen)).not.toContain("fadesBelowToast");
+    }
     const rootView = app("Root/RootView");
     expect(rootView).toContain(".overlay(alignment: .top) { ToastHost() }");
     expect(rootView).toContain(".connectionToast()");
@@ -414,9 +415,9 @@ const checks: Record<string, () => void> = {
     );
   },
   "home-three-parts": () => {
-    const view = app("Thread/ThreadView");
-    expect(view).toContain("ForEach(opening.parts");
-    expect(view).toContain("thread.showMore(part.part)");
+    const view = app("Items/InboxTab");
+    expect(view).toContain("ForEach(life.cards.inbox.parts");
+    expect(view).toContain("expanded.insert(part.part)");
   },
   "indigo-chat-links": () => {
     expect(app("Messaging/ChatLinkRow")).toContain(
