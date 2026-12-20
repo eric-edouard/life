@@ -1,7 +1,7 @@
 // Local wake-word retraining on configured Macs and Windows PCs.
 //
 // Deterministic guardrails around offline retraining:
-// - Windows requires absolute paths to a provisioned Python environment and FFmpeg.
+// - Windows requires absolute paths to a provisioned Python environment.
 // - Runs only when `assessWakeDrift().status === "drifted"`, dataset watermark changed since
 //   the last attempt, no run is in flight, and on Mac, 1-min load avg < 12.
 // - Extracts temporary local WAV clips (rechecking quiet ranges + continuous mapping),
@@ -26,11 +26,7 @@ import type { Db } from "@voice/db";
 import { activeWakeModelPath, wakeStateDirOf } from "../routes/wake-model";
 import type { Config } from "../services";
 import type { AudioStore } from "../store/index";
-import {
-  cleanupFlywheelWork,
-  extractWakeClips,
-  resolveLocalFfmpeg,
-} from "./clips";
+import { cleanupFlywheelWork, extractWakeClips } from "./clips";
 import { assessWakeDrift } from "./drift";
 import type { WakeDriftAssessment } from "./drift";
 import { countSeedWavs, seedsDirOf } from "./seeds";
@@ -72,10 +68,7 @@ export interface TrainerResult {
 
 export interface FlywheelDeps {
   audio: AudioStore;
-  config: Pick<
-    Config,
-    "FFMPEG_BINARY" | "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD"
-  >;
+  config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">;
   db: Db;
   getLoadAvg1m?: () => number;
   platform?: NodeJS.Platform;
@@ -338,15 +331,11 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
       }
 
       const activeModelPath = activeWakeModelPath(deps.config);
-      const ffmpegBin = resolveLocalFfmpeg(deps.config.FFMPEG_BINARY, platform);
       const pythonBin = deps.pythonBin ?? defaultPythonBin(stateDir, platform);
       const scriptPath = deps.scriptPath ?? defaultScriptPath(platform);
       const missing: string[] = [];
       if (!activeModelPath) {
         missing.push("active_model");
-      }
-      if (!ffmpegBin) {
-        missing.push("ffmpeg");
       }
       if (!deps.runTrainer) {
         if (!pythonBin) {
@@ -388,7 +377,7 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
           deps.db,
           deps.audio,
           examples,
-          { ffmpegBin: ffmpegBin!, workDir: runDir }
+          runDir
         );
         const clipsManifestPath = join(runDir, "clips.json");
         mkdirSync(runDir, { recursive: true });

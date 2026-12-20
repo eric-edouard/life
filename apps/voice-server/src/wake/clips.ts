@@ -3,15 +3,8 @@
 // Rechecks quiet ranges and job.map (`keptAt`) before slicing any audio, rejects missing or
 // discontinuous spans, and always cleans up temporary files on success, failure, and boot.
 
-import { spawn } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  rmSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import type { Db } from "@voice/db";
 import { transcriptionJobs } from "@voice/db/schema";
@@ -21,8 +14,8 @@ import type { AudioStore } from "../store/index";
 import { quietIn } from "../store/index";
 import { keptAt } from "../transcribe/index";
 import type { ClassifiedExample } from "./drift";
+import { CLIP_DURATION_S, decodeWakeWav } from "./wake-audio";
 
-const CLIP_DURATION_S = 2;
 const CLIP_DURATION_MS = CLIP_DURATION_S * 1000;
 const QUIET_PAD_MS = 500;
 
@@ -39,71 +32,12 @@ export interface ClipExtractionResult {
   skipped: number;
 }
 
-export function resolveLocalFfmpeg(
-  configured?: string,
-  platform = process.platform
-): string | null {
-  if (platform === "win32") {
-    return configured && isAbsolute(configured) && existsSync(configured)
-      ? configured
-      : null;
-  }
-  const candidates = [
-    configured,
-    "/opt/homebrew/bin/ffmpeg",
-    "/usr/local/bin/ffmpeg",
-    "/usr/bin/ffmpeg",
-  ].filter((c): c is string => Boolean(c));
-  for (const bin of candidates) {
-    if (existsSync(bin)) {
-      return bin;
-    }
-  }
-  return null;
-}
-
 export function cleanupFlywheelWork(workRoot: string): void {
   try {
     rmSync(workRoot, { force: true, recursive: true });
   } catch {
     // Best-effort cleanup of temp scratch.
   }
-}
-
-function runFfmpegSlice(
-  ffmpegBin: string,
-  inputPath: string,
-  outputPath: string,
-  offsetSec: number,
-  durationSec: number
-): Promise<boolean> {
-  return new Promise((resolve) => {
-    const child = spawn(
-      ffmpegBin,
-      [
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        "-ss",
-        offsetSec.toFixed(3),
-        "-i",
-        inputPath,
-        "-t",
-        durationSec.toFixed(3),
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        "-acodec",
-        "pcm_s16le",
-        outputPath,
-      ],
-      { stdio: "ignore" }
-    );
-    child.on("error", () => resolve(false));
-    child.on("close", (code) => resolve(code === 0 && existsSync(outputPath)));
-  });
 }
 
 /**
@@ -138,16 +72,7 @@ export async function extractWakeClips(
   db: Db,
   audio: AudioStore,
   examples: ClassifiedExample[],
-  opts: {
-    ffmpegBin: string;
-    sliceFn?: (
-      inputPath: string,
-      outputPath: string,
-      offsetSec: number,
-      durationSec: number
-    ) => Promise<boolean>;
-    workDir: string;
-  }
+  workDir: string
 ): Promise<ClipExtractionResult> {
   if (examples.length === 0) {
     return { extracted: [], skipped: 0 };
@@ -191,8 +116,8 @@ export async function extractWakeClips(
         qStart < endMs + QUIET_PAD_MS && qEnd > startMs - QUIET_PAD_MS
     );
 
-  mkdirSync(join(opts.workDir, "pos"), { recursive: true });
-  mkdirSync(join(opts.workDir, "neg"), { recursive: true });
+  mkdirSync(join(workDir, "pos"), { recursive: true });
+  mkdirSync(join(workDir, "neg"), { recursive: true });
 
   const extracted: ExtractedClip[] = [];
   let skipped = 0;
@@ -232,46 +157,26 @@ export async function extractWakeClips(
       continue;
     }
 
-    const tempInput = join(
-      opts.workDir,
-      `src-${ex.jobId}-${ex.captureStartMs}.ogg`
-    );
+    const wav = await decodeWakeWav(rawBytes, offsetSec);
+    if (!wav) {
+      skipped += 1;
+      continue;
+    }
     const bucket = ex.kind === "fp" ? "neg" : "pos";
     const wavPath = join(
-      opts.workDir,
+      workDir,
       bucket,
       `${ex.jobId}_${ex.captureStartMs}.wav`
     );
 
-    try {
-      writeFileSync(tempInput, rawBytes);
-      const ok = opts.sliceFn
-        ? await opts.sliceFn(tempInput, wavPath, offsetSec, CLIP_DURATION_S)
-        : await runFfmpegSlice(
-            opts.ffmpegBin,
-            tempInput,
-            wavPath,
-            offsetSec,
-            CLIP_DURATION_S
-          );
-      if (ok) {
-        extracted.push({
-          captureEndMs: ex.captureEndMs,
-          captureStartMs: ex.captureStartMs,
-          jobId: ex.jobId,
-          kind: ex.kind,
-          wavPath,
-        });
-      } else {
-        skipped += 1;
-      }
-    } finally {
-      try {
-        unlinkSync(tempInput);
-      } catch {
-        // Temp input already removed.
-      }
-    }
+    writeFileSync(wavPath, wav);
+    extracted.push({
+      captureEndMs: ex.captureEndMs,
+      captureStartMs: ex.captureStartMs,
+      jobId: ex.jobId,
+      kind: ex.kind,
+      wavPath,
+    });
   }
 
   return { extracted, skipped };

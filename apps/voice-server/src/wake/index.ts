@@ -2,7 +2,6 @@ export {
   cleanupFlywheelWork,
   extractWakeClips,
   mapContinuousAudioOffset,
-  resolveLocalFfmpeg,
   type ClipExtractionResult,
   type ExtractedClip,
 } from "./clips";

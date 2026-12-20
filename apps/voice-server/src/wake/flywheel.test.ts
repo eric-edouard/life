@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -12,12 +13,14 @@ import { join, resolve } from "node:path";
 
 import { quietRanges, transcriptionJobs } from "@voice/db/schema";
 
+import { joinOggOpus, pendantOggOpus } from "../cut/audio";
 import { memoryAudioStore } from "../store/index";
 import { pendantOgg, testDb } from "../test-support/testing";
 import { extractWakeClips, mapContinuousAudioOffset } from "./clips";
 import type { WakeDriftAssessment } from "./drift";
 import { createWakeFlywheel, defaultPythonBin } from "./flywheel";
 import { saveWakeSeed, readWakeSeedStatus } from "./seeds";
+import { decodeWakeWav } from "./wake-audio";
 
 const root = mkdtempSync(join(tmpdir(), "wake-flywheel-test-"));
 const modelPath = join(root, "wake-eval", "models", "lk_priv_all51.onnx");
@@ -86,24 +89,43 @@ describe("wake clips", () => {
     expect(mapContinuousAudioOffset(map, 9200, 2000)).toBeCloseTo(1.8, 3);
   });
 
-  test("extractWakeClips enforces quiet ranges and cleans up temp input files", async () => {
+  test("extractWakeClips uses the joined audio offset and skips quiet ranges without FFmpeg", async () => {
     const { db } = testDb();
     const audio = memoryAudioStore();
     const jobId = crypto.randomUUID();
     const base = 1_700_000_000_000;
-    await audio.put(`audio/${jobId}.ogg`, new Uint8Array([0x4f, 0x67, 0x67]));
+    // The prepared audio keeps 22 seconds (including two of padding) before
+    // the second recording. The target starts one second into that recording.
+    const joined = joinOggOpus([
+      {
+        audio: pendantOggOpus(
+          Array.from(
+            { length: 1100 },
+            () => new Uint8Array([0xf8, 0xff, 0xfe])
+          ),
+          22_000
+        ),
+        map: { segments: [[base, base + 20_000]], separatorMs: 0 },
+      },
+      {
+        audio: pendantOgg(4),
+        map: { segments: [[base + 30_000, base + 34_000]], separatorMs: 0 },
+      },
+    ])!;
+    expect(joined.map.starts).toEqual([0, 22_000]);
+    await audio.put(`audio/${jobId}.ogg`, joined.audio);
 
     db.insert(transcriptionJobs)
       .values({
         audioSha256: "b".repeat(64),
-        billableSeconds: 20,
-        captureEnd: new Date(base + 20_000),
+        billableSeconds: 26,
+        captureEnd: new Date(base + 34_000),
         captureStart: new Date(base),
-        completedAt: new Date(base + 25_000),
+        completedAt: new Date(base + 35_000),
         id: jobId,
-        map: { segments: [[base, base + 20_000]], separatorMs: 0 },
+        map: joined.map,
         objectKey: `audio/${jobId}.ogg`,
-        preparedDurationSeconds: 20,
+        preparedDurationSeconds: 26,
         settings: { keyterms: [], languageCode: null, numSpeakers: null },
         settingsHash: "h1",
         sourceId: "src-1",
@@ -127,8 +149,8 @@ describe("wake clips", () => {
       audio,
       [
         {
-          captureEndMs: base + 4000,
-          captureStartMs: base + 2000,
+          captureEndMs: base + 33_000,
+          captureStartMs: base + 31_000,
           jobId,
           kind: "fn",
           objectKey: `audio/${jobId}.ogg`,
@@ -143,23 +165,32 @@ describe("wake clips", () => {
           sourceId: "src-1",
         },
       ],
-      {
-        ffmpegBin: "/bin/echo",
-        sliceFn: async (_in, out) => {
-          writeFileSync(out, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
-          return true;
-        },
-        workDir,
-      }
+      workDir
     );
 
     expect(result.extracted).toHaveLength(1);
     expect(result.skipped).toBe(1);
     expect(result.extracted[0]?.kind).toBe("fn");
-    // Temp .ogg input must be removed.
-    expect(existsSync(join(workDir, `src-${jobId}-${base + 2000}.ogg`))).toBe(
+    const clip = readFileSync(result.extracted[0]!.wavPath);
+    expect(clip.length).toBe(44 + 2 * 16_000 * 2);
+    expect(clip.subarray(44).some((b) => b !== 0)).toBe(true);
+    expect(existsSync(join(workDir, `src-${jobId}-${base + 31_000}.ogg`))).toBe(
       false
     );
+  });
+
+  test("clip PCM matches a non-packet-aligned interval and rejects invalid coverage", async () => {
+    const source = pendantOgg(5);
+    const full = await decodeWakeWav(source);
+    const clip = await decodeWakeWav(source, 1.137);
+    const start = 44 + 1137 * 32;
+    expect(
+      clip?.subarray(44).equals(full!.subarray(start, start + 64_000))
+    ).toBe(true);
+    expect(await decodeWakeWav(source, 3.001)).toBeNull();
+    expect(await decodeWakeWav(source, -1)).toBeNull();
+    expect(await decodeWakeWav(source.subarray(0, -1), 0)).toBeNull();
+    expect(await decodeWakeWav(Buffer.concat([source, source]), 0)).toBeNull();
   });
 });
 
@@ -194,12 +225,11 @@ describe("createWakeFlywheel", () => {
     const unavailable =
       await createWakeFlywheel(inputs).tick(driftedAssessment());
     expect(unavailable.outcome).toBe("unavailable");
-    expect(unavailable.missingPrerequisites).toContain("ffmpeg");
+    expect(unavailable.missingPrerequisites).toContain("python3");
     expect(unavailable.lastWatermark).toBeNull();
     const counts: number[] = [];
     const fw = createWakeFlywheel({
       ...inputs,
-      config: { ...inputs.config, FFMPEG_BINARY: process.execPath },
       runTrainer: async ({ stateDir }) => {
         counts.push(readWakeSeedStatus({ ...opts, stateDir }).count);
         return { ok: true, status: "holdout_collecting", holdoutPositives: 0 };
@@ -227,7 +257,6 @@ describe("createWakeFlywheel", () => {
     const fw = createWakeFlywheel({
       audio: memoryAudioStore(),
       config: {
-        FFMPEG_BINARY: "/bin/sh",
         WAKE_MODEL_PATH: modelPath,
         WAKE_MODEL_THRESHOLD: undefined,
       },
@@ -280,7 +309,6 @@ describe("createWakeFlywheel", () => {
     const fw = createWakeFlywheel({
       audio: memoryAudioStore(),
       config: {
-        FFMPEG_BINARY: "/bin/sh",
         WAKE_MODEL_PATH: modelPath,
         WAKE_MODEL_THRESHOLD: undefined,
       },
