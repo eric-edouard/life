@@ -6,6 +6,7 @@ import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
 
 import type { SyntaxNode } from "./gate-source.test";
 import {
+  isNode,
   nameOf,
   nodesIn,
   nodesOf,
@@ -98,12 +99,16 @@ const embeddedT3ToolsOf = (text: string): string[] =>
     ) {
       return [];
     }
-    const init = node.init as SyntaxNode | null | undefined;
-    if (init?.type !== "RegExpLiteral" || typeof init.pattern !== "string") {
+    const init = node.init;
+    if (
+      !isNode(init) ||
+      init.type !== "RegExpLiteral" ||
+      typeof init.pattern !== "string"
+    ) {
       return [];
     }
     const names = T3_TASK_TOOL_PATTERN.exec(init.pattern)?.groups?.names;
-    return names ? names.split("|") : [];
+    return names === undefined ? [] : names.split("|");
   });
 const proseOf = (text: string) =>
   nodesOf(text).flatMap((node) => {
