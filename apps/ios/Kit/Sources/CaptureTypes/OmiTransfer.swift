@@ -11,7 +11,9 @@ public struct OmiTransfer: Equatable, Sendable {
     public var lastInterruption: Interruption?
     public var lastRejection: UInt8?
 
-    public init() {}
+    public init() {
+        // Every count starts at zero and nothing has been rejected yet.
+    }
 
     public mutating func interrupt(_ reason: Interruption) {
         interrupted += 1

@@ -344,7 +344,9 @@ private struct OwnerVoiceSetup: View {
                     library: sync.library, sync: sync, encoding: .oggOpus, journalURL: nil,
                     capMillis: 20_000, preflight: nil, atLimit: stop, ended: interrupted)
                 guard !Task.isCancelled else {
-                    do { _ = try await run.finish() } catch {}
+                    do { _ = try await run.finish() } catch {
+                        // Cancelled before it was kept: nothing to record about a failed close.
+                    }
                     return
                 }
                 capture = run
@@ -511,7 +513,9 @@ private struct OwnerVoiceSetup: View {
         if let run = capture {
             capture = nil
             Task {
-                do { _ = try await run.finish() } catch {}
+                do { _ = try await run.finish() } catch {
+                    // The page already left this sample: a failed close changes nothing shown.
+                }
             }
         }
         stage = .checking

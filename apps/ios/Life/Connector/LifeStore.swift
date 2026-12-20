@@ -347,7 +347,9 @@ final class LifeStore {
             do {
                 let focused = try await api.readLifeConversation(pushId: pushId, for: target, timeout: nil)
                 thread.adoptFocusedExchange(focused, calendar: calendar)
-            } catch {}
+            } catch {
+                // The full thread read below still shows the exchange when it is within the window.
+            }
         }
         await refreshItems()
         if pushId != nil || entryId != nil {

@@ -87,7 +87,9 @@ final class DictationCapture {
             capture.lease = try AudioSessionOwner.shared.take(.recording) { [weak capture] in capture?.stopOnItsOwn() }
             try capture.mic.start { [weak capture] in capture?.stopOnItsOwn() }
         } catch {
-            do { _ = try await capture.finish() } catch {}
+            do { _ = try await capture.finish() } catch {
+                // The start's own error is the one worth throwing.
+            }
             throw error
         }
         capture.deadline = Task { [weak capture] in

@@ -417,7 +417,9 @@ enum HeyLifeLocalFeedback {
         content.interruptionLevel = .timeSensitive
         content.userInfo = ThreadNotification.localWakeUserInfo
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request) { _ in }
+        UNUserNotificationCenter.current().add(request) { _ in
+            // A local wake that could not be shown has no one else to tell.
+        }
         autoClearTask?.cancel()
         autoClearTask = Task {
             try? await Task.sleep(for: .seconds(25))
