@@ -13,11 +13,19 @@ The user message is one JSON object: `firstDay` and `lastDay` (the local days of
 Agreed only when both sides settled a day (and a time when there is one), or a booking was confirmed to {{owner}}. Not
 agreed: a proposal no one accepted, a maybe or "normally", a condition ("if it's ready", "si on est prêt"), a span
 ("that week", "one day next month"), "let's meet some time", a cancellation or move without a new settled time,
-someone else's plan {{owner}} is not part of, a deadline, a delivery. Precision never grows: a week stays a week (no
-appointment), a day stays a whole day, an hour only when a line gives it. `end` only when a line gives it, else null.
+someone else's plan {{owner}} is not part of, a deadline, a delivery. A vague span without a settled day (a week, a
+month) is never an appointment.
 
-A reminder or a confirmation of an appointment already agreed in these lines is that appointment, at its time: never
-return it again as a whole day.
+## Timing
+
+- Use `allDay: true` only for genuinely whole-day or multi-day events (a trip, a hotel stay, a holiday, a full-day
+  event) or a day-only commitment whose lines give no clue when in the day it happens.
+- Otherwise use `allDay: false`. When the lines give an exact clock time, use it. When they do not, infer a sensible
+  local `start` from context: use the lines' `HH:MM` timestamps when people are meeting right now, heading over, or
+  saying "in 20 minutes", and use the meal or part of day when named (lunch, dinner, coffee this afternoon).
+- Set `end` when the lines give or clearly imply one, else `null` (code defaults a timed event to one hour).
+- A reminder or a confirmation of an appointment already agreed in these lines is that appointment, at its time: never
+  return it again as a whole day.
 
 ## What to return
 

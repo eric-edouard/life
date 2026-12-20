@@ -50,7 +50,7 @@ import {
 // reads what holds now. Rewritten whole when its inputs change. `host/outputs/appointments-calendar.ts` puts them in his
 // calendar.
 
-const APPOINTMENTS_PROMPT = "memory-appointments.v2";
+const APPOINTMENTS_PROMPT = "memory-appointments.v3";
 /** An undated plan counts this many days after it was said. */
 const UNDATED_DAYS = 30;
 
@@ -450,7 +450,7 @@ export function checkedAppointments(
     return id;
   };
   // night-never-creates (his answer 4): a reading is one Life holds or found from messages, moved or kept; one that is
-  // neither goes. The time is never guessed: a day the facts give alone is a whole day.
+  // neither goes.
   const kept = entries.flatMap(({ facts, ...a }, i): Appointment[] => {
     const id =
       ids[i] && ctx.hasEvent?.(ids[i]) !== false

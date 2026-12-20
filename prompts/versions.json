@@ -86,13 +86,15 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 14/14 passed (live claude/sonnet, fabricated inputs)",
     "sha256": "85194d46caaf30760cc512e11828c678571a99d19f5123c2dd47dcd799969f4d"
   },
-  "memory-appointments.v2.md": {
-    "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  "memory-appointments.v3.md": {
+    "sha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345",
+    "receipt": "prompts/rechecks/memory-appointments.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-appointments: appointment-infers-contextual-meal-time, appointment-keeps-evidenced-date, appointment-refuses-unknown-date; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)"
   },
-  "memory-arrival-appointment.v2.md": {
-    "sha256": "a186b62d54e96461c0766456648090d01bc9041bbb372d87784b47089eeccc93",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
+  "memory-arrival-appointment.v3.md": {
+    "sha256": "cb4d54505dc5e64f72aa22948f4079a0374e6d8e1ee492a9dc5d1a2179e07b57",
+    "receipt": "prompts/rechecks/memory-arrival-appointment.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)"
   },
   "memory-chat-style.v1.md": {
     "sha256": "3926fa3eb0651980d678233c6c01c0beb64ac602e6348b9e96570c427dda39d6",

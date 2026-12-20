@@ -1,0 +1,35 @@
+{
+  "codeSha256": "267e1d941d882ccb63d7325ad185108f812cd084b495e8736d9834b91c763dc7",
+  "engine": "openrouter",
+  "file": "memory-appointments.v3.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "outcomes": [
+    {
+      "id": "appointment-infers-contextual-meal-time",
+      "inputSha256": "513fc820524cbaab96899450d916972bec7815de521ddff0a96fceb8b7651df3",
+      "outputSha256": "b1f092efec5bf1c06fe1e1cae1645a7bdf8ac60bfbc530972269befe92d676af",
+      "passed": true,
+      "systemSha256": "6eb088fc0196bed60059f35c482d35634d77b61634dddaabafb65ecc37596b42"
+    },
+    {
+      "id": "appointment-keeps-evidenced-date",
+      "inputSha256": "59b4150e720071c40a3763e60eaf315650add2516131d8580778acc2fbefedbd",
+      "outputSha256": "ee58b34365439d6970fbeabf7508ae4cbf55bc192aad954b3e700a32e5a92e26",
+      "passed": true,
+      "systemSha256": "6eb088fc0196bed60059f35c482d35634d77b61634dddaabafb65ecc37596b42"
+    },
+    {
+      "id": "appointment-refuses-unknown-date",
+      "inputSha256": "246252e85eebd49ecea681e9bad2ca5f28e41dfcf14be0eb6ec0b80f3834c4fe",
+      "outputSha256": "87db7cb5ec136037e945212e24d1259fffaf960e44a525b70bf24f97990a3de8",
+      "passed": true,
+      "systemSha256": "6eb088fc0196bed60059f35c482d35634d77b61634dddaabafb65ecc37596b42"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-appointments.calls.json",
+  "outputsSha256": "1d5c5cf476c20340312ac6f524e647f54acc2882528a94aa954d51546d327cb2",
+  "promptSha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345",
+  "realCalls": 3,
+  "routes": ["openrouter:DeepInfra"]
+}

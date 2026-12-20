@@ -27,8 +27,8 @@ The user message is one JSON object:
 Agreed only when both sides settled a day (and a time when there is one), or a booking was confirmed to {{owner}}. Not
 agreed: a proposal no one accepted, a maybe or "normally", a condition ("if it's ready", "si on est prêt"), a span
 ("that week", "one day next month"), "let's meet some time", a cancellation or move without a new settled time,
-someone else's plan {{owner}} is not part of, a deadline, a delivery. Precision never grows: a week stays a week (no
-appointment), a day stays a whole day, an hour only when a line gives it. `end` only when a line gives it, else null.
+someone else's plan {{owner}} is not part of, a deadline, a delivery. A vague span without a settled day (a week, a
+month) is never an appointment.
 
 A trip and something inside it are two appointments: "Lisbon, 3–6 May" and "Dinner with Ana's family, 4 May evening".
 
@@ -36,8 +36,11 @@ A trip and something inside it are two appointments: "Lisbon, 3–6 May" and "Di
 
 - `start` and `end`: `YYYY-MM-DD HH:MM` in the place's local time, or `YYYY-MM-DD` for whole days (`end` is the
   last day, inclusive).
-- When the facts give an hour, use it; when they give a day only, it is a whole day (`allDay: true`), never an hour
-  picked. A trip of several days is whole days unless the facts give its departure or arrival.
+- Use `allDay: true` only for genuinely whole-day or multi-day events (a trip, a hotel stay, a holiday, a full-day
+  event) or a day-only commitment whose facts give no clue when in the day it happens.
+- When the facts give an hour, use it. When they do not but context clearly places a timed event (a meal like lunch or
+  dinner, a part of day, or an immediate meetup), set `allDay: false` with a sensible local `start` and `end`. A
+  multi-day trip is whole days unless the facts give its departure or arrival.
 - The latest fact wins when two give different times for the same thing (a ticket over "we'll go on the 3rd").
 - Times are the place's local time. `zone`: that place's IANA zone when it is not `here` (a meeting in Paris while {{owner}}
   is in Tokyo: `Europe/Paris`), else null.

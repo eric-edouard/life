@@ -513,10 +513,10 @@
     "ruling": "2026-12-11 B-VOICE A-polish owner authorization: move recheckShare=0.5 unchanged from NAMING to speaker-owned RECOGNITION to eliminate the reverse stage dependency."
   },
   {
-    "after": ["sha256:83e3563657dbdddc", "sha256:ee542dd5a97c9655"],
-    "before": ["sha256:7fa437051ce8f566"],
+    "after": ["sha256:4cf1a0c787264104", "sha256:ee542dd5a97c9655"],
+    "before": ["sha256:7fa437051ce8f566", "sha256:83e3563657dbdddc"],
     "key": "const:READS",
-    "ruling": "2026-12-11 B-VOICE A-polish owner authorization: remove GET /capabilities from Voice READS with that retired route. Life memory READS is unchanged by this PR; its separate current literal remains in the keyed aggregate."
+    "ruling": "2026-12-11 B-VOICE A-polish owner authorization removed GET /capabilities from Voice READS; 2026-12-20 owner request bumped READS.arrival_appointment.prompt to memory-arrival-appointment.v3 to unhobble contextual timing."
   },
   {
     "after": ["sha256:f55e7ec882fcd2fd"],
@@ -3023,5 +3023,23 @@
     "before": ["1"],
     "key": "refusal:Not done: Life can't reach the ${n.label} bridge on your Mac right now.",
     "ruling": "Owner request (20 Dec 2026): keep bridge recovery on the phone and describe unreachable networks without directing people to a specific computer."
+  },
+  {
+    "after": ["\"memory-appointments.v3\""],
+    "before": ["\"memory-appointments.v2\""],
+    "key": "const:APPOINTMENTS_PROMPT",
+    "ruling": "Owner request (20 Dec 2026): unhobble appointment timing so contextual meals and immediate meetups infer local time instead of all-day events."
+  },
+  {
+    "after": null,
+    "before": ["sha256:6951bc1a514bf3d6"],
+    "key": "prompt:prompts/memory-appointments.v2.md",
+    "ruling": "Owner request (20 Dec 2026): superseded by memory-appointments.v3.md to unhobble contextual appointment timing."
+  },
+  {
+    "after": null,
+    "before": ["sha256:a186b62d54e96461"],
+    "key": "prompt:prompts/memory-arrival-appointment.v2.md",
+    "ruling": "Owner request (20 Dec 2026): superseded by memory-arrival-appointment.v3.md to unhobble contextual appointment timing."
   }
 ]

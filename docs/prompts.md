@@ -39,16 +39,16 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [memory-arrival-appointment](#memory-arrival-appointment) | v2 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
+| [memory-arrival-appointment](#memory-arrival-appointment) | v3 | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
 | [memory-matter-observer](#memory-matter-observer) | v16 | On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`). |
 
 #### memory-arrival-appointment
 
 | | |
 |---|---|
-| File | [prompts/memory-arrival-appointment.v2.md](../prompts/memory-arrival-appointment.v2.md), v2 |
+| File | [prompts/memory-arrival-appointment.v3.md](../prompts/memory-arrival-appointment.v3.md), v3 |
 | Used when | By day, on each arrival the matter pipeline reads, while `appointmentsCalendar` is on (`runAppointmentReads`, `memory/matters/matter-arrival.ts`). |
-| Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-arrival-appointment: arrival-appointment-infers-imminent-lunch-time, arrival-appointment-keeps-zone, arrival-appointment-keeps-multiday-all-day, arrival-appointment-refuses-vague-span; 4/4 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/people/read-replies.ts](../apps/server/src/memory/people/read-replies.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: the unit's new `lines`, their first and last day (`firstDay`, `lastDay`), the owner's zone (`here`). |
@@ -73,11 +73,19 @@ The user message is one JSON object: `firstDay` and `lastDay` (the local days of
 Agreed only when both sides settled a day (and a time when there is one), or a booking was confirmed to {{owner}}. Not
 agreed: a proposal no one accepted, a maybe or "normally", a condition ("if it's ready", "si on est prêt"), a span
 ("that week", "one day next month"), "let's meet some time", a cancellation or move without a new settled time,
-someone else's plan {{owner}} is not part of, a deadline, a delivery. Precision never grows: a week stays a week (no
-appointment), a day stays a whole day, an hour only when a line gives it. `end` only when a line gives it, else null.
+someone else's plan {{owner}} is not part of, a deadline, a delivery. A vague span without a settled day (a week, a
+month) is never an appointment.
 
-A reminder or a confirmation of an appointment already agreed in these lines is that appointment, at its time: never
-return it again as a whole day.
+## Timing
+
+- Use `allDay: true` only for genuinely whole-day or multi-day events (a trip, a hotel stay, a holiday, a full-day
+  event) or a day-only commitment whose lines give no clue when in the day it happens.
+- Otherwise use `allDay: false`. When the lines give an exact clock time, use it. When they do not, infer a sensible
+  local `start` from context: use the lines' `HH:MM` timestamps when people are meeting right now, heading over, or
+  saying "in 20 minutes", and use the meal or part of day when named (lunch, dinner, coffee this afternoon).
+- Set `end` when the lines give or clearly imply one, else `null` (code defaults a timed event to one hour).
+- A reminder or a confirmation of an appointment already agreed in these lines is that appointment, at its time: never
+  return it again as a whole day.
 
 ## What to return
 
@@ -1729,7 +1737,7 @@ figure its cites don't hold.
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [memory-appointments](#memory-appointments) | v2 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
+| [memory-appointments](#memory-appointments) | v3 | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
 | [memory-icons](#memory-icons) | v1 | Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`). |
 | [memory-project-situation](#memory-project-situation) | v2 | Night step `project situations`; also `life memory project-situations`. |
 | [memory-rule-matches](#memory-rule-matches) | v2 | When the owner records a rule (`apply_owner_instruction` or the terminal → `applyInstruction` → `applyRuleToOpenMatters`, `memory/ledger/apply-instruction.ts`); also `life memory rule-matches` on a copy. |
@@ -1738,9 +1746,9 @@ figure its cites don't hold.
 
 | | |
 |---|---|
-| File | [prompts/memory-appointments.v2.md](../prompts/memory-appointments.v2.md), v2 |
+| File | [prompts/memory-appointments.v3.md](../prompts/memory-appointments.v3.md), v3 |
 | Used when | Night step `appointments`, while `appointmentsCalendar` is on; also `life memory appointments`. |
-| Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage memory-appointments: appointment-infers-contextual-meal-time, appointment-keeps-evidenced-date, appointment-refuses-unknown-date; 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/appointments/build-appointments.ts](../apps/server/src/memory/appointments/build-appointments.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `held` appointments, upcoming `observations`, the owner's zone (`here`), `today`. |
@@ -1779,8 +1787,8 @@ The user message is one JSON object:
 Agreed only when both sides settled a day (and a time when there is one), or a booking was confirmed to {{owner}}. Not
 agreed: a proposal no one accepted, a maybe or "normally", a condition ("if it's ready", "si on est prêt"), a span
 ("that week", "one day next month"), "let's meet some time", a cancellation or move without a new settled time,
-someone else's plan {{owner}} is not part of, a deadline, a delivery. Precision never grows: a week stays a week (no
-appointment), a day stays a whole day, an hour only when a line gives it. `end` only when a line gives it, else null.
+someone else's plan {{owner}} is not part of, a deadline, a delivery. A vague span without a settled day (a week, a
+month) is never an appointment.
 
 A trip and something inside it are two appointments: "Lisbon, 3–6 May" and "Dinner with Ana's family, 4 May evening".
 
@@ -1788,8 +1796,11 @@ A trip and something inside it are two appointments: "Lisbon, 3–6 May" and "Di
 
 - `start` and `end`: `YYYY-MM-DD HH:MM` in the place's local time, or `YYYY-MM-DD` for whole days (`end` is the
   last day, inclusive).
-- When the facts give an hour, use it; when they give a day only, it is a whole day (`allDay: true`), never an hour
-  picked. A trip of several days is whole days unless the facts give its departure or arrival.
+- Use `allDay: true` only for genuinely whole-day or multi-day events (a trip, a hotel stay, a holiday, a full-day
+  event) or a day-only commitment whose facts give no clue when in the day it happens.
+- When the facts give an hour, use it. When they do not but context clearly places a timed event (a meal like lunch or
+  dinner, a part of day, or an immediate meetup), set `allDay: false` with a sensible local `start` and `end`. A
+  multi-day trip is whole days unless the facts give its departure or arrival.
 - The latest fact wins when two give different times for the same thing (a ticket over "we'll go on the 3rd").
 - Times are the place's local time. `zone`: that place's IANA zone when it is not `here` (a meeting in Paris while {{owner}}
   is in Tokyo: `Europe/Paris`), else null.
@@ -2239,7 +2250,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 |---|---|
 | File | [prompts/agent-service-brief.v16.md](../prompts/agent-service-brief.v16.md), v16 |
 | Used when | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 16/16 passed (live OpenRouter DeepSeek, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 16/16 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |

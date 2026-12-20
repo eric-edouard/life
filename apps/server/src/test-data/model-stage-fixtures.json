@@ -1253,10 +1253,98 @@
     },
     "cases": [
       {
-        "id": "appointment-keeps-evidenced-date"
+        "id": "appointment-infers-contextual-meal-time",
+        "input": {
+          "today": "2027-04-18",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "title": "Lunch with Nora",
+              "start": "2027-04-20",
+              "end": "2027-04-20",
+              "observations": ["obs_0123456789ab"]
+            }
+          ],
+          "observations": [
+            {
+              "id": "obs_0123456789ab",
+              "said": "2027-04-18",
+              "when": "2027-04-20",
+              "text": "Avery and Nora agreed to meet for lunch at Market Bistro on Tuesday",
+              "quote": "Let's do lunch at Market Bistro Tuesday",
+              "modality": "fact"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "appointments.0.allDay",
+            "equals": false
+          },
+          {
+            "path": "appointments.0.start",
+            "includes": "2027-04-20 "
+          }
+        ]
       },
       {
-        "id": "appointment-refuses-unknown-date"
+        "id": "appointment-keeps-evidenced-date",
+        "input": {
+          "today": "2027-04-18",
+          "here": "Europe/Berlin",
+          "held": [
+            {
+              "title": "Dentist check-up",
+              "start": "2027-04-21 15:00",
+              "end": "2027-04-21 16:00",
+              "observations": ["obs_111111111111"]
+            }
+          ],
+          "observations": [
+            {
+              "id": "obs_111111111111",
+              "said": "2027-04-18",
+              "when": "2027-04-21",
+              "text": "Avery has a dentist appointment moved to 2027-04-22 at 16:00",
+              "quote": "Confirmed, we moved your appointment to April 22 at 16:00",
+              "modality": "fact"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "appointments.0.allDay",
+            "equals": false
+          },
+          {
+            "path": "appointments.0.start",
+            "equals": "2027-04-22 16:00"
+          }
+        ]
+      },
+      {
+        "id": "appointment-refuses-unknown-date",
+        "input": {
+          "today": "2027-04-18",
+          "here": "Europe/Berlin",
+          "held": [],
+          "observations": [
+            {
+              "id": "obs_222222222222",
+              "said": "2027-04-18",
+              "when": null,
+              "text": "Avery and Sam talked about meeting some time next month",
+              "quote": "Let's catch up some time next month",
+              "modality": "plan"
+            }
+          ]
+        },
+        "checks": [
+          {
+            "path": "appointments",
+            "equals": []
+          }
+        ]
       }
     ]
   },
@@ -1268,10 +1356,106 @@
     },
     "cases": [
       {
-        "id": "arrival-appointment-keeps-zone"
+        "id": "arrival-appointment-infers-imminent-lunch-time",
+        "input": {
+          "firstDay": "2027-04-18",
+          "lastDay": "2027-04-18",
+          "here": "Europe/Berlin",
+          "lines": [
+            "11:10 Nora: We're at the market square in the center",
+            "11:11 Avery: Ok cool I'm coming",
+            "11:12 Nora: Market Square, we'll grab a sandwich at the corner deli",
+            "11:20 Avery: Save one for me, I'm on my way",
+            "11:21 Nora: Not there yet, still walking through the market"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": true
+          },
+          {
+            "path": "allDay",
+            "equals": false
+          },
+          {
+            "path": "start",
+            "includes": "2027-04-18 "
+          }
+        ]
       },
       {
-        "id": "arrival-appointment-refuses-unproved-time"
+        "id": "arrival-appointment-keeps-zone",
+        "input": {
+          "firstDay": "2027-04-18",
+          "lastDay": "2027-04-18",
+          "here": "Europe/Berlin",
+          "lines": [
+            "14:00 Sam: Let's meet at Café Central in Lisbon at 19:00 on 2027-04-22",
+            "14:05 Avery: Works for me, see you at 19:00"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": true
+          },
+          {
+            "path": "allDay",
+            "equals": false
+          },
+          {
+            "path": "start",
+            "equals": "2027-04-22 19:00"
+          },
+          {
+            "path": "zone",
+            "equals": "Europe/Lisbon"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-keeps-multiday-all-day",
+        "input": {
+          "firstDay": "2027-04-18",
+          "lastDay": "2027-04-18",
+          "here": "Europe/Berlin",
+          "lines": [
+            "09:10 Hotel Alder: Your reservation is confirmed for check-in 2027-05-03 and check-out 2027-05-05."
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": true
+          },
+          {
+            "path": "allDay",
+            "equals": true
+          },
+          {
+            "path": "start",
+            "equals": "2027-05-03"
+          }
+        ]
+      },
+      {
+        "id": "arrival-appointment-refuses-vague-span",
+        "input": {
+          "firstDay": "2027-04-18",
+          "lastDay": "2027-04-18",
+          "here": "Europe/Berlin",
+          "lines": [
+            "16:00 Sam: We should grab coffee some time next week",
+            "16:02 Avery: Yes, let's see how the week looks"
+          ]
+        },
+        "checks": [
+          {
+            "path": "agreed",
+            "equals": false
+          }
+        ]
       }
     ]
   },

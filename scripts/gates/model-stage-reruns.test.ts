@@ -110,7 +110,7 @@ const MODEL_STAGES: readonly Stage[] = [
   {
     file: "memory/appointments/build-appointments.ts",
     key: "the read's `inputs` (`inputsOf(prompt, input)`)",
-    prompts: ["memory-appointments.v2"],
+    prompts: ["memory-appointments.v3"],
     rerun: null,
     stage: "appointments",
   },

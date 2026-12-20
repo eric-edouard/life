@@ -28,7 +28,7 @@ import { ExchangeEntry } from "./moves";
 
 /** The prompt of each read; the mentions read's moves are `MentionsMove`, `memory/people/moves.ts`, the summary's is `memory/people/conversation-summaries.ts`, the voice naming's `memory/people/voice-naming.ts`. */
 export const READS = {
-  arrival_appointment: { prompt: "memory-arrival-appointment.v2" },
+  arrival_appointment: { prompt: "memory-arrival-appointment.v3" },
   conversation_summary: { prompt: "memory-conversation-summary.v2" },
   day_record: { prompt: "memory-day-record.v2" },
   mentions: { prompt: "memory-mentions.v2" },
