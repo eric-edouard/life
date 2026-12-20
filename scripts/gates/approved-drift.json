@@ -1559,10 +1559,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:082efacdab3e5da1"],
+    "after": ["sha256:ab8163a17ffde33a"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting."
   },
   {
     "after": null,

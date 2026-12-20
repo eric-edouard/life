@@ -32,7 +32,7 @@ export const SwitchesView = z
     heyLife: z
       .boolean()
       .describe(
-        "Hey Life on the phone, on by default. On, the phone may post a wake mark " +
+        "Hey Life on the phone, off by default. On, the phone may post a wake mark " +
           "(`POST /sources/{sourceId}/wakes`) so a spoken ask is cut and heard sooner. Off, marks are refused"
       ),
     heyLifeTranscriber: z

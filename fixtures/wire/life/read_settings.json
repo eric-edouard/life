@@ -1480,9 +1480,9 @@
       "control": {
         "kind": "switch"
       },
-      "default": true,
+      "default": false,
       "info": {
-        "default": "On by default.",
+        "default": "Off until you turn it on or save a “Hey Life” sample.",
         "effect": "When on, your phone tells your computer where you said it, and that part of the recording is transcribed first. Saying “Hey Life” works either way: when off, Life hears it once the recording is transcribed as usual.",
         "title": "Hear “Hey Life” on your phone",
         "what": "Your phone listens for “Hey Life” in your pendant's audio, so Life hears what you ask sooner."

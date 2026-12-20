@@ -87,3 +87,19 @@ import Testing
     #expect(reads.allSatisfy { Invitation($0, skipped: true) == .hidden })
     #expect(Invitation(.unknown, skipped: false) == .hidden)
 }
+
+@MainActor @Test func onlyAnAcceptedWakeSampleEnablesDetectionAndAnEnableFailureIsSeparate() async {
+    var writes = 0
+    for state: WakeSeedState in [.needed, .retry, .unavailable, .unknown, .ready] {
+        let saved = WakeSeedStatus(state: state, count: 0, target: 1)
+        let enabled = await saved.enableAfterSave {
+            writes += 1; return true
+        }
+        #expect(enabled == (state == .ready))
+    }
+    #expect(writes == 1)
+    let accepted = WakeSeedStatus(state: .ready, count: 1, target: 1)
+    let failed = await accepted.enableAfterSave { false }
+    #expect(!failed)
+    #expect(accepted.state == .ready)
+}

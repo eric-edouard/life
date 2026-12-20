@@ -15,7 +15,7 @@ extension ServerClient {
         /// Minutes the Pendant's audio may wait on the phone, while it records, before a notification asks him to open
         /// the app; 0 is never.
         public var openAppAfterMinutes: Int
-        /// On-phone "Hey Life" detector switch, on by default.
+        /// On-phone "Hey Life" detector switch, off by default.
         public var heyLife: Bool
         /// Effective on-phone "Hey Life" wake-word confidence threshold (0.50–0.99), when supplied by `/changes`.
         public var heyLifeThreshold: Float?

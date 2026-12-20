@@ -37,6 +37,11 @@ export interface EmbedderModelSpec {
   url: string;
 }
 
+const EMBEDDER_DOWNLOAD: EmbedderModelSpec = {
+  ...EMBEDDER_FILE,
+  bytes: 333_590_944,
+};
+
 export type EmbedderDownloadOutcome =
   | { path: string; state: "ready" }
   | { state: "already_ready"; path: string }
@@ -92,23 +97,23 @@ const DEFAULT_STALL_TIMEOUT_MS = 2 * MIN;
 export const defaultModelsDir = () => join(MACHINE_DIR, "models");
 export const embedderModelPath = (
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ) => join(modelsDir, `${file.sha256}.gguf`);
 export const embedderPartPath = (
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ) => `${embedderModelPath(modelsDir, file)}.part`;
 export const embedderVerifiedStampPath = (
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ) => `${embedderModelPath(modelsDir, file)}.verified.json`;
 export const embedderCancelMarkerPath = (
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ) => `${embedderModelPath(modelsDir, file)}.cancelled`;
 const embedderLockPath = (
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ) => `${embedderModelPath(modelsDir, file)}.lock`;
 
 const inFlightDownloads = new Map<string, Promise<EmbedderDownloadOutcome>>();
@@ -117,7 +122,7 @@ const activeAborts = new Map<string, AbortController>();
 /** Whether semantic model downloading is currently disabled via `search.semanticModel` or persistent cancel marker. */
 export function isEmbedderModelDisabled(
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE,
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD,
   settingValue = settings().search?.semanticModel
 ): boolean {
   return (
@@ -129,7 +134,7 @@ export function isEmbedderModelDisabled(
 /** Persistently cancels any in-flight or future automatic download until `retryEmbedderModelDownload` is called. */
 export function cancelEmbedderModelDownload(
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ): void {
   const finalPath = embedderModelPath(modelsDir, file);
   mkdirSync(modelsDir, { recursive: true });
@@ -141,7 +146,7 @@ export function cancelEmbedderModelDownload(
 /** Clears the persistent cancel marker so future ticks or an explicit retry can download the model. */
 export function retryEmbedderModelDownload(
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ): void {
   rmSync(embedderCancelMarkerPath(modelsDir, file), { force: true });
 }
@@ -191,7 +196,7 @@ function writeStamp(
  */
 export async function verifyCachedEmbedderModel(
   modelsDir = defaultModelsDir(),
-  file: EmbedderModelSpec = EMBEDDER_FILE,
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD,
   { fastStamp = false }: { fastStamp?: boolean } = {}
 ): Promise<string | undefined> {
   const modelPath = embedderModelPath(modelsDir, file);
@@ -240,7 +245,7 @@ export async function readVerifiedEmbedderModelPath(
     resourcesDir?: string;
   } = {}
 ): Promise<string | undefined> {
-  const file = options.file ?? EMBEDDER_FILE;
+  const file = options.file ?? EMBEDDER_DOWNLOAD;
   const modelsDir = options.modelsDir ?? defaultModelsDir();
   const cached = await verifyCachedEmbedderModel(modelsDir, file, {
     fastStamp: options.fastStamp ?? true,
@@ -656,7 +661,7 @@ async function attemptDownloadOnce(
 export function ensureEmbedderModel(
   options: EmbedderDownloadOptions = {}
 ): Promise<EmbedderDownloadOutcome> {
-  const file = options.file ?? EMBEDDER_FILE;
+  const file = options.file ?? EMBEDDER_DOWNLOAD;
   const modelsDir = options.modelsDir ?? defaultModelsDir();
   const finalPath = embedderModelPath(modelsDir, file);
   const existing = inFlightDownloads.get(finalPath);

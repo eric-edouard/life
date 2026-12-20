@@ -170,7 +170,7 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
                     Text(
-                        "Say “Hey Life” three times so your computer can learn how you say it. You can skip this step."
+                        "You can already say “Hey Life” and ask a question. Life can pick it up later during transcription. For faster feedback, teach your iPhone how you say it."
                     )
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Teach “Hey Life”") { enterWakeMode() }.buttonStyle(.pill(.filled))
@@ -178,15 +178,18 @@ private struct OwnerVoiceSetup: View {
                 } else if case .wakeReady = stage {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("“Hey Life” sample saved").font(.onboardingTitle)
-                    Text("Your computer saved these examples for future training.")
-                        .font(.onboardingLead).foregroundStyle(Palette.muted)
+                    Text(
+                        note
+                            ?? "With detection on, your iPhone can notify you when it hears “Hey Life”. Keep your pendant connected and allow notifications."
+                    )
+                    .font(.onboardingLead).foregroundStyle(Palette.muted)
                     if pendant.hasKnownPendant {
                         if let view = life.settings.value, let setting = view.setting("voice.heyLife"),
                             isVisibleSetting(setting, view: view)
                         {
                             SettingsBlock { LiveSettingRow(setting: setting) }
                         } else {
-                            Text("For faster replies, check Hear “Hey Life” on your phone in Settings › Pendant.")
+                            Text("You can change this later in Settings › Pendant.")
                                 .font(.line).foregroundStyle(Palette.muted)
                         }
                     }
@@ -265,7 +268,7 @@ private struct OwnerVoiceSetup: View {
             default:
                 Text(
                     mode == .wake
-                        ? "In a quiet place, say “Hey Life” once at each of three prompts. The recording stops automatically."
+                        ? "Say “Hey Life” once at each of three prompts. Saving turns on faster feedback. If you skip, Life can still hear requests when your computer transcribes them."
                         : "In a quiet place, read this aloud at your usual pace. Tap Stop when you finish."
                 )
                 .font(.onboardingLead).foregroundStyle(Palette.muted)
@@ -286,7 +289,7 @@ private struct OwnerVoiceSetup: View {
             Text("Is that just you?").font(.onboardingTitle)
             Text(
                 mode == .wake
-                    ? "Check that only you are speaking. Your paired computer will keep this clip for “Hey Life” training."
+                    ? "Your computer will keep this clip for training. Your iPhone will listen for “Hey Life” in pendant audio and give those requests priority."
                     : usingPendant
                         ? "Check that only you are speaking. Save adds a voice profile on your paired computer. Your normal pendant recording stays in your library."
                         : "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
@@ -304,7 +307,7 @@ private struct OwnerVoiceSetup: View {
                 isOn: $confirmed
             )
             .font(.line)
-            Button(mode == .wake ? "Save “Hey Life” sample" : "Save voice") { save(sample) }
+            Button(mode == .wake ? "Save and turn on “Hey Life”" : "Save voice") { save(sample) }
                 .buttonStyle(.pill(.filled)).disabled(!confirmed)
             Button("Record again") {
                 discard(); note = nil; prompt()
@@ -488,6 +491,7 @@ private struct OwnerVoiceSetup: View {
 
     private func save(_ sample: Data) {
         guard confirmed, let client, sync.pairedServerID == server else { return }
+        let pairing = life.pairedLife
         stopPlayback()
         stage = .saving
         note = nil
@@ -502,7 +506,24 @@ private struct OwnerVoiceSetup: View {
                 }
                 if mode == .wake {
                     let status = try await client.saveWakeSeed(sample)
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, sync.pairedServerID == server else { return }
+                    let enabled = await status.enableAfterSave {
+                        guard let pairing, life.pairedLife == pairing else { return false }
+                        if life.settings.value == nil { await life.refreshSettings() }
+                        guard !Task.isCancelled, sync.pairedServerID == server, life.pairedLife == pairing,
+                            let setting = life.settings.value?.setting("voice.heyLife")
+                        else { return false }
+                        return await life.changeSetting(setting, to: .bool(true), confirmed: false) == nil
+                    }
+                    guard !Task.isCancelled, sync.pairedServerID == server else { return }
+                    if status.state == .ready {
+                        if enabled {
+                            sync.run()
+                        } else {
+                            note =
+                                "Your sample is saved. Check phone detection in Settings › Pendant. You don’t need to record again."
+                        }
+                    }
                     wakeSeeds = status
                     applyWake(status)
                 } else {

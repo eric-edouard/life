@@ -5,7 +5,7 @@
 // follow no switch (search.ts). `transcriber` is the explicit language mode: `local` (speech service
 // alone), `hybrid` (speech service with MAI for identified nonlocal turns >= 1 s), or `mai` (whole
 // recording to MAI on explicit choice only). Legacy `speech` or `scribe` rows grant nothing.
-// `heyLife`, on by default: the phone listens for "Hey Life" and posts a wake mark (routes/timeline.ts).
+// `heyLife`, off by default: the phone listens for "Hey Life" and posts a wake mark (routes/timeline.ts).
 // `heyLifeTranscriber`: `local` (the default) or `mai`, the marked job's wake clip alone to MAI under the
 // host's own grant (speech-service.ts `wakeClipDisallowed`).
 
@@ -30,7 +30,7 @@ export interface Switches {
 const DEFAULTS: Switches = {
   ai: false,
   engine: "claude",
-  heyLife: true,
+  heyLife: false,
   heyLifeTranscriber: "local",
   openAppAfterMinutes: 15,
   transcriber: "local",
