@@ -154,7 +154,20 @@ function FindPromptWindow {
 function FindChild($win, [string]$idOrName) {
   foreach ($e in $win.FindAll('Descendants', $all)) {
     try {
-      if ($e.Current.AutomationId -eq $idOrName -or $e.Current.Name -eq $idOrName) { return $e }
+      # PowerShell 5.1 WinForms can expose only MSAA roles and accessible labels, not Control.Name.
+      $ui = $e.Current
+      if ($ui.IsOffscreen) { continue }
+      if ($ui.AutomationId -eq $idOrName) { return $e }
+      $role = $ui.ControlType
+      if ($role -eq [System.Windows.Automation.ControlType]::Button) {
+        if ($idOrName -eq 'UpdateLaterButton' -and $ui.Name -eq 'Later') { return $e }
+        if ($idOrName -eq 'UpdateNowButton' -and $ui.Name -eq 'Update') { return $e }
+      }
+      if ($idOrName -eq 'UpdateNotes' -and $role -eq [System.Windows.Automation.ControlType]::Edit) { return $e }
+      if ($role -eq [System.Windows.Automation.ControlType]::Text) {
+        if ($idOrName -eq 'UpdateHeading' -and $ui.Name -like 'Life * is available') { return $e }
+        if ($idOrName -eq 'UpdateStatus' -and $ui.Name -notlike 'Life * is available') { return $e }
+      }
     } catch { }
   }
   return $null
@@ -222,8 +235,14 @@ function MenuItem([string]$name) {
 
 switch ($Action) {
   'read-prompt' {
-    $win = WaitFor 'the Update Life prompt' $TimeoutSeconds { FindPromptWindow }
-    (ReadPromptState $win) | ConvertTo-Json -Compress
+    $state = WaitFor 'the populated Update Life prompt' $TimeoutSeconds {
+      $win = FindPromptWindow
+      if (-not $win) { return $null }
+      $s = ReadPromptState $win
+      if ($s.heading -and $s.notes -and $s.updateEnabled -and $s.laterEnabled) { return $s }
+      return $null
+    }
+    $state | ConvertTo-Json -Compress
   }
   'wait-status' {
     $state = WaitFor "prompt status containing '$Target'" $TimeoutSeconds {
