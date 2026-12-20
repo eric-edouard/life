@@ -16,10 +16,22 @@ With voice on, Life also gets:
 - "hey Life", which marks what you say next as one to remember and answers it as Ask Life would: your phone says "Life
   heard you", and the answer, or why Life couldn't do it, shows in the thread.
 
+## Check which iPhone is connected
+
+Open **Pendant** in Life on this iPhone. A steady blue light on an Omi can’t tell you which phone has the
+connection. You can check in Life even if the Omi doesn’t appear in iPhone Bluetooth settings.
+If it’s still waiting, try turning off Bluetooth on your old phone and scanning again. **Continue for now**
+lets you finish onboarding while you sort this out.
+
+Paired means Life remembers the pendant. Connected means this iPhone has a live link. Some Omi models
+disconnect between syncs. The last sync time tells you when this iPhone last caught up with a pendant.
+
 ## Help Life recognize your voice
 
-After pairing, tap **Set up** on the opening screen or the Pendant page. You can also open **Settings → Your voice** on iPhone.
-**Skip** hides the invitation for that computer. You can still ask Life anything.
+On the last iPhone setup screen, tap **Set up** under **Help Life recognize your voice**.
+If your computer is still getting ready, tap **Open Life** and use **Settings → Your voice** later.
+**Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
+Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
 
 1. Wear your pendant as usual. Tap **Use my pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
    You can also choose the iPhone microphone. In a quiet spot, read the whole phrase at your usual pace. Tap **Stop** or wait 20 seconds.

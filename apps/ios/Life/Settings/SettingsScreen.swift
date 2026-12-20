@@ -13,6 +13,7 @@ struct SettingsScreen: View {
     var initial: SettingsPlace?
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
+    @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     private var path: [SettingsPath] {
         get { door.settingsPath }
@@ -23,7 +24,11 @@ struct SettingsScreen: View {
     @State private var hasOpenedInitial = false
 
     var body: some View {
-        if case .reconnectNetwork(let source) = initial {
+        if initial == .ownerVoice && onboarding.record.showsFlow {
+            OwnerVoicePage()
+                .toolbar { CloseItem { dismiss() } }
+                .sheetStack()
+        } else if case .reconnectNetwork(let source) = initial {
             // A card or chat opens sign-in directly. Done returns to where the owner tapped.
             NetworkReconnectPage(source: source, label: NetworkName.name(source))
                 .toolbar { CloseItem { dismiss() } }

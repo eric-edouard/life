@@ -146,3 +146,26 @@ private let pendant = UUID()
         hasStarted: false, isAllowed: false, hasFailure: false, holdsPairing: false, hasActiveUpdate: false)
     #expect(!idle.showsPairingBox && !idle.showsUpdateSection && idle.showsPrimaryAction)
 }
+
+@Test func onboardingSeparatesTheKnownPendantFromItsLiveLinkAndSync() {
+    var status = CaptureStatus()
+    status.deviceKind = .omi
+    status.sync = .caughtUp(at: .now)
+    status.connection = .connecting(pendant)
+    #expect(PendantPairing.setupStatus(status, paired: nil, kind: .omi) == nil)
+    func line() -> String? { PendantPairing.setupStatus(status, paired: pendant, kind: .omi) }
+    for link in [ConnectionState.connecting(pendant), .disconnected(pendant, .linkLost(nil)), .ready(UUID()), .idle] {
+        status.connection = link
+        #expect(line()?.contains("No current connection confirmed") == true)
+    }
+    status.connection = .resting(pendant)
+    #expect(line()?.contains("resting between syncs") == true)
+    status.sync = .idle
+    status.connection = .ready(pendant)
+    #expect(line() == "Omi is paired and connected to this iPhone.")
+    status.deviceKind = .limitless
+    #expect(line()?.contains("No current connection confirmed") == true)
+    #expect(
+        PendantPairing.setupStatus(status, paired: pendant, kind: .limitless)
+            == "Limitless is paired and connected to this iPhone.")
+}

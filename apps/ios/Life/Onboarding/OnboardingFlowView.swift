@@ -43,6 +43,7 @@ struct OnboardingFlowView: View {
     /// Pendant discovery tracking.
     @State private var pairingSince: Date?
     @State private var hasGivenUp = false
+    @State private var deferredPendant: DeviceKind?
     /// Per-step option picks (`Notifications` Focus mode, `Pendant` model).
     @State private var picks: [PhoneAccess: Int] = [:]
     /// Whether optional details are expanded on Notifications or Pendant.
@@ -295,6 +296,7 @@ struct OnboardingFlowView: View {
             if access == .pendant {
                 let display = pendantSetupDisplay
                 pendantOptionsList
+                pendantConfirmation
                 if display.showsPairingBox {
                     let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
                     PendantPairingBox(
@@ -314,6 +316,12 @@ struct OnboardingFlowView: View {
                     OmiUpdateSection(isPairing: true).appears(Motion.arrives)
                 }
                 if pick(.pendant) != PhoneAccess.noPendantIndex, pendantPairing != .paired {
+                    if pendantKind == .omi && display.showsPairingBox && pairingFailure != .firmwareTooOld {
+                        Text(
+                            "Blue doesn’t tell you which phone is connected. Try turning off Bluetooth on your old phone, then check Pendant in Life on this iPhone."
+                        )
+                        .font(.line).foregroundStyle(Palette.muted)
+                    }
                     QuietChip(title: isExpanded ? "Hide light guide" : "Show light guide") {
                         Motion.animate(Motion.onboardingStep) {
                             if isExpanded { detailsOpen.remove(access) } else { detailsOpen.insert(access) }
@@ -418,8 +426,15 @@ struct OnboardingFlowView: View {
                 }
             }
 
-            // Pendant already lists "I don't have one" directly as option 3, so no redundant link below.
-            if access != .pendant {
+            if access == .pendant && !isNoPendantSelected && !hasActiveOmiUpdate && state != .approved {
+                // Leaving pairing for later is different from saying there is no pendant.
+                QuietChip(title: "Continue for now", isDisabled: isTransitioning) {
+                    deferredPendant = pendantKind
+                    capture.omiUpdate.leaveSetup()
+                    onboarding.reporter.left(.access(.pendant), isSkipped: true)
+                    advance(after: .pendant)
+                }
+            } else if access != .pendant {
                 QuietChip(
                     title: GlanceCopy.notNow,
                     isDisabled: state != .idle
@@ -431,6 +446,30 @@ struct OnboardingFlowView: View {
     }
 
     // MARK: - Final Step: Bespoke Animated "You're all set" Finale
+
+    @ViewBuilder private var pendantConfirmation: some View {
+        if !hasActiveOmiUpdate, capture.hasKnownPendant,
+            let line = PendantPairing.setupStatus(
+                capture.shown, paired: capture.knownPeripheral, kind: CaptureStore.pairedKind)
+        {
+            VStack(spacing: Metrics.Spacing.xs) {
+                Text(line).font(.rowTitle)
+                if let at = capture.lastCaughtUp {
+                    Text("Last pendant sync on this iPhone: \(at, style: .relative) ago.")
+                } else {
+                    Text("Check sync progress on Life’s Pendant page.")
+                }
+            }
+            .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+        } else if currentStage == .allSet, let deferredPendant, !capture.hasKnownPendant {
+            Text(
+                deferredPendant == .omi
+                    ? "Omi pairing isn’t confirmed. Check Pendant in Life on this iPhone."
+                    : "Pendant pairing isn’t confirmed. Check Pendant in Life on this iPhone."
+            )
+            .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+        }
+    }
 
     private var allSetBodyContent: some View {
         VStack(alignment: .center, spacing: Metrics.Spacing.xl) {
@@ -452,6 +491,12 @@ struct OnboardingFlowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .stageElement(isPresented: stageVisible, order: 1, direction: transitionDirection)
+
+            VStack(spacing: Metrics.Spacing.l) {
+                OwnerVoiceInvitation(isOnboarding: true)
+                pendantConfirmation
+            }
+            .stageElement(isPresented: stageVisible, order: 2, direction: transitionDirection)
 
             reportingSwitch
                 .stageElement(isPresented: stageVisible, order: 2, direction: transitionDirection)
@@ -558,7 +603,10 @@ struct OnboardingFlowView: View {
         if flow.isTransitioning { flow.whenSettled { skipAccess(access) }; return }
         onboarding.skip(access)
         // Going on without a pendant ends an Omi update's setup step and its hold, unless it runs.
-        if access == .pendant { capture.omiUpdate.leaveSetup() }
+        if access == .pendant {
+            deferredPendant = nil
+            capture.omiUpdate.leaveSetup()
+        }
         onboarding.reporter.left(.access(access), isSkipped: true)
         advance(after: access)
     }

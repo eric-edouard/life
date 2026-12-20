@@ -196,6 +196,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Settings → Vault's "Saved on this phone" lists each saved login's site and account, never its password; a swipe deletes one
   (Vault 3b, his word of 19 Dec 2026).
 - A phrase shown to someone fills the screen while the field and the top controls fade.
+- The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
+  paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
+  the wait. Pendant setup and the final screen distinguish a remembered pairing, a live link and the last completed
+  pendant sync on this iPhone. **Continue for now** leaves pairing available later.
 - Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are two small icons centred under the field, the chosen one in a clear glass capsule that
   slides to the other, Messaging's with its unread count; they hide while he types and on a chat page. On the Duo open

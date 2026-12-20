@@ -76,3 +76,14 @@ import Testing
     }
     #expect(!ServerClient.ClientError.notPaired.refusesVoiceSetup)
 }
+
+@Test func voiceInvitationRechecksAfterInstallationAndReturningFromSetup() {
+    typealias Invitation = OwnerVoiceState.Invitation
+    let reads: [OwnerVoiceState?] = [nil, .unavailable, .busy, .retry, .needed, .needed, .ready]
+    #expect(
+        reads.map { Invitation($0, skipped: false) } == [
+            .waiting, .waiting, .waiting, .waiting, .offer, .offer, .hidden,
+        ])
+    #expect(reads.allSatisfy { Invitation($0, skipped: true) == .hidden })
+    #expect(Invitation(.unknown, skipped: false) == .hidden)
+}

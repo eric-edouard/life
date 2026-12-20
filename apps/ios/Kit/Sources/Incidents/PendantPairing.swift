@@ -1,4 +1,5 @@
 import CaptureTypes
+import Foundation
 import PendantProtocol
 
 /// How pairing a pendant is going, for the pairing sheet and the onboarding alike: looking for it, pairing, paired, or
@@ -124,6 +125,20 @@ public enum PendantPairing: Hashable, Sendable {
     /// gate on this connection, so one with a revision too old or unread was let go of by the gate, not another app.
     public static func isFirmwareTooOld(kind: DeviceKind?, firmwareRevision: String?) -> Bool {
         kind == .omi && OmiFirmware.isTooOld(firmwareRevision)
+    }
+
+    /// A remembered pairing survives a disconnect. Only a ready link to that same pendant proves connection.
+    public static func setupStatus(_ status: CaptureStatus, paired: UUID?, kind: DeviceKind) -> String? {
+        guard let paired else { return nil }
+        let name = kind == .omi ? "Omi" : "Limitless"
+        if status.deviceKind == kind {
+            switch status.connection {
+            case .ready(paired): return "\(name) is paired and connected to this iPhone."
+            case .resting(paired): return "\(name) is paired with this iPhone and resting between syncs."
+            default: break
+            }
+        }
+        return "\(name) is paired with this iPhone. No current connection confirmed."
     }
 
     /// How many of the checks passed: found, paired with this phone, first sync.

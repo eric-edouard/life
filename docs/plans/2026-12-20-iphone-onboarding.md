@@ -1,0 +1,5 @@
+# Make iPhone voice setup and Omi confirmation part of onboarding
+
+1. On the existing iPhone onboarding finish page reuse the existing optional voice enrollment offer for the paired computer. Open the existing Your voice flow directly from onboarding, with the same microphone/pendant, review, Save and optional training choices. Keep an obvious path to continue without setup, retain explicit skip and later Settings access. No automatic recording, new permission, event or change to audio handling.
+2. On the pendant and finish steps distinguish found, paired, live connection and evidence of sync using existing pairing/capture facts and kind. Never say connected from blue light, a remembered device or battery alone. When Omi is waiting, explain older phone contention, point to Life's Pendant page and let the user proceed. Respect existing firmware and sync safety.
+3. Exercise delayed/previous and confirmed connection states, absence of pendant, existing profile, skipped and incomplete voice setup and a reopened flow using synthetic tests. Update the product and help docs. No new sensor access, live data, device changes or upload.

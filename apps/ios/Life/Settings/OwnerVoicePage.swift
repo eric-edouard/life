@@ -1,5 +1,6 @@
 import CaptureTypes
 import CryptoKit
+import LifeNavigation
 import Timeline
 import LifeUI
 import ServerAPI
@@ -25,44 +26,55 @@ private enum VoiceSetupSkipped {
 }
 
 struct OwnerVoiceInvitation: View {
+    var isOnboarding = false
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var capture
     var body: some View {
         if let server = sync.pairedServerID {
             let offer = VoiceInvitation(server: server, hasPendant: capture.hasKnownPendant)
-            VoiceOffer(offer: offer).id(offer)
+            VoiceOffer(offer: offer, isOnboarding: isOnboarding).id(offer)
         }
     }
 }
 
 private struct VoiceOffer: View {
     let offer: VoiceInvitation
+    let isOnboarding: Bool
     @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scene
-    @State private var needed = false
+    @State private var status: OwnerVoiceState.Invitation?
     @State private var skipped = false
+
+    private var isOpen: Bool {
+        door.modals.contains { if case .settings(.ownerVoice) = $0.what { true } else { false } }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if needed && !skipped {
+            if !skipped && status == .offer {
                 Text("Help Life recognize your voice").font(.heading)
                 Text(
                     offer.hasPendant
-                        ? "Read a short phrase with your pendant so Life can tell when it’s you speaking."
+                        ? "Read a short phrase with your pendant or iPhone so Life can recognize you."
                         : "Read one short phrase. You can also do this later in Settings."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
                 HStack {
                     Button("Set up") {
+                        status = nil
                         door.open(.settings(.ownerVoice))
                     }.buttonStyle(.pill(.filled, size: .row))
                     Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                 }
+            } else if isOnboarding && !skipped && status == .waiting {
+                Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
+                    .font(.line).foregroundStyle(Palette.muted)
+                Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
             }
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
-        .task(id: scene == .active && !skipped) { await pollOwnerVoiceNeeded() }
+        .task(id: scene == .active && !skipped && !isOpen) { await pollOwnerVoiceNeeded() }
     }
 
     private func skipInvitation() {
@@ -71,7 +83,7 @@ private struct VoiceOffer: View {
     }
 
     private func pollOwnerVoiceNeeded() async {
-        guard scene == .active, !skipped else { return }
+        guard scene == .active, !skipped, !isOpen else { return }
         // Setup and local speech installation can finish after the phone pairs.
         for delay in [0, 5, 15, 30, 60, 120, 240] {
             if delay > 0 {
@@ -84,9 +96,9 @@ private struct VoiceOffer: View {
             } else {
                 state = nil
             }
-            guard !Task.isCancelled else { return }
-            needed = state == .needed
-            if needed || state == .ready || state == .unknown { return }
+            guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
+            status = OwnerVoiceState.Invitation(state, skipped: skipped)
+            if status != .waiting { return }
         }
     }
 }
