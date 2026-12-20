@@ -610,7 +610,28 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       "read_matter_found",
       await read("read_matter", { id: "matter_cccccccccccc" })
     );
-    expectWire("read_registered_agents", await read("read_registered_agents"));
+    // MCPLifeAPI.readRegisteredAgents always sends a page size, even before the first agent exists.
+    const roster = await read("read_registered_agents", { limit: 100 });
+    expectWire("read_registered_agents", roster);
+    expect(
+      JSON.parse(
+        await read("read_registered_agents", {
+          ifNot: JSON.parse(roster).version,
+          limit: 100,
+        })
+      ).unchanged
+    ).toBe(true);
+    const first = JSON.parse(
+      await read("read_registered_agents", { limit: 1 })
+    );
+    expect(first.agents).toEqual(JSON.parse(roster).agents.slice(0, 1));
+    expect(first.next).toBeDefined();
+    const rest = JSON.parse(
+      await read("read_registered_agents", { cursor: first.next, limit: 100 })
+    );
+    expect([...first.agents, ...rest.agents]).toEqual(
+      JSON.parse(roster).agents
+    );
     mkdirSync(PERSON_PICTURES, { recursive: true });
     writeFileSync(
       join(PERSON_PICTURES, pictureFileOf(GRAN_PICTURE)),

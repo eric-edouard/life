@@ -171,6 +171,7 @@ export const AGENT_TOOLS = [
     access: "read",
     input: z.object({}),
     name: "read_registered_agents",
+    paged: "agents",
     run: async () => withAgentSpending(await readRegisteredAgents()),
     says: [
       "What his registered agents are doing (JSON): each one active, stopped or ended in the last 7 days, with its work, status, runtime and model, what it waits for and what would wake it, its last turn, a link to its session, its spending and `health`; `refused`, his changes refused in the last day; `agentService` and `helper`, whether the agent service runs. Cards waiting on him: `read_pending_owner_requests`.",
