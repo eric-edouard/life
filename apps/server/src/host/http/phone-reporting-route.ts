@@ -8,9 +8,9 @@ import { text } from "../connector/connector-http";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 
-// `POST /reporting/phone`: his phone's onboarding and pendant pairing steps, his phone's app only (the `phone` claim),
+// `POST /reporting/phone`: setup, voice training, pairing and sync observations, his phone's app only (the `phone` claim),
 // forwarded best effort to PostHog EU under his Share feature usage switch (`core/developer-reporting.ts`). Only the
-// fixed names and enums of `PhoneEvent` pass; anything else is refused. Nothing is kept.
+// fixed categories, numeric versions and elapsed seconds of `PhoneEvent` pass; anything else is refused. Nothing is kept.
 
 const BAD_REQUEST = 400;
 const FORBIDDEN = 403;

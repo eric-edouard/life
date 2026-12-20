@@ -2,6 +2,7 @@ import CaptureTypes
 import CryptoKit
 import LifeNavigation
 import Timeline
+import LifeTransport
 import LifeUI
 import ServerAPI
 import SwiftUI
@@ -38,6 +39,8 @@ struct OwnerVoiceInvitation: View {
 }
 
 private struct VoiceOffer: View {
+    @Environment(OnboardingStore.self) private var onboarding
+    @State private var reports = PhoneReport.Screen()
     let offer: VoiceInvitation
     let isOnboarding: Bool
     @Environment(SyncStore.self) private var sync
@@ -72,6 +75,7 @@ private struct VoiceOffer: View {
                         door.open(.settings(.ownerVoice))
                     }.buttonStyle(.pill(.filled, size: .row))
                     Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
+                        .onAppear { reportOffer("offered") }
                 }
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
                 Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
@@ -82,7 +86,13 @@ private struct VoiceOffer: View {
         .task(id: scene == .active && !skipped && !isOpen) { await pollOwnerVoiceNeeded() }
     }
 
+    private func reportOffer(_ state: String) {
+        guard sync.pairedServerID == offer.server, let report = reports.voice(state, practice: false) else { return }
+        onboarding.reporter.send(report)
+    }
+
     private func skipInvitation() {
+        reportOffer("skipped")
         VoiceSetupSkipped.markSkipped(server: offer.dismissalID)
         skipped = true
     }
@@ -150,7 +160,14 @@ private struct OwnerVoiceSetup: View {
     @State private var feedbackEnabled = false
     @State private var checkingPractice = true
     @State private var wakeSeeds: WakeSeedStatus?
+    @Environment(OnboardingStore.self) private var onboarding
+    @State private var reports = PhoneReport.Screen()
     @State private var stage = Stage.checking
+
+    private func reportStage(_ name: String) {
+        guard sync.pairedServerID == server, let report = reports.voice(name, practice: mode == .wake) else { return }
+        onboarding.reporter.send(report)
+    }
 
     private enum Mode { case voice, wake }
 
@@ -158,6 +175,22 @@ private struct OwnerVoiceSetup: View {
         case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, enablingFeedback,
             wakeReady,
             denied, failed
+
+        var reportName: String {
+            switch self {
+            case .checking: "checking"
+            case .prompt: "prompt"
+            case .starting: "starting"
+            case .recording: "recording"
+            case .stopping: "stopping"
+            case .review: "review"
+            case .saving: "saving"
+            case .ready, .wakeReady: "ready"
+            case .enablingFeedback: "enabling"
+            case .denied: "mic_denied"
+            case .failed: "failed"
+            }
+        }
     }
 
     var body: some View {
@@ -211,6 +244,7 @@ private struct OwnerVoiceSetup: View {
                         .font(.line)
                     } else {
                         Button(mode == .wake ? UICopy.skip : "Cancel") {
+                            reportStage(mode == .wake ? "skipped" : "cancelled")
                             discard(); dismiss()
                         }.buttonStyle(.pill(.quiet))
                     }
@@ -221,6 +255,7 @@ private struct OwnerVoiceSetup: View {
             .foregroundStyle(Palette.fg)
         }
         .scrollIndicators(.hidden)
+        .onChange(of: stage.reportName, initial: true) { _, name in reportStage(name) }
         .onAppear { check() }
         .onDisappear { discard() }
         .onChange(of: scene) { _, phase in
@@ -367,6 +402,7 @@ private struct OwnerVoiceSetup: View {
                 await apply(state, ticket: ticket)
             } catch {
                 guard !Task.isCancelled else { return }
+                reportStage("check_failed")
                 switch error {
                 case let reply as ServerClient.ClientError where reply.refusesVoiceSetup:
                     fail("Your computer doesn’t offer voice setup. Update Life on your computer, then check again.")
@@ -420,6 +456,7 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func pendantFailed() {
+        reportStage("pendant_failed")
         discard()
         note = "Couldn’t get a clear sample. Check that your pendant is recording and synced, or use your iPhone."
         stage = .prompt
@@ -543,7 +580,10 @@ private struct OwnerVoiceSetup: View {
                     await apply(state, ticket: sync.voiceChecks.begin(), sample: sample, enableOnSave: enableOnSave)
                 }
             } catch {
-                if !Task.isCancelled { fail("Couldn’t confirm the save. Check again before recording another sample.") }
+                if !Task.isCancelled {
+                    reportStage("save_failed")
+                    fail("Couldn’t confirm the save. Check again before recording another sample.")
+                }
             }
         }
     }
@@ -554,6 +594,7 @@ private struct OwnerVoiceSetup: View {
         let failure = await life.enableHeyLife()
         guard !Task.isCancelled, sync.pairedServerID == server else { return }
         note = failure
+        reportStage(failure == nil ? "enabled" : "enable_failed")
         feedbackEnabled = failure == nil
         if feedbackEnabled { sync.run() }
         stage = .ready
@@ -571,10 +612,12 @@ private struct OwnerVoiceSetup: View {
         case .ready:
             stage = .wakeReady
         case .needed, .retry:
+            reportStage("retry")
             discard()
             prompt()
             note = "Try again in a quiet place. Say “Hey Life” once at each prompt."
         case .unavailable:
+            reportStage("unavailable")
             stage = .ready
         case .unknown:
             fail("Update Life on your iPhone and computer to teach “Hey Life”.")
@@ -590,6 +633,7 @@ private struct OwnerVoiceSetup: View {
         }
         switch state {
         case .ready:
+            if sample != nil { reportStage("profile_saved") }
             checkingPractice = true
             if enableOnSave {
                 await enableFeedback()
@@ -608,12 +652,16 @@ private struct OwnerVoiceSetup: View {
             mode = .voice
             prompt()
             if sample != nil || state == .retry {
+                reportStage("retry")
                 note = "Read the whole phrase alone. Life needs at least eight seconds of clear speech."
             }
         case .busy:
+            reportStage("busy")
             let message = "Your computer is busy. Try again in a moment."
             if let sample { stage = .review(sample); note = message } else { fail(message) }
-        case .unavailable: fail("Voice setup needs local speech recognition running on your computer.")
+        case .unavailable:
+            reportStage("unavailable")
+            fail("Voice setup needs local speech recognition running on your computer.")
         case .unknown: fail("Update Life on your iPhone and computer to set up your voice.")
         }
     }
@@ -624,6 +672,7 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func interrupted() {
+        reportStage("interrupted")
         discard()
         note = "Recording stopped unexpectedly. Find a quiet spot and try again."
         stage = .prompt

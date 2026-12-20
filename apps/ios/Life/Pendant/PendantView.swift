@@ -1,6 +1,7 @@
 import AudioPipeline
 import Capture
 import Incidents
+import LifeTransport
 import LifeUI
 import PendantProtocol
 import ServerAPI
@@ -10,6 +11,8 @@ import Upload
 /// The Pendant, full screen: what state it is in, what to do about it, where its sound is and what was heard last. Reads
 /// the stores and the voice server; `PendantScreen` draws plain values so previews can show every state.
 struct PendantView: View {
+    @Environment(OnboardingStore.self) private var onboarding
+    @State private var reports = PhoneReport.Screen()
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(\.scenePhase) private var scenePhase
@@ -64,11 +67,20 @@ struct PendantView: View {
                 guard !Task.isCancelled else { return }
                 latest = result
                 health.succeeded()
+                readAt = .now
+                if let report = reports.sync(
+                    journey.standing.reportName, newest: result.passages.first?.startAt, now: readAt)
+                {
+                    onboarding.reporter.send(report)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 health.failed(error)
+                readAt = .now
+                if let report = reports.sync("read_failed", newest: nil, now: readAt) {
+                    onboarding.reporter.send(report)
+                }
             }
-            readAt = .now
             do { try await Task.sleep(for: Self.readsEvery) } catch { return }
         }
     }
@@ -95,6 +107,30 @@ extension DeviceKind {
         switch self {
         case .limitless: "Limitless Pendant"
         case .omi: "Omi"
+        }
+    }
+}
+
+private extension SoundJourney.Standing {
+    var reportName: String {
+        switch self {
+        case .caughtUp: "no_queue"
+        case .gaveUp: "gave_up"
+        case .leavingPendant: "from_pendant"
+        case .cooling: "cooling"
+        case .leavingPhone: "from_phone"
+        case .gettingWords: "transcribing"
+        case .wordsLate: "words_late"
+        case .waitsForMac: "helper_away"
+        case .transcriptionOff: "transcription_off"
+        case .computerAway: "computer_away"
+        case .notPaired: "not_paired"
+        case .pendantAway: "pendant_away"
+        case .waitingForSync: "waiting_sync"
+        case .betweenSyncs: "between_syncs"
+        case .uploadFailed: "upload_failed"
+        case .preparingUpload: "preparing"
+        case .checking: "checking"
         }
     }
 }

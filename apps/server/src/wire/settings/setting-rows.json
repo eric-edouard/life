@@ -68,7 +68,7 @@
     },
     "info": {
       "title": "Share feature usage",
-      "what": "Life tells its developer when you ask Life a question or search messages, and how your iPhone's setup and pendant pairing went, step by step with the time each took. Your words, results and devices stay private.",
+      "what": "Life tells its developer when you ask Life a question or search messages, and how phone setup, pairing, voice training and sync went. It includes the phone app build, time spent and how recent the latest transcript is. Your words, results and devices stay private.",
       "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
       "default": "On. You can turn this off independently."
     }

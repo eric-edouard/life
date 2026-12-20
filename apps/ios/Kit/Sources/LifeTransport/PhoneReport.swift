@@ -1,8 +1,8 @@
 import Foundation
 
-/// One step of the phone's onboarding or pendant pairing for Life's developer (`POST /reporting/phone`), sent only
+/// One step of the phone's setup, voice training, pairing or sync for Life's developer (`POST /reporting/phone`), sent only
 /// under Share feature usage (Life refuses any other field or value): fixed names and enums, and whole seconds spent in
-/// the step before (a step event) or since pairing began (a pendant event). Never a name, a device's ID or any text.
+/// the previous step or since pairing or this visit began. Only numeric versions. Never a name, a device's ID or any text.
 public struct PhoneReport: Codable, Equatable, Sendable {
     public let event: String
     public let seconds: Int
@@ -13,6 +13,47 @@ public struct PhoneReport: Codable, Equatable, Sendable {
     public var firmware: String?
     public var from: String?
     public var to: String?
+    public var phoneBuild: String?
+    public var words: String?
+
+    /// One visit. Retain only categories already observed, never a sample, transcript or error message.
+    public struct Screen {
+        private let opened: Date
+        private let build: String?
+        private var seen: Set<String> = []
+
+        public init(
+            now: Date = .now, build: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        ) {
+            opened = now
+            self.build = build?.wholeMatch(of: /[0-9]{8}\.[0-9]{4}/).map { String($0.output) }
+        }
+
+        public mutating func voice(_ state: String, practice: Bool, now: Date = .now) -> PhoneReport? {
+            let step = practice ? "hey_life" : "voice"
+            guard seen.insert(step + state).inserted else { return nil }
+            return PhoneReport(
+                event: "voice_setup_state", seconds: whole(now.timeIntervalSince(opened)),
+                step: step, state: state, phoneBuild: build)
+        }
+
+        /// A passage start can be old even with no queue. A failed read cannot establish freshness.
+        public mutating func sync(_ state: String, newest: Date?, now: Date = .now) -> PhoneReport? {
+            let words: String
+            if state == "read_failed" {
+                words = "unavailable"
+            } else if let newest {
+                let age = now.timeIntervalSince(newest)
+                words = age < -60 ? "ahead" : age > 300 ? "old" : "recent"
+            } else {
+                words = "none"
+            }
+            guard seen.insert(state + words).inserted else { return nil }
+            return PhoneReport(
+                event: "pendant_sync_state", seconds: whole(now.timeIntervalSince(opened)),
+                state: state, phoneBuild: build, words: words)
+        }
+    }
 
     /// `onboarding_step_shown`, `_done` or `_skipped`; `step` is a `PhoneAccess`'s raw value, `pair` or `all_set`.
     public static func step(_ outcome: String, _ step: String, seconds: TimeInterval) -> PhoneReport {

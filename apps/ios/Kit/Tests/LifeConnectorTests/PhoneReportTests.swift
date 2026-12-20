@@ -39,3 +39,35 @@ import Testing
     #expect(view.reportingChanges(isOn: false).map(\.key) == ["reporting.diagnostics", "reporting.analytics"])
     #expect(view.reportingChanges(isOn: false).allSatisfy { $0.value == .bool(false) })
 }
+
+@Test func phoneSetupObservationsAreBoundedAndNeverCarryWordsOrTimestamps() throws {
+    let now = Date(timeIntervalSince1970: 1_750_000_000)
+    var visit = PhoneReport.Screen(now: now, build: "20261220.2115")
+    let staleReport = visit.sync("no_queue", newest: now.addingTimeInterval(-3600), now: now)
+    let stale = try #require(staleReport)
+    #expect(stale.words == "old")
+    #expect(stale.phoneBuild == "20261220.2115")
+    #expect(visit.sync("no_queue", newest: now.addingTimeInterval(-600), now: now) == nil)
+    #expect(visit.sync("read_failed", newest: now, now: now)?.words == "unavailable")
+    #expect(visit.sync("no_queue", newest: nil, now: now)?.words == "none")
+    #expect(visit.sync("no_queue", newest: now.addingTimeInterval(120), now: now)?.words == "ahead")
+    let recoveryReport = visit.sync("no_queue", newest: now, now: now.addingTimeInterval(9))
+    let recovery = try #require(recoveryReport)
+    #expect(recovery.words == "recent")
+    #expect(recovery.seconds == 9)
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    #expect(
+        try String(decoding: encoder.encode(recovery), as: UTF8.self)
+            == #"{"event":"pendant_sync_state","phoneBuild":"20261220.2115","seconds":9,"state":"no_queue","words":"recent"}"#
+    )
+    var voice = PhoneReport.Screen(now: now, build: "private version")
+    let retryReport = voice.voice("retry", practice: false, now: now)
+    let retry = try #require(retryReport)
+    #expect(retry.phoneBuild == nil)
+    #expect(retry.step == "voice")
+    #expect(voice.voice("retry", practice: false) == nil)
+    #expect(voice.voice("retry", practice: true)?.step == "hey_life")
+    #expect(voice.voice("cancelled", practice: false)?.state == "cancelled")
+    #expect(voice.voice("ready", practice: false)?.state == "ready")
+}

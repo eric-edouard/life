@@ -33,20 +33,112 @@ const Failures = z.enum([
   "server_error",
   "host_crash",
   "run_error",
+  "host_setup_failed",
+  "account_check_failed",
+  "voice_service_failed",
+  "voice_feed_failed",
+  "spoken_request_failed",
+  "pendant_press_failed",
   "speech_upload_failing",
   "speech_upload_deferred",
   "speech_upload_waiting",
 ]);
+/** Never forward a log field. Only a fixed failure category goes to PostHog EU under Share error reports. */
+const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
+  switch (step) {
+    case "crash":
+      return "host_crash";
+    case "supervisor":
+    case "embedder.model":
+      return "host_setup_failed";
+    case "watch.codex":
+    case "sign-in.claude":
+      return "account_check_failed";
+    case "voice.secrets":
+      return "voice_service_failed";
+    case "watch.arrivals.voice":
+      return "voice_feed_failed";
+    case "watch.hear":
+      return "spoken_request_failed";
+    case "watch.hear_press":
+      return "pendant_press_failed";
+    default:
+      return "run_error";
+  }
+};
 const Features = z.enum(["life_asked", "messages_searched"]);
-// The phone's onboarding and pendant pairing (`POST /reporting/phone`): fixed names and enums, the pendant's firmware
-// version as numbers, and whole seconds in the step before (a step event) or since pairing began (a pendant event).
-// Never a name, a device's ID or any text.
+// Paired phone setup, pairing, voice training and sync via POST /reporting/phone.
+// Only fixed categories, numeric versions and whole seconds in the prior step or since the visit began.
 const THIRTY_DAYS_IN_SECONDS = 2_592_000;
 const Seconds = z.int().nonnegative().max(THIRTY_DAYS_IN_SECONDS);
 const PendantKind = z.enum(["omi", "limitless"]);
 // A firmware version as numbers alone ("1.1.20", "3.0.19"): never the raw text a device sent.
 const FirmwareVersion = z.string().regex(/^\d{1,3}(\.\d{1,5}){1,3}$/u);
+// New screen observations carry the public iPhone build, never a free-form version or a device identifier.
+// Keep the original payloads unchanged so an older host can still accept their setup steps.
+const PhoneBuild = z
+  .string()
+  .regex(/^[0-9]{8}\.[0-9]{4}$/u)
+  .optional();
 const PhoneEvent = z.union([
+  z.strictObject({
+    event: z.literal("voice_setup_state"),
+    phoneBuild: PhoneBuild,
+    seconds: Seconds,
+    step: z.enum(["voice", "hey_life"]),
+    state: z.enum([
+      "offered",
+      "profile_saved",
+      "skipped",
+      "checking",
+      "prompt",
+      "starting",
+      "recording",
+      "stopping",
+      "review",
+      "saving",
+      "ready",
+      "enabling",
+      "enabled",
+      "enable_failed",
+      "mic_denied",
+      "failed",
+      "busy",
+      "unavailable",
+      "retry",
+      "interrupted",
+      "pendant_failed",
+      "save_failed",
+      "cancelled",
+      "check_failed",
+    ]),
+  }),
+  z.strictObject({
+    event: z.literal("pendant_sync_state"),
+    phoneBuild: PhoneBuild,
+    seconds: Seconds,
+    state: z.enum([
+      "no_queue",
+      "gave_up",
+      "from_pendant",
+      "cooling",
+      "from_phone",
+      "transcribing",
+      "words_late",
+      "helper_away",
+      "transcription_off",
+      "computer_away",
+      "not_paired",
+      "pendant_away",
+      "waiting_sync",
+      "between_syncs",
+      "upload_failed",
+      "preparing",
+      "checking",
+      "read_failed",
+    ]),
+    words: z.enum(["unavailable", "none", "old", "recent", "ahead"]),
+  }),
   z
     .object({
       event: z.enum([
@@ -158,7 +250,7 @@ const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
     ["$geoip_disable", true],
   ]);
 
-// Privacy: only fixed events and an independent random ID per switch to PostHog EU.
+// Privacy: only fixed events, numeric versions, elapsed seconds and an independent random ID per switch to PostHog EU.
 // Turn either off in Settings → General. No SDK, automatic properties, profiles or queue.
 const captureOf = (
   reporting: z.infer<typeof Reporting> | undefined,
@@ -272,5 +364,6 @@ export {
   PhoneEvent,
   Reporting,
   reportToDeveloper,
+  runFailureOf,
   sendToDeveloper,
 };

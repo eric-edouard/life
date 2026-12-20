@@ -1,8 +1,13 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterAll, describe, expect, it, spyOn } from "bun:test";
 
 import { Hono } from "hono";
 
-import { setSettings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { indexChatsOnce } from "../../memory/search/chat-search-index";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
@@ -33,6 +38,8 @@ const phone: typeof HIS_APP = { ...HIS_APP, extra: { phone: true } };
 const args = { q: "dinner", limit: 1 };
 describe("phone reporting", (): void => {
   useMessagingToolsSetup();
+  const before = readSettings();
+  afterAll(() => writeSettings(SETTINGS, before));
   setSettings({ agentService: {} });
   it("only answered phone asks count", async (): Promise<void> => {
     const send = spyOn(
@@ -148,6 +155,19 @@ describe("POST /reporting/phone", (): void => {
     try {
       const sent = [
         shown,
+        {
+          event: "voice_setup_state",
+          step: "voice",
+          state: "enable_failed",
+          seconds: 1,
+        },
+        {
+          event: "pendant_sync_state",
+          state: "no_queue",
+          words: "old",
+          seconds: 2,
+          phoneBuild: "20261220.2115",
+        },
         { event: "onboarding_step_skipped", seconds: 4, step: "health" },
         {
           event: "pendant_pairing_state",

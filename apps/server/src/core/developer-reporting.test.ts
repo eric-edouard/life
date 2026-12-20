@@ -3,7 +3,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { captureOf, PhoneEvent, Reporting } from "./developer-reporting";
+import {
+  captureOf,
+  PhoneEvent,
+  Reporting,
+  runFailureOf,
+} from "./developer-reporting";
 
 const id = crypto.randomUUID();
 const start = 100;
@@ -11,6 +16,72 @@ const errors = Reporting.parse({ diagnostics: [id, start] });
 const usage = Reporting.parse({ analytics: [id, start] });
 
 describe("developer reporting", (): void => {
+  it("narrows known failures without forwarding log data", () => {
+    for (const [step, expected] of [
+      ["crash", "host_crash"],
+      ["supervisor", "host_setup_failed"],
+      ["embedder.model", "host_setup_failed"],
+      ["watch.codex", "account_check_failed"],
+      ["sign-in.claude", "account_check_failed"],
+      ["voice.secrets", "voice_service_failed"],
+      ["watch.arrivals.voice", "voice_feed_failed"],
+      ["watch.hear", "spoken_request_failed"],
+      ["watch.hear_press", "pendant_press_failed"],
+      ["watch.hear private", "run_error"],
+      [{ private: true }, "run_error"],
+    ] as const) {
+      const failure = runFailureOf(step);
+      expect(failure).toBe(expected);
+      expect(captureOf(usage, failure, start)).toBeUndefined();
+      expect(
+        captureOf(errors, failure, start)?.properties.$exception_fingerprint
+      ).toBe(expected);
+    }
+  });
+
+  it("only lets fixed voice and sync observations through feature usage", () => {
+    for (const input of [
+      { event: "voice_setup_state", step: "voice", state: "profile_saved" },
+      { event: "voice_setup_state", step: "hey_life", state: "retry" },
+      { event: "pendant_sync_state", state: "no_queue", words: "old" },
+      {
+        event: "pendant_sync_state",
+        state: "read_failed",
+        words: "unavailable",
+      },
+    ]) {
+      const report = PhoneEvent.parse({
+        ...input,
+        seconds: 2,
+        phoneBuild: "20261220.2115",
+      });
+      expect(captureOf(errors, report, start)).toBeUndefined();
+      expect(captureOf(usage, report, start - 1)).toBeUndefined();
+      expect(captureOf(usage, report, start)).toMatchObject({
+        event: report.event,
+        properties: {
+          distinct_id: id,
+          phoneBuild: "20261220.2115",
+          state: input.state,
+        },
+      });
+      for (const invalid of [
+        { phoneBuild: "private" },
+        { phoneBuild: "20261220x2115" },
+        { seconds: -1 },
+        { state: "private" },
+        { words: "private" },
+        { message: "private" },
+        { reason: "private" },
+        { timestamp: 0 },
+      ]) {
+        expect(PhoneEvent.safeParse({ ...report, ...invalid }).success).toBe(
+          false
+        );
+      }
+    }
+  });
+
   it("speech queue reports use only current diagnostics consent", () => {
     for (const event of [
       "speech_upload_waiting",

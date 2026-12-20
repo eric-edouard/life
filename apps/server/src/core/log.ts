@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { writeHeapSnapshot } from "node:v8";
 
 import { SECOND } from "./clock";
-import { reportToDeveloper } from "./developer-reporting";
+import { reportToDeveloper, runFailureOf } from "./developer-reporting";
 import { linesOf } from "./file-lines";
 import { filesIn } from "./files";
 import { ROLE_ASKERS } from "./life-names";
@@ -183,10 +183,7 @@ export async function timedLocalModel<T>(
 export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
   lifeLine(kind, fields);
   if (kind === "run.error") {
-    reportToDeveloper(
-      LIFE_STATE_DIR,
-      fields.step === "crash" ? "host_crash" : "run_error"
-    );
+    reportToDeveloper(LIFE_STATE_DIR, runFailureOf(fields.step));
   }
 }
 
