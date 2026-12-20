@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readlinkSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
-import { MIN } from "@life/server/src/core/clock";
+import { MIN, realTime } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 
 import { createCleanEnv } from "../e2e/clean-env";
@@ -141,8 +141,8 @@ async function terminateProcessGroup(
   const hasLeaderExited = () =>
     proc.exitCode !== null || proc.signalCode !== null;
   killProcessGroup(pid, "SIGTERM");
-  const deadline = Date.now() + 5000;
-  while (Date.now() < deadline) {
+  const deadline = realTime() + 5000;
+  while (realTime() < deadline) {
     if (hasLeaderExited() && !isProcessGroupAlive(pid)) {
       return;
     }
@@ -156,8 +156,8 @@ async function terminateProcessGroup(
   if (!hasLeaderExited()) {
     await Promise.race([proc.exited, Bun.sleep(2000)]);
   }
-  const killDeadline = Date.now() + 2000;
-  while (Date.now() < killDeadline && isProcessGroupAlive(pid)) {
+  const killDeadline = realTime() + 2000;
+  while (realTime() < killDeadline && isProcessGroupAlive(pid)) {
     killProcessGroup(pid, "SIGKILL");
     await Bun.sleep(50);
   }
