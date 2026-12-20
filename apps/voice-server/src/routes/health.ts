@@ -93,7 +93,14 @@ const Status = LiveStatus.extend({
 export function healthRoutes(
   s: Pick<
     Services,
-    "db" | "excerpts" | "mac" | "notice" | "restic" | "rolling" | "wakeDrift"
+    | "db"
+    | "excerpts"
+    | "mac"
+    | "notice"
+    | "restic"
+    | "rolling"
+    | "wakeDrift"
+    | "wakeFlywheel"
   >
 ) {
   const { db } = s;

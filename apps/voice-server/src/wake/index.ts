@@ -1,4 +1,12 @@
 export {
+  cleanupFlywheelWork,
+  extractWakeClips,
+  mapContinuousAudioOffset,
+  resolveLocalFfmpeg,
+  type ClipExtractionResult,
+  type ExtractedClip,
+} from "./clips";
+export {
   assessWakeDrift,
   createWakeDriftCache,
   isCovered,
@@ -11,3 +19,12 @@ export {
   type WakeDriftStatus,
   wilsonUpper90,
 } from "./drift";
+export {
+  createWakeFlywheel,
+  type FlywheelDeps,
+  type FlywheelOutcome,
+  type FlywheelState,
+  type TrainerResult,
+  type WakeFlywheel,
+  watermarkOf,
+} from "./flywheel";

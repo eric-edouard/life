@@ -130,6 +130,9 @@ setInterval(() => {
     // Where each conversation stands and why it waits (the Mac, credits, a switch), in the feed.
     logged(db, "conversation states", () => s.states.refresh());
     logged(db, "wake drift", () => s.wakeDrift.refresh());
+    s.wakeFlywheel
+      .tick()
+      .catch((error: unknown) => reportError(db, "wake flywheel", error));
   });
   stagger(60_000, () => {
     // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.

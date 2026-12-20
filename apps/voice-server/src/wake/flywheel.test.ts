@@ -1,0 +1,283 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { quietRanges, transcriptionJobs } from "@voice/db/schema";
+
+import { memoryAudioStore } from "../store/index";
+import { testDb } from "../test-support/testing";
+import { extractWakeClips, mapContinuousAudioOffset } from "./clips";
+import type { WakeDriftAssessment } from "./drift";
+import { createWakeFlywheel } from "./flywheel";
+
+const root = mkdtempSync(join(tmpdir(), "wake-flywheel-test-"));
+const modelPath = join(root, "wake-eval", "models", "lk_priv_all51.onnx");
+mkdirSync(join(root, "wake-eval", "models"), { recursive: true });
+writeFileSync(modelPath, new Uint8Array([1, 2, 3, 4]));
+
+afterAll(() => {
+  rmSync(root, { force: true, recursive: true });
+});
+
+function driftedAssessment(
+  overrides?: Partial<WakeDriftAssessment>
+): WakeDriftAssessment {
+  return {
+    examples: {
+      fn: [
+        {
+          captureEndMs: 1_700_000_005_000,
+          captureStartMs: 1_700_000_003_000,
+          jobId: "job-1",
+          kind: "fn",
+          objectKey: "audio/job-1.ogg",
+          sourceId: "src-1",
+        },
+      ],
+      fp: [],
+      tp: [],
+    },
+    status: {
+      activeModelSha: "a".repeat(64),
+      baseline: { deployedAt: null, faPerHour: 0.35, recall: 0.92 },
+      phoneModelSha: "a".repeat(64),
+      reason: "Recall drifted",
+      status: "drifted",
+      threshold: 0.94,
+      updatedAt: new Date().toISOString(),
+      window: {
+        ambiguous: 0,
+        coveredHours: 10,
+        faLowerBound: 0,
+        faPerHour: 0,
+        fn: 6,
+        fp: 0,
+        recall: 0.57,
+        recallUpperBound: 0.76,
+        tp: 8,
+        uncovered: 0,
+      },
+    },
+    ...overrides,
+  };
+}
+
+describe("wake clips", () => {
+  test("mapContinuousAudioOffset rejects discontinuous spans across VAD cuts", () => {
+    const map = {
+      segments: [
+        [1000, 1500],
+        [5000, 8000],
+      ] as [number, number][],
+      separatorMs: 0,
+    };
+    // Crosses gap [1500, 5000] -> rejected.
+    expect(mapContinuousAudioOffset(map, 1200, 5200)).toBeNull();
+    // Continuous inside second segment -> prepared offset is 500ms (seg 0) + 200ms = 700ms = 0.7s.
+    expect(mapContinuousAudioOffset(map, 5200, 6500)).toBeCloseTo(0.7, 3);
+  });
+
+  test("extractWakeClips enforces quiet ranges and cleans up temp input files", async () => {
+    const { db } = testDb();
+    const audio = memoryAudioStore();
+    const jobId = crypto.randomUUID();
+    const base = 1_700_000_000_000;
+    await audio.put(`audio/${jobId}.ogg`, new Uint8Array([0x4f, 0x67, 0x67]));
+
+    db.insert(transcriptionJobs)
+      .values({
+        audioSha256: "b".repeat(64),
+        billableSeconds: 20,
+        captureEnd: new Date(base + 20_000),
+        captureStart: new Date(base),
+        completedAt: new Date(base + 25_000),
+        id: jobId,
+        map: { segments: [[base, base + 20_000]], separatorMs: 0 },
+        objectKey: `audio/${jobId}.ogg`,
+        preparedDurationSeconds: 20,
+        settings: { keyterms: [], languageCode: null, numSpeakers: null },
+        settingsHash: "h1",
+        sourceId: "src-1",
+        state: "completed",
+      })
+      .run();
+
+    // Quiet range covers [base + 10_000, base + 14_000]
+    db.insert(quietRanges)
+      .values({
+        endedAt: new Date(base + 14_000),
+        id: crypto.randomUUID(),
+        source: "playback",
+        startedAt: new Date(base + 10_000),
+      })
+      .run();
+
+    const workDir = join(root, "clip-extract-test");
+    const result = await extractWakeClips(
+      db,
+      audio,
+      [
+        {
+          captureEndMs: base + 4_000,
+          captureStartMs: base + 2_000,
+          jobId,
+          kind: "fn",
+          objectKey: `audio/${jobId}.ogg`,
+          sourceId: "src-1",
+        },
+        {
+          captureEndMs: base + 13_000,
+          captureStartMs: base + 11_000,
+          jobId,
+          kind: "fp",
+          objectKey: `audio/${jobId}.ogg`,
+          sourceId: "src-1",
+        },
+      ],
+      {
+        ffmpegBin: "/bin/echo",
+        sliceFn: async (_in, out) => {
+          writeFileSync(out, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
+          return true;
+        },
+        workDir,
+      }
+    );
+
+    expect(result.extracted).toHaveLength(1);
+    expect(result.skipped).toBe(1);
+    expect(result.extracted[0]?.kind).toBe("fn");
+    // Temp .ogg input must be removed.
+    expect(existsSync(join(workDir, `src-${jobId}-${base + 2_000}.ogg`))).toBe(
+      false
+    );
+  });
+});
+
+describe("createWakeFlywheel", () => {
+  test("reports unsupported_platform on Windows without running", async () => {
+    const { db } = testDb();
+    const fw = createWakeFlywheel({
+      audio: memoryAudioStore(),
+      config: { WAKE_MODEL_PATH: modelPath, WAKE_MODEL_THRESHOLD: undefined },
+      db,
+      platform: "win32",
+      stateDir: join(root, "win-state"),
+    });
+    expect(fw.state().outcome).toBe("unsupported_platform");
+    const next = await fw.tick(driftedAssessment());
+    expect(next.outcome).toBe("unsupported_platform");
+  });
+
+  test("cleans stale scratch on boot, defers on high load, deduplicates watermark, and cleans up after trainer", async () => {
+    const { db } = testDb();
+    const stateDir = join(root, "mac-state");
+    const staleDir = join(stateDir, "wake-eval", "flywheel-work", "stale");
+    mkdirSync(staleDir, { recursive: true });
+    writeFileSync(join(staleDir, "leftover.wav"), "x");
+
+    let trainerCalls = 0;
+    let load = 15;
+    const fw = createWakeFlywheel({
+      audio: memoryAudioStore(),
+      config: {
+        FFMPEG_BINARY: "/bin/sh",
+        WAKE_MODEL_PATH: modelPath,
+        WAKE_MODEL_THRESHOLD: undefined,
+      },
+      db,
+      getLoadAvg1m: () => load,
+      platform: "darwin",
+      runTrainer: async () => {
+        trainerCalls += 1;
+        return {
+          holdoutPositives: 16,
+          ok: true,
+          promotedSha: "c".repeat(64),
+          requiredHoldoutPositives: 15,
+          status: "promoted",
+        };
+      },
+      stateDir,
+    });
+
+    // Boot cleaned stale scratch.
+    expect(existsSync(staleDir)).toBe(false);
+
+    const drifted = driftedAssessment();
+    // High load defers.
+    await fw.tick(drifted);
+    expect(trainerCalls).toBe(0);
+
+    // Normal load runs once and promotes.
+    load = 2;
+    const promoted = await fw.tick(drifted);
+    expect(trainerCalls).toBe(1);
+    expect(promoted.outcome).toBe("promoted");
+    expect(promoted.promotedSha).toBe("c".repeat(64));
+
+    // Same watermark does not re-run.
+    await fw.tick(drifted);
+    expect(trainerCalls).toBe(1);
+
+    // Scratch run dir was cleaned up.
+    expect(existsSync(join(stateDir, "wake-eval", "flywheel-work"))).toBe(
+      false
+    );
+  });
+
+  test("python trainer archives clips by jobId and reports holdout_collecting before 15 holdout positives", () => {
+    const script = resolve(
+      import.meta.dir,
+      "../../../../scripts/voice/retrain-wake-model.py"
+    );
+    const pyState = join(root, "py-state");
+    const wavDir = join(pyState, "in");
+    mkdirSync(wavDir, { recursive: true });
+    const wavPath = join(wavDir, "job-abc_1000.wav");
+    writeFileSync(wavPath, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
+    const manifestPath = join(wavDir, "clips.json");
+    writeFileSync(
+      manifestPath,
+      JSON.stringify([{ jobId: "job-abc", kind: "fn", wavPath }])
+    );
+
+    const res = spawnSync(
+      "python3",
+      [
+        script,
+        "--state-dir",
+        pyState,
+        "--active-model",
+        modelPath,
+        "--clips-manifest",
+        manifestPath,
+        "--threshold",
+        "0.94",
+        "--min-holdout",
+        "15",
+      ],
+      { encoding: "utf-8" }
+    );
+    expect(res.status).toBe(0);
+    const out = JSON.parse(res.stdout.trim()) as {
+      ok: boolean;
+      requiredHoldoutPositives: number;
+      status: string;
+    };
+    expect(out.ok).toBe(true);
+    expect(out.status).toBe("holdout_collecting");
+    expect(out.requiredHoldoutPositives).toBe(15);
+    expect(existsSync(join(pyState, "wake-eval", "flywheel-split.json"))).toBe(
+      true
+    );
+  });
+});

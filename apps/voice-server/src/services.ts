@@ -32,7 +32,7 @@ import type { PageProcessor, VadWorker } from "./thin-phone/index";
 import { pageProcessor, vadWorker } from "./thin-phone/index";
 import type { JobWorker, MaiTransport } from "./transcribe/index";
 import { jobWorker } from "./transcribe/index";
-import { createWakeDriftCache } from "./wake/index";
+import { createWakeDriftCache, createWakeFlywheel } from "./wake/index";
 import {
   ARCHIVE_COPY_WORKER_URL,
   VAD_WORKER_URL,
@@ -141,6 +141,7 @@ export function services(
     pages.poke();
   });
   const wakeDrift = createWakeDriftCache(db, config);
+  const wakeFlywheel = createWakeFlywheel({ audio, config, db });
   return {
     audio,
     config,
@@ -160,6 +161,7 @@ export function services(
     states,
     tiering,
     wakeDrift,
+    wakeFlywheel,
     worker,
   };
 }
