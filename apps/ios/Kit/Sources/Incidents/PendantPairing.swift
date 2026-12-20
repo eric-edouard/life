@@ -40,6 +40,15 @@ public enum PendantPairing: Hashable, Sendable {
         case busyElsewhere = "busy_elsewhere"
         case firmwareTooOld = "firmware_too_old"
 
+        /// Discovery can end at the radio's scan limit or the setup screen's own deadline.
+        public var missedScan: Bool { self == .scanTimedOut || self == .nothingAnswered }
+
+        public func setupHelp(for kind: DeviceKind) -> String? {
+            guard missedScan, kind == .omi else { return nil }
+            return "No Omi found. Steady red or blinking slowly? Charge it beside this phone and scan again. "
+                + "Blue? Disconnect it from the other app or phone first."
+        }
+
         public static func of(
             connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
             firmwareRevision: String? = nil

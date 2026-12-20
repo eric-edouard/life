@@ -35,7 +35,8 @@ class FlowTest: XCTestCase {
     /// Starts the app on `scenario` (a file of `scenarios/`). `paired`: the fake Life it starts paired to. `reset: false`
     /// is a relaunch: what the app kept stays.
     func launch(
-        _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil
+        _ scenario: String, paired: String? = "a", reset: Bool = true, open: String? = nil,
+        extraArguments: [String] = []
     ) {
         let fixtures = Self.ios.deletingLastPathComponent().deletingLastPathComponent().appending(path: "fixtures")
         var arguments = [
@@ -48,7 +49,7 @@ class FlowTest: XCTestCase {
         if Self.isWatched || Self.animatedFlows.contains("\(type(of: self))") {
             arguments += ["-e2eKeepAnimations", "YES"]
         }
-        app.launchArguments = arguments
+        app.launchArguments = arguments + extraArguments
         app.launchEnvironment["TZ"] = "UTC"  // the made-up times read the same on every Mac
         app.launch()
     }

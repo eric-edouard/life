@@ -11,7 +11,6 @@ struct LightGuide: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var kinds: [DeviceKind] {
         capture.hasKnownPendant ? [CaptureStore.pairedKind] : DeviceKind.allCases
@@ -27,19 +26,10 @@ struct LightGuide: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
-            let time = reduceMotion ? nil : timeline.date.timeIntervalSinceReferenceDate
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
-                if let brightness { SettingsBlock { LiveSettingRow(setting: brightness) } }
-                ForEach(kinds, id: \.self) { kind in
-                    let lights = PendantLight.all(kind)
-                    RowGroup(label: kinds.count > 1 ? kind.modelName : nil, surface: .sheet) {
-                        rows(lights.filter { !$0.isProblem }, time)
-                    }
-                    RowGroup(label: "When something’s wrong", surface: .sheet) {
-                        rows(lights.filter(\.isProblem), time)
-                    }
-                }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            if let brightness { SettingsBlock { LiveSettingRow(setting: brightness) } }
+            ForEach(kinds, id: \.self) { kind in
+                LightGuideRows(kind: kind, label: kinds.count > 1 ? kind.modelName : nil, surface: .sheet)
             }
         }
         .sheetScroll { SheetHeader(title: "Light guide") { dismiss() } }
@@ -47,6 +37,29 @@ struct LightGuide: View {
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
         .accessibilityIdentifier("pendant.lightGuide")
+    }
+}
+
+/// Setup shows just the selected model inline, without the paired device's brightness setting.
+struct LightGuideRows: View {
+    let kind: DeviceKind
+    var label: String?
+    var surface = Surface.page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { timeline in
+            let time = reduceMotion ? nil : timeline.date.timeIntervalSinceReferenceDate
+            let lights = PendantLight.all(kind)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                RowGroup(label: label, surface: surface) {
+                    rows(lights.filter { !$0.isProblem }, time)
+                }
+                RowGroup(label: "When something’s wrong", surface: surface) {
+                    rows(lights.filter(\.isProblem), time)
+                }
+            }
+        }
     }
 
     private func rows(_ lights: [PendantLight], _ time: TimeInterval?) -> some View {

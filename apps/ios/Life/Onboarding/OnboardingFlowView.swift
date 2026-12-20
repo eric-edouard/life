@@ -45,7 +45,7 @@ struct OnboardingFlowView: View {
     @State private var hasGivenUp = false
     /// Per-step option picks (`Notifications` Focus mode, `Pendant` model).
     @State private var picks: [PhoneAccess: Int] = [:]
-    /// Whether optional details are expanded on Notifications.
+    /// Whether optional details are expanded on Notifications or Pendant.
     @State private var detailsOpen: Set<PhoneAccess> = []
     /// His tap on the last step's developer reporting switch, shown before Life's read confirms it.
     @State private var isReportingOn: Bool?
@@ -65,11 +65,19 @@ struct OnboardingFlowView: View {
         return onboarding.pendingAccesses
     }
 
+    private var pairingFailure: PendantPairing.Failure? {
+        .of(
+            connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
+    }
+
     /// Paired with this phone is enough to go on: the first sync downloads all the pendant already holds, which can be
     /// hours of audio over Bluetooth, and carries on in the background (the Pendant screen shows it).
     private var pendantPairing: PendantPairing {
         // An Omi updating first is found and connected, not paired yet: pairing goes on once it is done.
         if capture.omiUpdate.holdsPairing { return .pairing }
+        // A missed scan has no discovered model. Use the one selected on this screen.
+        if let help = pairingFailure?.setupHelp(for: pendantKind) { return .failed(help) }
         return .of(
             connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
@@ -103,12 +111,18 @@ struct OnboardingFlowView: View {
             Palette.bg.ignoresSafeArea()
             OnboardingAmbientGlow()
 
-            ScrollView {
-                stageBody
-                    .padding(.horizontal, Metrics.gutter)
-                    .padding(.top, currentStage == .allSet ? Metrics.Spacing.xxl : Metrics.Spacing.xl)
-                    .padding(.bottom, Metrics.Spacing.xxl)
-                    .frame(maxWidth: .infinity)
+            ScrollViewReader { reader in
+                ScrollView {
+                    stageBody
+                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.top, currentStage == .allSet ? Metrics.Spacing.xxl : Metrics.Spacing.xl)
+                        .padding(.bottom, Metrics.Spacing.xxl)
+                        .frame(maxWidth: .infinity)
+                }
+                .onChange(of: detailsOpen.contains(.pendant)) { _, expanded in
+                    guard expanded else { return }
+                    Motion.animate(Motion.onboardingStep) { reader.scrollTo(PhoneAccess.pendant, anchor: .top) }
+                }
             }
             .scrollIndicators(.hidden)
             .scrollEdgeEffectStyle(.soft, for: .vertical)
@@ -146,12 +160,7 @@ struct OnboardingFlowView: View {
                     scheduleCelebrateAndAdvance(.pendant)
                 }
             } else if case .failed = pendantPairing {
-                if let failure = PendantPairing.Failure.of(
-                    connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
-                    kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
-                {
-                    onboarding.reporter.failed(failure)
-                }
+                if let pairingFailure { onboarding.reporter.failed(pairingFailure) }
                 inFlightAccesses.remove(.pendant)
                 Motion.animate(Motion.standard) { stepStates[.pendant] = .idle }
             }
@@ -271,7 +280,6 @@ struct OnboardingFlowView: View {
     @ViewBuilder private func accessCenterContent(_ access: PhoneAccess, isExpanded: Bool) -> some View {
         VStack(alignment: .center, spacing: Metrics.Spacing.l) {
             if access == .pendant {
-                // Clean 3-option picker alone — no distracting example block.
                 pendantOptionsList
                 if pairingSince != nil || hasGivenUp,
                     onboarding.status(.pendant) != .allowed
@@ -289,6 +297,16 @@ struct OnboardingFlowView: View {
                     )
                     .appears(Motion.arrives)
                     OmiUpdateSection(isPairing: true).appears(Motion.arrives)
+                }
+                if pendantKind == .omi, pendantPairing != .paired {
+                    QuietChip(title: isExpanded ? "Hide light guide" : "Show light guide") {
+                        Motion.animate(Motion.onboardingStep) {
+                            if isExpanded { detailsOpen.remove(access) } else { detailsOpen.insert(access) }
+                        }
+                    }
+                    .id(PhoneAccess.pendant)
+                    .accessibilityIdentifier("pendant.lightGuide.open")
+                    if isExpanded { LightGuideRows(kind: .omi) }
                 }
             } else {
                 PermissionPreviewCard(access: access)
@@ -372,7 +390,7 @@ struct OnboardingFlowView: View {
             } else {
                 ActionPill(
                     isCompact: false,
-                    title: access == .pendant && capture.shown.connection == .scanTimedOut
+                    title: access == .pendant && pairingFailure?.missedScan == true
                         ? PhoneCopy.scanAgain : access.setupButton(pendant: selectedPendantName),
                     loadingTitle: access.setupBusy(pendant: selectedPendantName),
                     approvedTitle: access.setupDone(pendant: selectedPendantName),

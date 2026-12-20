@@ -120,11 +120,15 @@ extension PendantLight {
     /// The firmware ticks once a second: a blink is one second on, one off.
     static let omi: [PendantLight] = [
         PendantLight(
+            id: "clock", colours: [.red], pattern: .blinks(1, on: 1, every: 2, cycle: 2),
+            looks: "Red for a second, then dark or blue for a second", means: "Waiting for its clock to be set",
+            todo: "Keep it near your phone. Life sets the clock when it connects.", isProblem: false),
+        PendantLight(
             id: "connected", colours: [.blue], pattern: .steady, looks: "Steady blue", means: "Connected to a phone",
             todo: nil, isProblem: false),
         PendantLight(
             id: "notConnected", colours: [.red], pattern: .steady, looks: "Steady red",
-            means: "On, not connected to a phone", todo: nil, isProblem: false),
+            means: "On and disconnected", todo: "This can happen between syncs after pairing.", isProblem: false),
         PendantLight(
             id: "charging", colours: [.green, .red], pattern: .alternating(every: 1),
             looks: "Green, then red or blue, each second", means: "Charging (blue while connected)", todo: nil,
@@ -135,10 +139,6 @@ extension PendantLight {
         PendantLight(
             id: "off", colours: [], pattern: .dark, looks: "No light", means: "Off, or its battery is empty",
             todo: "Charge it, then press its button.", isProblem: false),
-        PendantLight(
-            id: "clock", colours: [.red], pattern: .blinks(1, on: 1, every: 2, cycle: 2),
-            looks: "Red blinking each second (blue between, while connected)", means: "Its clock isn’t set yet",
-            todo: "Connect it to this phone: Life sets it.", isProblem: true),
         PendantLight(
             id: "safeMode", colours: [.red], pattern: .blinks(1, on: 0.05, every: 1, cycle: 1),
             looks: "A short red flash each second", means: "Safe mode, after a crash: it only takes an update",
@@ -203,9 +203,9 @@ extension PendantLight {
     private static func omiHint(_ moment: Moment) -> String? {
         switch moment {
         case .looking:
-            "Its light should be steady red: on, waiting for a phone. No light: charge it, then press its button."
+            "Steady red means Omi is ready. Blinking red slowly? Keep it close. Life sets its clock when it connects."
         case .choosing: "They all show red until one connects. Pick one: if it’s yours, its light turns blue."
-        case .found: "Its light turns blue once connected. If yours stays red, this one is someone else’s."
+        case .found: "Look for blue as Omi connects. It can turn red again between syncs."
         case .notConnected: "Red on it: on, not connected. Blue: another phone holds it. No light: it’s off or flat."
         case .notAnswering:
             "A short red flash each second means safe mode: hold its button 3 seconds, then turn it on."

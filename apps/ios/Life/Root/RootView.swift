@@ -160,11 +160,14 @@ struct RootView: View {
         .onChange(of: capture.needsLightCheck) {
             guard capture.needsLightCheck else { return }
             capture.needsLightCheck = false
+            let isOmiSetup = showsDedicatedOnboarding && CaptureStore.pairedKind == .omi
             door.open(
                 .confirm(
                     .init(
-                        title: "Did the light change?",
-                        message: "Check the LED on your pendant to confirm brightness controls work.",
+                        title: isOmiSetup ? "Did the brightness change?" : "Did the light change?",
+                        message: isOmiSetup
+                            ? "Omi is paired. Its light can turn red between syncs. Did it get brighter or dimmer?"
+                            : "Check the LED on your pendant to confirm brightness controls work.",
                         action: "Yes, it changed", cancel: GlanceCopy.no,
                         cancelled: { Settings.shared.lightBrightnessCheck = .unchanged }
                     ) { Settings.shared.lightBrightnessCheck = .changed }))

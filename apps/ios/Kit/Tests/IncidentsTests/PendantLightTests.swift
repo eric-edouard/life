@@ -5,6 +5,34 @@ import Testing
 
 @testable import Incidents
 
+@Test func omiSetupExplainsBothRedStatesAndKeepsTheSlowBlinkDistinctFromRecovery() throws {
+    let looking = try #require(PendantLight.hint(.looking, kind: .omi))
+    #expect(looking.contains("Steady red") && looking.contains("Blinking red slowly"))
+    #expect(looking.contains("clock"))
+    #expect(PendantLight.hint(.found, kind: .omi)?.contains("between syncs") == true)
+    let lights = PendantLight.all(.omi)
+    let clock = try #require(lights.first { $0.id == "clock" })
+    let recovery = try #require(lights.first { $0.id == "safeMode" })
+    #expect(!clock.isProblem && recovery.isProblem)
+    #expect(clock.lit(at: 0.5)?.colour == .red && clock.lit(at: 1.5) == nil)
+    #expect(recovery.lit(at: 0.5) == nil)
+}
+
+@Test func bothDiscoveryDeadlinesOfferTheSameOmiRetryBeforeTheModelIsKnown() throws {
+    for connection in [ConnectionState.scanTimedOut, .scanning] {
+        let failure = try #require(
+            PendantPairing.Failure.of(
+                connection: connection, hasCaughtUp: true, hasGivenUp: connection == .scanning))
+        #expect(failure.missedScan)
+        let help = try #require(failure.setupHelp(for: .omi))
+        #expect(help.contains("blinking slowly") && help.contains("Charge") && help.contains("scan again"))
+        #expect(failure.setupHelp(for: .limitless) == nil)
+    }
+    for failure in [PendantPairing.Failure.didNotPair, .busyElsewhere, .firmwareTooOld] {
+        #expect(!failure.missedScan && failure.setupHelp(for: .omi) == nil)
+    }
+}
+
 @Test func everyHintTheScreensShowExistsForBothModels() {
     for kind in DeviceKind.allCases {
         for moment in PendantLight.Moment.allCases where !(kind == .omi && moment == .storageFull) {
