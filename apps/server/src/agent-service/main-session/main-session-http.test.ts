@@ -49,7 +49,7 @@ const postToSession =
     );
 
 describe("main session HTTP", (): void => {
-  it("local main session: his words by the local key stream NDJSON lines then the answer; no words keeps the session; a wrong key is refused; on its turn every other registered agent tool is refused", async (): Promise<void> => {
+  it("local main session: his words by the local key stream NDJSON lines then the answer; empty presence checks the provider; a wrong key is refused; on its turn every other registered agent tool is refused", async (): Promise<void> => {
     const t = setup();
     t.agentService.runtimes = { pi: t.fake.runtime };
     setSettings({
@@ -93,8 +93,9 @@ describe("main session HTTP", (): void => {
       { kind: "words", text: "Hello." },
       { answer: reply("Hello."), kind: "answer" },
     ]);
+    const before = t.fake.interactiveChecks;
     expect(await (await post({})).json()).toEqual({ done: true });
-    expect(t.fake.kept).toEqual([ref]);
+    expect(t.fake.interactiveChecks).toBe(before + 1);
     // His reaction is kept on the entry and starts no turn; his keyed Stop with nothing running says so.
     expect(
       await (await post({ react: { entry: 1, with: "❤️" } })).json()

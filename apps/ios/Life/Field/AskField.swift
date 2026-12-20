@@ -136,7 +136,15 @@ struct AskField: View {
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil,
                 resetKey: "\(life.cards.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)",
                 recoveryTarget: draftEdit.map { "composer:draft:\($0.ref)" } ?? owner.recoveryTargetKey,
-                textFieldID: draftEdit?.ref ?? "composer"
+                textFieldID: draftEdit?.ref ?? "composer",
+                beganComposing: {
+                    switch owner {
+                    case .chat, .naming: return
+                    default: break
+                    }
+                    guard draftEdit == nil, !isWorking, life.isPaired else { return }
+                    Task { await life.thread.keepWarm() }
+                }
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }

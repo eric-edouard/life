@@ -578,8 +578,20 @@ public final class LifeThread {
         _ = try? await api.askLife(.react(entry: number, with: emoji), answerKey: nil) { _ in }
     }
 
-    /// His presence on the screen: the session is kept warm, so his first words start at once.
-    public func keepWarm() async { _ = try? await api.askLife(.present, answerKey: nil) { _ in } }
+    @ObservationIgnored private var lastPresence: (pairing: (Int, Int), at: Date)?
+
+    /// Foreground, typing and dictation can arrive together. Only empty presence goes ahead of Send.
+    public func keepWarm() async {
+        guard canReconnect else { return }
+        let at = now()
+        if let lastPresence, lastPresence.pairing == currentPairing,
+            (0..<15).contains(at.timeIntervalSince(lastPresence.at))
+        {
+            return
+        }
+        lastPresence = (currentPairing, at)
+        _ = try? await api.askLife(.present, answerKey: nil) { _ in }
+    }
 
     private func isCurrentAttempt(_ id: UUID, marker: LiveAnswer, attempt: Int, in pairing: (Int, Int)) -> Bool {
         canReconnect && pairing == currentPairing && live[id] === marker && marker.attempt == attempt

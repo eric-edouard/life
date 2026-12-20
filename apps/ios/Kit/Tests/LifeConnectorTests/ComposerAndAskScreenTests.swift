@@ -4,6 +4,13 @@
 import Foundation
 import Testing
 
+@Test func composingStartsOnFocusedTextOrDictation() {
+    #expect(!Composer.isComposing(isDictating: false, isFocused: true, text: ""))
+    #expect(!Composer.isComposing(isDictating: false, isFocused: false, text: "Draft"))
+    #expect(Composer.isComposing(isDictating: false, isFocused: true, text: "H"))
+    #expect(Composer.isComposing(isDictating: true, isFocused: false, text: ""))
+}
+
 /// Stop while Life answers with nothing written or attached; anything in the field makes it Send, which steers.
 @Test func theComposersKeysAreStopOnlyWhileLifeAnswersAndTheFieldIsEmpty() {
     func keys(working: Bool = true, draft: Bool = false, _ text: String = "", files: [Bool] = [], takes: Bool = true)

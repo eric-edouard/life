@@ -2,6 +2,7 @@ import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
   MAIN_ASK,
+  runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
@@ -29,7 +30,7 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import { movedLinesOf } from "../moves/moved-lines";
 import type { Runtime } from "../runtimes/contract";
 import { PrePromptCancelled } from "../runtimes/contract";
-import { blockOf, runtimeFor } from "../runtimes/runtime-for";
+import { blockOf, NO_AGENT_CHOICE, runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   endFullSession,
@@ -41,11 +42,7 @@ import {
   linkThreadEntryTurn,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
-import {
-  carriedOf,
-  freshenSession,
-  isSessionCurrent,
-} from "./main-session-fresh";
+import { carriedOf, freshenSession } from "./main-session-fresh";
 import { hearAnswer, recordMainTurnSpan } from "./main-session-lines";
 import type { Ask } from "./main-session-prompt";
 import { messageOf, steeredOf } from "./main-session-prompt";
@@ -116,38 +113,23 @@ async function mainOf(agentService: AgentService) {
 }
 
 /**
- * His presence on the Ask Life screen: warms the runtime, when it stands and has one (none: his
- * first words make it; presence makes nothing). Why not, when it can't.
+ * Prepare only the main provider connection. No thread, draft or tool grant crosses this boundary.
  */
 export async function keepMainSession(
   agentService: AgentService
 ): Promise<string | undefined> {
   const a = standingAgentOf(agentService.db, "main");
-  const runtime = a && runtimeFor(agentService, a.runtime);
-  if (!(a?.status === "active" && a.session && runtime)) {
-    if (a?.status === "stopped") {
-      return MAIN_STOPPED;
-    }
-    return a?.session && !runtime
-      ? MOVE_REASONS.blocked(a.runtime)
-      : "Life's main session opens on your first words.";
+  if (a?.status === "stopped") {
+    return MAIN_STOPPED;
   }
-  // A session the next ask replaces is not warmed.
-  if (!isSessionCurrent(agentService.db, a.id, a.session)) {
-    return undefined;
+  const id = a?.runtime ?? runtimeOf({ role: "main" });
+  if (!id) {
+    return NO_AGENT_CHOICE;
   }
-  try {
-    await runtime.keep(sessionAgentFor(agentService.db, a), a.session);
-  } catch (error) {
-    log("agent-service.runtime", {
-      agent: a.id,
-      ...errorOf(error),
-      ok: false,
-      what: "keep",
-    });
-    return errorOf(error).error;
-  }
-  return undefined;
+  const runtime = runtimeFor(agentService, id);
+  return runtime
+    ? await runtime.block("interactive")
+    : MOVE_REASONS.blocked(id);
 }
 
 /** Resolves when `before` settles, or at once with `"aborted"` if `signal` aborts while it waits. */
@@ -417,7 +399,7 @@ async function answerNow(
   const move = m?.moved_at ? m.ask : null;
   // An instance that can't run refuses with its reason; nothing runs in its place.
   const runtime = runtimeFor(agentService, a.runtime);
-  const why = await blockOf(agentService, a.runtime);
+  const why = await blockOf(agentService, a.runtime, "interactive");
   if (why !== undefined || !runtime) {
     return failBeforeTurn(why ?? `no runtime ${a.runtime}`);
   }

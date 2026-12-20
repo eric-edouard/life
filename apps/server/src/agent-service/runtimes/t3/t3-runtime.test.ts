@@ -1257,6 +1257,74 @@ test("spending-reports-heard-together: two responses' reports in one frame cross
   ]);
 });
 
+test("Send can launch while the presence check still waits for T3", async () => {
+  const f = fakeT3();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    clientOf: (endpoint) => {
+      const client = f.deps.clientOf(endpoint);
+      const config = client.config;
+      client.config = async () => {
+        client.config = config;
+        started.resolve();
+        await release.promise;
+        return config();
+      };
+      return client;
+    },
+  });
+  const warming = rt.block("interactive");
+  await started.promise;
+  expect(await rt.block("interactive")).toBeUndefined();
+  const run = await rt.talk(agent(), null, "go", () => undefined);
+  release.resolve();
+  await warming;
+  expect(f.calls.filter((c) => c.kind === "launch")).toHaveLength(1);
+  expect(run.ref).toBe("id_1");
+});
+
+test("a cold interactive check asks T3 to refresh once and reads readiness again", async () => {
+  const unlisted = ["codex"];
+  const f = fakeT3({ unlisted });
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    clientOf: (endpoint) => {
+      const client = f.deps.clientOf(endpoint);
+      const refresh = client.refreshProvider;
+      client.refreshProvider = (id) => {
+        unlisted.pop();
+        return refresh(id);
+      };
+      return client;
+    },
+  });
+  expect(await rt.block()).toContain("codex");
+  expect(await rt.block("interactive")).toBeUndefined();
+  expect(f.calls).toEqual([
+    { kind: "refresh", value: { instanceId: "codex" } },
+  ]);
+});
+
+test("presence checks only the selected provider and never authorizes the next turn", async () => {
+  const unlisted: string[] = [];
+  const f = fakeT3({ unlisted });
+  const rt = t3RuntimeOf(f.deps);
+  await rt.block("interactive");
+  expect(f.calls).toEqual([]);
+  expect(f.instructionsSet).toEqual([]);
+  unlisted.push("codex");
+  await expect(rt.talk(agent(), null, "go", () => undefined)).rejects.toThrow(
+    "codex"
+  );
+  expect(await rt.block("interactive")).toContain("codex");
+  expect(f.calls).toEqual(
+    Array(2).fill({ kind: "refresh", value: { instanceId: "codex" } })
+  );
+  expect(f.instructionsSet).toEqual([]);
+});
+
 test("a lost T3 server cuts the turn it ran, and the next talk starts it again", async () => {
   const f = fakeT3();
   let starts = 0;
@@ -1274,7 +1342,7 @@ test("a lost T3 server cuts the turn it ran, and the next talk starts it again",
     ok: false,
     why: "the embedded T3 server ended (1)",
   });
-  await rt.keep(agent(), r.ref);
+  await rt.block("interactive");
   expect(starts).toBe(2);
 });
 

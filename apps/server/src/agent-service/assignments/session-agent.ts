@@ -136,7 +136,7 @@ interface SessionStart {
 
 /**
  * What a session of `a` may do: the main session's is his in full, any other's its turn's (defaulting to `full` when no
- * turn is claimed, as in `keepMainSession`).
+ * turn is claimed).
  */
 function powerOfSession(
   { role }: Pick<AgentRow, "role">,

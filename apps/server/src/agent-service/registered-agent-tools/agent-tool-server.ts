@@ -82,7 +82,7 @@ const admissionOf = () => {
 /**
  * His words to the main session (`MAIN_SESSION_PATH`), from the connector, by the local key: a POST of `MainSessionAsk`.
  * With words, its lines as NDJSON, the last its `answer`, the request never timed out while it runs; with none, his
- * Stop, his reaction to an entry, or his presence (the session kept open): `{done}` and why not.
+ * Stop, his reaction to an entry, or his presence (check the provider without a turn): `{done}` and why not.
  */
 async function mainSessionFetch(
   agentService: AgentService,

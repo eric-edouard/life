@@ -82,21 +82,18 @@ export function fakeRuntime() {
     isFailing: false as boolean,
     /** It refuses every steer, as a runtime that can't. */
     isSteerless: false as boolean,
-    /** The sessions `keep` kept, in order. */
-    kept: [] as string[],
+    interactiveChecks: 0,
     runtime: {
-      block: (): Promise<string | undefined> => Promise.resolve(fake.blocked),
+      block(mode): Promise<string | undefined> {
+        if (mode === "interactive") {
+          fake.interactiveChecks += 1;
+        }
+        return Promise.resolve(fake.blocked);
+      },
       cancel(ref) {
         if (sessions.get(ref)?.running && hearers.has(ref)) {
           fake.exit(ref, false, { why: "cancelled" });
         }
-        return Promise.resolve();
-      },
-      keep(_agent, ref) {
-        if (sessions.get(ref)?.running) {
-          return Promise.reject(new SessionLive(`session ${ref} is running`));
-        }
-        fake.kept.push(ref);
         return Promise.resolve();
       },
       async send(agent, ref, message) {

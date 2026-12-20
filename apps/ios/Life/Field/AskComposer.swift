@@ -24,6 +24,8 @@ struct AskComposer<Plus: View>: View {
     /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
     internal var textFieldID: String = "composer"
 
+    var beganComposing: (() -> Void)?
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var run = FieldDictationRun()
@@ -100,6 +102,11 @@ struct AskComposer<Plus: View>: View {
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
                 recoveryTarget: recoveryTarget, target: .composer, send: send)
         )
+        .onChange(
+            of: Composer.isComposing(isDictating: dictation.phase != .rest, isFocused: focused.wrappedValue, text: text)
+        ) { _, active in
+            if active { beganComposing?() }
+        }
         .onChange(of: dictation.phase != .rest) { _, isActive in
             if isActive {
                 Motion.animate(Motion.keyboard) { isDictationShown = true }

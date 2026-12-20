@@ -96,6 +96,28 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     return ({ started.withLock { $0 } }, { continuation.finish() })
 }
 
+@MainActor @Test func presenceIsEmptyCoalescedAndNeverHoldsSend() async throws {
+    let life = FakeLife()
+    let held = holdReply(life)
+    defer { held.release() }
+    let thread = LifeThread(api: life)
+    thread.canReconnect = false
+    await thread.keepWarm()
+    #expect(life.askedRequests.withLock { $0.isEmpty })
+    thread.canReconnect = true
+    let warm = Task { await thread.keepWarm() }
+    try await until { held.hasStarted() }
+    await thread.keepWarm()
+    #expect(life.askedRequests.withLock { $0 } == [.present])
+    #expect(life.askedKeys.withLock { $0 } == [nil])
+    #expect(thread.entries.isEmpty)
+    thread.ask("Is it Friday?", screen: MainSessionScreen())
+    try await until { thread.entries.first?.phase == .answered }
+    #expect(life.askedRequests.withLock { $0.map(\.words) } == [nil, "Is it Friday?"])
+    held.release()
+    await warm.value
+}
+
 @MainActor @Test func anAskGetsItsAnswerAndAnOfflineOneWaits() async throws {
     let life = FakeLife()
     life.asked = { progress in

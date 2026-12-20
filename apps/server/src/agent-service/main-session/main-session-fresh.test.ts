@@ -98,11 +98,12 @@ describe.each([
     expect(t.fake.stopped).toEqual([]);
   });
 
-  it("his presence warms the session however large it is", async () => {
-    const first = await asked("Hello", "Hi.", 290_000);
+  it("his presence prepares the provider however large the session is", async () => {
+    await asked("Hello", "Hi.", 290_000);
     advance(HOURS_AWAY);
+    const before = t.fake.interactiveChecks;
     await keepMainSession(t.agentService);
-    expect(t.fake.kept).toEqual([first.ref ?? ""]);
+    expect(t.fake.interactiveChecks).toBe(before + 1);
   });
 
   it.each(["obsolete", "missing"])(
@@ -113,8 +114,10 @@ describe.each([
         "update session set rules_digest = nullif(?, 'missing')",
         [stored]
       );
+      const before = t.fake.interactiveChecks;
       await keepMainSession(t.agentService);
-      expect(t.fake.kept).toEqual([]);
+      expect(t.fake.interactiveChecks).toBe(before + 1);
+      expect(t.fake.said).toHaveLength(1);
       const fresh = await asked("Continue");
       expect(fresh.ref).not.toBe(first.ref);
       expect(fresh.rules).toBe(first.rules);

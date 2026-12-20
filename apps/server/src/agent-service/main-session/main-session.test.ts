@@ -35,6 +35,7 @@ import { COULD_NOT_FINISH } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
+import { standingPlaceOf } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
@@ -75,6 +76,8 @@ const main = () => agentInRole(t.agentService.db, "main");
 
 test("fresh-install-no-choice: with nothing picked, his ask answers that he picks one in Settings › Agents, and no agent starts", async () => {
   setSettings({ agentService: {} });
+  expect(await keepMainSession(t.agentService)).toBe(NO_AGENT_CHOICE);
+  expect(t.fake.interactiveChecks).toBe(0);
   expect(
     await askLife(
       t.agentService,
@@ -285,9 +288,8 @@ const callRegisteredAgentTool = (id: string, name: string, args: unknown) =>
   callAgentToolOf(t, id, name, args);
 
 test("presence registers nothing; a turn launching is never ended by the lost turns' sweep; a key with other words is refused", async () => {
-  expect(await keepMainSession(t.agentService)).toBe(
-    "Life's main session opens on your first words."
-  );
+  expect(await keepMainSession(t.agentService)).toBeUndefined();
+  expect(t.fake.interactiveChecks).toBe(1);
   expect(main()).toBeFalsy();
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
@@ -318,9 +320,19 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
   expect(await next).toEqual(reply("Again, hi."));
 });
 
+test("presence prepares a standing agent before its first thread without starting a turn", async () => {
+  await standingPlaceOf(t.agentService, "main", readMainBrief());
+  const before = t.fake.interactiveChecks;
+  expect(await keepMainSession(t.agentService)).toBeUndefined();
+  expect(t.fake.interactiveChecks).toBe(before + 1);
+  expect(t.fake.said).toEqual([]);
+  expect(main()?.session).toBeNull();
+});
+
 test("presence of a stopped main session, or one whose runtime can't run, says why and keeps nothing", async () => {
   await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
   const id = main()?.id ?? "";
+  const before = t.fake.interactiveChecks;
   // Its runtime is gone from the agent service.
   t.agentService.runtimes = {};
   expect(await keepMainSession(t.agentService)).toBe(
@@ -334,7 +346,7 @@ test("presence of a stopped main session, or one whose runtime can't run, says w
   expect(await keepMainSession(t.agentService)).toBe(
     "Life's main session is stopped."
   );
-  expect(t.fake.kept).toEqual([]);
+  expect(t.fake.interactiveChecks).toBe(before);
 });
 
 test("the main session whose runtime can't run answers why, on no other runtime, and stays on its own", async () => {

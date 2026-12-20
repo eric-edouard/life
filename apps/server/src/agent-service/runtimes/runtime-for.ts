@@ -56,10 +56,14 @@ export function instanceIdsOf(agentService: AgentService) {
 }
 
 /** Why `runtime` can't run now: its own block, or none the agent service drives by that name. */
-export const blockOf = async (agentService: AgentService, runtime: string) => {
+export const blockOf = async (
+  agentService: AgentService,
+  runtime: string,
+  mode?: "interactive"
+) => {
   const r = runtimeFor(agentService, runtime);
   return r
-    ? await r.block()
+    ? await r.block(mode)
     : `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`;
 };
 
@@ -73,7 +77,11 @@ export async function startBlockOf(
 ) {
   const selection = selectionOf(start);
   return selection
-    ? await blockOf(agentService, selection.instanceId)
+    ? await blockOf(
+        agentService,
+        selection.instanceId,
+        start.role === "main" ? "interactive" : undefined
+      )
     : NO_AGENT_CHOICE;
 }
 

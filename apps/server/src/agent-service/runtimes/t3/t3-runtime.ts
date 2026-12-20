@@ -946,17 +946,21 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     return made;
   };
   const runtimeOn = (instanceId: string): Runtime => ({
-    block: async () => {
+    block: async (mode) => {
       try {
-        return await unlistedWhy((await up()).client, instanceId);
+        const { client } = await up();
+        const why = await unlistedWhy(client, instanceId);
+        // T3 may still be checking a cold provider. Only an interactive request can ask it to refresh.
+        if (why && mode === "interactive") {
+          await client.refreshProvider(instanceId);
+          return await unlistedWhy(client, instanceId);
+        }
+        return why;
       } catch (error) {
-        return `the embedded T3 server can't start: ${errorOf(error).error}`;
+        return `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`;
       }
     },
     cancel: (ref) => stopRun(ref),
-    keep: async () => {
-      await up();
-    },
     // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
     send: (agent, ref, message) => talk(agent, ref, message, () => undefined),
     start: (agent, brief) =>

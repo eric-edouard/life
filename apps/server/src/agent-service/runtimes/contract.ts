@@ -114,15 +114,13 @@ export interface Agent {
 }
 
 export interface Runtime {
-  /** Why the program can't run now (not installed, not answering); none when it can: the same meaning as `SendPath.block`. */
-  block: () => Promise<string | undefined>;
+  /** Why the runtime can't run now. Ask Life can refresh a cold instance once. Polls only read readiness. */
+  block: (mode?: "interactive") => Promise<string | undefined>;
   /**
    * Cancels the agent service's run on session `ref` (`start`, `send` or `talk`) and keeps the session open: the run
    * ends `{ ok: false, why: "cancelled" }`. Nothing when none runs on it.
    */
   cancel: (ref: string) => Promise<void>;
-  /** Warms the runtime for session `ref` without prompting (his presence on Ask Life, `keepMainSession`). */
-  keep: (agent: Agent, ref: string) => Promise<void>;
   /** Launches `message` in the session now, answering once the run is launched (`Run.begun` says when the turn is under way); refused with `SessionLive` while anything else runs it. */
   send: (agent: Agent, ref: string, message: string) => Promise<Run>;
   /** Starts a session in `agent.folder` with `brief` as its first message, answering once its run is launched: its ref, and a link that opens it. */
