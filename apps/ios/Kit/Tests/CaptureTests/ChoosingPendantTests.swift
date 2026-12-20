@@ -40,6 +40,19 @@ import Testing
         #expect(machine.handle(.disconnected(id, .linkLost(nil))).isEmpty)
     }
 
+    @Test func cancellingReplacementKeepsTheOldPendantExcludedUntilScanAgain() {
+        var machine = scanning()
+        let old = heard(1)
+        _ = machine.handle(.discovered(old))
+        _ = machine.handle(.forget)
+        _ = machine.handle(.cancelPairing)
+        #expect(machine.handle(.discover) == [.scan])
+        #expect(machine.handle(.discovered(old)).isEmpty)
+        _ = machine.handle(.scanTimedOut)
+        _ = machine.handle(.discover)
+        #expect(machine.handle(.discovered(old)) == [.stopScan, .connect(old[0].id)])
+    }
+
     @Test func poweredOffNeverScansOrRetriesAndReturnsToThePendingScan() {
         var machine = scanning()
         _ = machine.handle(.availability(.poweredOff))

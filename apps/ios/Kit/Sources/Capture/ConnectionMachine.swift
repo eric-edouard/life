@@ -79,7 +79,6 @@ public struct ConnectionMachine: Sendable {
             let ended = endSession()
             let stop: [ConnectionEffect] = state == .scanning ? [.stopScan] : device == nil ? [] : [.disconnect]
             device = nil
-            forgotten = nil
             started = false
             discoveryAllowed = false
             if availability == .poweredOn { state = .idle }

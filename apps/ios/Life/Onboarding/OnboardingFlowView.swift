@@ -86,17 +86,13 @@ struct OnboardingFlowView: View {
             modelNumber: capture.shown.modelNumber)
     }
 
-    private var hasActiveOmiUpdate: Bool {
-        capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
-    }
-
     private var pendantSetupDisplay: PendantPairing.SetupDisplay {
         PendantPairing.SetupDisplay(
             hasStarted: pairingSince != nil || hasGivenUp,
             isAllowed: onboarding.status(.pendant) == .allowed,
             hasFailure: pairingFailure != nil,
             holdsPairing: capture.omiUpdate.holdsPairing,
-            hasActiveUpdate: hasActiveOmiUpdate)
+            hasActiveUpdate: capture.omiUpdate.isActiveAtSetup)
     }
 
     private var totalSteps: Int {
@@ -433,7 +429,7 @@ struct OnboardingFlowView: View {
             if access == .pendant && !isNoPendantSelected && !capture.omiUpdate.state.isRunning && state != .approved {
                 // Leaving pairing for later is different from saying there is no pendant.
                 QuietChip(
-                    title: capture.omiUpdate.holdsPairing ? "Cancel pairing and finish later" : "Continue for now",
+                    title: "Cancel pairing and finish later",
                     isDisabled: isTransitioning
                 ) {
                     deferredPendant = pendantKind
@@ -455,7 +451,7 @@ struct OnboardingFlowView: View {
     // MARK: - Final Step: Bespoke Animated "You're all set" Finale
 
     @ViewBuilder private var pendantConfirmation: some View {
-        if !hasActiveOmiUpdate, capture.hasKnownPendant,
+        if !capture.omiUpdate.isActiveAtSetup, capture.hasKnownPendant,
             let line = PendantPairing.setupStatus(
                 capture.shown, paired: capture.knownPeripheral, kind: CaptureStore.pairedKind)
         {

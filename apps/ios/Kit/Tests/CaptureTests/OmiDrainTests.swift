@@ -918,6 +918,29 @@ extension OmiDrain {
         #expect(reports.all == ["started", "succeeded"])
     }
 
+    @Test(arguments: ["3.0.19", "3.0.24"])
+    func twoVerifiedOldRestartsOnlyReleaseSetupForReadableFirmware(revision: String) async {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware(revision)
+        await harness.fake.setBattery(80)
+        let (updater, reports) = updater(harness, upload: fakeUpload(harness, .notInstalled))
+        await updater.checkAtSetup(linksUp: 0)
+        await run(harness) {
+            for attempt in 1...2 {
+                #expect(await soon { (await harness.status()).batteryPercent?.value == 80 && updater.isSetupStep })
+                updater.start(await harness.status(), peripheral: harness.fake.id)
+                #expect(await until(harness) { updater.state == .notInstalled(revision: revision) })
+                #expect(updater.failedInstalls == attempt)
+                #expect(updater.holdsPairing == (attempt == 1 || revision == "3.0.19"))
+                #expect(updater.isActiveAtSetup == updater.holdsPairing)
+                if attempt == 1 { updater.reset() }
+            }
+            #expect(!updater.canTryAgain)
+            #expect(updater.offer(for: await harness.status()) == (revision == "3.0.19" ? .unsupported : nil))
+        }
+        #expect(reports.all == ["started", "failed:not_installed", "started", "failed:not_installed"])
+    }
+
     @Test func notInstalledLetsGo() async throws {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
         await letGoOn3019(harness)

@@ -44,17 +44,13 @@ struct OnboardingView: View {
     /// Cross-fades the inline setup card to a centered "You're all set" celebration once every row is approved.
     @State private var showAllSet = false
 
-    private var hasActiveOmiUpdate: Bool {
-        capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
-    }
-
     /// Rows visible in the setup card during this sitting: pending rows + anything completed in this sitting.
     private var displayedPendingAccesses: [PhoneAccess] {
         OnboardingStore.activeAccesses.filter {
             $0.isShownInCard(onboarding.status($0))
                 || completedThisSitting.contains($0)
                 || inFlight.contains($0)
-                || ($0 == .pendant && hasActiveOmiUpdate)
+                || ($0 == .pendant && capture.omiUpdate.isActiveAtSetup)
         }
     }
 
@@ -369,7 +365,7 @@ struct OnboardingView: View {
                 isAllowed: status == .allowed,
                 hasFailure: pairingFailure != nil,
                 holdsPairing: capture.omiUpdate.holdsPairing,
-                hasActiveUpdate: hasActiveOmiUpdate)
+                hasActiveUpdate: capture.omiUpdate.isActiveAtSetup)
             if display.showsPairingBox {
                 PendantPairingBox(
                     name: "Your \(pendantName)", pairing: pendantPairing, battery: nil,

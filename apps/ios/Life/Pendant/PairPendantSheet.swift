@@ -20,10 +20,6 @@ struct PairPendantSheet: View {
 
     private var kind: DeviceKind? { capture.guidanceKind }
 
-    private var hasActiveOmiUpdate: Bool {
-        capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
-    }
-
     private var failure: PendantPairing.Failure? {
         .of(
             connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
@@ -106,7 +102,7 @@ struct PairPendantSheet: View {
                     LightHint(moment: .choosing, kind: kind)
                 }
             case .pairing:
-                if !hasActiveOmiUpdate {
+                if !capture.omiUpdate.isActiveAtSetup {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                         RowGroup(surface: .sheet) { checks(failedAt: nil) }
                         if case .pairingPending = connection {
@@ -129,7 +125,7 @@ struct PairPendantSheet: View {
                 }
             }
 
-            if hasActiveOmiUpdate || failure == .firmwareTooOld {
+            if capture.omiUpdate.isActiveAtSetup || failure == .firmwareTooOld {
                 OmiUpdateSection(isPairing: true)
             }
 
@@ -171,7 +167,7 @@ struct PairPendantSheet: View {
         case .choosing:
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .pairing:
-            if !hasActiveOmiUpdate {
+            if !capture.omiUpdate.isActiveAtSetup {
                 Button(PhoneCopy.pairing) {}.buttonStyle(.pill(.filled, isBusy: true))
                 // A new one may be a neighbour's, heard alone: let go of it and look for another. Never his known one.
                 if !capture.hasKnownPendant {

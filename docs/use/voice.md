@@ -21,14 +21,15 @@ With voice on, Life also gets:
 Turn on **Settings → Bluetooth** on this iPhone. If Life needs permission, allow Bluetooth for Life in
 Settings. Open **Pendant** in Life on this iPhone. A steady blue light on an Omi can’t tell you which phone has the
 connection. You can check in Life even if the Omi doesn’t appear in iPhone Bluetooth settings.
-If it’s still waiting, try turning off Bluetooth on your old phone and scanning again. **Continue for now**
-lets you finish onboarding while you sort this out.
+If it’s still waiting, try turning off Bluetooth on your old phone and scanning again. **Cancel pairing and finish later**
+stops the search. Start again in Life’s Settings when you’re ready.
 
 Paired means Life remembers the pendant. Connected means this iPhone has a live link. Some Omi models
 disconnect between syncs. The last sync time tells you when this iPhone last caught up with a pendant.
 
 If Life offers an Omi update during pairing, keep it near the iPhone, charge it and tap **Update now**.
-Life checks the version after it restarts. You can finish setup without pairing if the update fails.
+Life checks the version after it restarts. If it restarts twice on the old version and Life can read it,
+Life keeps syncing on that version. Otherwise you can finish setup without pairing.
 Omi CV1 versions 3.0.20 and 3.0.21 can sync but can’t safely take this update.
 
 ## Help Life recognize your voice

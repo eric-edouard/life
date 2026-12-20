@@ -105,6 +105,12 @@ public final class OmiFirmwareUpdater {
     public private(set) var isCheckingAtSetup = false
     public var holdsPairing: Bool { isCheckingAtSetup || isSetupStep || state.isRunning }
 
+    /// Keep a failed update visible while it needs a decision. A usable old revision can finish pairing.
+    public var isActiveAtSetup: Bool {
+        if case .notInstalled = state, !canTryAgain, !isSetupStep { return false }
+        return holdsPairing || state != .idle
+    }
+
     /// First setup, before the scan: hold the drain so an Omi below the image updates before anything is read from it.
     /// The firmware gate's admit or let-go on the first link decides (`observe`), and its own wait bounds it.
     public func checkAtSetup(linksUp: Int) async {
@@ -263,8 +269,10 @@ public final class OmiFirmwareUpdater {
             send("succeeded")
             isSetupStep = false
         case .notInstalled, .uploadFailed, .unreachable:
-            if case .notInstalled = state {
+            if case .notInstalled(let revision) = state {
                 failedInstalls += 1
+                // The restart proved the old version. Keep its recordings flowing if that version can sync.
+                if !canTryAgain, !OmiFirmware.isTooOld(revision) { isSetupStep = false }
             }
             if wasRunning { send("failed", reason: state.failureReason) }
         case .idle, .uploading, .restarting: break
