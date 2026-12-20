@@ -589,7 +589,8 @@ export function updateLoopOf(
           withdraw();
           return;
         }
-        const shouldRemind = offer.deferred || offer.state === "error";
+        const shouldRemind =
+          (!suppress && offer.deferred) || offer.state === "error";
         const changed =
           offer.asset.RollbackShape !== asset.RollbackShape ||
           shouldRemind ||

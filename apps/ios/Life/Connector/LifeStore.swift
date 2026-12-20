@@ -24,7 +24,7 @@ final class LifeStore {
     let cards: ThreadRequests
     let hostUpdates = HostUpdates()
     var inboxWaitingCount: Int {
-        let hasOffer = hostUpdates.showsInInbox && (hostUpdates.status?.phase == .desktop || hostUpdates.canChoose)
+        let hasOffer = hostUpdates.showsInInbox && hostUpdates.canChoose
         return (cards.waitingCount ?? 0) + (hasOffer ? 1 : 0)
     }
 

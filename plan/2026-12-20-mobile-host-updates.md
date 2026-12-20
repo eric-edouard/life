@@ -3,7 +3,7 @@
 Created: 2026-12-20
 Updated: 2026-12-20
 Branch: t3/mobile-host-updates
-PRs: pending
+PRs: #4035
 
 ## Outcome
 
@@ -39,7 +39,7 @@ These decisions supersede the corresponding outline above. Build and verify reco
 
 ## Integration evidence
 
-The new Inbox tab owns requests and the badge count. Settings keeps access to deferred
+Inbox counts only updates the phone can approve. A verified rollback remains visible while the failed release is suppressed. Settings keeps access to deferred
 updates. The paired iPhone never repeats a decision after losing the response.
 Both remote controls remain disabled. A failed Windows release can be reopened in
 the tray without automatically prompting again. A cancelled desktop download on
