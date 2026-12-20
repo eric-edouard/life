@@ -146,6 +146,13 @@ export function killGroup(group: number, signal: NodeJS.Signals) {
 export const abortError = (): Error =>
   Object.assign(new Error("aborted"), { name: "AbortError" });
 
+/** Throws AbortError when `signal` has aborted. A call, so a check after an await is not narrowed away by an earlier one. */
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted === true) {
+    throw abortError();
+  }
+}
+
 /** Whether `error` represents an explicit caller abort. */
 export const isAbortError = (error: unknown): boolean =>
   error instanceof Error && error.name === "AbortError";
@@ -270,9 +277,7 @@ export async function untilAnswers<T>(
       throw abortError();
     }
     const answer = await probe().catch(() => undefined);
-    if (signal?.aborted === true) {
-      throw abortError();
-    }
+    throwIfAborted(signal);
     if (answer !== undefined) {
       return answer;
     }

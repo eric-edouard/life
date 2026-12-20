@@ -19,7 +19,12 @@ import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { bundledBridge } from "../../core/platform";
-import { abortError, execOk, untilAnswers } from "../../core/proc";
+import {
+  abortError,
+  execOk,
+  throwIfAborted,
+  untilAnswers,
+} from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
@@ -508,9 +513,7 @@ export async function generateHardenedHomeserverConfig(
   rmSync(stagingPath, { force: true });
   try {
     await generate(stagingPath, signal);
-    if (signal?.aborted === true) {
-      throw abortError();
-    }
+    throwIfAborted(signal);
     const c = readYaml(stagingPath);
     writeYaml(HOMESERVER_YAML, {
       ...c,
@@ -681,9 +684,7 @@ async function ensureRegistration(
         group: true,
         signal,
       });
-      if (signal?.aborted === true) {
-        throw abortError();
-      }
+      throwIfAborted(signal);
       chmodSync(stagingReg, 0o600);
       renameSync(stagingReg, regPath);
     } finally {
