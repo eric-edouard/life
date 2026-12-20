@@ -117,6 +117,7 @@ const READ_PATHS: Record<
   incoming: "plan",
   integration: "no: the source's terms",
   junkMail: "no: Mail's skipped-mailbox read, proved in the Mail tests",
+  linked: "no: a linked device's archive append and an import's export files",
   messageAt: "plan",
   messaging: "messaging",
   missing: "no: a permission or a file's presence",
