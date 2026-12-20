@@ -42,7 +42,7 @@ export const fold = (
     const p = pending.get(t.conversation);
     pending.set(t.conversation, {
       ...p,
-      ...(t.unnamed && {
+      ...(t.unnamed === true && {
         retryAt: Math.min(p?.retryAt ?? Infinity, now + NAMING_MS),
       }),
       ...(p?.retryAt !== undefined && t.unnamed === false && { retryAt: now }),

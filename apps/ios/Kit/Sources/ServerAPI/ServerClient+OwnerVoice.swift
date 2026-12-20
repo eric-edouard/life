@@ -36,12 +36,6 @@ public struct WakeSeedStatus: Sendable, Decodable, Equatable {
     public let state: WakeSeedState
     public let count: Int
     public let target: Int
-
-    /// Only a confirmed submission can enable detection. A status read never calls this.
-    @MainActor public func enableAfterSave(_ enable: () async -> Bool) async -> Bool {
-        guard state == .ready, !Task.isCancelled else { return false }
-        return await enable()
-    }
 }
 
 extension ServerClient {
