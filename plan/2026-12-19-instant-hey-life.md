@@ -162,8 +162,58 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
 - A later retrain can add newly confirmed recordings to training after excluding the frozen test
   set. Keep a separate fresh time period for checking drift. No automatic retraining in this step.
 
+### Bake-off results, 19–20 Dec 2026
+
+Trained locally on the Mac on the frozen recording-level split stored in private state (`split.json`,
+no audio left the Mac, temporary scratch deleted after the run):
+
+- **Split:** 51 owner-attributed greetings across Pendant recordings (`25` in `wake_train`, `26` held
+  out in `wake_test`, including `4` shorter than `0.4 s`, plus `7` non-owner/unknown greetings in
+  `wake_test`). Separate no-wake hours: `10.02 h` validation (`nowake_val`, threshold selection only)
+  and `20.04 h` held-out test (`nowake_test`, false-alarm measurement). Because `26` owner test
+  greetings is a small denominator, treat recall as an estimate to verify on live wear.
+- **Candidates compared:** [microWakeWord](https://github.com/OHF-Voice/micro-wake-word) (Apache 2.0,
+  61 KB streaming int8 TFLite, trained from scratch, 20,000 steps) and
+  [livekit-wakeword](https://github.com/livekit/livekit-wakeword) v2.2.0 (Apache 2.0, pretrained
+  audio encoder: both `micro` 451 KB streaming int8 TFLite and `standard` 7.1 MB fp32 streaming ONNX,
+  1,500 steps). Each was trained both **shipped** (synthetic TTS + public speech/noise only) and
+  **private** (adding the 25 `wake_train` owner greetings and 15 h of separate no-wake Pendant audio).
+- **Thresholds picked on `nowake_val` alone** (2.0 s refractory) and applied unchanged to `wake_test`
+  and `nowake_test`:
+
+| Model | Size | Val-picked @0.1/h | Val-picked @0.5/h | `<0.4 s` (/ 4) | Median latency |
+| --- | ---: | --- | --- | ---: | ---: |
+| `mww_ship` (smooth=5) | 61 KB | 8/26 (31%) @ 0.75/h | 9/26 (35%) @ 1.15/h | 0/4 | 0.22 s |
+| `mww_priv` (smooth=5) | 61 KB | 14/26 (54%) @ 0.15/h | 18/26 (69%) @ 0.65/h | 2/4 | 0.28 s |
+| `lk_ship_micro` (smooth=1) | 451 KB | 1/26 (4%) @ 0.00/h | 9/26 (35%) @ 0.50/h | 0/4 | 0.04 s |
+| `lk_priv_micro` (smooth=1) | 451 KB | 0/26 (0%) @ 0.05/h | 11/26 (42%) @ 0.60/h | 0/4 | 0.10 s |
+| `lk_ship_std` (smooth=1) | 7.1 MB | 16/26 (62%) @ 0.35/h | 19/26 (73%) @ 0.75/h | 3/4 | 0.02 s |
+| **`lk_priv_std` (smooth=1)** | **7.1 MB** | **21/26 (81%) @ 0.10/h** | **25/26 (96.2%) @ 0.15/h** | **4/4** | **0.08 s** |
+
+- **Streaming parity:** `lk_priv_std`'s exported streaming ONNX (`hey_life_standard.onnx`, 1.55M
+  params, 7.1 MB) reproduced batch PyTorch bit-for-bit on `wake_test`: `25/26` at `thr=0.98`,
+  `26/26` at `thr=0.95`.
+- **Desktop runtime probe (10 min of 16 kHz audio stepped in real-time order, 1 CPU thread):**
+  - `mww` (LiteRT): `0.49 s`, `+4.2 MB` RSS over LiteRT baseline.
+  - `lk_micro` (LiteRT): `0.92 s`, `+4.2 MB` RSS over LiteRT baseline.
+  - `lk_std` (ONNX Runtime CPU): `4.79 s` (`0.64 ms` per 80 ms chunk, `0.8%` of 1 core), `47.5 MB`
+    peak footprint including Python + NumPy + ONNX Runtime.
+  - `livekit-wakeword` ships an Apache 2.0 Swift package (`LiveKitWakeWord`) for iOS 16+ / macOS 14+
+    backed by ONNX Runtime with the CoreML execution provider, taking 16 kHz Int16 PCM chunks directly.
+- **Final private model (`lk_priv_all51.onnx`):** after freezing the bake-off winner, retrained the
+  same `standard` recipe on all 51 owner greetings (plus the same 15 h no-wake Pendant audio and
+  synthetic data) and calibrated on unseen no-wake hours (`9.96 h` val, `19.84 h` test, excluding 14
+  pruned files): at `thr=0.98`, `0.40/h` val FA and `0.30/h` unseen test FA (`6` FAs in `19.84 h`);
+  at `thr=0.992`, `0.20/h` val FA and `0.10/h` unseen test FA (`2` FAs in `19.84 h`). Saved in
+  private state only (`models/manifest.json`), never committed.
+
 ## Decisions
 
+- **Silent run length (19 Dec 2026 evening):** 3 days on the phone before going live (shortened from
+  one week on the owner's pick).
+- **Detector bar (19 Dec 2026 evening):** owner sets the bar from the bake-off numbers above; on
+  19 Dec night he set a 90%+ catch target on historical Pendant data, which `lk_priv_std` cleared
+  at `96.2%` (`25/26`) and `0.15/h` test FA.
 - On 19 Dec 2026 the owner answered “Hold” on shipping the first detector, then asked
   “can we train it on my data + synthetic data ?”. The private comparison above follows that request.
 - “can I get the non tained one in the meanwhile ?” asked for the untrained detector as an interim.
@@ -204,6 +254,11 @@ MixConv model. Training waits for both migration delivery and the overseer's go.
 
 ## Next safe action
 
-I03 and the phone half of I05 wait for the small model. Before I06b can use the owner's MAI
-grant, isolate the greeting through the request from preceding conversation. The normal joined
-block can contain speech from before the greeting. A wake mark alone must never authorize its upload.
+With `lk_priv_std` clearing `96.2%` (`25/26`) at `0.15/h` test FA and `lk_priv_all51.onnx` ready in
+private state, the next step is **I03 (3-day silent shadow run on the phone)**: wire the Apache 2.0
+`LiveKitWakeWord` Swift package (ONNX Runtime / CoreML) behind `phone.heyLife` (off by default),
+load the private model from device state (never bundled in the repo or release), and log candidates,
+CPU per page, background resident memory, thermal state and recording gaps for 3 days before enabling
+wake marks (I05b). Before I06b sends any wake clip to MAI on the user's preference, keep isolating
+the greeting through the request from preceding conversation so a wake mark alone never authorizes
+uploading prior speech.
