@@ -2196,7 +2196,7 @@
       "default": null,
       "hasLiveDefault": true,
       "info": {
-        "default": "Claude on Opus 5.5 at medium effort, else Codex on GPT-6.3-Astra at medium, else Pi on DeepSeek V4.1, whichever your agent programs offer first.",
+        "default": "Your ChatGPT or Claude subscription from setup. With DeepSeek alone, choose an agent account separately.",
         "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
         "note": "Agents send workspace and context data to the provider of the program you pick.",
         "title": "Agents run on",

@@ -425,7 +425,7 @@ test("setup subscription requires the primary signed-in account and one declared
     const selection = { instanceId: driver, setupProvider: driver };
     const check = (...providers: unknown[]) =>
       requireT3Selection(
-        { config: async () => ({ ...config, providers }) },
+        { config: () => Promise.resolve({ ...config, providers }) },
         selection
       );
     expect(await check(provider, account)).toEqual({

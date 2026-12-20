@@ -718,12 +718,12 @@ export function runSelectionOf(
     // An explicit switch after this setting took effect wins. Never mistake the previous
     // session, a pending switch or a rolled-back move for a new account choice.
     const desired = selectionOf({ role: "main" });
-    const switched =
-      standing &&
+    const isSwitched =
+      standing !== undefined &&
       a.runtime !== service.setupProvider &&
       standing.db
-        .query(
-          `select 1 from move m join role_runtime_seen r on r.role = 'main'
+        .query<{ found: number }, [string, string, string]>(
+          `select 1 as found from move m join role_runtime_seen r on r.role = 'main'
        where m.agent_id = ? and m.assignment_id is null and m.to_runtime = ?
        and r.runtime = ? and m.asked_at >= r.seen_at and m.ask not like 'setting:%'
        and m.moved_at is not null and m.failed is null limit 1`
@@ -732,8 +732,10 @@ export function runSelectionOf(
           standing.id,
           a.runtime,
           desired ? selectionKeyOf(desired) : "none"
-        );
-    if (!switched) own.setupProvider = service.setupProvider;
+        ) !== null;
+    if (!isSwitched) {
+      own.setupProvider = service.setupProvider;
+    }
   }
   return withReasoningOf(own, MAIN_REASONING);
 }

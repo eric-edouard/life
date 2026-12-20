@@ -317,9 +317,11 @@ export async function requireT3Selection(
       );
     }
     const refusal = setupRefusalOf(config, s.instanceId, s.setupProvider);
-    if (refusal) throw new SelectionRefused(refusal);
+    if (refusal !== undefined) {
+      throw new SelectionRefused(refusal);
+    }
     if (
-      s.model == null &&
+      (s.model === undefined || s.model === null) &&
       instance.models.filter((m) => m.isDefault).length !== 1
     ) {
       throw new SelectionRefused(
