@@ -23,6 +23,15 @@ import { createWakeFlywheel, defaultPythonBin } from "./flywheel";
 import { saveWakeSeed, readWakeSeedStatus } from "./seeds";
 import { decodeWakeWav } from "./wake-audio";
 
+/** Prerequisites a computer without the training kit reports missing. */
+const UNPROVISIONED_MISSING = [
+  "encoder:standard",
+  "pool:noise",
+  "pool:rirs",
+  "dataset:hey_life",
+  "speech:background",
+];
+
 const root = mkdtempSync(join(tmpdir(), "wake-flywheel-test-"));
 const modelPath = join(root, "wake-eval", "models", "lk_priv_all51.onnx");
 mkdirSync(join(root, "wake-eval", "models"), { recursive: true });
@@ -514,15 +523,9 @@ describe("createWakeFlywheel", () => {
     expect(result.missing).not.toContain("dataset:pendant_neg.npy");
     expect(result.missing).not.toContain("config:train-config.yaml");
     expect(result.missing).not.toContain(`model:${modelPath.split("/").pop()}`);
-    expect(result.missing).toEqual(
-      expect.arrayContaining([
-        "encoder:standard",
-        "pool:noise",
-        "pool:rirs",
-        "dataset:hey_life",
-        "speech:background",
-      ])
-    );
+    expect(
+      UNPROVISIONED_MISSING.filter((p) => !result.missing.includes(p))
+    ).toEqual([]);
   });
 
   test("unprovisioned computer keeps enrollment working and trainer handoff returns unavailable without training", async () => {
@@ -572,15 +575,11 @@ describe("createWakeFlywheel", () => {
       const res = await fw.tick(driftedAssessment());
       expect(res.outcome).toBe("unavailable");
       expect(res.lastWatermark).toBeNull();
-      expect(res.missingPrerequisites).toEqual(
-        expect.arrayContaining([
-          "encoder:standard",
-          "pool:noise",
-          "pool:rirs",
-          "dataset:hey_life",
-          "speech:background",
-        ])
-      );
+      expect(
+        UNPROVISIONED_MISSING.filter(
+          (p) => !res.missingPrerequisites.includes(p)
+        )
+      ).toEqual([]);
     } finally {
       if (prevHome !== undefined) {
         process.env.HOME = prevHome;
