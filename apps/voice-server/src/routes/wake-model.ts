@@ -8,7 +8,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import type { Config } from "../services";
 import { router } from "./common";
 
-const DEFAULT_THRESHOLD = 0.98;
+const DEFAULT_THRESHOLD = 0.9;
 const DEFAULT_MODEL_NAME = "lk_priv_all51.onnx";
 
 const defaultWakeModelPath = (): string | null => {
@@ -79,14 +79,18 @@ export function wakeModelRoutes(
       }
       const bytes = readFileSync(modelPath);
       const sha = sha256Hex(bytes);
-      const etag = `"${sha}"`;
-      if (stripQuotes(c.req.header("if-none-match")) === sha) {
-        return c.body(null, 304, { ETag: etag });
-      }
       const threshold =
         config.WAKE_MODEL_THRESHOLD ??
-        manifestThreshold(modelPath) ??
-        DEFAULT_THRESHOLD;
+        Math.min(
+          manifestThreshold(modelPath) ?? DEFAULT_THRESHOLD,
+          DEFAULT_THRESHOLD
+        );
+      // Include threshold in the ETag so lowering the threshold updates cached phones without a new .onnx file.
+      const etagValue = `${sha}:${threshold}`;
+      const etag = `"${etagValue}"`;
+      if (stripQuotes(c.req.header("if-none-match")) === etagValue) {
+        return c.body(null, 304, { ETag: etag });
+      }
       return c.body(new Uint8Array(bytes), 200, {
         "Cache-Control": "private, no-cache",
         "Content-Type": "application/octet-stream",

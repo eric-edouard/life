@@ -28,7 +28,7 @@ extension ServerClient {
                 let etag = (http.value(forHTTPHeaderField: "ETag") ?? "")
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                     .replacingOccurrences(of: "\"", with: "")
-                let threshold = Float(http.value(forHTTPHeaderField: "X-Wake-Threshold") ?? "") ?? 0.98
+                let threshold = Float(http.value(forHTTPHeaderField: "X-Wake-Threshold") ?? "") ?? 0.90
                 let name = http.value(forHTTPHeaderField: "X-Wake-Model-Name") ?? "wake-model.onnx"
                 return .downloaded(data: data, sha256: etag, threshold: threshold, name: name)
             default:

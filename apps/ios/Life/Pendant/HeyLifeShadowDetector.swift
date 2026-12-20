@@ -164,7 +164,7 @@ private actor ShadowWorker {
 
     private var model: WakeWordModel?
     private var decoder: LiveOpusDecoder?
-    private var threshold: Float = 0.98
+    private var threshold: Float = 0.90
     private var modelName = "none"
     private var lastPageIndex: UInt64?
     private var lastCandidateMillis: Int64?

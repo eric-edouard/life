@@ -62,18 +62,27 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
     headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
   });
   expect(res.status).toBe(200);
-  expect(res.headers.get("etag")).toBe(`"${expectedSha}"`);
+  expect(res.headers.get("etag")).toBe(`"${expectedSha}:0.9"`);
   expect(res.headers.get("x-wake-model-name")).toBe("test_wake.onnx");
-  expect(res.headers.get("x-wake-threshold")).toBe("0.97");
+  expect(res.headers.get("x-wake-threshold")).toBe("0.9");
   expect(new Uint8Array(await res.arrayBuffer())).toEqual(payload);
 
   const cached = await app.request("/wake-model", {
     headers: {
       Authorization: `Bearer ${OWNER_TOKEN}`,
-      "If-None-Match": `"${expectedSha}"`,
+      "If-None-Match": `"${expectedSha}:0.9"`,
     },
   });
   expect(cached.status).toBe(304);
+
+  // An older bare-SHA ETag misses so phones pick up a lowered threshold automatically.
+  const staleThreshold = await app.request("/wake-model", {
+    headers: {
+      Authorization: `Bearer ${OWNER_TOKEN}`,
+      "If-None-Match": `"${expectedSha}"`,
+    },
+  });
+  expect(staleThreshold.status).toBe(200);
 });
 
 test("GET /wake-model refuses reader tokens", async () => {

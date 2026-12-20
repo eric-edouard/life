@@ -222,8 +222,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.heyLifeShadow.setOnWakeCandidate { [weak self, sync] start, end in
             Task { @MainActor in
                 sync.wakeTriggered(start: start, end: end)
-                if sync.feed.switches?.heyLife == true, let life = self?.life, life.isPaired {
-                    await life.thread.keepWarm()
+                if sync.feed.switches?.heyLife == true {
+                    HeyLifeLocalFeedback.notify()
+                    if let life = self?.life, life.isPaired {
+                        await life.thread.keepWarm()
+                    }
                 }
             }
         }

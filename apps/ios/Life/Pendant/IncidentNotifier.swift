@@ -271,6 +271,11 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
         case nil, .appointment, .pendant: break
+        case .thread:
+            if notification.request.identifier != HeyLifeLocalFeedback.id {
+                await MainActor.run { HeyLifeLocalFeedback.clear() }
+            }
+            await MainActor.run { cardArrived?() }
         default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]
@@ -390,5 +395,40 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive
         try? await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil))
+    }
+}
+
+/// Instant on-phone feedback when the local wake-word detector hears "Hey Life": fires immediately without waiting
+/// for Mac upload/transcription, is replaced as soon as the Mac's real `thread.*` push arrives, and auto-clears
+/// after 25 s so a false alarm never lingers in Notification Center.
+@MainActor
+enum HeyLifeLocalFeedback {
+    nonisolated static let id = "life.hey-life.local"
+    private static var autoClearTask: Task<Void, Never>?
+
+    static func notify() {
+        if UIApplication.shared.applicationState == .active {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
+        let content = UNMutableNotificationContent()
+        content.title = "Life heard you"
+        content.body = "On it."
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        content.userInfo = ["route": "thread"]
+        let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in }
+        autoClearTask?.cancel()
+        autoClearTask = Task {
+            try? await Task.sleep(for: .seconds(25))
+            guard !Task.isCancelled else { return }
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
+        }
+    }
+
+    static func clear() {
+        autoClearTask?.cancel()
+        autoClearTask = nil
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
     }
 }
