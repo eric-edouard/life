@@ -1,17 +1,14 @@
 import { lstatSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { HOME, isMac, isOwnLife, MACHINE_DIR } from "./platform";
-
-// A machine-local decision only. No account IDs or credentials are read or copied.
-// The marker lives outside the CLI home so signing out cannot switch back to another login.
 const marker = (root: string) => join(root, "codex-linked");
 const entry = (path: string) => lstatSync(path, { throwIfNoEntry: false });
-export const memoryCodexHome = join(MACHINE_DIR, "codex");
+
+export const codexHomeUnder = (root: string) => join(root, "codex");
 
 export function linkedCodexHome(
-  root = MACHINE_DIR,
-  eligible = isMac && isOwnLife()
+  root: string,
+  eligible: boolean
 ): string | undefined {
   if (!eligible) return undefined;
   const file = entry(marker(root));
@@ -25,8 +22,7 @@ export function linkCodexHome(root: string) {
   writeFileSync(marker(root), "", { flag: "wx", mode: 0o600 });
 }
 
-// A person who used any of the three accounts before setup keeps them until an explicit link.
-export function hasPriorCodexHome(root: string, personal = HOME) {
+export function hasPriorCodexHome(root: string, personal: string) {
   return [
     join(personal, ".codex"),
     join(root, "voice-quiet", "codex"),
@@ -39,8 +35,6 @@ export function hasPriorCodexHome(root: string, personal = HOME) {
   );
 }
 
-// The CLI loads home instructions even with --ignore-user-config. Recheck the real home on
-// every launch, separately from the cached binary probe. lstat also catches dangling links.
 export function checkCodexHome(home: string) {
   const auth = entry(join(home, "auth.json"));
   if (

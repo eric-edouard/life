@@ -7,14 +7,15 @@ import {
   TURN_RECIPIENTS_ENV,
 } from "../../core/agent-acts";
 import { cliEnv } from "../../core/cli-env";
-import { linkedCodexHome } from "../../core/codex-login";
 import {
   AGENT_ACTS,
   LIFE_CODE_DIR,
   ROOT_SESSIONS,
   TURN_RECIPIENTS,
 } from "../../core/paths";
+import { isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
 import { UNDER_AGENT } from "../../core/write-allowlists";
+import { linkedCodexHome } from "../../host/codex-home";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
 import { readOwnerName } from "../../models/prompt-parts";
@@ -74,7 +75,7 @@ export const readGuardEnv = (): Record<string, string> => ({
  * mark (`UNDER_AGENT`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script. No secret of Life's.
  */
 export const agentEnvOf = (): Record<string, string> => {
-  const linked = linkedCodexHome();
+  const linked = linkedCodexHome(MACHINE_DIR, isMac && isOwnLife());
   return {
     ...(linked !== undefined ? { LIFE_CODEX_PRIMARY_HOME: linked } : {}),
     ...cliEnv(),

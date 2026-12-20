@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 
 import { isMeasuredCopy } from "../../core/clock";
-import { checkCodexHome, linkedCodexHome } from "../../core/codex-login";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
@@ -23,6 +22,7 @@ import {
   APP_MACHINE_DIR,
   isMac,
   isOwnLife,
+  MACHINE_DIR,
   resticBinaryPath,
 } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
@@ -37,6 +37,7 @@ import {
   VOICE_URL,
 } from "../../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "../backups/backup";
+import { checkCodexHome, linkedCodexHome } from "../codex-home";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { connectorOrigin } from "../connector/connector-http";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
@@ -639,7 +640,8 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
 
 /** The Mac helper's own ChatGPT login (`codex login`), apart from the owner's everyday Codex. */
 export const voiceCodexHome = () =>
-  linkedCodexHome() ?? join(dirname(SECRETS.voiceSecrets), "codex");
+  linkedCodexHome(MACHINE_DIR, isMac && isOwnLife()) ??
+  join(dirname(SECRETS.voiceSecrets), "codex");
 
 function hasVoiceCodexLogin() {
   try {

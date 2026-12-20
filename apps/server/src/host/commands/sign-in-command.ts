@@ -1,7 +1,8 @@
 import { Command } from "commander";
 
-import { linkedCodexHome } from "../../core/codex-login";
+import { isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { linkedCodexHome } from "../codex-home";
 import { hostPlatform } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { isCloudVoiceAuthorized } from "../setup/computer";
@@ -303,7 +304,11 @@ const buildCodexSubcommand = (
     .action(setExit(slot, (): Promise<number> => runCodexSignIn(deps, signal)));
   codex.command("scope").action(
     setExit(slot, () => {
-      writeOut(linkedCodexHome() !== undefined ? "linked" : "separate");
+      writeOut(
+        linkedCodexHome(MACHINE_DIR, isMac && isOwnLife()) !== undefined
+          ? "linked"
+          : "separate"
+      );
       return EXIT_OK;
     })
   );

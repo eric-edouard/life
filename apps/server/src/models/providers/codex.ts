@@ -8,12 +8,12 @@ import { z } from "zod";
 import { cliEnv } from "../../core/cli-env";
 import {
   checkCodexHome,
+  codexHomeUnder,
   hasPriorCodexHome,
   linkedCodexHome,
   linkCodexHome,
-  memoryCodexHome,
 } from "../../core/codex-login";
-import { isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
+import { HOME, isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
 import { exec, firstLine } from "../../core/proc";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
 import { AI_VALUE, failureOf } from "../model-call";
@@ -56,7 +56,7 @@ const SOL: Record<Tier, string> = {
 // its own (`CODEX_HOME=<this> codex login --device-auth`, once) and no instruction files. The repo's own AGENTS.md is
 // kept out by running in an empty temp folder and `project_doc_max_bytes=0`; `skills.include_instructions=false` drops
 // the skills catalog.
-export const CODEX_HOME = memoryCodexHome;
+export const CODEX_HOME = codexHomeUnder(MACHINE_DIR);
 /** Codex's reasoning effort by tier. */
 const CODEX_EFFORT: Record<Tier, string> = {
   deep: "high",
@@ -212,7 +212,7 @@ export const codexLoginEnvOf: (
   env?: LoginEnv,
   codexHome?: string
 ) => LoginEnv = (isOwn, env = cliEnv(), codexHome = CODEX_HOME): LoginEnv =>
-  isOwn && linkedCodexHome() === undefined
+  isOwn && linkedCodexHome(MACHINE_DIR, isMac && isOwn) === undefined
     ? env
     : { ...env, CODEX_HOME: codexHome };
 
@@ -620,7 +620,8 @@ const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
   const linked = linkedCodexHome(root, eligible);
   const wantsLink =
     deps.mode === "link" ||
-    (deps.mode === "setup" && !hasPriorCodexHome(root, deps.mac?.personal));
+    (deps.mode === "setup" &&
+      !hasPriorCodexHome(root, deps.mac?.personal ?? HOME));
   await mkdir(codexHome, { mode: PRIVATE_HOME_MODE, recursive: true });
   if (eligible) checkCodexHome(codexHome);
   if (linked !== undefined || wantsLink) {
