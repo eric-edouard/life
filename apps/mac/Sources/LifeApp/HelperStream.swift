@@ -15,7 +15,9 @@ internal enum HelperStream {
 
     private static let stderrCaptureLimit: Int = 65_536
     private static let readBufferSize: Int = 4096
-    private static let killGraceMilliseconds: Int = 300
+    /// Exceeds the helper's inner child escalation window (250 ms in `core/proc.ts`) so `life` can SIGKILL detached
+    /// grandchildren (e.g. `codex login`) before the app escalates to SIGKILL on `life` itself.
+    private static let killGraceMilliseconds: Int = 1_500
     private static let logLineLimit: Int = 240
     private static let signalExitBase: Int32 = 128
     private static let exitSignalMask: Int32 = 0x7f
@@ -73,12 +75,14 @@ internal enum HelperStream {
             if !wasCancelled { HelperRead.log(error) }
         }
         let code: Int32 = await waitProcess(pid: spawned.pid)
-        let wasCancelled: Bool = lock.withLock { $0.isCancelled }
-        if wasCancelled, spawned.pid > 1 {
+        if lock.withLock({ $0.isCancelled }), spawned.pid > 1 {
             _ = kill(-spawned.pid, SIGKILL)
         }
-        lock.withLock { $0.hasExited = true }
+        // Keep cancellation armed until stderr drains to EOF: a descendant holding stderr open after the leader exits
+        // remains in process group `-spawned.pid`, so POSIX keeps the pgid reserved and cancel can still terminate it.
         let rawStderr: Data = await stderrData
+        lock.withLock { $0.hasExited = true }
+        let wasCancelled: Bool = lock.withLock { $0.isCancelled }
         let errText: String = String(bytes: rawStderr, encoding: .utf8) ?? ""
         if code != 0, !readFailed, !wasCancelled {
             logStderrFailure(code: code, errText: errText)
@@ -155,7 +159,14 @@ internal enum HelperStream {
         var attr: posix_spawnattr_t?
         posix_spawnattr_init(&attr)
         defer { posix_spawnattr_destroy(&attr) }
-        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETPGROUP))
+        var defaultSignals: sigset_t = .init()
+        sigfillset(&defaultSignals)
+        var emptyMask: sigset_t = .init()
+        sigemptyset(&emptyMask)
+        posix_spawnattr_setsigdefault(&attr, &defaultSignals)
+        posix_spawnattr_setsigmask(&attr, &emptyMask)
+        let flags: Int32 = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
+        posix_spawnattr_setflags(&attr, Int16(flags))
         posix_spawnattr_setpgroup(&attr, 0)
 
         var cArgs: [UnsafeMutablePointer<CChar>?] = ([launch.executable.path] + launch.args).map { strdup($0) } + [nil]

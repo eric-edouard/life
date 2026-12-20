@@ -188,6 +188,9 @@ test("commitPaths succeeds under hostile global config, failing hooks, and GIT_D
       gitOut(dir, ["commit", "-qm", "seed"]);
     }
     const decoyBefore = gitOut(decoy, ["rev-parse", "HEAD"]);
+    // Remove local identity on `repo` to prove commitPaths still succeeds without global ~/.gitconfig identity.
+    gitOut(repo, ["config", "--local", "--unset", "user.name"]);
+    gitOut(repo, ["config", "--local", "--unset", "user.email"]);
 
     writeFileSync(join(repo, "note.md"), "updated");
     setEnv({

@@ -149,7 +149,12 @@ export function commitPaths(repo: string, paths: string[], message: string) {
     literal(["add", "-A", "--", ...added]);
   }
   if (literal(["status", "--porcelain", "--", ...kept])) {
-    literal(["commit", "-m", message, "--", ...kept]);
+    const identity =
+      dataGit(repo, ["config", "--local", "user.name"]).exitCode === 0 &&
+      dataGit(repo, ["config", "--local", "user.email"]).exitCode === 0
+        ? []
+        : ["-c", "user.name=Life", "-c", "user.email=life@localhost"];
+    literal([...identity, "commit", "-m", message, "--", ...kept]);
   }
 }
 

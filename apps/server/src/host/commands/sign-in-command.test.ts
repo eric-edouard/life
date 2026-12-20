@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { WINDOWS } from "../../core/platform";
 import { signInCodex } from "../../models/providers/codex";
 import { runCommander } from "./cli-output";
 import type { ManagedCodexAuth } from "./sign-in-command";
@@ -193,20 +194,33 @@ describe("sign-in codex cancellation", (): void => {
     const dir = mkdtempSync(join(tmpdir(), "life-codex-cancel-"));
     onTestFinished((): void => rmSync(dir, { force: true, recursive: true }));
     const pidFile = join(dir, "pids.txt");
-    const fakeCodex = join(dir, "fake-codex.sh");
+    const workerScript = join(dir, "fake-codex.js");
     writeFileSync(
-      fakeCodex,
-      `#!/bin/sh
-if [ "$1" = "login" ] && [ "$2" = "status" ]; then
-  exit 1
-fi
-sleep 60 &
-child=$!
-printf '%s %s\\n' "$$" "$child" > "${pidFile}"
-wait "$child"
+      workerScript,
+      `import { writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+if (args[0] === "login" && args[1] === "status") process.exit(1);
+const child = Bun.spawn([process.execPath, "-e", "setInterval(() => {}, 60_000);"], {
+  stderr: "inherit",
+  stdout: "inherit",
+});
+writeFileSync(${JSON.stringify(pidFile)}, process.pid + " " + child.pid + "\\n");
+await child.exited;
 `
     );
-    chmodSync(fakeCodex, 0o755);
+    const fakeCodex = join(dir, WINDOWS ? "fake-codex.cmd" : "fake-codex.sh");
+    if (WINDOWS) {
+      writeFileSync(
+        fakeCodex,
+        `@echo off\r\n"${process.execPath}" "${workerScript}" %*\r\n`
+      );
+    } else {
+      writeFileSync(
+        fakeCodex,
+        `#!/bin/sh\nexec "${process.execPath}" "${workerScript}" "$@"\n`
+      );
+      chmodSync(fakeCodex, 0o755);
+    }
 
     const controller = new AbortController();
     const pending = runCodexCli(

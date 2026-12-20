@@ -88,7 +88,7 @@ export async function exec(
     state.aborted = true;
     endChild("SIGTERM");
     if (!WINDOWS) {
-      forceKillTimer = setTimeout(() => endChild("SIGKILL"), 300);
+      forceKillTimer = setTimeout(() => endChild("SIGKILL"), 250);
     }
   };
   o.signal?.addEventListener("abort", onAbort, { once: true });
