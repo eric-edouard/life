@@ -82,6 +82,19 @@ const signInFixOf = (n: SignIn): Fix => {
       title: `Sign ${n.label} back in`,
     };
   }
+  if (
+    NETWORKS.some((network) => network.name === n.name && network.readByItsApp)
+  ) {
+    const signedOut = n.state === "signed-out";
+    const title = `${signedOut ? "Reconnect" : "Connect"} ${n.label} to send messages`;
+    return {
+      context: `Life keeps your saved ${n.label} history. Sign in to send messages from Life.`,
+      options: ["later"],
+      question: `${title}?`,
+      ref: `fix:${signedOut ? "signed-out" : "not-linked"}/${n.name}`,
+      title,
+    };
+  }
   return n.state === "signed-out"
     ? {
         context: `${n.label} signed Life out. Sign back in to receive new messages.`,

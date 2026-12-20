@@ -1,4 +1,5 @@
 @testable import LifeMessaging
+import LifeNavigation
 @testable import LifeReadState
 @testable import LifeWire
 import Foundation
@@ -395,4 +396,33 @@ extension Array {
                 == (state == "ready" ? nil : "WhatsApp is signed out."))
     }
     #expect(page.networkReach?.notice("WhatsApp") == nil)
+}
+
+@Test @MainActor func mergedChatShowsTheSignedOutNetworkEvenWhenAnotherChatIsNewer() async throws {
+    let life = FakeLife()
+    life.paged = { _ in
+        try wireText("life/read_messaging_chat_page_person.json").replacingOccurrences(
+            of: #""state": "unknown""#, with: #""state": "ready""#)
+    }
+    let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
+    store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
+    store.isOutOfReach = { false }
+    let page = store.page(.person("person:ben"))
+    await page.open()
+    #expect(page.read.value?.chat.networks == ["telegram", "whatsapp"])
+    life.listed = { _ in
+        try wireText("life/read_chat_list.json").replacingOccurrences(
+            of: #""state": "unknown""#, with: #""state": "signed_out", "reads": true"#)
+    }
+    await store.readListFirst(on: .messaging)
+    #expect(page.networkReach?.state == .ready)
+    #expect(page.networkNotices.map(\.source) == ["whatsapp"])
+    #expect(page.networkNotices.first?.title == "WhatsApp sending paused")
+    #expect(page.networkNotices.first?.reach.availability == "Read only")
+    life.listed = { _ in
+        try wireText("life/read_chat_list.json").replacingOccurrences(
+            of: #""state": "unknown""#, with: #""state": "ready""#)
+    }
+    await store.list.refresh(isWhole: true)
+    #expect(page.networkNotices.isEmpty)
 }

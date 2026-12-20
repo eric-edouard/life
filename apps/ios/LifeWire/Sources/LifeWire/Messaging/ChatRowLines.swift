@@ -57,7 +57,7 @@ extension NetworkReach {
         case .connecting: "Connecting"
         case .unknown: "Status unavailable"
         case .down: reads ? "Read only" : "Disconnected"
-        case .signedOut: "Signed out"
+        case .signedOut: reads ? "Read only" : "Signed out"
         }
     }
 
@@ -67,7 +67,7 @@ extension NetworkReach {
         case .ready, .unknown: nil
         case .connecting: "\(label) is connecting"
         case .down where reads: "\(label) is read only"
-        case .signedOut: "\(label) is signed out"
+        case .signedOut: reads ? "\(label) sending paused" : "\(label) is signed out"
         case .down: "\(label) isn’t connected"
         }
     }

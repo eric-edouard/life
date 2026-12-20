@@ -68,6 +68,52 @@ function setUp() {
   return { add, archive, bridges, contacts, db, reads, store, whatsapp };
 }
 
+test("without a sending bridge, old and current stores share one history and keep text saved before deletion", () => {
+  const older = whatsappFixture();
+  const live = whatsappFixture();
+  const { dir, now, source, wa } = live;
+  const bridges = join(dir, "no-bridges");
+  const checkpoint = join(dir, "checkpoint.json");
+  try {
+    older.add(1, "old", 0, "from the archive", 365 * 86_400);
+    older.add(2, "shared", 0, "saved before deletion", 60);
+    live.add(1, "shared", 0, "saved before deletion", 60);
+    copyWhatsapp(source, dir, now, false, checkpoint, bridges);
+    wa.run(
+      "update ZWAMESSAGE set ZMESSAGETYPE = 14, ZTEXT = null where Z_PK = 1"
+    );
+    live.add(2, "new", 0, "new arrival", 1);
+    copyWhatsapp(source, dir, now + 5000, false, checkpoint, bridges);
+    copyWhatsapp(older.source, dir, now + 10_000, true, checkpoint, bridges);
+    const reads = whatsappMessaging({
+      archive: dir,
+      bridges,
+      now: () => now + 15_000,
+      whatsapp: source,
+    });
+    expect(reads.chatList(new Date(0)).map((row) => row.chat)).toEqual([
+      "120@g.us",
+    ]);
+    const messages = reads.page("120@g.us", {}, 10);
+    expect(messages.map((m) => m.text)).toEqual([
+      "new arrival",
+      "saved before deletion",
+      "from the archive",
+    ]);
+    expect(messages.map((m) => Boolean(m.deleted))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  } finally {
+    older.wa.close();
+    wa.close();
+    for (const path of [older.source, older.dir, source, dir]) {
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+});
+
 test("chat keys: a phone JID and its @lid are one chat, one list row, one page holding both, one unread count", () => {
   const { add, contacts, reads, store } = setUp();
   add(BEN, "P1", 1, "by phone");

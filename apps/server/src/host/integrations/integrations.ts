@@ -287,7 +287,7 @@ export interface Integration {
   /** On a messaging integration: true while the homeserver isn't installed, so its first sign-in downloads it first. */
   isHomeserverMissing?: true;
   name: string;
-  /** On a messaging integration: true only when its bridge needs app keys or signing in on the Mac (never missing FDA or a down store). */
+  /** On a messaging integration: true only when its bridge needs app keys or sign-in (never missing FDA or a down store). */
   needsSignIn?: true;
   privacy: string;
   requirements: MetRequirement[];

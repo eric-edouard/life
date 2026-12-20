@@ -486,6 +486,11 @@ const checks: Record<string, () => void> = {
       ".defaultScrollAnchor(.bottom, for: .initialOffset)"
     );
     expect(page).toContain("await page.readEarlier()");
+    // Sign-in must be visible when the page opens at the bottom of a long history.
+    expect(page).toMatch(
+      /VStack\([^)]*\) \{\s*notices\s+messages\(of: chat\)/u
+    );
+    expect(page).toContain("ForEach(page.networkNotices");
   },
   "messaging-message-menu": () => {
     // The lifted message's acts by what its chat takes, the reaction bar over it, Forward's sheet, and swipe to reply.

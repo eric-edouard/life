@@ -24,7 +24,10 @@ struct MessagingSignIns: View {
 
     private func reconnectRow(source: String, label: String) -> some View {
         NavigationLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
-            Row(title: "Sign in to \(label)", detail: "On this phone", isInList: true) {
+            Row(
+                title: "Sign in to \(label)", detail: source == "whatsapp" ? "To send from Life" : "On this phone",
+                isInList: true
+            ) {
                 RowValue(text: PhoneCopy.reconnect)
             }
         }
@@ -129,6 +132,13 @@ struct MessagingSettings: View {
             life.integrations.value?.integration("network:\(network.source)")?.canReconnectFromPhone == true
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             networkHeader(network, isFlagged: network.reach.state == .signedOut || canReconnect)
+            if network.source == "whatsapp" {
+                SettingsNote(
+                    text:
+                        "Your chats include messages Life saved before they were edited or deleted. Reconnecting only affects sending."
+                )
+                .padding(.horizontal, Metrics.Spacing.l)
+            }
             SettingsBlock {
                 SettingValueRow(
                     title: "Draft notifications", choices: ChatNotify.levels.map(\.title), selection: notify.title,

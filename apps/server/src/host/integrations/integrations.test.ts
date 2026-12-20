@@ -95,13 +95,13 @@ test("each network is one messaging row, in NETWORKS order, with its network's t
   );
 });
 
-test("a network's requirements: its app keys first, then signing in on the Mac", () => {
+test("a network's requirements: its app keys first, then signing in", () => {
   const telegram = sourceOf("telegram");
   expect(requirementsOf(telegram)).toEqual([
     { kind: "key", name: "telegram", opens: "https://my.telegram.org" },
     { kind: "sign_in", with: "network" },
   ]);
-  // WhatsApp's bridge only sends: its app is what Life reads, so it never asks him to sign in.
+  // Reading WhatsApp needs only permission. Sending uses a separately linked bridge.
   expect(requirementsOf(sourceOf("whatsapp"))).toEqual([
     { check: "full_disk_access", kind: "permission" },
   ]);
@@ -523,7 +523,7 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
   const loginsSpy = spyOn(matrixService, "readLogins").mockResolvedValue([]);
   try {
     expect(await readBridgeCheck(wa)).toBeUndefined();
-    // Once a login exists and is signed out, it IS reported broken.
+    // Once a login exists, a sign-out offers phone recovery.
     loginsSpy.mockResolvedValue([
       { state: { message: "logged out", state_event: "LOGGED_OUT" } },
     ]);
@@ -552,6 +552,15 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
     ).find((i) => i.id === "network:whatsapp");
     expect(waIntegration?.canReconnectFromPhone).toBe(true);
     expect(waIntegration?.needsSignIn).toBe(true);
+
+    const line = NETWORKS.find((n) => n.name === "line");
+    if (!line) {
+      throw new Error("missing line network");
+    }
+    loginsSpy.mockRejectedValue(new Error("offline"));
+    const offline = await readBridgeCheck(line);
+    expect(offline?.signedIn).toBeUndefined();
+    expect(offline?.canReconnectFromPhone).toBeUndefined();
   } finally {
     addedSpy.mockRestore();
     linkedSpy.mockRestore();

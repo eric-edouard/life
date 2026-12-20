@@ -21,7 +21,7 @@ struct MessagingStep: View {
             Part(at: 0) { Question("Any messaging apps?") }
             Part(at: 1) {
                 Lead(
-                    "Connect what you use right here on this Mac. You can add or reconnect any app later from the menu bar."
+                    "Choose the apps you use. If an app signs you out later, you can reconnect it in Life on your phone."
                 )
             }
             Part(at: 2) {

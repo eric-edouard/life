@@ -1,5 +1,7 @@
 import LifeMessaging
 import LifeNavigation
+import LifeReadState
+import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -52,7 +54,9 @@ struct ChatListScreen: View {
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
             ChatNetworkNotice(
                 title: network.notice ?? "",
-                message: life.isOutOfReach ? PhoneCopy.connectToChangeChats : "Pin, mute and archive still work here",
+                message: life.isOutOfReach
+                    ? PhoneCopy.connectToChangeChats
+                    : network.reach.reads ? "You can still read your chats" : "Pin, mute and archive still work here",
                 source: network.source, reach: network.reach
             )
             .padding(.vertical, Metrics.Spacing.s)
@@ -141,8 +145,8 @@ struct ChatListScreen: View {
 /// Shared by the list, conversation and chat info. The integration read coalesces simultaneous requests.
 struct ChatNetworkNotice: View {
     let title: String
-    let message: String
-    let source: String?
+    var message: String?
+    let source: String
     let reach: NetworkReach?
 
     @Environment(LifeStore.self) private var life

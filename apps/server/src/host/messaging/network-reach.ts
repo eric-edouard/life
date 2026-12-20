@@ -33,11 +33,17 @@ export function networkReachOf(f: IntegrationFacts): NetworkReach {
     return { state: h.state === "working" ? "ready" : "connecting" };
   }
   const why = h.why ? { why: h.why } : {};
-  if (h.state === "waiting_on_user") {
-    return { state: "signed_out", ...why };
-  }
-  const reads = f.kind === "source" && f.read.ok && Boolean(f.bridgeDown);
-  return { state: "down", ...why, ...(reads ? { reads: true } : {}) };
+  const state = h.state === "waiting_on_user" ? "signed_out" : "down";
+  const reads =
+    f.kind === "source" &&
+    f.on &&
+    f.read.ok &&
+    !f.storeFailing &&
+    !f.missing &&
+    Boolean(f.bridgeDown) &&
+    (state === "down" ||
+      (f.canReconnectFromPhone && f.requirements.every((r) => r.done)));
+  return { state, ...why, ...(reads ? { reads: true } : {}) };
 }
 
 /**

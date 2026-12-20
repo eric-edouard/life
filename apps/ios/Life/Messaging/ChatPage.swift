@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeNavigation
 import LifeReadState
 import LifeWire
 import LifeUI
@@ -115,7 +116,13 @@ struct ChatPage: View {
 
     @ViewBuilder private var content: some View {
         if let chat {
-            messages(of: chat)
+            VStack(spacing: Metrics.Spacing.zero) {
+                notices
+                messages(of: chat)
+            }
+            .task(id: chat.networks) {
+                if chat.networks.count > 1 { await life.messaging.readListFirst(on: .messaging) }
+            }
         } else if life.isOutOfReach {
             heldOnly
         } else if case .failed(let why) = page.read.phase {
@@ -147,17 +154,13 @@ struct ChatPage: View {
         .padding(.horizontal, Metrics.Spacing.l).padding(.bottom, Metrics.Spacing.l)
     }
 
-    /// This chat's network when it can't send, at the top of the content column (Life out of reach is the app's
-    /// `ConnectionToast`).
-    @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
-        if let chat, let reach = page.networkReach, let line = reach.notice(NetworkName.name(chat.networks.first)) {
-            ChatNetworkNotice(
-                title: line,
-                message: life.isOutOfReach ? PhoneCopy.connectToChangeChats : "You can still hide messages in Life",
-                source: chat.networks.first, reach: reach
-            )
-            .padding(.vertical, Metrics.Spacing.s)
-            .transition(Motion.appears)
+    /// Keep recovery in sight even when the history opens on the newest message.
+    private var notices: some View {
+        ForEach(page.networkNotices, id: \.source) { notice in
+            ChatNetworkNotice(title: notice.title, source: notice.source, reach: notice.reach)
+                .padding(.horizontal, Metrics.Spacing.l)
+                .padding(.vertical, Metrics.Spacing.xs)
+                .transition(Motion.appears)
         }
     }
 
@@ -167,7 +170,6 @@ struct ChatPage: View {
         let newest = page.shown.last?.message.id
         return ScrollView {
             LazyVStack(spacing: Metrics.Spacing.zero, pinnedViews: .sectionHeaders) {
-                notices(of: chat)
                 // The top of what is held, reached (a fling outran the rows' own asks): the page before it, at once,
                 // and again while it stays in sight (a page that added no row leaves it there).
                 if page.hasEarlier {

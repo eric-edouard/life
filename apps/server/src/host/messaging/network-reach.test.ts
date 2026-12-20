@@ -53,6 +53,18 @@ describe("network availability", () => {
     });
   });
 
+  it("a signed-out sending bridge never hides a failed native copy", () => {
+    expect(
+      networkReachOf(
+        source({
+          bridgeDown: "logged out",
+          canReconnectFromPhone: true,
+          storeFailing: "copy stopped",
+        })
+      )
+    ).toStrictEqual({ state: "down", why: "copy stopped" });
+  });
+
   it("read ok with its bridge down is down but still reads", () => {
     expect(
       networkReachOf(source({ bridgeDown: "bridge not running" }))
@@ -105,11 +117,20 @@ describe("stored network availability", () => {
 describe("messaging integration evidence", () => {
   it("every messaging source on has a reach, iMessage too; a source with no chats has none", () => {
     const on = SOURCES.filter((d) =>
-      ["imessage", "line", "notes"].includes(d.name)
+      ["imessage", "line", "notes", "whatsapp"].includes(d.name)
     );
     const reaches = networkReachesOf(
       {
         bridges: new Map([
+          [
+            "whatsapp",
+            {
+              canReconnectFromPhone: true,
+              ok: false,
+              signedIn: false,
+              text: "logged out",
+            },
+          ],
           [
             "line",
             {
@@ -135,6 +156,11 @@ describe("messaging integration evidence", () => {
     );
     expect(Object.fromEntries(reaches)).toStrictEqual({
       imessage: { state: "connecting" },
+      whatsapp: {
+        reads: true,
+        state: "signed_out",
+        why: "Reconnect in Life → Settings → Messaging to send again.",
+      },
       line: {
         state: "signed_out",
         why: "On your phone, open Life → Settings → Messaging.",

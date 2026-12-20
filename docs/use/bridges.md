@@ -31,7 +31,9 @@ source, and Life starts copying it within seconds.
 
 ## Sign in on your phone
 
-Open the card on Home or tap its notification, then tap **Sign in on this phone**. You can also go to **Settings → Messaging** and choose the network, even if it has no chats yet.
+In the chat list, a conversation or its chat info, tap **Reconnect** beside the signed-out network.
+On Home, open the card or tap its notification, then tap **Sign in on this phone**.
+You can also choose the network in **Settings → Messaging**, even if it has no chats yet.
 
 For an added network, Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. Initial bridge installation and Telegram’s one-time app keys still need desktop setup.
 
@@ -50,7 +52,11 @@ itself, and the card shows the PIN to enter in LINE on your phone; a new one at 
 LINE refuses the password, Life forgets it and lets you enter your new email and password on your phone. A network that is already signed in
 can't be signed in again through this flow.
 
-While a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to
+WhatsApp has one chat history in Life. It combines your saved archive with messages from the WhatsApp app on
+your Mac, including versions Life saved before edits or deletions. If sending signs out, **Reconnect** restores
+sending. The archive stays in place and the Mac app can keep receiving messages.
+
+For other networks, while a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to
 500 a chat), and Life copies them as usual. They arrive late; one from a day already read is read at night.
 
 Telegram needs two keys of your own first, once: at https://my.telegram.org (log in with your phone number) open

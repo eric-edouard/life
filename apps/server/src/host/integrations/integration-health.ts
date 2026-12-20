@@ -189,6 +189,15 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
       word: "unreadable",
     };
   }
+  // An optional sending bridge can sign out while its app keeps reading. Report native failures first.
+  if (f.bridgeDown && f.canReconnectFromPhone) {
+    return {
+      state: "waiting_on_user",
+      tone: "bad",
+      why: "Reconnect in Life → Settings → Messaging to send again.",
+      word: "read only",
+    };
+  }
   if (f.bridgeDown) {
     return {
       state: "broken",

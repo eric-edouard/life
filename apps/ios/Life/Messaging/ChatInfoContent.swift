@@ -42,9 +42,7 @@ struct ChatInfoContent: View {
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
     let networks: [String]
     var open: ChatOpen?
-    /// Why its network can't send ("Telegram is signed out"); nil while it can.
-    var networkTrouble: String?
-    var networkReach: NetworkReach?
+    var networkNotices: [ChatNetworkNotice] = []
     var receiptNote: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
     var marks: Marks?
@@ -68,13 +66,12 @@ struct ChatInfoContent: View {
         VStack(spacing: Metrics.Spacing.xl) {
             identity
             if let open { ChatOpenLink(open: open) }
-            if let networkTrouble, isMarkable {
-                ChatNetworkNotice(
-                    title: networkTrouble, message: PhoneCopy.everythingBelowWorks, source: networks.first,
-                    reach: networkReach
-                )
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(Motion.appears)
+            if isMarkable {
+                ForEach(networkNotices, id: \.source) { notice in
+                    notice
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .transition(Motion.appears)
+                }
             }
             RowGroup(label: receiptNote == nil ? PhoneCopy.onlyInLife : "Chat settings", surface: .sheet) {
                 if let marks { markRows(marks) }

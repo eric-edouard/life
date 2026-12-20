@@ -30,6 +30,29 @@ const budget = (spent: number, projected: number) => ({
   spent,
 });
 
+test("WhatsApp sign-in is for sending, independent of the saved history", () => {
+  for (const state of ["never-linked", "signed-out"] as const) {
+    const [card] = fixesOf(
+      [{ label: "WhatsApp", name: "whatsapp", state }],
+      undefined,
+      "2026-11"
+    );
+    expect(card).toMatchObject({
+      title:
+        state === "signed-out"
+          ? "Reconnect WhatsApp to send messages"
+          : "Connect WhatsApp to send messages",
+      context:
+        "Life keeps your saved WhatsApp history. Sign in to send messages from Life.",
+      ref:
+        state === "signed-out"
+          ? "fix:signed-out/whatsapp"
+          : "fix:not-linked/whatsapp",
+      options: ["later"],
+    });
+  }
+});
+
 test("the fix list: a bridge to sign in (signed out, or never linked) opens on the phone, and the month's amount only while its pace would pass it and it is not passed yet", () => {
   const signIns = [
     { label: "LINE", name: "line", state: "signed-out" as const },

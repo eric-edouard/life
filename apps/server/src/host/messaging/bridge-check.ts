@@ -86,7 +86,8 @@ async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
     return {
       isAdded: true,
       ok: false,
-      signedIn: matrixService.isBridgeLinked(n.name),
+      // A failed check is not evidence that the owner needs to sign in.
+      ...(matrixService.isBridgeLinked(n.name) ? { signedIn: true } : {}),
       text: `${n.name} bridge not answering: ${(error as Error).message}`,
     };
   }

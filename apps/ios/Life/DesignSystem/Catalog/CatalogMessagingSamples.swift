@@ -334,7 +334,9 @@ extension CatalogView {
                 ChatInfoContent(
                     faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
                     open: Self.whatsApp,
-                    networkTrouble: "WhatsApp is signed out",
+                    networkNotices: [
+                        ChatNetworkNotice(title: "WhatsApp sending paused", source: "whatsapp", reach: nil)
+                    ],
                     marks: .init(isPinned: true, mute: "Until 21:04"),
                     person: .init(name: "Lena Moreau"), chatDefault: .quiet, personDefault: .quiet,
                     failure: .init(row: .notify, text: "Not saved: your computer didn’t confirm it"),

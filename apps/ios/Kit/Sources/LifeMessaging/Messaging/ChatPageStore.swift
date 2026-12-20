@@ -19,17 +19,31 @@ public final class ChatPageStore {
             if was?.isGroup != now?.isGroup || was?.languages != now?.languages { rebuildDisplay() }
         }
     }
-    /// Network-only changes refresh the list without reloading messages. Prefer that newer status
-    /// for the page's network, falling back to the page when opened directly.
+    /// The page carries reach for its first member only. A network-only update refreshes the list.
     public var networkReach: NetworkReach? {
         guard let chat = read.value?.chat else { return nil }
-        if let source = chat.networks.first, let listedAt = list.read.loadedAt,
-            listedAt >= (read.loadedAt ?? .distantPast),
-            let listed = list.read.value?.networkReach.first(where: { $0.source == source })
+        if let source = chat.ref?.source ?? chat.merged?.first?.ref.source, let listedAt = list.read.loadedAt,
+            listedAt >= (read.loadedAt ?? .distantPast), let listed = listedReach(source)
         {
-            return listed.reach
+            return listed
         }
         return chat.networkReach
+    }
+
+    private func listedReach(_ source: String) -> NetworkReach? {
+        list.read.value?.networkReach.first { $0.source == source }?.reach
+    }
+
+    /// Show each affected network once, including quieter chats merged under the same person.
+    public var networkNotices: [(source: String, title: String, reach: NetworkReach)] {
+        guard let chat = read.value?.chat else { return [] }
+        let head = chat.ref?.source ?? chat.merged?.first?.ref.source
+        return chat.networks.compactMap { source in
+            guard let reach = source == head ? networkReach : listedReach(source),
+                let title = reach.notice(NetworkName.name(source))
+            else { return nil }
+            return (source, title, reach)
+        }
     }
 
     /// Show hidden messages until the page closes.

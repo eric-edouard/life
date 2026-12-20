@@ -233,7 +233,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes
   the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
-- The chat list, conversation and chat info offer Reconnect beside a signed-out network when the phone can sign it in. It opens that network directly, and Done returns to the chat or list. A card already showing a PIN keeps its sign-in in progress.
+- The chat list, conversation and chat info offer Reconnect for each signed-out network the phone can sign in to.
+  The notices stay above scrolling messages, including for a merged chat’s other networks and WhatsApp’s sending bridge.
+  Reconnect opens that network directly. Done returns to the chat or list. A pending PIN keeps its sign-in in progress.
 - Settings → Messaging shows sign-in for each added network that needs it, even before its first chat
   (`canReconnectFromPhone`; disabled while out of reach). Tapping Reconnect walks through the bridge's own step on the
   phone (`reconnect_messaging_network`, phone token only): a pairing code or QR (WhatsApp, Telegram), Telegram's 2FA
