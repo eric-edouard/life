@@ -17,11 +17,11 @@ test("the two hosts agree across checkout line endings and reject individual sto
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(
       file,
-      readFileSync(join(root, path), "utf8").replaceAll("\n", "\r\n")
+      readFileSync(join(root, path), "utf-8").replaceAll("\n", "\r\n")
     );
   }
   writeRollbackShape(dir.path);
-  const original = readFileSync(join(dir.path, "rollback-shape.txt"), "utf8");
+  const original = readFileSync(join(dir.path, "rollback-shape.txt"), "utf-8");
   expect(original).toMatch(/^[a-f0-9]{64}$/u);
   expect(rollbackShape(dir.path)).toBe(original);
   for (const [path, before, after] of [
@@ -57,7 +57,7 @@ test("the two hosts agree across checkout line endings and reject individual sto
     ],
   ] as const) {
     const file = join(dir.path, path);
-    const text = readFileSync(file, "utf8");
+    const text = readFileSync(file, "utf-8");
     writeFileSync(file, text.replace(before, after));
     expect(rollbackShape(dir.path), path).not.toBe(original);
     writeFileSync(file, text);

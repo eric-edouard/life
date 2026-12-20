@@ -71,9 +71,9 @@ export function serve() {
   const routes = publicPortRoutes();
   try {
     listen(PUBLIC_PORT, routes, undefined, PUBLIC_IDLE_S);
-  } catch (e) {
+  } catch (error) {
     local.stop();
-    throw e;
+    throw error;
   }
   watchServingConnector(PUBLIC_PORT);
   startMacLinkOnceKeyed();
@@ -120,8 +120,8 @@ export function listenWithRetry(
         options.maxRequestBodySize,
         options.idleTimeout
       );
-    } catch (e) {
-      const { message } = e as Error;
+    } catch (error) {
+      const { message } = error as Error;
       if (message !== lastError) {
         lastError = message;
         console.error(`Life: 127.0.0.1:${port} is off: ${message}`);

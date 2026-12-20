@@ -687,7 +687,7 @@ export function issueStateReader(
     "life-issue-state.json"
   );
   const read = existsSync(cache)
-    ? (JSON.parse(readFileSync(cache, "utf8")) as {
+    ? (JSON.parse(readFileSync(cache, "utf-8")) as {
         day: string;
         states: Record<string, string>;
       })
@@ -722,7 +722,7 @@ export function readerOf(
   return (side, path) => {
     if (side === "head" && !headRef) {
       const at = join(cwd, path);
-      return existsSync(at) ? readFileSync(at, "utf8") : undefined;
+      return existsSync(at) ? readFileSync(at, "utf-8") : undefined;
     }
     const res = git(cwd, [
       "show",

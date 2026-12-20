@@ -64,8 +64,8 @@ export function ownerTokens({
         scopes,
         ...(Object.keys(extra).length > 0 ? { extra } : {}),
       };
-    } catch (e) {
-      return refused("invalid", (e as Error).message);
+    } catch (error) {
+      return refused("invalid", (error as Error).message);
     }
   };
 }

@@ -22,7 +22,7 @@ import {
 } from "./main-session-health";
 import { messageOf, steeredOf } from "./main-session-prompt";
 
-const at = 1800000000000;
+const at = 1_800_000_000_000;
 const status = {
   at,
   current: "1.1.0",
@@ -244,7 +244,7 @@ test("Windows reports only active linked sync failures without chat-sync, accoun
         recovery: "Life retries automatically",
       },
     ]);
-    expect(JSON.parse(readFileSync(signal, "utf8"))).toEqual({
+    expect(JSON.parse(readFileSync(signal, "utf-8"))).toEqual({
       at,
       state: "down",
     });

@@ -46,6 +46,10 @@ On Windows the supervisor reports a retrying WhatsApp sync or an explicit link l
 intentional unlinks and imports alone produce no reminder. The T3 catalog
 refresh supplies sign-in state. Each ask uses only the unexpired snapshot. This starts no turn and grants no action.
 
+Separately, when the owner asks for an update, the main session can quote the current request in
+`request_host_update`. The installed updater consumes a single local timestamp on its next heartbeat.
+It can bring back a deferred desktop offer. Approval stays with the owner. Disabled, stale or busy updaters refuse the check.
+
 If missing a fact could change what the agent prioritizes, whether it interrupts or what it may do, put that fact in the relevant turn. A link to a file or tool only helps an agent that has already decided to look. Keep reference material such as field syntax and worked examples available on demand.
 
 For example, “Tell me immediately if delivery slips today” belongs with the active owner instructions, including its scope and expiry. The shipment update belongs with the Matter as evidence. The agent decides how to investigate. The carrier's message cannot change the owner's instructions.

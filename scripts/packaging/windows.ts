@@ -332,7 +332,7 @@ async function build(version: string) {
   const feedFile = join(RELEASES, FEED_FILE);
   await writeFile(
     feedFile,
-    windowsFeedWith(await readFile(feedFile, "utf8"), version, {
+    windowsFeedWith(await readFile(feedFile, "utf-8"), version, {
       RollbackShape: shape,
     })
   );

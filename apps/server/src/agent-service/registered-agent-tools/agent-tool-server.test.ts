@@ -859,6 +859,7 @@ const ROLE_TOOL_SERVERS = {
       "open_mac_setup_step",
       "read_assignment",
       "remove_or_restore_life_appointment",
+      "request_host_update",
       "revoke_paired_app",
       "save_owner_words_to_memory",
       "submit_request_for_owner",

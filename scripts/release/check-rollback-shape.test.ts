@@ -80,7 +80,7 @@ test("final feeds bind the exact signed ZIP and Full package to the source shape
   await expect(check()).rejects.toThrow("exactly one");
   writeMac(shape);
   await check();
-  const xml = readFileSync(appcast, "utf8");
+  const xml = readFileSync(appcast, "utf-8");
   writeFileSync(appcast, xml.replace(shape, other));
   await expect(check()).rejects.toThrow("Wrong appcast");
   writeFileSync(
@@ -124,7 +124,7 @@ test("final feeds bind the exact signed ZIP and Full package to the source shape
     checkRollbackShape(dir.path, version, repo, "success", key, "skipped");
   await expect(windowsOnly()).rejects.toThrow("Unexpected Mac assets");
   const json = embedWindowsReleaseNotes(
-    readFileSync(feed, "utf8"),
+    readFileSync(feed, "utf-8"),
     version,
     "Notes"
   );

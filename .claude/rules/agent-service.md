@@ -8,6 +8,10 @@ paths:
   - "apps/server/src/memory/matters/matter-arrival*.ts"
 ---
 
+On his instruction of 20 Dec 2026, `request_host_update` takes a quote from the active main ask or steer.
+The model chooses when he has requested a check. Only the native updater may request confirmation and install.
+
+
 # The agent service, registered agents and wakes
 
 `SECURITY.md`, "Agents", is the security reading of these rules and says how the runtime and the send guard work.

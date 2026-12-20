@@ -73,7 +73,7 @@ export function rollbackInputs(root: string) {
 
 export function rollbackShape(root = join(import.meta.dir, "../..")) {
   const manifest = rollbackInputs(root).map((path) => {
-    const source = readFileSync(join(root, path), "utf8").replaceAll(
+    const source = readFileSync(join(root, path), "utf-8").replaceAll(
       "\r\n",
       "\n"
     );

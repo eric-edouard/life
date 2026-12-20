@@ -194,6 +194,9 @@ and answer Update or Later for that one release. This is a direct authenticated 
 agent decision, memory item or outgoing draft. The host chooses the package, checks compatibility and
 arms independent recovery before replacement. Unverified installations stay desktop-only.
 
+On his request of 20 Dec 2026 the main session alone may queue a local check via `request_host_update`.
+It can reopen a deferred desktop prompt. It cannot answer it or the paired-phone decision.
+
 ## Life serves no page
 
 Only `/mcp`, its OAuth, the paired phone's `GET /host-update` and `POST /host-update`, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), his card's sign-in routes (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/matches`, `POST /sign-in/1password`, his phone's app only: the `phone` claim; `http/sign-in-routes.ts`), Vault 1Password routes (`GET /vault/1password`, `POST /vault/1password/disconnect` in `http/vault-routes.ts`, and `POST /vault/1password/connect` in `http/vault-connect-route.ts` under his ruling D4, his phone's app only: the `phone` claim), his phone's onboarding and pendant pairing steps for developer reporting (`POST /reporting/phone`, his phone's app only, fixed enums alone; `http/phone-reporting-route.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;

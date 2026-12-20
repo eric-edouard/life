@@ -40,6 +40,15 @@ struct Decision: Codable {
 
     var canPublish: Bool { root != Files.root || Bundle.main.bundleURL.path == Files.app.path }
 
+    func takeCheck(enabled: Bool, now: Int64) -> Bool {
+        let file = root.appending(path: "check.json")
+        let requested = Files.read(Int64.self, file)
+        guard unlink(file.path) == 0, enabled, remote == nil, let requested,
+            requested > 0, requested <= now, now - requested < 60000
+        else { return false }
+        return ["current", "desktop", "available", "updated", "rolledBack", "failed"].contains(status.phase)
+    }
+
     func endDownload() {
         guard ["downloading", "waiting"].contains(status.phase) else { return }
         if remote != nil {

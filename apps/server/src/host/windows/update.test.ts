@@ -83,7 +83,7 @@ test("releaseNotesOf bounds and cleans untrusted plain text without interpreting
   expect(releaseNotesOf("   \r\n\t  ")).toBeUndefined();
 
   const dirty =
-    '  First\u0000 line\r\n\u001b[31mSecond\tline  \r\n\r\n\r\nThird $(calc) `whoami` "quoted"  ';
+    '  First\u0000 line\r\n\u001B[31mSecond\tline  \r\n\r\n\r\nThird $(calc) `whoami` "quoted"  ';
   expect(releaseNotesOf(dirty)).toBe(
     'First line\n[31mSecond  line\n\nThird $(calc) `whoami` "quoted"'
   );

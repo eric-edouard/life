@@ -1,10 +1,12 @@
-import { statSync } from "node:fs";
+import { lstatSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
-import { MIN } from "../../core/clock";
-import { readJson } from "../../core/files";
+import { MIN, realTime } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { LIFE_STATE_DIR } from "../../core/paths";
+import { settings } from "../../core/settings";
 
 const MAX_STATUS_BYTES = 16 * 1024;
 const MAX_NOTES = 2000;
@@ -39,18 +41,79 @@ const Status = z.strictObject({
 export function readHostUpdateStatus(dir: string, now: number) {
   const file = join(dir, "status.json");
   const stat = statSync(file, { throwIfNoEntry: false });
-  if (stat?.isFile() !== true || stat.size > MAX_STATUS_BYTES) return undefined;
+  if (stat?.isFile() !== true || stat.size > MAX_STATUS_BYTES) {
+    return undefined;
+  }
   const parsed = Status.safeParse(readJson(file));
-  if (!parsed.success) return undefined;
+  if (!parsed.success) {
+    return undefined;
+  }
   const { at, ...status } = parsed.data;
-  if (at > now || now - at >= MIN) return undefined;
+  if (at > now || now - at >= MIN) {
+    return undefined;
+  }
   if (status.phase === "available") {
     if (
       status.offerId === undefined ||
       status.target === undefined ||
       status.target === status.current
-    )
+    ) {
       return undefined;
-  } else if (status.offerId !== undefined) return undefined;
+    }
+  } else if (status.offerId !== undefined) {
+    return undefined;
+  }
   return { at, status };
+}
+
+// A single local timestamp coalesces requests. The updater alone owns offers and decisions.
+const folder = join(LIFE_STATE_DIR, "host-update");
+export function requestHostUpdate(
+  dir = folder,
+  now = realTime(),
+  enabled = settings().updateChecks !== false
+) {
+  if (!enabled) {
+    return { error: "Update checks are turned off on this computer." };
+  }
+  const current = readHostUpdateStatus(dir, now)?.status;
+  if (!current) {
+    return { error: "The installed updater is not responding." };
+  }
+  if (current.phase === "manual") {
+    return { error: "Recovery needs attention on this computer." };
+  }
+  if (
+    ![
+      "current",
+      "desktop",
+      "available",
+      "updated",
+      "rolledBack",
+      "failed",
+    ].includes(current.phase)
+  ) {
+    return { error: "An update is already in progress." };
+  }
+  writeJson(join(dir, "check.json"), now);
+  return {
+    state: "check_queued",
+    confirmOn: current.phase === "available" ? "phone or computer" : "computer",
+  };
+}
+
+export function takeHostUpdateCheck(dir = folder, now = realTime()) {
+  const file = join(dir, "check.json");
+  const stat = lstatSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) {
+    return false;
+  }
+  const at = stat.size <= 32 ? readJson(file) : undefined;
+  unlinkSync(file);
+  return (
+    typeof at === "number" &&
+    Number.isSafeInteger(at) &&
+    at <= now &&
+    now - at < MIN
+  );
 }

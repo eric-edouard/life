@@ -37,8 +37,9 @@ function publishDecision(
     linkSync(temp, join(dir, `decision-${decision.offerId}.json`));
     return true;
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "EEXIST")
+    if (error instanceof Error && "code" in error && error.code === "EEXIST") {
       return false;
+    }
     throw error;
   } finally {
     rmSync(temp, { force: true });
@@ -60,27 +61,34 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
     path,
     signInBodyLimit(),
     async (c) => {
-      if (!isHisPhone(c)) return text("phone only", 403);
+      if (!isHisPhone(c)) {
+        return text("phone only", 403);
+      }
       const post = c.req.method === "POST";
       const parsed = post
         ? Decision.safeParse(await signInJsonOf(c))
         : undefined;
-      if (parsed && !parsed.success) return text("invalid decision", 400);
+      if (parsed && !parsed.success) {
+        return text("invalid decision", 400);
+      }
       try {
         // Recheck after the last await. A phone may have been unpaired while sending its body.
-        if (!host.paired(c.get("auth").clientId) || !host.enabled())
+        if (!host.paired(c.get("auth").clientId) || !host.enabled()) {
           return text("unavailable", 403);
+        }
         const now = host.now();
         const status = readHostUpdateStatus(host.dir, now)?.status;
-        if (!parsed)
+        if (!parsed) {
           return status
             ? Response.json(status, { headers: HEADERS })
             : new Response(null, { status: 204, headers: HEADERS });
+        }
         if (
           parsed.data.offerId !== status?.offerId ||
           !publishDecision(host.dir, parsed.data, now)
-        )
+        ) {
           return text("offer changed", 409);
+        }
         return new Response(null, { status: 202, headers: HEADERS });
       } catch {
         return text("update status unavailable", 503);
@@ -104,15 +112,20 @@ export function watchServingConnector(port: number, dir = DIR) {
           "restored",
           "restarting",
         ].includes(tx.phase)
-      )
+      ) {
         return;
+      }
       const response = await fetch(`http://127.0.0.1:${port}/host-update`, {
         proxy: false,
         redirect: "error",
         signal: AbortSignal.timeout(3 * SECOND),
       });
-      if (response.status !== 401 || (await response.text()) !== "unauthorized")
+      if (
+        response.status !== 401 ||
+        (await response.text()) !== "unauthorized"
+      ) {
         return;
+      }
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       writeJson(join(dir, "serving.json"), {
         at: realTime(),

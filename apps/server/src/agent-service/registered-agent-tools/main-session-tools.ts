@@ -3,12 +3,14 @@ import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { SECOND } from "../../core/clock";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
+import { requestHostUpdate } from "../../host/status/host-update-status";
 import { answerFollowUp } from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
   forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
+import { turnsIn } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
@@ -21,6 +23,27 @@ export function mainSessionToolsOf(
   agentService: AgentService
 ): RegisteredAgentTool<z.ZodObject>[] {
   return [
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: z.strictObject({ said: z.string().trim().min(1).max(8000) }),
+      name: "request_host_update",
+      run: ({ said }, _, turn) => {
+        const active = turn && turnsIn(agentService.db).get(turn.id);
+        if (
+          !active ||
+          active.isStopped ||
+          active.isTap ||
+          !active.words.some((w) => w.text.includes(said))
+        ) {
+          return {
+            error: "Quote the owner's update request from the current turn.",
+          };
+        }
+        return requestHostUpdate();
+      },
+      says: "When the owner explicitly asks to check for or update Life on this computer, quote that request verbatim in said. Start the native updater, including reopening a deferred offer. A queued check is no proof of an update or installation. Leave confirmation to the owner in Life. Never use a shell to update.",
+    }),
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["main"],

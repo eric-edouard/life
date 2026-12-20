@@ -105,9 +105,9 @@ const descriptorsOf = (
   profiles: Record<string, Descriptor[]> | undefined
 ): Descriptor[] =>
   m.capabilities?.optionDescriptors ??
-  (m.capabilities?.optionProfileId !== undefined
-    ? (profiles?.[m.capabilities.optionProfileId] ?? [])
-    : []);
+  (m.capabilities?.optionProfileId === undefined
+    ? []
+    : (profiles?.[m.capabilities.optionProfileId] ?? []));
 
 const needsSignIn = (p: T3CatalogInstance) =>
   p.auth.status === "unauthenticated" &&

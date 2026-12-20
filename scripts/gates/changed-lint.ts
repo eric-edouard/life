@@ -152,9 +152,9 @@ if (import.meta.main) {
   );
   // Only what the repo-wide run lints: `.swiftlint.yml`'s included folders (its excluded ones via `--force-exclude`).
   const config: unknown = Bun.YAML.parse(
-    readFileSync(".swiftlint.yml", "utf8")
+    readFileSync(".swiftlint.yml", "utf-8")
   );
-  const included = SwiftLintConfig.parse(config).included;
+  const { included } = SwiftLintConfig.parse(config);
   const isSwiftClear = checkSwift(
     changed.filter(
       (file) =>
