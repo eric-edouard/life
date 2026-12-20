@@ -7,6 +7,7 @@ import { z } from "zod";
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 import { macLinkRelayModeOf } from "../../apps/server/src/host/http/mac-link";
 import { signInCodex } from "../../apps/server/src/models/providers/codex";
+import { execSyncResult } from "../shared/script-cli";
 import { createCleanEnv, installMarkerShim, readMarkerLog } from "./clean-env";
 import {
   assertNoBundledToolShadow,
@@ -117,28 +118,27 @@ test("installMarkerShim handles embedded JSON quotes, UTF-8 BOMs, and exposes sh
     const markerFile = join(clean.root, "markers.jsonl");
     const shadowMarkerFile = join(clean.root, "shadow-markers.jsonl");
 
-    installMarkerShim(shimDir, "gog", markerFile, {
+    const shimBin = "gog";
+    installMarkerShim(shimDir, shimBin, markerFile, {
       exitCode: 0,
       stdout: '{"loggedIn":true,"authMethod":"oauth"}\n',
     });
-    installMarkerShim(shadowDir, "gog", shadowMarkerFile, {
+    installMarkerShim(shadowDir, shimBin, shadowMarkerFile, {
       exitCode: 0,
       stdout: "bundled-gog\n",
     });
 
     // When shimDir leads PATH, the synthetic shim marker is recorded with valid JSON array argv & JSON stdout intact.
-    const direct = Bun.spawnSync(["gog", "auth", "status"], {
+    const direct = execSyncResult([shimBin, "auth", "status"], {
       env: { ...clean.env, PATH: `${shimDir}${delimiter}${clean.env.PATH}` },
-      stderr: "pipe",
-      stdout: "pipe",
     });
-    expect(direct.exitCode).toBe(0);
-    expect(JSON.parse(direct.stdout.toString("utf8"))).toStrictEqual({
+    expect(direct.code).toBe(0);
+    expect(JSON.parse(direct.stdout)).toStrictEqual({
       authMethod: "oauth",
       loggedIn: true,
     });
     expect(readMarkerLog(markerFile)).toMatchObject([
-      { argv: ["auth", "status"], bin: "gog" },
+      { argv: ["auth", "status"], bin: shimBin },
     ]);
 
     // BOM-prefixed Windows PowerShell logs parse cleanly too.
@@ -152,15 +152,13 @@ test("installMarkerShim handles embedded JSON quotes, UTF-8 BOMs, and exposes sh
     ]);
 
     // When a bundled tool precedes shimDir on PATH, marker assertion detects that shimDir was NOT invoked.
-    const shadowed = Bun.spawnSync(["gog", "auth", "status"], {
+    const shadowed = execSyncResult([shimBin, "auth", "status"], {
       env: {
         ...clean.env,
         PATH: `${shadowDir}${delimiter}${shimDir}${delimiter}${clean.env.PATH}`,
       },
-      stderr: "pipe",
-      stdout: "pipe",
     });
-    expect(shadowed.exitCode).toBe(0);
+    expect(shadowed.code).toBe(0);
     expect(readMarkerLog(markerFile)).toHaveLength(1);
     expect(readMarkerLog(shadowMarkerFile)).toHaveLength(1);
   } finally {
