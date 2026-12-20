@@ -15,7 +15,7 @@ import { ownerNameOf, parseOwnerEntry } from "../records/people-file";
 
 const PART = /<!-- part:(\w+) -->([\s\S]*?)<!-- \/part -->/g;
 
-const keptSource = keptReader((path) => readFileSync(path, "utf-8"), 128);
+const keptSource = keptReader((path) => readFileSync(path, "utf8"), 128);
 /** A versioned prompt's source, bounded and invalidated by the canonical file stamp. */
 const readPromptSource = (prompt: string) =>
   keptSource(join(LIFE_CODE_DIR, "prompts", `${prompt}.md`));
@@ -35,10 +35,10 @@ export const MAY_KEEP = "mayKeep";
 /** The part on while a history month's call shows a conversation he had in person with the person (`personal/histories.ts`). */
 export const IN_PERSON = "inPerson";
 /** The call parts: parts no add-on switches, on only when the call says so (`on`). */
-const CALL_PARTS = new Set([IN_PERSON, MAY_KEEP]);
+const CALL_PARTS = [IN_PERSON, MAY_KEEP];
 
 const isOn = (part: string, on: readonly string[]) =>
-  CALL_PARTS.has(part) ? on.includes(part) : hasAddOn(part as AddOn);
+  CALL_PARTS.includes(part) ? on.includes(part) : hasAddOn(part as AddOn);
 
 const keptOwnerName = keptReader((file) =>
   ownerNameOf(parseOwnerEntry(readFileSync(file, "utf8")))
@@ -97,8 +97,8 @@ export const briefText = (
  */
 export function promptNameOf(prompt: string, on: readonly string[] = []) {
   const parts = partsIn(readPromptSource(prompt));
-  const off = parts.filter((p) => !(CALL_PARTS.has(p) || isOn(p, [])));
-  const calls = parts.filter((p) => CALL_PARTS.has(p) && on.includes(p));
+  const off = parts.filter((p) => !(CALL_PARTS.includes(p) || isOn(p, [])));
+  const calls = parts.filter((p) => CALL_PARTS.includes(p) && on.includes(p));
   const without =
     off.length === 0 ? prompt : `${prompt}-without-${off.join("-")}`;
   return calls.length === 0 ? without : `${without}-with-${calls.join("-")}`;
