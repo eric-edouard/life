@@ -16,13 +16,13 @@ import Testing
     try Summaries.checkHome(home)
     let redirect = root.appending(path: "redirect")
     try files.createSymbolicLink(at: redirect, withDestinationURL: home)
-    #expect(throws: Error.self) { try Summaries.checkHome(redirect) }
+    #expect(throws: CocoaError.self) { try Summaries.checkHome(redirect) }
     try files.createSymbolicLink(
         at: home.appending(path: "AGENTS.override.md"), withDestinationURL: root.appending(path: "missing"))
-    #expect(throws: Error.self) { try Summaries.checkHome(home) }
+    #expect(throws: CocoaError.self) { try Summaries.checkHome(home) }
     try files.removeItem(at: home.appending(path: "AGENTS.override.md"))
     try Data().write(to: home.appending(path: "AGENTS.md"))
-    #expect(throws: Error.self) { try Summaries.checkHome(home) }
+    #expect(throws: CocoaError.self) { try Summaries.checkHome(home) }
     try Data("invalid".utf8).write(to: marker)
-    #expect(throws: Error.self) { try Summaries.selectedHome(in: root) }
+    #expect(throws: CocoaError.self) { try Summaries.selectedHome(in: root) }
 }
