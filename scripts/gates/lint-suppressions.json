@@ -705,7 +705,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/agent-service/main-session/spoken-and-told-asks.test.ts": {
@@ -734,10 +734,10 @@
   },
   "apps/server/src/agent-service/main-session/thread-entries.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/agent-service/main-session/turn-trace-correlation.test.ts": {
