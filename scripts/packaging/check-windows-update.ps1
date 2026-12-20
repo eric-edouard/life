@@ -61,6 +61,32 @@ public static class UpdateProbeWin {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EachWindow f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+  static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, UIntPtr n, StringBuilder buffer, uint flags, uint ms, out UIntPtr result);
+  public sealed class Control {
+    public IntPtr Handle;
+    public string Caption, Kind;
+    public bool Enabled;
+  }
+  // Foreign WinForms children: GetWindowText only reads top-level captions across processes.
+  public static Control[] VisibleChildren(IntPtr parent, int process) {
+    var found = new List<Control>();
+    EnumChildWindows(parent, (h, l) => {
+      uint pid;
+      GetWindowThreadProcessId(h, out pid);
+      if (pid != process || !IsWindowVisible(h)) return true;
+      var cls = new StringBuilder(128);
+      GetClassName(h, cls, cls.Capacity);
+      var text = new StringBuilder(4096);
+      UIntPtr result;
+      if (SendMessageTimeout(h, 0x000D, (UIntPtr)4096u, text, 2, 1000, out result) != IntPtr.Zero)
+        found.Add(new Control { Handle = h, Caption = text.ToString(), Kind = cls.ToString(), Enabled = IsWindowEnabled(h) });
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
+  }
   public static List<IntPtr> WindowsOf(int process) {
     var found = new List<IntPtr>();
     EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == process && IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
@@ -119,7 +145,7 @@ function DiagnoseTray {
   $alive = [bool](Get-Process -Id $TrayPid -ErrorAction SilentlyContinue)
   $wins = @([UpdateProbeWin]::AllWindowsOf($TrayPid))
   $winText = if ($wins.Count -gt 0) { $wins -join '; ' } else { '<none>' }
-  return "trayPid=$TrayPid alive=$alive windows=[$winText]"
+  return "trayPid=$TrayPid alive=$alive windows=[$winText] children=[$script:observed]"
 }
 
 function WaitFor([string]$what, [int]$seconds, [scriptblock]$done) {
@@ -151,54 +177,20 @@ function FindPromptWindow {
   return $null
 }
 
-function FindChild($win, [string]$idOrName) {
-  foreach ($e in $win.FindAll('Descendants', $all)) {
-    try {
-      # PowerShell 5.1 WinForms can expose only MSAA roles and accessible labels, not Control.Name.
-      $ui = $e.Current
-      if ($ui.IsOffscreen) { continue }
-      if ($ui.AutomationId -eq $idOrName) { return $e }
-      $role = $ui.ControlType
-      if ($role -eq [System.Windows.Automation.ControlType]::Button) {
-        if ($idOrName -eq 'UpdateLaterButton' -and $ui.Name -eq 'Later') { return $e }
-        if ($idOrName -eq 'UpdateNowButton' -and $ui.Name -eq 'Update') { return $e }
-      }
-      if ($idOrName -eq 'UpdateNotes' -and $role -eq [System.Windows.Automation.ControlType]::Edit) { return $e }
-      if ($role -eq [System.Windows.Automation.ControlType]::Text) {
-        if ($idOrName -eq 'UpdateHeading' -and $ui.Name -like 'Life * is available') { return $e }
-        if ($idOrName -eq 'UpdateStatus' -and $ui.Name -notlike 'Life * is available') { return $e }
-      }
-    } catch { }
-  }
-  return $null
-}
-
-function ReadElementText($el) {
-  if ($null -eq $el) { return '' }
-  try {
-    $tp = $el.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
-    return $tp.DocumentRange.GetText(-1)
-  } catch { }
-  try {
-    $vp = $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-    return [string]$vp.Current.Value
-  } catch { }
-  return [string]$el.Current.Name
-}
-
+# Inspect the actual child HWNDs. Control.Name is not a stable AutomationId on .NET Framework.
 function ReadPromptState($win) {
-  $heading = FindChild $win 'UpdateHeading'
-  $notes = FindChild $win 'UpdateNotes'
-  $status = FindChild $win 'UpdateStatus'
-  $nowBtn = FindChild $win 'UpdateNowButton'
-  $laterBtn = FindChild $win 'UpdateLaterButton'
-  return @{
-    heading = if ($heading) { [string]$heading.Current.Name } else { '' }
-    notes = ReadElementText $notes
-    status = if ($status) { [string]$status.Current.Name } else { '' }
-    updateEnabled = if ($nowBtn) { [bool]$nowBtn.Current.IsEnabled } else { $false }
-    laterEnabled = if ($laterBtn) { [bool]$laterBtn.Current.IsEnabled } else { $false }
+  $controls = [UpdateProbeWin]::VisibleChildren([IntPtr]$win.Current.NativeWindowHandle, $TrayPid)
+  $state = @{ heading = ''; notes = ''; status = ''; updateEnabled = $false; laterEnabled = $false }
+  foreach ($control in $controls) {
+    $caption = $control.Caption
+    if ($control.Kind -like '*EDIT*') { $state.notes = $caption }
+    elseif ($caption -eq 'Update') { $state.updateEnabled = $control.Enabled; $state.UpdateNowButton = $control.Handle.ToInt64() }
+    elseif ($caption -eq 'Later') { $state.laterEnabled = $control.Enabled; $state.UpdateLaterButton = $control.Handle.ToInt64() }
+    elseif ($caption -like 'Life * is available') { $state.heading = $caption }
+    elseif ($caption) { $state.status = $caption }
   }
+  $script:observed = ($controls | ForEach-Object { "$($_.Kind) enabled=$($_.Enabled) chars=$($_.Caption.Length)" }) -join '; '
+  return $state
 }
 
 function LifeIcon {
@@ -257,7 +249,9 @@ switch ($Action) {
   'click-prompt' {
     $win = WaitFor 'the Update Life prompt' $TimeoutSeconds { FindPromptWindow }
     $btn = WaitFor "prompt button '$Target'" $TimeoutSeconds {
-      $b = FindChild $win $Target
+      $state = ReadPromptState $win
+      if (!$state[$Target]) { return $null }
+      $b = $AE::FromHandle([IntPtr]$state[$Target])
       if ($b -and $b.Current.IsEnabled) { return $b }
       return $null
     }
