@@ -190,6 +190,12 @@ public struct ConnectionMachine: Sendable {
         guard started, availability == .poweredOn else { return [] }
         if case .ready = state { return [] }
         if let device {
+            // Keep an active link-up or iOS pairing prompt intact when the pairing sheet opens after `forget()`.
+            switch state {
+            case .discovering(device), .pairingPending(device):
+                return []
+            default: break
+            }
             // A known Pendant is a pending connect, never a scan: it completes whenever it comes back in range.
             let stop: [ConnectionEffect] = state == .scanning ? [.stopScan] : []
             state = .connecting(device)

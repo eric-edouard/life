@@ -1,0 +1,20 @@
+{
+  "name": "Owner voice ready enables instant feedback",
+  "origins": {
+    "a": "ABC234"
+  },
+  "voice": {
+    "ownerVoice": "ready"
+  },
+  "steps": [
+    {
+      "reads": {
+        "change_setting": "design/read_settings.json",
+        "read_settings": "design/read_settings.json",
+        "read_life_conversation": "wire/life/read_life_conversation.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

@@ -1,14 +1,17 @@
 import XCTest
 
 @MainActor final class OmiSetupTests: FlowTest {
-    func testReadLightGuideBeforePairing() {
+    private static var pendantOnboardingHex: String {
         // A fresh onboarding record after the notifications step, scoped to this launch.
         let setup = """
             {"isBegun":true,"hasCompletedFlow":false,"answered":[],"left":[],
              "hasNoPendant":false,"skippedAccesses":["notifications"]}
             """
-        let data = setup.utf8.map { String(format: "%02x", $0) }.joined()
-        launch("S1", extraArguments: ["-onboarding", "<\(data)>", "-fakePendant", "neverSetUp"])
+        return setup.utf8.map { String(format: "%02x", $0) }.joined()
+    }
+
+    func testReadLightGuideBeforePairing() {
+        launch("S1", extraArguments: ["-onboarding", "<\(Self.pendantOnboardingHex)>", "-fakePendant", "neverSetUp"])
         let guide = "pendant.lightGuide.open"
         tap(guide)
         let clock = app.descendants(matching: .any).matching(
@@ -18,5 +21,112 @@ import XCTest
         tap(guide)
         vanishes(clock, "the guide folds away without leaving setup")
         appears(app.buttons["Pair Omi"], "pairing stays available")
+    }
+
+    /// Bluetooth off vs Bluetooth permission denied must show distinct guidance and actions.
+    func testBluetoothOffVsDeniedGuidance() {
+        launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothOff"])
+        appears(element("pendant.sheet"), "the Pendant sheet")
+        tap("pendant.more")
+        app.buttons["Replace this pendant"].tap()
+        let replaceNow = app.buttons["Replace now"]
+        appears(replaceNow, "Replace now confirmation button")
+        replaceNow.tap()
+        appears(element("pendant.pairSheet"), "the pairing sheet with Bluetooth off")
+        appears(text("Bluetooth is off"), "Bluetooth off guidance")
+        let pairOpenSettings = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Open Settings")
+        ).firstMatch
+        XCTAssertFalse(pairOpenSettings.exists, "Bluetooth off must not offer app Settings button in pair sheet")
+        app.terminate()
+
+        launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothUnauthorized"])
+        appears(element("pendant.sheet"), "the Pendant sheet with Bluetooth denied")
+        appears(text("Bluetooth is off for Life"), "Pendant sheet Bluetooth permission denied guidance")
+        tap("pendant.more")
+        app.buttons["Replace this pendant"].tap()
+        let replaceDenied = app.buttons["Replace now"]
+        appears(replaceDenied, "Replace now confirmation button (Bluetooth denied)")
+        replaceDenied.tap()
+        appears(element("pendant.pairSheet"), "the pairing sheet with Bluetooth denied")
+        appears(text("for Life"), "Bluetooth permission denied guidance in pair sheet")
+        appears(app.buttons["Open Settings"], "Open Settings action for Bluetooth denied")
+        appears(app.buttons["Try again"], "Try again action for Bluetooth denied")
+    }
+
+    /// Pairing with no known pendant kind must never imply Limitless-specific LED advice.
+    func testUnknownAccessoryNeverImpliesLimitlessLED() {
+        launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "lookingForUnknown"])
+        appears(element("pendant.sheet"), "the Pendant sheet")
+        tap("pendant.pair")
+        appears(element("pendant.pairSheet"), "the pairing sheet")
+        appears(text("Looking nearby"), "active scan for unknown accessory")
+        XCTAssertFalse(
+            text("steady blue").exists,
+            "unknown accessory scan must never imply Limitless steady-blue LED advice")
+        let showGuide = app.buttons["Show light guide"]
+        appears(showGuide, "Show light guide chip")
+        showGuide.tap()
+        appears(text("Choose a pendant"), "neutral model picker shown when pendant kind is unknown")
+        XCTAssertFalse(
+            text("steady blue").exists,
+            "unknown accessory light guide must not assume Limitless before user picks a model")
+    }
+
+    /// Eligible Omi firmware update in onboarding requires explicit consent, shows progress, and verifies install.
+    func testOmiUpdateConsentAndProgressInOnboarding() {
+        launch(
+            "S1",
+            extraArguments: ["-onboarding", "<\(Self.pendantOnboardingHex)>", "-fakePendant", "omiOldFirmware"])
+        let pairOmi = app.buttons["Pair Omi"]
+        appears(pairOmi, "Pair Omi button")
+        pairOmi.tap()
+        appears(element("pendant.omiUpdate.title"), "Omi firmware update card")
+        appears(text("3.0.19"), "current Omi firmware version")
+        let updateNow = element("pendant.omiUpdate.start")
+        appears(updateNow, "explicit Update now consent button")
+        updateNow.tap()
+        appears(text("Updated to"), "verified post-restart firmware update completion", within: 30)
+    }
+
+    /// Voice setup surfaces live backlog sync progress with immediate iPhone escape, and ready screen shows live wake
+    /// check + non-blocking Done (plus notification prompt when notifications aren't authorized).
+    func testVoiceSetupBacklogEscapeAndNotificationPrompt() {
+        launch("OV1", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "firstSync"])
+        let yourVoice = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
+        appears(yourVoice, "Your voice row in Settings")
+        if !yourVoice.isHittable { app.swipeUp() }
+        yourVoice.tap()
+        let readiness = element("ownerVoice.pendantReadiness")
+        appears(readiness, "live pendant readiness on prompt")
+        poll("pending backlog surfaces live sync count on prompt") {
+            let label = readiness.label
+            return label.contains("Syncing earlier audio") || label.contains("Your pendant is ready")
+        }
+        let startWithPendant = app.buttons["Start with pendant"]
+        appears(startWithPendant, "Start with pendant button")
+        startWithPendant.tap()
+        let usePhone = element("ownerVoice.usePhoneInstead")
+        appears(usePhone, "Record on iPhone instead escape while pendant prepares")
+        usePhone.tap()
+        vanishes(element("ownerVoice.pendantStarting"), "escaped pending pendant backlog into iPhone mic")
+        app.terminate()
+
+        launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])
+        let yourVoiceReady = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Your voice")).firstMatch
+        appears(yourVoiceReady, "Your voice row in Settings (ready)")
+        if !yourVoiceReady.isHittable { app.swipeUp() }
+        yourVoiceReady.tap()
+        appears(text("Your voice is set up"), "voice ready screen")
+        let enableFeedback = app.buttons["Enable instant feedback"]
+        appears(enableFeedback, "Enable instant feedback button")
+        enableFeedback.tap()
+        appears(text("Instant feedback is on"), "instant feedback enabled state")
+        appears(element("ownerVoice.liveWakeTest"), "non-blocking Try saying Hey Life card")
+        appears(element("ownerVoice.notificationPrompt"), "inline notification permission prompt when not authorized")
+        let done = app.buttons["Done"]
+        appears(done, "Done remains immediately available")
+        XCTAssertTrue(
+            done.isEnabled && done.isHittable, "Done must never be blocked by live wake or notification prompt")
     }
 }

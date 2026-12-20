@@ -630,18 +630,25 @@ import XCTest
         tap("pendant.more")
         app.buttons["Replace this pendant"].tap()
         appears(app.staticTexts["Replace"], "the Replace confirmation sheet")
-        tap("pendant.replace.confirm")
+        let replaceNow = app.buttons["Replace now"]
+        appears(replaceNow, "Replace now confirmation button")
+        replaceNow.tap()
         appears(element("pendant.pairSheet"), "the Replace pairing sheet")
         // First replacement connect stalls at iOS Bluetooth pairing -> bounded 60 s give-up shows Not paired + Try again.
-        let tryAgain = app.buttons["Try again"]
-        appears(tryAgain, "Try again after Not paired", within: 75)
-        XCTAssertTrue(app.staticTexts["Not paired"].exists, "replacement failure must reach Not paired")
+        appears(app.staticTexts["Not paired"], "Not paired after replacement pairing timeout", within: 75)
+        let tryAgain = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Try again")
+        ).firstMatch
+        appears(tryAgain, "Try again inside PairPendantSheet", within: 5)
         tryAgain.tap()
         // Retry retains the same device (never drops back to Looking nearby) and transitions cleanly to Paired + Done.
         XCTAssertFalse(
             app.staticTexts["Looking nearby"].exists, "Try again must retry the same device without rescanning")
-        appears(element("pendant.pair.done"), "Done after replacement retry recovers", within: 15)
-        tap("pendant.pair.done")
+        let done = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Done")
+        ).firstMatch
+        appears(done, "Done after replacement retry recovers", within: 15)
+        done.tap()
     }
 }
 

@@ -171,7 +171,10 @@ import LifeTransport
             var advance: Bool?
         }
         /// `"voice": {}`: the fake voice server is paired. `clip`: the fixture a cited turn's clip is, when not the wire's.
-        internal struct VoiceServer: Decodable, Sendable { internal var clip: String? }
+        internal struct VoiceServer: Decodable, Sendable {
+            internal var clip: String?
+            internal var ownerVoice: String?
+        }
         var name: String
         var origins: [String: String]
         var steps: [Step]
@@ -436,6 +439,13 @@ import LifeTransport
         /// anything else it doesn't hold.
         private static func voiceReply(to url: URL, held: Held, log: ([String: Any]) -> Void) -> Reply {
             log(["voice": url.path()])
+            switch url.path() {
+            case "/owner-voice":
+                return json(["state": held.scenario.voice?.ownerVoice ?? "needed"])
+            case "/owner-voice/wake-seeds":
+                return json(["state": "needed", "count": 0])
+            default: break
+            }
             let file: String? =
                 switch url.path() {
                 case "/turns/clip": held.scenario.voice?.clip ?? "wire/turn-clip.json"

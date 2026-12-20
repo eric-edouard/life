@@ -641,6 +641,14 @@ final class CaptureStore {
                     }
                 }
                 let directory = URL.temporaryDirectory.appending(path: "fake-\(UUID())", directoryHint: .isDirectory)
+                if scenario.isSetUp {
+                    UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
+                    let kind: DeviceKind = transport is FakeOmiTransport ? .omi : .limitless
+                    UserDefaults.standard.set(kind.rawValue, forKey: Self.knownKindKey)
+                } else {
+                    UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
+                    UserDefaults.standard.removeObject(forKey: Self.knownKindKey)
+                }
                 // Like a relaunch with a paired Pendant: a pending connect to it, not a scan.
                 boot(transport, directory: directory, knownDevice: scenario.isSetUp ? id : nil)
             }

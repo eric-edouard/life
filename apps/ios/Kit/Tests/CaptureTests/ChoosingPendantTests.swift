@@ -40,6 +40,20 @@ import Testing
         #expect(machine.handle(.disconnected(id, .linkLost(nil))).isEmpty)
     }
 
+    @Test func discoverDoesNotClobberActivePairingHandshake() {
+        var machine = scanning()
+        let one = heard(1)
+        let id = one[0].id
+        _ = machine.handle(.discovered(one))
+        _ = machine.handle(.linkUp(id))
+        _ = machine.handle(.pairingRequired(id))
+        #expect(machine.state == .pairingPending(id))
+        // Opening PairPendantSheet after Replace fires `.discover`; it must not reset `.pairingPending` to `.connecting`.
+        #expect(machine.handle(.discover).isEmpty)
+        #expect(machine.state == .pairingPending(id))
+        #expect(machine.handle(.retryPairing(id)) == [.disconnect])
+    }
+
     @Test func cancellingReplacementKeepsTheOldPendantExcludedUntilScanAgain() {
         var machine = scanning()
         let old = heard(1)

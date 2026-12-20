@@ -318,7 +318,7 @@ struct OnboardingFlowView: View {
                     OmiUpdateSection(isPairing: true).appears(Motion.arrives)
                 }
                 if let pendantKind, pendantPairing != .paired,
-                    !PendantPairing.waitsForBluetooth(capture.shown.connection)
+                    pairingFailure?.needsBluetoothSettings != true, pairingFailure != .bluetoothUnsupported
                 {
                     QuietChip(title: isExpanded ? "Hide light guide" : "Show light guide") {
                         Motion.animate(Motion.onboardingStep) {

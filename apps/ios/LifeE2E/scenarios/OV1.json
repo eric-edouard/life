@@ -1,0 +1,19 @@
+{
+  "name": "Owner voice setup needed with pendant backlog",
+  "origins": {
+    "a": "ABC234"
+  },
+  "voice": {
+    "ownerVoice": "needed"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_settings": "design/read_settings.json",
+        "read_life_conversation": "wire/life/read_life_conversation.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

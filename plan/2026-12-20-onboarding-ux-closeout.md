@@ -119,7 +119,7 @@ Zero personal pilot names, emails, phones, handles, or secrets. Counts at audit 
   - **Omi OTA clarity (`ISS-36`):** verify `OmiUpdateCard` keeps explicit consent + post-restart verification while keeping clear progress and non-blocking continuation for `3.0.21` hardware.
   - **Checks:** Swift tests in `apps/ios/Kit/Tests/` (`CaptureTests`, `FieldDictationTests`) proving preflight readiness copy/states, live sync status formatting, notification authorization states (`.notDetermined`, `.denied`, `.authorized`), and live wake confirmation state transitions without blocking `"Done"`.
 
-- [ ] U4 · iOS `LifeE2E` onboarding & pendant flows (`ISS-54` / M2c progress)
+- [x] U4 · iOS `LifeE2E` onboarding & pendant flows (`ISS-54` / M2c progress)
   - **Callers & files:** `apps/ios/LifeE2E/Flows.swift`, `apps/ios/Life/Pendant/FakeScenario.swift`, `plan/2026-12-20-installation-onboarding-reliability.md`.
   - Add app-level `LifeE2E` coverage for the missing UI-consumer flows: Bluetooth off vs permission denied guidance, unknown accessory neutral LED copy, Omi update consent + progress, voice setup with pending backlog + `"Record on iPhone instead"` escape + notification prompt, and replacement retry recovery.
   - Update `plan/2026-12-20-installation-onboarding-reliability.md` honestly: record every newly verified `LifeE2E` flow and leave M2c `[ ]` (naming any remaining unexercised items like real-hardware/live-clock clauses) unless every clause in M2c is genuinely proven.

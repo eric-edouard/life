@@ -11,6 +11,8 @@
         case paused
         case busyElsewhere
         case bluetoothOff
+        case bluetoothUnauthorized
+        case lookingForUnknown
         case corruptPage
         case disconnectMidDrain
         /// First launch: no Pendant paired yet, so Life scans; one turns up a few seconds later.
@@ -54,11 +56,14 @@
             UserDefaults.standard.string(forKey: launchKey).flatMap(FakeScenario.init)
         }
 
-        /// Every scenario but `neverSetUp`, `severalNearby` and the first setups of an old Omi is a Pendant paired
-        /// before, like a relaunch.
+        /// Every scenario but `neverSetUp`, `severalNearby`, `bluetoothUnauthorized` and the first setups of an old Omi
+        /// is a Pendant paired before, like a relaunch.
         var isSetUp: Bool {
-            ![.neverSetUp, .severalNearby, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread]
-                .contains(self)
+            ![
+                .neverSetUp, .severalNearby, .bluetoothUnauthorized, .lookingForUnknown,
+                .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread,
+            ]
+            .contains(self)
         }
 
         /// The simulated device and its Bluetooth identifier.
@@ -100,6 +105,10 @@
                 await fake.setBusyWithOtherClient(true)
             case .bluetoothOff:
                 await fake.setBluetooth(.poweredOff)
+            case .bluetoothUnauthorized:
+                await fake.setBluetooth(.unauthorized)
+            case .lookingForUnknown:
+                await fake.setInRange(false)
             case .corruptPage:
                 await fake.record(pages: 40)
                 // A run of unreadable pages, which share one card.
