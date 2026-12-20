@@ -354,19 +354,11 @@ async function refusal(dir: string, m: Manifest, to: Install) {
   if (!isEmpty(to.data)) {
     throw new Error(`${to.data} is not empty: nothing was changed`);
   }
-  const listed = new Map(m.files.map((f) => [f.path, f.sha256]));
-  // A state file is never written over: one there that is not the export's own refuses the import, and so does any
-  // of an install's marks (its settings, the watcher's store and cursor) even when the export has none.
-  const marks = [SETTINGS, ...Object.values(storeFiles())].map(
-    (p) => `state/${pathIn(LIFE_STATE_DIR, p)}`
-  );
-  const states = new Set([
-    ...marks,
-    ...m.files.map((f) => f.path).filter((p) => p.startsWith("state/")),
-  ]);
-  for (const p of states) {
-    const at = join(to.state, p.slice("state/".length));
-    if (existsSync(at) && (await sha256Of(at)) !== listed.get(p)) {
+  // Even an install mark absent from the export must not already exist.
+  for (const file of [SETTINGS, ...Object.values(storeFiles())]) {
+    const path = pathIn(LIFE_STATE_DIR, file);
+    const at = join(to.state, path);
+    if (existsSync(at) && !m.files.some((f) => f.path === `state/${path}`)) {
       throw new Error(`${at} holds another file: nothing was changed`);
     }
   }
@@ -407,37 +399,31 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
   }
 }
 
-const putState = async (
-  _dir: string,
-  m: Manifest,
-  staged: string,
-  to: Install
-): Promise<void> => {
-  const { state } = to;
-  const stagedAgentService = join(
-    staged,
-    pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE)
-  );
-  rehomeRestoredAgentServiceNotes(stagedAgentService, state);
-  const files = m.files.flatMap((f) => {
+/** Compare with the verified bytes we actually install, including relocated internal paths. */
+async function putState(m: Manifest, staged: string, state: string) {
+  const service = pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE);
+  rehomeRestoredAgentServiceNotes(join(staged, service), state);
+  const files = [];
+  for (const f of m.files) {
     const { part, path } = partOf(f.path);
-    return part === "state"
-      ? [
-          {
-            from: join(staged, path),
-            to: join(state, path),
-            sha256: f.sha256,
-            isProject: isInProject(path),
-          },
-        ]
-      : [];
-  });
+    if (part !== "state") continue;
+    const from = join(staged, path);
+    const to = join(state, path);
+    if (existsSync(to)) {
+      const expected = path === service ? await sha256Of(from) : f.sha256;
+      if ((await sha256Of(to)) !== expected)
+        throw new Error(`${to} holds another file: nothing was changed`);
+      continue;
+    }
+    files.push({ from, to, sha256: f.sha256, isProject: isInProject(path) });
+  }
   await putRestoredFiles(files.filter((f) => f.isProject));
-  for (const f of files.filter((file) => !file.isProject)) {
+  for (const f of files) {
+    if (f.isProject) continue;
     mkdirSync(dirname(f.to), { recursive: true });
     renameSync(f.from, f.to);
   }
-};
+}
 
 /** Whether a manifest path is in the embedded T3 server's base folder: an older export may hold it, it is never restored. */
 const isNeverRestored = (p: string) =>
@@ -494,7 +480,7 @@ export async function restore(dir: string, to: Install = HERE) {
       }
     }
     await recount(m, at, kept);
-    await putState(dir, m, side.state, to);
+    await putState(m, side.state, to.state);
     for (const p of kept
       ? ["data" as const]
       : ["archive" as const, "data" as const]) {

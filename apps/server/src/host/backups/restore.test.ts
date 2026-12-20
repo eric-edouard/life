@@ -686,7 +686,7 @@ describe("current service restore", (): void => {
   ]) {
     it(`refuses an incompatible current store before publication: ${statement}`, async (): Promise<void> => {
       const to = install();
-      const dir = await incompatibleExport(statement);
+      const dir = await serviceExport(statement);
       await expect(restore(dir, to)).rejects.toThrow(
         "Unsupported restored service store"
       );
@@ -696,7 +696,7 @@ describe("current service restore", (): void => {
     });
   }
 });
-const incompatibleExport = async (statement: string): Promise<string> => {
+const serviceExport = async (statement: string): Promise<string> => {
   await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
   try {
     using db = new Database(AGENT_SERVICE_STORE, { create: true });
@@ -740,4 +740,31 @@ test("an older export holding the embedded T3 server's folder restores without i
   expect(existsSync(join(to.state, "agent-service", "t3"))).toBe(false);
   expect(existsSync(`${to.state}.importing`)).toBe(false);
   expect(rowsIn(join(to.archive, "whatsapp.sqlite"))).toEqual({ messages: 2 });
+});
+
+test("an interrupted restore accepts only its own relocated service store", async () => {
+  const dir =
+    await serviceExport(String.raw`insert into agent (id,name,brief,runtime,role,status,folder,created_at)
+ values ('agt_000000000001','Test','Test','pi',null,'active','C:\old\state\agent-service\agents\test','2026-12-01T00:00:00Z')`);
+  const to = install();
+  await restore(dir, to);
+  const file = join(to.state, "agent-service", "agent-service.sqlite");
+  const relocated = await sha256Of(file);
+  {
+    using db = new Database(file, { readonly: true });
+    expect(db.query("select folder from agent").get()).toEqual({
+      folder: join(to.state, "agent-service", "agents", "test"),
+    });
+  }
+  // Recreate the boundary after state was installed but before data was moved.
+  await rm(to.data, { recursive: true });
+  await restore(dir, to);
+  expect(await sha256Of(file)).toEqual(relocated);
+  expect(isSetUp(to.data)).toBe(true);
+  await rm(to.data, { recursive: true });
+  appendFileSync(file, "unrelated");
+  const other = await sha256Of(file);
+  await expect(restore(dir, to)).rejects.toThrow("holds another file");
+  expect(await sha256Of(file)).toBe(other);
+  expect(existsSync(to.data)).toBe(false);
 });
