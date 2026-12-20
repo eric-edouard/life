@@ -88,6 +88,8 @@ public struct Backlog: Sendable, Equatable {
 
 public enum ChargingState: Sendable, Equatable {
     case charging
+    /// Confirmed not charging (Omi `19B10013 == 0`).
+    case notCharging
     /// The sources disagree on every other value; kept raw until seen on hardware.
     case unverified(UInt64)
 }

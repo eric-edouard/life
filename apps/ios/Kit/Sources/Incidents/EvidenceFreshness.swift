@@ -38,3 +38,11 @@ public enum EvidenceFreshness: Sendable, Equatable {
         self = age <= Double(freshFor.components.seconds) ? .fresh : .stale
     }
 }
+
+extension CaptureStatus {
+    /// True only while connected and confirmed charging within `EvidenceFreshness.freshFor`.
+    public func isChargingCurrent(now: Date) -> Bool {
+        guard case .ready = connection, let charging, charging.value == .charging else { return false }
+        return EvidenceFreshness.isCurrent(charging.at, connected: true, now: now)
+    }
+}

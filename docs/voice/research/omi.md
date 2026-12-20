@@ -119,6 +119,10 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   ADVANCE_ID past what it fsync'd, a new life on a new ring id) and sends each record raw to the server under its own source, `android-omi`.
 - **The light.** Pendant light and Developer tools' Pendant light off write the dim ratio (`19B10011`, one byte 0 to
   100, kept on the device; 0 is dark, `led.c`), checked at `Omi_CV1_v3.0.26` (19 Dec 2026).
+- **Charging.** Beside the standard battery level (`2A19`), the settings service exposes a read/notify charging bit
+  (`19B10013`, one byte: 1 charging, 0 not charging; `transport.c`, checked at `Omi_CV1_v3.0.21` and `3.0.26`). Life
+  reads and subscribes to it per link, clears it on each new link and ignores any other byte so stale or unknown values
+  never show as charging or unlock a low-battery firmware update.
 - **Updating it.** The iPhone app carries Omi's 3.0.26 image (`apps/ios/Life/Pendant/OmiFirmware/`, pinned by its
   SHA-256 in a test) and uploads it over MCUmgr (Nordic's iOSMcuManagerLibrary), as Omi's app does: no download.
   Offered only to a CV1 (Device Information model "Omi CV 1", or no model read and a 3.x revision; no hardware check,

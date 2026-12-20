@@ -74,8 +74,6 @@ public actor DrainCoordinator: OmiUpdateDrain {
         /// Nothing is sent to an Omi (no clock, no INFO, no read, no ack) until its firmware passed the gate
         /// (`checkFirmware`); a Limitless Pendant has no gate.
         var isFirmwareChecked: Bool
-        /// The standard battery level (0x2A19) answered on this connection, so it wins over status messages.
-        var hasBatteryLevel = false
         var drain: Drain?
         /// ACKs the device answers before they free (`DeviceCodec.awaitsAcknowledgeReply`), by request id: the index
         /// each frees through. The link stays up until each is answered or times out.
@@ -130,6 +128,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// The firmware revision read on this link (`checkFirmware`), reset at each link up so an update between
     /// connections counts. `status.firmwareRevision` keeps the last one read, so the screen doesn't flicker.
     private var linkRevision: String?
+    /// Whether the standard battery level (0x2A19) and Omi charging status (19B10013) answered on this link.
+    private var linkHasBatteryLevel = false
+    private var linkHasChargingStatus = false
     private var writesInFlight = 0
     /// An Omi firmware update holds the pendant (`OmiFirmwareUpdate`): nothing is written to it (no clock, read, drain
     /// or ack) and a silent link isn't taken for one held elsewhere. Its link may come and go meanwhile.
@@ -338,8 +339,11 @@ public actor DrainCoordinator: OmiUpdateDrain {
             status.lastContact = now()
             status.linksUp += 1
             linkRevision = nil
-            // A model from an earlier link never counts, like its revision.
+            linkHasBatteryLevel = false
+            linkHasChargingStatus = false
+            // A model and charge state from an earlier link never count, like its revision.
             status.modelNumber = nil
+            status.charging = nil
             await apply(connection.handle(.linkUp(id)))
         case .ready(let id, let kind):
             guard !isOffLinkForFirmwareUpdate else { return }
@@ -355,10 +359,17 @@ public actor DrainCoordinator: OmiUpdateDrain {
         case .pairingRequired(let id): await apply(connection.handle(.pairingRequired(id)))
         case .disconnected(let id, let reason): await apply(connection.handle(.disconnected(id, reason)))
         case .batteryLevel(let level):
+            guard !isOffLinkForFirmwareUpdate else { return }
             status.lastContact = now()
-            session?.hasBatteryLevel = true
+            linkHasBatteryLevel = true
             status.batteryPercent = Observed(level, at: now())
-            if let current = session, current.isLetGoAwaitingBattery { await letGoTooOld(current.generation) }
+            if let current = session, current.isLetGoAwaitingBattery { await letGoTooOldIfReady(current.generation) }
+        case .chargingStatus(let isCharging):
+            guard !isOffLinkForFirmwareUpdate else { return }
+            status.lastContact = now()
+            linkHasChargingStatus = true
+            status.charging = Observed(isCharging ? .charging : .notCharging, at: now())
+            if let current = session, current.isLetGoAwaitingBattery { await letGoTooOldIfReady(current.generation) }
         case .notification(let data): await receive(data)
         }
     }
@@ -546,9 +557,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
         guard !OmiFirmware.isTooOld(revision) else {
             // What the screen names: this link's revision, or none read.
             status.firmwareRevision = revision
-            // Its battery first, when it has a revision an update may take: the update's card needs it, and nothing
-            // else reads it on a link the gate lets go of. Bounded: no read lets go all the same.
-            guard revision != nil, !current.hasBatteryLevel else { await letGoTooOld(generation); return }
+            // Its battery (and charger flag when below the floor) first, when it has a revision an update may take:
+            // the update's card needs it, and nothing else reads it on a link the gate lets go of. Bounded: no read
+            // lets go all the same.
+            guard revision != nil, !hasPowerForFirmwareGate else { await letGoTooOld(generation); return }
             session?.isLetGoAwaitingBattery = true
             await transport.readBattery()
             let wait = Self.batteryWaitBeforeLetGo
@@ -561,6 +573,18 @@ public actor DrainCoordinator: OmiUpdateDrain {
         session?.isFirmwareChecked = true
         watchHandshake(generation)
         await startCycle(generation)
+    }
+
+    /// Power evidence read on this link for the update card: battery level, plus charger status when below the floor.
+    private var hasPowerForFirmwareGate: Bool {
+        guard linkHasBatteryLevel else { return false }
+        let level = status.batteryPercent?.value ?? -1
+        return level >= OmiFirmwareUpdate.minimumBattery || linkHasChargingStatus
+    }
+
+    private func letGoTooOldIfReady(_ generation: UInt64) async {
+        guard hasPowerForFirmwareGate else { return }
+        await letGoTooOld(generation)
     }
 
     /// The firmware gate lets go of this link until the owner's Try again (`.busyElsewhere`).
@@ -747,7 +771,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// prefers it); otherwise from `soc` here. ponytail: `soc` as a 0–100 percentage is UNVERIFIED on hardware, so
     /// anything outside that range is ignored.
     private func updateBattery(_ battery: BatteryStatus) {
-        if session?.hasBatteryLevel == false, let soc = battery.stateOfCharge,
+        if !linkHasBatteryLevel, let soc = battery.stateOfCharge,
             Self.batteryStateOfChargeRange.contains(soc)
         {
             status.batteryPercent = Observed(Int(soc), at: now())

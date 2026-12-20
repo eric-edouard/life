@@ -46,7 +46,7 @@ extension CaptureFacts {
         guard let level = status.batteryPercent else { return nil }
         let isConnected = if case .ready = status.connection { true } else { false }
         let isCurrent = EvidenceFreshness.isCurrent(level.at, connected: isConnected, now: now)
-        let isCharging = isCurrent && status.charging?.value == .charging
+        let isCharging = isCurrent && status.isChargingCurrent(now: now)
         let isRecording = status.lastKnownRecording?.value == .recording
         return .init(
             percent: level.value, isCurrent: isCurrent, isCharging: isCharging,

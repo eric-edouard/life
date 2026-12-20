@@ -163,4 +163,14 @@ import Testing
         #expect(DeviceKind(deviceID: DeviceKind.omi.deviceID) == .omi)
         #expect(DeviceKind(deviceID: "limitless-pendant") == .limitless)
     }
+
+    @Test func chargingStatusDecodesOnlyZeroAndOne() {
+        #expect(OmiGATT.parseChargingStatus(Data([0])) == false)
+        #expect(OmiGATT.parseChargingStatus(Data([1])) == true)
+        #expect(OmiGATT.parseChargingStatus(Data([0xFF, 1])[1..<2]) == true)
+        #expect(OmiGATT.parseChargingStatus(Data()) == nil)
+        #expect(OmiGATT.parseChargingStatus(Data([2])) == nil)
+        #expect(OmiGATT.parseChargingStatus(Data([0xFF])) == nil)
+        #expect(OmiGATT.parseChargingStatus(Data([1, 0])) == nil)
+    }
 }

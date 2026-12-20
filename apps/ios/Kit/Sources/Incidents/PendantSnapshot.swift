@@ -101,7 +101,9 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
             default: nil
             }
         battery = status.batteryPercent ?? previous?.battery
-        charging = status.charging.map { Observed($0.value == .charging, at: $0.at) } ?? previous?.charging
+        charging =
+            status.charging.map { Observed($0.value == .charging, at: $0.at) }
+            ?? (link == .connected ? nil : previous?.charging)
         storage =
             status.storage.map {
                 Observed(Storage(freePages: $0.value.freePages, totalPages: $0.value.totalPages), at: $0.at)
@@ -134,6 +136,11 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
     /// and out of reach look the same from here (a dropped link says nothing about why), so it is never hidden.
     public func batteryIsCurrent(now: Date) -> Bool {
         battery.map { EvidenceFreshness.isCurrent($0.at, connected: link == .connected, now: now) } == true
+    }
+
+    /// True only when a connected Pendant confirmed it is charging within one sync cycle.
+    public func isChargingCurrent(now: Date) -> Bool {
+        charging.map { $0.value && EvidenceFreshness.isCurrent($0.at, connected: link == .connected, now: now) } == true
     }
 
     /// When a current level turns last known, for surfaces that judge it on their own clock.

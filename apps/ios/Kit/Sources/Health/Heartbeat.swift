@@ -170,7 +170,7 @@ public struct Heartbeat: Codable, Sendable, Equatable {
                 observedAt: $0.at)
         }
         pendant = Pendant(
-            batteryPercent: status.batteryPercent?.value, charging: status.charging?.value.caseName,
+            batteryPercent: status.batteryPercent?.value, charging: status.charging.flatMap(\.value.caseName),
             freePages: status.storage?.value.freePages, totalPages: status.storage?.value.totalPages)
         self.phone = phone
         // One name per kind: held pages no longer fill the Pendant, so their incidents can run to thousands.
@@ -281,9 +281,11 @@ extension KnownRecording {
 }
 
 extension ChargingState {
-    var caseName: String {
+    var caseName: String? {
         switch self {
         case .charging: "charging"
+        // shortcut: omitted on the heartbeat wire until voice-server's HeartbeatUpload.pendant.charging adds "not_charging".
+        case .notCharging: nil
         case .unverified: "unverified"
         }
     }

@@ -23,7 +23,7 @@ extension RecordingGlance {
             battery: battery, batteryCurrentUntil: snapshot.batteryCurrentUntil(now: now),
             // Only from a current level: a Watch built before `batteryCurrentUntil` shows it as is.
             batteryLow: snapshot.batteryIsCurrent(now: now) && battery.map { $0 <= lowBatteryPercent } == true
-                && snapshot.charging?.value != true,
+                && !snapshot.isChargingCurrent(now: now),
             heard: snapshot.microphone?.value == .recording ? heard : nil)
     }
 }

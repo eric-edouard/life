@@ -30,6 +30,8 @@ import CaptureTypes
         private var battery: Int?
         /// Its battery never answers (`withholdBattery`).
         private var withholdsBattery = false
+        /// Its charging flag (`19B10013`), `nil` when absent/unreadable.
+        private var charging: Bool?
         public private(set) var ringID = UInt64.random(in: 1...UInt64.max)
         /// Notification payload size, below a record's: records arrive split across notifications anywhere.
         private let chunk = 180
@@ -105,6 +107,13 @@ import CaptureTypes
         /// Its battery, sent on each link from now on (`nil`: none).
         public func setBattery(_ percent: Int?) { battery = percent }
 
+        /// Its charger flag (`19B10013`), sent on each link and battery read (`nil`: absent/unreadable).
+        public func setCharging(_ isCharging: Bool?) {
+            let changed = isCharging != charging
+            charging = isCharging
+            if connected, changed, let isCharging { continuation.yield(.chargingStatus(isCharging)) }
+        }
+
         /// Its battery level never answers a read, nor comes with a link.
         public func withholdBattery(_ withholds: Bool) { withholdsBattery = withholds }
 
@@ -171,6 +180,7 @@ import CaptureTypes
 
         public func readBattery() {
             if connected, !withholdsBattery { continuation.yield(.batteryLevel(battery ?? 64)) }
+            if connected, let charging { continuation.yield(.chargingStatus(charging)) }
         }
 
         public func write(_ bytes: Data, to target: WriteTarget) async throws(TransportError) {
@@ -288,6 +298,7 @@ import CaptureTypes
             if let firmwareRevision { continuation.yield(.firmwareRevision(firmwareRevision)) }
             if let modelNumber { continuation.yield(.modelNumber(modelNumber)) }
             if let battery, !withholdsBattery { continuation.yield(.batteryLevel(battery)) }
+            if let charging { continuation.yield(.chargingStatus(charging)) }
             continuation.yield(.ready(id, .omi))
         }
 

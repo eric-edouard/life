@@ -47,7 +47,7 @@ extension CaptureFacts {
         let since = context.connectionSince
         let observed: [Date?] = [
             status.recording.reportedAt, status.lastKnownRecording?.at, status.batteryPercent?.at,
-            status.storage?.at, status.backlog?.at, status.lastContact ?? since,
+            status.charging?.at, status.storage?.at, status.backlog?.at, status.lastContact ?? since,
         ]
         var dates = observed.compactMap { $0.map(EvidenceFreshness.currentUntil) }
         if let report = status.recording.reportedAt {

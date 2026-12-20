@@ -44,7 +44,7 @@ nonisolated extension PendantSnapshot {
     func batteryPhrase(now: Date) -> String? {
         guard let battery else { return nil }
         let fresh = batteryIsCurrent(now: now)
-        let charging = fresh && charging?.value == true ? ", charging" : ""
+        let charging = fresh && isChargingCurrent(now: now) ? ", charging" : ""
         return "battery \(battery.value)%" + (fresh ? charging : " at \(battery.at.moment)")
     }
 }

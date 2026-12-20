@@ -16,10 +16,23 @@ public enum OmiGATT {
     /// 100), kept on the device; 0 leaves the recording light dark (`led.c`). Checked at `Omi_CV1_v3.0.26`.
     public static let settingsService = "19B10010-E8F2-537E-4F6C-D104768A1214"
     public static let dimRatio = "19B10011-E8F2-537E-4F6C-D104768A1214"
+    /// Charging status (`transport.c` `settings_charging_status_*`): read/notify, one byte (1 = charging, 0 = not
+    /// charging). Checked at `Omi_CV1_v3.0.21` and `Omi_CV1_v3.0.26`.
+    public static let chargingStatus = "19B10013-E8F2-537E-4F6C-D104768A1214"
     public static let deviceInfoService = "180A"
     public static let firmwareRevision = "2A26"
     /// Device Information's model number: which Omi hardware it is (`OmiFirmwareUpdate`).
     public static let modelNumber = "2A24"
+
+    /// Decodes `chargingStatus` (19B10013): `true` for 1, `false` for 0, `nil` for empty, multi-byte or unknown values.
+    public static func parseChargingStatus(_ data: Data) -> Bool? {
+        guard data.count == 1, let byte = data.first else { return nil }
+        switch byte {
+        case 0: return false
+        case 1: return true
+        default: return nil
+        }
+    }
 }
 
 /// Ring commands, written with response to `OmiGATT.storageControl`. CLEAR (0x13) is deliberately not representable.

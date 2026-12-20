@@ -29,6 +29,8 @@ public enum TransportEvent: Sendable, Equatable {
     case notification(Data)
     /// Standard battery level characteristic, 0–100.
     case batteryLevel(Int)
+    /// Omi charging status (`OmiGATT.chargingStatus`, 19B10013): `true` while charging, `false` when not.
+    case chargingStatus(Bool)
     /// Device Information's firmware revision (0x2A26), read once per link. Only the Omi's is read.
     case firmwareRevision(String)
     /// Device Information's model number (0x2A24), read with the firmware revision: which Omi hardware it is
@@ -66,7 +68,8 @@ public protocol PendantTransport: Sendable {
     func disconnect() async
     /// Writes with response. Writes are serialized; success proves delivery, not execution.
     func write(_ bytes: Data, to target: WriteTarget) async throws(TransportError)
-    /// Re-reads the standard battery level (0x2A19); the answer arrives as `.batteryLevel`. It notifies only on a
-    /// change, so a steady level (a paused Pendant) would otherwise never be reported again. No-op when not ready.
+    /// Re-reads the standard battery level (0x2A19) and, on an Omi, its charging status (19B10013); answers arrive as
+    /// `.batteryLevel` and `.chargingStatus`. They notify only on a change, so steady values (a paused Pendant) would
+    /// otherwise never be reported again. No-op when not ready.
     func readBattery() async
 }
