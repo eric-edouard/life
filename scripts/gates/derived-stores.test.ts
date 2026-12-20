@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, test as it } from "bun:test";
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -9,13 +9,20 @@ import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import { reindex } from "@life/server/src/memory/search/index-writer";
 import { DERIVED_STORES } from "@life/server/src/memory/store/derived-stores";
 import { CORRECTIONS, INDEX } from "@life/server/src/memory/store/memory-paths";
-import { readGateCode } from "@life/server/src/test-data/architecture-gate";
+import {
+  codeNameOf,
+  nodeOf,
+  parseCode,
+  readGateCode,
+} from "@life/server/src/test-data/architecture-gate";
 import {
   appendHistory,
   appendUnits,
   clearIndexHistory,
   unitOf,
 } from "@life/server/src/test-data/index-history";
+
+import { hostStores, withStoreTable } from "../gen/data-architecture";
 
 // G8 (`memory.pipeline.derived-rebuildable`): every derived store is listed once (`DERIVED_STORES`), named in
 // `.claude/rules/derived.md`, rebuilt by a step that exists, and a rebuild compares equal to the incremental build.
@@ -67,6 +74,89 @@ it("derived-stores-listed: every path under memory's state folder is a listed st
   expect(unlistedOf('export const X = join(OUT, "x.sqlite");', LISTED)).toEqual(
     ["x.sqlite"]
   );
+});
+
+/** Only direct declarations. Computed paths and aliases still need review. */
+const declaredStores = (source: string) => {
+  if (!source.includes(".sqlite")) {
+    return [];
+  }
+  return parseCode(source).flatMap((node) => {
+    if (node.type !== "CallExpression" || !Array.isArray(node.arguments)) {
+      return [];
+    }
+    const name = codeNameOf(node.callee);
+    const args = node.arguments;
+    const direct = name === "join" && codeNameOf(args[0]) === "LIFE_STATE_DIR";
+    if (!direct && name !== "stateFile" && name !== "agentServicePath") {
+      return [];
+    }
+    const parts = args.slice(direct ? 1 : 0);
+    if (!parts.every((arg) => nodeOf(arg)?.type === "StringLiteral")) {
+      return [];
+    }
+    const file = parts.map(codeNameOf).join("/");
+    const root = name === "agentServicePath" ? "state/agent-service" : "state";
+    return file.endsWith(".sqlite") ? [`${root}/${file}`] : [];
+  });
+};
+
+it("the host reference covers literal state databases and matches the registry", () => {
+  const paths = new Set(hostStores().map((row) => row.path));
+  const unknown = (source: string) =>
+    declaredStores(source).filter((path) => !paths.has(path));
+  const code = readGateCode(["apps/server/src"]);
+  expect(
+    code.flatMap(({ file, source }) =>
+      unknown(source).map((path) => `${file}: ${path}`)
+    )
+  ).toEqual([]);
+  const photos =
+    code.find(({ file }) => file.endsWith("/photos-descriptions.ts"))?.source ??
+    "";
+  expect(declaredStores(photos)).toContain(
+    "state/memory/photo-descriptions.sqlite"
+  );
+  expect(
+    unknown(photos.replace("photo-descriptions.sqlite", "unknown.sqlite"))
+  ).toContain("state/memory/unknown.sqlite");
+  expect(
+    unknown('stateFile("x.sqlite"); agentServicePath("x.sqlite");')
+  ).toEqual(["state/x.sqlite", "state/agent-service/x.sqlite"]);
+
+  const path = join(LIFE_CODE_DIR, "docs/data-architecture.md");
+  const actual = readFileSync(path, "utf-8");
+  const expected = withStoreTable(actual);
+  if (process.env.LIFE_UPDATE_DATA_DOC === "1") {
+    writeFileSync(path, expected);
+  }
+  expect(readFileSync(path, "utf-8")).toBe(expected);
+});
+
+it("the table is stable across host separators, rejects duplicates and restores a missing row", () => {
+  const doc = "<!-- stores:start -->\n<!-- stores:end -->";
+  const rows = hostStores();
+  const expected = withStoreTable(doc, rows);
+  expect(
+    withStoreTable(
+      doc,
+      rows
+        .map((row) => ({ ...row, path: row.path.replaceAll("/", "\\") }))
+        .toReversed()
+    )
+  ).toBe(expected);
+  expect(() => withStoreTable(doc, [...rows, ...rows])).toThrow(
+    "Duplicate store"
+  );
+  const peer = ["archive/x.sqlite", "state/x.sqlite"].map((path) => ({
+    path,
+    kind: "State",
+    rebuild: "",
+  }));
+  const missing = withStoreTable(doc, peer.slice(1));
+  expect(withStoreTable(missing, peer)).not.toBe(missing);
+  expect(withStoreTable(missing, peer)).toContain("archive/x.sqlite");
+  expect(() => withStoreTable("")).toThrow("Missing host store section");
 });
 
 afterEach(clearIndexHistory);

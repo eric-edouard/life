@@ -1,8 +1,8 @@
 import type { Observation } from "../../records/observation";
 import { runId } from "../runs/run-ids";
+import { INDEX } from "../store/memory-paths";
 import type { PeopleReads } from "./memory-reads";
 import { readHydratedObservations } from "./memory-reads";
-import { INDEX_PATH } from "./memory-store";
 
 /**
  * The observations new since `since` about days from `from` (`newSince`: no observation made by then cites their
@@ -13,7 +13,7 @@ import { INDEX_PATH } from "./memory-store";
 export async function readObservationsNewSince<S extends Observation>(
   people: PeopleReads<S>,
   query: { from: string; since: string },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   const run = runId(new Date(query.since));
   const isNew = new Set<string>();

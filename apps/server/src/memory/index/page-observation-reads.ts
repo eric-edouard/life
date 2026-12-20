@@ -6,6 +6,7 @@ import { Observation } from "../../records/observation";
 import { Supersession } from "../../records/supersession";
 import { Unit } from "../../records/unit";
 import {
+  INDEX,
   EXTRACTED,
   OBSERVATIONS,
   SUPERSESSIONS,
@@ -25,7 +26,7 @@ import {
   readKeptObservationRows,
   readReachedObservationRows,
 } from "./memory-reads";
-import { INDEX_PATH, withMemoryStore } from "./memory-store";
+import { withMemoryStore } from "./memory-store";
 
 const cursorName = (path: string): string => join("page-observations", path);
 const STAMP = "page_observations_stamp";
@@ -140,7 +141,7 @@ const advancePageChanges = (
 const readPageObservations = async <S extends Observation>(
   people: PeopleReads<S>,
   query: PageQuery,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Promise<
   Awaited<ReturnType<typeof readHydratedObservations<S>>> & {
     advance: (stamp: string) => void;

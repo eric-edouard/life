@@ -14,6 +14,7 @@ import { ChatCursor } from "../../wire/chat-message";
 import { chatMessagesShownOf } from "../corrections/chat-deletions";
 import type { Deletions } from "../corrections/deletions";
 import { parseRef } from "../refs/refs";
+import { readUserVersion } from "../store/projection";
 
 // The chat search index (glossary): every chat message's shown text, rebuildable (delete the file), never memory, kept
 // out of exports. Only messaging sources fill it, so Life's own output never enters it. It holds no chat marks: his
@@ -60,10 +61,7 @@ function openIndex(path: string) {
   mkdirSync(dirname(path), { recursive: true });
   const db = openWritable(path, 30_000);
   db.run("pragma secure_delete = on");
-  if (
-    db.query<{ user_version: number }, []>("pragma user_version").get()
-      ?.user_version !== INDEX_VERSION
-  ) {
+  if (readUserVersion(db) !== INDEX_VERSION) {
     for (const table of [
       "messages",
       "hits",
@@ -506,11 +504,7 @@ export function searchChatIndex(
     ...names,
   ];
   const db = readOnlyKept(path);
-  if (
-    !db ||
-    db.query<{ user_version: number }, []>("pragma user_version").get()
-      ?.user_version !== INDEX_VERSION
-  ) {
+  if (!db || readUserVersion(db) !== INDEX_VERSION) {
     return { earlier: null, hits: [] };
   }
   if (at.before) {

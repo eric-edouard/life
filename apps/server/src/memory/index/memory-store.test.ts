@@ -178,6 +178,16 @@ test("case quote-day-index: unit_quotes in index.sqlite tracks quoted refs incre
     writeFileSync(staleQuotes, "stale");
     writeFileSync(`${staleQuotes}-wal`, "stale");
     writeFileSync(`${staleQuotes}-shm`, "stale");
+    // A rebuild at a caller-supplied path must leave the default store and its siblings alone.
+    const custom = mkdtempSync(join(tmpdir(), "life-custom-index-"));
+    try {
+      withMemoryStore((db) => db.run("select 1"), join(custom, "index.sqlite"));
+    } finally {
+      rmSync(custom, { force: true, recursive: true });
+    }
+    for (const suffix of ["", "-wal", "-shm"]) {
+      expect(existsSync(`${staleQuotes}${suffix}`)).toBe(true);
+    }
     rmSync(`${INDEX}-wal`, { force: true });
     rmSync(`${INDEX}-shm`, { force: true });
     writeFileSync(INDEX, "not-a-sqlite-file");

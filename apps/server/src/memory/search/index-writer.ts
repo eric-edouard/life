@@ -67,6 +67,7 @@ import {
   peekFile,
   rawRowsOf,
   readProjectionStamp,
+  readUserVersion,
   writeProjectionStamp,
 } from "../store/projection";
 import { localDate } from "../time/zone-store";
@@ -96,7 +97,7 @@ import {
   SUMMARY_VALIDATION_STAMP,
 } from "./summary-index-work";
 
-// derived/memory/index.sqlite: the one incremental maintenance path (`reindex`), the row writers `buildIndex` (test-data) shares,
+// LIFE_STATE_DIR/memory/index.sqlite: the one incremental maintenance path (`reindex`), the row writers `buildIndex` (test-data) shares,
 // `hasTruthChanged` (watcher voice-unit resync on truth/ edit), and `readSearchedTexts` (for `embedNew`).
 
 /** The supersession that retired `o`, if any (`observationStatusOf`). */
@@ -385,10 +386,7 @@ const syncSearchedEpisodesInDb = (
   db: Database,
   corrections: Correction[]
 ): void => {
-  if (
-    db.query<[number], []>("pragma user_version").values()[0]?.[0] !==
-    MEMORY_STORE_VERSION
-  ) {
+  if (readUserVersion(db) !== MEMORY_STORE_VERSION) {
     return;
   }
   db.transaction(() => {
@@ -432,10 +430,7 @@ const needsSearchedEpisodeSync = (path: string): boolean => {
   let ro: Database | undefined;
   try {
     ro = new Database(path, { readonly: true });
-    if (
-      ro.query<[number], []>("pragma user_version").values()[0]?.[0] !==
-      MEMORY_STORE_VERSION
-    ) {
+    if (readUserVersion(ro) !== MEMORY_STORE_VERSION) {
       return false;
     }
     if (
@@ -666,7 +661,7 @@ function writeProjection(
 }
 
 /**
- * Incrementally syncs `derived/memory/index.sqlite` (the one maintenance path): the engine's cursors bring the raw
+ * Incrementally syncs `LIFE_STATE_DIR/memory/index.sqlite` (the one maintenance path): the engine's cursors bring the raw
  * tables up to the files (units, episodes, observations, his corrections and answers, unresolved names), each sync
  * leaving what it touched in `index_dirty`, and only those rows are re-projected, with the verdicts read since, the
  * rows of each person whose directory entry changed (`person_digests`) and the observations whose frozen-only

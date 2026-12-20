@@ -19,7 +19,7 @@ import { VECTORS } from "../store/memory-paths";
 import { readUserVersion } from "../store/projection";
 import { listening } from "../units/sources";
 
-// Search by meaning's vectors (derived/memory/vectors.sqlite): one per text, kept under its hash (`textHashOf`), so a
+// Search by meaning's vectors (LIFE_STATE_DIR/memory/vectors.sqlite): one per text, kept under its hash (`textHashOf`), so a
 // text is embedded once whatever holds it and whatever rebuilds the index. Derived and safe to delete: the watcher
 // embeds it all again (`embedNew`). Written outside the memory lock: it holds nothing of memory's.
 

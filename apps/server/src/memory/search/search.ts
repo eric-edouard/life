@@ -56,7 +56,7 @@ import { focus, holdsAll } from "./text-match";
 import { embedQuery, readNearestGroups } from "./vectors";
 
 // `bun life memory search <words>` and the connector's `search`: episodes, observations and units matching the words
-// (from derived/memory/index.sqlite), the exact spoken words (the voice server's search), chats and mail, each ranked by meaning
+// (from LIFE_STATE_DIR/memory/index.sqlite), the exact spoken words (the voice server's search), chats and mail, each ranked by meaning
 // and by words, fused (`fuse`), opening with the situations they bear on.
 
 /** A section's first LIMIT lines (its last, `newest`), saying so when there were more. */

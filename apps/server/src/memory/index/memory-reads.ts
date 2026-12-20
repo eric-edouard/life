@@ -19,13 +19,12 @@ import {
   statusInputsOf,
 } from "../corrections/status-folds";
 import { OWNER } from "../identity/read-truth";
-import { EPISODES, UNITS } from "../store/memory-paths";
+import { INDEX, EPISODES, UNITS } from "../store/memory-paths";
 import { IN, idsOf, isFolderSyncNeeded, rawRowsOf } from "../store/projection";
 import { daysOf, inDays } from "../time/zone-time";
 import { unitNow } from "../units/unit-now";
 import type { HandleFrom } from "../units/units";
 import {
-  INDEX_PATH,
   syncEpisodesInDb,
   syncObservationsInDb,
   syncUnitsInDb,
@@ -41,7 +40,7 @@ export interface PeopleReads<S extends Observation = Observation> {
   refOf: (ref: string, from?: HandleFrom, inConversation?: string) => string;
 }
 
-// Required-bound indexed readers over `derived/memory/index.sqlite`. Raw JSONL lines are stored verbatim in SQLite;
+// Required-bound indexed readers over `LIFE_STATE_DIR/memory/index.sqlite`. Raw JSONL lines are stored verbatim in SQLite;
 // existing JS folds (`episodesNow` with id-closure, `observationStatusOf`, `standingReadings`, `retiredBy`,
 // `deletionsOf`) run at read time so narrow results equal whole-log folds filtered.
 
@@ -69,7 +68,7 @@ function episodeLinesForIds(db: Database, ids: readonly string[]): Episode[] {
 /** Single raw episode line by required `id` (even if hidden by a correction, for `deletion-targets.ts`). */
 export function readEpisodeLineById(
   id: string,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Episode | undefined {
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
@@ -87,7 +86,7 @@ const isUnitsDirty = (db: Database) => isFolderSyncNeeded(db, UNITS);
 /** Raw stored units by explicit `ids` (including deleted units, for deletion-scope checks); `busyMs === 0` reads read-only, else waits `busyMs` at most (`withMemoryStoreRead`). */
 export function readRawUnitsByIds(
   ids: readonly string[],
-  indexPath = INDEX_PATH,
+  indexPath = INDEX,
   busyMs = 10_000
 ): Unit[] {
   if (ids.length === 0) {
@@ -114,7 +113,7 @@ export function readRawUnitsByIds(
 export function readEpisodesByIds(
   ids: readonly string[],
   corrections: Correction[],
-  indexPath = INDEX_PATH,
+  indexPath = INDEX,
   busyMs = 10_000
 ): Episode[] {
   if (ids.length === 0) {
@@ -135,7 +134,7 @@ export function readEpisodesByIds(
 export function readEpisodesOverlapping(
   range: { from: string; to: string },
   corrections: Correction[],
-  indexPath = INDEX_PATH,
+  indexPath = INDEX,
   busyMs = 10_000
 ): Episode[] {
   return withMemoryStoreRead(
@@ -164,7 +163,7 @@ export function readEpisodesOverlapping(
 /** Raw episode lines for `episodes.ts` (days in `[from, to]` plus any `extraIds` referenced by `wrong` corrections), id-closed. */
 export function readEpisodeLinesForWindow(
   query: { extraIds?: readonly string[]; from: string; to: string },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Episode[] {
   return withMemoryStore((db) => {
     syncEpisodesInDb(db);
@@ -189,7 +188,7 @@ export function readEpisodeLinesForWindow(
 /** Raw episode lines touching any unit in `unitIds` plus `extraIds` (for `extract.ts`), id-closed. */
 export function readEpisodeLinesForUnits(
   query: { extraIds?: readonly string[]; unitIds: readonly string[] },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Episode[] {
   if (query.unitIds.length === 0 && (query.extraIds?.length ?? 0) === 0) {
     return [];
@@ -238,7 +237,7 @@ export function readRecentEpisodesForPeople(
   windowDays: number,
   people: Pick<PeopleReads, "corrections" | "refOf">,
   minImportance = 0,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Episode[] {
   if (subjects.length === 0) {
     return [];
@@ -413,7 +412,7 @@ async function finishHydrated<S extends Observation>(
 /** Single raw observation by required `id`. */
 export function readObservationById(
   id: string,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Observation | undefined {
   return withMemoryStore((db) => {
     syncObservationsInDb(db);
@@ -536,7 +535,7 @@ const emptyHydratedObservations = <S extends Observation>(
 export const readStepObservations = <S extends Observation>(
   refs: readonly string[],
   people: PeopleReads<S>,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): ReturnType<typeof readHydratedObservations<S>> => {
   if (refs.length === 0) {
     return emptyHydratedObservations(people, indexPath);
@@ -561,7 +560,7 @@ export const readStepObservations = <S extends Observation>(
 export const readStepObservationRefs = async <S extends Observation>(
   refs: readonly string[],
   people: PeopleReads<S>,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Promise<string[]> => {
   const { all } = await readStepObservations(refs, people, indexPath);
   return [...refs, ...all.flatMap((o) => [o.id, o.unit])];
@@ -571,7 +570,7 @@ export const readStepObservationRefs = async <S extends Observation>(
 export const readStepBookInputs = async <S extends Observation>(
   refs: readonly string[],
   people: PeopleReads<S>,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Promise<{
   episodes: Episode[];
   now: Awaited<ReturnType<typeof readStepObservations<S>>> & {
@@ -612,7 +611,7 @@ export const readStepBookInputs = async <S extends Observation>(
 export function readObservationsByIds<S extends Observation>(
   ids: readonly string[],
   people: PeopleReads<S>,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   if (ids.length === 0) {
     return emptyHydratedObservations(people, indexPath);
@@ -629,7 +628,7 @@ export function readObservationsForRefs(
     sourceRefs: readonly string[];
     unitIds: readonly string[];
   },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Observation[] {
   if (
     query.ids.length === 0 &&
@@ -661,7 +660,7 @@ export function readObservationsAhead<S extends Observation>(
     includeIds: readonly string[];
     undatedFromDay: string;
   },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   return readHydratedObservations(people, indexPath, (db, collect) => {
     collect(readObservationRows(db, "when_day >= ?", query.fromDay));
@@ -676,7 +675,7 @@ export function readObservationsAhead<S extends Observation>(
 export function readObservationsInRange<S extends Observation>(
   people: PeopleReads<S>,
   range: { from: string; to: string },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   return readHydratedObservations(people, indexPath, (db, collect) => {
     collect(
@@ -694,7 +693,7 @@ export function readObservationsInRange<S extends Observation>(
 export function readObservationsForUnits<S extends Observation>(
   people: PeopleReads<S>,
   query: { extraIds?: readonly string[]; unitIds: readonly string[] },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   if (query.unitIds.length === 0 && (query.extraIds?.length ?? 0) === 0) {
     return emptyHydratedObservations(people, indexPath);
@@ -713,7 +712,7 @@ export function readObservationsForUnits<S extends Observation>(
 export function readEpisodesForUnits(
   query: { extraIds?: readonly string[]; unitIds: readonly string[] },
   corrections: Correction[],
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Episode[] {
   return episodesInDayOrder(
     readEpisodeLinesForUnits(query, indexPath),
@@ -725,7 +724,7 @@ export function readEpisodesForUnits(
 export function readObservationsForDays<S extends Observation>(
   people: PeopleReads<S>,
   query: { dates: readonly string[] },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   if (query.dates.length === 0) {
     return emptyHydratedObservations(people, indexPath);
@@ -746,7 +745,7 @@ export function readObservationsForExtract<S extends Observation>(
     recentFromDay: string;
     unitIds: readonly string[];
   },
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ) {
   return readHydratedObservations(
     people,
@@ -802,7 +801,7 @@ export function readObservationsForExtract<S extends Observation>(
 export const readVoiceUnitsForPeople = (
   subjects: readonly string[],
   people: Pick<PeopleReads, "corrections" | "refOf">,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): Unit[] => {
   if (subjects.length === 0) {
     return [];

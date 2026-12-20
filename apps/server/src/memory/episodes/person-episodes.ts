@@ -5,7 +5,7 @@ import { readIndex } from "../store/read-index";
 import { daysOf } from "../time/zone-time";
 import { readEpisodeFiles } from "./read-episodes";
 
-// A person's episodes, and one episode, read through `derived/memory/index.sqlite` (`episode_days`, `episode_people`,
+// A person's episodes, and one episode, read through `LIFE_STATE_DIR/memory/index.sqlite` (`episode_days`, `episode_people`,
 // `episode_lines`): never every day of episodes.
 
 /** Said when the index predates `episode_days`: it is rebuilt by `reindex()`. */

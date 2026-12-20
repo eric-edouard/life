@@ -3,16 +3,12 @@ import type { Database } from "bun:sqlite";
 import type { z } from "zod";
 
 import { refKeyOf } from "../corrections/deletions";
-import {
-  INDEX_PATH,
-  syncLogInDb,
-  withMemoryStore,
-} from "../index/memory-store";
+import { syncLogInDb, withMemoryStore } from "../index/memory-store";
 import { lifeRefsOf } from "../refs/refs";
-import { OWNER_REQUESTS } from "../store/memory-paths";
+import { INDEX, OWNER_REQUESTS } from "../store/memory-paths";
 import { readProjectionStamp } from "../store/projection";
 
-// Incremental owner request store inside `derived/memory/index.sqlite` (`owner_request_lines`, `owner_request_cards`,
+// Incremental owner request store inside `LIFE_STATE_DIR/memory/index.sqlite` (`owner_request_lines`, `owner_request_cards`,
 // `owner_request_refs`, `owner_request_acts`): raw lines stored as stored; each card's own state is the one card fold's result
 // (`SubmittedRequestFold.cardOf`), stored, never a second rule; cross-card settlement and deletions run in JS.
 
@@ -306,7 +302,7 @@ export function readRequestClosureEvents<T>(
   fold: SubmittedRequestFold<T>,
   mergedMattersFor?: (matter: string) => readonly string[],
   file = OWNER_REQUESTS,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): { orderedIds: string[]; rows: T[] } {
   if (seedIds.length === 0) {
     return { orderedIds: [], rows: [] };
@@ -341,7 +337,7 @@ export function readRequestClosureEvents<T>(
 export function readUnsettledRequestIds<T>(
   fold: SubmittedRequestFold<T>,
   file = OWNER_REQUESTS,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): string[] {
   return withMemoryStore((db) => {
     syncSubmittedRequestsInDb(db, fold, file);
@@ -359,7 +355,7 @@ export function readSubmittedRequestIdsForRefs<T>(
   refs: readonly string[],
   fold: SubmittedRequestFold<T>,
   file = OWNER_REQUESTS,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): string[] {
   if (refs.length === 0) {
     return [];
@@ -400,7 +396,7 @@ export function readSubmittedRequestEventsSinceSeq<T>(
   expectedEpoch: string,
   fold: SubmittedRequestFold<T>,
   file = OWNER_REQUESTS,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {
     syncSubmittedRequestsInDb(db, fold, file);
@@ -437,7 +433,7 @@ export function readCardActRows<T>(
   },
   fold: SubmittedRequestFold<T>,
   file = OWNER_REQUESTS,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): CardActRow[] {
   return withMemoryStore((db) => {
     syncSubmittedRequestsInDb(db, fold, file);

@@ -24,7 +24,7 @@ import { kindOf } from "../units/sources";
 import { asData } from "../units/unit-lines";
 import { clip } from "../units/units";
 
-// The index's rows as the read path prints them (derived/memory/index.sqlite, written by index-writer.ts): an
+// The index's rows as the read path prints them (LIFE_STATE_DIR/memory/index.sqlite, written by index-writer.ts): an
 // observation's line, a unit's, an episode's, a page with its observations, and the read under the usual heading.
 // Reading only.
 

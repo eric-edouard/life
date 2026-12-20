@@ -19,6 +19,7 @@ Use Life:
 How Life works:
 
 - [Glossary](glossary.md): every name Life uses for a concept, with what it means.
+- [Data architecture](data-architecture.md) follows a message through capture, memory and action.
 - [Architecture](architecture.md): the pipeline, the stack, voice and Life, why memory stays local.
 - [What the app shows, and when](product.md).
 - [Sources](sources.md): what each source reads and how.

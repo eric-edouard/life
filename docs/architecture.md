@@ -33,25 +33,11 @@ memory, across voice and every other source, is Life's.
 
 ## The pipeline
 
-```mermaid
-flowchart LR
-  subgraph Mac["The Mac"]
-    direction LR
-    S["Sources<br/>voice · chats · mail · notes · git"] --> U["Units<br/>a conversation-day, a chat-day, a thread-day"]
-    U --> M["Episodes<br/>one read per day,<br/>a verdict per unit"]
-    M --> O["Observations<br/>quote-checked facts"]
-    O --> P["Pages<br/>people · areas · the owner"]
-    O --> I[("Search index")]
-    A[("Archive<br/>deleted messages,<br/>note versions")] --> S
-    P --> C{{"Connector<br/>/mcp"}}
-    I --> C
-  end
-  C <--> AI["Claude · ChatGPT"]
-  AG["The agent"] -- "pulls its asks" --> C
-```
+[Data architecture](data-architecture.md) follows one message through capture, memory and action.
+The stages below describe how the host builds memory over time.
 
 - **Sources** (`apps/server/src/sources/`; each reader exports its descriptor, and `apps/server/src/memory/units/sources.ts` lists them in cut order) return records (`SourceEvent`) with stable ids, so reading
-  twice never duplicates anything. Raw data stays in its own app.
+  twice never duplicates anything. Each reader uses the original app, a local archive, an import or the Voice API.
 - **Units** (`apps/server/src/memory/units/units.ts` only, read through `gather`): a conversation-day, a chat-day, a mail thread-day, a
   note-day, a repo-day. Code drops obvious noise (one-time codes, newsletters, Life's own output, mail from no one he
   knows) before any model sees it.
@@ -109,7 +95,7 @@ flowchart LR
   days or more, thin, old) is counted when read, never stored. Rebuilt whole at most weekly, when what was said
   changed. Psychology lives here only, in accepted terms (Big Five, values, attachment, Gottman's
   moves, social exchange) with the behaviour that shows it; pages stay facts.
-- **The index** (`LIFE_STATE_DIR/memory/index.sqlite`, `user_version = 4`): one rebuildable, cursor-maintained SQLite store for both raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `owner_request_lines` / `owner_request_cards` / `owner_request_refs`, plus the projection engine's `projection_cursors` and `projection_stamps`) and the projected search tables (`observations`, `search`, `observation_subjects`, `units`, `unit_search`, `unit_topics`, `unit_people`, `search_hashes`, `searched_texts`, `episode_days`, `episode_people`). Maintained by one incremental path (`reindex`, `memory/search/index-writer.ts`), with deletions and corrections applied at read time by required-bound readers (`memory/index/memory-reads.ts`, `memory/ledger/ledger-store.ts`, `memory/owner-requests/owner-request-store.ts`); read by the CLI, watcher, pipeline, and connector.
+- **The index** ([schema and version](../apps/server/src/memory/index/memory-store.ts)): one rebuildable, cursor-maintained SQLite store for both raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `owner_request_lines` / `owner_request_cards` / `owner_request_refs`, plus the projection engine's `projection_cursors` and `projection_stamps`) and the projected search tables (`observations`, `search`, `observation_subjects`, `units`, `unit_search`, `unit_topics`, `unit_people`, `search_hashes`, `searched_texts`, `episode_days`, `episode_people`). Maintained by one incremental path (`reindex`, `memory/search/index-writer.ts`), with deletions and corrections applied at read time by required-bound readers (`memory/index/memory-reads.ts`, `memory/ledger/ledger-store.ts`, `memory/owner-requests/owner-request-store.ts`); read by the CLI, watcher, pipeline, and connector.
 - **Histories** (`personal/histories.ts`, `memory/histories/`, off until the `histories` add-on; shown in the person read: the story in its `story` part, the months in its `year` and `month` parts): each closed month between him and someone with a page, summarised once from their one-to-one exchanges (the stream the exchange counts count) and the summaries of the conversations recorded in person where their voice is named (`heardPersonOf`), in time order (a call of 30,000 characters at most, a large month in parts; a month with no conversation in person is shown exactly as before they were read, so its reading stands), every quote found in a message shown and kept apart from the summary; then the story of the years through the last closed one. What is pending is derived each night from the stored hashes, the newest months first, 200 calls a night at most; the present month stays the situation's. The histories' work is read before the night writes its conversation summaries, so a month that just closed is read once more the next night when its last conversations are summarised that night. Later inputs (episodes with them, photo-days, the focused reads) join as new keys of the same call.
 - **Attention & matters** (`memory/matters/`): arrivals pass directly to the tool-free bounded read-request observer (`matter-observer.ts`, with deterministic `matter-subject.ts` subject/trust helpers). The observer emits narrow events directly; `appendMatterEvents` (`matter-writer.ts`) validates evidence and expected revisions under the index lock before appending to `memory/matter-log.jsonl`. `matter-events.ts` folds events into `MatterNow` (including working Markdown `body` and independent `owner_note` records); public readers use `matter-index-reads.ts`. The sweep runs bounded due checks at night without synthetic 14/30/90d recheck schedules. Closures require fresh raw evidence, and his reopen requires newer evidence before Life can close again. The retired version file is history only, with no reader or writer.
 - **Exchange reads** (`memory/people/exchange-reads.ts`, `memory/read-replies/<YYYY-MM>.jsonl`): the mentions read of an exchange, for each exchange of his two-way one-to-one chats finished in the night's days, in calls of 30,000 characters at most, one chat at a time. Each reply is one appended line, stored as given with what made it, the wording's digest and the keys of the messages it read; a new wording adds lines and rewrites none. What is pending is derived each night from the stored lines: an exchange is read by a read when a line of its current prompt lists it with exactly its messages today, so a grown exchange is asked once more and an unfinished one never. An exchange copied in late with old times is never asked.
@@ -184,10 +170,9 @@ someone else is capped at 0.6 confidence.
 
 ## Why the memory stays on the Mac
 
-- The owner data dir is a local git repository with no remote: the nightly commits and never pushes.
-- The archive (deleted messages, old note versions, phone call history, Screen Time's records) is the only live copy of what the apps delete or prune; it lives in
-  Application Support and in the encrypted backup, nowhere else.
-- The exception is the model: the text a step reads is sent to the provider of the chosen engine (Anthropic or
+[Local storage and recovery](data-architecture.md#where-the-records-live) describes the data held by the host.
+
+- For model calls, the text a step reads is sent to the provider of the chosen engine (Anthropic or
   OpenAI through the owner's subscription's CLI, or OpenRouter and allmodels.io with his keys: `docs/operations.md`, "Model engines"). Calls run in
   an empty temp folder with no tools and no instruction files, so recorded content reaches the model with nothing but
   the prompt. Memory and voice restrict the exact offline Codex model entry for each call because the catalog can override disabled tools. An absent or ambiguous entry stops the call. The isolation tests inspect warmup frames too.

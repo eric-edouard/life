@@ -134,7 +134,7 @@ export function trackProcessingSteps(
 
 /**
  * A run of one memory step (`episodes`, `extract`, `pages`), recorded with its model: its id, today's date, its
- * folder `derived/memory/runs/<step>-<run>` and the counters every step reports (`stats`).
+ * folder `LIFE_STATE_DIR/memory/runs/<step>-<run>` and the counters every step reports (`stats`).
  * `ask` is one model call, counted; `attempt` runs a piece of work whose failure costs only that piece (counted and
  * logged, not thrown: the next run retries it); `error` logs a failure that costs nothing; `end` logs the run as ended
  * and returns the step's summary.

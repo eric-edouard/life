@@ -143,8 +143,7 @@ Without being asked, Life sends you a [nightly report](docs/use/settings.md#the-
 what you promised, tells you the day a source stops reading, and can put the appointments it reads in your messages
 into your calendar. Your to-do list, in Apple Reminders or Google Tasks, changes only when you ask.
 
-More questions to ask, with full answers: [examples](docs/examples.md). How the memory is built:
-[architecture](docs/architecture.md).
+More questions to ask, with full answers: [examples](docs/examples.md). See [how Life stores data](docs/data-architecture.md) and [how memory is built](docs/architecture.md).
 
 ### Bring your own agent
 

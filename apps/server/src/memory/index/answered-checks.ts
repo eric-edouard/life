@@ -4,9 +4,9 @@ import type { Correction } from "../../records/correction";
 import { FactCheck, isEndingFactCheck } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { correctionOfAnswer } from "../corrections/corrections";
-import { FACT_CHECK_ANSWERS, FACT_CHECKS } from "../store/memory-paths";
+import { INDEX, FACT_CHECK_ANSWERS, FACT_CHECKS } from "../store/memory-paths";
 import { idsOf, syncFile } from "../store/projection";
-import { INDEX_PATH, markDirty, withMemoryStore } from "./memory-store";
+import { markDirty, withMemoryStore } from "./memory-store";
 
 // His answered fact checks in `index.sqlite`: `answered_checks` holds the latest answer per ref where the fold's `Map`
 // keeps it (`seq`: the ref's first line), `ending_checks` the refs of the ending checks. Both files are frozen
@@ -107,7 +107,7 @@ export function readAnsweredCorrectionsPage(
     keep?: (c: Correction) => boolean;
     limit: number;
   },
-  path = INDEX_PATH
+  path = INDEX
 ): { corrections: Correction[]; more: boolean } {
   return withMemoryStore((db) => {
     syncAnsweredChecksInDb(db);

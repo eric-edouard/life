@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import type { z } from "zod";
 
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { openReadOnly } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
@@ -19,7 +18,9 @@ import {
   CORRECTIONS,
   EPISODES,
   EXTRACTED,
+  INDEX,
   OBSERVATIONS,
+  OUT,
   SUPERSESSIONS,
   UNITS,
   UNRESOLVED,
@@ -31,21 +32,19 @@ import {
   isRebuildable,
   openProjection,
   readProjectionStamp,
+  readUserVersion,
   syncFile,
   syncFolder,
   writeProjectionStamp,
 } from "../store/projection";
 
-// Unified rebuildable SQLite store (`derived/memory/index.sqlite`): raw JSONL lines (as stored, no deletion/correction
+// Unified rebuildable SQLite store (`LIFE_STATE_DIR/memory/index.sqlite`): raw JSONL lines (as stored, no deletion/correction
 // state baked in) maintained incrementally by the projection engine (`memory/store/projection.ts`), alongside the projected
 // search tables (`observations`, `search`, `units`, `unit_search`, `episode_days`, `episode_people`, `search_hashes`,
 // `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly. Every sync of a raw
 // table, whoever runs it (a reader too), leaves the ids it touched in `index_dirty`, so `reindex` re-projects them later.
 
 export const MEMORY_STORE_VERSION = 6;
-
-const OUT_DIR = join(LIFE_STATE_DIR, "memory");
-export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
 
 const FTS = "tokenize = 'unicode61 remove_diacritics 2'";
 
@@ -218,15 +217,15 @@ const isMissingOrRebuildable = (error: unknown): boolean => {
 };
 
 /** Opens `index.sqlite` (`openProjection`): a store made again drops the retired `unit-quotes.sqlite` beside it. */
-export function openMemoryStore(path = INDEX_PATH, busyMs = DEFAULT_BUSY_MS) {
+export function openMemoryStore(path = INDEX, busyMs = DEFAULT_BUSY_MS) {
   const opened = openProjection(path, {
     busyMs,
     schema: MEMORY_STORE_SCHEMA,
     version: MEMORY_STORE_VERSION,
   });
-  if (opened.rebuilt && path === INDEX_PATH) {
+  if (opened.rebuilt && path === INDEX) {
     for (const suffix of ["", "-wal", "-shm"]) {
-      rmSync(join(OUT_DIR, `unit-quotes.sqlite${suffix}`), { force: true });
+      rmSync(join(OUT, `unit-quotes.sqlite${suffix}`), { force: true });
     }
   }
   try {
@@ -242,7 +241,7 @@ export function openMemoryStore(path = INDEX_PATH, busyMs = DEFAULT_BUSY_MS) {
 
 export function withMemoryStore<T>(
   run: (db: Database) => T,
-  path = INDEX_PATH,
+  path = INDEX,
   busyMs = DEFAULT_BUSY_MS
 ): T {
   const { db } = openMemoryStore(path, busyMs);
@@ -265,8 +264,7 @@ const syncUnlessBusy = (sync: () => unknown): void => {
 };
 
 const hasCurrentMemorySchema = (db: Database): boolean =>
-  db.query<[number], []>("pragma user_version").values()[0]?.[0] ===
-  MEMORY_STORE_VERSION;
+  readUserVersion(db) === MEMORY_STORE_VERSION;
 
 /** Opens `path` read-only (5 s busy wait, no WAL-mode write) when it already exists at `MEMORY_STORE_VERSION`. */
 const openReadOnlyMemoryStore = (path: string): Database | undefined => {
@@ -321,7 +319,7 @@ export const withMemoryStoreRead = <T>(
   {
     busyMs = DEFAULT_BUSY_MS,
     isSyncNeeded,
-    path = INDEX_PATH,
+    path = INDEX,
     sync,
   }: {
     busyMs?: number;
@@ -788,7 +786,7 @@ export function syncUnresolvedInDb(db: Database, file = UNRESOLVED) {
 /** Reads `unit_quotes` days from `index.sqlite` after syncing `memory/units/`. Replaces `unit-quotes.sqlite`. */
 export function readUnitQuoteDaysIndexed(
   refs: readonly string[],
-  path = INDEX_PATH
+  path = INDEX
 ): string[] {
   if (!refs.some((r) => r.startsWith("msg:"))) {
     return [];

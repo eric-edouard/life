@@ -20,6 +20,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { sha256Of } from "../../core/hash";
 import {
+  AGENT_SERVICE_STORE,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
   CHAT_FILTER_READINGS,
@@ -40,6 +41,7 @@ import {
 import { isLocked, LOCK } from "../../memory/store/memory-lock";
 import { PASSAGES } from "../../memory/store/memory-paths";
 import { DESCRIPTIONS } from "../../sources/photos/photos-descriptions";
+import { storeFiles } from "../../sources/voice-server/voice-store";
 import { writePassages } from "../../test-data/write-passages";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../messaging/chat-marks";
 import { openChatChanges } from "../messaging/chat-sync";
@@ -57,6 +59,9 @@ test("an export holds everything with its checksum and counts, and never a secre
   );
   writeSecret("oauth", "{}");
   writeSecret("localKey", "k");
+  const created = [AGENT_SERVICE_STORE, storeFiles().file].filter(
+    (path) => !existsSync(path)
+  );
   let live: Database | undefined;
   try {
     const archive = mkdtempSync(join(tmpdir(), "life-archive-"));
@@ -110,6 +115,13 @@ test("an export holds everything with its checksum and counts, and never a secre
       writeFileSync(f, "{}");
     }
 
+    for (const path of created) {
+      mkdirSync(dirname(path), { recursive: true });
+      const store = new Database(path);
+      store.run("create table retained (id text)");
+      store.close();
+    }
+
     // A one-off project's work folder: what a project made, exported apart from the filters.
     const project = join(PROJECT_WORK_FOLDERS, "bakery-page");
     mkdirSync(join(project, "node_modules"), { recursive: true });
@@ -140,6 +152,8 @@ test("an export holds everything with its checksum and counts, and never a secre
         (f) => `state/projects/bakery-page/${f}`
       )
     );
+    expect(paths).toContain("state/agent-service/agent-service.sqlite");
+    expect(paths).toContain("state/watch/voice.sqlite");
     expect(paths).toContain("archive/whatsapp.sqlite");
     expect(paths).toContain("archive/phone.sqlite");
     expect(m.counts.rows["archive/phone.sqlite"]).toEqual({ calls: 1 });
@@ -182,6 +196,9 @@ test("an export holds everything with its checksum and counts, and never a secre
     await expect(stage(dir, archive)).rejects.toThrow("not empty");
   } finally {
     live?.close();
+    for (const path of created) {
+      rmSync(path, { force: true });
+    }
     rmSync(PROJECT_WORK_FOLDERS, { force: true, recursive: true });
     for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS]) {
       rmSync(f, { force: true });

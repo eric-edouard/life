@@ -2,16 +2,12 @@ import type { Database } from "bun:sqlite";
 
 import { daysBefore } from "../../core/clock";
 import { LedgerEntry } from "../../records/ledger-entry";
-import {
-  INDEX_PATH,
-  syncLogInDb,
-  withMemoryStore,
-} from "../index/memory-store";
+import { syncLogInDb, withMemoryStore } from "../index/memory-store";
 import { askLinesIn } from "../store/agent-tasks";
-import { LEDGER } from "../store/memory-paths";
+import { INDEX, LEDGER } from "../store/memory-paths";
 import { readProjectionStamp } from "../store/projection";
 
-// Incremental ledger store inside `derived/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
+// Incremental ledger store inside `LIFE_STATE_DIR/memory/index.sqlite` (`ledger_lines`): one read path for whole-set
 // `readLedger` (in-process fold fed by `seq > lastSeq`, 1 append parses 1 row) and required-bound ledger queries.
 
 function todoKeyOf(e: LedgerEntry): string | null {
@@ -71,7 +67,7 @@ let ledgerFoldCache:
 
 export function readLedgerIncremental(
   file = LEDGER,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): { asks: ReadonlyMap<string, number>; entries: readonly LedgerEntry[] } {
   return withMemoryStore((db) => {
     syncLedgerInDb(db, file);
@@ -110,7 +106,7 @@ export function readLedgerIncremental(
 export function readLedgerNearDay(
   date: string,
   file = LEDGER,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): LedgerEntry[] {
   const from = `${daysBefore(date, 1)}T00:00:00.000Z`;
   const to = `${daysBefore(date, -1)}T23:59:59.999Z`;
@@ -130,7 +126,7 @@ export function readLedgerNearDay(
 export function readLedgerForTodoPrefix(
   prefix: string,
   file = LEDGER,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): LedgerEntry[] {
   return withMemoryStore((db) => {
     syncLedgerInDb(db, file);
@@ -160,7 +156,7 @@ export const readLedgerAsksByIds = (ids: readonly string[]): LedgerEntry[] =>
 export function readLedgerAskById(
   id: string,
   file = LEDGER,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): LedgerEntry | undefined {
   return withMemoryStore((db) => {
     syncLedgerInDb(db, file);
@@ -177,7 +173,7 @@ export function readLedgerAskById(
 export function readLedgerByKind(
   kind: "ask",
   file = LEDGER,
-  indexPath = INDEX_PATH
+  indexPath = INDEX
 ): LedgerEntry[] {
   return withMemoryStore((db) => {
     syncLedgerInDb(db, file);
