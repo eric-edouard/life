@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 extension Helper {
     private struct ResolvedLaunch: Sendable {
@@ -17,10 +18,33 @@ extension Helper {
         let why: String
     }
 
-    /// Per-call launch/process state, mutated strictly on `Helper.queue`.
-    private final class CallState: @unchecked Sendable {
+    private struct CallSnapshot: Sendable {
         var process: Process?
-        var finished = false
+        var finished: Bool = false
+    }
+
+    /// Per-call launch/process state, synchronized across `Helper.queue` and timeout/termination callbacks.
+    private final class CallState: Sendable {
+        private let state: Mutex<CallSnapshot> = .init(.init())
+
+        internal func markFinished() {
+            state.withLock { snapshot in
+                snapshot.finished = true
+                snapshot.process = nil
+            }
+        }
+
+        internal func setProcess(_ process: Process) {
+            state.withLock { snapshot in
+                snapshot.process = process
+            }
+        }
+
+        internal func activeProcess() -> (finished: Bool, process: Process?) {
+            state.withLock { snapshot in
+                (snapshot.finished, snapshot.process)
+            }
+        }
     }
 
     // MARK: Model calls
@@ -159,9 +183,10 @@ extension Helper {
             let claudeToken: String? = secrets.claudeToken
             let state = CallState()
             queue.asyncAfter(deadline: .now() + request.timeout) { [self] in
-                guard !state.finished else { return }
+                let (finished, process) = state.activeProcess()
+                guard !finished else { return }
                 timedOut.insert(request.id)
-                if let process = state.process, process.isRunning {
+                if let process, process.isRunning {
                     // One that ignores SIGTERM would run on for good.
                     CLI.stop(process)
                 }
@@ -177,7 +202,7 @@ extension Helper {
                 )
                 queue.async { [self] in
                     if timedOut.remove(request.id) != nil {
-                        state.finished = true
+                        state.markFinished()
                         if case let .success(ready) = prepared { Self.removeFolder(ready.folder, log: log) }
                         done(
                             .unrun(
@@ -189,7 +214,7 @@ extension Helper {
                     switch prepared {
                     case let .success(value): ready = value
                     case let .failure(failure):
-                        state.finished = true
+                        state.markFinished()
                         done(.unrun(id: request.id, signedOut: failure.signedOut, why: failure.why))
                         return
                     }
@@ -227,7 +252,7 @@ extension Helper {
                 : ["CODEX_HOME": Summaries.codexHome.path])
         process.terminationHandler = { [self] _ in
             queue.async { [self] in
-                state.finished = true
+                state.markFinished()
                 let read = { (file: URL) -> String in
                     do { return String(decoding: try Data(contentsOf: file), as: UTF8.self) } catch {
                         self.log("llm output unreadable: \(error.localizedDescription)")
@@ -249,11 +274,10 @@ extension Helper {
             process.standardInput = try FileHandle(forReadingFrom: input)
             process.standardOutput = try FileHandle(forWritingTo: output)
             process.standardError = try FileHandle(forWritingTo: errors)
-            state.process = process
+            state.setProcess(process)
             try process.run()
         } catch {
-            state.finished = true
-            state.process = nil
+            state.markFinished()
             log("llm launch failed: \(error.localizedDescription)")
             Self.removeFolder(folder, log: log)
             done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
