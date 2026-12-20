@@ -74,7 +74,7 @@ export function ownerVoiceRoutes({ config, db }: Services) {
     .openapi(
       createRoute({
         description:
-          "Read whether local 'Hey Life' wake-word seed clips have been recorded on this Mac.",
+          "Read whether local 'Hey Life' wake-word seed clips have been recorded on this computer.",
         method: "get",
         path: "/owner-voice/wake-seeds",
         responses: { 200: wakeSeedResult },
@@ -85,7 +85,7 @@ export function ownerVoiceRoutes({ config, db }: Services) {
     .openapi(
       createRoute({
         description:
-          "Store an explicitly consented Ogg Opus recording (3–20 s) of the owner saying 'Hey Life' locally on this Mac to seed wake-word personalization. Requires X-Wake-Seed-Consent: local-retain.",
+          "Store an explicitly consented Ogg Opus recording (3–20 s) of the owner saying 'Hey Life' locally on this computer to seed wake-word personalization. Requires X-Wake-Seed-Consent: local-retain.",
         method: "post",
         middleware: [sizeLimit(1024 * 1024)] as const,
         path: "/owner-voice/wake-seeds",

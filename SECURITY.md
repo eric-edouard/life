@@ -517,6 +517,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`POST /owner-voice`, device token). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
   and owner link stay in the voice database and its backups. Skip setup or disable speaker recognition to prevent enrollment.
+- Optional “Hey Life” training is a separate save (`POST /owner-voice/wake-seeds`, device token and explicit
+  local retention consent). The paired Mac or Windows PC keeps this clip as a WAV under
+  `wake-eval/flywheel-clips/train/pos` for offline training. Skip to keep no separate training copy.
+  Normal pendant recording and backup still apply. The paired phone can fetch the resulting model.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the

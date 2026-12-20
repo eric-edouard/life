@@ -732,6 +732,8 @@ jobs:
         run: |
           $version = bun -e 'import { DEFAULT_VERSION } from "./apps/server/src/host/windows/update"; console.log(DEFAULT_VERSION)'
           ./scripts/e2e/windows-install.ps1 -Releases "$env:RUNNER_TEMP/windows-installer" -Version $version.Trim() -Icon apps/server/src/host/windows/tray.ico
+      - name: Check optional Hey Life setup with the installed voice server
+        run: bun scripts/packaging/check-windows-wake.ts "$env:LOCALAPPDATA/LifeApp/current/voice-server.exe"
       - name: Drive setup to the pairing and pair a loopback phone
         timeout-minutes: 25
         run: bun scripts/e2e/windows-setup.ts "$env:LOCALAPPDATA/Life/setup.url" "$env:RUNNER_TEMP/setup-screens" --pair

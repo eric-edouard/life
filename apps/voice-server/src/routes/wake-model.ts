@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createRoute, z } from "@hono/zod-openapi";
@@ -21,15 +21,20 @@ interface CachedModelSha {
 }
 let cachedModelSha: CachedModelSha | null = null;
 
-export const wakeStateDirOf = (): string =>
-  process.env.LIFE_STATE_DIR ??
-  join(homedir(), "Library", "Application Support", "Life", "state");
+export function wakeStateDirOf(platform = process.platform): string | null {
+  const dir =
+    process.env.LIFE_STATE_DIR ??
+    (platform === "darwin"
+      ? join(homedir(), "Library", "Application Support", "Life", "state")
+      : null);
+  return dir && isAbsolute(dir) ? dir : null;
+}
 
 const defaultWakeModelPath = (): string | null => {
-  if (process.platform !== "darwin") {
+  const root = wakeStateDirOf();
+  if (!root || (process.platform !== "darwin" && process.platform !== "win32"))
     return null;
-  }
-  const modelsDir = join(wakeStateDirOf(), "wake-eval", "models");
+  const modelsDir = join(root, "wake-eval", "models");
   const priv = join(modelsDir, DEFAULT_MODEL_NAME);
   if (existsSync(priv)) {
     return priv;
@@ -41,7 +46,7 @@ const defaultWakeModelPath = (): string | null => {
   }
   const bundledInApp = resolve(
     dirname(process.execPath),
-    "../Resources",
+    process.platform === "win32" ? "resources" : "../Resources",
     SHIPPED_FALLBACK_MODEL_NAME
   );
   if (existsSync(bundledInApp)) {
@@ -153,7 +158,9 @@ export function readWakeManifestBaseline(
 }
 
 const settingsThreshold = (): number | null => {
-  const settingsPath = join(wakeStateDirOf(), "settings.json");
+  const root = wakeStateDirOf();
+  if (!root) return null;
+  const settingsPath = join(root, "settings.json");
   if (!existsSync(settingsPath)) {
     return null;
   }

@@ -1,9 +1,9 @@
-// Local Mac wake-word flywheel orchestrator (PR 2).
+// Local wake-word retraining on configured Macs and Windows PCs.
 //
 // Deterministic guardrails around offline retraining:
-// - macOS only (Windows cleanly reports `unsupported_platform`).
+// - Windows requires absolute paths to a provisioned Python environment and FFmpeg.
 // - Runs only when `assessWakeDrift().status === "drifted"`, dataset watermark changed since
-//   the last attempt, no run is in flight, and Mac 1-min load avg < 12.
+//   the last attempt, no run is in flight, and on Mac, 1-min load avg < 12.
 // - Extracts temporary local WAV clips (rechecking quiet ranges + continuous mapping),
 //   invokes the offline trainer + strict holdout gate, and always cleans up scratch WAVs.
 // - Persists non-sensitive status to `LIFE_STATE_DIR/wake-eval/flywheel-state.json` for `GET /status`.
@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { loadavg } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { clock } from "@life/server/src/core/clock";
@@ -32,6 +32,7 @@ import {
   resolveLocalFfmpeg,
 } from "./clips";
 import { assessWakeDrift, type WakeDriftAssessment } from "./drift";
+import { countSeedWavs, seedsDirOf } from "./seeds";
 
 const MAX_MAC_LOAD_1M = 12;
 const RETRAIN_COOLDOWN_MS = 30 * 60_000;
@@ -100,7 +101,15 @@ const DEFAULT_STATE: FlywheelState = {
   requiredHoldoutPositives: MIN_INDEPENDENT_HOLDOUT,
 };
 
-export function defaultScriptPath(): string | null {
+export function defaultScriptPath(platform = process.platform): string | null {
+  if (platform === "win32") {
+    const script = join(
+      dirname(process.execPath),
+      "resources",
+      "retrain-wake-model.py"
+    );
+    return existsSync(script) ? script : null;
+  }
   const envPath = process.env.WAKE_RETRAIN_SCRIPT;
   if (envPath && existsSync(envPath)) {
     return envPath;
@@ -123,10 +132,24 @@ export function defaultScriptPath(): string | null {
   return null;
 }
 
-export function defaultPythonBin(stateDir?: string): string | null {
+export function defaultPythonBin(
+  stateDir?: string,
+  platform = process.platform
+): string | null {
   const venvPython = stateDir
-    ? join(stateDir, "wake-eval", ".venv", "bin", "python")
+    ? join(
+        stateDir,
+        "wake-eval",
+        ".venv",
+        ...(platform === "win32"
+          ? ["Scripts", "python.exe"]
+          : ["bin", "python"])
+      )
     : undefined;
+  if (platform === "win32") {
+    const bin = process.env.WAKE_RETRAIN_PYTHON ?? venvPython;
+    return bin && isAbsolute(bin) && existsSync(bin) ? bin : null;
+  }
   const candidates = [
     process.env.WAKE_RETRAIN_PYTHON,
     venvPython,
@@ -210,6 +233,7 @@ function spawnTrainer(
         TORCH_NUM_THREADS: "4",
         TRANSFORMERS_OFFLINE: "1",
       },
+      windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -258,7 +282,16 @@ export interface WakeFlywheel {
 
 export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
   const platform = deps.platform ?? process.platform;
-  const stateDir = deps.stateDir ?? wakeStateDirOf();
+  const stateDir = deps.stateDir ?? wakeStateDirOf(platform);
+  const supported = platform === "darwin" || platform === "win32";
+  if (!supported || !stateDir || !isAbsolute(stateDir)) {
+    const state = (): FlywheelState => ({
+      ...DEFAULT_STATE,
+      outcome: supported ? "unavailable" : "unsupported_platform",
+      missingPrerequisites: supported ? ["state_dir"] : [],
+    });
+    return { state, tick: async () => state() };
+  }
   const evalDir = join(stateDir, "wake-eval");
   const workRoot = join(evalDir, "flywheel-work");
   const statePath = join(evalDir, "flywheel-state.json");
@@ -268,18 +301,11 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
 
   let running = false;
   let lastTickMs = 0;
-  let current: FlywheelState =
-    platform !== "darwin"
-      ? { ...DEFAULT_STATE, outcome: "unsupported_platform" }
-      : readState(statePath);
+  let current = readState(statePath);
 
   return {
     state: () => current,
     async tick(provided?: WakeDriftAssessment): Promise<FlywheelState> {
-      if (platform !== "darwin") {
-        current = { ...DEFAULT_STATE, outcome: "unsupported_platform" };
-        return current;
-      }
       if (running) {
         return current;
       }
@@ -299,7 +325,8 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
         return current;
       }
 
-      const watermark = watermarkOf(assessment);
+      // An additional confirmed sample changes the training set even if drift is unchanged.
+      const watermark = `${watermarkOf(assessment)}:${countSeedWavs(seedsDirOf(stateDir))}`;
       if (current.lastWatermark === watermark) {
         return current;
       }
@@ -310,9 +337,9 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
       }
 
       const activeModelPath = activeWakeModelPath(deps.config);
-      const ffmpegBin = resolveLocalFfmpeg(deps.config.FFMPEG_BINARY);
-      const pythonBin = deps.pythonBin ?? defaultPythonBin(stateDir);
-      const scriptPath = deps.scriptPath ?? defaultScriptPath();
+      const ffmpegBin = resolveLocalFfmpeg(deps.config.FFMPEG_BINARY, platform);
+      const pythonBin = deps.pythonBin ?? defaultPythonBin(stateDir, platform);
+      const scriptPath = deps.scriptPath ?? defaultScriptPath(platform);
       const missing: string[] = [];
       if (!activeModelPath) {
         missing.push("active_model");

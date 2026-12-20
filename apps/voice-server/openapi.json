@@ -4593,7 +4593,7 @@
     },
     "/owner-voice/wake-seeds": {
       "get": {
-        "description": "Read whether local 'Hey Life' wake-word seed clips have been recorded on this Mac.",
+        "description": "Read whether local 'Hey Life' wake-word seed clips have been recorded on this computer.",
         "responses": {
           "200": {
             "description": "Local wake-word personalization seed clips on this computer",
@@ -4609,7 +4609,7 @@
         "x-scope": "device"
       },
       "post": {
-        "description": "Store an explicitly consented Ogg Opus recording (3–20 s) of the owner saying 'Hey Life' locally on this Mac to seed wake-word personalization. Requires X-Wake-Seed-Consent: local-retain.",
+        "description": "Store an explicitly consented Ogg Opus recording (3–20 s) of the owner saying 'Hey Life' locally on this computer to seed wake-word personalization. Requires X-Wake-Seed-Consent: local-retain.",
         "requestBody": {
           "required": true,
           "content": {

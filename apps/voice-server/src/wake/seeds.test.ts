@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -10,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createApp } from "../app";
+import { pendantOggOpus } from "../cut/audio";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";
 import {
@@ -54,17 +56,62 @@ function makeWavWithInfoChunk(pcmBytes: number): Uint8Array {
 }
 
 describe("wake onboarding seeds", () => {
-  test("reports unavailable on Windows and needed->ready on macOS with temp cleanup", async () => {
-    expect(
-      readWakeSeedStatus({
-        ffmpegBinary: "/bin/sh",
-        platform: "win32",
-        stateDir: dir,
-      }).state
-    ).toBe("unavailable");
+  test("Windows uses the bundled decoder and publishes only a complete bounded WAV", async () => {
+    const opts = {
+      platform: "win32",
+      stateDir: join(dir, "Windows PC"),
+    } as const;
+    const pos = join(
+      opts.stateDir,
+      "wake-eval",
+      "flywheel-clips",
+      "train",
+      "pos"
+    );
+    expect(readWakeSeedStatus(opts).state).toBe("needed");
+    expect(readWakeSeedStatus({ ...opts, stateDir: "" }).state).toBe(
+      "unavailable"
+    );
+    const clip = (packets: number, ms: number) =>
+      pendantOggOpus(
+        Array.from(
+          { length: packets },
+          () => new Uint8Array([0xf8, 0xff, 0xfe])
+        ),
+        ms
+      );
+    const valid = clip(150, 3000);
+    for (const bad of [
+      oggOpus(8),
+      clip(149, 3000),
+      clip(151, 3000),
+      clip(1001, 20020),
+      Buffer.concat([valid, valid]),
+    ]) {
+      expect((await saveWakeSeed(bad, opts)).state).toBe("retry");
+    }
+    expect(readdirSync(pos)).toEqual([]);
+    expect((await saveWakeSeed(valid, opts)).state).toBe("ready");
+    expect(readWakeSeedStatus(opts)).toEqual({
+      count: 1,
+      state: "ready",
+      target: 1,
+    });
+    const names = readdirSync(pos);
+    expect(names).toHaveLength(1);
+    const bytes = readFileSync(join(pos, names[0]!));
+    expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
+    expect(bytes.readUInt16LE(22)).toBe(1);
+    expect(bytes.readUInt32LE(24)).toBe(16_000);
+    expect(bytes.readUInt16LE(34)).toBe(16);
+    expect(bytes.readUInt32LE(40)).toBe(96_000);
+    expect(bytes.byteLength).toBe(96_044);
+    expect((await saveWakeSeed(clip(1000, 20000), opts)).count).toBe(2);
+  });
 
+  test("macOS handles FFmpeg metadata and removes temporary audio", async () => {
     const before = readWakeSeedStatus({
-      ffmpegBinary: "/bin/sh",
+      ffmpegBinary: process.execPath,
       platform: "darwin",
       stateDir: dir,
     });
@@ -72,7 +119,7 @@ describe("wake onboarding seeds", () => {
 
     // Decoded WAV longer than 20 s (e.g. concatenated Ogg streams) is rejected and not retained.
     const tooLong = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
-      ffmpegBinary: "/bin/sh",
+      ffmpegBinary: process.execPath,
       platform: "darwin",
       stateDir: dir,
       transcodeFn: async (_in, out) => {
@@ -84,7 +131,7 @@ describe("wake onboarding seeds", () => {
 
     // Exact 20.0 s decoded WAV with 78-byte FFmpeg LIST/INFO header is accepted cleanly.
     const saved = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
-      ffmpegBinary: "/bin/sh",
+      ffmpegBinary: process.execPath,
       platform: "darwin",
       stateDir: dir,
       transcodeFn: async (_in, out) => {
@@ -105,7 +152,9 @@ describe("wake onboarding seeds", () => {
   test("POST /owner-voice/wake-seeds requires explicit local-retain consent header", async () => {
     const { db } = testDb();
     const app = createApp(
-      services(testConfig("http://localhost:1"), db, memoryAudioStore())
+      services(testConfig("http://localhost:1"), db, {
+        audio: memoryAudioStore(),
+      })
     );
 
     const noConsent = await app.request("/owner-voice/wake-seeds", {

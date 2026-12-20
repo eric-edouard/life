@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline local Mac trainer and strict holdout gate for the Hey Life wake-word flywheel.
+"""Offline local trainer and strict holdout gate for the Hey Life wake-word flywheel.
 
 Runs 100% locally on the owner's Mac with zero network calls (`HF_HUB_OFFLINE=1`,
 `TRANSFORMERS_OFFLINE=1`, `DO_NOT_TRACK=1`), targeting `livekit-wakeword` v2.2.0
@@ -417,10 +417,11 @@ def main() -> int:
     holdout_neg_pcm = np.concatenate(holdout_neg_parts)
 
     out_dir = Path(tempfile.mkdtemp(prefix="flywheel-train-", dir=str(eval_dir)))
-    flywheel_ds = out_dir / "flywheel_dataset"
-    flywheel_ds.mkdir(parents=True, exist_ok=True)
-    cache_key = str(flywheel_ds).strip("/").replace("/", "_")
-    clipset_cache_dir = lk_data.CACHE / "clipsets" / cache_key
+    # LiveKit derives its cache key from the dataset name by replacing forward slashes.
+    # A Windows drive path would override the cache root. Use only a unique basename.
+    flywheel_ds = out_dir.name
+    clipset_cache_dir = lk_data.CACHE / "clipsets" / flywheel_ds
+    clipset_cache_dir.mkdir(parents=True, exist_ok=False)
     try:
         cfg = load_config(eval_dir / "train-config.yaml")
         base_datasets = train_datasets(cfg)

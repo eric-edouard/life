@@ -279,6 +279,19 @@ async function build(version: string) {
   // on the PATH its children inherit).
   await buildResources(join(APP, "resources"));
   await copyGoogleClient(join(APP, "resources"));
+  await copyFile(
+    join(ROOT, "scripts", "voice", "retrain-wake-model.py"),
+    join(APP, "resources", "retrain-wake-model.py")
+  );
+  await copyFile(
+    join(ROOT, "apps", "voice-server", "assets", "lk_ship_std.onnx"),
+    join(APP, "resources", "lk_ship_std.onnx")
+  );
+  await mkdir(join(APP, "licenses"), { recursive: true });
+  await copyFile(
+    join(ROOT, "licenses", "Apache-2.0.txt"),
+    join(APP, "licenses", "Apache-2.0.txt")
+  );
   await copyWindowsT3(process.env.LIFE_WINDOWS_T3_BUNDLE, join(APP, "t3"));
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);

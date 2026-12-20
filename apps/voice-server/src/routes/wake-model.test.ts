@@ -17,7 +17,7 @@ const missingPath = join(dir, "missing.onnx");
 const payload = new Uint8Array([0x08, 0x09, 0x4f, 0x4e, 0x4e, 0x58]);
 const expectedSha = sha256Hex(payload);
 
-const makeApp = (wakePath: string) => {
+const makeApp = (wakePath?: string) => {
   const config = {
     ...testConfig("http://localhost:1"),
     READ_TOKEN_HASH: sha256Hex("reader-test"),
@@ -134,7 +134,7 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
 });
 
 test("GET /wake-model falls back to shipped synthetic lk_ship_std.onnx when no private model exists", async () => {
-  if (process.platform !== "darwin") {
+  if (process.platform !== "darwin" && process.platform !== "win32") {
     return;
   }
   const previousStateDir = process.env.LIFE_STATE_DIR;
@@ -163,7 +163,7 @@ test("GET /wake-model falls back to shipped synthetic lk_ship_std.onnx when no p
 });
 
 test("GET /wake-model serves bundled synthetic lk_ship_std.onnx on a completely empty fresh state dir", async () => {
-  if (process.platform !== "darwin") {
+  if (process.platform !== "darwin" && process.platform !== "win32") {
     return;
   }
   const previousStateDir = process.env.LIFE_STATE_DIR;

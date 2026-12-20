@@ -267,8 +267,13 @@ test("a wake on a later fragment splits pre-wake fragments into their own job", 
         .from(events)
         .where(eq(events.name, "mai.completed"))
         .all()
-        .map((e) => e.fields.job)
-    ).toEqual([wakeJob?.id, jobs().find((j) => j.id !== wakeJob?.id)?.id]);
+        .map((e) => e.fields)
+    ).toEqual([
+      expect.objectContaining({ job: wakeJob?.id }),
+      expect.objectContaining({
+        job: jobs().find((j) => j.id !== wakeJob?.id)?.id,
+      }),
+    ]);
     expect(
       env.db
         .select()

@@ -13,10 +13,11 @@ import { join, resolve } from "node:path";
 import { quietRanges, transcriptionJobs } from "@voice/db/schema";
 
 import { memoryAudioStore } from "../store/index";
-import { testDb } from "../test-support/testing";
+import { pendantOgg, testDb } from "../test-support/testing";
 import { extractWakeClips, mapContinuousAudioOffset } from "./clips";
 import type { WakeDriftAssessment } from "./drift";
 import { createWakeFlywheel, defaultPythonBin } from "./flywheel";
+import { saveWakeSeed, readWakeSeedStatus } from "./seeds";
 
 const root = mkdtempSync(join(tmpdir(), "wake-flywheel-test-"));
 const modelPath = join(root, "wake-eval", "models", "lk_priv_all51.onnx");
@@ -163,18 +164,55 @@ describe("wake clips", () => {
 });
 
 describe("createWakeFlywheel", () => {
-  test("reports unsupported_platform on Windows without running", async () => {
+  test("reports unsupported_platform on Linux without running", async () => {
     const { db } = testDb();
     const fw = createWakeFlywheel({
       audio: memoryAudioStore(),
       config: { WAKE_MODEL_PATH: modelPath, WAKE_MODEL_THRESHOLD: undefined },
       db,
-      platform: "win32",
-      stateDir: join(root, "win-state"),
+      platform: "linux",
+      stateDir: join(root, "unsupported"),
     });
     expect(fw.state().outcome).toBe("unsupported_platform");
     const next = await fw.tick(driftedAssessment());
     expect(next.outcome).toBe("unsupported_platform");
+  });
+
+  test("Windows keeps a confirmed sample for the next eligible training run, never as holdout", async () => {
+    const { db } = testDb();
+    const opts = {
+      platform: "win32",
+      stateDir: join(root, "Windows PC"),
+    } as const;
+    const inputs = {
+      ...opts,
+      db,
+      audio: memoryAudioStore(),
+      config: { WAKE_MODEL_PATH: modelPath },
+      getLoadAvg1m: () => 0,
+    };
+    const unavailable =
+      await createWakeFlywheel(inputs).tick(driftedAssessment());
+    expect(unavailable.outcome).toBe("unavailable");
+    expect(unavailable.missingPrerequisites).toContain("ffmpeg");
+    expect(unavailable.lastWatermark).toBeNull();
+    const counts: number[] = [];
+    const fw = createWakeFlywheel({
+      ...inputs,
+      config: { ...inputs.config, FFMPEG_BINARY: process.execPath },
+      runTrainer: async ({ stateDir }) => {
+        counts.push(readWakeSeedStatus({ ...opts, stateDir }).count);
+        return { ok: true, status: "holdout_collecting", holdoutPositives: 0 };
+      },
+    });
+    const assessment = driftedAssessment();
+    await fw.tick(assessment);
+    expect((await saveWakeSeed(pendantOgg(5), opts)).state).toBe("ready");
+    const result = await fw.tick(assessment);
+    await fw.tick(assessment);
+    expect(counts).toEqual([0, 1]);
+    expect(result.holdoutPositives).toBe(0);
+    expect(result.promotedSha).toBeNull();
   });
 
   test("cleans stale scratch on boot, defers on high load, deduplicates watermark, and cleans up after trainer", async () => {
@@ -290,7 +328,18 @@ describe("createWakeFlywheel", () => {
     const venvPy = join(venvDir, "python");
     writeFileSync(venvPy, "#!/bin/sh\n");
     try {
-      expect(defaultPythonBin(join(root, "venv-state"))).toBe(venvPy);
+      expect(defaultPythonBin(join(root, "venv-state"), "darwin")).toBe(venvPy);
+      const exe = join(
+        root,
+        "venv-state",
+        "wake-eval",
+        ".venv",
+        "Scripts",
+        "python.exe"
+      );
+      mkdirSync(join(exe, ".."), { recursive: true });
+      writeFileSync(exe, "");
+      expect(defaultPythonBin(join(root, "venv-state"), "win32")).toBe(exe);
     } finally {
       if (prevEnv !== undefined) {
         process.env.WAKE_RETRAIN_PYTHON = prevEnv;

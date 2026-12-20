@@ -113,6 +113,8 @@ function addSettledJobWithTurn(
 
   const words = opts.text.split(" ").map((word, idx) => ({
     end: opts.turnStartMs + (idx + 1) * 500,
+    logprob: null,
+    speakerId: "S1",
     spacing: idx === 0 ? "" : " ",
     start: opts.turnStartMs + idx * 500,
     text: word,
@@ -121,10 +123,9 @@ function addSettledJobWithTurn(
     .values({
       jobId,
       languageCode: "en",
-      parsed: { languageCode: "en", text: opts.text, words },
+      parsed: { languageCode: "en", languageProbability: 1, turns: [], words },
       parserVersion: 1,
       raw: {},
-      text: opts.text,
     })
     .run();
 

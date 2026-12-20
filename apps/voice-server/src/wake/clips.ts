@@ -11,7 +11,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import type { Db } from "@voice/db";
 import { transcriptionJobs } from "@voice/db/schema";
@@ -39,7 +39,15 @@ export interface ClipExtractionResult {
   skipped: number;
 }
 
-export function resolveLocalFfmpeg(configured?: string): string | null {
+export function resolveLocalFfmpeg(
+  configured?: string,
+  platform = process.platform
+): string | null {
+  if (platform === "win32") {
+    return configured && isAbsolute(configured) && existsSync(configured)
+      ? configured
+      : null;
+  }
   const candidates = [
     configured,
     "/opt/homebrew/bin/ffmpeg",

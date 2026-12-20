@@ -43,3 +43,22 @@ import Testing
         try JSONDecoder().decode(ServerClient.OwnerVoiceReply.self, from: Data("{}".utf8))
     }
 }
+
+@Test func wakeSeedRequiresASeparateBoundedSaveOnThePairedComputer() throws {
+    let client = ServerClient(server: { URL(string: "https://voice.test") }, token: { "test" })
+    let clip = Data(repeating: 1, count: 1_048_576)
+    let consent = "X-Wake-Seed-Consent"
+    let read = try client.wakeSeedsRequest(sample: nil)
+    #expect(read.httpMethod == "GET")
+    #expect(read.value(forHTTPHeaderField: consent) == nil)
+    #expect(try client.ownerVoiceRequest(sample: clip).value(forHTTPHeaderField: consent) == nil)
+    let save = try client.wakeSeedsRequest(sample: clip)
+    #expect(save.httpMethod == "POST")
+    #expect(save.value(forHTTPHeaderField: consent) == "local-retain")
+    #expect(save.value(forHTTPHeaderField: "Content-Type") == "audio/ogg")
+    #expect(save.value(forHTTPHeaderField: "Authorization") == "Bearer test")
+    #expect(save.url?.absoluteString == "https://voice.test/owner-voice/wake-seeds")
+    for sample in [Data(), Data(repeating: 1, count: 1_048_577)] {
+        #expect(throws: URLError.self) { try client.wakeSeedsRequest(sample: sample) }
+    }
+}

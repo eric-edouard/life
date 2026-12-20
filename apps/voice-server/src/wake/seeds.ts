@@ -1,9 +1,9 @@
 // Local-only wake-word onboarding seed storage (`POST /owner-voice/wake-seeds`).
 //
 // Accepts explicitly consented owner "Hey Life" Ogg Opus samples during onboarding or Settings,
-// transcodes them locally via ffmpeg into 16 kHz mono PCM16 WAVs inside
+// transcodes them locally into 16 kHz mono PCM16 WAVs inside
 // `LIFE_STATE_DIR/wake-eval/flywheel-clips/train/pos/`, and cleans up temporary files.
-// Never uploads audio; macOS-only (returns `unavailable` on Windows or when ffmpeg is missing).
+// Windows uses bundled libopus. macOS uses the existing local FFmpeg installation.
 
 import { spawn } from "node:child_process";
 import {
@@ -15,12 +15,13 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 
 import { wakeStateDirOf } from "../routes/wake-model";
 import { resolveLocalFfmpeg } from "./clips";
+import { decodeSeed } from "./seed-audio";
 
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
 export const WAKE_SEED_CONSENT_VALUE = "local-retain";
@@ -59,11 +60,11 @@ export interface WakeSeedStatus {
   target: number;
 }
 
-function seedsDirOf(stateDir: string): string {
+export function seedsDirOf(stateDir: string): string {
   return join(stateDir, "wake-eval", "flywheel-clips", "train", "pos");
 }
 
-function countSeedWavs(dir: string): number {
+export function countSeedWavs(dir: string): number {
   if (!existsSync(dir)) {
     return 0;
   }
@@ -97,6 +98,8 @@ function transcodeOggToWav(
         "1",
         "-acodec",
         "pcm_s16le",
+        "-f",
+        "wav",
         outputPath,
       ],
       { stdio: "ignore" }
@@ -106,63 +109,65 @@ function transcodeOggToWav(
   });
 }
 
-export function readWakeSeedStatus(opts?: {
+interface SeedOptions {
   ffmpegBinary?: string;
   platform?: NodeJS.Platform;
   stateDir?: string;
-}): WakeSeedStatus {
-  const platform = opts?.platform ?? process.platform;
-  if (platform !== "darwin") {
-    return { count: 0, state: "unavailable", target: WAKE_SEED_TARGET };
-  }
-  const ffmpeg = resolveLocalFfmpeg(opts?.ffmpegBinary);
-  if (!ffmpeg) {
-    return { count: 0, state: "unavailable", target: WAKE_SEED_TARGET };
-  }
-  const stateDir = opts?.stateDir ?? wakeStateDirOf();
-  const count = countSeedWavs(seedsDirOf(stateDir));
+  transcodeFn?: (inputPath: string, outputPath: string) => Promise<boolean>;
+}
+
+function seedStorage(opts: SeedOptions) {
+  const platform = opts.platform ?? process.platform;
+  const root = opts.stateDir ?? wakeStateDirOf(platform);
+  if (!root || !isAbsolute(root)) return null;
+  const dir = seedsDirOf(root);
+  if (platform === "win32") return { dir, ffmpeg: null };
+  if (platform !== "darwin") return null;
+  const ffmpeg = resolveLocalFfmpeg(opts.ffmpegBinary, platform);
+  return ffmpeg ? { dir, ffmpeg } : null;
+}
+
+function statusOf(dir?: string): WakeSeedStatus {
+  const count = dir ? countSeedWavs(dir) : 0;
   return {
     count,
-    state: count >= WAKE_SEED_TARGET ? "ready" : "needed",
+    state: !dir
+      ? "unavailable"
+      : count >= WAKE_SEED_TARGET
+        ? "ready"
+        : "needed",
     target: WAKE_SEED_TARGET,
   };
 }
 
+export function readWakeSeedStatus(opts: SeedOptions = {}): WakeSeedStatus {
+  return statusOf(seedStorage(opts)?.dir);
+}
+
 export async function saveWakeSeed(
   oggBytes: Uint8Array,
-  opts?: {
-    ffmpegBinary?: string;
-    platform?: NodeJS.Platform;
-    stateDir?: string;
-    transcodeFn?: (inputPath: string, outputPath: string) => Promise<boolean>;
-  }
+  opts: SeedOptions = {}
 ): Promise<WakeSeedStatus> {
-  const platform = opts?.platform ?? process.platform;
-  if (platform !== "darwin") {
-    return { count: 0, state: "unavailable", target: WAKE_SEED_TARGET };
-  }
-  const ffmpeg = resolveLocalFfmpeg(opts?.ffmpegBinary);
-  if (!ffmpeg && !opts?.transcodeFn) {
-    return { count: 0, state: "unavailable", target: WAKE_SEED_TARGET };
-  }
-
-  const stateDir = opts?.stateDir ?? wakeStateDirOf();
-  const dir = seedsDirOf(stateDir);
-  mkdirSync(dir, { recursive: true });
-
+  const storage = seedStorage(opts);
+  if (!storage) return statusOf();
+  const { dir, ffmpeg } = storage;
   const id = `${clock().getTime()}_${crypto.randomUUID().slice(0, 8)}`;
   const tempInput = join(dir, `.tmp_${id}.ogg`);
-  const tempWav = join(dir, `.tmp_${id}.wav`);
+  const tempWav = join(dir, `.tmp_${id}`);
   const finalWav = join(dir, `seed_${id}.wav`);
-
+  const retry = (): WakeSeedStatus => ({ ...statusOf(dir), state: "retry" });
   try {
-    writeFileSync(tempInput, oggBytes);
-    const ok = opts?.transcodeFn
-      ? await opts.transcodeFn(tempInput, tempWav)
-      : await transcodeOggToWav(ffmpeg!, tempInput, tempWav);
-    if (!ok) {
-      const count = countSeedWavs(dir);
-      return { count, state: "retry", target: WAKE_SEED_TARGET };
+    mkdirSync(dir, { recursive: true });
+    if (ffmpeg) {
+      writeFileSync(tempInput, oggBytes);
+      const ok = opts.transcodeFn
+        ? await opts.transcodeFn(tempInput, tempWav)
+        : await transcodeOggToWav(ffmpeg, tempInput, tempWav);
+      if (!ok) return retry();
+    } else {
+      const wav = await decodeSeed(oggBytes);
+      if (!wav) return retry();
+      writeFileSync(tempWav, wav);
     }
     // Validate the decoded 16 kHz mono PCM16 WAV `data` chunk duration so concatenated Ogg streams cannot exceed 20 s.
     const pcmBytes = wavDataBytes(tempWav);
@@ -172,16 +177,12 @@ export async function saveWakeSeed(
       decodedSeconds < MIN_SEED_SECONDS ||
       decodedSeconds > MAX_SEED_SECONDS
     ) {
-      const count = countSeedWavs(dir);
-      return { count, state: "retry", target: WAKE_SEED_TARGET };
+      return retry();
     }
     renameSync(tempWav, finalWav);
-    const count = countSeedWavs(dir);
-    return {
-      count,
-      state: count >= WAKE_SEED_TARGET ? "ready" : "needed",
-      target: WAKE_SEED_TARGET,
-    };
+    return statusOf(dir);
+  } catch {
+    return retry();
   } finally {
     for (const tmp of [tempInput, tempWav]) {
       try {

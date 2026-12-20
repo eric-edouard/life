@@ -38,7 +38,6 @@ private struct VoiceOffer: View {
                     .font(.line).foregroundStyle(Palette.muted)
                 HStack {
                     Button("Set up") {
-                        skipped = true
                         door.open(.settings(.ownerVoice))
                     }.buttonStyle(.pill(.filled, size: .row))
                     Button("Skip") { skipped = true }.buttonStyle(.pill(.quiet, size: .row))
@@ -47,9 +46,15 @@ private struct VoiceOffer: View {
         }
         .task(id: scene == .active && !skipped) {
             guard scene == .active, !skipped else { return }
-            let state = try? await sync.client?.readOwnerVoice()
-            guard !Task.isCancelled else { return }
-            needed = state == .needed
+            // Setup and local speech installation can finish after the phone pairs.
+            for delay in [0, 5, 15, 30, 60, 120, 240] {
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard !Task.isCancelled, sync.pairedServerID == server else { return }
+                let state = try? await sync.client?.readOwnerVoice()
+                guard !Task.isCancelled else { return }
+                needed = state == .needed
+                if needed || state == .ready || state == .unknown { return }
+            }
         }
     }
 }
@@ -103,7 +108,10 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
-                    if let wakeSeeds, wakeSeeds.state == .needed || wakeSeeds.state == .ready {
+                    if wakeSeeds == nil {
+                        Text("Couldn’t check “Hey Life” setup.").font(.line).foregroundStyle(Palette.muted)
+                        Button("Check again") { check() }.buttonStyle(.pill(.quiet))
+                    } else if let wakeSeeds, wakeSeeds.state == .needed || wakeSeeds.state == .ready {
                         Button(wakeSeeds.state == .ready ? "Add “Hey Life” sample" : "Teach “Hey Life”") {
                             enterWakeMode()
                         }.buttonStyle(.pill(.quiet))
@@ -112,7 +120,7 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
                     Text(
-                        "One optional step: say “Hey Life” five times to save a local sample on your Mac for future wake-word personalization."
+                        "Say “Hey Life” five times so your computer can learn how you say it. You can skip this step."
                     )
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Teach “Hey Life”") { enterWakeMode() }.buttonStyle(.pill(.filled))
@@ -121,7 +129,7 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("“Hey Life” sample saved").font(.onboardingTitle)
                     Text(
-                        "Saved locally on your Mac. It will be included if Life later retrains your wake model on this Mac."
+                        "Sample saved on your computer. Life can use it the next time it trains “Hey Life”."
                     )
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
@@ -150,10 +158,7 @@ private struct OwnerVoiceSetup: View {
             .foregroundStyle(Palette.fg)
         }
         .scrollIndicators(.hidden)
-        .onAppear {
-            UserDefaults.standard.set(true, forKey: invitationKey(server))
-            check()
-        }
+        .onAppear { check() }
         .onDisappear { discard() }
         .onChange(of: scene) { _, phase in
             if phase == .background || (usingPendant && phase != .active) {
@@ -210,7 +215,7 @@ private struct OwnerVoiceSetup: View {
             Text("Is that just you?").font(.onboardingTitle)
             Text(
                 mode == .wake
-                    ? "Check that only you are speaking. Save keeps this short clip locally on your paired Mac to personalize “Hey Life” detection. It never leaves your Mac."
+                    ? "Check that only you are speaking. Your paired computer will keep this clip for “Hey Life” training."
                     : usingPendant
                         ? "Check that only you are speaking. Save adds a voice profile on your paired computer. Your normal pendant recording stays in your library."
                         : "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
@@ -223,7 +228,7 @@ private struct OwnerVoiceSetup: View {
             }
             Toggle(
                 mode == .wake
-                    ? "Only my voice — keep this clip on my Mac for “Hey Life”"
+                    ? "Only my voice. Keep this clip on my computer."
                     : "Only my voice",
                 isOn: $confirmed
             )
@@ -416,6 +421,7 @@ private struct OwnerVoiceSetup: View {
     private func apply(_ state: OwnerVoiceState, sample: Data? = nil) async {
         switch state {
         case .ready:
+            UserDefaults.standard.set(true, forKey: invitationKey(server))
             let seeds = try? await client?.readWakeSeeds()
             guard !Task.isCancelled else { return }
             wakeSeeds = seeds

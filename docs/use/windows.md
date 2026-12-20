@@ -80,6 +80,16 @@ to Microsoft MAI via OpenRouter, billed per use. Apple dictation stays on the iP
 **Transcribe what it hears** stops cloud transcription.
 See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 
+## Teach Life your voice
+
+Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
+Choose **Use my pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
+listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.
+
+You can then say **Hey Life** five times. Saving this second recording keeps the clip on the PC for
+future training. You can skip it or return to **Your voice** later. Saving a clip doesn’t switch models.
+Training needs a configured local trainer and enough independent recordings to test the result.
+
 ## Updates
 
 Life updates itself: it checks for a new version at startup and every six hours, then installs it and restarts
