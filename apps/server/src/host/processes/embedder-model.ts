@@ -63,7 +63,7 @@ export interface EmbedderDownloadOptions {
   allowLoopbackHttp?: boolean;
   /** Minimum extra free disk space required beyond remaining download bytes (default 100 MiB). */
   diskHeadroomBytes?: number;
-  fetchImpl?: typeof fetch;
+  fetchImpl?: (input: string | URL, init?: RequestInit) => Promise<Response>;
   file?: EmbedderModelSpec;
   /** Override free disk byte reader (for deterministic ENOSPC tests). */
   freeDiskBytes?: (dir: string) => Promise<number>;
@@ -332,14 +332,18 @@ async function fetchWithAllowlistedRedirects(
   initialUrl: string,
   headers: Record<string, string>,
   signal: AbortSignal,
+  isCancelledNow: () => boolean,
   options: {
     allowedHosts?: ReadonlySet<string>;
     allowLoopbackHttp?: boolean;
-    fetchImpl: typeof fetch;
+    fetchImpl: (input: string | URL, init?: RequestInit) => Promise<Response>;
   }
 ): Promise<Response> {
   let current = new URL(initialUrl);
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop += 1) {
+    if (signal.aborted || isCancelledNow()) {
+      throw new DownloadAbortError("cancelled", "download cancelled");
+    }
     if (
       !isAllowedEmbedderUrl(
         current,
@@ -389,6 +393,8 @@ async function fetchWithAllowlistedRedirects(
   );
 }
 
+const CANCEL_POLL_MS = 250;
+
 async function streamToPart(
   res: Response,
   partPath: string,
@@ -396,6 +402,7 @@ async function streamToPart(
   expectedTotal: number,
   stallTimeoutMs: number,
   outerSignal: AbortSignal,
+  isCancelledNow: () => boolean,
   onProgress?: (written: number, total: number) => void
 ): Promise<number> {
   if (!res.body) {
@@ -407,6 +414,10 @@ async function streamToPart(
   });
   let written = startOffset;
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelPoll: ReturnType<typeof setInterval> | undefined;
+  const pollState = { cancelled: false };
+  const isStreamCancelled = () =>
+    outerSignal.aborted || pollState.cancelled || isCancelledNow();
   const resetStall = () => {
     clearTimeout(stallTimer);
     stallTimer = setTimeout(() => {
@@ -417,6 +428,14 @@ async function streamToPart(
     void reader.cancel(new Error("embedder download cancelled"));
   };
   outerSignal.addEventListener("abort", onOuterAbort, { once: true });
+  // Cross-process cancellation: another process (e.g. settings gateway) writes the cancel marker or flips
+  // `search.semanticModel: false` on disk, so poll periodically in addition to checking every chunk.
+  cancelPoll = setInterval(() => {
+    if (isCancelledNow()) {
+      pollState.cancelled = true;
+      void reader.cancel(new Error("embedder download cancelled"));
+    }
+  }, CANCEL_POLL_MS);
 
   const writeChunk = (chunk: Uint8Array): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -452,10 +471,13 @@ async function streamToPart(
   try {
     resetStall();
     for (;;) {
-      if (outerSignal.aborted) {
+      if (isStreamCancelled()) {
         throw new DownloadAbortError("cancelled", "download cancelled");
       }
       const { done, value } = await reader.read();
+      if (isStreamCancelled()) {
+        throw new DownloadAbortError("cancelled", "download cancelled");
+      }
       if (done) {
         break;
       }
@@ -478,6 +500,10 @@ async function streamToPart(
       await rm(partPath, { force: true });
       throw new DownloadAbortError("disk_full", "ENOSPC while writing model");
     }
+    if (isStreamCancelled()) {
+      await rm(partPath, { force: true });
+      throw new DownloadAbortError("cancelled", "download cancelled");
+    }
     if (error instanceof DownloadAbortError) {
       if (error.code === "size_exceeded" || error.code === "cancelled") {
         await rm(partPath, { force: true });
@@ -487,6 +513,7 @@ async function streamToPart(
     throw error;
   } finally {
     clearTimeout(stallTimer);
+    clearInterval(cancelPoll);
     outerSignal.removeEventListener("abort", onOuterAbort);
     reader.releaseLock();
   }
@@ -497,18 +524,19 @@ async function attemptDownloadOnce(
   modelsDir: string,
   file: EmbedderModelSpec,
   signal: AbortSignal,
+  isCancelledNow: () => boolean,
   options: {
     allowedHosts?: ReadonlySet<string>;
     allowLoopbackHttp?: boolean;
     diskHeadroomBytes: number;
-    fetchImpl: typeof fetch;
+    fetchImpl: (input: string | URL, init?: RequestInit) => Promise<Response>;
     freeDiskBytes: (dir: string) => Promise<number>;
     onProgress?: (written: number, total: number) => void;
     stallTimeoutMs: number;
   },
   allow416Reset = true
 ): Promise<void> {
-  if (signal.aborted) {
+  if (signal.aborted || isCancelledNow()) {
     throw new DownloadAbortError("cancelled", "download cancelled");
   }
   let have = existsSync(partPath) ? statSync(partPath).size : 0;
@@ -531,11 +559,17 @@ async function attemptDownloadOnce(
 
   const headers: Record<string, string> =
     have > 0 ? { range: `bytes=${have}-` } : {};
-  const res = await fetchWithAllowlistedRedirects(file.url, headers, signal, {
-    allowedHosts: options.allowedHosts,
-    allowLoopbackHttp: options.allowLoopbackHttp,
-    fetchImpl: options.fetchImpl,
-  });
+  const res = await fetchWithAllowlistedRedirects(
+    file.url,
+    headers,
+    signal,
+    isCancelledNow,
+    {
+      allowedHosts: options.allowedHosts,
+      allowLoopbackHttp: options.allowLoopbackHttp,
+      fetchImpl: options.fetchImpl,
+    }
+  );
 
   if (res.status === 416) {
     await rm(partPath, { force: true });
@@ -550,6 +584,7 @@ async function attemptDownloadOnce(
       modelsDir,
       file,
       signal,
+      isCancelledNow,
       options,
       false
     );
@@ -603,6 +638,7 @@ async function attemptDownloadOnce(
     file.bytes,
     options.stallTimeoutMs,
     signal,
+    isCancelledNow,
     options.onProgress
   );
   if (written < file.bytes) {
@@ -676,6 +712,7 @@ export function ensureEmbedderModel(
             modelsDir,
             file,
             controller.signal,
+            isCancelledNow,
             {
               allowedHosts: options.allowedHosts,
               allowLoopbackHttp: options.allowLoopbackHttp,

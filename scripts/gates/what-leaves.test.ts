@@ -2,6 +2,10 @@ import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import {
+  EMBEDDER_DOWNLOAD_HOSTS,
+  EMBEDDER_DOWNLOAD_SUFFIXES,
+} from "@life/server/src/core/embedder";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
@@ -181,6 +185,17 @@ test('every host the code names is in SECURITY.md "What leaves the Mac", or in N
       ? ""
       : `hosts missing from SECURITY.md "What leaves the Mac":\n${missing.join("\n")}\n\nName each in SECURITY.md "What leaves the Mac" (what leaves, to whom, how to turn it off), or add it to NOT_CALLED with why nothing is sent to it.`
   ).toBe("");
+});
+
+test("every embedder download redirect host and wildcard suffix is documented in SECURITY.md", () => {
+  const missingHosts = EMBEDDER_DOWNLOAD_HOSTS.filter((host) => !isNamed(host));
+  const missingSuffixes = EMBEDDER_DOWNLOAD_SUFFIXES.filter(
+    (suffix) => !section.includes(`*${suffix}`)
+  );
+  expect({ missingHosts, missingSuffixes }).toStrictEqual({
+    missingHosts: [],
+    missingSuffixes: [],
+  });
 });
 
 test("NOT_CALLED holds no entry the code no longer names", () => {

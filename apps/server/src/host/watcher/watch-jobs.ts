@@ -199,6 +199,7 @@ export async function syncEmbedderModel(
     hasJobs?: () => boolean;
     isDisabled?: () => boolean;
     isEligible?: () => boolean;
+    isEmbedderLoaded?: () => Promise<boolean>;
     onReady?: () => Promise<void> | void;
     reconcile?: () => Promise<unknown>;
     verify?: () => Promise<string | undefined>;
@@ -218,6 +219,9 @@ export async function syncEmbedderModel(
   const hasJobs = deps.hasJobs ?? hasVoiceJobs;
   const reconcile = deps.reconcile ?? (() => voiceStart());
   const isDisabled = deps.isDisabled ?? (() => isEmbedderModelDisabled());
+  const isEmbedderLoaded =
+    deps.isEmbedderLoaded ??
+    (() => hostPlatform.launchd.isLoaded("voice-embedder"));
   const verify =
     deps.verify ??
     (() =>
@@ -230,6 +234,15 @@ export async function syncEmbedderModel(
   }
   const verified = await verify();
   if (verified !== undefined) {
+    // Recover automatically if a prior reconciliation failed or launchd unloaded `voice-embedder`.
+    if (!(await isEmbedderLoaded())) {
+      await reconcile();
+      if (deps.onReady !== undefined) {
+        await deps.onReady();
+      } else {
+        embedEvery();
+      }
+    }
     return;
   }
   if (hasJobs()) {

@@ -22,6 +22,7 @@ import { syncEmbedderModel } from "../watcher/watch-jobs";
 import type { EmbedderModelSpec } from "./embedder-model";
 import {
   cancelEmbedderModelDownload,
+  embedderCancelMarkerPath,
   embedderModelPath,
   embedderPartPath,
   ensureEmbedderModel,
@@ -494,6 +495,130 @@ describe("on-demand embedder download lifecycle (M7)", () => {
         embedderModelPath(dir, file)
       );
       expect(PAYLOAD_SHA.length).toBe(64);
+    } finally {
+      srv.stop();
+    }
+  });
+
+  test("cross-process cancel marker aborts an active streaming download promptly and removes .part", async () => {
+    const dir = scratch();
+    const file = specFor("http://127.0.0.1:9/slow.gguf");
+    const slowStream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(PAYLOAD.subarray(0, 8));
+        // Hold the stream open while another process writes the persistent cancel marker on disk.
+        await Bun.sleep(5000);
+        try {
+          controller.enqueue(PAYLOAD.subarray(8));
+          controller.close();
+        } catch {
+          // Expected when cancelled mid-stream.
+        }
+      },
+    });
+    const startedAt = Date.now();
+    const downloadPromise = ensureEmbedderModel({
+      allowedHosts: LOOPBACK_HOSTS,
+      allowLoopbackHttp: true,
+      diskHeadroomBytes: 0,
+      fetchImpl: () =>
+        Promise.resolve(new Response(slowStream, { status: 200 })),
+      file,
+      modelsDir: dir,
+      onProgress: () => {
+        // Simulate another process writing only the on-disk cancel marker (bypassing in-process activeAborts).
+        writeFileSync(embedderCancelMarkerPath(dir, file), "cancelled\n");
+      },
+    });
+    const outcome = await downloadPromise;
+    expect(outcome).toStrictEqual({ state: "cancelled" });
+    expect(Date.now() - startedAt).toBeLessThan(3000);
+    expect(existsSync(embedderPartPath(dir, file))).toBe(false);
+    expect(existsSync(embedderModelPath(dir, file))).toBe(false);
+  });
+
+  test("syncEmbedderModel recovers on the next tick if initial post-download launchd reconciliation failed", async () => {
+    const dir = scratch();
+    const srv = startModelServer(() => new Response(PAYLOAD, { status: 200 }));
+    try {
+      const file = specFor(srv.url());
+      let loaded = false;
+      let reconcileCalls = 0;
+      let readyCalls = 0;
+      let failNextReconcile = true;
+
+      // Tick 1: downloads & atomically lands model, then post-download reconcile fails.
+      await syncEmbedderModel({
+        ensure: (opts) =>
+          ensureEmbedderModel({
+            ...opts,
+            allowedHosts: LOOPBACK_HOSTS,
+            allowLoopbackHttp: true,
+            diskHeadroomBytes: 0,
+            file,
+            modelsDir: dir,
+          }),
+        hasJobs: () => false,
+        isDisabled: () => false,
+        isEligible: () => true,
+        isEmbedderLoaded: () => Promise.resolve(loaded),
+        onReady: () => {
+          readyCalls += 1;
+        },
+        reconcile: () => {
+          reconcileCalls += 1;
+          if (failNextReconcile) {
+            failNextReconcile = false;
+            return Promise.reject(new Error("launchctl transient error"));
+          }
+          loaded = true;
+          return Promise.resolve();
+        },
+        verify: () => verifyCachedEmbedderModel(dir, file),
+      });
+      // Model landed on disk, reconcile failed, so embedder is still unloaded.
+      expect(existsSync(embedderModelPath(dir, file))).toBe(true);
+      expect(loaded).toBe(false);
+      expect(reconcileCalls).toBe(1);
+      expect(readyCalls).toBe(0);
+
+      // Tick 2: cached model verifies AND !isEmbedderLoaded() -> recovers reconciliation and triggers indexing!
+      await syncEmbedderModel({
+        hasJobs: () => false,
+        isDisabled: () => false,
+        isEligible: () => true,
+        isEmbedderLoaded: () => Promise.resolve(loaded),
+        onReady: () => {
+          readyCalls += 1;
+        },
+        reconcile: () => {
+          reconcileCalls += 1;
+          loaded = true;
+          return Promise.resolve();
+        },
+        verify: () => verifyCachedEmbedderModel(dir, file),
+      });
+      expect(loaded).toBe(true);
+      expect(reconcileCalls).toBe(2);
+      expect(readyCalls).toBe(1);
+
+      // Tick 3: already loaded -> no redundant reconcile.
+      await syncEmbedderModel({
+        hasJobs: () => false,
+        isDisabled: () => false,
+        isEligible: () => true,
+        isEmbedderLoaded: () => Promise.resolve(loaded),
+        onReady: () => {
+          readyCalls += 1;
+        },
+        reconcile: () => {
+          reconcileCalls += 1;
+          return Promise.resolve();
+        },
+        verify: () => verifyCachedEmbedderModel(dir, file),
+      });
+      expect(reconcileCalls).toBe(2);
+      expect(readyCalls).toBe(1);
     } finally {
       srv.stop();
     }
