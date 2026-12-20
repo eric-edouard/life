@@ -111,7 +111,7 @@ export async function startDescriber() {
   // Background priority: it runs for minutes beside his work.
   const proc = Bun.spawn(
     [
-      "taskpolicy",
+      "/usr/sbin/taskpolicy",
       "-b",
       server,
       "-m",
