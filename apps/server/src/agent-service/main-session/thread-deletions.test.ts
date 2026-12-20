@@ -2,9 +2,14 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
-import { AGENT_SERVICE_STORE } from "../../core/paths";
+import {
+  AGENT_SERVICE_PROMPT_SUGGESTION,
+  AGENT_SERVICE_STORE,
+} from "../../core/paths";
+import { writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
@@ -338,6 +343,44 @@ test("delete-one-thread-ask: thread:<id> previews his ask by its words, writes i
       deleteFromMemoryAndTodoItems({ refs: ["thread:9"], said: "x" })
     ).rejects.toThrow("no thread entry");
   } finally {
+    agentService.close();
+  }
+});
+
+test("historical-deletions-keep-fresh-suggestion: unrelated prompt suggestion survives later ticks, while a deleted entry's suggestion is removed", () => {
+  const agentService = openAgentServiceStore(AGENT_SERVICE_STORE);
+  try {
+    rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+    seeding(agentService).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (1, ?, 'Old ask', 'Old answer.', '[]')",
+      [AT]
+    );
+    seeding(agentService).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (2, ?, 'New ask', 'New answer.', '[]')",
+      [AT]
+    );
+    deleted(["thread:1"]);
+    // First tick blanks entry 1.
+    expect(blankDeletedThreadEntries(agentService)).toBe(1);
+    // Later, entry 2 gets a fresh prompt suggestion; subsequent ticks still see historical thread:1 in deletionsNow().
+    writePrivate(
+      AGENT_SERVICE_PROMPT_SUGGESTION,
+      JSON.stringify({ entry: 2, text: "Follow up on new ask" })
+    );
+    expect(blankDeletedThreadEntries(agentService)).toBe(0);
+    expect(readPromptSuggestion()).toEqual({
+      entry: 2,
+      text: "Follow up on new ask",
+    });
+    // A suggestion belonging to deleted entry 1 is removed even when entry 1 was already blanked.
+    writePrivate(
+      AGENT_SERVICE_PROMPT_SUGGESTION,
+      JSON.stringify({ entry: 1, text: "Follow up on deleted ask" })
+    );
+    expect(blankDeletedThreadEntries(agentService)).toBe(0);
+    expect(readPromptSuggestion()).toBeNull();
+  } finally {
+    rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
     agentService.close();
   }
 });
