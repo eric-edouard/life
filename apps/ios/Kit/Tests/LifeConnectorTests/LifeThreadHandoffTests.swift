@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import Wire
 @testable import LifeThreadState
@@ -9,7 +10,8 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
 }
 
 @MainActor @Test func adoptCachedExchangePreservesRicherStateAndKeepsExchangeRevealThroughActivation() throws {
-    let thread = LifeThread(api: FakeLife())
+    let clock = Mutex(Date(timeIntervalSinceReferenceDate: 787_924_820))
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { clock.withLock { $0 } })
     var answered = try decodeWireEntry(
         #"{"id":10,"at":787924800,"words":"Weather?","answer":"Sunny","answeredAt":787924805,"handed":[],"reactions":[],"refs":[]}"#
     )
@@ -37,8 +39,16 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     #expect(entry11.progress?.verb == "Checking")
     #expect(entry11.memoryReceipt?.words == ["Toulouse"])
 
-    // Focus stays protected across scene activation until resolvePendingExchangeReveal runs.
+    // Focus stays protected across clean scene activation (> 5 min away) until resolvePendingExchangeReveal runs.
     #expect(thread.hasPendingExchangeReveal)
+    thread.left()
+    clock.withLock { $0 = $0.addingTimeInterval(600) }
+    #expect(thread.came())
+    #expect(
+        thread.timeline(calendar: .current).lines.contains {
+            if case .turn(let turn, _, _, _) = $0 { return turn.entry.entry == 10 }
+            return false
+        })
     thread.resolvePendingExchangeReveal()
     #expect(!thread.hasPendingExchangeReveal)
 }

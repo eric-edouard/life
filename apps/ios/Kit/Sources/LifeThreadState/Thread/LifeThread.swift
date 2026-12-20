@@ -234,7 +234,13 @@ public final class LifeThread {
 
     /// The app is in front again: true when the screen opened clean (first launch, or after `cleanAfter` away).
     @discardableResult
-    public func came() -> Bool { updateOpening { $0.came(at: now()) } }
+    public func came(calendar: Calendar = .current) -> Bool {
+        let isClean = updateOpening { $0.came(at: now()) }
+        if isClean, case .entry(let id) = exchangeReveal {
+            _ = revealEntry(id, calendar: calendar)
+        }
+        return isClean
+    }
 
     /// Apply a conversation read to the opening screen.
     public func takeOpening(_ read: ThreadRead, at now: Date) { updateOpening { $0.take(read, at: now) } }
