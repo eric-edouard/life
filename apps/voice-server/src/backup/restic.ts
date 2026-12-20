@@ -75,7 +75,11 @@ export function resticFor(
   if (!(RESTIC_BINARY && RESTIC_PASSWORD && RESTIC_REPOSITORY)) {
     return null;
   }
-  const env = { ...process.env, RESTIC_PASSWORD, RESTIC_REPOSITORY };
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    RESTIC_PASSWORD,
+    RESTIC_REPOSITORY,
+  };
   // Fixed, so restic finds the day before's snapshot as its parent.
   const staging = join(dirname(DATABASE_PATH), "restic-staging");
   let lastError: string | null = null;
