@@ -23,12 +23,14 @@ describe("hey-life-fast-path regression gate", () => {
   });
 
   test("wake model threshold defaults <= 0.95, supports voice.heyLifeThreshold preference, and ETag incorporates threshold", () => {
-    const src = read("apps/voice-server/src/routes/wake-model.ts");
-    const cap = src.match(/DEFAULT_THRESHOLD\s*=\s*([0-9.]+)/);
+    // The route serves the model; the threshold and its preference live with the model files (#4004).
+    const route = read("apps/voice-server/src/routes/wake-model.ts");
+    const files = read("apps/voice-server/src/wake/wake-model-files.ts");
+    const cap = files.match(/DEFAULT_THRESHOLD\s*=\s*([0-9.]+)/);
     expect(cap).not.toBeNull();
     expect(Number(cap?.[1])).toBeLessThanOrEqual(0.95);
-    expect(src).toContain("heyLifeThreshold");
-    expect(src).toContain(":${");
+    expect(files).toContain("heyLifeThreshold");
+    expect(route).toContain(":${");
     const rows = read("apps/server/src/wire/settings/setting-rows.json");
     expect(rows).toContain('"voice.heyLifeThreshold"');
   });
