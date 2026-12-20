@@ -133,25 +133,36 @@ function isProcessGroupAlive(pid: number): boolean {
   }
 }
 
-/** Terminates `pid`'s entire detached process group (SIGTERM -> bounded wait -> SIGKILL) so no descendants survive. */
+/** Terminates `pid`'s entire detached process group (SIGTERM -> bounded wait -> SIGKILL) and throws if any process survives. */
 async function terminateProcessGroup(
   proc: Bun.Subprocess<"ignore", "ignore", "pipe">
 ): Promise<void> {
   const pid = proc.pid;
+  const hasLeaderExited = () =>
+    proc.exitCode !== null || proc.signalCode !== null;
   killProcessGroup(pid, "SIGTERM");
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
-    if (proc.exitCode !== null && !isProcessGroupAlive(pid)) {
+    if (hasLeaderExited() && !isProcessGroupAlive(pid)) {
       return;
     }
-    await Promise.race([proc.exited, Bun.sleep(100)]);
+    if (!hasLeaderExited()) {
+      await Promise.race([proc.exited, Bun.sleep(100)]);
+    } else {
+      await Bun.sleep(100);
+    }
   }
   killProcessGroup(pid, "SIGKILL");
-  await Promise.race([proc.exited, Bun.sleep(2000)]);
+  if (!hasLeaderExited()) {
+    await Promise.race([proc.exited, Bun.sleep(2000)]);
+  }
   const killDeadline = Date.now() + 2000;
   while (Date.now() < killDeadline && isProcessGroupAlive(pid)) {
     killProcessGroup(pid, "SIGKILL");
     await Bun.sleep(50);
+  }
+  if (!hasLeaderExited() || isProcessGroupAlive(pid)) {
+    throw new Error(`Life.app process group ${pid} survived SIGKILL teardown`);
   }
 }
 
