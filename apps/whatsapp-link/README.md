@@ -14,5 +14,7 @@ $env:GOARCH = "amd64"
 go build -mod=vendor -trimpath -buildvcs=false -o whatsapp-link.exe .
 ```
 
-Life keeps stdin open for the process lifetime. Only the authenticated
+Life keeps stdin open for the process lifetime. For each message on stdout,
+the archive writes one byte to stdin (1 for saved or already present, 0 for failure).
+Only a successful write permits a delivery acknowledgment. EOF stops the helper. Only the authenticated
 setup flow should consume QR codes. Never log stdout or the session database.

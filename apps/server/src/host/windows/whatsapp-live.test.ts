@@ -221,3 +221,49 @@ test("the archive's IPC channel carries link status after a fresh process starts
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("drain after stop, retry a busy archive, and confirm only durable text", async () => {
+  const archive = mkdtempSync(join(tmpdir(), "wa-drain-"));
+  const ready = Promise.withResolvers<void>();
+  const receipts: unknown[] = [];
+  let written = 0;
+  let busy = true;
+  const reader = whatsappReader(
+    () => {},
+    () => {
+      written++;
+    },
+    async (_mode, signal, emit) => {
+      ready.resolve();
+      await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      for (const id of ["A", "B", "C", "C"]) {
+        receipts.push(await emit({ ...fixture, id, text: id }));
+      }
+    },
+    () => true,
+    (record) => {
+      if ((record as typeof fixture).id === "B")
+        throw new Error("storage unavailable");
+      if (busy) {
+        busy = false;
+        throw new Error("busy");
+      }
+      return appendLinkedWhatsapp(record, archive);
+    }
+  );
+  try {
+    reader.request({ id: 1, mode: "sync" });
+    await ready.promise;
+    await reader.close();
+    expect(receipts).toEqual([true, false, true, true]);
+    expect(written).toBe(2);
+    const rows = readWhatsapp(new Date(0), undefined, {
+      archive,
+      whatsapp: join(archive, "absent"),
+      bridges: join(archive, "other"),
+    });
+    expect(rows.map((m) => m.text).sort()).toEqual(["A", "C"]);
+  } finally {
+    rmSync(archive, { recursive: true, force: true });
+  }
+});

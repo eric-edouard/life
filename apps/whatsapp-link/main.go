@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mau.fi/libsignal/logger"
@@ -71,7 +72,30 @@ func message(m *events.Message, lookup func(types.JID) types.JID) record {
 	return out
 }
 
-func run(ctx context.Context, mode string, emit func(record)) string {
+// Serialize text delivery. Only the archive can confirm that a message is durable.
+// EOF cancels outstanding delivery, leaving the device buffer available on replay.
+func archiveWriter(ctx context.Context, w io.Writer, saved <-chan byte) func(record) bool {
+	var mu sync.Mutex
+	enc := json.NewEncoder(w)
+	return func(r record) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if ctx.Err() != nil || enc.Encode(r) != nil {
+			return false
+		}
+		if r["type"] != "message" {
+			return true
+		}
+		select {
+		case b := <-saved:
+			return b == '1'
+		case <-ctx.Done():
+			return false
+		}
+	}
+}
+
+func run(ctx context.Context, mode string, emit func(record) bool) string {
 	db, err := sqlstore.New(ctx, "sqlite", "session.sqlite?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=temp_store(2)", nil)
 	if err != nil {
 		return "store"
@@ -90,6 +114,8 @@ func run(ctx context.Context, mode string, emit func(record)) string {
 	}
 	client := whatsmeow.NewClient(device, nil)
 	client.BackgroundEventCtx = ctx
+	client.SynchronousAck = true
+	client.EnableDecryptedEventBuffer = true
 	client.ManualHistorySyncDownload = true
 	client.DisableManualHistorySyncReceipt = true
 	client.EnableAutoReconnect = false // supervisor owns reconnect, including backoff
@@ -102,7 +128,7 @@ func run(ctx context.Context, mode string, emit func(record)) string {
 		}
 	}
 	status := make(chan any, 8)
-	client.AddEventHandler(func(e any) {
+	client.AddEventHandlerWithSuccessStatus(func(e any) bool {
 		switch v := e.(type) {
 		case *events.Connected, *events.Disconnected, events.PermanentDisconnect:
 			select {
@@ -111,13 +137,14 @@ func run(ctx context.Context, mode string, emit func(record)) string {
 			}
 		case *events.Message:
 			if mode == "unlink" {
-				return
+				return false
 			}
 			out := message(v, func(j types.JID) types.JID { alt, _ := device.GetAltJID(ctx, j); return alt })
 			if out != nil {
-				emit(out)
+				return emit(out)
 			}
 		}
+		return true
 	})
 	if err := client.ConnectContext(ctx); err != nil {
 		return "connection"
@@ -185,17 +212,24 @@ func main() {
 	log.SetOutput(io.Discard)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	saved := make(chan byte)
 	go func() {
-		io.Copy(io.Discard, os.Stdin)
+		var b [1]byte
+		for {
+			if _, err := io.ReadFull(os.Stdin, b[:]); err != nil {
+				break
+			}
+			select {
+			case saved <- b[0]:
+			case <-ctx.Done():
+				return
+			}
+		}
 		cancel()
 		time.Sleep(2 * time.Second)
 		os.Exit(0) // also bound a stuck network call or blocked stdout
 	}()
-	emit := func(r record) {
-		if json.NewEncoder(os.Stdout).Encode(r) != nil {
-			cancel()
-		}
-	}
+	emit := archiveWriter(ctx, os.Stdout, saved)
 	reason := "arguments"
 	if len(os.Args) == 3 && filepath.IsAbs(os.Args[2]) {
 		switch os.Args[1] {

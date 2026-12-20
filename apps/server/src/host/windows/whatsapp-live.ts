@@ -161,7 +161,7 @@ export function whatsappLive(
 type Reader = (
   mode: Exclude<Mode, "pause">,
   signal: AbortSignal,
-  emit: (value: unknown) => void
+  emit: (value: unknown) => Promise<boolean | undefined>
 ) => Promise<void>;
 const readDevice: Reader = async (mode, signal, emit) => {
   const child = Bun.spawn(
@@ -182,7 +182,14 @@ const readDevice: Reader = async (mode, signal, emit) => {
   signal.addEventListener("abort", stop, { once: true });
   try {
     for await (const line of linesFrom(child.stdout)) {
-      if (!signal.aborted && line.length <= 1024 * 1024) emit(JSON.parse(line));
+      // Drain buffered messages even after stop. The helper confirms delivery only after our reply.
+      if (line.length > 1024 * 1024) throw new Error("Invalid device event");
+      const saved = await emit(JSON.parse(line));
+      if (!stopped && saved !== undefined) {
+        child.stdin.write(saved ? "1" : "0");
+        await child.stdin.flush();
+        if (!saved) stop();
+      }
     }
   } finally {
     signal.removeEventListener("abort", stop);
@@ -216,11 +223,23 @@ export function whatsappReader(
       let connected = mode === "sync";
       let loggedOut = false;
       try {
-        await read(mode, signal, (value) => {
-          if (signal.aborted || !isObject(value)) return;
+        await read(mode, signal, async (value) => {
+          if (!isObject(value)) return;
           if (value.type === "message") {
-            if (mode !== "unlink" && on() && append(value)) arrived();
-          } else if (value.type === "unlinked") {
+            if (mode === "unlink" || !on()) return false;
+            for (const delay of [0, 50, 250]) {
+              if (delay) await Bun.sleep(delay);
+              try {
+                if (append(value)) arrived();
+                return true; // also a replay of an already stored ID
+              } catch {
+                // Retry a busy archive without logging private text or acknowledging the line.
+              }
+            }
+            return false;
+          }
+          if (signal.aborted) return;
+          if (value.type === "unlinked") {
             loggedOut = true;
             reply({ id, type: "unlinked" });
           } else if (value.type === "connected" && mode !== "unlink") {
@@ -235,6 +254,7 @@ export function whatsappReader(
           ) {
             reason = "already-linked";
           }
+          return undefined;
         });
       } catch {
         // Never forward helper output, device details or private text as an error.

@@ -20,3 +20,5 @@ Windows setup should let someone keep moving while local speech becomes ready, p
 ## Implementation evidence
 
 The setup page tests exercise reentry, the actual arrow, declining and cancelling Google, QR creation, WhatsApp actions and address confirmation in headless Chrome. The archive owns the WhatsApp helper and sends only QR and connection state through Bun IPC. The Windows text reader has no send bridge or app copier. Replay tests cover both import orders. Tests use synthetic data. The helper cross-compiled for Windows amd64. Installer execution, physical devices, live contacts and relay rollout are separate verification steps.
+
+Review follow-up added archive confirmation before linked-device delivery acknowledgment, bounded retries for a busy archive and continued renewal of the original certificate during a stalled replacement. The combined run passed 435 tests with three skips. TypeScript, Go tests, vet and Windows amd64 cross-compilation passed. A separate setup-page exercise advanced past sources with a simulated download still active. The newer iPhone wake change on main requires a fresh internal build.

@@ -43,6 +43,7 @@ Under **WhatsApp**, choose either or both options.
   **Unlink** to remove the device. If removal fails, remove it in WhatsApp on your phone.
 * **Import chat** saves an exported conversation without linking. In WhatsApp, export the chat without
   media. Unzip it and select the .txt file (up to 8 MiB). Reimporting the same file is safe.
+  Use the same name in Life and WhatsApp so Life recognizes your messages in the export.
   A live message can also appear in an export when Life cannot reliably match the two.
 
 The Windows link doesn't send messages or mark them read. It doesn't load old conversations, attachments

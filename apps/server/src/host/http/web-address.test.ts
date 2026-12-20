@@ -702,6 +702,16 @@ test("web-address-change: replay a lost reservation, repair a healthy single-nam
     expect(readWebAddressState().pendingName).toBeUndefined();
     relay.mockRejectedValueOnce(new Error("lost reply"));
     await expect(change()).rejects.toThrow("lost reply");
+    // A pending change must not strand the original address past certificate expiry.
+    await rm(certPath);
+    relay.mockRejectedValueOnce(new Error("still unavailable"));
+    issue.mockResolvedValueOnce(makeCert([original, domain]));
+    await expect(hourly()).rejects.toThrow("still unavailable");
+    expect(issue).toHaveBeenCalledTimes(1);
+    expect(readWebAddressState().pendingName).toBe("garden");
+    issue.mockClear();
+    expect(settingsSpy).toHaveBeenCalledTimes(1);
+    settingsSpy.mockClear();
     await expect(hourly()).rejects.toThrow("offline");
     expect(readWebAddressState()).toMatchObject({
       pendingName: "garden",

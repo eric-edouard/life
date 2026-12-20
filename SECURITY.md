@@ -285,7 +285,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   and unlink requests. The helper supplies new text and sender information to the archive. It sends no
   messages, typing indicators, public presence or read receipts. **Pause** stops the connection. **Unlink**
   logs out. If that fails, remove the device in WhatsApp. The QR stays in process memory and the local
-  authenticated setup page. Session keys stay under the Windows user's local Life folder outside backups,
+  authenticated setup page. Session keys and unconfirmed text buffered for delivery stay in the Windows user's local Life folder outside backups,
   exports and diagnostics. **Import chat** keeps the chosen text file locally without linking. Both options
   enable reading. The same memory, chosen model provider and backup settings apply to the saved messages.
 - Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,

@@ -740,8 +740,10 @@ export async function hourly() {
       }
     }
     const current = readWebAddressState();
-    if (!current.pendingName) {
-      failure ??= await renewIfDue(current.address ?? address);
+    // A replacement may be unavailable for days. Keep the existing address alive independently.
+    if (pending || failure === undefined) {
+      const renewalFailure = await renewIfDue(current.address ?? address);
+      failure ??= renewalFailure;
     }
     await watchTransparencyIfDue(failure);
   }

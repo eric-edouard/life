@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"reflect"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ func TestNoImplicitPairing(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, mode := range []string{"sync", "unlink"} {
 		var got []record
-		reason := run(context.Background(), mode, func(r record) { got = append(got, r) })
+		reason := run(context.Background(), mode, func(r record) bool { got = append(got, r); return true })
 		if reason != "" || !reflect.DeepEqual(got, []record{{"type": "unlinked"}}) {
 			t.Fatal(mode, reason, got)
 		}
@@ -71,4 +72,32 @@ func TestLiveText(t *testing.T) {
 	m.IsViewOnce = false
 	m.Message = &waE2E.Message{ImageMessage: &waE2E.ImageMessage{Caption: &text}}
 	check()
+}
+
+func TestArchiveConfirmation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	saved := make(chan byte)
+	send := archiveWriter(ctx, io.Discard, saved)
+	if !send(record{"type": "connected"}) {
+		t.Fatal("state must not wait for storage")
+	}
+	done := make(chan bool, 1)
+	for _, b := range []byte{'1', '0', 0} {
+		go func() { done <- send(record{"type": "message"}) }()
+		if b == 0 {
+			cancel()
+		} else {
+			select {
+			case <-done:
+				t.Fatal("reported success before archive confirmation")
+			case saved <- b:
+			case <-time.After(time.Second):
+				t.Fatal("writer stalled")
+			}
+		}
+		if <-done != (b == '1') {
+			t.Fatal("wrong delivery result")
+		}
+	}
 }
