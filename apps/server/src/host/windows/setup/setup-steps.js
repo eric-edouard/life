@@ -173,9 +173,6 @@ export function stepAnswerOf(id, ctx) {
     case "far":
       return farAnswerOf(ctx);
     case "langs":
-      if (S.speechProgress) {
-        return null;
-      }
       if (S.computer?.speech && S.speechChoice !== "mai") {
         if (S.saveWhy) {
           return "Try again";
@@ -241,6 +238,14 @@ export const clock = (since) =>
  * line in place, so a new line never redraws the block or restarts its bar. */
 export const progressBlock = (since) =>
   `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${clock(since)}</div></div>`;
+
+export function speechStatusOf(job) {
+  if (!job) return "";
+  if (job.state === "running") {
+    return `${progressBlock(job.since)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel speech setup</button></div>`;
+  }
+  return `<div class="say">${esc(job.line)}</div>${job.state === "installed" ? "" : '<button type="button" class="chip" data-cancel="retry-speech">Retry speech setup</button>'}`;
+}
 
 /** A step's failure, in the helper's own words. */
 export const whyLine = (why) =>
@@ -910,10 +915,6 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">How far back should Life read?</h2><p class="lead">Life reads in the background, newest first. You can use it from tonight.</p>${holding}<div class="opts">${cards}</div><div class="priv">Read by ${esc(aiIntegration()?.name ?? "the AI you chose")}, on your own account. Your pick is your OK: Life never asks again for this.</div>${whyLine(S.saveWhy)}`;
     },
     langs() {
-      if (S.speechProgress) {
-        S.speechSince ||= pageNow();
-        return `${mark()}<h2 class="q">Setting up speech on this PC</h2><p class="lead">This can take a while on a slow connection. You can keep this page open in the background.</p>${progressBlock(S.speechSince)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel</button></div>`;
-      }
       const pills = LANGS.map(
         (l) =>
           `<button type="button" class="val" data-lang="${l}" aria-pressed="${Boolean(S.langs[l])}">${l}</button>`
@@ -939,7 +940,7 @@ export function createStepsUI(ctx) {
           selected === S.computer.speech.recheck
             ? '<div class="say">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div>'
             : "";
-        const local = `${notice}<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div><div class="priv">${selected === S.computer.speech.model ? "Installed. Life will check it offline." : "Keep 12 GB free for setup. Life downloads the speech software and your chosen model once, then works offline."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const local = `${notice}<div class="say">Transcribe on this PC in ${esc(S.computer.localLanguages.join(", "))}. Other languages stay on this PC too.</div><div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Zero retention required. Charged by use. Vocabulary hints may include names.</div>${key}`;
         return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div><p class="lead">Choose how Life transcribes recordings.</p><div class="vals">${options}</div><div class="tile">${selected === "mai" ? cloud : local}</div>${whyLine(S.saveWhy)}`;
       }

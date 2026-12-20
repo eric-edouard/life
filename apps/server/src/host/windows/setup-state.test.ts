@@ -48,6 +48,7 @@ import {
   createStepsUI,
   elapsedOf,
   progressOf,
+  speechStatusOf,
   runFlowSteps,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
@@ -727,7 +728,8 @@ test("choosing local stops cloud first and stays local if activation fails", asy
   expect(state.computer.speech.model).toBe("ultra");
   expect(advanced).toBe(0);
   await start(false);
-  expect(state.computer.speech.model).toBe("v3");
+  // Acceptance advances immediately. Only the supervisor can confirm installation.
+  expect(state.computer.speech.model).toBe("ultra");
   expect(advanced).toBe(1);
   state.speechChoice = "mai";
   await start(false);
@@ -742,8 +744,8 @@ describe("windows-setup-progress", () => {
       label: "Downloading speech models… 1.2 of 2.6 GB",
       pct: 46,
     });
-    expect(progressOf("Testing speech offline… 1:20")).toEqual({
-      label: "Testing speech offline… 1:20",
+    expect(progressOf("Checking speech files and software…")).toEqual({
+      label: "Checking speech files and software…",
       pct: null,
     });
     expect(progressOf("Almost there (120%)").pct).toBe(100);
@@ -773,10 +775,17 @@ describe("windows-setup-progress", () => {
     });
 
   test("the speech install shows a fixed progress frame with its clock and Cancel", () => {
-    const html = ui({
-      speechProgress: "Downloading… (3%)",
-      speechSince: 1000,
-    }).langs();
+    const html = speechStatusOf({
+      state: "running",
+      line: "Downloading… (3%)",
+      since: 1000,
+    });
+    expect(speechStatusOf({ state: "failed", line: "Disk full" })).toContain(
+      "Retry speech setup"
+    );
+    expect(
+      speechStatusOf({ state: "installed", line: "Installed" })
+    ).not.toContain("Retry");
     expect(html).toContain('id="progress"');
     expect(html).toContain('data-since="1000"');
     expect(html).toContain('data-cancel="speech"');
@@ -814,7 +823,6 @@ describe("windows-setup-progress", () => {
     expect(js).toContain(
       'setTimeout(() => body.classList.remove("enter"), 700)'
     );
-    expect(js).toMatch(/\^\(open\|exit\|error\): /);
   });
 });
 

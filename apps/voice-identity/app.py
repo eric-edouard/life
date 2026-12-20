@@ -37,6 +37,7 @@ LIFE_SPEECH_MODEL (onnx only) chooses the recognition model: "ultra" (Parakeet U
 The speaker, language and turn models are shared by every choice; the answers' shape never changes.
 
   python app.py download   fetch the pinned models into MODEL_DIR (once; the server's volume)
+  python app.py verify     offline setup: check installed files and CPU runtime without loading weights
   python app.py check      offline: every pinned file present, self-check, and fixtures/two-voices.ogg heard as
                            its two voices, languages and words in valid time; prints outcomes only, exits 1 on failure
   python app.py            load, self-check, serve on HOST (default "::", every address) and PORT
@@ -714,12 +715,26 @@ def missing_models() -> list[str]:
         if files is None:
             present = os.path.isdir(folder) and any(not f.startswith(".") for f in os.listdir(folder))
         else:
-            present = all(glob.glob(os.path.join(glob.escape(folder), pattern)) for pattern in files)
+            present = all(
+                any(Path(p).is_file() and Path(p).stat().st_size for p in glob.glob(os.path.join(glob.escape(folder), pattern)))
+                for pattern in files
+            )
         if name == "mect-b2":
             present = present and os.path.isdir(antspeaker_path())
         if not present:
             missing.append(name)
     return missing
+
+
+def verify():
+    """Setup only. No weights loaded and no audio processed."""
+    if missing := missing_models():
+        sys.exit(f"Missing speech files for {', '.join(missing)}")
+    import onnx_asr
+    import onnxruntime
+
+    if not callable(onnx_asr.load_model) or "CPUExecutionProvider" not in onnxruntime.get_available_providers():
+        sys.exit("Speech CPU runtime unavailable")
 
 
 def timing_problems(heard: dict) -> list[str]:
@@ -996,6 +1011,10 @@ class Server(ThreadingHTTPServer):
 def main():
     if sys.argv[1:] == ["download"]:
         return download()
+    if sys.argv[1:] == ["download-parakeet"]:
+        return download(("parakeet",))
+    if sys.argv[1:] == ["verify"]:
+        return verify()
     if sys.argv[1:] == ["check"]:
         sys.exit(check())
     secret = os.environ.get("IDENTITY_SECRET", "")

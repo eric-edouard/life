@@ -68,8 +68,6 @@ export const S = {
   settings: {},
   speechChoice: "",
   speechProgress: "",
-  speechAbort: null,
-  speechSince: 0,
   voiceKeySet: false,
 };
 

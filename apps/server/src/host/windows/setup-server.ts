@@ -27,6 +27,7 @@ import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
+import { speechInstallation } from "./speech-installation";
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
@@ -172,6 +173,13 @@ export function isSetupCommand(
     (rest.length === 0 && NO_ARGUMENT_COMMANDS.has(command))
   ) {
     return true;
+  }
+  if (command === "cancel-speech" || command === "retry-speech") {
+    return (
+      rest.length === 1 &&
+      typeof rest[0] === "string" &&
+      /^[a-f0-9-]{36}$/.test(rest[0])
+    );
   }
   if (command === "install-speech") {
     return rest.length === 1 && isSpeechModel(rest[0]) && bundled();
@@ -338,6 +346,7 @@ async function runSetupCommand(
   req: Request,
   run: SetupRunner,
   port: number,
+  speech: ReturnType<typeof speechInstallation>,
   reporter: SetupReporter,
   onMutate?: () => void
 ): Promise<Response> {
@@ -351,6 +360,17 @@ async function runSetupCommand(
   const args = Array.isArray(asked.args) ? (asked.args as string[]) : [];
   if (!isSetupCommand(args)) {
     return text("not a setup command", 403);
+  }
+  if (
+    args[0] === "install-speech" ||
+    args[0] === "cancel-speech" ||
+    args[0] === "retry-speech"
+  ) {
+    const error = speech.command(args[0], args[1]!);
+    return text(error ? `error: ${error}\nexit: 1\n` : "exit: 0\n", 200);
+  }
+  if (args[0] === "setup-languages" && args[2] === "mai") {
+    speech.cancel();
   }
   const input = typeof asked.input === "string" ? asked.input : undefined;
   const stream = createCommandStream({
@@ -383,6 +403,7 @@ export function serveSetup(
   reporter: SetupReporter = createSetupReporter()
 ): SetupServer {
   const key = keyRefusal();
+  const speech = speechInstallation(run, reporter, onMutate);
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
   const app = new Hono()
@@ -406,6 +427,7 @@ export function serveSetup(
       reporter.progress();
       return Response.json({
         ...answer,
+        speechJob: speech.status(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
           hasMacLink: await hasPhoneLink(),
           windows: true,
@@ -426,7 +448,7 @@ export function serveSetup(
       );
     })
     .post("/run", (c) =>
-      runSetupCommand(c.req.raw, run, port, reporter, onMutate)
+      runSetupCommand(c.req.raw, run, port, speech, reporter, onMutate)
     )
     // The page reached a step: reported while setup is unfinished and `reporting.setup` is on (`setup-reporting.ts`).
     .post("/event", async (c) => {
@@ -451,7 +473,10 @@ export function serveSetup(
   port = server.port ?? 0;
   const url = `http://127.0.0.1:${port}/#${localKey()}`;
   return {
-    close: () => server.stop(true),
+    close: () => {
+      speech.cancel();
+      return server.stop(true);
+    },
     open: (step) => openInBrowser(setupPageUrlOf(url, step)),
     url,
   };

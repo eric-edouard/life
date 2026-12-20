@@ -696,8 +696,21 @@ class Check(unittest.TestCase):
         for name, (_repo, _rev, files) in app.MODELS.items():
             Path(app.model_path(name)).mkdir(parents=True)
             for f in files:
-                (Path(app.model_path(name)) / f.replace("*", "model")).write_bytes(b"")
+                (Path(app.model_path(name)) / f.replace("*", "model")).write_bytes(b"weights")
         Path(app.antspeaker_path()).mkdir()
+
+    def test_setup_verifies_files_and_cpu_without_loading_models(self):
+        from types import SimpleNamespace
+
+        runtime = SimpleNamespace(get_available_providers=lambda: ["CPUExecutionProvider"])
+        with patch.dict("sys.modules", onnx_asr=SimpleNamespace(load_model=object), onnxruntime=runtime):
+            app.verify()
+            runtime.get_available_providers = lambda: []
+            with self.assertRaisesRegex(SystemExit, "CPU"):
+                app.verify()
+            (Path(app.model_path("parakeet")) / "encoder-model.onnx.data").write_bytes(b"")
+            with self.assertRaisesRegex(SystemExit, "parakeet"):
+                app.verify()
 
     def run_check(self, heard=None):
         out, err = io.StringIO(), io.StringIO()

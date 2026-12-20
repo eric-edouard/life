@@ -49,6 +49,7 @@ import {
   pageNow,
   parsedOf,
   progressOf,
+  speechStatusOf,
   runFlowSteps,
   stepAnswerOf,
 } from "./setup-steps.js";
@@ -57,7 +58,7 @@ import {
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
  * @typedef {{ running?: boolean, at?: number, lines?: { controller?: AbortController }[], cancellable?: boolean, done?: boolean, why?: string }} SetupFlow
- * @typedef {{ owner?: { name?: string, email?: string, phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speechJob?: {id:string, model:string, state:string, since:number, line:string}, owner?: { name?: string, email?: string, phone?: string }, phonePaired?: boolean, phonePairProblem?: string, started?: boolean, setup?: { aiPicks?: { id: string }[] } }} SetupApp
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
@@ -99,8 +100,6 @@ import {
  * @property {SetupSettings} settings
  * @property {string} speechChoice
  * @property {string} speechProgress
- * @property {AbortController | null} speechAbort
- * @property {number} speechSince
  * @property {boolean} voiceKeySet
  * @property {boolean} lost
  * @property {SetupBusy | null} busy
@@ -177,6 +176,14 @@ function takeApp(app) {
   S.lost = app === null;
   if (app) {
     S.app = app;
+    const job = app.speechJob;
+    S.speechProgress = job?.state === "running" ? job.line : "";
+    if (job?.state === "installed" && S.computer?.speech) {
+      Object.assign(S.computer.speech, {
+        model: job.model,
+        recheck: undefined,
+      });
+    }
     if (app.owner) {
       if (!S.name && app.owner.name) {
         S.name = app.owner.name;
@@ -243,7 +250,7 @@ function draw() {
   const step = shownStep();
   const entering = step !== drawnStep;
   drawnStep = step;
-  patch(body, STEPS_UI[step](), entering);
+  patch(body, STEPS_UI[step]() + speechStatusOf(S.app?.speechJob), entering);
   fillProgress();
   tick();
   const dots = document.getElementById("dots");
@@ -259,7 +266,6 @@ function draw() {
   const back = document.getElementById("back");
   back.hidden =
     stepAt() <= 0 ||
-    Boolean(S.speechProgress) ||
     (stepNow() === "ai" &&
       S.ai === "claude" &&
       S.flows.ai !== undefined &&
@@ -469,9 +475,17 @@ function tap(el) {
   if (agentTap(/** @type {HTMLElement} */ (el))) {
     return;
   }
-  if (el.dataset.cancel === "speech") {
-    if (S.speechAbort !== null) {
-      S.speechAbort.abort();
+  if (el.dataset.cancel === "speech" || el.dataset.cancel === "retry-speech") {
+    const job = S.app?.speechJob;
+    if (job) {
+      busy("Updating speech…", async () => {
+        await command(
+          el.dataset.cancel === "speech"
+            ? ["cancel-speech", job.id]
+            : ["retry-speech", job.id]
+        );
+        takeApp(await readJson("/app"));
+      });
     }
     return;
   }
@@ -618,12 +632,7 @@ async function answered() {
       await busy("Saving…", readFrom);
       return;
     case "langs":
-      // Local speech shows its own progress block; the cloud save is one quick command behind the busy foot.
-      if (S.computer?.speech && S.speechChoice !== "mai") {
-        await startVoice();
-      } else {
-        await busy("Saving…", startVoice);
-      }
+      await busy("Saving…", startVoice);
       return;
     case "pair":
       go(-stepAt());
@@ -762,62 +771,16 @@ async function readFrom() {
 
 async function startVoice() {
   S.saveWhy = "";
-  // A press while the install runs does nothing (`speechProgress` is set below and cleared when it ends).
-  if (S.speechProgress) {
-    return;
-  }
   const local = S.computer?.speech && S.speechChoice !== "mai";
   const model = String(S.speechChoice) || "ultra";
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
   );
-  let saved;
-  if (local) {
-    S.speechAbort = new AbortController();
-    S.speechSince = 0; // the first drawing of its progress starts the clock (`setup-steps.js`)
-    const signal = S.speechAbort.signal;
-    S.speechProgress = "Choosing local transcription…";
-    draw();
-    try {
-      saved = await command(
-        ["setup-languages", names, "local"],
-        undefined,
-        undefined,
-        signal
-      );
-      if (saved.code === 0 && !signal.aborted) {
-        saved = await command(
-          ["install-speech", model],
-          undefined,
-          (line) => {
-            if (!line.trim() || /^(open|exit|error): /.test(line)) {
-              return;
-            }
-            S.speechProgress = line;
-            draw();
-          },
-          signal
-        );
-        if (saved.code === 0) {
-          Object.assign(S.computer.speech, { model, recheck: undefined });
-        }
-      }
-      if (signal.aborted) {
-        saved = {
-          code: 1,
-          error: "Cancelled. You can try again or skip this step.",
-        };
-      }
-    } finally {
-      Object.assign(S, {
-        speechAbort: null,
-        speechProgress: "",
-        speechSince: 0,
-      });
-    }
-  } else {
-    saved = await command(["setup-languages", names, "mai"]);
-  }
+  const saved = await command([
+    "setup-languages",
+    names,
+    local ? "local" : "mai",
+  ]);
   if (saved.code !== 0) {
     S.saveWhy = saved.error || "Life could not save that.";
     draw();
@@ -832,6 +795,14 @@ async function startVoice() {
   ) {
     draw();
     return;
+  }
+  if (local) {
+    const started = await command(["install-speech", model]);
+    if (started.code !== 0) {
+      S.saveWhy = started.error || "Life could not start speech setup.";
+      draw();
+      return;
+    }
   }
   go(1);
 }
@@ -1378,7 +1349,10 @@ async function start() {
     S.speechChoice =
       S.settings.voice?.transcriber === "mai"
         ? "mai"
-        : (S.computer.speech.model ?? S.computer.speech.recheck ?? "ultra");
+        : (S.app?.speechJob?.model ??
+          S.computer.speech.model ??
+          S.computer.speech.recheck ??
+          "ultra");
   }
   if (stepNow() === "backup") {
     await readFolders();

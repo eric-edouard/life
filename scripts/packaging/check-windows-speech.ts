@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { realTime } from "../../apps/server/src/core/clock";
-import { killTree } from "../../apps/server/src/core/proc";
+import { exec, killTree } from "../../apps/server/src/core/proc";
 import {
   readSpeechModel,
   speechEnvironment,
@@ -27,11 +27,7 @@ const timings: [string, number][] = [];
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 /** `life.exe args`, each line it prints echoed with its elapsed time; throws past `timeout` or on a failed exit. */
-async function lifeRun(
-  args: string[],
-  timeout: number,
-  onLine?: (line: string) => void
-) {
+async function lifeRun(args: string[], timeout: number) {
   const began = realTime();
   const child = Bun.spawn([life, ...args], { stderr: "pipe", stdout: "pipe" });
   let timedOut = false;
@@ -48,7 +44,6 @@ async function lifeRun(
       rest = parts.pop() ?? "";
       for (const line of parts) {
         console.log(`[${seconds(realTime() - began)}] ${line}`);
-        onLine?.(line);
       }
     }
   })();
@@ -69,25 +64,32 @@ await lifeRun(
 );
 await lifeRun(["setup-languages", JSON.stringify(["English"]), "local"], MIN);
 
-// The command setup's "Install on this PC" runs. Its last offline test begins at its last "0:00" line.
-let checkBegan = 0;
-const installMs = await lifeRun(["install-speech", MODEL], 90 * MIN, (line) => {
-  if (line.startsWith("Testing speech offline… 0:00")) {
-    checkBegan = realTime();
-  }
-});
-const checkMs = realTime() - checkBegan;
+// Setup verifies the runtime and files. Only packaging transcribes the two-speaker fixture.
+const installMs = await lifeRun(["install-speech", MODEL], 90 * MIN);
 timings.push([
-  `install-speech (software, ${process.env.MODEL_CACHE_HIT === "true" ? "cached" : "downloaded"} model, offline test)`,
+  "install-speech (software, model and file verification)",
   installMs,
 ]);
-timings.push(["offline test (`app.py check`, bound 10 min)", checkMs]);
-if (!checkBegan || checkMs > 10 * MIN) {
-  throw new Error("The offline test did not run within its 10-minute bound.");
-}
 const at = speechPaths(install);
 if (readSpeechModel(at) !== MODEL) {
   throw new Error("Life did not record a checked model.");
+}
+const checkBegan = realTime();
+const proof = await exec([at.python, at.app, "check"], {
+  env: speechEnvironment(at, MODEL, true),
+  timeout: 10 * MIN,
+});
+timings.push([
+  "offline test (`app.py check`, bound 10 min)",
+  realTime() - checkBegan,
+]);
+appendFileSync(join(at.home, "check.log"), proof.stdout + proof.stderr);
+if (
+  proof.timedOut ||
+  proof.code !== 0 ||
+  !proof.stdout.includes("check passed:")
+) {
+  throw new Error("The offline two-speaker test failed or timed out.");
 }
 // The workflow caches the model only once it passed this check.
 if (process.env.GITHUB_OUTPUT) {

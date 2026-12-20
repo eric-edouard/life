@@ -36,9 +36,10 @@ Apple desktop sources and live messaging bridges are unavailable on Windows.
 ## Transcription
 
 Release builds include local speech. Open **Languages** and select **Parakeet Ultra** or **Parakeet v3**.
-Choose **Install on this PC** with an internet connection and 12 GB free. Life downloads the software and
-the model, then tests a sample recording offline. Leave setup open until it finishes. You can cancel or retry.
-Reopen Languages to switch. Life checks a saved model offline before using it again. A failed switch
+Choose **Install on this PC** with an internet connection and 12 GB free. Keep going or close the page.
+Life downloads the software and model in the background, then checks the files and runtime offline.
+Reopen setup from the tray to see progress, cancel or retry. Reopen Languages to switch.
+Life reuses a verified installation when its files and build still match. A failed switch
 keeps the previous working local model and never selects cloud transcription for you.
 If an update requires a new check, Life opens Languages with your model selected. Choose **Check this model**
 to resume transcription. Life reuses the saved files and downloads any missing software or weights.

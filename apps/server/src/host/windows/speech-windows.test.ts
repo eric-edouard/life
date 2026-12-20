@@ -10,7 +10,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import {
-  checkLineOf,
   downloadLineOf,
   hasSpeechBundle,
   installSpeech,
@@ -58,11 +57,11 @@ test("offline model switching validates the new files, preserves the last workin
       calls.push(action);
       expect(env).not.toHaveProperty("OPENROUTER_API_KEY");
       expect(env).not.toHaveProperty("HF_TOKEN");
-      expect(env.HF_HUB_OFFLINE).toBe(action === "check" ? "1" : undefined);
+      expect(env.HF_HUB_OFFLINE).toBe(action === "verify" ? "1" : undefined);
       if (action === "sync") {
         put(at.python);
       }
-      if (action === "download") {
+      if (action.startsWith("download")) {
         put(
           join(
             home,
@@ -74,29 +73,40 @@ test("offline model switching validates the new files, preserves the last workin
       }
       return Promise.resolve({ code: action === fail ? 1 : 0 });
     };
+    let local = true;
     const install = (id: string, gb = 20) =>
       installSpeech(
         id,
         () => undefined,
         at,
         run,
-        () => ({ bavail: gb, bsize: 1024 ** 3 })
+        () => ({ bavail: gb, bsize: 1024 ** 3 }),
+        () => local
       );
     await expect(install("other")).rejects.toThrow("no matching");
     await expect(install("ultra", 1)).rejects.toThrow("12 GB");
     expect(calls).toEqual([]);
     await install("ultra");
-    expect(calls).toEqual(["sync", "download", "check"]);
+    expect(calls).toEqual(["sync", "download", "verify"]);
     expect(readSpeechModel(at)).toBe("ultra");
-    fail = "check";
-    await expect(install("v3")).rejects.toThrow("offline test");
+    await install("ultra", 0);
+    expect(calls).toHaveLength(3);
+    fail = "download-parakeet";
+    await expect(install("v3")).rejects.toThrow("download");
+    expect(readSpeechModel(at)).toBe("ultra");
+    fail = "verify";
+    await expect(install("v3")).rejects.toThrow("verify");
     expect(readSpeechModel(at)).toBe("ultra");
     fail = "";
+    local = false;
+    await expect(install("v3")).rejects.toThrow("no longer selected");
+    expect(readSpeechModel(at)).toBe("ultra");
+    local = true;
     const previousCalls = calls.length;
     await install("v3", 1);
     expect(readSpeechModel(at)).toBe("v3");
     await install("ultra", 1);
-    expect(calls.slice(previousCalls)).toEqual(["check", "check"]);
+    expect(calls.slice(previousCalls)).toEqual(["verify", "verify"]);
     rmSync(join(home, "model", "parakeet-v3-pin"), { recursive: true });
     expect(readSpeechModel(at)).toBe("ultra");
     put(
@@ -120,26 +130,36 @@ test("offline model switching validates the new files, preserves the last workin
       run,
       () => {
         throw new Error("offline recheck must not require free space");
-      }
+      },
+      () => true
     );
-    expect(calls).toEqual(["check"]);
+    expect(calls).toEqual(["verify"]);
     expect(readSpeechModel(updated)).toBe("ultra");
     expect(speechToRecheck(updated)).toBeUndefined();
     expect(existsSync(join(home, "venv-bbbbbbbbbbbbbbbb"))).toBe(false);
     expect(existsSync(join(home, "venv-keep", "pyvenv.cfg"))).toBe(true);
     put(join(home, "model", "parakeet-ultra-pin", "weights"), "");
     expect(readSpeechModel(updated)).toBeUndefined();
+    calls.length = 0;
+    await installSpeech(
+      "ultra",
+      () => undefined,
+      updated,
+      run,
+      () => ({ bavail: 20, bsize: 1024 ** 3 }),
+      () => true
+    );
+    expect(calls).toEqual(["sync", "download", "verify"]);
+    expect(readSpeechModel(updated)).toBe("ultra");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("setup hears the speech download's share and the offline test's time, and when the test is slow", () => {
+test("setup hears the speech download's share", () => {
   expect(downloadLineOf(1.2 * 1024 ** 3, 2.6 * 1024 ** 3)).toBe(
     "Downloading speech models… 1.2 of 2.6 GB (46%)"
   );
   // A download never reads 100% before it has ended and been checked.
   expect(downloadLineOf(3e9, 3e9)).toEndWith("(99%)");
-  expect(checkLineOf(80_000)).toBe("Testing speech offline… 1:20");
-  expect(checkLineOf(4 * 60_000)).toContain("slower than usual");
 });

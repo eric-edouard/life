@@ -15,6 +15,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import { APP_MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
+import { settings } from "../../core/settings";
 
 // This receipt belongs to the installed models on this computer, separate from the
 // owner's transcription consent. A different service or lock requires a new check.
@@ -218,18 +219,7 @@ const GB = 1024 ** 3;
 export const downloadLineOf = (have: number, total: number) =>
   `Downloading speech models… ${(have / GB).toFixed(1)} of ${(total / GB).toFixed(1)} GB (${Math.min(99, Math.floor((have / total) * 100))}%)`;
 
-/** How long the offline test may take before it gives up, and when it says this PC is slower than usual. */
-const CHECK_TIMEOUT = 10 * MIN;
-const CHECK_SLOW = 3 * MIN;
-
-/** The offline test's line: its elapsed time, and past `CHECK_SLOW` that it is slow and when it stops. */
-export const checkLineOf = (elapsed: number) => {
-  const seconds = Math.floor(elapsed / 1000);
-  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return elapsed < CHECK_SLOW
-    ? `Testing speech offline… ${clock}`
-    : `Testing speech offline… ${clock}. This PC is slower than usual; Life stops at ${CHECK_TIMEOUT / MIN} minutes.`;
-};
+const CHECK_TIMEOUT = MIN;
 
 /** `work`, with `tick` every `every` ms until it ends: the page hears something while a step is silent. */
 async function ticking<T>(work: Promise<T>, tick: () => void, every = 2000) {
@@ -257,7 +247,8 @@ export async function installSpeech(
     stdout?: string;
     timedOut?: boolean;
   }> = exec,
-  space: () => { bavail: number; bsize: number } = () => statfsSync(at.home)
+  space: () => { bavail: number; bsize: number } = () => statfsSync(at.home),
+  stillLocal = () => settings().voice?.transcriber === "local"
 ) {
   if (!(isSpeechModel(model) && hasSpeechBundle(at))) {
     throw new Error("This build has no matching local speech model.");
@@ -271,19 +262,19 @@ export async function installSpeech(
     );
   }
   try {
+    const previous = readSpeechModel(at);
+    if (previous === model) {
+      return;
+    }
+    const saved = readJson<{ build?: string; model?: string }>(at.active);
+    const damaged = saved?.build === at.build && saved?.model === model;
     let checkProblem = "";
     const check = async () => {
-      const began = realTime();
-      report(checkLineOf(0));
-      const r = await ticking(
-        run([at.python, at.app, "check"], {
-          env: speechEnvironment(at, model, true),
-          timeout: CHECK_TIMEOUT,
-        }),
-        () => report(checkLineOf(realTime() - began)),
-        5000
-      );
-      // The test's own account (what loaded, how long each part took), kept for the next look at a slow PC.
+      report("Checking speech files and software…");
+      const r = await run([at.python, at.app, "verify"], {
+        env: speechEnvironment(at, model, true),
+        timeout: CHECK_TIMEOUT,
+      });
       try {
         writeFileSync(
           join(at.home, "check.log"),
@@ -292,15 +283,14 @@ export async function installSpeech(
       } catch {
         // A log that cannot be written never changes the test's answer.
       }
-      checkProblem = r.timedOut
-        ? `The offline test took over ${CHECK_TIMEOUT / MIN} minutes on this PC.`
-        : "";
-      return r.code === 0;
+      checkProblem = r.timedOut ? `The speech file check took too long.` : "";
+      return !r.timedOut && r.code === 0;
     };
     const env = speechEnvironment(at, model, false);
     const root = env.MODEL_DIR;
     // A cached model must work even when offline or short on space.
     const cached =
+      !damaged &&
       existsSync(at.python) &&
       existsSync(root) &&
       readdirSync(root).some((name) => name.startsWith(`parakeet-${model}-`));
@@ -309,7 +299,7 @@ export async function installSpeech(
       if (bavail * bsize < 12 * 1024 ** 3) {
         throw new Error("Free 12 GB on this PC and try again.");
       }
-      if (!readSpeechModel(at)) {
+      if (!previous) {
         report("Preparing local speech…");
         const synced = await run(
           [
@@ -337,7 +327,10 @@ export async function installSpeech(
           : "Downloading speech models…"
       );
       const downloaded = await ticking(
-        run([at.python, at.app, "download"], { env, timeout: HOUR }),
+        run([at.python, at.app, previous ? "download-parakeet" : "download"], {
+          env,
+          timeout: HOUR,
+        }),
         () => {
           if (total) {
             report(downloadLineOf(bytesUnder(root, model), total));
@@ -351,7 +344,7 @@ export async function installSpeech(
       }
       if (!(await check())) {
         throw new Error(
-          `${checkProblem || "The model failed its offline test."} Try again or choose another model.`
+          `${checkProblem || "Life couldn’t verify the speech files or software."} Try again or choose another model.`
         );
       }
     }
@@ -368,6 +361,9 @@ export async function installSpeech(
       .filter(([, size]) => size > 0);
     if (!files.some(([name]) => name.startsWith(`parakeet-${model}-`))) {
       throw new Error("Life couldn’t find the speech files. Try again.");
+    }
+    if (!stillLocal()) {
+      throw new Error("Local transcription is no longer selected.");
     }
     writeJson(at.active, { build: at.build, files, model });
     removeSupersededEnvironments(at);
