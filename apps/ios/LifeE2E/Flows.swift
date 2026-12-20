@@ -619,8 +619,8 @@ import XCTest
         appears(app.staticTexts["Replace"], "the Replace sheet over the Pendant")
     }
 
-    /// M2c live replacement retry: Replace this pendant -> Found -> Not paired -> Try again retains the same device
-    /// and reaches Paired cleanly (never spinning indefinitely).
+    /// M2c live replacement retry: Replace this pendant -> confirm -> Found -> Not paired -> Try again retains the same
+    /// device (without rescanning) and reaches Paired cleanly (never spinning indefinitely).
     func testReplacementRetryRetainsDeviceAndRecovers() {
         launch("H1", extraArguments: ["-fakePendant", "replacementDidNotPairThenRecovers"])
         let pendant = app.buttons["Pendant, not recording"]
@@ -629,12 +629,17 @@ import XCTest
         appears(element("pendant.sheet"), "the Pendant sheet")
         tap("pendant.more")
         app.buttons["Replace this pendant"].tap()
+        appears(app.staticTexts["Replace"], "the Replace confirmation sheet")
+        tap("pendant.replace.confirm")
         appears(element("pendant.pairSheet"), "the Replace pairing sheet")
-        // First connect stalls at iOS Bluetooth pairing -> bounded give-up shows Not paired + Try again.
+        // First replacement connect stalls at iOS Bluetooth pairing -> bounded 60 s give-up shows Not paired + Try again.
         let tryAgain = app.buttons["Try again"]
-        appears(tryAgain, "Try again after Not paired", within: 30)
+        appears(tryAgain, "Try again after Not paired", within: 75)
+        XCTAssertTrue(app.staticTexts["Not paired"].exists, "replacement failure must reach Not paired")
         tryAgain.tap()
-        // Retry retains the same device and transitions cleanly to Paired + Done.
+        // Retry retains the same device (never drops back to Looking nearby) and transitions cleanly to Paired + Done.
+        XCTAssertFalse(
+            app.staticTexts["Looking nearby"].exists, "Try again must retry the same device without rescanning")
         appears(element("pendant.pair.done"), "Done after replacement retry recovers", within: 15)
         tap("pendant.pair.done")
     }

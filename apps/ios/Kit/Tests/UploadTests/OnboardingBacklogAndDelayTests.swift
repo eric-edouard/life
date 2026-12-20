@@ -153,4 +153,77 @@ import Timeline
             uploads: try await uploader.status(), now: frontier)
         #expect(heldAfterRecovery.isEmpty, "queued foreground speech clears even with LPM heavy-backup conservation on")
     }
+
+    @Test func omiCoordinatorSettlesCaughtUpAcross273RecordsWhilePhoneUploadQueueRemainsStalled() async throws {
+        // Real coupled test (owner's top priority): a FakeOmiTransport holding 273 preexisting records drains through a
+        // real DrainCoordinator into SourceStore and settles `.caughtUp` on the pendant (so onboarding completes on
+        // current link + firmware + first recording), WHILE the Uploader is stalled on 503 with unuploaded speech still
+        // pending on the phone.
+        let host = "omi-273-stalled-\(UUID().uuidString).test"
+        let fixture = try ScannerFixture()
+        let omi = FakeOmiTransport(freesOnDelivery: true, custody: false)
+        await omi.record(273)
+
+        let coordinator = DrainCoordinator(
+            transport: omi, sink: fixture.source, deviceID: { _ in DeviceKind.omi.deviceID },
+            configuration: CaptureConfiguration())
+        let runner = Task { await coordinator.run(knownDevice: omi.id) }
+        defer { runner.cancel() }
+
+        // Wait for DrainCoordinator to finish draining all 273/273 Omi records and settle `.caughtUp`.
+        let deadline = Date.now.addingTimeInterval(15)
+        var settled = false
+        while Date.now < deadline {
+            let st = await coordinator.status
+            if case .caughtUp = st.sync, await omi.read == 273 {
+                settled = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(
+            settled,
+            "Omi coordinator must settle .caughtUp across 273/273 batch reads without waiting on server uploads")
+        #expect(await omi.read == 273)
+
+        // Scan and label the persisted Omi records as speech, then stall the Uploader with 503s.
+        let scanner = try TimelineScanner(
+            source: fixture.source, derived: fixture.derived, library: fixture.library,
+            database: fixture.directory.appending(path: "timeline-273.sqlite"),
+            deviceID: DeviceKind.omi.deviceID, flushes: false)
+        await fixture.worker.run { try await scanner.index($0) }
+        for var segment in try fixture.derived.manifest(deviceID: DeviceKind.omi.deviceID).segments {
+            segment.windows = [
+                StoredWindow(
+                    ActivityWindow(
+                        interval: segment.interval, activity: .speech, confidence: 0.9, analyzer: "test"))
+            ]
+            try fixture.derived.write(segment)
+            try await scanner.index(segment)
+        }
+
+        let allPages = try await fixture.source.pages(deviceID: DeviceKind.omi.deviceID, from: 0, limit: 300)
+        #expect(allPages.count == 273)
+        let firstPage = try #require(allPages.first?.key.index)
+        let lastPage = try #require(allPages.last?.key.index)
+        let lastTime = try #require(allPages.last?.deviceTimeMillis)
+        let speechPath = "/sources/omi-pendant/speech/\(firstPage)"
+        RebuildServer.hosts.withLock { $0[host, default: .init()].failures[speechPath] = [503, 503] }
+
+        let uploader = try Uploader(
+            source: fixture.source, scanner: scanner, client: RebuildServer.client(host),
+            directory: fixture.directory.appending(path: "upload-273"), flushes: false, rendersAudio: false,
+            canRunHeavyWork: { false })
+        let frontier = Date(timeIntervalSince1970: Double(lastTime) / 1000.0 + 10)
+        try? await uploader.run(savedThrough: frontier, savedPage: lastPage)
+
+        // Pendant already settled `.caughtUp`, yet phone still honestly reports unuploaded speech (never `.caughtUp` on SoundJourney).
+        let held = whatIsNotOnTheMac(
+            backlog: Observed(Backlog(pages: 0, estimatedDuration: .zero, savedPage: lastPage), at: frontier),
+            uploads: try await uploader.status(), now: frontier)
+        #expect(held.phoneDuration > .zero, "stalled upload queue still holds speech on phone")
+        let journey = SoundJourney(
+            held: held, wordless: .init(), isPaired: true, isComputerAway: false, now: frontier, uploadFailed: true)
+        #expect(journey.standing == .uploadFailed)
+    }
 }

@@ -75,6 +75,7 @@ const sampleDuration = oggOpusSeconds(sampleAudio);
 const LatestTurnsResponse = z.object({
   passages: z.array(
     z.object({
+      startAt: z.string(),
       turns: z.array(z.object({ text: z.string() })),
     })
   ),
@@ -208,7 +209,9 @@ test("20-minute-old Just heard stays distinct from 7-minute queued transcription
   expect(res.status).toBe(200);
   const latest = LatestTurnsResponse.parse(await res.json());
 
-  // The older passage remains visible with its original words while wordless explicitly surfaces the 7-minute block.
+  // The older passage remains visible with its true ~20-minute-old capture timestamp (`startAt`),
+  // while `wordless` explicitly surfaces the 7-minute queued backlog waiting since ~2 minutes ago
+  // (distinguishing passage capture time from delivery/transcription latency).
   const words = latest.passages
     .flatMap((p) => p.turns)
     .map((t) => t.text)
@@ -216,6 +219,11 @@ test("20-minute-old Just heard stays distinct from 7-minute queued transcription
   expect(words).toContain(
     "Earlier synthetic utterance from twenty minutes ago."
   );
+  const passageStartMs = Date.parse(latest.passages[0]?.startAt ?? "");
+  const waitingSinceMs = Date.parse(latest.wordless.waitingSince ?? "");
+  expect(Math.round((now - passageStartMs) / MIN)).toBe(20);
+  expect(Math.round((now - waitingSinceMs) / MIN)).toBe(2);
+  expect(waitingSinceMs).toBeGreaterThan(passageStartMs);
   expect(latest.wordless.queuedSeconds).toBeGreaterThanOrEqual(420);
   expect(latest.wordless.blockedBy).toBe("transcription_off");
 });

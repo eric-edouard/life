@@ -143,6 +143,10 @@
                     }
                     await fake.setNeedsPairing(false)
                 }
+                // Distinct old knownDevice ID (!= fake.id): launch keeps hasKnownPendant=true without consuming
+                // fake.connectionCount, so Replace forgets oldID, discovers fake.id with needsPairing=true (Not paired),
+                // and Try again retries the exact same fake.id with needsPairing=false (Paired).
+                return (fake, UUID())
             case .omi, .omiOldFirmware, .omiOldFirmwareLowBattery, .omiOldFirmwareBatteryUnread, .omiUpdateAvailable:
                 break
             }
