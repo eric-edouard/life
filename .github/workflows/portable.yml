@@ -40,7 +40,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: synthetic-${{ github.ref }}
+  # One key per ref and dispatched group: a newer run of the same group replaces the older one, other groups keep running.
+  group: synthetic-${{ github.ref }}${{ inputs.group != '' && format('-{0}', inputs.group) || '' }}
   # Finish the current main check and keep only the newest pending refresh.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 

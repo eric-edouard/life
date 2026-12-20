@@ -80,6 +80,7 @@ extension Setup {
             guard !savedSourceIDs.contains(integration.id) else { return }
             if ticked.contains(integration.id) { ticked.remove(integration.id) } else { ticked.insert(integration.id) }
             if integration.id == "google", ticked.contains("google"), googleEmail.isEmpty { googleEmail = email }
+            persistTicked()
             return
         }
         guard integration.state == .connecting || integration.state == .waitingOnUser,
@@ -87,6 +88,7 @@ extension Setup {
         else { return }
         savedSourceIDs.remove(integration.id)
         ticked.remove(integration.id)
+        persistTicked()
         guard let name = integration.sourceName else { return }
         sourceProgress = "Saving your choices…"
         Task { await disableSource(name) }
@@ -111,7 +113,9 @@ extension Setup {
     }
 
     /// The ticked sources, as the integrations read now.
-    public var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) || $0.isSwitchedOn } }
+    public var tickedSources: [Integration] {
+        sourceIntegrations.filter { ticked.contains($0.id) || savedSourceIDs.contains($0.id) || $0.isSwitchedOn }
+    }
 
     /// Whether any ticked row is still off and needs connecting before advancing.
     private var pendingSources: [Integration] {
@@ -122,6 +126,7 @@ extension Setup {
     public func skipSources() {
         guard step == .sources, sourceProgress == nil else { return }
         ticked.subtract(pendingSources.map(\.id))
+        persistTicked()
         rowWhy.removeAll()
         sourceNotice = nil
         advance()
@@ -181,10 +186,14 @@ extension Setup {
                 }
                 if let why = await signInToGoogle(address) {
                     rowWhy["google"] = why
+                    ticked.remove("google")
+                    persistTicked()
                     continue
                 }
                 // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.
                 savedSourceIDs.insert("google")
+                ticked.remove("google")
+                persistTicked()
                 googleConnected = true
             } else if let name = integration.sourceName {
                 added.append(name)
@@ -195,6 +204,8 @@ extension Setup {
         do {
             _ = try await addSources(added)
             savedSourceIDs.formUnion(addedIDs)
+            ticked.subtract(addedIDs)
+            persistTicked()
             for id in addedIDs { rowWhy[id] = nil }
         } catch {
             for id in addedIDs { rowWhy[id] = error.why }
@@ -256,13 +267,22 @@ extension Setup {
     /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
     /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
     internal static func googleSignInWhy(_ err: String) -> String {
+        if err.contains("Your Google Workspace admin blocked Life")
+            || err.localizedCaseInsensitiveContains("admin_policy_enforced")
+            || err.localizedCaseInsensitiveContains("org_internal")
+            || err.localizedCaseInsensitiveContains("not authorized to access Google Workspace")
+        {
+            return
+                "Your Google Workspace admin blocked Life. Ask your admin to allow it, or connect a personal Google account."
+        }
         if err.contains("didn't grant everything") {
             return "Google needs all the requested permissions. Try again or skip for now."
         }
         if err.contains("Could not check Google permissions") {
             return "Life couldn’t verify Google access. Try again or skip for now."
         }
-        return "Sign-in wasn't finished. Connect again to retry."
+        return
+            "Sign-in wasn’t finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
     }
 
     /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
@@ -278,7 +298,7 @@ extension Setup {
         openFullDiskAccess()
         say = [
             "System Settings opened beside this window. Switch Life on.",
-            "If Life isn't in the list, press + and choose Life in Applications.",
+            "If Life isn’t in the list, press + and choose Life in Applications, or drag Life from Finder.",
             "Choose Quit & Reopen when macOS asks: Life comes back right here.",
         ]
     }
@@ -290,6 +310,7 @@ extension Setup {
                 string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
         else { return }
         keep(step)
+        persistTicked()
         host.defaults.set(true, forKey: Self.returningFromSettings)
         askedFullDiskAccess = true
         host.open(url)

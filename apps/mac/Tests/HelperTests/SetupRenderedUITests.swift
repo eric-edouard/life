@@ -345,83 +345,127 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
     }
 
-    @Test("rendered-pair-address-failure-recovers-via-try-again")
-    internal func renderedPairStepAddressFailureRecoversViaTryAgain() async throws {
+    @Test("rendered-address-advances-to-pair-across-waiting-later-and-ready")
+    internal func renderedAddressStepAdvancesToPairBeforeFinishing() async throws {
         _ = RenderedSetupHarness.launchAppOnce
-        let suiteName: String = "test.rendered.pair.retry.\(UUID().uuidString)"
-        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        for phase in [
+            WebAddressPicker.Phase.waiting,
+            WebAddressPicker.Phase.later,
+            WebAddressPicker.Phase.ready(address: "https://sam.hostedbyme.app"),
+        ] {
+            let suiteName: String = "test.rendered.address.\(UUID().uuidString)"
+            let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+            defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let isPaired: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
-        let isAddressReachable: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
-        let unpairedInfo: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
-        let pairedInfo: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
-        let supervisor: Supervisor = .init(
-            readInfo: { .success(isPaired.withLock { $0 } ? pairedInfo : unpairedInfo) },
+            let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
+            let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+            defer { supervisor.stop() }
+            let closed: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
+            let host: SetupHost = SetupHost(
+                progress: SetupProgress { _ in (0, "", "") },
+                run: { _, _ in (0, "{}", "") },
+                stream: { _, _ in 0 },
+                computer: { .failure(.unreachable) },
+                languageMode: { _, _ in .failure(.unreachable) },
+                icloudAccounts: { "" },
+                open: { _ in },
+                activate: {},
+                closeWindow: { closed.withLock { $0 = true } },
+                signIn: { _, _, _, _ in },
+                qrImage: { QR.image($0) },
+                defaults: defaults,
+                sleep: { try await Task.sleep(for: $0) }
+            )
+            let setup: Setup = .init(
+                supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "address")
+            defer { setup.pause() }
+            await setup.refresh()
+            setup.address.phase = phase
+
+            let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+            let window: NSWindow = .init(
+                contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+                styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            defer { window.orderOut(nil) }
+            window.contentView = hosting
+            window.orderBack(nil)
+            await RenderedSetupHarness.pump(hosting)
+
+            let continueButton: AnyObject = try #require(
+                RenderedSetupHarness.findButton(named: "Continue", in: hosting))
+            #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) == nil)
+            #expect(continueButton.accessibilityPerformPress?() == true)
+            await RenderedSetupHarness.pump(hosting)
+            #expect(setup.step == .pair)
+            #expect(!closed.withLock { $0 })
+        }
+    }
+
+    @Test("rendered-menubar-fda-finder-help-and-embedder-progress")
+    internal func renderedMenuBarShowsFDAHelpAndEmbedderDownloadProgress() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let notesFDA: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "source:notes", name: "Apple Notes", state: "waiting_on_user",
+            overrides: [
+                "why": "Life needs Full Disk Access in System Settings.",
+                "requirements": [["check": "full_disk_access", "kind": "permission", "done": false]],
+            ])
+        let pausedCalls: OSAllocatedUnfairLock<Int> = .init(initialState: 0)
+        let embedderState: OSAllocatedUnfairLock<EmbedderModelStatus> = .init(
+            initialState: EmbedderModelStatus(
+                state: .downloading, downloadedBytes: 140_000_000, totalBytes: 333_590_944)
+        )
+        let supervisor: Supervisor = Supervisor(
+            readInfo: { .success(info) },
             process: { _ in Process() },
             refreshVoice: { 0 },
-            readIntegrations: { _ in .success([]) },
+            readIntegrations: { _ in .success([notesFDA]) },
+            readEmbedderModel: { _ in .success(embedderState.withLock { $0 }) },
+            setSemanticModelAction: { _, enabled in
+                let next = EmbedderModelStatus(
+                    state: enabled ? .pending : .disabled,
+                    downloadedBytes: 0,
+                    totalBytes: 333_590_944
+                )
+                if !enabled { pausedCalls.withLock { $0 += 1 } }
+                embedderState.withLock { $0 = next }
+                return .success(next)
+            },
             readHandoffs: { _, _, waitMs in
                 if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
                 return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
             },
-            handoffDelay: { _ in
-                // instant in tests
-            },
-            runProcess: { _ in
-                // no real child process spawned
-            })
+            handoffDelay: { _ in },
+            runProcess: { _ in }
+        )
         defer { supervisor.stop() }
-        let host: SetupHost = RenderedSetupHarness.makeHost(
-            defaults: defaults,
-            sleep: { duration in
-                if duration >= .seconds(60) {
-                    try await Task.sleep(for: duration)
-                } else {
-                    try await Task.sleep(for: .milliseconds(5))
-                }
-            }
-        ) { args, _ in
-            if args == ["pair", "--link"] { return (0, "life://pair?code=ABC123", "") }
-            return (0, "{}", "")
-        }
-        let gateway: RenderedAddressGateway = .init { isAddressReachable.withLock { $0 } }
-        let setup: Setup = .init(supervisor: supervisor, host: host, gateway: { gateway }, pageID: "pair")
-        defer { setup.pause() }
-        await setup.refresh()
+        await supervisor.refresh()
 
-        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar(supervisor: supervisor, updates: nil))
         let window: NSWindow = .init(
-            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 420),
             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         defer { window.orderOut(nil) }
         window.contentView = hosting
         window.orderBack(nil)
-        await RenderedSetupHarness.pump(hosting)
-
-        isPaired.withLock { $0 = true }
-        let checkAgain: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Check again", in: hosting))
-        #expect(checkAgain.accessibilityPerformPress?() == true)
-        for _ in 0..<20 {
+        for _ in 0..<10 {
             await RenderedSetupHarness.pump(hosting)
-            if setup.pairCheckNote != nil { break }
         }
-        #expect(setup.paired)
-        #expect(setup.step == .pair)
-        let failedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(failedText.contains("web address"))
 
-        isAddressReachable.withLock { $0 = true }
-        let tryAgain: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Try again", in: hosting))
-        #expect(tryAgain.accessibilityPerformPress?() == true)
-        for _ in 0..<20 {
+        let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(visible.contains("Downloading semantic search"))
+        #expect(RenderedSetupHarness.findButton(named: "Open Full Disk Access", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
+
+        let pauseButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Pause", in: hosting))
+        #expect(pauseButton.accessibilityPerformPress?() == true)
+        for _ in 0..<10 {
             await RenderedSetupHarness.pump(hosting)
-            if setup.step == .address { break }
+            if pausedCalls.withLock({ $0 }) > 0 { break }
         }
-        #expect(setup.step == .address)
-        #expect(setup.pairCheckNote == nil)
+        #expect(pausedCalls.withLock { $0 } == 1)
     }
 
     @Test("rendered-whatsapp-signin-live-stage-cancel-and-retry")

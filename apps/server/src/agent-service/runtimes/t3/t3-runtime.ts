@@ -17,7 +17,7 @@ import {
   TURN_RECIPIENTS,
 } from "../../../core/paths";
 import { WINDOWS, isMac } from "../../../core/platform";
-import { readPreferences } from "../../../core/settings";
+import { readPreferences, settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
 import { isReadingThisLife } from "../connector-reads";
@@ -43,7 +43,7 @@ import type {
 import { runProviderSetup } from "./t3-provider-setup";
 import { runFollowerOf, runUsageOf } from "./t3-run-events";
 import type { T3LifeSettings, T3Server } from "./t3-server";
-import { REAL_T3_SERVER_DEPS, startT3Server } from "./t3-server";
+import { MAIN_THREAD, REAL_T3_SERVER_DEPS, startT3Server } from "./t3-server";
 import {
   armT3Tools,
   disarmT3Tools,
@@ -89,6 +89,8 @@ export interface T3RuntimeDeps {
   newId: () => string;
   /** What the server runs for Life (its tool bridges and the guard's hooks), prepared once per server start. */
   prepare: () => Promise<T3LifeSettings>;
+  /** Max time to wait after a completed main-session turn for T3's prompt suggestion before detaching (default 5 s). */
+  promptSuggestionWaitMs?: number;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
   spendingStop: typeof inTurnSpendingStop;
   start: (
@@ -158,11 +160,14 @@ export function prepareT3Settings(): Promise<T3LifeSettings> {
       "Life's T3 tool bridge is missing: no agent starts without its tools"
     );
   }
+  const agentSettings = settings().agentService;
   return Promise.resolve({
+    keepAwake: agentSettings?.keepAwake ?? true,
     mcpServers: toolBridgesOf(
       SHIM,
       `http://127.0.0.1:${AGENT_TOOL_PORT}${T3_CLAIM_PATH}`
     ),
+    promptSuggestions: agentSettings?.promptSuggestions ?? true,
     toolHooks: guardToolHooksOf(),
   });
 }
@@ -207,6 +212,7 @@ interface Running {
   client: T3Client;
   projects: Set<string>;
   server: Awaited<ReturnType<T3RuntimeDeps["start"]>>;
+  syncedSettings: { keepAwake: boolean; promptSuggestions: boolean };
 }
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
@@ -354,6 +360,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   const active = new Map<string, Active>();
   /** Each thread's unload after its last run: the next turn on it waits for it. */
   const unloading = new Map<string, Promise<void>>();
+  /** Aborts a post-turn prompt-suggestion wait immediately when a new turn or stop begins. */
+  const suggestionAborts = new Map<string, () => void>();
   /** The title Life last gave each thread in this process: a turn renames its thread only when its title differs. */
   const titles = new Map<string, string>();
 
@@ -385,7 +393,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     running ??= (async () => {
       // Pairs a crash left name no task Life follows now.
       deps.clearSessionFiles();
-      const server = await deps.start(await deps.prepare());
+      const prepared = await deps.prepare();
+      const server = await deps.start(prepared);
       const client = deps.clientOf({
         bootstrapSecret: server.bootstrapSecret,
         url: server.url,
@@ -394,6 +403,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         client,
         projects: new Set(),
         server,
+        syncedSettings: {
+          keepAwake: prepared.keepAwake ?? true,
+          promptSuggestions: prepared.promptSuggestions ?? true,
+        },
       };
       // A thread T3 delegated under a live turn claims through it (`t3-tool-claims.ts`): its lineage, read here.
       readT3With({
@@ -410,6 +423,9 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         client.close();
         readT3With(undefined);
         running = undefined;
+        for (const abort of [...suggestionAborts.values()]) {
+          abort();
+        }
         for (const a of active.values()) {
           a.cut({ ok: false, why: `the embedded T3 server ended (${code})` });
         }
@@ -492,32 +508,67 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     });
   };
 
+  const syncLiveSettings = async (r: Running) => {
+    const agentSettings = settings().agentService;
+    const keepAwake = agentSettings?.keepAwake ?? true;
+    const promptSuggestions = agentSettings?.promptSuggestions ?? true;
+    if (
+      r.syncedSettings.keepAwake === keepAwake &&
+      r.syncedSettings.promptSuggestions === promptSuggestions
+    ) {
+      return;
+    }
+    try {
+      await r.client.rpc("server.updateSettings", {
+        patch: {
+          keepAwakeWhileAgentsWork: keepAwake,
+          promptSuggestionsEnabled: promptSuggestions,
+        },
+      });
+      r.syncedSettings = { keepAwake, promptSuggestions };
+    } catch (error) {
+      observed("syncSettings")(error);
+    }
+  };
+
   const talk: Runtime["talk"] = async (
     agent,
     ref,
     message,
     onUpdate,
     signal,
-    isNew
+    isNew,
+    onPromptSuggestion
   ) => {
     if (ref !== null && active.has(ref)) {
       throw new SessionLive(`session ${ref} runs a turn`);
     }
     const r = await up();
+    await syncLiveSettings(r);
     const modelSelection = await checkedSelectionOf(r.client, agent);
     if (ref !== null) {
+      suggestionAborts.get(ref)?.();
       await unloading.get(ref);
     }
     if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
     // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
-    // tools alone (`readsRefusalOf`), never by a full turn; a new one of a read-only turn's is named so.
+    // tools alone (`readsRefusalOf`), or a main-session thread (`MAIN_THREAD`), which T3's patch 0010 allows prompt
+    // suggestions on; a new one of either kind is named so.
     const isReads = agent.power === "reads";
+    const isMain = agent.isMainSession === true;
+    const prefix = isReads ? READS_THREAD : isMain ? MAIN_THREAD : "";
+    const matchesKind = (id: string) =>
+      isReads
+        ? id.startsWith(READS_THREAD)
+        : isMain
+          ? id.startsWith(MAIN_THREAD)
+          : !id.startsWith(READS_THREAD) && !id.startsWith(MAIN_THREAD);
     const threadId =
-      ref !== null && isNew !== true && isReads === ref.startsWith(READS_THREAD)
+      ref !== null && isNew !== true && matchesKind(ref)
         ? ref
-        : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
+        : `${prefix}${deps.newId()}`;
     if (active.has(threadId)) {
       throw new SessionLive(`session ${threadId} runs a turn`);
     }
@@ -583,6 +634,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     let toolsStarted = 0;
     let isEnded = false;
     let unfollow: (() => void) | undefined;
+    /** Active only during the brief post-turn prompt-suggestion window: aborts if T3 starts any unexpected run. */
+    let onPostTurnRun: (() => void) | undefined;
     /** What the turn's finished runs cost, and with its run under way so far (each task's apart, `tasks.usd()`). */
     let doneUsd = 0;
     let ownUsd = 0;
@@ -682,20 +735,95 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         return;
       }
       isEnded = true;
-      unfollow?.();
       tasks.close();
       active.delete(threadId);
       disarmT3Tools(threadId);
       begun.reject(
         new Error(end.why ?? "the run ended before its model answered")
       );
+      const completedRunId = followers.at(-1)?.runId;
+      // Only completed non-continuation main-session turns wait briefly for T3's prompt suggestion before detaching;
+      // continuation runs emit no Claude suggestion and non-main turns never sample (patch 0010).
+      const waitForSuggestion =
+        agent.isMainSession === true &&
+        settings().agentService?.promptSuggestions !== false &&
+        end.ok &&
+        followers.length === 1 &&
+        completedRunId !== undefined &&
+        onPromptSuggestion !== undefined;
+      let suggestionAborted = false;
+      let abortActiveWait: (() => void) | undefined;
+      const abortSuggestion = () => {
+        suggestionAborted = true;
+        abortActiveWait?.();
+      };
+      if (waitForSuggestion) {
+        // Register synchronously before `stopLeftTasks` so a stop, new turn, or unexpected run cannot race past it.
+        suggestionAborts.set(threadId, abortSuggestion);
+        onPostTurnRun = abortSuggestion;
+      } else {
+        unfollow?.();
+      }
+      const awaitSuggestion = async () => {
+        if (!waitForSuggestion || suggestionAborted) {
+          onPostTurnRun = undefined;
+          if (suggestionAborts.get(threadId) === abortSuggestion) {
+            suggestionAborts.delete(threadId);
+          }
+          if (waitForSuggestion) {
+            unfollow?.();
+          }
+          return;
+        }
+        const waitMs = deps.promptSuggestionWaitMs ?? 5000;
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          let unwatch: (() => void) | undefined;
+          const done = () => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            clearTimeout(timer);
+            onPostTurnRun = undefined;
+            abortActiveWait = undefined;
+            if (suggestionAborts.get(threadId) === abortSuggestion) {
+              suggestionAborts.delete(threadId);
+            }
+            unwatch?.();
+            unfollow?.();
+            resolve();
+          };
+          abortActiveWait = done;
+          const timer = setTimeout(done, waitMs);
+          unwatch = r.client.watchPromptSuggestion(threadId, (item) => {
+            if (item.kind === "ended") {
+              done();
+              return;
+            }
+            const s = item.suggestion;
+            if (s !== null && s.runId === completedRunId) {
+              const trimmed = s.text.trim();
+              if (trimmed.length > 0) {
+                try {
+                  onPromptSuggestion(trimmed);
+                } catch (error) {
+                  observed("promptSuggestion")(error);
+                }
+                done();
+              }
+            }
+          });
+        });
+      };
       // A child's act during the Stop, or after a failed one, still counts under this turn: unlinked once it settled.
       const done = stopLeftTasks(r.client, threadId)
         .then(() => {
           tasks.unlink();
           deps.holdRecipients(threadId, undefined);
-          return unload(r.client, threadId);
+          return awaitSuggestion();
         })
+        .then(() => unload(r.client, threadId))
         .finally(() => {
           if (unloading.get(threadId) === done) {
             unloading.delete(threadId);
@@ -864,6 +992,18 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         (messageRuns.includes(id) || followers.some((f) => f.runId === id))
     );
     unfollow = r.client.follow(threadId, (item) => {
+      if (isEnded) {
+        // Post-turn suggestion wait: any unexpected new run or stream end aborts the wait and detaches immediately.
+        if (item.kind === "ended") {
+          onPostTurnRun?.();
+        } else if (item.kind === "event" && item.event.type === "run.updated") {
+          const incomingRunId = item.event.payload.id;
+          if (!followers.some((f) => f.runId === incomingRunId)) {
+            onPostTurnRun?.();
+          }
+        }
+        return;
+      }
       // A lost stream ends the turn once, whatever its runs or tasks owe (Life stops what is left).
       if (item.kind === "ended") {
         finish({
@@ -993,6 +1133,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     },
     steer: (ref, text) => steerInto(ref, text),
     stop: async (ref) => {
+      suggestionAborts.get(ref)?.();
       await stopRun(ref).catch(observed("stop"));
       await unloading.get(ref);
     },

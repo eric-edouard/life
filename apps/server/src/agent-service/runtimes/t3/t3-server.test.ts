@@ -548,12 +548,15 @@ describe("the settings Life holds", () => {
     );
   });
 
-  test("each feature that acts or reaches out without a turn is off", () => {
+  test("each feature that acts or reaches out without a turn is off; prompt suggestions are scoped to main-session threads", () => {
     expect(T3_SETTINGS_LIFE_HOLDS).toMatchObject({
       autoResumeLimitedThreads: false,
       continueThreadsAfterServerUpdate: false,
       enablePreviewTunnel: false,
-      promptSuggestionsEnabled: false,
+      idleCompaction: "off",
+      keepAwakeWhileAgentsWork: true,
+      promptSuggestionsEnabled: true,
+      promptSuggestionsOnThreads: ["life-main-"],
       workflowsEnabled: false,
     });
     // Provider checks and updates are T3's (the owner's direction of 19 Dec 2026).

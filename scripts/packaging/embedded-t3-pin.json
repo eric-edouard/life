@@ -69,6 +69,11 @@
       "file": "0009-codex-primary-home.patch",
       "purpose": "When the embedded T3 server environment sets LIFE_CODEX_PRIMARY_HOME to an absolute path, the primary default non-managed Codex instance (with no explicit homePath, shadowHomePath or CODEX_HOME override) uses it as its effective direct home across status, sign-in, sign-out and turn launches, without setting server-wide CODEX_HOME or changing explicit overrides, added accounts' native home sharing, or provider.addAccount; a non-absolute value fails closed. Remove when upstream T3 supports a host-scoped primary Codex home.",
       "sha256": "5011b207fea5aa9046c165da8857f779a7acd16cf6d6e24209f8986910a2206a"
+    },
+    {
+      "file": "0010-prompt-suggestions-allowlist.patch",
+      "purpose": "The host-held setting promptSuggestionsOnThreads (thread-id prefixes, null for upstream default) scopes T3 prompt suggestions to matching threads only across single-thread adapters and Codex's shared session, so Life's main-session threads predict follow-ups while worker and read-only threads never fire post-turn sampling calls. Remove when upstream T3 supports per-thread prompt suggestion gating.",
+      "sha256": "f97cf246c9fa373fbd5f8920be2cd479d4733868ab813390dc9c6a856c92edb6"
     }
   ],
   "production": {

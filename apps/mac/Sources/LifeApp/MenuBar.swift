@@ -18,6 +18,13 @@ struct MenuBar: View {
             ForEach(supervisor.handoffs) { handoff in
                 handoffRow(handoff)
             }
+            if let model = supervisor.embedderModel,
+                model.state == .downloading
+                    || (supervisor.embedderPausedInMenu && model.state == .disabled)
+                    || (supervisor.embedderResumedInMenu && model.state == .pending)
+            {
+                embedderRow(model)
+            }
             if supervisor.loginItemNeedsApproval {
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     Text("Allow Life to open at login so it stays running after a restart.")
@@ -80,7 +87,63 @@ struct MenuBar: View {
             guard !Task.isCancelled else { return }
             checked = true
             await supervisor.refreshHandoffs()
+            while !Task.isCancelled
+                && (supervisor.embedderModel?.state == .downloading
+                    || (supervisor.embedderResumedInMenu && supervisor.embedderModel?.state == .pending))
+            {
+                do { try await Task.sleep(for: .seconds(2)) } catch { break }
+                await supervisor.refreshEmbedderModel()
+            }
         }
+    }
+
+    @ViewBuilder
+    private func embedderRow(_ model: EmbedderModelStatus) -> some View {
+        VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+            if model.state == .downloading {
+                let percent = Int((model.fraction * 100).rounded())
+                let downloadedMB = Int((Double(model.downloadedBytes) / 1_048_576).rounded())
+                let totalMB = max(1, Int((Double(model.totalBytes) / 1_048_576).rounded()))
+                HStack(spacing: Brand.Spacing.row) {
+                    Spinner()
+                    Text("Downloading semantic search")
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                    Spacer(minLength: Brand.Size.none)
+                    Text("\(percent)%")
+                        .font(Brand.sans(Brand.FontSize.caption))
+                        .foregroundStyle(Brand.muted)
+                        .monospacedDigit()
+                }
+                ProgressView(value: model.fraction)
+                    .tint(Brand.fg)
+                HStack(spacing: Brand.Spacing.s) {
+                    Text("\(downloadedMB) of \(totalMB) MB · keyword search works now")
+                        .font(Brand.sans(Brand.FontSize.caption))
+                        .foregroundStyle(Brand.muted)
+                    Spacer(minLength: Brand.Size.none)
+                    QuietChip(words: "Pause") { Task { await supervisor.setSemanticModel(enabled: false) } }
+                        .disabled(supervisor.embedderActionBusy)
+                }
+            } else if model.state == .pending {
+                HStack(spacing: Brand.Spacing.row) {
+                    Spinner()
+                    Text("Resuming semantic search download…")
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                }
+                Text("Keyword search works now.")
+                    .font(Brand.sans(Brand.FontSize.caption))
+                    .foregroundStyle(Brand.muted)
+            } else {
+                Text("Semantic search download paused")
+                    .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                Text("Keyword search works now. Resume anytime.")
+                    .font(Brand.sans(Brand.FontSize.caption))
+                    .foregroundStyle(Brand.muted)
+                Chip(words: "Resume", small: true) { Task { await supervisor.setSemanticModel(enabled: true) } }
+                    .disabled(supervisor.embedderActionBusy)
+            }
+        }
+        .menuRow()
     }
 
     @ViewBuilder

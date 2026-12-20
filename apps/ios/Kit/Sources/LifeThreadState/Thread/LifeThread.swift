@@ -155,6 +155,16 @@ public final class LifeThread {
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
+    /// Ephemeral predicted follow-up for the latest completed main-session reply.
+    public private(set) var promptSuggestion: ThreadRead.PromptSuggestion?
+    /// The predicted follow-up offered to the composer while idle on the matching settled reply entry.
+    public var offeredPromptSuggestion: String? {
+        guard !isWorking, pending.isEmpty, let suggestion = promptSuggestion else { return nil }
+        guard let latest = entries.last, latest.phase == .answered else { return nil }
+        let effectiveReplyEntry = latest.replyEntry ?? latest.entry
+        guard effectiveReplyEntry == suggestion.entry else { return nil }
+        return suggestion.text
+    }
     /// Stream state per local row.
     public private(set) var live: [UUID: LiveAnswer] = [:]
     /// Every completed local ask, including one recovered by key. Unrelated history never triggers this.
@@ -238,8 +248,8 @@ public final class LifeThread {
         for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
-            latestLandedAnswer, keptRead
-        ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, nil, nil)
+            latestLandedAnswer, promptSuggestion, keptRead
+        ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, nil, nil, nil)
         (
             historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier,
             isAtBottom,
@@ -473,6 +483,11 @@ public final class LifeThread {
         save()
     }
 
+    /// Updates the ephemeral prompt suggestion from a first-page `read_life_conversation` read.
+    public func setPromptSuggestion(_ suggestion: ThreadRead.PromptSuggestion?) {
+        promptSuggestion = suggestion
+    }
+
     /// Keeps `read_life_conversation`'s text as Life sent it, asked at `at`.
     public func keep(read text: String, at: Date, deleted: [ThreadRead.Deleted] = []) {
         deletedIDs.formUnion(deleted.map(\.id))
@@ -658,6 +673,7 @@ public final class LifeThread {
             files: files.isEmpty ? nil : files,
             key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
             screen: screen)
+        promptSuggestion = nil
         keepsBottomOnGrowth = true
         scroll.go(.bottom)
         pending.append(entry)

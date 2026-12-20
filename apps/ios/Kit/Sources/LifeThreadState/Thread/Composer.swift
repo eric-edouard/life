@@ -32,4 +32,22 @@ public enum Composer {
     public static func isStacked(showsDictationPreview: Bool, isFocused: Bool, text: String) -> Bool {
         showsDictationPreview || isFocused || !text.isEmpty
     }
+
+    /// The predicted follow-up to offer in an empty composer when no overlay, draft edit, or dictation owns it.
+    public static func offeredPromptSuggestion(_ suggestion: String?, text: String, canOffer: Bool) -> String? {
+        guard canOffer, text.isEmpty, let suggestion else { return nil }
+        let trimmed = suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// A leading space typed into an empty, non-dictating composer accepts the offered prompt suggestion (matching T3 mobile).
+    /// Evaluates eligibility against `old` (before the space was inserted), never the updated binding.
+    public static func acceptingPromptSuggestion(
+        old: String, new: String, suggestion: String?, isDictating: Bool
+    ) -> String? {
+        guard new == " ",
+            let offered = offeredPromptSuggestion(suggestion, text: old, canOffer: !isDictating)
+        else { return nil }
+        return offered
+    }
 }

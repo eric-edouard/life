@@ -1,0 +1,105 @@
+diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
+index a2a879d7..e0a788f1 100644
+--- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
++++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
+@@ -3178,6 +3178,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+           );
+ 
+         const promptSuggestionsEnabled = input.promptSuggestions ?? Effect.succeed(false);
++        const promptSuggestionsOnThreads = input.promptSuggestionsOnThreads ?? null;
+         // Best effort: older Codex lacks thread/sample, and a sample fails once the user sends again.
+         // Delegated threads share this session but have no one typing, so they never sample.
+         const samplePromptSuggestion = Effect.fn("CodexAdapter.samplePromptSuggestion")(
+@@ -3188,6 +3189,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
+           ) {
+             if (
+               isDelegatedAppThread(context.input.appThread) ||
++              (promptSuggestionsOnThreads !== null &&
++                !promptSuggestionsOnThreads.some((prefix) =>
++                  context.projectionThreadId.startsWith(prefix),
++                )) ||
+               !(yield* promptSuggestionsEnabled)
+             ) {
+               return;
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+index c89b61c9..ebce7ef0 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -572,6 +572,21 @@ export const layerWithOptions = (
+       const installationGate = yield* ProviderInstallationGate.ProviderInstallationGate;
+       // Read live: Codex per turn (its shared session outlives a toggle), Claude per query.
+       // Unreadable settings keep it off.
++      const promptSuggestionsAllowed = (
++        threadId: ThreadId,
++        allowlist: ReadonlyArray<string> | null,
++      ) => allowlist === null || allowlist.some((prefix) => threadId.startsWith(prefix));
++      const promptSuggestionsFor = (threadId: ThreadId) =>
++        Option.isNone(serverSettings)
++          ? Effect.succeed(false)
++          : serverSettings.value.getSettings.pipe(
++              Effect.map(
++                (settings) =>
++                  settings.promptSuggestionsEnabled &&
++                  promptSuggestionsAllowed(threadId, settings.promptSuggestionsOnThreads),
++              ),
++              Effect.orElseSucceed(() => false),
++            );
+       const promptSuggestionsEnabled = Option.isNone(serverSettings)
+         ? Effect.succeed(false)
+         : serverSettings.value.getSettings.pipe(
+@@ -594,11 +609,13 @@ export const layerWithOptions = (
+         ? Effect.succeed({
+             personalHooksAndPlugins: true,
+             hostedWebSearchOffThreads: [] as ReadonlyArray<string>,
++            promptSuggestionsOnThreads: null as ReadonlyArray<string> | null,
+           })
+         : serverSettings.value.getSettings.pipe(
+             Effect.map((settings) => ({
+               personalHooksAndPlugins: settings.personalHooksAndPlugins,
+               hostedWebSearchOffThreads: settings.hostedWebSearchOffThreads,
++              promptSuggestionsOnThreads: settings.promptSuggestionsOnThreads,
+             })),
+           );
+       // Read per turn, so the feedback instruction follows the setting without a restart.
+@@ -3806,7 +3823,9 @@ export const layerWithOptions = (
+                     providerSessionId: input.providerSessionId,
+                     modelSelection: input.modelSelection,
+                     runtimePolicy: input.runtimePolicy,
+-                    promptSuggestions: promptSuggestionsEnabled,
++                    promptSuggestions: adapter.capabilities.supportsMultipleProviderThreadsPerSession
++                      ? promptSuggestionsEnabled
++                      : promptSuggestionsFor(input.threadId),
+                     backgroundCompaction: backgroundCompactionEnabled,
+                     toolHooks: sessionToolHooks,
+                     ...(yield* hostSettings.pipe(
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 6a083672..60f343c8 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1774,6 +1774,13 @@ export const ServerSettings = Schema.Struct({
+   hostedWebSearchOffThreads: Schema.Array(Schema.String).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),
++  /**
++   * Thread id prefixes allowed to generate prompt suggestions when `promptSuggestionsEnabled` is
++   * true; null allows every non-delegated thread (upstream default). Edit in settings.json.
++   */
++  promptSuggestionsOnThreads: Schema.NullOr(Schema.Array(Schema.String)).pipe(
++    Schema.withDecodingDefault(Effect.succeed(null)),
++  ),
+   codexMcpToolApprovals: Schema.Array(CodexMcpToolApproval).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),
+diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
+index 1da4bf9b..5f577ee0 100644
+--- a/packages/provider-core/src/server/ProviderAdapter.ts
++++ b/packages/provider-core/src/server/ProviderAdapter.ts
+@@ -604,6 +604,8 @@ export interface ProviderAdapterOpenSessionInput {
+   readonly personalHooksAndPlugins?: boolean;
+   /** The settings' `hostedWebSearchOffThreads`: threads by id prefix with hosted web search off. */
+   readonly hostedWebSearchOffThreads?: ReadonlyArray<string>;
++  /** The settings' `promptSuggestionsOnThreads`: thread id prefixes allowed to sample prompt suggestions (null: all). */
++  readonly promptSuggestionsOnThreads?: ReadonlyArray<string> | null;
+   readonly resumeFromSession?: OrchestrationV2ProviderSession;
+   readonly initialNativeThreadId?: string;
+   readonly initialProviderItemIdentityVersion?: 2;

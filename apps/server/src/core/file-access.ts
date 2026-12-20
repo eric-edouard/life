@@ -35,6 +35,21 @@ export function unreadable(
   }
   return undefined;
 }
+
+/** True only when opening `path` fails specifically with `ENOENT` (distinguishes absent store from FDA refusal). */
+export function isFileAbsent(path: string): boolean {
+  try {
+    closeSync(openSync(path, "r"));
+    return false;
+  } catch (error) {
+    return (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    );
+  }
+}
 export const FULL_DISK = "Full Disk Access for Life";
 
 /** A file only Full Disk Access opens: the system's privacy database, on every Mac (the user's own is gone on macOS 27). */

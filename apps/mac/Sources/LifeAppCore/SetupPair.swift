@@ -59,8 +59,16 @@ extension Setup {
         codeExpired = expired
     }
 
+    /// True only when `.address` appears after `.pair` in the active catalog order (never when `address` already preceded `pair`).
+    private var addressFollowsPair: Bool {
+        guard let pairIndex = live.firstIndex(of: .pair), let addressIndex = live.firstIndex(of: .address) else {
+            return false
+        }
+        return addressIndex > pairIndex
+    }
+
     /// The phone paired while this step shows (never when he opened it with a phone already paired): three seconds after,
-    /// so he reads that it happened, the web address step, or the end when this Mac already has its address.
+    /// so he reads that it happened, the web address step (when it follows pairing), or the end.
     public func watchPhone() {
         guard pairEntered, step == .pair, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else {
             return
@@ -71,6 +79,17 @@ extension Setup {
         Task {
             do { try await host.sleep(.seconds(3)) } catch { return }
             guard step == .pair, paired else { return }
+            let order = catalog.map(SetupStep.ordered) ?? []
+            let addressAfterPairInOrder: Bool = {
+                guard let pairIdx = order.firstIndex(of: .pair), let addrIdx = order.firstIndex(of: .address) else {
+                    return false
+                }
+                return addrIdx > pairIdx
+            }()
+            guard addressAfterPairInOrder else {
+                finish()
+                return
+            }
             let endRead = host.progress.start(.webAddressRead, at: .pair)
             var loaded = await address.read()
             if !loaded {
@@ -96,7 +115,7 @@ extension Setup {
                 pairCheckNote = "Your phone is paired, but this Mac couldn’t load your web address yet."
                 return
             }
-            if live.contains(.address) { keep(.address) } else { finish() }
+            if addressFollowsPair { keep(.address) } else { finish() }
         }
     }
 
@@ -129,13 +148,14 @@ extension Setup {
             return
         }
         pairCheckNote = nil
-        if live.contains(.address) { keep(.address) } else { finish() }
+        if addressFollowsPair { keep(.address) } else { finish() }
     }
 
-    /// Setup's end: its kept place cleared, setup reporting closed, and the window closed.
+    /// Setup's end: its kept place and unsaved ticks cleared, setup reporting closed, and the window closed.
     public func finish() {
         explicit = nil
         host.defaults.removeObject(forKey: Self.keptStep)
+        host.defaults.removeObject(forKey: Self.keptTicked)
         Task { await host.progress.finish() }
         host.closeWindow()
     }

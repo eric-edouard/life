@@ -90,6 +90,9 @@ export async function readNetworkIntegrationReads(now: Date) {
       fullDiskAccess: readFullDiskAccess(),
       missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
       on: new Set(enabledSources().map((d) => d.name as string)),
+      storeAbsent: new Map(
+        SOURCES.map((d) => [d.name as string, d.storeAbsent?.() ?? false])
+      ),
     })),
   ]);
   return {
@@ -126,10 +129,12 @@ export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
  * What an integration's facts read: a messaging network's need only `readNetworkIntegrationReads`; Google's accounts
  * and the voice server's reads, absent there, read as not signed in and not heard.
  */
-export type FactReads = Awaited<
-  ReturnType<typeof readNetworkIntegrationReads>
-> &
-  Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
+export type FactReads = Omit<
+  Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
+  "storeAbsent"
+> & {
+  storeAbsent?: Map<string, boolean>;
+} & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
 /** What a source takes as an integration: its own terms', then its bridge's (its keys, its sign-in). */
 export function requirementsOf(d: Descriptor): readonly Requirement[] {
@@ -252,6 +257,7 @@ export function integrationFactsOf(
       ? { at: quietestAt(read.value), ok: true as const }
       : { error: read.error, ok: false as const },
     silentAfter: d.silentAfter,
+    storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing: failing && String(failing.error ?? "its copy fails"),
   };
 }
@@ -302,6 +308,8 @@ export interface Integration {
   privacy: string;
   requirements: MetRequirement[];
   state: IntegrationState;
+  /** True when the underlying local store path itself is absent (`ENOENT`), distinct from missing Full Disk Access. */
+  storeAbsent?: true;
   value: { answer: string; ask: string };
   why?: string;
 }
@@ -315,6 +323,7 @@ export function integrationOf(
     | "privacy"
     | "requirements"
     | "state"
+    | "storeAbsent"
     | "value"
     | "why"
   > & {
@@ -342,6 +351,9 @@ export function integrationOf(
     privacy: o.terms.privacy,
     requirements: [...o.facts.requirements],
     state: h.state,
+    ...(o.facts.kind === "source" && o.facts.storeAbsent === true
+      ? { storeAbsent: true as const }
+      : {}),
     value: o.terms.value,
     ...(h.why ? { why: h.why } : {}),
   };

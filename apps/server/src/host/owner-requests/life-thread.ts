@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import {
   deletedThreadEntriesOf,
@@ -527,10 +528,28 @@ export async function readLifeConversation(
       timeZone: readEventZone(d.at),
     };
   };
+  const visibleEntries = entries.filter((e) => !isGoneOf(gone, e));
+  const latestEntry = visibleEntries.reduce<ThreadRow | undefined>(
+    (best, e) => (best === undefined || e.id > best.id ? e : best),
+    undefined
+  );
+  const storedSuggestion =
+    o.before !== undefined ||
+    settings().agentService?.promptSuggestions === false
+      ? null
+      : readPromptSuggestion();
+  // Offer only when the latest undeleted thread entry is settled (not running/failed) and shares this reply entry.
+  const promptSuggestion =
+    storedSuggestion !== null &&
+    latestEntry !== undefined &&
+    latestEntry.answered_at !== null &&
+    latestEntry.error === null &&
+    latestEntry.progress === null &&
+    (latestEntry.replyEntry ?? latestEntry.id) === storedSuggestion.entry
+      ? storedSuggestion
+      : undefined;
   const items = [
-    ...entries
-      .filter((e) => !isGoneOf(gone, e))
-      .map((e) => wireThreadEntryOf(e, looks, o.isHisPhone)),
+    ...visibleEntries.map((e) => wireThreadEntryOf(e, looks, o.isHisPhone)),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
       return ownerRequest
@@ -564,7 +583,9 @@ export async function readLifeConversation(
         (c) => lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
-  const version = answerVersionOf(JSON.stringify({ items, opening, deleted }));
+  const version = answerVersionOf(
+    JSON.stringify({ items, opening, deleted, promptSuggestion })
+  );
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
@@ -587,6 +608,7 @@ export async function readLifeConversation(
       : { nextEntries: { beforeId: nextEntryId, before: to } }),
     items: items.map(withFiles),
     opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
+    ...(promptSuggestion ? { promptSuggestion } : {}),
     version,
   };
 }

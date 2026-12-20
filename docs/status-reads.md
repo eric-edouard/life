@@ -219,8 +219,10 @@ snapshot must date it and mark it stale, and where it is stored is a separate de
 # The menu bar and the setup window
 
 Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native SwiftUI, read the integrations
-(`/status/integrations`), watch and acknowledge computer handoffs (`/status/handoffs`, `POST /status/handoffs/ack`,
-`POST /status/handoffs/open`, `POST /status/handoffs/dismiss`), run local messaging bridge sign-ins
+(`/status/integrations`), read and toggle on-demand semantic search model download progress (`GET /status/embedder`,
+`POST /status/embedder` through `settings-gate.ts` with `by: "tap"`, status derived purely from disk state in
+`host/processes/embedder-model.ts`), watch and acknowledge computer handoffs (`/status/handoffs`,
+`POST /status/handoffs/ack`, `POST /status/handoffs/open`, `POST /status/handoffs/dismiss`), run local messaging bridge sign-ins
 (`POST /network/sign-in` on `LOCAL_PORT`, gated by loopback `Host`, no `Origin`, and `local.key`), and act through the
 helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `voice key`, `connect-google`).
 
@@ -240,7 +242,7 @@ helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `voice 
   show it waiting unless a permission, archive incident or bridge failure needs attention. Life’s L flags broken integrations. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
   and the pairing code for any app), Quit Life.
 - **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
-  (`docs/design/2026-11-28-onboarding/`). Once the phone pairs, the last step shows the web address: the random name kept,
-  or his own checked by the relay, then each stage of its making (`docs/design/2026-12-09-web-address/`); its Done closes
-  the window, which closes at pairing when this Mac already has its address.
+  (`docs/design/2026-11-28-onboarding/`). The owner picks or keeps the web address before pairing the phone
+  (`backup -> address -> pair`, shared with Windows), then scans the pairing QR to finish setup; when reopened after
+  pairing, the web address step's Done closes the window.
 - **Look.** Life's brand (`docs/brand.md`, DM Sans bundled from `assets/fonts`), dark only.

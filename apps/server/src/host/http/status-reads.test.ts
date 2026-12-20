@@ -448,3 +448,122 @@ test("POST /network/sign-in streams live stages as NDJSON and aborts server work
     await srv.stop(true);
   }
 });
+
+test("GET and POST /status/embedder require local key, loopback Host, no Origin, and route Pause/Resume through tap gate", async () => {
+  const { setSettings, settings } = await import("../../core/settings");
+  const before = settings().search;
+  try {
+    setSettings({ search: { semanticModel: true } });
+    const key = localKey();
+    const reading = createStatusReads(
+      keyRefusal(),
+      LOCAL_PORT,
+      undefined,
+      readFastIntegrations,
+      undefined,
+      {},
+      () => ({
+        downloadedBytes:
+          settings().search?.semanticModel === false ? 0 : 120_000_000,
+        state:
+          settings().search?.semanticModel === false
+            ? "disabled"
+            : "downloading",
+        totalBytes: 333_590_944,
+      })
+    );
+    const ok = await reading.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+        headers: {
+          authorization: `Bearer ${key}`,
+          host: `127.0.0.1:${LOCAL_PORT}`,
+        },
+      })
+    );
+    expect([ok.status, await ok.json()]).toStrictEqual([
+      200,
+      {
+        downloadedBytes: 120_000_000,
+        state: "downloading",
+        totalBytes: 333_590_944,
+      },
+    ]);
+
+    const pause = await reading.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+        body: JSON.stringify({ enabled: false }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          host: `127.0.0.1:${LOCAL_PORT}`,
+        },
+        method: "POST",
+      })
+    );
+    expect([pause.status, await pause.json()]).toStrictEqual([
+      200,
+      { downloadedBytes: 0, state: "disabled", totalBytes: 333_590_944 },
+    ]);
+    expect(settings().search?.semanticModel).toBe(false);
+
+    const resume = await reading.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+        body: JSON.stringify({ enabled: true }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          host: `127.0.0.1:${LOCAL_PORT}`,
+        },
+        method: "POST",
+      })
+    );
+    expect(resume.status).toBe(200);
+    expect(settings().search?.semanticModel).toBe(true);
+
+    const badBody = await reading.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+        body: JSON.stringify({ enabled: "no", extra: 1 }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          host: `127.0.0.1:${LOCAL_PORT}`,
+        },
+        method: "POST",
+      })
+    );
+    expect(badBody.status).toBe(400);
+
+    const unauth = await reading.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+        headers: { host: `127.0.0.1:${LOCAL_PORT}` },
+      })
+    );
+    expect(unauth.status).toBe(401);
+    const crossOrigin = await reading.request(
+      new Request(`http://127.0.0.1:${LOCAL_PORT}/status/embedder`, {
+        body: JSON.stringify({ enabled: false }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          host: `127.0.0.1:${LOCAL_PORT}`,
+          origin: `http://127.0.0.1:${LOCAL_PORT}`,
+        },
+        method: "POST",
+      })
+    );
+    expect(crossOrigin.status).toBe(403);
+    const pub = await publicPortRoutes(undefined).request(
+      new Request("http://127.0.0.1:46200/status/embedder", {
+        body: JSON.stringify({ enabled: false }),
+        headers: {
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    expect(pub.status).not.toBe(200);
+  } finally {
+    setSettings({ search: before ?? null });
+  }
+});

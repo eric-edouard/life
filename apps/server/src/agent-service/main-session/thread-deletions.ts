@@ -1,7 +1,10 @@
 import type { Database } from "bun:sqlite";
+import { rmSync } from "node:fs";
 
+import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import { isQuietLineDeleted } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
+import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { parseThreadEntryRef } from "../../memory/refs/refs";
 import { blankThreadEntries } from "../store/thread-writes";
@@ -24,5 +27,10 @@ export function blankDeletedThreadEntries(db: Database) {
     .all()
     .filter(isQuietLineDeleted);
   const at = clock().toISOString();
-  return db.transaction(() => blankThreadEntries(db, ids, quiet, at))();
+  const count = db.transaction(() => blankThreadEntries(db, ids, quiet, at))();
+  const stored = readPromptSuggestion();
+  if (count > 0 || (stored !== null && ids.includes(stored.entry))) {
+    rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+  }
+  return count;
 }

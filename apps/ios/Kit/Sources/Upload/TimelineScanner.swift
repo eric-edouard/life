@@ -18,10 +18,20 @@ public struct TimelineSnapshot: Sendable {
     /// Where the analyzers reached; audio after it isn't read yet.
     let frontier: CaptureInstant?
     let scanner: TimelineScanner
+    private(set) var band: Range<UInt64>?
+
+    /// Recordings whose times overlap still have independent speech, labels and audio.
+    func recording(at page: UInt64) -> Self {
+        var copy = self
+        if scanner.deviceID == DeviceKind.omi.deviceID { copy.band = FlashLife.band(containing: page) }
+        return copy
+    }
 
     /// Stored audio the analyzers reached that overlaps `range`, in capture time: the first `limit` spans.
-    public func spans(overlapping range: Range<CaptureInstant>, limit: Int = .max) async throws -> [CaptureSpan] {
-        try await scanner.spans(overlapping: range, frontier: frontier, limit: limit)
+    public func spans(overlapping range: Range<CaptureInstant>, limit: Int = .max, after: CaptureSpan? = nil)
+        async throws -> [CaptureSpan]
+    {
+        try await scanner.spans(overlapping: range, frontier: frontier, limit: limit, after: after, band: band)
     }
 
     /// Where the last stored audio ending at or before `instant` ends.
@@ -41,12 +51,12 @@ public struct TimelineSnapshot: Sendable {
 
     /// The analyzers' labels overlapping any of `ranges`.
     public func windows(overlapping ranges: [Range<CaptureInstant>]) async throws -> [ActivityWindow] {
-        try await scanner.windows(overlapping: ranges)
+        try await scanner.windows(overlapping: ranges, band: band)
     }
 
     /// The audio in `range` uploads may carry (`SpeechPolicy.keptAudio`), quiet ranges left out.
     public func kept(in range: Range<CaptureInstant>) async throws -> [Range<CaptureInstant>] {
-        try await scanner.kept(in: range, frontier: frontier)
+        try await scanner.kept(in: range, frontier: frontier, band: band)
     }
 }
 
@@ -63,6 +73,7 @@ public actor TimelineScanner {
     private let derived: DerivedAudioDirectory
     private let library: LibraryStore
     private let store: TimelineStore
+    private var checkedPlacement = false
 
     /// - Parameter database: its `timeline.sqlite`.
     public init(
@@ -109,7 +120,7 @@ public actor TimelineScanner {
     /// Queues the rebuild of each lost sidecar from the cursor's start on, and drops it from the index: its queued job
     /// stands for it until the worker indexes what it rebuilt.
     private func rebuildLost(cursor: UInt64) async throws {
-        guard let from = try start(ofPage: cursor) else { return }
+        guard let from = try pendingStart(from: cursor) else { return }
         // ponytail: a file check per row, at most 500 a run; rows past the cursor are few once it has caught up.
         for name in try store.sidecars(deviceID: deviceID, from: from, limit: 500) {
             guard let pages = DerivedAudioDirectory.pages(ofSidecar: name),
@@ -162,11 +173,15 @@ public actor TimelineScanner {
 
     // MARK: Reads
 
-    func spans(overlapping range: Range<CaptureInstant>, frontier: CaptureInstant?, limit: Int = .max) throws
+    func spans(
+        overlapping range: Range<CaptureInstant>, frontier: CaptureInstant?, limit: Int = .max,
+        after: CaptureSpan? = nil, band: Range<UInt64>? = nil
+    ) throws
         -> [CaptureSpan]
     {
         guard let frontier else { return [] }
-        return try store.spans(deviceID: deviceID, overlapping: range, limit: limit).compactMap { span in
+        return try store.spans(deviceID: deviceID, overlapping: range, limit: limit, after: after).compactMap { span in
+            if let band, !band.contains(span.pages.lowerBound) { return nil }
             guard span.interval.lowerBound < frontier else { return nil }
             var span = span
             span.interval = span.interval.lowerBound..<min(span.interval.upperBound, frontier)
@@ -183,17 +198,34 @@ public actor TimelineScanner {
     }
 
     func start(ofPage page: UInt64) throws -> CaptureInstant? {
+        try firstRun(from: page)?.start
+    }
+
+    /// A time watermark cannot pass an earlier recording that is later in page order.
+    func pendingStart(from page: UInt64) throws -> CaptureInstant? {
+        guard let run = try firstRun(from: page) else { return nil }
+        guard deviceID == DeviceKind.omi.deviceID,
+            let other = try store.earliestStart(deviceID: deviceID, above: run.page)
+        else { return run.start }
+        return min(run.start, other)
+    }
+
+    func firstRun(from page: UInt64) throws -> PlacedRun? {
         let candidates =
             try store.spans(deviceID: deviceID, startingBelow: page + 1).prefix(1)
             + store.spans(deviceID: deviceID, startingAbove: page)
-        return candidates.lazy.flatMap(\.runs).first { $0.page >= page }?.start
+        return candidates.lazy.flatMap(\.runs).first { $0.page >= page }
     }
 
-    func windows(overlapping ranges: [Range<CaptureInstant>]) throws -> [ActivityWindow] {
+    func windows(overlapping ranges: [Range<CaptureInstant>], band: Range<UInt64>? = nil) throws -> [ActivityWindow] {
         var names: [String] = []
         var seen: Set<String> = []
         for range in ranges {
             for name in try store.sidecars(deviceID: deviceID, overlapping: range) where seen.insert(name).inserted {
+                if let band {
+                    guard let pages = DerivedAudioDirectory.pages(ofSidecar: name), band.contains(pages.lowerBound)
+                    else { continue }
+                }
                 names.append(name)
             }
         }
@@ -211,17 +243,20 @@ public actor TimelineScanner {
 
     /// `SpeechPolicy.keptAudio` of `range` alone. Speech is padded and short cuts are bridged, so it reads a margin
     /// around `range` wide enough that nothing outside can change what is kept inside.
-    func kept(in range: Range<CaptureInstant>, frontier: CaptureInstant?) async throws -> [Range<CaptureInstant>] {
+    func kept(in range: Range<CaptureInstant>, frontier: CaptureInstant?, band: Range<UInt64>? = nil) async throws
+        -> [Range<CaptureInstant>]
+    {
         let margin = policy.minimumCutMillis + 2 * policy.paddingMillis
         let wide = range.lowerBound.advanced(by: -margin)..<range.upperBound.advanced(by: margin)
-        let spans = try spans(overlapping: wide, frontier: frontier).map { span in
+        let spans = try spans(overlapping: wide, frontier: frontier, band: band).map { span in
             var span = span
             span.interval = span.interval.clamped(to: wide)
             return span
         }
-        let windows = try windows(overlapping: [
-            wide.lowerBound.advanced(by: -policy.paddingMillis)..<wide.upperBound.advanced(by: policy.paddingMillis)
-        ])
+        let windows = try windows(
+            overlapping: [
+                wide.lowerBound.advanced(by: -policy.paddingMillis)..<wide.upperBound.advanced(by: policy.paddingMillis)
+            ], band: band)
         // Widen quiet ranges by measured clock error. The existing pad covers whole-second stamps.
         let firstPages = spans.map(\.pages.lowerBound)
         var syncs: [ClockEntry] = []
@@ -286,17 +321,28 @@ public actor TimelineScanner {
         var dirty = ([state.dirtyPage] + [gaps.subtracting(state.gaps).min()]).compactMap(\.self).min()
         let clock = try await readClock(rescanFrom: state.dirtyPage)
         if let moved = clock.moved { dirty = min(dirty ?? moved, moved) }
+        let omi = deviceID == DeviceKind.omi.deviceID
+        if omi, !checkedPlacement {
+            if let displaced = try store.displacedBand(deviceID: deviceID) {
+                dirty = min(dirty ?? displaced, displaced)
+            } else {
+                checkedPlacement = true
+            }
+        }
         guard let dirty else { return }
         let below = try store.spans(deviceID: deviceID, startingBelow: dirty)
         let seed = below.count == 2 ? below[1] : nil
         let from = seed.map { $0.pages.upperBound + 1 } ?? 0
         let cached = try store.pages(deviceID: deviceID, from: from)
         let spans = CaptureTimeline.spans(
-            pages: cached.pages, clock: clock.model, knownGaps: gaps.union(cached.unreadable), after: seed)
+            pages: cached.pages, clock: clock.model, knownGaps: gaps.union(cached.unreadable), after: seed,
+            independentBandWidth: omi ? FlashLife.width : nil)
         state.gaps = gaps.sorted()
         state.dirtyPage = nil
         state.pull(seed?.interval.upperBound ?? CaptureInstant(millis: .min))
+        if omi { state.pull(spans.map(\.interval.lowerBound).min()) }
         try store.replaceSpans(from: from, with: spans, clock: clock.changed, state: state, deviceID: deviceID)
+        checkedPlacement = true
     }
 
     /// The clock: the syncs, each with its anchor (the first page it stamped, read once from the scanned pages); the

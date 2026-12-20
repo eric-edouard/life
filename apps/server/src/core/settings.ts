@@ -191,6 +191,10 @@ export const Settings = z
           })
           .strict()
           .optional(),
+        /** Hold an OS sleep inhibitor while any agent turn is running (default true). */
+        keepAwake: z.boolean().optional(),
+        /** Predict the owner's next follow-up in Ask Life's composer (default true). */
+        promptSuggestions: z.boolean().optional(),
         defaultSelection: SettingSelection.optional(),
         // Only a setup pick grants this default. OpenRouter alone grants no agent provider.
         setupProvider: z.enum(["codex", "claudeAgent", "none"]).optional(),

@@ -61,7 +61,7 @@ import Testing
         #expect(setup.step == .messaging && r.ran.isEmpty && setup.ticked.isEmpty)
     }
 
-    @Test("A Google return focuses setup and a successful connection cannot reopen a stale consent prompt")
+    @Test("A Google return focuses setup, unticks on failure to avoid loops, and retries cleanly when re-ticked")
     func googleReturn() async throws {
         let r = try Replay()
         r.integrations = [try fixtureIntegration("source:notes", ["id": "google"])]
@@ -73,11 +73,58 @@ import Testing
         r.replies["connect-google a@example.test"] = (1, "", "Could not check Google permissions. private detail")
         await setup.connectOrAdvance()
         #expect(setup.sourceFeedback?.contains("verify Google") == true && r.activations == 1)
+        #expect(!setup.ticked.contains("google") && setup.googleEmail == "a@example.test")
+
+        // Exact server SIGN_IN_NOT_FINISHED string stays soft ("may have blocked"), never hard "admin blocked Life".
+        setup.toggle(r.integrations[0])
+        r.replies["connect-google a@example.test"] = (
+            1, "",
+            "Sign-in wasn't finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
+        )
+        await setup.connectOrAdvance()
+        #expect(setup.rowWhy["google"]?.contains("may have blocked") == true)
+        #expect(setup.rowWhy["google"]?.contains("admin blocked Life") == false)
+        #expect(!setup.ticked.contains("google"))
+
+        // Explicit Workspace admin block produces the hard actionable copy without trapping Connect.
+        setup.toggle(r.integrations[0])
+        r.replies["connect-google a@example.test"] = (1, "", "oauth error: admin_policy_enforced")
+        await setup.connectOrAdvance()
+        #expect(setup.rowWhy["google"]?.contains("Google Workspace admin blocked Life") == true)
+        #expect(!setup.ticked.contains("google"))
+
+        // Re-ticking retries cleanly and advances on success without reopening a stale prompt.
+        setup.toggle(r.integrations[0])
         r.replies["connect-google a@example.test"] = (0, "", "")
         await setup.connectOrAdvance()
-        #expect(r.activations == 2 && !setup.hasFreshTickedSources && !setup.isGoogleConnected)
+        #expect(r.activations == 4 && !setup.hasFreshTickedSources && !setup.isGoogleConnected)
         await setup.connectOrAdvance()
-        #expect(r.ran.filter { $0.first == "connect-google" }.count == 2 && setup.step == .messaging)
+        #expect(r.ran.filter { $0.first == "connect-google" }.count == 4 && setup.step == .messaging)
+    }
+
+    @Test("Unsaved ticked sources survive Quit & Reopen after opening Full Disk Access")
+    func tickedSourcesPersistAcrossQuitAndReopen() async throws {
+        let r = try Replay()
+        r.integrations = try ["imessage", "mail", "notes"].map {
+            try fixtureIntegration("source:notes", ["id": "source:" + $0])
+        }
+        let first = r.setup(step: .sources)
+        defer { r.supervisor.stop(); first.pause() }
+        await first.refresh()
+        first.toggle(r.integrations[0])
+        first.toggle(r.integrations[2])
+        first.openFullDiskAccess()
+        #expect(r.defaults.stringArray(forKey: Setup.keptTicked) == ["source:imessage", "source:notes"])
+
+        // Fresh Setup instance simulates macOS Quit & Reopen returning to Step 5.
+        let reopened = r.setup()
+        defer { reopened.pause() }
+        await reopened.refresh()
+        #expect(reopened.step == .sources)
+        #expect(reopened.ticked == ["source:imessage", "source:notes"])
+        #expect(reopened.sourcesAnswer == "Connect 2")
+        reopened.finish()
+        #expect(r.defaults.stringArray(forKey: Setup.keptTicked) == nil)
     }
 
     @Test("A missing settings reply blocks writes, then an already enabled WhatsApp source can continue")
@@ -113,7 +160,7 @@ import Testing
         #expect(setup.folder?.name == "iCloud Drive" && setup.backupAnswer == "Back up here")
     }
 
-    @Test("Check again confirms pairing with the Mac, hides the QR and advances without issuing a second code")
+    @Test("Check again confirms pairing with the Mac, hides the QR and finishes setup without issuing a second code")
     func pairing() async throws {
         let r = try Replay()
         let setup = r.setup(step: .pair)
@@ -127,7 +174,7 @@ import Testing
         r.info = try answer(paired: true, wanted: [])
         await setup.checkPhone()
         #expect(setup.paired && setup.qr == nil && setup.pairingCode.isEmpty)
-        try await eventually { setup.step == .address }
+        try await eventually { r.closed == 1 }
         #expect(r.ran.filter { $0.first == "pair" }.count == 1)
     }
 
@@ -177,30 +224,68 @@ import Testing
         #expect(supervisor.integrations.first?.state == .working)
     }
 
-    @Test("Transient webAddress failure after pairing shows retry and recovers into AddressStep")
-    func transientAddressFailureStaysOnPair() async throws {
-        let r = try Replay()
-        let isReachable = OSAllocatedUnfairLock(initialState: false)
-        let gateway = DynamicAddressGateway { isReachable.withLock { $0 } }
-        r.info = try answer(started: true, paired: false, wanted: [])
-        let setup = r.setup(step: .pair, gateway: gateway)
+    @Test("Fresh install reads web address once when started flips mid-window so Address precedes Pair")
+    func freshInstallReadsAddressOnceBeforePair() async throws {
+        let r = try Replay(started: false, paired: false)
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let isReachable = OSAllocatedUnfairLock(initialState: true)
+        let gateway = DynamicAddressGateway(
+            isReachable: { isReachable.withLock { $0 } },
+            onRead: { reads.withLock { $0 += 1 } }
+        )
+        let setup = r.setup(step: .backup, gateway: gateway)
         defer { r.supervisor.stop(); setup.pause() }
-        r.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123", "")
         await setup.refresh()
-        setup.enterPair()
-        try await eventually { setup.qr != nil }
-        r.info = try answer(started: true, paired: true, wanted: [])
-        await setup.checkPhone()
-        try await eventually { setup.pairCheckNote?.contains("web address") == true }
-        #expect(setup.step == .pair)
-        #expect(r.closed == 0)
-        #expect(setup.address.lastReadFailed)
+        // Before init (`started == false`), no gateway read occurred and address isn't live yet.
+        #expect(reads.withLock { $0 } == 0)
+        #expect(setup.address.shown == nil)
 
-        isReachable.withLock { $0 = true }
-        await setup.retryAddressAfterPair()
-        #expect(setup.step == .address)
-        #expect(setup.pairCheckNote == nil)
-        #expect(!setup.address.lastReadFailed)
+        // Host starts mid-window: refresh latches one address read and does not spam on subsequent polls.
+        r.info = try answer(started: true, paired: false, wanted: [])
+        await setup.refresh()
+        #expect(reads.withLock { $0 } == 1)
+        #expect(setup.address.shown == "k3f9q2m7xa")
+        await setup.refresh()
+        #expect(reads.withLock { $0 } == 1)
+
+        // Reopening after pause re-reads web address cleanly.
+        setup.pause()
+        await setup.refresh()
+        #expect(reads.withLock { $0 } == 2)
+
+        // Leaving Backup lands on Address before Pair, and Back works from Address.
+        await setup.advanceFromBackup()
+        #expect(setup.step == .address && setup.canGoBack)
+        setup.advance()
+        #expect(setup.step == .pair)
+    }
+
+    @Test("Post-setup voice ChatGPT sign-in and agent OAuth return focus to Life")
+    func postSetupOAuthActivatesLife() async throws {
+        let r = try Replay(started: true, paired: true)
+        r.replies["sign-in codex scope"] = (0, #"{"scope":"separate"}"#, "")
+        let setup = r.setup(step: .agents)
+        defer { r.supervisor.stop(); setup.pause() }
+        await setup.refresh()
+        setup.ai = .codexCLI
+        setup.flows["ai"] = Flow(lines: [])
+        await setup.signInForVoice()
+        #expect(r.activations == 1)
+
+        // Agent account completing sign-in in poll also activates Life.
+        let pendingRow =
+            #"[{"instanceId":"claude","label":"Claude","enabled":true,"ready":false,"signedIn":false,"canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":false,"canUpdate":false}]"#
+        let signedRow =
+            #"[{"instanceId":"claude","label":"Claude","enabled":true,"ready":true,"signedIn":true,"canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]"#
+        r.replies["agent-service providers"] = (0, #"{"phase":"browser","url":"https://example.test/auth"}"#, "")
+        await setup.signInAgent("claude")
+        #expect(setup.agentSignIn?.instanceId == "claude")
+        r.replies["agent-service providers"] = (0, pendingRow, "")
+        await setup.readAgents(isPoll: true)
+        #expect(r.activations == 1)
+        r.replies["agent-service providers"] = (0, signedRow, "")
+        await setup.readAgents(isPoll: true)
+        #expect(setup.agentSignIn == nil && r.activations == 2)
     }
 
     @Test("Local status timeout is bounded well below URLSession default 60s")
@@ -211,8 +296,10 @@ import Testing
 
 private struct DynamicAddressGateway: WebAddressGateway {
     let isReachable: @Sendable () -> Bool
+    var onRead: (@Sendable () -> Void)? = nil
 
     func webAddress() async -> WebAddressStatus? {
+        onRead?()
         guard isReachable() else { return nil }
         return try? JSONDecoder().decode(
             WebAddressStatus.self,
@@ -246,7 +333,8 @@ func menuIntegrationStatus() throws {
     let photos = try fixtureIntegration(
         "source:notes",
         [
-            "state": "broken", "id": "source:photos", "requirements": [], "why": "Library unavailable",
+            "state": "waiting_on_user", "id": "source:photos", "storeAbsent": true,
+            "why": "Life couldn’t find Photos Library.photoslibrary in Pictures.",
         ])
     #expect(!photos.menuOpensDiskAccess)
     #expect(photos.menuHelp.contains("Pictures"))

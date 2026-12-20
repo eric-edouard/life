@@ -23,7 +23,16 @@ public struct FlashLife: Sendable, Equatable {
 
     public init(number: Int64) { self.number = number }
 
-    public var base: UInt64 { UInt64(number) << 40 }
+    /// Persisted identity in flash_lives. Renaming it would strand receipts and boundaries on upgrade.
+    public static let unnamedOmiEvidence = "omi-ring-legacy"
+
+    public static let width: UInt64 = 1 << 40
+    public var base: UInt64 { UInt64(number) * Self.width }
+
+    public static func band(containing page: UInt64) -> Range<UInt64> {
+        let start = page - page % width
+        return start..<(start + width)
+    }
 
     /// One reconnect can deliver older ring pages on both sides of a live interval.
     struct EarlierBand: Equatable, Sendable {

@@ -223,5 +223,11 @@ test("compat scan: every legacy path in production code has its dated entry", ()
     [".ts", ".tsx", ".swift"]
   );
   const read = (f: string) => readFileSync(join(LIFE_CODE_DIR, f), "utf8");
-  expect(compatHitsOf(files, read, readRetiringList())).toEqual([]);
+  // This exact string is a stored identity, not a compatibility branch. A rename breaks replay on upgrade.
+  const sink = "apps/ios/Kit/Sources/SourceStore/PageSink.swift";
+  const identity = 'static let unnamedOmiEvidence = "omi-ring-legacy"';
+  expect(read(sink)).toContain(identity);
+  const code = (file: string) =>
+    file === sink ? read(file).replace(identity, "") : read(file);
+  expect(compatHitsOf(files, code, readRetiringList())).toEqual([]);
 });

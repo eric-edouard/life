@@ -17,8 +17,12 @@ import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { AGENT_SERVICE_STORE } from "../../core/paths";
+import {
+  AGENT_SERVICE_PROMPT_SUGGESTION,
+  AGENT_SERVICE_STORE,
+} from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
+import { writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
@@ -868,4 +872,60 @@ it("a deletion outside the current page changes its version and only the phone g
   expect(next).toMatchObject({ items: [], deleted: [{ id: 1, askKey: key }] });
   expect(next.version).not.toBe(first.version);
   expect(JSON.stringify(await readLifeConversation())).not.toContain(key);
+});
+
+it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {
+  const now = clock().toISOString();
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (1, ?, 'Check flights', 'Found 2 flights.', ?, 10)",
+    [now, now]
+  );
+  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+  const before = await readLifeConversation({ isHisPhone: true });
+  expect(
+    "promptSuggestion" in before ? before.promptSuggestion : undefined
+  ).toBeUndefined();
+
+  writePrivate(
+    AGENT_SERVICE_PROMPT_SUGGESTION,
+    JSON.stringify({ entry: 1, text: "Book the morning one" })
+  );
+  const withSuggestion = await readLifeConversation({
+    ifNot: before.version,
+    isHisPhone: true,
+  });
+  expect(withSuggestion).toMatchObject({
+    promptSuggestion: { entry: 1, text: "Book the morning one" },
+  });
+  expect(withSuggestion.version).not.toBe(before.version);
+
+  // A steered follow-up shares turn_id = 10 (replyEntry = 1) and still gets entry 1's suggestion.
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (2, ?, 'Non-stop only', '', ?, 10)",
+    [now, now]
+  );
+  const steered = await readLifeConversation({ isHisPhone: true });
+  expect(steered).toMatchObject({
+    promptSuggestion: { entry: 1, text: "Book the morning one" },
+  });
+
+  // Older page never carries promptSuggestion.
+  const older = await readLifeConversation({
+    before: new Date(clock().getTime() - DAY).toISOString(),
+    isHisPhone: true,
+  });
+  expect(
+    "promptSuggestion" in older ? older.promptSuggestion : undefined
+  ).toBeUndefined();
+
+  // A newer unanswered ask hides the previous turn's suggestion.
+  db.run(
+    "insert into thread_entry (id, asked_at, words) values (3, ?, 'Wait, check hotels too')",
+    [now]
+  );
+  const running = await readLifeConversation({ isHisPhone: true });
+  expect(
+    "promptSuggestion" in running ? running.promptSuggestion : undefined
+  ).toBeUndefined();
+  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
 });

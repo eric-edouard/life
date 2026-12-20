@@ -336,6 +336,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/cli.ts",
     "apps/server/src/host/commands/memory-command.ts",
     "apps/server/src/host/commands/settings-command.ts",
+    "apps/server/src/host/http/status-reads.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
     "apps/server/src/host/owner-requests/answer-result.ts",
     "apps/server/src/host/setup/connect-google.ts",

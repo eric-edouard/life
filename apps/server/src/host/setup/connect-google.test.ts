@@ -14,6 +14,7 @@ import {
   applyGoogleConnectDefaults,
   connectGoogle,
   SIGN_IN_NOT_FINISHED,
+  SIGN_IN_WORKSPACE_BLOCKED,
   signInWhyOf,
 } from "./connect-google";
 
@@ -198,6 +199,14 @@ test("a sign-in he didn't finish in the browser reads as plain words, not gog's"
   await expect(connectGoogle(ANA, { run })).rejects.toThrow(
     SIGN_IN_NOT_FINISHED
   );
+  for (const wsWords of [
+    "oauth error: admin_policy_enforced",
+    "error: org_internal",
+    "gog is not authorized to access Google Workspace",
+  ]) {
+    expect(signInWhyOf(wsWords)).toBe(SIGN_IN_WORKSPACE_BLOCKED);
+  }
+  expect(SIGN_IN_NOT_FINISHED).toContain("Google Workspace");
 });
 
 test("an address that isn't one is refused before gog runs", async () => {

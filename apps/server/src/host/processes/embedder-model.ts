@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { EMBEDDER_FILE, isAllowedEmbedderUrl } from "../../core/embedder";
 import { sha256Of } from "../../core/hash";
-import { releasePath, takeOwned } from "../../core/lock";
+import { held, releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { MACHINE_DIR } from "../../core/platform";
@@ -35,6 +35,18 @@ export interface EmbedderModelSpec {
   bytes: number;
   sha256: string;
   url: string;
+}
+
+export type EmbedderModelState =
+  | "disabled"
+  | "downloading"
+  | "pending"
+  | "ready";
+
+export interface EmbedderModelStatus {
+  downloadedBytes: number;
+  state: EmbedderModelState;
+  totalBytes: number;
 }
 
 const EMBEDDER_DOWNLOAD: EmbedderModelSpec = {
@@ -149,6 +161,70 @@ export function retryEmbedderModelDownload(
   file: EmbedderModelSpec = EMBEDDER_DOWNLOAD
 ): void {
   rmSync(embedderCancelMarkerPath(modelsDir, file), { force: true });
+}
+
+/**
+ * Reads cross-process semantic model download status directly from disk (verified stamp, cancel marker, lockfile, and
+ * `.part` size), so any host process answering `/status/embedder` reports accurate live progress without shared memory.
+ */
+export function readEmbedderModelStatus(
+  modelsDir = defaultModelsDir(),
+  file: EmbedderModelSpec = EMBEDDER_DOWNLOAD,
+  settingValue = settings().search?.semanticModel
+): EmbedderModelStatus {
+  const modelPath = embedderModelPath(modelsDir, file);
+  const stamp = readStamp(embedderVerifiedStampPath(modelsDir, file));
+  if (existsSync(modelPath) && stamp !== null) {
+    try {
+      const stat = lstatSync(modelPath);
+      if (
+        stat.isFile() &&
+        !stat.isSymbolicLink() &&
+        stat.size === file.bytes &&
+        stamp.sha256 === file.sha256 &&
+        stamp.size === stat.size
+      ) {
+        return {
+          downloadedBytes: file.bytes,
+          state: "ready",
+          totalBytes: file.bytes,
+        };
+      }
+    } catch {
+      // Fall through to non-ready state when stat races cleanup.
+    }
+  }
+  if (isEmbedderModelDisabled(modelsDir, file, settingValue)) {
+    return {
+      downloadedBytes: 0,
+      state: "disabled",
+      totalBytes: file.bytes,
+    };
+  }
+  let partBytes = 0;
+  const partPath = embedderPartPath(modelsDir, file);
+  if (existsSync(partPath)) {
+    try {
+      const stat = lstatSync(partPath);
+      if (stat.isFile() && !stat.isSymbolicLink()) {
+        partBytes = Math.max(0, Math.min(file.bytes, stat.size));
+      }
+    } catch {
+      partBytes = 0;
+    }
+  }
+  if (held(embedderLockPath(modelsDir, file)) !== null) {
+    return {
+      downloadedBytes: partBytes,
+      state: "downloading",
+      totalBytes: file.bytes,
+    };
+  }
+  return {
+    downloadedBytes: partBytes,
+    state: "pending",
+    totalBytes: file.bytes,
+  };
 }
 
 function readStamp(path: string): VerifiedStamp | null {

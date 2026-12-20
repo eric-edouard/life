@@ -103,8 +103,8 @@ flowchart TD
 ```
 
 The shared Mac runs the owner's live services. Hosted CI is the easy option when it is busy, not a rule
-([What you can run](../CONTRIBUTING.md#what-you-can-run)). One dispatch per branch at a time: a new one cancels the
-running one, so pick `all` once.
+([What you can run](../CONTRIBUTING.md#what-you-can-run)). One dispatch per branch and group at a time: a new one of
+the same group cancels the running one; other groups keep running.
 
 ## Promotion: how production earns its tip
 

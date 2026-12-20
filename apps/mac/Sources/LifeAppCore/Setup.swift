@@ -11,6 +11,7 @@ public final class Setup {
     /// Where his place is kept, so macOS's "Quit & Reopen" after Full Disk Access comes back to the same step; cleared when
     /// setup ends (`finish`).
     public static let keptStep = "setupStep"
+    public static let keptTicked = "setupTickedSources"
     public static let returningFromSettings = "setupReturningFromSettings"
 
     /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
@@ -135,12 +136,35 @@ public final class Setup {
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
         current = step ?? (saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:)) ?? .computer)
+        ticked = Set(host.defaults.stringArray(forKey: Self.keptTicked) ?? [])
         seedLanguages()
     }
 
     public var catalog: SetupCatalog? { supervisor.info?.setup }
     private var pendingPageID: String?
     private var hasSeededLanguages = false
+    /// Latched to one successful `address.read()` per `started` flip (retrying only while `address.lastReadFailed`).
+    private var addressLoadedForStarted = false
+
+    func persistTicked() {
+        if ticked.isEmpty {
+            host.defaults.removeObject(forKey: Self.keptTicked)
+        } else {
+            host.defaults.set(ticked.sorted(), forKey: Self.keptTicked)
+        }
+    }
+
+    /// Reads the Mac's web address once after `started` becomes true (or retries after a failed read).
+    public func ensureAddressLoaded() async {
+        guard supervisor.info?.started == true else {
+            addressLoadedForStarted = false
+            return
+        }
+        guard !addressLoadedForStarted || address.lastReadFailed else { return }
+        if await address.read() {
+            addressLoadedForStarted = true
+        }
+    }
 
     private func seedLanguages() {
         guard !hasSeededLanguages, let catalog else { return }
@@ -185,7 +209,7 @@ public final class Setup {
         await readSettings()
         if supervisor.info?.started == true { await readCodexScope() }
         await readVoiceKey()
-        await address.read()
+        await ensureAddressLoaded()
     }
 
     /// The window closed: nothing is read for it any more.
@@ -199,6 +223,7 @@ public final class Setup {
         codexTask?.cancel()
         codexTask = nil
         codexUsesInitialSetup = false
+        addressLoadedForStarted = false
         address.stop()
         supervisor.clearSetupFailures()
     }
@@ -208,7 +233,10 @@ public final class Setup {
         await supervisor.refresh()
         let enabled = supervisor.integrations.filter(\.isSwitchedOn).map(\.id)
         savedSourceIDs.subtract(enabled)
+        let hadTicked = ticked
         ticked.subtract(enabled)
+        if ticked != hadTicked { persistTicked() }
+        await ensureAddressLoaded()
         seedLanguages()
         resolvePage()
         if let owner = supervisor.info?.owner {
@@ -329,8 +357,7 @@ public final class Setup {
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
-        // The address comes after pairing: the phone's step has nothing left to do.
-        guard step != .address, let at = live.firstIndex(of: step) else { return false }
+        guard !(step == .pair && paired), let at = live.firstIndex(of: step) else { return false }
         return at > 0
     }
 

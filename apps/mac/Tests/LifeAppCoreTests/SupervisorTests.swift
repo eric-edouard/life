@@ -264,9 +264,11 @@ private func answerWithCommands(
         defer { supervisor.stop(); gate.finish() }
         let first = Task { await supervisor.refresh() }
         try await eventually { reads == 1 }
-        await supervisor.restart()
+        let restarted = Task { await supervisor.restart() }
+        try await eventually { supervisor.info == nil && reads == 1 }
         gate.yield(try answer())
         await first.value
+        await restarted.value
         #expect(reads == 2 && supervisor.info?.started == false)
     }
 

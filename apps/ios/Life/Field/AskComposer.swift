@@ -2,6 +2,7 @@ import LifeThreadState
 import FieldDictation
 import LifeUI
 import SwiftUI
+import UIKit
 
 /// Ask Life's field (`ask-strip-2026-11-22.md`, "Live dictation on nav v3"), inside `AskField`'s glass: one line (the +,
 /// the words, the keys) that grows upward with the words, its foot row never moving; once he is in it or it holds words,
@@ -10,6 +11,8 @@ import SwiftUI
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
+    /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
+    var promptSuggestion: String?
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     let keys: Composer.Keys
@@ -27,8 +30,13 @@ struct AskComposer<Plus: View>: View {
     var beganComposing: (() -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var run = FieldDictationRun()
+
+    private var offeredSuggestion: String? {
+        Composer.offeredPromptSuggestion(promptSuggestion, text: text, canOffer: !isDictationShown)
+    }
 
     /// The placeholder's ink: darker in light, where the bars' clear glass lets text behind it show through.
     private var promptOpacity: Double {
@@ -52,12 +60,16 @@ struct AskComposer<Plus: View>: View {
                 ZStack(alignment: .topLeading) {
                     TextField(
                         "", text: $text, selection: $run.selection,
-                        prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity)),
+                        prompt: offeredSuggestion == nil
+                            ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
+                            : Text(""),
                         axis: .vertical
                     )
                     .id(textFieldID)
                     .tint(Palette.fg)
-                    .accessibilityLabel(prompt)
+                    .accessibilityLabel(
+                        offeredSuggestion.map { "\($0), Space to use" } ?? prompt
+                    )
                     .focused(focused)
                     .lineLimit(isStacked ? 1...8 : (dynamicTypeSize.isAccessibilitySize ? 1...2 : 1...1))
                     .fixedSize(horizontal: false, vertical: true)
@@ -65,6 +77,18 @@ struct AskComposer<Plus: View>: View {
                     .motion(nil, value: hidesTextField)
                     .accessibilityHidden(hidesTextField)
                     .allowsHitTesting(!isDictationShown)
+                    if let offered = offeredSuggestion, !isDictationShown {
+                        PromptSuggestionPlaceholder(
+                            suggestion: offered,
+                            isStacked: isStacked,
+                            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize,
+                            opacity: promptOpacity,
+                            colorScheme: colorScheme,
+                            displayScale: displayScale
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
                     if showsDictationPreview {
                         DictationPreview(
                             draft: run.keptCaret?.text ?? "", words: dictation.preview,
@@ -121,6 +145,13 @@ struct AskComposer<Plus: View>: View {
             }
         }
         .onChange(of: text) { old, new in
+            if let accepted = Composer.acceptingPromptSuggestion(
+                old: old, new: new, suggestion: promptSuggestion, isDictating: isDictationShown
+            ) {
+                text = accepted
+                run.selection = TextSelection(insertionPoint: accepted.endIndex)
+                return
+            }
             if old.isEmpty, new.count > 1 {
                 run.selection = TextSelection(insertionPoint: new.endIndex)
             }
@@ -212,5 +243,63 @@ private struct ComposerLayout: Layout {
 
     private func wordsWidth(_ width: CGFloat, lead: CGSize, keys: CGSize) -> CGFloat {
         isStacked ? width : max(0, width - lead.width - keys.width)
+    }
+}
+
+/// Predicted follow-up placeholder with an inline outlined `"Space to use"` pill (mirroring T3 mobile's
+/// `composerHintPill`). Single-line truncated while unfocused so the bar never jumps in height; up to 4 lines stacked.
+private struct PromptSuggestionPlaceholder: View {
+    let suggestion: String
+    let isStacked: Bool
+    let isAccessibilitySize: Bool
+    let opacity: Double
+    let colorScheme: ColorScheme
+    let displayScale: CGFloat
+
+    var body: some View {
+        let ink = Palette.fg.opacity(opacity)
+        let pill = Self.hintPill(
+            text: "Space to use",
+            color: UIColor(Palette.fg).resolvedColor(
+                with: UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+            ).withAlphaComponent(opacity),
+            scale: displayScale
+        )
+        let pillText =
+            pill.cgImage.map {
+                Text(Image(decorative: $0, scale: max(displayScale, 1)))
+                    .baselineOffset(-((pill.size.height - UIFont.preferredFont(forTextStyle: .body).capHeight) / 2))
+            } ?? Text("")
+        Text("\(Text(suggestion).foregroundStyle(ink))\u{2002}\(pillText)")
+            .lineLimit(isStacked ? 1...4 : (isAccessibilitySize ? 1...2 : 1...1))
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static func hintPill(text: String, color: UIColor, scale: CGFloat) -> UIImage {
+        let baseFont = UIFont.preferredFont(forTextStyle: .body)
+        let pillFont = baseFont.withSize(round(baseFont.pointSize * 0.8))
+        let label = NSAttributedString(
+            string: text,
+            attributes: [.font: pillFont, .foregroundColor: color]
+        )
+        let textSize = label.size()
+        let padding = CGSize(width: 7, height: 1)
+        let size = CGSize(
+            width: ceil(textSize.width) + 2 * padding.width,
+            height: ceil(textSize.height) + 2 * padding.height
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(scale, 1)
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: 0.5, dy: 0.5)
+            let outline = UIBezierPath(roundedRect: rect, cornerRadius: size.height / 2)
+            color.withAlphaComponent(0.4).setStroke()
+            outline.stroke()
+            label.draw(at: CGPoint(x: padding.width, y: padding.height))
+        }
+        let baselineOffset = (size.height - baseFont.capHeight) / 2
+        return image.withBaselineOffset(fromBottom: baselineOffset)
     }
 }

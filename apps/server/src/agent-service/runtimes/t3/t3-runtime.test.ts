@@ -54,11 +54,24 @@ function fakeT3(
     refuseInstructions?: boolean;
     /** What a thread's projection adds (its lineage, the tasks it delegated). */
     threads?: Record<string, Pick<T3Projection, "subagents" | "thread">>;
+    /** Override the post-turn prompt-suggestion wait timeout in ms. */
+    promptSuggestionWaitMs?: number;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
   const instructionsSet: T3Instructions[] = [];
   const listeners = new Map<string, (item: Heard) => void>();
+  const promptWatchers = new Map<
+    string,
+    (
+      item:
+        | { kind: "ended"; why: string }
+        | {
+            kind: "suggestion";
+            suggestion: { runId: string; text: string } | null;
+          }
+    ) => void
+  >();
   const exited = Promise.withResolvers<number | null>();
   const listed = (id: string) => ({
     auth: { status: "authenticated" },
@@ -102,7 +115,13 @@ function fakeT3(
       calls.push({ kind: "refresh", value: { instanceId } });
       return Promise.resolve({});
     },
-    rpc: () => Promise.reject(new Error("no provider setup in this test")),
+    rpc: (tag, payload) => {
+      calls.push({ kind: "rpc", value: { payload, tag } });
+      if (tag === "server.updateSettings") {
+        return Promise.resolve({});
+      }
+      return Promise.reject(new Error("no provider setup in this test"));
+    },
     firstOf: () => Promise.reject(new Error("no provider setup in this test")),
     createProject: (projectId, title, workspaceRoot) => {
       calls.push({
@@ -169,6 +188,13 @@ function fakeT3(
             ...o.threads?.[threadId],
           });
     },
+    watchPromptSuggestion: (threadId, hear) => {
+      calls.push({ kind: "watchPromptSuggestion", value: { threadId } });
+      promptWatchers.set(threadId, hear);
+      return () => {
+        promptWatchers.delete(threadId);
+      };
+    },
   };
   let n = 0;
   const deps: T3RuntimeDeps = {
@@ -179,6 +205,7 @@ function fakeT3(
     linkRootSession: () => undefined,
     newId: () => `id_${++n}`,
     prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),
+    promptSuggestionWaitMs: o.promptSuggestionWaitMs,
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
     start: () =>
       Promise.resolve({
@@ -286,6 +313,7 @@ function fakeT3(
     item,
     live,
     play,
+    promptWatchers,
     instructionsSet,
     run,
     usage,
@@ -346,8 +374,8 @@ test("a new session launches a thread at his model and effort, arms the turn's c
   const r = await rt.talk(agent(), null, "Who is my landlord?", (u) => {
     updates.push(u);
   });
-  expect(r.ref).toBe("id_1");
-  expect(r.link).toBe("t3-thread:id_1");
+  expect(r.ref).toBe("life-main-id_1");
+  expect(r.link).toBe("t3-thread:life-main-id_1");
   const launch = f.calls.find((c) => c.kind === "launch")?.value;
   expect(launch).toMatchObject({
     initialMessage: { messageId: "id_2", text: "Who is my landlord?" },
@@ -357,33 +385,33 @@ test("a new session launches a thread at his model and effort, arms the turn's c
       options: [{ id: "reasoningEffort", value: "medium" }],
     },
     runtimeMode: "full-access",
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
-  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
-    "trn_test_a"
-  );
-  f.run("id_1", "id_2", "running");
-  f.item("id_1", {
+  expect(
+    (await claimT3Tools("life-main-id_1", "mcp", t3BridgeSecret()))?.key
+  ).toBe("trn_test_a");
+  f.run("life-main-id_1", "id_2", "running");
+  f.item("life-main-id_1", {
     id: "i1",
     input: { cmd: "ls" },
     status: "running",
     type: "command_execution",
   });
-  f.item("id_1", {
+  f.item("life-main-id_1", {
     id: "i2",
     status: "running",
     toolName: "agent_service.create_matter",
     type: "dynamic_tool",
   });
-  f.item("id_1", {
+  f.item("life-main-id_1", {
     id: "i3",
     messageId: "m1",
     text: "Jean Dupont.",
     type: "assistant_message",
   });
   await r.begun;
-  f.usage("id_1", 100, 50);
-  f.run("id_1", "id_2", "completed");
+  f.usage("life-main-id_1", 100, 50);
+  f.run("life-main-id_1", "id_2", "completed");
   const end = await r.ended;
   expect(end).toMatchObject({
     ok: true,
@@ -406,11 +434,13 @@ test("a new session launches a thread at his model and effort, arms the turn's c
     { kind: "words", text: "Jean Dupont." },
   ]);
   // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
-  expect(await claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
-  await rt.stop("id_1");
+  expect(
+    await claimT3Tools("life-main-id_1", "reads", t3BridgeSecret())
+  ).toBeUndefined();
+  await rt.stop("life-main-id_1");
   expectOneDispatch(f, "provider-session.detach", {
     providerSessionId: "provider-session:shared",
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
 });
 
@@ -420,10 +450,13 @@ test("a thread the turn delegated claims its own key of the turn through T3's li
     threads: {
       child: {
         thread: {
-          lineage: { parentThreadId: "id_1", relationshipToParent: "subagent" },
+          lineage: {
+            parentThreadId: "life-main-id_1",
+            relationshipToParent: "subagent",
+          },
         },
       },
-      id_1: {
+      "life-main-id_1": {
         subagents: [task],
         thread: {
           lineage: { parentThreadId: null, relationshipToParent: null },
@@ -437,18 +470,18 @@ test("a thread the turn delegated claims its own key of the turn through T3's li
   expect(
     await claimT3Tools("child", "mcp", t3BridgeSecret(), () => "trn_child")
   ).toBeUndefined();
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   expect(
     await claimT3Tools("child", "mcp", t3BridgeSecret(), (k) =>
       k === "trn_test_a" ? "trn_child" : undefined
     )
   ).toEqual({ agentId: "agt_test", door: "mcp", key: "trn_child" });
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   await r.ended;
-  await rt.stop("id_1");
+  await rt.stop("life-main-id_1");
   expectOneDispatch(f, "thread.stop", {
     stopDelegatedTasks: true,
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
   // Its turn over, the child claims nothing more.
   expect(
@@ -509,8 +542,8 @@ test("a turn whose task still runs at its run's end waits for the result; his St
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.play("id_1", {
+  f.run("life-main-id_1", "id_2", "running");
+  f.play("life-main-id_1", {
     event: {
       payload: {
         childThreadId: "child",
@@ -518,14 +551,14 @@ test("a turn whose task still runs at its run's end waits for the result; his St
         driver: "codex",
         runId: "run_1",
         status: "running",
-        threadId: "id_1",
+        threadId: "life-main-id_1",
       },
       type: "subagent.updated",
     },
     kind: "event",
     sequence: 4,
   });
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   let isEnded = false;
   r.ended.then(
     () => {
@@ -536,12 +569,12 @@ test("a turn whose task still runs at its run's end waits for the result; his St
   await Bun.sleep(1);
   expect(isEnded).toBe(false);
   expect(dispatched(f, "thread.stop")).toEqual([]);
-  await rt.stop("id_1");
+  await rt.stop("life-main-id_1");
   expect((await r.ended).why).toBe("cancelled");
   expect(
     dispatched(f, "thread.stop").some(
       (row) =>
-        row.threadId === "id_1" &&
+        row.threadId === "life-main-id_1" &&
         row.stopDelegatedTasks === true &&
         row.reason === "Life stopped the turn"
     )
@@ -554,7 +587,7 @@ const taskOf = (
   status: string,
   over: Record<string, unknown> = {}
 ) =>
-  f.play("id_1", {
+  f.play("life-main-id_1", {
     event: {
       payload: {
         childThreadId: "child",
@@ -562,7 +595,7 @@ const taskOf = (
         origin: "app_owned",
         runId: "run_1",
         status,
-        threadId: "id_1",
+        threadId: "life-main-id_1",
         ...over,
       },
       type: "subagent.updated",
@@ -577,9 +610,9 @@ test("waiting-turn-stream-end-loops: a lost stream ends a turn whose task still 
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "running");
-  f.play("id_1", { kind: "ended", why: "socket closed" } as never);
+  f.play("life-main-id_1", { kind: "ended", why: "socket closed" } as never);
   const end = await Promise.race([
     r.ended,
     Bun.sleep(1000).then(() => "hung" as const),
@@ -594,9 +627,9 @@ test("a provider's own subagent left idle never holds the turn: only a task T3 r
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const r = await rt.talk(agent(), null, "Look around.", () => undefined);
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "idle", { origin: "provider_native" });
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   expect((await r.ended).ok).toBe(true);
 });
 
@@ -609,16 +642,20 @@ test("his words while the turn waits for a task start a run of the same turn at 
       words.push(u.text);
     }
   });
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "running");
-  f.item("id_1", { id: "w1", text: "Started.", type: "assistant_message" });
-  f.run("id_1", "id_2", "completed");
-  expect(await rt.steer("id_1", "Also check the dates.")).toBe(true);
+  f.item("life-main-id_1", {
+    id: "w1",
+    text: "Started.",
+    type: "assistant_message",
+  });
+  f.run("life-main-id_1", "id_2", "completed");
+  expect(await rt.steer("life-main-id_1", "Also check the dates.")).toBe(true);
   const sent = dispatched(f, "message.dispatch").at(-1);
   expect(sent).toMatchObject({
     dispatchMode: { type: "start_immediately" },
     text: "Also check the dates.",
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
   let isEnded = false;
   r.ended.then(
@@ -627,9 +664,9 @@ test("his words while the turn waits for a task start a run of the same turn at 
     },
     () => undefined
   );
-  f.run("id_1", String(sent?.messageId), "running", 2);
+  f.run("life-main-id_1", String(sent?.messageId), "running", 2);
   taskOf(f, "completed", { completionDelivery: { state: "delivered" } });
-  f.item("id_1", {
+  f.item("life-main-id_1", {
     id: "w2",
     runId: "run_2",
     text: "Dates checked.",
@@ -637,7 +674,7 @@ test("his words while the turn waits for a task start a run of the same turn at 
   });
   await Bun.sleep(1);
   expect(isEnded).toBe(false);
-  f.run("id_1", String(sent?.messageId), "completed", 2);
+  f.run("life-main-id_1", String(sent?.messageId), "completed", 2);
   expect((await r.ended).ok).toBe(true);
   expect(words).toEqual(["Started.", "\n\nDates checked."]);
 });
@@ -657,9 +694,9 @@ test("waiting-turn-spends-unbounded: a child past the line while the turn waits 
     usdOf: (_runtime, _model, u) => u.tokensIn / 1000,
   });
   const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "running");
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   f.run("child", "m_child", "running");
   f.usage("child", 4000);
   await Bun.sleep(1);
@@ -679,7 +716,7 @@ test("waiting-turn-spends-unbounded: a child past the line while the turn waits 
   expect(
     dispatched(f, "thread.stop").some(
       (row) =>
-        row.threadId === "id_1" &&
+        row.threadId === "life-main-id_1" &&
         row.stopDelegatedTasks === true &&
         row.reason === "Life stopped the turn"
     )
@@ -691,10 +728,10 @@ test("a run his words started while the turn waits holds the turn's end, even wh
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "running");
-  f.run("id_1", "id_2", "completed");
-  expect(await rt.steer("id_1", "Also check the dates.")).toBe(true);
+  f.run("life-main-id_1", "id_2", "completed");
+  expect(await rt.steer("life-main-id_1", "Also check the dates.")).toBe(true);
   const sent = dispatched(f, "message.dispatch").at(-1);
   let isEnded = false;
   r.ended.then(
@@ -706,8 +743,8 @@ test("a run his words started while the turn waits holds the turn's end, even wh
   taskOf(f, "completed", { completionDelivery: { state: "delivered" } });
   await Bun.sleep(1);
   expect(isEnded).toBe(false);
-  f.run("id_1", String(sent?.messageId), "running", 2);
-  f.run("id_1", String(sent?.messageId), "completed", 2);
+  f.run("life-main-id_1", String(sent?.messageId), "running", 2);
+  f.run("life-main-id_1", String(sent?.messageId), "completed", 2);
   expect((await r.ended).ok).toBe(true);
 });
 
@@ -735,7 +772,9 @@ test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn o
   ).rejects.toThrow("the connection closed");
   // T3 took it and ran it: its hook recorded an act under T3's thread, the one the turn names.
   db.run("update turn set ended_at = '2026-12-03T09:10:00.000Z'");
-  const acts = [{ at: "2026-12-03T09:02:00.000Z", session: "id_1" }] as const;
+  const acts = [
+    { at: "2026-12-03T09:02:00.000Z", session: "life-main-id_1" },
+  ] as const;
   const turns = actTurnsOf(db, [...acts]);
   expect(turns).toHaveLength(1);
   expect(turns[0]).toMatchObject({
@@ -768,9 +807,9 @@ test("codex-subagent-tokens-count: a native helper's tokens count toward the tur
     },
   });
   const r = await rt.talk(agent(), null, "go", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.usage("id_1", 1000, 4000);
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "running");
+  f.usage("life-main-id_1", 1000, 4000);
+  f.run("life-main-id_1", "id_2", "completed");
   expect((await r.ended).usage?.tokensIn).toBe(5000);
   expect(heard).toEqual([5000]);
 });
@@ -779,12 +818,12 @@ test("a follow-up on the kept session dispatches into its thread, after the last
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);
   const first = await rt.talk(agent(), null, "one", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "completed");
   await first.ended;
   const second = await rt.talk(
     agent({ agentToolConnection: { key: "trn_test_b", url: "u" } }),
-    "id_1",
+    "life-main-id_1",
     "two",
     () => undefined
   );
@@ -797,20 +836,20 @@ test("a follow-up on the kept session dispatches into its thread, after the last
   expect(dispatched(f, "message.dispatch")[0]).toMatchObject({
     messageId: "id_3",
     text: "two",
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
-  expect((await claimT3Tools("id_1", "mcp", t3BridgeSecret()))?.key).toBe(
-    "trn_test_b"
-  );
+  expect(
+    (await claimT3Tools("life-main-id_1", "mcp", t3BridgeSecret()))?.key
+  ).toBe("trn_test_b");
   // The first run's late update is not the second's end.
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   let isEnded = false;
   void second.ended.then(() => {
     isEnded = true;
   });
   await Bun.sleep(5);
   expect(isEnded).toBe(false);
-  f.run("id_1", "id_3", "completed", 2);
+  f.run("life-main-id_1", "id_3", "completed", 2);
   expect((await second.ended).ok).toBe(true);
 });
 
@@ -823,7 +862,9 @@ test("a key no turn granted arms nothing: its bridge claims no turn", async () =
     "hi",
     () => undefined
   );
-  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+  expect(
+    await claimT3Tools("life-main-id_1", "mcp", t3BridgeSecret())
+  ).toBeUndefined();
 });
 
 test("codex-idle-closes-starting-server: a slow thread start still completes its turn", async () => {
@@ -831,16 +872,16 @@ test("codex-idle-closes-starting-server: a slow thread start still completes its
   const rt = t3RuntimeOf(f.deps);
   const r = await rt.talk(agent(), null, "slow", () => undefined);
   await Bun.sleep(200);
-  f.run("id_1", "id_2", "starting");
-  f.run("id_1", "id_2", "running");
-  f.item("id_1", {
+  f.run("life-main-id_1", "id_2", "starting");
+  f.run("life-main-id_1", "id_2", "running");
+  f.item("life-main-id_1", {
     id: "i1",
     messageId: "m1",
     text: "Done.",
     type: "assistant_message",
   });
   await r.begun;
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   expect((await r.ended).ok).toBe(true);
 });
 
@@ -855,16 +896,16 @@ test("Stop and a cancelled signal stop the thread's run; a run Life stopped ends
     () => undefined,
     signal.signal
   );
-  f.run("id_1", "id_2", "running");
-  await rt.cancel("id_1");
+  f.run("life-main-id_1", "id_2", "running");
+  await rt.cancel("life-main-id_1");
   expectOneDispatch(f, "thread.stop", {
     stopDelegatedTasks: true,
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
   signal.abort();
   await Bun.sleep(1);
   expect(dispatched(f, "thread.stop")).toHaveLength(2);
-  f.run("id_1", "id_2", "interrupted");
+  f.run("life-main-id_1", "id_2", "interrupted");
   expect(await r.ended).toEqual({ ok: false, why: "cancelled" });
   await expect(r.begun).rejects.toThrow("cancelled");
 });
@@ -890,16 +931,18 @@ test("a steer goes into the running run by its id; none runs, or T3 refuses: fal
       c.type === "message.dispatch" && c.text === "refused",
   });
   const rt = t3RuntimeOf(f.deps);
-  expect(await rt.steer("id_1", "early")).toBe(false);
+  expect(await rt.steer("life-main-id_1", "early")).toBe(false);
   await rt.talk(agent(), null, "go", () => undefined);
-  expect(await rt.steer("id_1", "before T3 named the run")).toBe(false);
-  f.run("id_1", "id_2", "running");
-  expect(await rt.steer("id_1", "also this")).toBe(true);
+  expect(await rt.steer("life-main-id_1", "before T3 named the run")).toBe(
+    false
+  );
+  f.run("life-main-id_1", "id_2", "running");
+  expect(await rt.steer("life-main-id_1", "also this")).toBe(true);
   expect(dispatched(f, "message.dispatch").at(-1)).toMatchObject({
     dispatchMode: { targetRunId: "run_1", type: "steer_active" },
     text: "also this",
   });
-  expect(await rt.steer("id_1", "refused")).toBe(false);
+  expect(await rt.steer("life-main-id_1", "refused")).toBe(false);
 });
 
 test("the spending stop tells the agent its line once, then stops a turn that keeps calling tools past his callsPastSpendingStop", async () => {
@@ -922,11 +965,11 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
       }),
   });
   const r = await rt.talk(agent(), null, "go", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.usage("id_1", 500);
+  f.run("life-main-id_1", "id_2", "running");
+  f.usage("life-main-id_1", 500);
   await Bun.sleep(1);
   expect(dispatched(f, "message.dispatch")).toHaveLength(0);
-  f.usage("id_1", 2000);
+  f.usage("life-main-id_1", 2000);
   await Bun.sleep(1);
   expectOneDispatch(f, "message.dispatch", {
     dispatchMode: { targetRunId: "run_1", type: "steer_active" },
@@ -935,7 +978,7 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
   try {
     for (let i = 0; i <= callsPast; i += 1) {
       expect(dispatched(f, "thread.stop")).toHaveLength(0);
-      f.item("id_1", {
+      f.item("life-main-id_1", {
         id: `tool_${i}`,
         status: "running",
         type: "command_execution",
@@ -946,7 +989,7 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
   }
   await Bun.sleep(1);
   expect(dispatched(f, "thread.stop")).toHaveLength(1);
-  f.run("id_1", "id_2", "cancelled");
+  f.run("life-main-id_1", "id_2", "cancelled");
   expect((await r.ended).ok).toBe(false);
 });
 
@@ -969,10 +1012,10 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
     },
   });
   const r = await rt.talk(agent(), null, "go", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.usage("id_1", 1000);
+  f.run("life-main-id_1", "id_2", "running");
+  f.usage("life-main-id_1", 1000);
   const task = (childThreadId: string, driver: string, runId = "run_1") =>
-    f.play("id_1", {
+    f.play("life-main-id_1", {
       event: {
         payload: {
           childThreadId,
@@ -980,7 +1023,7 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
           model: "child-model",
           runId,
           status: "running",
-          threadId: "id_1",
+          threadId: "life-main-id_1",
         },
         type: "subagent.updated",
       },
@@ -1021,9 +1064,9 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
   await Bun.sleep(1);
   expectOneDispatch(f, "thread.stop", {
     stopDelegatedTasks: true,
-    threadId: "id_1",
+    threadId: "life-main-id_1",
   });
-  f.run("id_1", "id_2", "cancelled");
+  f.run("life-main-id_1", "id_2", "cancelled");
   const end = await r.ended;
   expect(end.ok).toBe(false);
   // What its tasks cost goes with the turn's usage, to be recorded once at settlement (the stale task's excluded).
@@ -1044,8 +1087,8 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
       links.push([child, root, dispatched(f, "thread.stop").length]),
   });
   const r = await rt.talk(agent(), null, "go", () => undefined);
-  f.run("id_1", "id_2", "running");
-  f.play("id_1", {
+  f.run("life-main-id_1", "id_2", "running");
+  f.play("life-main-id_1", {
     event: {
       payload: {
         childThreadId: "child",
@@ -1053,7 +1096,7 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
         driver: "codex",
         runId: "run_1",
         status: "running",
-        threadId: "id_1",
+        threadId: "life-main-id_1",
       },
       type: "subagent.updated",
     },
@@ -1101,10 +1144,10 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
   };
   childRun(1, 100);
   childRun(2, 900);
-  f.run("id_1", "id_2", "completed");
+  f.run("life-main-id_1", "id_2", "completed");
   // The task still owes its result: T3 delivers it in a run of the turn, and the turn ends after that run.
   const taskIs = (status: string, delivery: string) =>
-    f.play("id_1", {
+    f.play("life-main-id_1", {
       event: {
         payload: {
           childThreadId: "child",
@@ -1113,7 +1156,7 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
           driver: "codex",
           runId: "run_1",
           status,
-          threadId: "id_1",
+          threadId: "life-main-id_1",
         },
         type: "subagent.updated",
       },
@@ -1130,16 +1173,16 @@ test("delegated-task-later-runs-free: every run of a delegated child counts, sum
   taskIs("completed", "pending");
   await Bun.sleep(1);
   expect(isEnded).toBe(false);
-  f.run("id_1", "msg_result", "running", 2);
+  f.run("life-main-id_1", "msg_result", "running", 2);
   taskIs("completed", "delivered");
   await Bun.sleep(1);
   expect(isEnded).toBe(false);
-  f.run("id_1", "msg_result", "completed", 2);
+  f.run("life-main-id_1", "msg_result", "completed", 2);
   // The fake prices a run at its input tokens / 1000.
   expect((await r.ended).usage?.delegatedUsd).toBeCloseTo(1);
   await Bun.sleep(1);
   expect(links).toEqual([
-    ["child", "id_1", 0],
+    ["child", "life-main-id_1", 0],
     ["child", undefined, 1],
   ]);
 });
@@ -1159,9 +1202,9 @@ test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list pr
     usdOf: REAL_T3_RUNTIME_DEPS.usdOf,
   });
   await rt.talk(on("gpt-6.3-astra"), null, "go", () => undefined);
-  f.run("id_1", "id_2", "running");
+  f.run("life-main-id_1", "id_2", "running");
   // A million input, 95% read from cache, as T3 reports it (its input holds its cache reads).
-  f.usage("id_1", 1_000_000, undefined, 950_000);
+  f.usage("life-main-id_1", 1_000_000, undefined, 950_000);
   await Bun.sleep(1);
   const listed = listUsdOf("codex:gpt-6.3-astra", dayNow(), {
     cached: 950_000,
@@ -1291,7 +1334,7 @@ test("Send can launch while the presence check still waits for T3", async () => 
   release.resolve();
   await warming;
   expect(f.calls.filter((c) => c.kind === "launch")).toHaveLength(1);
-  expect(run.ref).toBe("id_1");
+  expect(run.ref).toBe("life-main-id_1");
 });
 
 test("a cold interactive check asks T3 to refresh once and reads readiness again", async () => {
@@ -1815,4 +1858,188 @@ test("an unpriced instance's turns are priced at the dearest row, never free", (
     tokensOut: 0,
   };
   expect(REAL_T3_RUNTIME_DEPS.usdOf("pi", "default", usage)).toBeGreaterThan(0);
+});
+
+test("prompt suggestions: completed main-session turn ignores stale replay, captures matching suggestion with tools disarmed, then detaches", async () => {
+  const f = fakeT3({ promptSuggestionWaitMs: 500 });
+  const rt = t3RuntimeOf(f.deps);
+  const suggestions: string[] = [];
+  const r = await rt.talk(
+    agent(),
+    null,
+    "Check my flights.",
+    () => undefined,
+    undefined,
+    undefined,
+    (text) => {
+      suggestions.push(text);
+    }
+  );
+  f.run(r.ref, "id_2", "running");
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+  // Tool credentials are already disarmed before the suggestion wait even finishes.
+  expect(await claimT3Tools(r.ref, "mcp", t3BridgeSecret())).toBeUndefined();
+  // Still attached while waiting for T3's suggestion.
+  await Bun.sleep(10);
+  expect(dispatched(f, "provider-session.detach")).toHaveLength(0);
+  const watcher = f.promptWatchers.get(r.ref);
+  expect(watcher).toBeDefined();
+  // Stale suggestion from a prior run is ignored.
+  watcher?.({
+    kind: "suggestion",
+    suggestion: { runId: "run_0", text: "Stale suggestion" },
+  });
+  expect(suggestions).toEqual([]);
+  // Matching suggestion arrives, invokes callback, and triggers detach.
+  watcher?.({
+    kind: "suggestion",
+    suggestion: { runId: "run_1", text: "  Send me the confirmation PDF  " },
+  });
+  await rt.stop(r.ref);
+  expect(suggestions).toEqual(["Send me the confirmation PDF"]);
+  expectOneDispatch(f, "provider-session.detach", { threadId: r.ref });
+});
+
+test("prompt suggestions: timeout, stop, unexpected new run, and socket loss all detach cleanly; non-main turns never subscribe", async () => {
+  // Timeout detaches cleanly.
+  const fTimeout = fakeT3({ promptSuggestionWaitMs: 25 });
+  const rtTimeout = t3RuntimeOf(fTimeout.deps);
+  const r1 = await rtTimeout.talk(
+    agent(),
+    null,
+    "Ping",
+    () => undefined,
+    undefined,
+    undefined,
+    () => undefined
+  );
+  fTimeout.run(r1.ref, "id_2", "running");
+  fTimeout.run(r1.ref, "id_2", "completed");
+  await r1.ended;
+  await Bun.sleep(50);
+  expectOneDispatch(fTimeout, "provider-session.detach", { threadId: r1.ref });
+
+  // Unexpected new run aborts wait immediately and detaches.
+  const fNewRun = fakeT3({ promptSuggestionWaitMs: 5000 });
+  const rtNewRun = t3RuntimeOf(fNewRun.deps);
+  const r2 = await rtNewRun.talk(
+    agent(),
+    null,
+    "Ping",
+    () => undefined,
+    undefined,
+    undefined,
+    () => undefined
+  );
+  fNewRun.run(r2.ref, "id_2", "running");
+  fNewRun.run(r2.ref, "id_2", "completed");
+  await r2.ended;
+  await Bun.sleep(10);
+  fNewRun.run(r2.ref, "other_msg", "running", 99);
+  await Bun.sleep(20);
+  expectOneDispatch(fNewRun, "provider-session.detach", { threadId: r2.ref });
+
+  // Non-main-session turn launches without life-main- prefix and never subscribes.
+  const fWorker = fakeT3({ promptSuggestionWaitMs: 5000 });
+  const rtWorker = t3RuntimeOf(fWorker.deps);
+  const rw = await rtWorker.start(
+    agent({ id: "agt_w", isMainSession: false }),
+    "Do background work"
+  );
+  expect(rw.ref.startsWith("life-main-")).toBe(false);
+  fWorker.run(rw.ref, "id_2", "running");
+  fWorker.run(rw.ref, "id_2", "completed");
+  await rw.ended;
+  await Bun.sleep(10);
+  expect(
+    fWorker.calls.filter((c) => c.kind === "watchPromptSuggestion")
+  ).toHaveLength(0);
+  expectOneDispatch(fWorker, "provider-session.detach", { threadId: rw.ref });
+});
+
+test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {
+  const beforeSettings = readSettings(SETTINGS);
+  try {
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: true },
+    });
+    const f = fakeT3({ promptSuggestionWaitMs: 5000 });
+    const rt = t3RuntimeOf(f.deps);
+    const r1 = await rt.talk(agent(), null, "First", () => undefined);
+    f.run(r1.ref, "id_2", "running");
+    f.run(r1.ref, "id_2", "completed");
+    await r1.ended;
+
+    // Toggle off -> propagates false to T3 without restart.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: false },
+    });
+    const r2 = await rt.talk(agent(), r1.ref, "Second", () => undefined);
+    f.run(r2.ref, "id_3", "running");
+    f.run(r2.ref, "id_3", "completed");
+    await r2.ended;
+    expect(
+      f.calls.filter(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
+    ).toEqual([
+      {
+        kind: "rpc",
+        value: {
+          payload: {
+            patch: {
+              keepAwakeWhileAgentsWork: true,
+              promptSuggestionsEnabled: false,
+            },
+          },
+          tag: "server.updateSettings",
+        },
+      },
+    ]);
+
+    // Toggle back on -> propagates true to T3.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: true },
+    });
+    const r3 = await rt.talk(
+      agent(),
+      r2.ref,
+      "Third",
+      () => undefined,
+      undefined,
+      undefined,
+      () => undefined
+    );
+    f.run(r3.ref, "id_4", "running");
+    f.run(r3.ref, "id_4", "completed");
+    await r3.ended;
+    // Call stop() immediately (even before stopLeftTasks settles): must not wait 5s.
+    const t0 = Date.now();
+    await rt.stop(r3.ref);
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(
+      f.calls
+        .filter(
+          (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+        )
+        .at(-1)
+    ).toEqual({
+      kind: "rpc",
+      value: {
+        payload: {
+          patch: {
+            keepAwakeWhileAgentsWork: true,
+            promptSuggestionsEnabled: true,
+          },
+        },
+        tag: "server.updateSettings",
+      },
+    });
+  } finally {
+    writeSettings(SETTINGS, beforeSettings);
+  }
 });

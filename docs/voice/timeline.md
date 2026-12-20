@@ -36,10 +36,17 @@ Pages become spans of continuous audio. Inside a span, a stretch of up to 1 s wi
 was recorded), at missing page numbers, or after a page without a usable time. Storage sessions don't matter: the
 Pendant starts a new one every time it starts or stops recording.
 
-**Overlaps.** Page indices only grow, so audio is never placed before audio of a lower index. If a page's clock
+**Overlaps.** Within one flash life, audio is never placed before audio of a lower index. If a page's clock
 says otherwise (a clock stepped back with no anchor to fix it), its audio starts right where the earlier audio ends,
 in a new span marked `overlap`. Every packet plays exactly once and none is dropped; only the time between the two
 is uncertain.
+
+Omi can deliver a later offline recording in a lower page range than earlier live speech. At a new flash life,
+a backward jump larger than one timestamp step plus jitter starts at the recorded time. On opening a timeline,
+the scanner checks the first stamp of each Omi range and rebuilds misplaced spans from cached pages. Original
+pages, receipts, the upload cursor and existing transcripts stay intact. Speech uploads follow page order within
+each recording, keeping its labels and audio together. Timeline facts follow capture time, with first page
+breaking ties.
 
 ## Speech and kept audio
 

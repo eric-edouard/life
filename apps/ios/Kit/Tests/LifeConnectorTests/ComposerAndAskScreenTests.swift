@@ -47,6 +47,31 @@ import Testing
     #expect(Composer.isStacked(showsDictationPreview: true, isFocused: false, text: ""))
 }
 
+@Test func promptSuggestionOffersWhenEmptyAndAcceptsOnLeadingSpace() throws {
+    #expect(
+        Composer.offeredPromptSuggestion("  Book the morning one  ", text: "", canOffer: true) == "Book the morning one"
+    )
+    #expect(Composer.offeredPromptSuggestion("Book the morning one", text: "H", canOffer: true) == nil)
+    #expect(Composer.offeredPromptSuggestion("Book the morning one", text: "", canOffer: false) == nil)
+    #expect(Composer.offeredPromptSuggestion("   ", text: "", canOffer: true) == nil)
+
+    #expect(
+        Composer.acceptingPromptSuggestion(
+            old: "", new: " ", suggestion: "  Book the morning one  ", isDictating: false
+        ) == "Book the morning one"
+    )
+    // Non-space input, non-empty prior text, or active dictation never triggers accept.
+    #expect(Composer.acceptingPromptSuggestion(old: "", new: "B", suggestion: "Book", isDictating: false) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "B", new: "B ", suggestion: "Book", isDictating: false) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "", new: " ", suggestion: "Book", isDictating: true) == nil)
+    #expect(Composer.acceptingPromptSuggestion(old: "", new: " ", suggestion: nil, isDictating: false) == nil)
+
+    // ThreadRead decodes optional promptSuggestion.
+    let raw = #"{"items":[],"version":"v1","promptSuggestion":{"entry":42,"text":"Send the PDF"}}"#
+    let read = try ThreadRead.parsed(raw)
+    #expect(read.promptSuggestion == ThreadRead.PromptSuggestion(entry: 42, text: "Send the PDF"))
+}
+
 /// Regression case `people-walk-keeps-its-place`: going through guessed people, the card shown can be replaced by a
 /// newer one that is not in the list he opened; the walk's place and its "2 of 4" stay, and the next one still comes.
 @Test func goingThroughPeopleKeepsItsPlaceWhenTheCardShownIsReplaced() throws {

@@ -16,8 +16,18 @@ export const T3_METHODS = {
   launchThread: "orchestration.launchThread",
   /** Life's patch 0003 (`scripts/packaging/embedded-t3-patches/`): a thread's own instructions, from the host session alone. */
   setThreadInstructions: "host.setThreadInstructions",
+  subscribePromptSuggestion: "orchestration.subscribePromptSuggestion",
   subscribeThread: "orchestration.subscribeThread",
 } as const;
+
+/** Predicted next prompt from `orchestration.subscribePromptSuggestion` (`OrchestrationV2PromptSuggestion`). */
+export const T3PromptSuggestion = z
+  .object({
+    runId: z.string(),
+    text: z.string(),
+  })
+  .nullable();
+export type T3PromptSuggestion = z.infer<typeof T3PromptSuggestion>;
 
 /** An RPC's end: its value, or why it failed (T3's cause, kept as text). */
 const Exit = z.discriminatedUnion("_tag", [

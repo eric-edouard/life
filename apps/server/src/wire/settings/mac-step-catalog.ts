@@ -40,8 +40,8 @@ const SETUP_ORDER = [
   "messaging",
   "far",
   "backup",
-  "pair",
   "address",
+  "pair",
   // Only opened from outside (a Mac step, the menu): his agents' accounts on the embedded T3, once agents are on.
   "agents",
 ] as const satisfies readonly string[];

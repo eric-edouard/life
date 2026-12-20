@@ -23,9 +23,9 @@ extension Integration.HowFarBack {
 }
 
 extension Integration {
-    /// Only an unmet permission on a blocked row warrants opening System Settings.
+    /// Only an unmet Full Disk Access permission on a blocked row warrants opening System Settings (never an absent local library).
     public var menuOpensDiskAccess: Bool {
-        isMissingFullDiskAccess && state == .waitingOnUser
+        isMissingFullDiskAccess && state == .waitingOnUser && storeAbsent != true
     }
 
     public var menuStatus: String {

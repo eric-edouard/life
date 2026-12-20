@@ -1,3 +1,5 @@
+import { rmSync } from "node:fs";
+
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
@@ -11,6 +13,8 @@ import { clock } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
+import { writePrivate } from "../../core/secret";
 import { isGoneOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type {
@@ -505,6 +509,8 @@ async function answerNow(
           turn,
           turnTraceId
         );
+        // Any new main-session ask supersedes the previous turn's ephemeral prompt suggestion.
+        rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
         const run = await runtime.talk(
           agent,
           session,
@@ -522,7 +528,33 @@ async function answerNow(
             }
           },
           signal,
-          isFresh
+          isFresh,
+          (suggestionText) => {
+            const latest = db
+              .query<
+                {
+                  answered_at: string | null;
+                  deleted_at: string | null;
+                  id: number;
+                  turn_id: number | null;
+                },
+                []
+              >(
+                "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null order by id desc limit 1"
+              )
+              .get();
+            if (
+              latest &&
+              latest.deleted_at === null &&
+              latest.answered_at !== null &&
+              (latest.id === entry || latest.turn_id === turn)
+            ) {
+              writePrivate(
+                AGENT_SERVICE_PROMPT_SUGGESTION,
+                JSON.stringify({ entry, text: suggestionText })
+              );
+            }
+          }
         );
         const cancelRun = async () => {
           state.isStopped = true;

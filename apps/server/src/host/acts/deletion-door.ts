@@ -1,3 +1,6 @@
+import { rmSync } from "node:fs";
+
+import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import {
   DeletionRequest,
   deleteFromMemory,
@@ -25,6 +28,7 @@ export async function deleteFromMemoryAndTodoItems(
   });
   // The deletion stands from here, whatever his list app then does with its to-do items.
   if ("reindexed" in done) {
+    rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
     onDeleted();
   }
   const keys = "reindexed" in done ? done.todoItems : [];
