@@ -37,7 +37,7 @@ export function readLinkFailure(file: string) {
   const { at, state } = result.data;
   const recovery =
     state === "signed_out"
-      ? "Windows tray > Set up Life > WhatsApp > Link WhatsApp"
+      ? "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp"
       : "Life retries automatically";
   return { at, state, recovery };
 }

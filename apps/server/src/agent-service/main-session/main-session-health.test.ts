@@ -266,7 +266,8 @@ test("Windows reports only active linked sync failures without chat-sync, accoun
       {
         source: "whatsapp",
         state: "signed_out",
-        recovery: "Windows tray > Set up Life > WhatsApp > Link WhatsApp",
+        recovery:
+          "Windows tray > Set up Life > Review setup (if shown) > WhatsApp > Link WhatsApp",
       },
     ]);
     await link.command("link");
