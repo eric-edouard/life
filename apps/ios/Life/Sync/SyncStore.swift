@@ -8,6 +8,7 @@ import Library
 import MacLink
 import Network
 import Observation
+import PendantProtocol
 import ServerAPI
 import SourceStore
 import Synchronization
@@ -130,6 +131,21 @@ final class SyncStore {
         if let uploader = setUp()?.uploader {
             Task {
                 try? await uploader.notePress(id: press.id, at: press.at)
+                run(audio: false)
+            }
+        } else {
+            run(audio: false)
+        }
+    }
+
+    /// Best-effort live wake hint from the on-phone detector: accelerates uploads while the request finishes and posts
+    /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
+    func wakeTriggered(start: Date, end: Date) {
+        guard feed.switches?.heyLife == true else { return }
+        pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(8.0))
+        if let client {
+            Task {
+                try? await client.postWake(source: DeviceKind.limitless.deviceID, start: start, end: end)
                 run(audio: false)
             }
         } else {

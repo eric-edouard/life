@@ -15,4 +15,15 @@ extension ServerClient {
     public func postPress(source: String, id: String, pressedAt: Date) async throws {
         _ = try await send("sources/\(source)/presses", method: "POST", PressBody(id: id, pressedAt: pressedAt))
     }
+
+    private struct WakeBody: Encodable, Sendable {
+        let start: Date
+        let end: Date
+    }
+
+    /// Best-effort hint that the on-phone detector heard "Hey Life" (`POST /sources/{sourceId}/wakes`). Accelerates
+    /// block closure and transcription priority only; the transcript still confirms the phrase.
+    public func postWake(source: String, start: Date, end: Date) async throws {
+        _ = try await send("sources/\(source)/wakes", method: "POST", WakeBody(start: start, end: end))
+    }
 }

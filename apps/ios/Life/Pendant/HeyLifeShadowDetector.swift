@@ -16,6 +16,7 @@ import Synchronization
 /// disconnect or disable. Logs shadow candidates and health metrics only — never posts a wake mark or notification.
 nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
     private static let refractoryMillis: Int64 = 2_000
+    private static let wakeSpanMillis: Int64 = 1_500
     private static let healthIntervalPages = 100
     private static let modelKey = "hey_life"
 
@@ -26,6 +27,7 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
         var isBusy = false
         var droppedPages = 0
         var pairingGeneration: UInt64 = 0
+        var onWakeCandidate: (@Sendable (_ start: Date, _ end: Date) -> Void)?
         var active: Bool { isEnabled && isConnected }
     }
 
@@ -54,6 +56,11 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
 
     nonisolated init(cacheDirectory: URL = HeyLifeShadowDetector.defaultCacheDirectory()) {
         self.cacheDirectory = cacheDirectory
+    }
+
+    /// Sets the best-effort callback invoked when a wake candidate crosses the threshold.
+    nonisolated func setOnWakeCandidate(_ handler: (@Sendable (_ start: Date, _ end: Date) -> Void)?) {
+        gate.withLock { $0.onWakeCandidate = handler }
     }
 
     /// Updates the `voice.heyLife` switch state and server client. Must be called on MainActor.
@@ -153,8 +160,9 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
         }
         guard !Task.isCancelled else { return }
         guard gate.withLock({ $0.active && $0.pairingGeneration == generation }) else { return }
+        let pendingDownload = downloaded
         workerQueue.async { [weak self] in
-            self?.commitAndLoadOnWorker(downloaded: downloaded, generation: generation)
+            self?.commitAndLoadOnWorker(downloaded: pendingDownload, generation: generation)
         }
     }
 
@@ -269,6 +277,16 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
                     "ms": String(format: "%.1f", ms),
                     "rss_mb": String(format: "%.1f", Self.footprintMB()),
                 ])
+            let endDate: Date
+            if page.deviceTimeMillis >= 1_000_000_000_000 {
+                let endMs = page.deviceTimeMillis + Int64(page.packets.count) * DeviceKind.packetMillis
+                endDate = Date(timeIntervalSince1970: Double(endMs) / 1000.0)
+            } else {
+                endDate = page.receivedAt
+            }
+            let startDate = endDate.addingTimeInterval(-Double(Self.wakeSpanMillis) / 1000.0)
+            let notify = gate.withLock { $0.active ? $0.onWakeCandidate : nil }
+            notify?(startDate, endDate)
         }
         if pagesProcessed % Self.healthIntervalPages == 0 {
             emitHealthOnWorker()
