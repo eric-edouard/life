@@ -873,10 +873,10 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       [`/transcription-jobs/${job}/transcript`]: () =>
         available ? { turns: [{ speakerId: null, text: words }] } : null,
     });
-    const feed = (who: "owner" | "other" | null = "owner") => {
+    const feed = (who: "owner" | "other" | null = "owner", elapsed = 0) => {
       const turn = turnFixture(0, at, who, who, "c1", who === "owner");
       apply(store, pageFixture({ turns: [{ ...turn, jobId: job }] }), at);
-      return hear(store, "c1", "");
+      return hear(store, "c1", "", Date.parse(at) + elapsed);
     };
     const ledger = () => readAskForRef(turnRef(job, 0, at));
     const entry = () => d.entryOf(ledger()?.id ?? "");
@@ -1003,15 +1003,44 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.pushes).not.toHaveBeenCalled();
   });
 
-  // Live audit of 19 Dec 2026 (entry_a323c8246c25): his "hey Life" was named as him 52 s after it was refused as
-  // unsure. His ruling that day: an unattributed "hey Life" runs at once, never waits to be named.
-  test('an unattributed "hey Life" reaches his thread at once, as high', async () => {
+  // hey-life-guest-wake-named-later
+  test("a guest named after the wake never reaches the agent", async () => {
+    using c = chain();
+    expect((await c.feed(null)).heard).toBe(false);
+    expect(c.ledger()).toBeUndefined();
+    await c.feed("other", 7000);
+    await c.run();
+    expect(c.ledger()).toBeUndefined();
+    expect(c.s.fake.said).toHaveLength(0);
+    expect(c.pushes).not.toHaveBeenCalled();
+  });
+
+  test("a late owner match runs exactly once", async () => {
     using c = chain();
     await c.feed(null);
-    expect(c.ledger()?.after.confidence).toBe("high");
+    expect(c.ledger()).toBeUndefined();
+    await c.feed("owner", 7000);
     await c.run();
     await c.finish();
+    await c.feed("owner", 9000);
+    await c.run();
+    expect(c.s.fake.said).toHaveLength(1);
     expectOutcome(c, "Watered.");
+  });
+
+  test("timeout asks for a repeat without handing over words, even after late naming", async () => {
+    using c = chain();
+    await c.feed(null, 39999);
+    expect(c.ledger()).toBeUndefined();
+    await c.feed(null, 40000);
+    expect(c.ledger()?.instruction?.quote).toBe("");
+    await c.run();
+    await settle();
+    expect(c.entry()?.error).toBe(NOT_SURE);
+    await c.feed("owner", 52000);
+    await c.run();
+    expect(c.s.fake.said).toHaveLength(0);
+    expect(c.pushes).toHaveBeenCalledTimes(1);
   });
 
   function expectOutcome(c: ReturnType<typeof chain>, answer: string) {

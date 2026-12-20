@@ -4,6 +4,7 @@ import { log } from "../../core/log";
 import { lastSeen } from "../../sources/voice-server/voice-server-feed";
 import type { Store } from "../../sources/voice-server/voice-store";
 
+export const NAMING_MS = 40 * SECOND;
 export const WAIT_S = 60;
 
 const SPEECH_WAIT_MS = { accelerated: 0, complete: 5000, open: MIN };
@@ -13,6 +14,7 @@ const RECENT_MS = 7 * DAY;
 const REPLAY_S = 600;
 
 interface Hearing {
+  retryAt?: number;
   at: number;
   failedSince?: number;
   from: string;
@@ -24,7 +26,7 @@ export const TRIES = 5;
 
 export const fold = (
   pending: Pending,
-  turns: { at: string; conversation: string }[],
+  turns: { at: string; conversation: string; unnamed?: boolean }[],
   now: number
 ) => {
   // Do not replay old imports.
@@ -40,6 +42,10 @@ export const fold = (
     const p = pending.get(t.conversation);
     pending.set(t.conversation, {
       ...p,
+      ...(t.unnamed && {
+        retryAt: Math.min(p?.retryAt ?? Infinity, now + NAMING_MS),
+      }),
+      ...(p?.retryAt !== undefined && t.unnamed === false && { retryAt: now }),
       at: now,
       from: p && p.from < t.at ? p.from : t.at,
       tries: p?.tries ?? 0,
@@ -52,14 +58,15 @@ export type Speech = (
   from: string
 ) => keyof typeof SPEECH_WAIT_MS;
 
-const dueAt = (
-  [conversation, p]: [string, { at: number; from: string }],
-  speech: Speech
-) => p.at + SPEECH_WAIT_MS[speech(conversation, p.from)];
+const dueAt = ([conversation, p]: [string, Hearing], speech: Speech) =>
+  Math.min(
+    p.retryAt ?? Infinity,
+    p.at + SPEECH_WAIT_MS[speech(conversation, p.from)]
+  );
 
 export const hearings = (
   pending: Pending,
-  turns: { at: string; conversation: string }[],
+  turns: { at: string; conversation: string; unnamed?: boolean }[],
   now: number,
   speech: Speech
 ) => {

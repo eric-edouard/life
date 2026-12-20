@@ -684,3 +684,18 @@ describe("repeat presses after a lost transcript", (): void => {
     }
   });
 });
+
+test("new speech cannot postpone the first unknown speaker deadline", () => {
+  const pending: Pending = new Map();
+  const open = () => "open" as const;
+  const now = Date.now();
+  const t = {
+    at: new Date(now).toISOString(),
+    conversation: "c1",
+    unnamed: true,
+  };
+  hearings(pending, [t], now, open);
+  hearings(pending, [t], now + 39000, open);
+  expect(holdFor(pending, now + 39000, open)).toBe(1);
+  expect(hearings(pending, [], now + 40000, open)).toHaveLength(1);
+});

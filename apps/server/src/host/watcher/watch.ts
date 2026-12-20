@@ -80,7 +80,7 @@ import { readWatcherHealth, WATCHER_HEALTH } from "./watcher-health";
 // derived/watch/health.json (`bun life watch status`). An outage (the Mac offline, mostly) delays, never loses: the cursor
 // is gap-free and speech up to a week old is still heard, so nothing alerts on it (decided 20 Oct).
 // It also hears "hey Life": after the wait for complete or open speech (`speechIn`, `SPEECH_WAIT_MS`), `hear` records its asks
-// at once, a wake with no speaker included (only his misheard one waits for a speaker, up to `NAMING_MS`). `todo-list-read.ts` reads his to-do list when its store changes (hourly
+// once verified. Unidentified speech waits up to `NAMING_MS`. `todo-list-read.ts` reads his to-do list when its store changes (hourly
 // besides; each minute for a backend with no files here): the voice server down never stops it (1 Nov: 20 h without one). Every 30 minutes his calendar follows the appointments. Every 10 minutes, on another, what search ranks by meaning is embedded, and on a third the photos with no description are described.
 
 const RETRY_MS = 30_000;
@@ -369,7 +369,11 @@ export async function hearPage(
   const speech: Speech = (conversation, from) =>
     speechIn(store, conversation, from);
   // A press and its wake can arrive on the same page. Expose both before settling either.
-  fold(pending, page.owner, clock().getTime());
+  fold(
+    pending,
+    page.owner.map((t) => ({ ...t, unnamed: !t.ref })),
+    clock().getTime()
+  );
   if (page.owner.length) {
     saveHearings(store, pending);
   }
@@ -384,12 +388,17 @@ export async function hearPage(
   const due = hearings(pending, [], clock().getTime(), speech);
   for (const h of due) {
     try {
-      const { heard, marked } = await hear(store, h.conversation, h.from);
+      const { heard, marked, retryAt } = await hear(
+        store,
+        h.conversation,
+        h.from
+      );
       if (marked) {
         nextOwed = earliest(nextOwed, new Date(h.from));
       }
       if (!heard) {
         pending.set(h.conversation, {
+          ...(retryAt !== undefined && { retryAt }),
           at: clock().getTime(),
           from: h.from,
           tries: 0,

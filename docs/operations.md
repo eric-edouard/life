@@ -278,8 +278,8 @@ bun life memory rebuild-derived [--only index|passages|vectors|exchange-counts|m
   spans, refs only) is the one thing there not rebuilt from the feed.
 - For a spoken wake the watcher checks the transcript 5 s after the last relevant update if speech is complete,
   or 60 s after it if still open (`speechIn`, `SPEECH_WAIT_MS`). Unavailable transcripts stay queued across
-  restarts. A wake with no speaker is asked at once, high (the owner's ruling of 19 Dec 2026), never held for
-  naming. A misheard wake only becomes a low-confidence ask when attributed to the owner, waiting up to 40 s
+  restarts. Unknown speakers on a wake or continuation have a 40 second deadline from arrival, even if speech
+  continues. Only owner speech runs. A timeout asks for a repeat without passing the words along. A misheard wake only becomes a low-confidence ask when attributed to the owner, waiting up to 40 s
   after arrival (`NAMING_MS`) for it.
 - The to-do list read (`host/watcher/todo-list-read.ts`) runs beside the hearing loop, never awaited by it (a voice server outage never
   stops it): Reminders read back when their store's stat changes (checked every 5 s; remindd holds it open, so no watch

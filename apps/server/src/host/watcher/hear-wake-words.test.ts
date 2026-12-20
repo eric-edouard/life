@@ -76,8 +76,8 @@ test("a turn is his, someone else's when lifelog named anyone (by id or name), e
   );
 });
 
-// The owner's ruling of 19 Dec 2026: an unattributed "hey Life" runs at once (live audit, entry_a323c8246c25).
-test("his wake and an unattributed one are high confidence, someone else's is no ask", (): void => {
+// Phrase matching produces candidates. Only hear can authorize them.
+test("exact phrases are candidates unless attributed to someone else", (): void => {
   const asks = spansIn(
     [
       turn(0, "me", "hey Life, call the bank"),
@@ -98,7 +98,7 @@ test("his wake and an unattributed one are high confidence, someone else's is no
 });
 
 // audit-4-hej-agent: the voice server wrote his "hey Life" as "Hej Life" (no speaker) and "Hey, live": no ask was made.
-test("“Hej Life” from an unattributed voice is a high ask, from a named other none; “hey, live” is his low ask only", (): void => {
+test("“Hej Life” from an unattributed voice is a candidate, from a named other none; “hey, live” is his low ask only", (): void => {
   const asks = spansIn(
     [
       turn(0, "unknown", "Hej Life test."),
@@ -116,7 +116,7 @@ test("“Hej Life” from an unattributed voice is a high ask, from a named othe
   ]);
 });
 
-test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, never someone else's, an unattributed one or a plain Live; an unattributed “hey Life” beside it is high", (): void => {
+test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, never someone else's, an unattributed one or a plain Live; an unattributed “hey Life” beside it is a candidate", (): void => {
   const asks = spansIn(
     [
       turn(0, "me", "Hey Live, add milk to the list"),
@@ -230,7 +230,7 @@ test("speech is complete once its last turn is someone else's, ends a recording 
 });
 
 // Review of #3784: a short unnamed greeting, then his named words, is one ask, never "Hey Life." alone.
-test("an unnamed greeting and his named words after it are one ask", (): void => {
+test("an unnamed greeting and his named words after it form one candidate", (): void => {
   expect(
     spansIn(
       [
@@ -242,7 +242,7 @@ test("an unnamed greeting and his named words after it are one ask", (): void =>
   ).toStrictEqual([[[0, 1], "Hey Life. remind me to call the bank", "high"]]);
 });
 
-test("a greeting split across adjacent turns ('Hey' then 'Life, ...') still wakes as one high ask, unless spoken by another", (): void => {
+test("a greeting split across adjacent turns ('Hey' then 'Life, ...') forms one candidate, unless spoken by another", (): void => {
   expect(
     spansIn(
       [
@@ -335,7 +335,16 @@ test("an accelerated trailing 'Hey' waits across separate polls so 'Life, ...' i
           Date.parse("2026-10-19T10:00:37Z")
         )
       ).heard
-    ).toBe(true);
+    ).toBe(false);
+    expect(readTasks()).toHaveLength(0);
+    apply(
+      store,
+      pageFixture({
+        turns: [{ ...fed(0, iso(0), "p-me", "Me", "c1", true), endAt: iso(1) }],
+      }),
+      iso(38)
+    );
+    await hear(store, "c1", "", AT + 38_000);
     expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
       "Hey Life, remind me to call the bank",
     ]);
@@ -779,7 +788,7 @@ test("a late speaker update moving from back to an already-asked wake still asks
     }),
   });
   const store = voiceStore();
-  // Poll 1: unattributed wake on job-1 fires at once.
+  // Poll 1: owner wake on job-1 fires at once.
   apply(
     store,
     pageFixture({
@@ -794,7 +803,7 @@ test("a late speaker update moving from back to an already-asked wake still asks
       ],
       turns: [
         {
-          ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", false),
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
           endAt: "2026-10-19T10:00:10.000Z",
           jobId: "job-1",
         },
@@ -884,7 +893,7 @@ test("a late speaker update moving from back to an already-asked wake still asks
   }
 });
 
-test("reassigning an unattributed continuation to another speaker via feed poll cleans its stale mark and preserves unrelated marks", async (): Promise<void> => {
+test("reassigning an unattributed continuation to another speaker via feed poll leaves it unmarked and preserves unrelated marks", async (): Promise<void> => {
   let pageNum = 0;
   const server = voiceServer({
     "/changes": () => {
@@ -1006,7 +1015,7 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
       "2026-10-19T10:00:00.000Z",
       Date.parse("2026-10-19T10:00:11Z")
     );
-    // Poll 2 brings job-2 as an unattributed continuation and marks it.
+    // Poll 2 brings job-2 as an unattributed continuation and holds it.
     await poll(store, 0);
     await hear(
       store,
@@ -1021,10 +1030,10 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
         )
         .all()
         .map((r) => `${r.job_id}:${r.turn_index}`);
-    expect(marksOf()).toStrictEqual(["job-1:0", "job-2:0", "job-other:0"]);
+    expect(marksOf()).toStrictEqual(["job-other:0"]);
 
     // Poll 3 reassigns job-2:0 to another speaker AND names earlier job-1:0 as owner in one page.
-    // fold() keeps earliest from (job-1:0), and hear() still removes job-2:0's stale mark while preserving job-other:0.
+    // fold() keeps earliest from (job-1:0), and hear() still excludes job-2:0 while preserving job-other:0.
     const third = await poll(store, 0);
     const pending: Pending = new Map();
     fold(pending, third.owner, Date.parse("2026-10-19T10:00:50Z"));
@@ -1425,7 +1434,7 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
   }
 });
 
-test("a wake with no speaker is asked at once, high (his ruling of 19 Dec 2026), and his misheard one waits for nothing", async (): Promise<void> => {
+test("an unknown wake waits independently of a verified mishearing, then expires without words", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({
       turns: [
@@ -1448,12 +1457,14 @@ test("a wake with no speaker is asked at once, high (his ruling of 19 Dec 2026),
   try {
     expect(
       (await hear(store, "c1", "", Date.parse("2026-10-19T10:00:31Z"))).heard
-    ).toBe(true);
+    ).toBe(false);
+    expect(readTasks()).toHaveLength(1);
+    await hear(store, "c1", "", AT + 70_000);
     expect(
       readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
     ).toStrictEqual([
-      ["hey Life, water the plant", "high"],
       ["hey Live, call the bank", "low"],
+      ["", "low"],
     ]);
   } finally {
     server.close();
@@ -1839,7 +1850,7 @@ describe("press attribution while the speaker is unknown", (): void => {
     ["2026-10-19T10:00:22.600Z", false, false],
     ["2026-10-19T10:00:22.600Z", false, true],
   ] as const) {
-    test(`one split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}, mixed ${mixed}: his misheard one low, an unnamed one high at once`, async (): Promise<void> => {
+    test(`one split wake at ${pressedAt}, wake first ${wakeFirst}, named later ${named}, mixed ${mixed}: a fresh press stays distinct from a stale press`, async (): Promise<void> => {
       const question = mixed
         ? "Hey Live. What time is it?"
         : "What time is it?";
@@ -1865,7 +1876,7 @@ describe("press attribution while the speaker is unknown", (): void => {
       const now = Date.parse("2026-10-19T10:00:25Z");
       const pending = new Map([["c1", { at: now, from: iso(0), tries: 0 }]]);
       try {
-        // An unnamed "hey Life" is asked at once (his ruling of 19 Dec 2026); his misheard one waits to be named.
+        // A fresh press authorizes its own bounded span. A stale press cannot authorize an unknown wake.
         const first = await hearPress(store, press, now, pending);
         if (named) {
           expect(first.heard).toBe(false);
@@ -1883,10 +1894,12 @@ describe("press attribution while the speaker is unknown", (): void => {
         await hear(store, "c1", "", settled);
         expect((await hearPress(store, press, settled)).heard).toBe(true);
         expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
-          named ? "low" : "high",
+          named || Date.parse(pressedAt) === AT + 22600 ? "low" : "high",
         ]);
         expect(readTasks()[0]?.ask.instruction.quote).toBe(
-          `${greeting} ${question}`
+          !named && Date.parse(pressedAt) === AT + 22600
+            ? ""
+            : `${greeting} ${question}`
         );
       } finally {
         server.close();
@@ -2004,3 +2017,55 @@ describe("hearPress: silence, bystander, and an unnamed voice", (): void => {
     }
   });
 });
+
+for (const separate of [false, true]) {
+  test(`unverified follow-up never becomes owner words (separate poll: ${separate})`, async () => {
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          { text: "Hey Life, check the list" },
+          { text: "send it" },
+          { text: "Hey Life, check the time" },
+        ],
+      }),
+    });
+    const store = voiceStore();
+    const owner = fed(0, iso(0), "p-me", "Me", "c1", true);
+    try {
+      if (separate) {
+        apply(store, pageFixture({ turns: [owner] }), iso(1));
+        await hear(store, "c1", "", AT + 1000);
+      }
+      apply(
+        store,
+        pageFixture({
+          turns: [
+            owner,
+            fed(1, iso(4), NONE, NONE),
+            fed(2, iso(8), "p-me", "Me", "c1", true),
+          ],
+        }),
+        iso(10)
+      );
+      const from = separate ? iso(4) : "";
+      expect((await hear(store, "c1", from, AT + 11000)).heard).toBe(false);
+      const quotes = () => readTasks().map((t) => t.ask.instruction.quote);
+      expect(quotes()).toEqual([
+        ...(separate ? ["Hey Life, check the list"] : []),
+        "Hey Life, check the time",
+      ]);
+      await hear(store, "c1", from, AT + 50000);
+      expect(quotes().at(-1)).toBe("");
+      apply(
+        store,
+        pageFixture({ turns: [fed(1, iso(4), "p-me", "Me", "c1", true)] }),
+        iso(51)
+      );
+      await hear(store, "c1", "", AT + 52000);
+      expect(quotes().join(" ")).not.toContain("send it");
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+}

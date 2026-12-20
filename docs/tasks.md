@@ -32,12 +32,8 @@ When a default runtime is set, a worker waits for its configured runtime, model 
 
 - An ask is the owner's words handed over, never acted on by Life's own code. A spoken one comes from a "hey Life" turn
   (`apps/server/src/host/watcher/hear-wake-words.ts`: the two words, no model call), and the agent service hands it to one agent ("Marks", below).
-  - The owner's turn is `confidence: "high"`, and so is an unattributed one (the owner's ruling of 19 Dec 2026: an
-    unsure voice runs at once, nobody else says "hey Life"). The owner's own "hey live" (the voice server's
-    mishearing) is `"low"`. A turn the voice server gives to someone else is dropped before the ledger.
-  - The ask and the turns after it, his or unnamed, until someone else's turn, a new wake or a 15 s pause, are one
-    ask. An unnamed turn after his joins it too: his word of 19 Dec 2026 that the worry of someone else's words
-    riding on his ask is a non-problem, and his own short turns are often left unnamed.
+  - A verified owner wake is high confidence. A misheard "hey live" is low confidence. Someone else's turn ends the span, as does a new wake or a pause over 15 seconds.
+  - Every turn in a wake or follow-up must be his. Unidentified speech waits up to 40 seconds from arrival. On timeout, an empty low-confidence entry asks him to repeat without starting an agent turn. Later naming cannot reactivate it.
 - `ask` (`apps/server/src/host/owner-requests/asks.ts`) records it in `memory/ledger.jsonl` (`kind: "ask"`, `target` `AGENT_WORD`), once
   per `ref`; `asksFor` is how the agent service reads his changes of it.
 - An ask line's `instruction.quote` keeps the owner's words whole (clipped at 50,000 characters). This is the one place memory

@@ -36,7 +36,7 @@ import {
   readAskForRef,
   readLatestSpokenAsk,
 } from "../owner-requests/asks";
-import type { Pending } from "./hearing-queue";
+import { NAMING_MS, type Pending } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to
@@ -81,17 +81,12 @@ export const wakes = () => ({
 });
 /** A pause longer than this between two of his turns (one's end to the next's start) closes the ask. */
 const GAP_MS = 15_000;
-/** How long a misheard wake with no speaker waits for the voice server to name him (70% of recordings within 10 s, 5% more by 40 s). */
-const NAMING_MS = 40_000;
 /** Boundary jitter tolerance when matching an on-device wake interval to a turn whose "Hey" was clipped by overlapping speech. */
 const WAKE_OVERLAP_TOLERANCE_MS = 500;
 
 type Confidence = "high" | "low";
 
-/**
- * How sure a turn's wake is: "hey Life" high, his or unattributed (the owner's ruling of 19 Dec 2026: an unsure voice
- * runs at once, nobody else says "hey Life"); his misheard one low; someone else's none.
- */
+/** Phrase match only. Speaker authorization covers the entire candidate in hear. */
 const wakeOf = (t: Turn): Confidence | undefined => {
   const words = wakeWords(t);
   if (words.some((w) => wakes().isName(w)) && t.who !== "other") {
@@ -142,11 +137,11 @@ const overlapsWakeRange = (t: Turn | undefined): boolean => {
 };
 
 /**
- * True when an on-device wake mark overlaps this verified owner turn and it begins with "Life"
+ * True when an on-device wake mark overlaps this candidate turn and it begins with "Life"
  * (handles overlapping speech where diarization swallowed "Hey" into another speaker's turn).
  */
 const isWakeMarkedLeadingName = (t: Turn): boolean =>
-  t.who === "me" && LEADING_NAME.test(t.text) && overlapsWakeRange(t);
+  t.who !== "other" && LEADING_NAME.test(t.text) && overlapsWakeRange(t);
 
 /**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
@@ -224,7 +219,7 @@ const isCoveredByPrior = (
   Date.parse(turn.end) <= Date.parse(prior.timing.ended);
 
 /**
- * True when the unbroken non-"other" chain (gaps <= GAP_MS) right before `firstAtFrom` reaches a
+ * True when the unbroken owner chain (gaps <= GAP_MS) right before `firstAtFrom` reaches a
  * high-confidence spoken wake ask (or its continuation) that has not already covered `firstAtFrom`.
  */
 const hasPriorWakeBefore = (
@@ -242,7 +237,7 @@ const hasPriorWakeBefore = (
     if (
       !prev ||
       !next ||
-      prev.who === "other" ||
+      prev.who !== "me" ||
       Date.parse(next.at) - Date.parse(prev.end) > GAP_MS
     ) {
       return false;
@@ -334,6 +329,9 @@ const uncoveredTailOf = (
       continue;
     }
     const existing = readAskForRef(t.ref);
+    if (existing?.after.confidence === "low") {
+      return undefined;
+    }
     if (existing?.timing?.ended !== undefined) {
       coveredUntil = Math.max(coveredUntil, Date.parse(existing.timing.ended));
     }
@@ -348,8 +346,7 @@ const uncoveredTailOf = (
 };
 
 /**
- * Hears one conversation from `from` on and records its marks and asks at once, whoever is named yet: `heard` false
- * while a misheard wake with no speaker waits for the voice server to name him, or while an accelerated cut holds only
+ * Only verified owner spans become instructions. Keep hearing while naming is pending or waiting after
  * a bare greeting within the continuation window; `marked` when its marks (its spans) changed. The words are fetched from the voice server; a
  * failed fetch throws (the watcher hears the conversation again), never reads as silence.
  */
@@ -382,39 +379,78 @@ export const hear = async (
       who: whose(t),
     };
   });
-  const spans = spansIn(turns, from);
+  const candidates = spansIn(turns, from);
   const firstAtFrom = turns.findIndex((t) => t.at >= from);
   const hasPriorWake =
     firstAtFrom > 0 && hasPriorWakeBefore(turns, conversation, firstAtFrom);
   const leadingContinuation = hasPriorWake
     ? continuationSpanAt(turns, firstAtFrom)
     : undefined;
-  const tailContinuations = spans.flatMap((s) => {
+  const tailContinuations = candidates.flatMap((s) => {
     const tail = uncoveredTailOf(turns, s);
     return tail ? [tail] : [];
   });
+  let retryAt: number | undefined;
+  const accelerated = speechIn(store, conversation, from) === "accelerated";
+  const last = turns.at(-1);
+  const holdUntil = (deadline: number) => {
+    retryAt = Math.min(retryAt ?? deadline, deadline);
+  };
+  if (
+    accelerated &&
+    last &&
+    last.at >= from &&
+    last.who !== "other" &&
+    TRAILING_GREETING.test(last.text) &&
+    now < Date.parse(last.end) + MIN
+  ) {
+    holdUntil(Date.parse(last.end) + MIN);
+  }
+
+  // Check every word before either dispatch path. A refusal consumes the same
+  // stable ref so a late naming update cannot run a request after asking for a retry.
+  const verified = (span: ReturnType<typeof spansIn>[number]): boolean => {
+    const prior = readAskForRef(span.ref);
+    if (prior?.after.confidence === "low" && !prior.instruction?.quote)
+      return false;
+    const unknown = span.turns.flatMap((i) => {
+      const t = turns[i];
+      return t?.who === "unknown" ? [Date.parse(t.seen)] : [];
+    });
+    if (unknown.length) {
+      if (prior) return false; // Uncovered tails have their own check.
+      const deadline = Math.min(...unknown) + NAMING_MS;
+      if (now < deadline) {
+        holdUntil(deadline);
+      } else {
+        ask(
+          { at: span.at, quote: "", ref: span.ref },
+          {
+            agent: AGENT_SERVICE_ID,
+            confidence: "low",
+            conversation,
+            turns: span.turns,
+          },
+          "watch",
+          "speaker not identified",
+          now,
+          span.timing
+        );
+      }
+      return false;
+    }
+    const until = Date.parse(span.timing.ended) + MIN;
+    if (accelerated && isBareGreeting(span.quote) && now < until) {
+      holdUntil(until);
+      return false;
+    }
+    return true;
+  };
   const continuations = [
     ...(leadingContinuation ? [leadingContinuation] : []),
     ...tailContinuations,
-  ];
-  // On an accelerated wake-cut, hold a bare greeting ("Hey Life.") or a trailing "Hey" across
-  // separate polls for MIN (60 s) so a follow-up in the next job joins the same ask.
-  const lastTurn = turns.at(-1);
-  const hasTrailingGreeting =
-    lastTurn !== undefined &&
-    lastTurn.at >= from &&
-    lastTurn.who !== "other" &&
-    TRAILING_GREETING.test(lastTurn.text) &&
-    now - Date.parse(lastTurn.end) < MIN;
-  if (
-    speechIn(store, conversation, from) === "accelerated" &&
-    (hasTrailingGreeting ||
-      spans.some(
-        (a) => isBareGreeting(a.quote) && now - Date.parse(a.timing.ended) < MIN
-      ))
-  ) {
-    return { heard: false, marked: false };
-  }
+  ].filter(verified);
+  const spans = candidates.filter(verified);
   for (const cont of continuations) {
     ask(
       { at: cont.at, quote: cont.quote, ref: cont.ref },
@@ -495,7 +531,11 @@ export const hear = async (
       wakeWords(t).some((w) => !wakes().isName(w)) &&
       now - Date.parse(t.seen) < NAMING_MS
   );
-  return { heard: !isMisheard, marked };
+  return {
+    heard: !isMisheard && retryAt === undefined,
+    marked,
+    ...(retryAt !== undefined && { retryAt }),
+  };
 };
 
 /** Small grace past `pressedAt` only for the tail/end of a word that started at or before `pressedAt`. */

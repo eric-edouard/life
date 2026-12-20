@@ -104,7 +104,7 @@ The dated rulings below say what each step may and may not do.
 - With Draft my replies (`messaging.agentReplies`) on, a reply matter (`reply:<chat key>`) acts as his standing ask and
   routes to a worker on his default runtime even while Only what I ask for is on (`agent-service/wakes/arrival-route.ts`);
   off, reply matters are still recorded without waking a worker. Preserve explicit waits and matter ownership.
-- His spoken ask (`wakeOf` high: his or an unnamed voice's "hey Life", with the unnamed turns right after it, the owner's ruling of 19 Dec 2026, as `SECURITY.md` says; `host/watcher/hear-wake-words.ts`) wakes no agent: it is an ask of the main session, like Ask Life
+- His spoken ask (`wakeOf` high: only his verified wake and follow-up speech, with a retry after 40 seconds if still unidentified, as `SECURITY.md` says; `host/watcher/hear-wake-words.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`agent-service/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `forward_owner_ask_to_agent` (`ask.told`: facts only).
 - His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject
   wakes at once (`readIsDirect`, `nextWakeOf`), its matter's watch hears each message of its people; never a send.
