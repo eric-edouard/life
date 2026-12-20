@@ -18,7 +18,10 @@ Then continue [on your iPhone](#on-your-iphone).
 Choose **Claude** or **ChatGPT (Codex)** and finish signing in through your browser. For DeepSeek, open
 **More options**. A new ChatGPT setup uses one Life sign-in for memory, voice summaries and the default Codex agent.
 If you already have accounts, open **L** → **AI accounts…** to keep them separate or link them to the account
-you use for Life’s memory. Signing out of a linked account signs out all three uses.
+you use for Life’s memory. Linking moves your primary Codex agents to Life’s private folder. They stop using
+your personal Codex instructions, skills and settings. Existing chats continue in new sessions with context
+passed along. Your personal Codex CLI and added accounts stay unchanged. Signing out of a linked account
+signs out all three uses.
 
 After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
 

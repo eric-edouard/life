@@ -105,8 +105,12 @@ internal struct AIMemoryControls: View {
 
     @ViewBuilder
     private var linkConfirmationBody: some View {
+        Sentence("Use Life’s ChatGPT login for memory, voice summaries, and your primary Codex account?")
         Sentence(
-            "Use Life’s ChatGPT login for memory, voice summaries, and your primary Codex account? Prior sessions, added accounts, and your personal Codex CLI stay untouched. Signing out of the primary Codex account later will also sign out Life’s memory and voice summaries. Life will restart its services to apply this."
+            "Your primary Codex agents will run without your personal Codex instructions, skills, or settings. Existing chats will continue in new sessions with context passed along."
+        )
+        Sentence(
+            "Life will restart its services. Signing out of the linked account signs out all three uses. Your personal Codex CLI and added accounts stay unchanged."
         )
         HStack(spacing: Brand.Spacing.s) {
             Chip(words: "Link account", small: true) {

@@ -159,8 +159,10 @@ internal struct AIAccountsRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         #expect(streamedCommands().isEmpty)
         let confirmText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
-        #expect(confirmText.contains("Prior sessions, added accounts, and your personal Codex CLI stay untouched"))
-        #expect(confirmText.contains("Signing out of the primary Codex account later"))
+        #expect(confirmText.contains("without your personal Codex instructions, skills, or settings"))
+        #expect(confirmText.contains("Existing chats will continue in new sessions with context passed along"))
+        #expect(confirmText.contains("Signing out of the linked account signs out all three uses"))
+        #expect(confirmText.contains("Your personal Codex CLI and added accounts stay unchanged"))
 
         let confirmButton: AnyObject = try #require(
             RenderedSetupHarness.findButton(named: "Link account", in: hosting))
