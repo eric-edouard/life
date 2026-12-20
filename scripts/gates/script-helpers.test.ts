@@ -425,6 +425,11 @@ describe("release-ref-boundary", () => {
     );
     expect(attest).toBeLessThan(carry);
     expect(carry).toBeLessThan(create);
+    // A carried installer keeps its package version even on a newer phone-only release.
+    const publishFiles = publish.steps[create]?.run;
+    expect(publishFiles).toContain('select(.Type == "Full") | .Version');
+    expect(publishFiles).toContain("$file#LifeApp-$version-");
+    expect(publishFiles).toContain('"\${windows[@]}"');
   });
 });
 describe("release version inputs", () => {
