@@ -7,8 +7,8 @@ import { readBridged } from "../bridges/bridged-reads";
 import { networkNamed } from "../shared/networks";
 
 // Instagram's own export of his account (Meta's "Download your information", JSON), brought into the Instagram
-// archive as export rows (docs/sources.md): each chat's messages land in the chat the bridge or Beeper already
-// copied it under, the ones the archive holds are skipped, and the files they name are cloned into the archive's
+// archive as export rows (docs/sources.md). Match each chat to its bridge room or earlier archived conversation,
+// skip messages already in the archive and clone the files they name into the archive's
 // media. What the export is worth is decided here once and frozen in the rows: the one reader stays `readBridged`.
 // The export is untrusted: a file is read only if the folder's own listing holds it, as a regular file of its kind.
 

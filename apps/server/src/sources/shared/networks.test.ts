@@ -136,10 +136,37 @@ test("chat-open-link-exact-or-root: a bridged room's portal is read from the bri
     "insert into portal values ('instagram', '340282', '', '!a:life.local', '17841'), ('instagram', '340283', '', '!g:life.local', null)"
   );
   db.run(
-    `insert into ghost values ('instagram', '17841', '["instagram:mai.t"]')`
+    `insert into ghost values ('instagram', '17841', '[null,"instagram:mai.t"]')`
   );
+  // Missing or malformed optional identifiers must not hide this portal or its neighbors.
+  const cases = [
+    ["null", "340284"],
+    ["{}", "340285"],
+    ["bad JSON", "340286"],
+  ] as const;
+  for (const [raw, id] of cases) {
+    db.run("insert into portal values ('instagram', ?, '', ?, ?)", [
+      id,
+      `!${id}:life.local`,
+      id,
+    ]);
+    db.run("insert into ghost values ('instagram', ?, ?)", [id, raw]);
+  }
   db.close();
   try {
+    for (const [, id] of cases) {
+      const chat = `!${id}:life.local`;
+      const portal = portalOf("instagram", chat, 1, bridges);
+      expect(portal).toEqual({ id, identifiers: [], other: id });
+      expect(
+        networkNamed("instagram").chatOpenOf?.({
+          chat,
+          handles: [],
+          isGroup: false,
+          portal,
+        })
+      ).toBe(`https://www.instagram.com/direct/t/${id}/`);
+    }
     expect(portalOf("instagram", "!a:life.local", 1, bridges)).toEqual({
       id: "340282",
       identifiers: ["instagram:mai.t"],

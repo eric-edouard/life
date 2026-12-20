@@ -395,7 +395,7 @@ everything…):
 
 - `data/`: the owner's data, cloned under the lock (the one reader that takes it);
 - `state/`: Life's state without secrets, links (never followed), the embedded T3 server's base folder (`state/agent-service/t3`: its settings, sign-ins, provider homes and journals; named in `leftOut`, never restored even from an older export that holds it) or the rebuildable index, passages and vectors, with the watcher's store and cursor and the one-off projects' work folders (`projects/<id>/`) without files starting `.env`, `node_modules`, build caches or git history (life#1607; an agent working there reinstalls packages on its next wake, Life runs no install at import);
-- `archive/`: every archive store and its media;
+- `archive/`: the databases of [registered archive sources](../apps/server/src/host/backups/export.ts) and the archive media folder. Other databases in that directory and files referenced only by an external cache path need separate recovery copies.
 - `notes/`: each agent service assignment's notes file kept outside Life's state (in `agentService.agentsRepo`), as `<asg>.md`; an import puts each back at the path its store names, never over a file there;
 - `manifest.json`: every file's sha256, what each part holds, what a new install is given by hand (`leftOut`: the secrets, by name), and a project's files that could not be copied (`projectFilesLeftOut`: a socket, an unreadable file, a store that won't open or count), so one never stops the backup; `bun life export` names those files.
 

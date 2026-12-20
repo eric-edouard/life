@@ -367,12 +367,12 @@ const spanOf = (stage: ExportStage): { first?: string; last?: string } => {
 /**
  * Brings an Instagram export into the Instagram archive (`dry`: only counts). A chat lands in the bridge's room for
  * it (`portalsOf`, by the chat's export id), else in the chat of the archive that shares `SAME_CHAT_AT` message
- * instants with it (Beeper's copy), else in a chat named by its export id. A message the archive already holds
+ * instants with it, else in a chat named by its export id. A message the archive already holds
  * (`isHeld`, in any of those chats) is skipped. In a one-to-one the other person is who the bridge says, else the
  * landing chat's one other sender, else their name as the export shows it; his side is the one name in every chat.
  * Each file the export holds is cloned once into the archive's media, its path in the message's files row.
  * ponytail: two messages of one side in one chat at the same millisecond are one; a message the archive holds over
- * 2 s away or under other words is doubled (about 44 of 1,400 on his archive).
+ * 2 s away or under other words is doubled.
  */
 export function copyInstagramExport(
   folder: string,

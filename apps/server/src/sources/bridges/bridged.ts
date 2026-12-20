@@ -94,6 +94,21 @@ function portalRowsOf(bridge: string, bridges: string) {
   }
 }
 
+/** A ghost may have JSON null instead of a list. A bad field affects only this ghost's optional identifiers. */
+const identifiersOf = (raw: string | null): string[] => {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const values: unknown = JSON.parse(raw);
+    return Array.isArray(values)
+      ? values.filter((v): v is string => typeof v === "string")
+      : [];
+  } catch {
+    return [];
+  }
+};
+
 function readPortalRows(bridge: string, bridges: string) {
   return (
     withBridgeDb(
@@ -120,9 +135,7 @@ function readPortalRows(bridge: string, bridges: string) {
                   p.room,
                   {
                     id: p.id,
-                    identifiers: (
-                      JSON.parse(p.identifiers ?? "[]") as unknown[]
-                    ).filter((i): i is string => typeof i === "string"),
+                    identifiers: identifiersOf(p.identifiers),
                     other: p.other,
                   },
                 ] as const
