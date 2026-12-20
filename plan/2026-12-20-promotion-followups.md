@@ -1,9 +1,9 @@
-# Promotion batch cf0ac1ee follow-ups [IMPLEMENTING]
+# Promotion batch cf0ac1ee follow-ups [DONE]
 
 Created: 2026-12-20
 Updated: 2026-12-20
 Branch: t3/promotion-followups (plan); one branch per PR below
-PRs: none yet
+PRs: #3920 (1cdae2446c), #3923 (09cbb3e3ba); D1 already on main via #3908; #3889 closed
 
 ## Objective
 
@@ -70,10 +70,10 @@ own Focused review. Builders through model-router.
 
 - [x] Plan review passes · M0 (Fable on 9cb002fd6d: reshape, folded; no second round needed)
 - [x] Drift approvals landed · M1 (already on main, #3908)
-- [ ] Prompt digest + receipts landed · M2
-- [ ] Windows ps1 cleanup landed · M3
-- [ ] #3889 closed with reason · M4
+- [x] Prompt digest + receipts landed · M2 (#3923, receipts on claude/sonnet after two DeepSeek runs failed different main-session cases)
+- [x] Windows ps1 cleanup landed · M3 (#3920, hosted Windows job green)
+- [x] #3889 closed with reason · M4
 
 ## Next safe action
 
-Fable plan review of this file.
+None. Open finding for the owner: deepseek-v4.1-flash (the configured provider) failed a different main-session case on each of two runs of an unchanged prompt.
