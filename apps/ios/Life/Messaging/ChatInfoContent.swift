@@ -44,6 +44,7 @@ struct ChatInfoContent: View {
     var open: ChatOpen?
     /// Why its network can't send ("Telegram is signed out"); nil while it can.
     var networkTrouble: String?
+    var networkReach: NetworkReach?
     var receiptNote: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.
     var marks: Marks?
@@ -68,9 +69,12 @@ struct ChatInfoContent: View {
             identity
             if let open { ChatOpenLink(open: open) }
             if let networkTrouble, isMarkable {
-                NoticeBlock(title: networkTrouble, message: PhoneCopy.everythingBelowWorks, mark: .alert)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(Motion.appears)
+                ChatNetworkNotice(
+                    title: networkTrouble, message: PhoneCopy.everythingBelowWorks, source: networks.first,
+                    reach: networkReach
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(Motion.appears)
             }
             RowGroup(label: receiptNote == nil ? PhoneCopy.onlyInLife : "Chat settings", surface: .sheet) {
                 if let marks { markRows(marks) }

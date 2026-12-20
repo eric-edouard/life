@@ -373,3 +373,26 @@ extension Array {
     #expect(store.canSendDraftEdit(ref, in: person) == false)
     #expect(store.canSend(in: person, through: "telegram"))
 }
+
+@Test @MainActor func chatNoticeTracksSignOutAndRecoveryWhileThePageStaysOpen() async throws {
+    let life = FakeLife()
+    life.paged = { _ in try wireText("life/read_messaging_chat_page.json") }
+    let store = await messaging(life)
+    let page = store.page(.chat(ben))
+    #expect(page.networkReach?.state == .unknown)
+    for state in ["signed_out", "ready"] {
+        life.listed = { _ in
+            try wireText("life/read_chat_list.json").replacingOccurrences(
+                of: #""state": "unknown""#, with: #""state": "\#(state)""#
+            )
+            .replacingOccurrences(of: #""sendsFromHere": false"#, with: #""sendsFromHere": true"#)
+        }
+        await store.list.refresh(isWhole: true)
+        #expect(page.networkReach?.state.rawValue == state)
+        #expect(store.canSend(in: .chat(ben), through: ben.source) == (state == "ready"))
+        #expect(
+            store.whyNotSendDraft(through: ben.source, in: .chat(ben))
+                == (state == "ready" ? nil : "WhatsApp is signed out."))
+    }
+    #expect(page.networkReach?.notice("WhatsApp") == nil)
+}

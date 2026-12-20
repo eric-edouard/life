@@ -9,6 +9,19 @@ import Foundation
 import Observation
 import Wire
 
+extension NetworkReach {
+    /// A permission warning can also be signed_out. Only the matching bridge can offer sign-in.
+    public func reconnectPage(for source: String, integrations: IntegrationList?, card: RequestForOwner?)
+        -> SettingsPlace?
+    {
+        guard state == .signedOut,
+            integrations?.integration("network:\(source)")?.canReconnectFromPhone == true,
+            !(card?.signInNetwork == source && card?.phoneSignInNetwork == nil)
+        else { return nil }
+        return .reconnectNetwork(source)
+    }
+}
+
 /// Shared chat reads and sends. A slow file download never marks the Mac unreachable.
 @preconcurrency
 @MainActor @Observable
@@ -168,11 +181,7 @@ public final class MessagingStore {
     /// Check pairing, Life and network reach. Connecting permits an attempt, unknown does not.
     public func canSend(in target: ChatPageTarget, through source: String) -> Bool {
         guard !isOutOfReach(), !isUnpairedToSend else { return false }
-        let chat = pages[target]?.read.value?.chat
-        let state =
-            chat?.ref?.source == source
-            ? chat?.networkReach.state
-            : list.read.value?.networkReach.first { $0.source == source }?.reach.state
+        let state = reach(through: source, in: target)?.state
         return state == .ready || state == .connecting
     }
 
@@ -202,11 +211,15 @@ public final class MessagingStore {
         if isOutOfReach() { return "Sending needs your computer." }
         if isUnpairedToSend { return "Pair again to send from this phone." }
         let name = NetworkName.name(channel)
-        let chat = target.flatMap { pages[$0]?.read.value?.chat }
-        let reach =
-            chat?.ref?.source == channel
-            ? chat?.networkReach : list.read.value?.networkReach.first { $0.source == channel }?.reach
-        return reach?.notice(name).map { "\($0)." } ?? "\(name) isn’t connected."
+        return reach(through: channel, in: target)?.notice(name).map { "\($0)." } ?? "\(name) isn’t connected."
+    }
+
+    private func reach(through source: String?, in target: ChatPageTarget?) -> NetworkReach? {
+        guard let source else { return nil }
+        if let target, let page = pages[target], page.read.value?.chat.ref?.source == source {
+            return page.networkReach
+        }
+        return list.read.value?.networkReach.first { $0.source == source }?.reach
     }
 
     /// The one client send of a draft card, wherever it shows (plan 2026-12-18-unified-draft, decision 7): the card's

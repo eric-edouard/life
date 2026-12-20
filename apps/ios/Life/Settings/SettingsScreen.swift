@@ -23,6 +23,17 @@ struct SettingsScreen: View {
     @State private var hasOpenedInitial = false
 
     var body: some View {
+        if case .reconnectNetwork(let source) = initial {
+            // A card or chat opens sign-in directly. Done returns to where the owner tapped.
+            NetworkReconnectPage(source: source, label: NetworkName.name(source))
+                .toolbar { CloseItem { dismiss() } }
+                .sheetStack()
+        } else {
+            settings
+        }
+    }
+
+    private var settings: some View {
         PageRouter(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
             root
                 .navigationTitle(GlanceCopy.settings)
@@ -83,7 +94,7 @@ struct SettingsScreen: View {
         switch initial {
         case .phone(let page): path = [.phone(page)]
         case .newInstruction(let scope): path = [.instruction(scope)]
-        case .reconnectNetwork(let source): path = [.reconnectNetwork(source: source, label: NetworkName.name(source))]
+        case .reconnectNetwork: return
         case .setting(let key):
             guard let view = life.settings.value else { return }
             guard let section = view.setting(key)?.section ?? view.sections.first(where: { $0.id == key })?.id

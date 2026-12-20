@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeNavigation
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -49,10 +50,10 @@ struct ChatListScreen: View {
     /// Each network that can't send, at the top of the content column (Life out of reach is the app's `ConnectionToast`).
     @ViewBuilder private var notices: some View {
         ForEach(held?.networkReach.filter { $0.notice != nil } ?? [], id: \.source) { network in
-            NoticeBlock(
+            ChatNetworkNotice(
                 title: network.notice ?? "",
                 message: life.isOutOfReach ? PhoneCopy.connectToChangeChats : "Pin, mute and archive still work here",
-                mark: .alert
+                source: network.source, reach: network.reach
             )
             .padding(.vertical, Metrics.Spacing.s)
             .transition(Motion.appears)
@@ -135,4 +136,38 @@ struct ChatListScreen: View {
         Task { await list.filter(picked.isEmpty ? nil : order.filter(picked.contains)) }
     }
 
+}
+
+/// Shared by the list, conversation and chat info. The integration read coalesces simultaneous requests.
+struct ChatNetworkNotice: View {
+    let title: String
+    let message: String
+    let source: String?
+    let reach: NetworkReach?
+
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        let candidate = reach?.state == .signedOut && !life.isOutOfReach ? source : nil
+        HStack(spacing: Metrics.Spacing.s) {
+            NoticeBlock(title: title, message: message, mark: .alert)
+            if let candidate, let reach {
+                let ask = life.cards.ask("fix:signed-out/\(candidate)")
+                let card = ask?.isAnswerable == true ? ask?.requestForOwner : nil
+                if let destination = reach.reconnectPage(
+                    for: candidate, integrations: life.integrations.value, card: card)
+                {
+                    Button(PhoneCopy.reconnect) { door.open(.settings(destination)) }
+                        .buttonStyle(.pill(.filled, size: .compact))
+                        .fixedSize()
+                        .accessibilityLabel("Reconnect \(NetworkName.name(candidate))")
+                        .accessibilityIdentifier(AID.chatReconnect(candidate))
+                }
+            }
+        }
+        .task(id: candidate) {
+            if candidate != nil { await life.refreshIntegrations() }
+        }
+    }
 }

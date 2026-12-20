@@ -19,6 +19,19 @@ public final class ChatPageStore {
             if was?.isGroup != now?.isGroup || was?.languages != now?.languages { rebuildDisplay() }
         }
     }
+    /// Network-only changes refresh the list without reloading messages. Prefer that newer status
+    /// for the page's network, falling back to the page when opened directly.
+    public var networkReach: NetworkReach? {
+        guard let chat = read.value?.chat else { return nil }
+        if let source = chat.networks.first, let listedAt = list.read.loadedAt,
+            listedAt >= (read.loadedAt ?? .distantPast),
+            let listed = list.read.value?.networkReach.first(where: { $0.source == source })
+        {
+            return listed.reach
+        }
+        return chat.networkReach
+    }
+
     /// Show hidden messages until the page closes.
     public var showsHidden = false { didSet { rebuildDisplay() } }
     public private(set) var isReadingEarlier = false

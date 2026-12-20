@@ -1,4 +1,6 @@
 import Foundation
+import LifeMessaging
+import LifeNavigation
 @testable import LifeWire
 import Testing
 import Wire
@@ -214,4 +216,35 @@ private func decodeFixCard(
             ]
             """.utf8))
     #expect(integrations.phoneSignIns.compactMap(\.network) == ["line"])
+}
+
+@Test func chatReconnectUsesTheMatchingPhoneFlowAndRespectsPendingPINs() throws {
+    let integrations = try JSONDecoder.wire.decode(
+        IntegrationList.self,
+        from: Data(
+            """
+            [
+              {"id":"network:line","name":"LINE","group":"messaging","icon":"line","privacy":"","requirements":[],"state":"waiting_on_user","canReconnectFromPhone":true},
+              {"id":"network:messenger","name":"Messenger","group":"messaging","icon":"messenger","privacy":"","requirements":[],"state":"waiting_on_user","canReconnectFromPhone":true},
+              {"id":"network:telegram","name":"Telegram","group":"messaging","icon":"telegram","privacy":"","requirements":[],"state":"waiting_on_user"}
+            ]
+            """.utf8))
+    func reach(_ state: String) throws -> NetworkReach {
+        try JSONDecoder.wire.decode(NetworkReach.self, from: Data(#"{"state":"\#(state)"}"#.utf8))
+    }
+    let signedOut = try reach("signed_out")
+    for source in ["line", "messenger"] {
+        #expect(
+            signedOut.reconnectPage(for: source, integrations: integrations, card: nil) == .reconnectNetwork(source))
+    }
+    for source in ["imessage", "telegram"] {
+        #expect(signedOut.reconnectPage(for: source, integrations: integrations, card: nil) == nil)
+    }
+    for state in ["ready", "connecting", "down", "unknown"] {
+        #expect(try reach(state).reconnectPage(for: "line", integrations: integrations, card: nil) == nil)
+    }
+    let pin = try decodeFixCard(
+        ref: "fix:signed-out/line", options: "[]", doneSeenBy: nil,
+        needs: #"[{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}]"#)
+    #expect(signedOut.reconnectPage(for: "line", integrations: integrations, card: pin) == nil)
 }

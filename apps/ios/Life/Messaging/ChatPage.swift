@@ -150,11 +150,11 @@ struct ChatPage: View {
     /// This chat's network when it can't send, at the top of the content column (Life out of reach is the app's
     /// `ConnectionToast`).
     @ViewBuilder private func notices(of chat: ChatPageChat?) -> some View {
-        if let chat, let line = chat.networkReach.notice(NetworkName.name(chat.networks.first)) {
-            NoticeBlock(
+        if let chat, let reach = page.networkReach, let line = reach.notice(NetworkName.name(chat.networks.first)) {
+            ChatNetworkNotice(
                 title: line,
                 message: life.isOutOfReach ? PhoneCopy.connectToChangeChats : "You can still hide messages in Life",
-                mark: .alert
+                source: chat.networks.first, reach: reach
             )
             .padding(.vertical, Metrics.Spacing.s)
             .transition(Motion.appears)
