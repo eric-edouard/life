@@ -1,4 +1,4 @@
-# Promotion batch cf0ac1ee follow-ups [REVIEWING]
+# Promotion batch cf0ac1ee follow-ups [IMPLEMENTING]
 
 Created: 2026-12-20
 Updated: 2026-12-20
@@ -13,7 +13,8 @@ main-session and answer-first systems unchanged no longer stales their live rece
 
 ## Decisions
 
-1. **Approve main's three behaviour drifts** (owner's yes, 20 Dec 2026, in the coordinator thread): `const:PASSED`
+1. **Already done on main by #3908** (found by plan review): the three drifts below are approved there; the behaviour
+   gate passes on main. Nothing to build. Was: **Approve main's three behaviour drifts** (owner's yes, 20 Dec 2026, in the coordinator thread): `const:PASSED`
    (#3876, voice children also get the Windows environment: SystemRoot, WINDIR, TEMP, TMP, USERPROFILE, LOCALAPPDATA,
    APPDATA, COMSPEC, PATHEXT) and `const:PAUSE_FIRST_MS` / `const:PROVIDER_WORDS` removed (#3877, dead provider-pause
    deleted). Entries in `scripts/gates/approved-drift.json` with rulings quoting his yes. Not a strict path.
@@ -24,13 +25,21 @@ main-session and answer-first systems unchanged no longer stales their live rece
    `agent-service-brief` keeps the file (its input packet, `readAgentTurnContext`, is built there and is not checked
    whole). Owner asked "what is best": chosen over splitting `agent-packet.ts` (more churn, same protection).
    Consequence: the digest change itself stales both receipts once; refresh them live in the same PR the documented
-   way (isolated /private/tmp copy, fabricated data; about 16 claude/sonnet calls, cap 20).
-3. **Delete the dead #3871 carve-out** in `scripts/packaging/check-windows-update.ps1` (lines 127-133 on main): the
-   pre-apply check #3887 added rejects every `Failed to wait for (parent )?process` and re-checks the wait, so the older
-   lines allow nothing and contradict it. Strict path (scripts/packaging/**).
-4. **Close #3889 without code** (`ponytail`): Life bundles restic 0.19.1 and the voice server runs only on the Mac, so
-   restic < 0.17.3 never reaches `archiveColdPacks`; if it ever did, its post-tag `restic snapshots <id>` check already
-   throws (a loud failure, nothing recorded wrong). Reopen if an older restic can ship.
+   way (isolated /private/tmp copy, fabricated data; about 16 live calls on the stage's configured provider, cap 20;
+   the PR names the model used). Plan review (Fable, 9cb002fd6d) verified: both stages take only `readMainBrief()`
+   from the file; the rendered check's early return fires only for frozen historical versions, where the digest is
+   skipped too. Committed regression cases in `prompt-versions.test.ts`: `staleStagesFor` of an `agent-packet.ts`
+   edit is `["agent-service-brief"]` only, and a changed render stales main-session and answer-first. Update the
+   comment at `prompt-versions.ts:145` and `docs/operations.md` to name `agent-packet.ts`.
+3. **Replace the dead #3871 carve-out** in `scripts/packaging/check-windows-update.ps1`: since #3887 the `Access is
+   denied` exemption can never pass (the pre-apply check rejects it), but the old line also rejected other wait
+   failures after "Getting ready to apply package". Keep that: one line rejecting any `Failed to wait for (?:parent
+   )?process` anywhere in the apply section, replacing the carve-out, its comment, the duplicated wait check and the
+   now-subsumed pre-apply failure line. Strict path (scripts/packaging/**).
+4. **Close #3889 without code** (`ponytail`; reasons corrected by plan review): both hosts pin restic 0.19.1
+   (`core/pinned.ts`), so restic < 0.17.3 never reaches `archiveColdPacks`. On 0.19.1 a no-op tag can leave the cold
+   pack snapshot untagged `complete`, which is harmless: nothing reads that tag on cold-pack snapshots (forget only
+   touches `daily`) and the check's real job, the packs being in a listed snapshot, still holds.
 5. **No change for "review before landing"**: the promoter brief already requires it; this round followed it. Nothing to
    build.
 
@@ -59,8 +68,8 @@ own Focused review. Builders through model-router.
 
 ## Milestones
 
-- [ ] Plan review passes · M0
-- [ ] Drift approvals landed · M1
+- [x] Plan review passes · M0 (Fable on 9cb002fd6d: reshape, folded; no second round needed)
+- [x] Drift approvals landed · M1 (already on main, #3908)
 - [ ] Prompt digest + receipts landed · M2
 - [ ] Windows ps1 cleanup landed · M3
 - [ ] #3889 closed with reason · M4
