@@ -872,6 +872,9 @@ extension OmiDrain {
         status.connection = .ready(id)
         status.charging = Observed(.charging, at: now.addingTimeInterval(-10))
         #expect(status.omiUpdatePower(now: now).isCharging)
+        status.charging = Observed(.charging, at: now.addingTimeInterval(-400))
+        #expect(
+            !status.omiUpdatePower(now: now).isCharging, "charging past the 360 s freshness window never authorizes")
         status.charging = Observed(.charging, at: now.addingTimeInterval(-3600))
         #expect(!status.omiUpdatePower(now: now).isCharging)
         status.charging = Observed(.notCharging, at: now.addingTimeInterval(-10))

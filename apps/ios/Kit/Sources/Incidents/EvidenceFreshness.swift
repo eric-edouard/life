@@ -57,12 +57,16 @@ public enum ChargeReading: Sendable, Equatable {
 }
 
 extension CaptureStatus {
-    /// Current charge state on a live `.ready` connection, `.unknown` when disconnected, unread or stale.
+    /// Current charge state on a live `.ready` connection, `.unknown` when disconnected, unread, unverified or stale.
     public func liveChargeReading(now: Date) -> ChargeReading {
         guard case .ready = connection, let charging,
             EvidenceFreshness.isCurrent(charging.at, connected: true, now: now)
         else { return .unknown }
-        return charging.value == .charging ? .charging : .notCharging
+        switch charging.value {
+        case .charging: return .charging
+        case .notCharging: return .notCharging
+        case .unverified: return .unknown
+        }
     }
 
     /// True only while connected and confirmed charging within `EvidenceFreshness.freshFor`.

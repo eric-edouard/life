@@ -128,6 +128,15 @@ private func reading(
         #expect(reading(status).lowBattery == 1)
         #expect(PendantSnapshot(status, previous: nil).liveChargeReading(now: now) == .notCharging)
 
+        // Unverified (Limitless raw non-charging enum) stays unknown and never shows a drain estimate.
+        status.charging = Observed(.unverified(0), at: now - 6)
+        #expect(status.liveChargeReading(now: now) == .unknown)
+        #expect(status.liveChargeReading(now: now).liveSuffix(timeLeft: "14 hr") == ", charge unknown")
+        #expect(!status.isChargingCurrent(now: now))
+        let unverifiedSnapshot = PendantSnapshot(status, previous: nil)
+        #expect(unverifiedSnapshot.charging == nil)
+        #expect(unverifiedSnapshot.liveChargeReading(now: now) == .unknown)
+
         // Connected snapshot with unknown charging never inherits an earlier link's charging flag.
         let previous = PendantSnapshot(link: .notConnected, charging: Observed(true, at: now - 6))
         status.charging = nil

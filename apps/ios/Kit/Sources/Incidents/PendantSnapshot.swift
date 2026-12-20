@@ -102,7 +102,13 @@ public struct PendantSnapshot: Sendable, Codable, Equatable {
             }
         battery = status.batteryPercent ?? previous?.battery
         charging =
-            status.charging.map { Observed($0.value == .charging, at: $0.at) }
+            status.charging.flatMap {
+                switch $0.value {
+                case .charging: Observed(true, at: $0.at)
+                case .notCharging: Observed(false, at: $0.at)
+                case .unverified: nil
+                }
+            }
             ?? (link == .connected ? nil : previous?.charging)
         storage =
             status.storage.map {

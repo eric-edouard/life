@@ -274,17 +274,22 @@ public final class OmiFirmwareUpdater {
 }
 
 extension CaptureStatus {
-    /// How long a battery or charger reading counts for an update's start: an older one reads as none, so an Omi let go
-    /// at 31 % hours ago is read again (Check again) before an overwrite-only update may start.
+    /// How long a battery reading counts for an update's start: an older one reads as none, so an Omi let go at 31 %
+    /// hours ago is read again (Check again) before an overwrite-only update may start.
     public static let omiUpdatePowerMaxAge: TimeInterval = 600
 
     /// The battery and charger readings an update may start on: battery must be recent, and charging counts only on a
-    /// live `.ready` connection so an unplugged pendant can never authorize an overwrite-only low-battery update.
+    /// live `.ready` connection within `CaptureConfiguration.stallTimeout` (same freshness window as the UI) so an
+    /// unplugged or stale charger reading can never authorize an overwrite-only low-battery update.
     public func omiUpdatePower(now: Date = .now) -> (battery: Int?, isCharging: Bool) {
-        func recent<V>(_ observed: Observed<V>?) -> V? {
-            observed.flatMap { now.timeIntervalSince($0.at) <= Self.omiUpdatePowerMaxAge ? $0.value : nil }
+        func recent<V>(_ observed: Observed<V>?, maxAge: TimeInterval) -> V? {
+            observed.flatMap { now.timeIntervalSince($0.at) <= maxAge ? $0.value : nil }
         }
         let isConnected = if case .ready = connection { true } else { false }
-        return (recent(batteryPercent), isConnected && recent(charging) == .charging)
+        let chargingMaxAge = Double(CaptureConfiguration.stallTimeout.components.seconds)
+        return (
+            recent(batteryPercent, maxAge: Self.omiUpdatePowerMaxAge),
+            isConnected && recent(charging, maxAge: chargingMaxAge) == .charging
+        )
     }
 }
