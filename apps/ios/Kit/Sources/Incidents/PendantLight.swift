@@ -212,7 +212,8 @@ extension PendantLight {
         case .notConnected: "Red on it: on, not connected. Blue: another phone holds it. No light: it’s off or flat."
         case .notAnswering:
             "A short red flash each second means safe mode: hold its button 3 seconds, then turn it on."
-        case .busyElsewhere: "Blue on it while Life isn’t connected means another phone or app holds it."
+        case .busyElsewhere:
+            "Steady red is normal between syncs. If it stays blue while Life is disconnected, another app may be connected."
         case .storageFull: nil
         }
     }

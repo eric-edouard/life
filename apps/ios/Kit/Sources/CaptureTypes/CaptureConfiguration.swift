@@ -13,8 +13,7 @@ public struct CaptureConfiguration: Sendable {
     /// Pages settled between ACKs. Omi uses 25.
     public var ackBatchSize: Int
     public var replyTimeout: Duration
-    /// A new connection that answers nothing for this long is held by another app, which makes the Pendant drop our
-    /// writes silently. ponytail: a healthy Pendant answers the clock set well within it; tune on hardware.
+    /// How long a Limitless link has to answer. Omi uses replyTimeout to allow for its storage remount.
     public var handshakeTimeout: Duration
     /// How often a pause or resume is re-checked until the Pendant reports it or `replyTimeout` passes.
     public var confirmationPollInterval: Duration

@@ -125,6 +125,7 @@ extension SoundJourney.Standing {
         case .transcriptionOff: "Transcription is off. Your audio is kept."
         case .computerAway: "Your computer isn’t answering. Audio is safe on this phone."
         case .notPaired: "Not connected to a computer. Audio stays on this phone."
+        case .waitingForSync: "Waiting for the next sync"
         case .pendantAway: "Your pendant keeps its audio until it’s near"
         case .checking: "Checking"
         }

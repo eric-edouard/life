@@ -49,6 +49,21 @@ import CaptureTypes
         public var waitingAdvances: Int { heldAdvances.count }
         private var clearsBeforeNextAdvance = false
         private var holdReadAfterRecords: Int?
+        private var storageReady = true
+
+        func setStorageReady(_ ready: Bool) {
+            storageReady = ready
+            if ready { reportStorage() }
+        }
+
+        private func reportStorage() {
+            notify(
+                .info(
+                    OmiRingInfo(
+                        read: read, write: write, capacity: UInt32(capacity), dropped: dropped,
+                        custody: custody ? OmiCustody(caps: 0x0F, version: 1, ringID: ringID) : nil)))
+        }
+
         private var readWaiter: CheckedContinuation<Void, Never>?
 
         /// Every ring command the phone wrote.
@@ -201,11 +216,7 @@ import CaptureTypes
             commands.append(command)
             switch command {
             case .info:
-                notify(
-                    .info(
-                        OmiRingInfo(
-                            read: read, write: write, capacity: UInt32(capacity), dropped: dropped,
-                            custody: custody ? OmiCustody(caps: 0x0F, version: 1, ringID: ringID) : nil)))
+                if storageReady { reportStorage() }
             case .read(let start):
                 guard start >= read, start <= write else { notify(.ack(status: 10)); return }
                 streaming?.cancel()

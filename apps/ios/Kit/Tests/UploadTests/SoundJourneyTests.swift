@@ -17,6 +17,15 @@ private let now = Date(timeIntervalSince1970: 1_750_000_000)
             wordless: wordless, isPaired: isPaired, isComputerAway: isComputerAway, now: now)
     }
 
+    @Test func interruptedSyncHasABacklogWithoutMotion() {
+        let paused = SoundJourney(
+            held: NotOnTheMac(
+                pendantPages: 80, pendantDuration: .seconds(60), phoneDuration: .zero, isPhoneUnknown: false),
+            wordless: .init(), isPaired: true, isComputerAway: false, now: now, isPendantWaiting: true)
+        #expect(paused.holding(.pendant) == .some(.seconds(60)))
+        #expect(paused.standing == .waitingForSync && !paused.isMoving(from: .pendant))
+    }
+
     @Test func nothingHeldAnywhereIsCaughtUp() {
         #expect(journey().standing == .caughtUp)
         #expect(SoundJourney.Place.allCases.allSatisfy { journey().holding($0) == .nothing })

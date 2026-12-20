@@ -15,15 +15,19 @@ private struct OmiHarness {
 
     /// A download ends at the record its read began with as the newest, so no timeout needs to fire: like `Harness`,
     /// they are out of a loaded Mac's reach.
-    init(capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false, ackBatchSize: Int = 25) {
+    init(
+        capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false, ackBatchSize: Int = 25,
+        timing: CaptureConfiguration? = nil
+    ) {
         fake = FakeOmiTransport(capacity: capacity, freesOnDelivery: freesOnDelivery, custody: custody)
         let clock = clock
         coordinator = DrainCoordinator(
             transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
-            configuration: CaptureConfiguration(
-                ackPolicy: .acknowledge, ackBatchSize: ackBatchSize, replyTimeout: Harness.timeout,
-                handshakeTimeout: Harness.timeout, pageIdleTimeout: Harness.timeout, resyncInterval: .seconds(3600)),
-            now: { clock.date }, clock: clock)
+            configuration: timing
+                ?? CaptureConfiguration(
+                    ackPolicy: .acknowledge, ackBatchSize: ackBatchSize, replyTimeout: Harness.timeout,
+                    handshakeTimeout: Harness.timeout, pageIdleTimeout: Harness.timeout, resyncInterval: .seconds(3600)),
+            now: { clock.date }, clock: clock, isLowPowerModeEnabled: { false })
     }
 
     func run(_ body: () async throws -> Void) async rethrows {
@@ -69,6 +73,94 @@ private struct OmiHarness {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct OmiDrain {
+    @Test func storageCanRemountBeforeTheFirstAnswer() async {
+        let harness = OmiHarness(timing: .init(ackPolicy: .acknowledge))
+        await harness.fake.setStorageReady(false)
+        await harness.fake.record(4)
+        await harness.run {
+            #expect(await eventually { await harness.fake.commands.contains(.info) })
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(10)...(.seconds(10)), atLeast: 2) })
+            await harness.clock.advance(by: .seconds(5))
+            await harness.fake.setStorageReady(true)
+            #expect(await harness.rested())
+            #expect(await harness.stored.sorted() == [0, 1, 2, 3])
+        }
+    }
+
+    @Test(arguments: [true, false]) func onlyAnOpenScreenResumesAPartialRead(keepWatching: Bool) async {
+        let harness = OmiHarness(
+            timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)))
+        await harness.fake.record(40)
+        await harness.fake.holdRead(afterRecords: 12)
+        await harness.run {
+            #expect(await eventually { await harness.stored.count == 12 })
+            let watching = Task { await harness.coordinator.watchLive() }
+            defer { watching.cancel() }
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            // Two idle observations, one with progress then one without.
+            for _ in 0..<2 {
+                #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(1)...(.seconds(1))) })
+                await harness.clock.advance(by: .seconds(1))
+            }
+            #expect(
+                await eventually {
+                    let status = await harness.coordinator.status
+                    guard case .resting = status.connection else { return false }
+                    return status.sync == .failed(.incomplete(missingFrom: 12))
+                })
+            // The first live poll sees a partial read. Don't run the new read's idle timer while it starts.
+            await harness.clock.advance(by: .seconds(3))
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            #expect(await harness.reads == [0])
+            if !keepWatching {
+                watching.cancel()
+                await watching.value
+                await harness.clock.advance(by: .seconds(30))
+                #expect(await harness.reads == [0])
+                return
+            }
+            await harness.clock.advance(by: .seconds(5))
+            #expect(await harness.rested())
+            #expect(await harness.stored.sorted() == Array(UInt64(0)..<40))
+            await harness.clock.advance(by: .seconds(30))
+            #expect(await harness.reads == [0, 12])
+        }
+    }
+
+    @Test func aStuckReadDoesNotReconnectContinuously() async {
+        let harness = OmiHarness(
+            timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(60), pageIdleTimeout: .seconds(1)))
+        await harness.fake.record(40)
+        await harness.fake.holdRead(afterRecords: 0)
+        await harness.run {
+            #expect(await eventually { await harness.reads == [0] })
+            let watching = Task { await harness.coordinator.watchLive() }
+            defer { watching.cancel() }
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            #expect(
+                await harness.clock.eventuallyAfter(.seconds(1)) {
+                    if case .resting = await harness.coordinator.status.connection { return true }
+                    return false
+                })
+            await harness.fake.holdRead(afterRecords: 0)
+            #expect(await harness.clock.eventuallyAfter(.seconds(1)) { await harness.reads.count == 2 })
+            #expect(
+                await harness.clock.eventuallyAfter(.seconds(1)) {
+                    if case .resting = await harness.coordinator.status.connection { return true }
+                    return false
+                })
+            for _ in 0..<4 {
+                #expect(await eventually { harness.clock.hasTimer(dueIn: .zero ... .seconds(5)) })
+                await harness.clock.advance(by: .seconds(5))
+            }
+            #expect(await harness.reads == [0, 0])
+            #expect(await harness.advances.isEmpty)
+            await harness.coordinator.syncNow()
+            #expect(await harness.rested())
+            #expect(await harness.stored.count == 40)
+        }
+    }
+
     /// Pendant light off (Developer tools): one byte on the dim ratio, 0 dark, a level as is.
     @Test func setsTheLightOnTheDimRatio() async {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)

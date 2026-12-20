@@ -32,6 +32,7 @@ public struct SoundJourney: Sendable, Equatable {
         case notPaired
         /// The Pendant is out of reach: it keeps its sound.
         case pendantAway
+        case waitingForSync
         case checking
 
         /// The owner's to fix.
@@ -58,7 +59,8 @@ public struct SoundJourney: Sendable, Equatable {
     public static let lateAfter: TimeInterval = 10 * 60
 
     public init(
-        held: NotOnTheMac, wordless: LatestTurns.Wordless?, isPaired: Bool, isComputerAway: Bool, now: Date
+        held: NotOnTheMac, wordless: LatestTurns.Wordless?, isPaired: Bool, isComputerAway: Bool, now: Date,
+        isPendantWaiting: Bool = false
     ) {
         let pendant: Holding =
             if let pages = held.pendantPages {
@@ -91,7 +93,7 @@ public struct SoundJourney: Sendable, Equatable {
             } else if let since = wordless?.waitingSince, now.timeIntervalSince(since) > Self.lateAfter {
                 .wordsLate(since: since)
             } else if case .some = pendant {
-                .leavingPendant
+                isPendantWaiting ? .waitingForSync : .leavingPendant
             } else if case .some = phone {
                 .leavingPhone
             } else if case .some = computer {

@@ -27,8 +27,7 @@ struct PendantView: View {
             latest: latest, journey: journey,
             actions: PendantActions(capture: capture)
         )
-        // On screen in the foreground: keep "Recording." backed by current evidence. A status every
-        // few seconds, never a control write; stops when the screen or the app goes away.
+        // Refresh live evidence and resume interrupted Omi transfers only while this screen is active.
         .task(id: scenePhase == .active && capture.availability == .running) {
             guard scenePhase == .active else { return }
             await capture.watchLive()
@@ -43,7 +42,14 @@ struct PendantView: View {
     private var journey: SoundJourney {
         SoundJourney(
             held: whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: sync.uploads, now: readAt),
-            wordless: latest?.wordless, isPaired: sync.isPaired, isComputerAway: health.isEstablished, now: readAt)
+            wordless: latest?.wordless, isPaired: sync.isPaired, isComputerAway: health.isEstablished, now: readAt,
+            isPendantWaiting: isPendantWaiting)
+    }
+
+    private var isPendantWaiting: Bool {
+        guard case .ready = capture.shown.connection else { return true }
+        if case .failed = capture.shown.sync { return true }
+        return false
     }
 
     /// Reads what was heard last until the page or the app goes away, or another server is paired.

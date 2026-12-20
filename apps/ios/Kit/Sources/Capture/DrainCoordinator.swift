@@ -236,10 +236,26 @@ public actor DrainCoordinator: OmiUpdateDrain {
         isWatchingLive = true
         defer { isWatchingLive = false }
         await syncNow()
+        var retriedPage: UInt64?
         while (try? await clock.sleep(for: isLowPowerModeEnabled() ? Self.lowPowerLiveRefresh : Self.liveRefresh))
             != nil
         {
-            await refreshStatus()
+            if case .caughtUp = status.sync { retriedPage = nil }
+            guard case .resting(let device) = connection.state, case .failed(.incomplete(let page)) = status.sync,
+                retriedPage.map({ page > $0 }) ?? true
+            else {
+                await refreshStatus()
+                continue
+            }
+            // Older Omis need time off the link to record. Retry once per advancing cursor, only while
+            // this screen is active and only if nobody started a different sync or an update in the meantime.
+            let generation = connection.generation
+            guard (try? await clock.sleep(for: Self.liveRefresh)) != nil else { return }
+            guard !Task.isCancelled, !isHeldForFirmwareUpdate, connection.generation == generation,
+                connection.state == .resting(device), status.sync == .failed(.incomplete(missingFrom: page))
+            else { continue }
+            retriedPage = page
+            await syncNow()
         }
     }
 
@@ -582,9 +598,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
         await apply(connection.handle(.firmwareTooOld(current.peripheral)))
     }
 
-    /// Silence is the only sign of another host's bond, so a connection must answer within the handshake timeout.
+    /// Omi 3.0.21 can wait five seconds for storage to remount before answering INFO. Give it the
+    /// full reply window. Silence alone does not identify another host.
     private func watchHandshake(_ generation: UInt64) {
-        let timeout = configuration.handshakeTimeout
+        let timeout = session?.kind == .omi ? configuration.replyTimeout : configuration.handshakeTimeout
         Task {
             try? await clock.sleep(for: timeout)
             await self.handshakeTimedOut(generation)

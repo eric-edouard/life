@@ -147,6 +147,11 @@ struct PendantScreen: View {
     /// The state in one line: since when it records, since when it does not.
     private func line(_ reading: PendantReading) -> String? {
         func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+        if case .resting = capture.status.connection, reading.state == .notConnected {
+            if case .failed(.incomplete) = capture.status.sync { return "Life retries while sync makes progress" }
+            if case .failed = capture.status.sync { return "Sync paused" }
+            if case .caughtUp = capture.status.sync { return "Between syncs" }
+        }
         switch reading.state {
         case .recording: return reading.since.map { "Recording since \(clock($0))" } ?? "Recording"
         case .notRecording: return reading.pausedAt.map { "Paused at \(clock($0))" } ?? "Not recording"

@@ -278,7 +278,13 @@ left out is in `docs/voice/research/omi.md`; anyone working on it reads that fil
   has saved it. If the phone dies or the app is killed mid-transfer, that audio is lost. The owner accepted the risk;
   the Pendant screen says so to an Omi user. Life updates 3.0.22 and 3.0.23 itself; 3.0.21 can't be updated safely
   over Bluetooth, so it stays.
-- 🔬 Not tried on a real Omi yet: the GATT setup, the clock write, INFO while the SD card remounts, and read speed.
+- The first INFO gets ten seconds. Omi 3.0.21 can spend five seconds remounting storage before it replies
+  (`STORAGE_SD_READY_TIMEOUT_MS` in its `storage.c`). Silence alone cannot tell which app has a connection.
+- While the Pendant screen is active, an incomplete read gets one quick retry per advancing page. Life waits
+  at least five seconds off the link before reconnecting. A repeated gap waits for Sync now or the usual
+  foreground cycle. Life reads from the oldest record the Omi still offers. A later page number alone
+  cannot establish that the phone saved everything in between.
+- 🔬 Still to verify on hardware are the timing of the remount, read speed and automatic retry.
 
 ## Hardware tests still owed 🔬
 

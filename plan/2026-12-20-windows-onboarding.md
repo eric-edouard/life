@@ -21,10 +21,18 @@ Windows setup should let someone keep moving while local speech becomes ready, p
 
 The setup page tests exercise reentry, the actual arrow, declining and cancelling Google, QR creation, WhatsApp actions and address confirmation in headless Chrome. The archive owns the WhatsApp helper and sends only QR and connection state through Bun IPC. The Windows text reader has no send bridge or app copier. Replay tests cover both import orders. Tests use synthetic data. The helper cross-compiled for Windows amd64. Installer execution, physical devices, live contacts and relay rollout are separate verification steps.
 
-Review follow-up added archive confirmation before linked-device delivery acknowledgment, bounded retries for a busy archive and continued renewal of the original certificate during a stalled replacement. The combined run passed 435 tests with three skips. TypeScript, Go tests, vet and Windows amd64 cross-compilation passed. A separate setup-page exercise advanced past sources with a simulated download still active. The newer iPhone wake change on main requires a fresh internal build.
+Review follow-up added archive confirmation before linked-device delivery acknowledgment, bounded retries for a busy archive and continued renewal of the original certificate during a stalled replacement. The combined run passed 435 tests with three skips. TypeScript, Go tests, vet and Windows amd64 cross-compilation passed. A separate setup-page exercise advanced past sources with a simulated download still active. The internal Pilots build 20261220.1202 with the new wake change is valid for iOS 26.5. The Omi recovery change needs a subsequent build.
 
 ## Pilot recovery
 
 - [x] Make Agent accounts usable immediately from the tray and after pairing while other checks stall. Explain a signed-out provider on both refusal paths. Keep the existing provider choice, permission checks, login flow and credential boundaries. The same setup tab can resume a pending sign-in using its instance identifier. A browser regression exercises the code field, reload and confirmation with synthetic data.
-- [ ] Check the Omi 3.0.21 interrupted-transfer screen, distinguish resting from moving audio and tell the truth about recovery. Preserve all firmware restrictions, storage and acknowledgements.
+- [x] Check the Omi 3.0.21 interrupted-transfer screen, distinguish resting from moving audio and tell the truth about recovery. Preserve all firmware restrictions, storage and acknowledgements.
 - [ ] Verify rollout independently of the change landing. Production publication was subsequently authorized only after verification.
+
+## Interrupted Omi sync
+
+An Omi can take five seconds to remount storage, longer than the four seconds Life allows for an initial answer.
+Use the normal ten-second reply window for Omi. On the active Pendant screen, leave a full polling interval
+after an incomplete drain before reconnecting. Retry once per advancing page. Stop fast retries at the same
+page, on an unanswered link, a firmware hold, cancellation or success. Preserve the regular foreground cycle,
+the storage protocol, user controls and update eligibility. Verify with a held read, delayed INFO and a test clock.

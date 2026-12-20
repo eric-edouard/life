@@ -44,7 +44,7 @@ extension CaptureCondition {
                     + (isUpdatable ? "Its firmware is too old for Life." : PendantPairing.cantUpdate)
             } ?? "Life couldn’t read this Omi’s firmware version, so it left it alone."
         case .busyElsewhere:
-            "It connected but didn’t answer: another phone or app (often its own Omi or Limitless app) holds it. Life let go so it doesn’t fight it."
+            "Your pendant connected but didn’t answer in time. Keep it close and try again."
         case .checking(let since):
             "Waiting since \(since.formatted(date: .omitted, time: .shortened)) for its first report."
         case .notReady(let since):
@@ -53,10 +53,10 @@ extension CaptureCondition {
         case .staleTelemetry(let lastContact):
             "\(Self.lastContact(lastContact)) What is shown is last known, not current."
         case .transferIncomplete(let index):
-            "Page \(index) didn’t arrive. Nothing past it is cleared from the Pendant; the next sync asks for it again."
+            "Sync paused at page \(index). Keep Life open near your pendant. If the same page keeps showing, tap Sync now."
         case .noReply: "The Pendant didn’t answer a status request."
         case .storageWriteFailed(let detail):
-            "Nothing is deleted from the Pendant until it is saved here. Details: \(detail)"
+            "Life couldn’t save this recording. \(detail)"
         case .phoneStorageLow(let free):
             "\(free.formatted(.byteCount(style: .file))) free. Life needs space to save new recordings."
         case .pendantStorageLow(let fraction):
@@ -84,7 +84,7 @@ extension CaptureCondition {
         case .pairingPending: "Accept the pairing request."
         case .omiFirmwareTooOld(_, let isUpdatable):
             isUpdatable ? PendantPairing.updateFirmware : "Use another pendant."
-        case .busyElsewhere: "Close its own app on every phone nearby, then try again."
+        case .busyElsewhere: "Keep your pendant close and try again."
         case .checking: "Wait a moment."
         case .notReady: "Wait, or try again."
         case .outOfReach: "Bring it within a few metres."
