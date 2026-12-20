@@ -79,6 +79,7 @@ extension PendantReading.State {
     var word: String {
         switch self {
         case .recording: GlanceCopy.recordingLabel
+        case .syncing: "Syncing to this phone."
         case .notRecording: "Not recording."
         case .outOfRange: "Out of range."
         case .notConnected: "Not connected."

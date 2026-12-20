@@ -11,6 +11,8 @@ public struct PendantReading: Sendable, Equatable {
     public enum State: Sendable, Equatable {
         /// A current report says it records.
         case recording
+        /// The phone is receiving live Omi audio without a microphone state report.
+        case syncing
         /// A current report says it does not (paused on the Pendant, or stopped).
         case notRecording
         /// Known, but not reachable: it keeps recording by itself.
@@ -62,6 +64,8 @@ public struct PendantReading: Sendable, Equatable {
                 .notConnected
             } else if has(isOutOfReach) {
                 .outOfRange
+            } else if status.isSyncingOmi(at: now) {
+                .syncing
             } else if has(isChecking) {
                 .checking
             } else {

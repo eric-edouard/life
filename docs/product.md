@@ -68,6 +68,7 @@ that safe.
    by the phone itself, never by sending him to Omi's app: at first setup "Update your Omi" comes before any sync
    (saying what an old one's earlier recordings lose), later one quiet row on its page; it needs 30 % battery or the
    charger, shows its progress, counts only once the Omi restarts on the new version, and tries again only on his tap.
+   The Pendant page shows “Syncing to this phone” while live Omi audio arrives. The indicator expires after 15 seconds without new frames or when the stream stops. Battery reports alone cannot keep it active.
    The Pendant page identifies CV1 versions 3.0.20 and 3.0.21 that can sync but skip wireless updates.
    Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.

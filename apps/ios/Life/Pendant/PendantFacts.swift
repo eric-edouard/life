@@ -46,10 +46,11 @@ extension CaptureFacts {
     func boundaries(after now: Date) -> [Date] {
         let since = context.connectionSince
         let observed: [Date?] = [
-            status.recording.reportedAt, status.lastKnownRecording?.at, status.batteryPercent?.at,
+            status.lastReply, status.recording.reportedAt, status.lastKnownRecording?.at, status.batteryPercent?.at,
             status.charging?.at, status.storage?.at, status.backlog?.at, status.lastContact ?? since,
         ]
         var dates = observed.compactMap { $0.map(EvidenceFreshness.currentUntil) }
+        if let expiry = status.omiAudioExpiresAt { dates.append(expiry) }
         if let report = status.recording.reportedAt {
             dates.append(report.addingTimeInterval(Double(EvidenceFreshness.onScreenFor.components.seconds) + 1))
         }

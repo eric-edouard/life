@@ -33,6 +33,48 @@ private func reading(
 }
 
 @Suite struct PendantReadings {
+    @Test func liveOmiWithoutAMicrophoneReportDoesNotAskForManualSync() {
+        var status = healthy()
+        status.deviceKind = .omi
+        status.isOmiLive = true
+        status.recording = .unknown
+        status.lastKnownRecording = nil
+        status.lastReply = now - 600
+        status.lastContact = now
+        status.lastOmiAudioAt = now - 5
+        let live = reading(status)
+        #expect(live.state == .syncing)
+        #expect(live.conditions.isEmpty && live.needs == 0 && live.since == nil)
+
+        status.sync = .failed(.noReply)
+        #expect(reading(status).conditions.contains(.noReply))
+        #expect(reading(status).state != .syncing)
+        status.sync = .idle
+        status.connection = .bluetoothOff
+        #expect(reading(status).state == .notConnected)
+    }
+
+    @Test func onlyRecentAudioFromThisLiveOmiLinkCounts() {
+        var status = healthy()
+        status.deviceKind = .omi
+        status.isOmiLive = true
+        status.lastReply = now - 600
+        status.lastContact = now
+        status.batteryPercent = Observed(89, at: now)
+        let stale = CaptureCondition.staleTelemetry(lastContact: now)
+        for at: Date? in [nil, now - 20, now + 60] {
+            status.lastOmiAudioAt = at
+            #expect(reading(status).conditions.contains(stale))
+        }
+        status.lastOmiAudioAt = now
+        status.deviceKind = .limitless
+        #expect(reading(status).conditions.contains(stale))
+        status.deviceKind = .omi
+        status.isOmiLive = false
+        status.isOmiLive = true
+        #expect(reading(status).conditions.contains(stale))
+    }
+
     @Test func aConfirmedRecordingIsRecordingWithItsStart() {
         let began = now - 1_920
         let recording = reading(healthy(), recordingSince: began)

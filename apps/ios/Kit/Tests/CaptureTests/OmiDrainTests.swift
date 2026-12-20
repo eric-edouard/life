@@ -1469,6 +1469,7 @@ extension OmiFirmwareGate {
 
             // 26 frames -> 1 full 25-frame batch immediately (packet 25 triggers emit of 0..<25), plus 1 pending.
             let initialContact = await harness.coordinator.status.lastContact
+            #expect(await harness.coordinator.status.lastOmiAudioAt == nil)
             for i in 0..<26 {
                 await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
             }
@@ -1476,6 +1477,7 @@ extension OmiFirmwareGate {
             #expect(
                 await harness.coordinator.status.lastContact == initialContact,
                 "50 Hz live audio must not flood CaptureStatus.lastContact")
+            #expect(await harness.coordinator.status.lastOmiAudioAt == harness.clock.date)
             let first = received.withLock { $0[0] }
             #expect(first.pageIndex == 0)
             #expect(first.packets.count == DrainCoordinator.omiLiveBatchFrames)
@@ -1594,6 +1596,7 @@ extension OmiFirmwareGate {
             #expect(await harness.isLive())
             #expect(await harness.stored == Array(0..<10))
             let advancesAfterOffline = await harness.advances
+            #expect(await harness.coordinator.status.lastOmiAudioAt == nil)
 
             // Stream 26 live Opus frames -> persisted into disjoint omi-live-* flash life, then delivered to detector.
             for i in 0..<26 {
@@ -1604,6 +1607,7 @@ extension OmiFirmwareGate {
             #expect(first.pageIndex == 0)
             #expect(first.packets.count == DrainCoordinator.omiLiveBatchFrames)
 
+            #expect(await harness.coordinator.status.lastOmiAudioAt == harness.clock.date)
             // Flush trailing frame via syncNow() (as wake candidate / PendantExercise does).
             await harness.coordinator.syncNow()
             #expect(await eventually { received.withLock(\.count) == 2 })

@@ -2,6 +2,19 @@ import CaptureTypes
 import Foundation
 import PendantProtocol
 
+extension CaptureStatus {
+    /// Allow three five-second updates before withdrawing the live indicator, even if the battery still answers.
+    public var omiAudioExpiresAt: Date? { lastOmiAudioAt?.addingTimeInterval(15) }
+
+    func isSyncingOmi(at now: Date) -> Bool {
+        guard deviceKind == .omi, isOmiLive, case .ready = connection,
+            let lastOmiAudioAt, lastOmiAudioAt <= now, let omiAudioExpiresAt, now < omiAudioExpiresAt
+        else { return false }
+        if case .failed = sync { return false }
+        return true
+    }
+}
+
 /// What the app knows about capture beside the Pendant's own status.
 public struct CaptureContext: Sendable, Equatable {
     public enum BluetoothPermission: Sendable, Equatable {
@@ -194,6 +207,7 @@ public enum CaptureCondition: Sendable, Equatable {
             // An Omi between drains, by design.
             return nil
         case .ready:
+            if status.isSyncingOmi(at: now) { return nil }
             guard let reply = status.lastReply else { return .checking(since: context.connectionSince) }
             return EvidenceFreshness(observedAt: reply, now: now) == .fresh
                 ? nil : .staleTelemetry(lastContact: status.lastContact)

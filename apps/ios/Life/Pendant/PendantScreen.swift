@@ -87,7 +87,7 @@ struct PendantScreen: View {
     /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
     private func status(_ reading: PendantReading, now: Date) -> some View {
         VStack(spacing: Metrics.Spacing.m) {
-            let isOn = reading.state == .recording && !reading.isFlag
+            let isOn = (reading.state == .recording || reading.state == .syncing) && !reading.isFlag
             Circle().fill(Palette.tint).frame(width: Metrics.Tile.light, height: Metrics.Tile.light)
                 .overlay {
                     if isOn {

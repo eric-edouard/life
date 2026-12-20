@@ -160,8 +160,12 @@ public struct CaptureStatus: Sendable, Equatable {
     public var linksUp = 0
     /// The link (`linksUp`) on which `firmwareRevision` was read: equal to `linksUp` once read on the link now up.
     public var firmwareReadOnLink: Int?
-    /// True while a custody Omi (`>= 3.0.24`) holds a live-streaming persistent link after `CUSTODY_ENABLE` succeeded.
-    public var isOmiLive = false
+    /// A live subscription alone does not prove that the phone is receiving audio.
+    public var isOmiLive = false {
+        didSet { if !isOmiLive { lastOmiAudioAt = nil } }
+    }
+    /// Recent live frames on this link. Legacy Omi frames count only after the phone saves them.
+    public var lastOmiAudioAt: Date?
 
     public init() { /* defaults */  }
 

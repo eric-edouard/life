@@ -317,7 +317,7 @@ extension DrainCoordinator {
         // Refresh lastContact at most once every `omiLiveContactThrottle` s and only when no storage query or drain
         // is in flight, so 50 Hz live audio neither floods MainActor nor masks a wedged storage command.
         let at = now()
-        if current.queries.isEmpty, current.drain == nil,
+        if session?.queries.isEmpty == true, session?.drain == nil,
             at.timeIntervalSince(status.lastContact ?? .distantPast) >= Self.omiLiveContactThrottle
         {
             status.lastContact = at
@@ -359,6 +359,12 @@ extension DrainCoordinator {
 
     private func enqueueDetectorFrames(_ frames: [Data], at: Date, generation: UInt64) {
         guard session?.generation == generation, !frames.isEmpty else { return }
+        // Both live modes reach here with complete frames. Don't let audio hide an unanswered storage query.
+        if session?.queries.isEmpty == true, session?.drain == nil,
+            at.timeIntervalSince(status.lastOmiAudioAt ?? .distantPast) >= Self.omiLiveContactThrottle
+        {
+            status.lastOmiAudioAt = at
+        }
         if session?.omiLiveBatchStartMillis == nil {
             session?.omiLiveBatchStartMillis = Int64(at.timeIntervalSince1970 * 1000)
         }
