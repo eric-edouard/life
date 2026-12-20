@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { readBytes, readLinesAt } from "../../core/file-lines";
+import { WINDOWS } from "../../core/platform";
 import { ShapeReport, shapeOf } from "../../core/shape-report";
 import { openReadOnly } from "../../core/sqlite";
 import type {
@@ -57,7 +58,7 @@ export interface ExportedMessage {
 export interface WhatsappExport {
   chatName: string | null;
   messages: ExportedMessage[];
-  /** The name the export gives him, or (no name of his in it) the commonest sender's. */
+  /** The name the export gives him, or the commonest sender on Mac only. */
   owner: string | null;
 }
 
@@ -141,6 +142,7 @@ export function parseWhatsappExport(
 
 type ScanLines = (line: (text: string) => void) => void;
 interface ExportOptions {
+  windows?: boolean;
   atWall: AtWall;
   name?: string;
   ownerNames: string[];
@@ -213,7 +215,7 @@ const scanExport = (
   const senders = [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name);
   const owner =
     senders.find((s) => o.ownerNames.some((name) => sameName(name, s))) ??
-    senders[0] ??
+    ((o.windows ?? WINDOWS) ? undefined : senders[0]) ??
     null;
   const chatName = o.name ?? senders.find((s) => s !== owner) ?? null;
   let n = 0;
@@ -340,7 +342,7 @@ const WRONG_FILE =
  * `.txt` files too). Kept as it came in `imports/whatsapp/`; the archiver reads it on its next pass. One named as
  * WhatsApp's that Life can't read yet is kept too (an update reads it); any other unreadable file is the wrong one.
  */
-export const whatsappExportDoor: ExportDoor = {
+export const whatsappExportDoor = {
   dry(path, ctx) {
     const parsed = readOrShapeOf(path, ctx);
     return parsed instanceof ShapeReport
@@ -355,21 +357,26 @@ export const whatsappExportDoor: ExportDoor = {
         };
   },
   isExport: (path) => isWhatsappExport(path) && !isInstagramExport(path),
-  keep(path, ctx) {
+  keep(path, ctx, { requireMessages = false } = {}) {
     const parsed = readOrShapeOf(path, ctx);
     const isUnknown = parsed instanceof ShapeReport;
-    if (isUnknown && !isNamedWhatsappExport(path)) {
+    if (
+      requireMessages
+        ? isUnknown || !parsed.messages.length
+        : isUnknown && !isNamedWhatsappExport(path)
+    ) {
       return { isRefused: true, message: WRONG_FILE };
     }
     const kept = copyWhatsappExport(path).isNew ? "kept" : "kept already";
     return {
+      counts: { messages: isUnknown ? 0 : parsed.messages.length },
       message: isUnknown
         ? `WhatsApp: Life can't read this export's format yet; it is ${kept} and read by itself after an update.`
         : `WhatsApp: ${parsed.messages.length} messages ${kept}; the archiver reads them on its next pass.`,
     };
   },
   paused: (dirs) => pausedCopies(dirs.data, dirs.archive),
-};
+} satisfies ExportDoor;
 
 /**
  * What a pass over the copies did: the messages it added, and the copies whose shape Life does not know (skipped, and
@@ -405,10 +412,11 @@ const appendExportCopy = (
     const ms = Date.parse(m.at);
     if (
       (o.cut && ms >= Date.parse(o.cut)) ||
-      db.hasExportSaying(
-        { ...m, chat, chatName, fromMe: m.fromMe ? 1 : 0 },
-        SAME_WITHIN
-      )
+      (!o.windows &&
+        db.hasExportSaying(
+          { ...m, chat, chatName, fromMe: m.fromMe ? 1 : 0 },
+          SAME_WITHIN
+        ))
     ) {
       return;
     }
@@ -460,7 +468,8 @@ const freshCopiesOf = (
 };
 /**
  * Reads each copy in `imports/whatsapp/` not in `tried` and writes its
- * messages as export rows (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
+ * messages as export rows. Windows live sync can have gaps and exports have no stable cross-file message key,
+ * so only exact file/row retries are suppressed there. On Mac (`export:<hex>/<ms>/<n>`, chat `export:<hex>`): only those before the archive's earliest
  * copied message (`ponytail:` one cut for the whole archive, no per-message match; no copied message yet, all of them),
  * and none another export already holds (the same side, sender and words within `SAME_WITHIN`: a later export of the
  * same chat adds only what is new). Each copy's wall times are read in the zone of when it was copied (`atWallOf`).
@@ -473,10 +482,12 @@ export const importWhatsappExports = (
     archive?: string;
     atWallOf: (copiedAt: string) => AtWall;
     copies?: string;
+    windows?: boolean;
     ownerNames: string[];
   },
   slice = EXPORT_SLICE
 ): WhatsappImport => {
+  const windows = o.windows ?? WINDOWS;
   const fresh = freshCopiesOf(tried, o.copies ?? whatsappCopiesDir(), slice);
   if (fresh.length === 0) {
     return { added: 0, failed: [] };
@@ -491,7 +502,8 @@ export const importWhatsappExports = (
           atWall: o.atWallOf(statSync(copy.path).mtime.toISOString()),
           name: copy.name,
           ownerNames: o.ownerNames,
-          cut: db.nativeSpan().first,
+          windows,
+          cut: windows ? undefined : db.nativeSpan().first,
           seenAt,
         });
       } catch (error) {

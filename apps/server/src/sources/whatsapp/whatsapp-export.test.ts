@@ -191,6 +191,7 @@ it("a later export of the same chat adds only what is new, its times read in the
       return atWall;
     },
     copies,
+    windows: false,
     ownerNames,
   });
   expect(done.added).toBe(5);
@@ -227,6 +228,7 @@ it("only messages before the archive's earliest copied message are written", asy
       archive,
       atWallOf,
       copies,
+      windows: false,
       ownerNames,
     }).added
   ).toBe(2);
@@ -478,3 +480,91 @@ describe("export batch retries", () => {
     await rm(dir, { recursive: true, force: true });
   });
 });
+
+for (const liveFirst of [true, false]) {
+  it(`Windows keeps export gaps and overlap with live rows, live first: ${liveFirst}`, async () => {
+    const dir = tmp("wa-windows-");
+    try {
+      const archive = join(dir, "archive");
+      const copies = join(dir, "copies");
+      const file = join(dir, "WhatsApp Chat with Team.txt");
+      await writeFile(
+        file,
+        `[10/03/2025, 09:06:00] ${OTHER}: overlap
+[10/03/2025, 09:07:00] ${OTHER}: during outage
+[10/03/2025, 09:08:00] Guest: still offline
+`
+      );
+      const copy = copyWhatsappExport(file, copies);
+      const drain = () =>
+        importWhatsappExports(new Set(), {
+          archive,
+          copies,
+          ownerNames,
+          atWallOf,
+          windows: true,
+        });
+      const live = () =>
+        withWhatsappArchive(archive, (db) =>
+          db.appendMessages(
+            (
+              [
+                ["2025-03-10T09:05:00.000Z", "other@g.us", "unrelated"],
+                ["2025-03-10T09:06:00.000Z", "team@g.us", "overlap"],
+                ["2025-03-10T09:09:00.000Z", "team@g.us", "back online"],
+              ] as const
+            ).map(([at, chat, text]) => ({
+              at,
+              chat,
+              chatName: "Team",
+              fromMe: 0,
+              id: at,
+              media: "",
+              seenAt: at,
+              sender: "guest",
+              senderName: OTHER,
+              shared: 0,
+              text,
+              type: 0,
+            })),
+            true
+          )
+        );
+      if (liveFirst) {
+        expect(live()).toBe(3);
+      }
+      expect(drain().added).toBe(3);
+      if (!liveFirst) {
+        expect(live()).toBe(3);
+      }
+      expect(live()).toBe(0);
+      // A shared display name and nearby words cannot identify a group or a message.
+      await writeFile(
+        file,
+        `[10/03/2025, 09:06:01] ${OTHER}: overlap
+[10/03/2025, 09:06:02] ${ME}: my reply
+`
+      );
+      copyWhatsappExport(file, copies);
+      expect(drain().added).toBe(2);
+      expect(drain().added).toBe(0);
+      const rows = readWhatsapp(new Date(0), undefined, {
+        archive,
+        whatsapp: join(dir, "wa"),
+      });
+      expect(rows).toHaveLength(8);
+      expect(rows.find((m) => m.text === "my reply")?.fromMe).toBe(true);
+      expect(
+        rows
+          .filter((m) => m.chat === `export:${copy.hex}`)
+          .map((m) => [m.text, m.fromMe])
+      ).toEqual([
+        ["overlap", false],
+        ["during outage", false],
+        ["still offline", false],
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+}

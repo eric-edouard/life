@@ -292,7 +292,7 @@ export const NOT_AN_EXPORT =
   "That is no export Life reads: a claude.ai or ChatGPT export, an Instagram export (unzipped), a WhatsApp chat's .txt (or the folder holding it), or a Life export. Nothing was kept.";
 
 /** What a door reads an export with: his names in truth/ for his own side (none before `init`: a dry run needs no Life), and Life's zone now. */
-const exportContextNow = async (): Promise<ExportContext> => ({
+export const exportContextNow = async (): Promise<ExportContext> => ({
   atWall: wallClockAt(clock().toISOString()),
   ownerNames: existsSync(join(OWNER_DATA_DIR, "truth", "people.yaml"))
     ? ownerNamesOf(await loadTruth())
