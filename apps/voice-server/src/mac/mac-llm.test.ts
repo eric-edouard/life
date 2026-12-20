@@ -274,7 +274,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(await put({ ai: false, transcription: false })).toEqual({
     ai: false,
     engine: "claude",
-    heyLife: true,
+    heyLife: false,
     heyLifeTranscriber: "local",
     openAppAfterMinutes: 15,
     transcriber: "local",
@@ -286,7 +286,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(changes.switches).toEqual({
     ai: false,
     engine: "claude",
-    heyLife: true,
+    heyLife: false,
     heyLifeModelSha: null,
     heyLifeThreshold: 0.94,
     heyLifeTranscriber: "local",
@@ -301,7 +301,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
   expect(await put({ ai: true })).toEqual({
     ai: true,
     engine: "claude",
-    heyLife: true,
+    heyLife: false,
     heyLifeTranscriber: "local",
     openAppAfterMinutes: 15,
     transcriber: "local",
