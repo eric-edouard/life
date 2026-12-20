@@ -213,7 +213,7 @@ struct ThreadView: View {
             isDragging = phase == .interacting
             if phase == .interacting {
                 hasUserScrolled = true
-                prependAnchorID = nil
+                if !thread.isLoadingEarlier { prependAnchorID = nil }
                 if !isAtBottom { thread.keepsBottomOnGrowth = false }
             } else {
                 loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
