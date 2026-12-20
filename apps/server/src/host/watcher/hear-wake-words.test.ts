@@ -273,7 +273,8 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
     "2026-10-19T10:00:03.000Z"
   );
   try {
-    // Poll 1: bare greeting on accelerated cut is held rather than consumed alone.
+    // Poll 1 (3 s) and Poll 2 (17 s): bare greeting on accelerated cut stays held until the
+    // follow-up job closes on normal 30 s silence (38 s+).
     expect(
       (
         await hear(
@@ -284,9 +285,19 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
         )
       ).heard
     ).toBe(false);
+    expect(
+      (
+        await hear(
+          store,
+          "c1",
+          "2026-10-19T10:00:00.000Z",
+          Date.parse("2026-10-19T10:00:17Z")
+        )
+      ).heard
+    ).toBe(false);
     expect(readTasks()).toHaveLength(0);
 
-    // Poll 2: question arrives 3 s later in a second accelerated job; keeping original `from` joins both.
+    // Poll 3 (39 s): follow-up question (5-8 s) arrives after normal 30 s silence close; keeping original `from` joins both.
     apply(
       store,
       pageFixture({
@@ -295,7 +306,7 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
           {
             captureEnd: "2026-10-19T10:00:08.000Z",
             captureStart: "2026-10-19T10:00:05.000Z",
-            endedOnSilence: false,
+            endedOnSilence: true,
             id: "job-2",
           },
         ],
@@ -307,7 +318,7 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
           },
         ],
       }),
-      "2026-10-19T10:00:09.000Z"
+      "2026-10-19T10:00:39.000Z"
     );
     expect(
       (
@@ -315,7 +326,7 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
           store,
           "c1",
           "2026-10-19T10:00:00.000Z",
-          Date.parse("2026-10-19T10:00:09Z")
+          Date.parse("2026-10-19T10:00:39Z")
         )
       ).heard
     ).toBe(true);

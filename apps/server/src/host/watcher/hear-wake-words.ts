@@ -190,13 +190,12 @@ export const hear = async (
     who: whose(t),
   }));
   const spans = spansIn(turns, from);
-  // On an accelerated wake-cut, hold a bare greeting ("Hey Life.") across separate polls for GAP_MS
-  // so a question spoken a few seconds later in the next job joins the same ask instead of being dropped.
+  // On an accelerated wake-cut, hold a bare greeting ("Hey Life.") across separate polls for MIN (60 s)
+  // so a follow-up question in the next job (which has no wake mark and closes on 30 s silence) joins the same ask.
   if (
     speechIn(store, conversation, from) === "accelerated" &&
     spans.some(
-      (a) =>
-        isBareGreeting(a.quote) && now - Date.parse(a.timing.ended) < GAP_MS
+      (a) => isBareGreeting(a.quote) && now - Date.parse(a.timing.ended) < MIN
     )
   ) {
     return { heard: false, marked: false };
