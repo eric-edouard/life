@@ -10,6 +10,8 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 
+import { sha256Hasher } from "@life/server/src/core/hash";
+
 import { parseScriptArgs } from "../shared/script-cli";
 import { isSignedBy, sparklePublicKey } from "./sparkle-signature";
 
@@ -124,10 +126,7 @@ const parseJson = (raw: string, label: string): unknown => {
 };
 
 const hashFile = async (p: string) => {
-  const [sha256, sha1] = [
-    new Bun.CryptoHasher("sha256"),
-    new Bun.CryptoHasher("sha1"),
-  ];
+  const [sha256, sha1] = [sha256Hasher(), new Bun.CryptoHasher("sha1")];
   let size = 0;
   for await (const chunk of Bun.file(p).stream()) {
     size += chunk.byteLength;
@@ -755,7 +754,7 @@ const parseResultEnv = (
   throw new Error(`${name} must be "success" or "skipped", got "${raw ?? ""}"`);
 };
 
-const USAGE =
+const RELEASE_ASSETS_USAGE =
   "Usage:\n  bun scripts/release/release-assets.ts name-windows [--dir <path>] [--version <x.y.z>]\n  bun scripts/release/release-assets.ts carry [--dist <path>] [--manifest <path>]";
 
 const STR = { type: "string" } as const;
@@ -764,12 +763,12 @@ if (import.meta.main) {
   const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
     options: { dir: STR, dist: STR, manifest: STR, version: STR },
-    usage: USAGE,
+    usage: RELEASE_ASSETS_USAGE,
   });
   const [cmd, ...extra] = positionals;
   const okCmd =
     extra.length === 0 && (cmd === "name-windows" || cmd === "carry");
-  check(okCmd, `Expected "name-windows" or "carry"\n${USAGE}`);
+  check(okCmd, `Expected "name-windows" or "carry"\n${RELEASE_ASSETS_USAGE}`);
   const { env } = process;
   const ver = values.version ?? env.LIFE_VERSION ?? "";
   let msg: string;

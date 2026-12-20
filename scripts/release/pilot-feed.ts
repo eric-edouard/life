@@ -129,9 +129,10 @@ export async function syncPilotFeed(
   const remote = await git(["ls-remote", "--refs", "origin", ref]);
   const parent = remote.split("\t")[0];
   let current = "";
-  if (remote) {
+  if (remote.length > 0) {
     if (
-      !parent ||
+      parent === undefined ||
+      parent === "" ||
       !/^[a-f0-9]{40}$/u.test(parent) ||
       remote !== parent + "\t" + ref
     )
@@ -165,7 +166,7 @@ export async function syncPilotFeed(
   const head = await git([
     "commit-tree",
     tree,
-    ...(parent ? ["-p", parent] : []),
+    ...(parent !== undefined && parent !== "" ? ["-p", parent] : []),
     "-m",
     "Sync external iPhone availability",
   ]);
@@ -176,11 +177,11 @@ export async function syncPilotFeed(
 if (import.meta.main) {
   const root = resolve(import.meta.dir, "../..");
   const { bundleId } = await readIosProjectConfig(root);
-  console.log(
-    await syncPilotFeed(
+  process.stdout.write(
+    `${await syncPilotFeed(
       root,
       () => readExternalPilot(bundleId),
       Bun.argv[2] === "--publish"
-    )
+    )}\n`
   );
 }
