@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { sha256Hex } from "@life/server/src/core/hash";
+
+import { createApp } from "../app";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio-store";
+import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+
+const env = testDb();
+const dir = mkdtempSync(join(tmpdir(), "life-wake-model-test-"));
+const modelPath = join(dir, "test_wake.onnx");
+const missingPath = join(dir, "missing.onnx");
+const payload = new Uint8Array([0x08, 0x09, 0x4f, 0x4e, 0x4e, 0x58]);
+const expectedSha = sha256Hex(payload);
+
+const makeApp = (wakePath: string) => {
+  const config = {
+    ...testConfig("http://localhost:1"),
+    READ_TOKEN_HASH: sha256Hex("reader-test"),
+    WAKE_MODEL_PATH: wakePath,
+  };
+  return createApp(
+    services(config, env.db, {
+      audio: memoryAudioStore(),
+      intelligence: null,
+      search: null,
+    })
+  );
+};
+
+beforeAll(() => {
+  env.reset();
+  writeFileSync(modelPath, payload);
+  writeFileSync(
+    join(dir, "manifest.json"),
+    JSON.stringify({
+      models: [{ file: "test_wake.onnx", threshold_0_5_val: 0.97 }],
+    })
+  );
+});
+
+afterAll(() => {
+  env.drop();
+  rmSync(dir, { force: true, recursive: true });
+});
+
+test("GET /wake-model returns 404 when no model is installed", async () => {
+  const app = makeApp(missingPath);
+  const res = await app.request("/wake-model", {
+    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+  });
+  expect(res.status).toBe(404);
+});
+
+test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", async () => {
+  const app = makeApp(modelPath);
+  const res = await app.request("/wake-model", {
+    headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+  });
+  expect(res.status).toBe(200);
+  expect(res.headers.get("etag")).toBe(`"${expectedSha}"`);
+  expect(res.headers.get("x-wake-model-name")).toBe("test_wake.onnx");
+  expect(res.headers.get("x-wake-threshold")).toBe("0.97");
+  expect(new Uint8Array(await res.arrayBuffer())).toEqual(payload);
+
+  const cached = await app.request("/wake-model", {
+    headers: {
+      Authorization: `Bearer ${OWNER_TOKEN}`,
+      "If-None-Match": `"${expectedSha}"`,
+    },
+  });
+  expect(cached.status).toBe(304);
+});
+
+test("GET /wake-model refuses reader tokens", async () => {
+  const app = makeApp(modelPath);
+  const res = await app.request("/wake-model", {
+    headers: { Authorization: "Bearer reader-test" },
+  });
+  expect(res.status).toBe(403);
+});

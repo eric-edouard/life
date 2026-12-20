@@ -227,6 +227,9 @@ const Env = z.object({
   RESTIC_BINARY: z.string().min(1).optional(),
   RESTIC_PASSWORD: z.string().min(1).optional(),
   RESTIC_REPOSITORY: z.string().min(1).optional(),
+  // Optional path and threshold for the owner's private wake-word ONNX model served to the phone.
+  WAKE_MODEL_PATH: z.string().min(1).optional(),
+  WAKE_MODEL_THRESHOLD: z.coerce.number().min(0).max(1).optional(),
 });
 
 const REMOTE_DICTATION_GRANT_ENV = "LIFE_REMOTE_DICTATION_GRANTED";

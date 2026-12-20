@@ -134,6 +134,7 @@ final class CaptureStore {
     /// Starts capture. Call once at launch, in the foreground or a background relaunch. Health reports go to the server
     /// `client` gives when each is sent (`SyncStore.client`).
     func start(client: @escaping @Sendable () -> ServerClient?) {
+        serverClient = client
         notifier.open = { [weak self] in self?.routeToOpen = $0 }
         notifier.cardArrived = { [weak self] in self?.cardPushes += 1 }
         // Pause or Resume on the Watch, through the same request as Shortcuts: pending until the Pendant confirms.
@@ -385,7 +386,8 @@ final class CaptureStore {
         // Cut over: the old app is retired, so ACK the durable prefix and the Pendant stops re-sending it.
         let coordinator = DrainCoordinator(
             transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge),
-            event: appEvent)
+            event: appEvent,
+            onStoredLimitlessPage: { [heyLifeShadow] page in heyLifeShadow.observe(page) })
         self.transport = transport
         self.sourceStore = store
         self.coordinator = coordinator
@@ -415,6 +417,8 @@ final class CaptureStore {
     @ObservationIgnored var onAudioSaved: (() -> Void)?
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
     @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
+    @ObservationIgnored let heyLifeShadow = HeyLifeShadowDetector()
+    @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
 
     private func receive(_ new: CaptureStatus, persistKnownDevice: Bool) {
         // Runs for every page the Pendant seals while it hears sound. MetricKit measures the process over the
@@ -428,6 +432,7 @@ final class CaptureStore {
             connectionSince = .now
             sendWantedLight()
             if case .ready = new.connection { catchUp = CatchUpProgress() }
+            heyLifeShadow.setConnection(new.connection, kind: new.deviceKind, client: serverClient?())
         }
         if new.backlog != old.backlog {
             catchUp.observe(whatIsNotOnTheMac(backlog: new.backlog, uploads: nil, now: .now).pendantSeconds, at: .now)

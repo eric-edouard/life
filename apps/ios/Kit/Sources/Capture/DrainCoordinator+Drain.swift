@@ -303,6 +303,12 @@ extension DrainCoordinator {
             key: key, session: page.session, deviceTimeMillis: millis, payload: page.raw, receivedAt: now())
         switch try await sink.persist(raw) {
         case .stored:
+            if kind == .limitless, let observer = onStoredLimitlessPage {
+                observer(
+                    StoredAudioPage(
+                        pageIndex: key.index, deviceTimeMillis: millis, packets: content.packets.map(\.data),
+                        receivedAt: raw.receivedAt))
+            }
             let seconds = Double(Int64(content.packets.count) * DeviceKind.packetMillis) / 1000
             return .kept(page.index, stored: (seconds, page.raw.count))
         case .duplicate: return .kept(page.index, stored: nil)

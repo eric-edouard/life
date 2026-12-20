@@ -26,6 +26,7 @@ import {
   transcriptionRoutes,
   voiceNoteRoutes,
   voicePageRoutes,
+  wakeModelRoutes,
 } from "./routes/index";
 import type { Config, Services } from "./services";
 import { storeServerError } from "./store/index";
@@ -63,6 +64,7 @@ export const DEVICE = [
   "GET /turns/latest",
   "GET /visits",
   "GET /vocabulary",
+  "GET /wake-model",
   "GET /where",
   "PATCH /people/{id}",
   "POST /apple-health",
@@ -260,7 +262,8 @@ export function createApp(s: Services) {
     .route("/", searchRoutes(s))
     .route("/", switchRoutes(s))
     .route("/", spendingRoutes(s))
-    .route("/", timelineRoutes(s));
+    .route("/", timelineRoutes(s))
+    .route("/", wakeModelRoutes(config));
   app.get("/openapi.json", (c) => c.json(openApiDocument(app, config)));
   return app;
 }

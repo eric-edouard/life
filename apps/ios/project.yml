@@ -19,6 +19,11 @@ packages:
   McuManager:
     url: https://github.com/NordicSemiconductor/IOS-nRF-Connect-Device-Manager
     exactVersion: 1.15.2
+  # LiveKitWakeWord (LiveKit, Apache 2.0): on-device streaming wake-word detection on ONNX Runtime. Reaches no network.
+  # Pinned exact.
+  LiveKitWakeWord:
+    url: https://github.com/livekit/livekit-wakeword
+    exactVersion: 2.2.0
 settings:
   base:
     # The two settings to change to build under another team: every bundle id, the app group and the background
@@ -86,6 +91,8 @@ targetTemplates:
         product: Export
       - package: LifeKit
         product: Timeline
+      - package: LiveKitWakeWord
+        product: LiveKitWakeWord
       - package: LifeKit
         product: Glance
       - package: LifeKit

@@ -1,0 +1,298 @@
+import AudioPipeline
+import Capture
+import CaptureTypes
+import Darwin
+import Foundation
+import LiveKitWakeWord
+import PendantProtocol
+import ServerAPI
+import Synchronization
+
+/// I03 shadow-mode wake-word detector on live Limitless Pendant pages.
+///
+/// Runs only when `voice.heyLife` is enabled AND a Limitless Pendant is connected. Downloads the owner's private ONNX
+/// model from their Mac (`GET /wake-model`) into excluded local storage, runs on CPU only (safe in iOS background),
+/// drops incoming pages immediately when busy so storage and ACK are never delayed, and releases all model memory on
+/// disconnect or disable. Logs shadow candidates and health metrics only — never posts a wake mark or notification.
+nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
+    private static let refractoryMillis: Int64 = 2_000
+    private static let healthIntervalPages = 100
+    private static let modelKey = "hey_life"
+
+    private nonisolated struct GateState: Sendable {
+        var isEnabled = false
+        var isConnected = false
+        var isLoaded = false
+        var isBusy = false
+        var droppedPages = 0
+        var active: Bool { isEnabled && isConnected }
+    }
+
+    private nonisolated struct CachedMeta: Codable, Sendable {
+        var sha256: String
+        var threshold: Float
+        var name: String
+    }
+
+    private let gate = Mutex(GateState())
+    private let workerQueue = DispatchQueue(label: "com.ericedouard.life.hey-life-shadow", qos: .utility)
+    private let cacheDirectory: URL
+    @MainActor private var syncTask: Task<Void, Never>?
+
+    // Accessed only on `workerQueue`.
+    private var model: WakeWordModel?
+    private var decoder: LiveOpusDecoder?
+    private var threshold: Float = 0.98
+    private var modelName = "none"
+    private var lastPageIndex: UInt64?
+    private var lastCandidateMillis: Int64 = .min
+    private var pagesProcessed = 0
+    private var candidatesFound = 0
+    private var totalWorkMillis: Double = 0
+    private var maxWorkMillis: Double = 0
+
+    nonisolated init(cacheDirectory: URL = HeyLifeShadowDetector.defaultCacheDirectory()) {
+        self.cacheDirectory = cacheDirectory
+    }
+
+    /// Updates the `voice.heyLife` switch state and server client. Must be called on MainActor.
+    @MainActor
+    func setEnabled(_ enabled: Bool, client: ServerClient?) {
+        let transition = gate.withLock { state -> (wasActive: Bool, nowActive: Bool) in
+            let was = state.active
+            state.isEnabled = enabled
+            return (was, state.active)
+        }
+        apply(wasActive: transition.wasActive, nowActive: transition.nowActive, reason: "disabled", client: client)
+    }
+
+    /// Updates the Pendant connection state. Only a ready Limitless Pendant activates detection.
+    @MainActor
+    func setConnection(_ connection: ConnectionState, kind: DeviceKind?, client: ServerClient?) {
+        let ready: Bool
+        if case .ready = connection, kind == .limitless { ready = true } else { ready = false }
+        let transition = gate.withLock { state -> (wasActive: Bool, nowActive: Bool) in
+            let was = state.active
+            state.isConnected = ready
+            return (was, state.active)
+        }
+        apply(wasActive: transition.wasActive, nowActive: transition.nowActive, reason: "disconnected", client: client)
+    }
+
+    /// Non-blocking entry point invoked from `DrainCoordinator` right after `PageSink.persist` succeeds.
+    /// Drops the page immediately if inactive, unloaded, or busy.
+    nonisolated func observe(_ page: StoredAudioPage) {
+        let accepted = gate.withLock { state -> Bool in
+            guard state.active, state.isLoaded else { return false }
+            if state.isBusy {
+                state.droppedPages += 1
+                return false
+            }
+            state.isBusy = true
+            return true
+        }
+        guard accepted else { return }
+        workerQueue.async { [weak self] in
+            self?.processOnWorker(page)
+        }
+    }
+
+    @MainActor
+    private func apply(wasActive: Bool, nowActive: Bool, reason: String, client: ServerClient?) {
+        if nowActive && !wasActive {
+            syncTask?.cancel()
+            syncTask = Task { [weak self] in
+                await self?.prepareAndLoad(client: client)
+            }
+        } else if !nowActive && wasActive {
+            syncTask?.cancel()
+            syncTask = nil
+            gate.withLock { $0.isLoaded = false }
+            workerQueue.async { [weak self] in
+                self?.unloadOnWorker(reason: reason)
+            }
+        }
+    }
+
+    private nonisolated func prepareAndLoad(client: ServerClient?) async {
+        let existing = readCachedMeta()
+        if let client {
+            do {
+                switch try await client.downloadWakeModel(ifNoneMatch: existing?.sha256) {
+                case .downloaded(let data, let sha256, let threshold, let name):
+                    try saveCachedModel(data: data, meta: CachedMeta(sha256: sha256, threshold: threshold, name: name))
+                case .notModified, .notFound:
+                    break
+                }
+            } catch {
+                if !error.isOfflineOrCancelled {
+                    appEvent("hey_life.shadow.sync_failed", ["error": String(describing: error)])
+                }
+            }
+        }
+        guard !Task.isCancelled else { return }
+        guard gate.withLock({ $0.active }) else { return }
+        guard let meta = readCachedMeta(), FileManager.default.fileExists(atPath: modelFileURL.path) else {
+            appEvent("hey_life.shadow.no_model")
+            return
+        }
+        let url = modelFileURL
+        workerQueue.async { [weak self] in
+            self?.loadOnWorker(url: url, meta: meta)
+        }
+    }
+
+    private nonisolated func loadOnWorker(url: URL, meta: CachedMeta) {
+        guard gate.withLock({ $0.active }) else { return }
+        let beforeMB = Self.footprintMB()
+        do {
+            // CPU only: iOS forbids background GPU/ANE work and kills processes that attempt it.
+            let loaded = try WakeWordModel(
+                models: [], sampleRate: UInt32(PendantAudio.sampleRate), executionProvider: .cpu)
+            try loaded.loadModel(url: url, name: Self.modelKey)
+            let opus = try LiveOpusDecoder()
+            model = loaded
+            decoder = opus
+            threshold = meta.threshold
+            modelName = meta.name
+            lastPageIndex = nil
+            lastCandidateMillis = .min
+            pagesProcessed = 0
+            candidatesFound = 0
+            totalWorkMillis = 0
+            maxWorkMillis = 0
+            gate.withLock {
+                $0.isLoaded = true
+                $0.droppedPages = 0
+            }
+            let afterMB = Self.footprintMB()
+            appEvent(
+                "hey_life.shadow.loaded",
+                [
+                    "model": meta.name,
+                    "threshold": String(format: "%.3f", meta.threshold),
+                    "rss_before_mb": String(format: "%.1f", beforeMB),
+                    "rss_after_mb": String(format: "%.1f", afterMB),
+                ])
+        } catch {
+            gate.withLock { $0.isLoaded = false }
+            appEvent("hey_life.shadow.load_failed", ["error": String(describing: error)])
+        }
+    }
+
+    private nonisolated func unloadOnWorker(reason: String) {
+        if pagesProcessed > 0 { emitHealthOnWorker() }
+        let wasLoaded = model != nil
+        model = nil
+        decoder = nil
+        lastPageIndex = nil
+        if wasLoaded {
+            appEvent(
+                "hey_life.shadow.unloaded",
+                ["reason": reason, "rss_after_mb": String(format: "%.1f", Self.footprintMB())])
+        }
+    }
+
+    private nonisolated func processOnWorker(_ page: StoredAudioPage) {
+        defer { gate.withLock { $0.isBusy = false } }
+        guard let model, let decoder else { return }
+        let started = ContinuousClock.now
+        if let prev = lastPageIndex, page.pageIndex != prev + 1 {
+            model.reset()
+        }
+        lastPageIndex = page.pageIndex
+
+        let pcm = decoder.decodeInt16(page.packets)
+        guard !pcm.isEmpty else { return }
+        let score: Float
+        do {
+            let scores = try model.predict(pcm)
+            score = scores[Self.modelKey] ?? 0
+        } catch {
+            appEvent("hey_life.shadow.predict_failed", ["error": String(describing: error)])
+            return
+        }
+        let elapsed = started.duration(to: .now)
+        let ms = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) / 1e15
+        pagesProcessed += 1
+        totalWorkMillis += ms
+        if ms > maxWorkMillis { maxWorkMillis = ms }
+
+        if score >= threshold, page.deviceTimeMillis - lastCandidateMillis >= Self.refractoryMillis {
+            lastCandidateMillis = page.deviceTimeMillis
+            candidatesFound += 1
+            appEvent(
+                "hey_life.shadow.candidate",
+                [
+                    "page": "\(page.pageIndex)",
+                    "device_ms": "\(page.deviceTimeMillis)",
+                    "score": String(format: "%.4f", score),
+                    "threshold": String(format: "%.3f", threshold),
+                    "ms": String(format: "%.1f", ms),
+                    "rss_mb": String(format: "%.1f", Self.footprintMB()),
+                ])
+        }
+        if pagesProcessed % Self.healthIntervalPages == 0 {
+            emitHealthOnWorker()
+        }
+    }
+
+    private nonisolated func emitHealthOnWorker() {
+        let dropped = gate.withLock { $0.droppedPages }
+        let avg = pagesProcessed > 0 ? totalWorkMillis / Double(pagesProcessed) : 0
+        let info = ProcessInfo.processInfo
+        appEvent(
+            "hey_life.shadow.health",
+            [
+                "model": modelName,
+                "pages": "\(pagesProcessed)",
+                "dropped": "\(dropped)",
+                "candidates": "\(candidatesFound)",
+                "avg_ms": String(format: "%.1f", avg),
+                "max_ms": String(format: "%.1f", maxWorkMillis),
+                "rss_mb": String(format: "%.1f", Self.footprintMB()),
+                "thermal": "\(info.thermalState.rawValue)",
+                "low_power": info.isLowPowerModeEnabled ? "1" : "0",
+            ])
+    }
+
+    private nonisolated var modelFileURL: URL { cacheDirectory.appendingPathComponent("model.onnx") }
+    private nonisolated var metaFileURL: URL { cacheDirectory.appendingPathComponent("meta.json") }
+
+    private nonisolated func readCachedMeta() -> CachedMeta? {
+        guard let data = try? Data(contentsOf: metaFileURL) else { return nil }
+        return try? JSONDecoder().decode(CachedMeta.self, from: data)
+    }
+
+    private nonisolated func saveCachedModel(data: Data, meta: CachedMeta) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+        var dir = cacheDirectory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        try data.write(to: modelFileURL, options: .atomic)
+        let encoded = try JSONEncoder().encode(meta)
+        try encoded.write(to: metaFileURL, options: .atomic)
+    }
+
+    private nonisolated static func defaultCacheDirectory() -> URL {
+        let base =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("wake-model", isDirectory: true)
+    }
+
+    /// Physical memory footprint in MB (the same metric iOS Jetsam enforces).
+    private nonisolated static func footprintMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size) / 4
+        let status = withUnsafeMutablePointer(to: &info) { ptr in
+            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return 0 }
+        return Double(info.phys_footprint) / 1_048_576.0
+    }
+}

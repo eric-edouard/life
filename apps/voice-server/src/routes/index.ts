@@ -18,3 +18,4 @@ export { timelineRoutes } from "./timeline";
 export { transcriptionRoutes } from "./transcription";
 export { voiceNoteRoutes } from "./voice-notes";
 export { voicePageRoutes } from "./voice-page";
+export { wakeModelRoutes } from "./wake-model";

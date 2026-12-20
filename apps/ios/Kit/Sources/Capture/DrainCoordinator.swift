@@ -6,6 +6,21 @@ import SourceStore
 import Synchronization
 import Timeline
 
+/// One durably stored Limitless Pendant page handed to bounded, non-blocking observers after `PageSink.persist`.
+public struct StoredAudioPage: Sendable {
+    public var pageIndex: UInt64
+    public var deviceTimeMillis: Int64
+    public var packets: [Data]
+    public var receivedAt: Date
+
+    public init(pageIndex: UInt64, deviceTimeMillis: Int64, packets: [Data], receivedAt: Date) {
+        self.pageIndex = pageIndex
+        self.deviceTimeMillis = deviceTimeMillis
+        self.packets = packets
+        self.receivedAt = receivedAt
+    }
+}
+
 /// Owns one Pendant: connection, drain and recording control, and publishes `CaptureStatus`.
 ///
 /// Every connection gets a generation number and every drain an id. Anything that awaits (the sink, a write,
@@ -74,6 +89,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     let transport: any PendantTransport
     let sink: any PageSink
     private let event: @Sendable (String, [String: String]) -> Void
+    let onStoredLimitlessPage: (@Sendable (StoredAudioPage) -> Void)?
     private var scanMeter: BackgroundBudgetMeter?
     private var isWatchingLive = false
     private let isLowPowerModeEnabled: @Sendable () -> Bool
@@ -141,9 +157,11 @@ public actor DrainCoordinator: OmiUpdateDrain {
         configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
         clock: any Clock<Duration> = ContinuousClock(),
         isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
-        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in /* no-op */ }
+        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in /* no-op */ },
+        onStoredLimitlessPage: (@Sendable (StoredAudioPage) -> Void)? = nil
     ) {
         self.event = event
+        self.onStoredLimitlessPage = onStoredLimitlessPage
         self.transport = transport
         self.sink = sink
         deviceIDs = deviceID

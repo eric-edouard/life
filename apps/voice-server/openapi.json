@@ -6572,6 +6572,31 @@
         },
         "x-scope": "device"
       }
+    },
+    "/wake-model": {
+      "get": {
+        "description": "Downloads the owner's local wake-word model (ONNX) from private state on the Mac. Device token only. Supports If-None-Match with the model's SHA-256 ETag.",
+        "responses": {
+          "200": {
+            "description": "The wake-word model bytes, with ETag and X-Wake-* headers",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "The phone already holds this exact model"
+          },
+          "404": {
+            "description": "No wake-word model is installed on this host"
+          }
+        },
+        "x-scope": "device"
+      }
     }
   },
   "webhooks": {}

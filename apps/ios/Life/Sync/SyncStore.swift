@@ -45,6 +45,8 @@ final class SyncStore {
     private(set) var pending = PendingEdits([])
     /// The last complete pull: the Mac, the switches, and when it ended (`pulledAt`).
     private(set) var feed = ServerClient.FeedState()
+    /// Called whenever `feed.switches?.heyLife` changes so the shadow detector loads or releases its model.
+    @ObservationIgnored var onHeyLifeSwitch: ((Bool, ServerClient?) -> Void)?
     /// Live conversations waiting, by the feed's reason.
     private(set) var waiting: [WaitingReason: Int] = [:]
     /// What the pulls say about the server's answer (`PullHealth`): shown only once established.
@@ -440,6 +442,7 @@ final class SyncStore {
             await readState()
         } else {
             feed = (try? await library?.feed()) ?? feed
+            onHeyLifeSwitch?(feed.switches?.heyLife ?? false, client)
         }
     }
 
@@ -466,6 +469,7 @@ final class SyncStore {
         guard let library else { return }
         pending = (try? await library.pendingEdits()) ?? pending
         feed = (try? await library.feed()) ?? feed
+        onHeyLifeSwitch?(feed.switches?.heyLife ?? false, client)
         waiting = (try? await library.waiting()) ?? waiting
         if let uploader = driver?.uploader {
             uploads = (try? await uploader.status()) ?? uploads

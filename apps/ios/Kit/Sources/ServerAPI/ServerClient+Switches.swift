@@ -15,9 +15,11 @@ extension ServerClient {
         /// Minutes the Pendant's audio may wait on the phone, while it records, before a notification asks him to open
         /// the app; 0 is never.
         public var openAppAfterMinutes: Int
+        /// On-phone "Hey Life" detector switch, off by default.
+        public var heyLife: Bool
 
         private enum CodingKeys: String, CodingKey {
-            case transcription, ai, engine, openAppAfterMinutes
+            case transcription, ai, engine, openAppAfterMinutes, heyLife
         }
 
         public init(from decoder: any Decoder) throws {
@@ -26,6 +28,7 @@ extension ServerClient {
             ai = try values.decode(Bool.self, forKey: .ai)
             engine = try values.decodeIfPresent(Engine.self, forKey: .engine) ?? .claude
             openAppAfterMinutes = try values.decode(Int.self, forKey: .openAppAfterMinutes)
+            heyLife = try values.decodeIfPresent(Bool.self, forKey: .heyLife) ?? false
         }
 
     }

@@ -146,6 +146,27 @@ final class OpusPacketDecoder {
     }
 }
 
+/// Stateful Opus-to-Int16 PCM decoder (16 kHz mono) for live Limitless Pendant pages. Not thread-safe: keep on one
+/// serial queue or actor.
+public final class LiveOpusDecoder {
+    private let decoder: OpusPacketDecoder
+    private var floats: [Float] = []
+
+    public init() throws(AudioPipelineError) {
+        decoder = try OpusPacketDecoder()
+    }
+
+    public func decodeInt16(_ packets: [Data]) -> [Int16] {
+        floats.removeAll(keepingCapacity: true)
+        floats.reserveCapacity(packets.count * PendantAudio.samplesPerPacket)
+        for packet in packets { _ = decoder.decode(packet, into: &floats) }
+        return floats.map { sample in
+            let clamped = max(-1.0, min(1.0, sample))
+            return Int16((clamped * 32767.0).rounded())
+        }
+    }
+}
+
 /// Encodes 16 kHz mono PCM to Opus packets, pushed in chunks. Deterministic for identical input.
 final class OpusPacketEncoder {
     private let converter: AVAudioConverter

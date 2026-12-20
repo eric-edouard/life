@@ -1,5 +1,5 @@
 {
-  "originHash" : "16e6557467b6829b4eca0338f5b9540bb7c256a7c1b9ddfeaa92cb81dc9d53ff",
+  "originHash" : "a5ca7584322318f4586e1391feca0ff03600a292daade1425e29e6bd17055ea0",
   "pins" : [
     {
       "identity" : "ios-ble-library",
@@ -47,12 +47,30 @@
       }
     },
     {
+      "identity" : "livekit-wakeword",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/livekit/livekit-wakeword",
+      "state" : {
+        "revision" : "e8a324c467330afb3ed458982eff17779cbaf7d7",
+        "version" : "2.2.0"
+      }
+    },
+    {
       "identity" : "lottie-spm",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/airbnb/lottie-spm",
       "state" : {
         "revision" : "0aff16288f8dc1e3dab35cbf5cf45979673fd3df",
         "version" : "4.6.1"
+      }
+    },
+    {
+      "identity" : "onnxruntime-swift-package-manager",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/tryAGI/onnxruntime-swift-package-manager",
+      "state" : {
+        "revision" : "39ec45a96a53b3cacbef38a6fbf0fb27fa6d5369",
+        "version" : "1.24.2"
       }
     },
     {
