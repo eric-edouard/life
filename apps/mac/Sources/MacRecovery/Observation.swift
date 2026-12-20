@@ -1,10 +1,11 @@
 import Foundation
+import LifeAppWire
 
 public struct Observation {
     private var sample: Health?
-    private var first: Int64 = 0
+    private var first: Int64
     private var last: Int64 = 0
-    public init() {}
+    public init() { first = 0 }
 
     public mutating func stable(
         _ health: Health?, serving: Serving?, attempt: UUID, version: String,

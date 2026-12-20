@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppWire
 import Sparkle
 import Testing
 @testable import LifeApp
@@ -61,7 +62,9 @@ import Testing
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }
         let session = UpdateSession(root: root)
-        let generation = session.offer(target: "1.2.3", notes: nil, eligible: true) { _ in }
+        let generation = session.offer(target: "1.2.3", notes: nil, eligible: true) { _ in
+            Issue.record("unexpected reply")
+        }
         for at in [Files.now - 61000, Files.now + 61000] {
             let id = try #require(session.status.offerId)
             try Files.save(Decision(offerId: id, action: .update, at: at), root.appending(path: "decision-\(id).json"))
@@ -84,7 +87,9 @@ import Testing
         #expect(!tx.eligible(size: 123456))
         #expect(throws: (any Error).self) { try Files.team(root, app: true) }
         let session = UpdateSession(root: root)
-        _ = session.offer(target: tx.target, notes: String(repeating: "a", count: 3000), eligible: false) { _ in }
+        _ = session.offer(target: tx.target, notes: String(repeating: "a", count: 3000), eligible: false) { _ in
+            Issue.record("unexpected reply")
+        }
         let status = try #require(Files.read(UpdateStatus.self, root.appending(path: "status.json")))
         #expect(status.phase == "desktop")
         #expect(status.offerId == nil)

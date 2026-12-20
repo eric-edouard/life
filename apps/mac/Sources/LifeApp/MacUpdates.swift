@@ -50,7 +50,7 @@ import SwiftUI
         heartbeat = Task { [weak self] in
             while self != nil, !Task.isCancelled {
                 self?.tick()
-                try? await Task.sleep(for: .seconds(5))
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
             }
         }
         updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)

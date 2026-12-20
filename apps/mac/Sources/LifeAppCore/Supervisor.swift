@@ -376,7 +376,7 @@ public final class Supervisor {
         stop()
         for _ in 0..<100 {
             if workers.allSatisfy({ !$0.isRunning }) { return true }
-            try? await Task.sleep(for: .milliseconds(200))
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { break }
         }
         await start()
         return false
