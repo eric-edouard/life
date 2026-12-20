@@ -29,6 +29,7 @@ struct PairStep: View {
             }
         }
         .onAppear { setup.enterPair() }
+        .onChange(of: setup.supervisor.info?.phonePaired) { _, _ in setup.watchPhone() }
         .onDisappear { setup.hideCode() }
     }
 
@@ -76,10 +77,14 @@ struct PairStep: View {
                 if mode == .firstPhone, setup.qr != nil {
                     HStack(spacing: Brand.Spacing.row) {
                         Spinner()
-                        Text("Waiting for your phone…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
+                        Text(setup.checkingPair ? "Checking pairing…" : "Waiting for your phone…").font(
+                            Brand.sans(Brand.TextSize.line)
+                        ).foregroundStyle(
                             Brand.muted)
+                        Chip(words: "Check again") { Task { await setup.checkPhone() } }.disabled(setup.checkingPair)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    Sentence(setup.pairCheckNote ?? "After pairing, you can choose your Life web address.")
                 }
                 if !setup.pairingCode.isEmpty {
                     (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)

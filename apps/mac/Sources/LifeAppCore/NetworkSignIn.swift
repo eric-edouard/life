@@ -95,7 +95,9 @@ public final class NetworkSignIn {
 
     /// The line under "Setting up …" while the first sign-in downloads the messaging server, else none.
     public var startingNote: String? {
-        isDownloadingServer ? "First time: downloading the messaging server, a few minutes…" : nil
+        isDownloadingServer
+            ? "First, Life installs Python and a private messaging server on this Mac. Then it requests sign-in. This can take several minutes."
+            : nil
     }
 
     /// What a waiting step tells him: how to scan a WhatsApp or Telegram code from the phone, else the step's own words.

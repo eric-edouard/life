@@ -75,8 +75,9 @@ extension Setup {
                         default: break
                         }
                     }
-                    guard !Task.isCancelled, code == 0 else { return .failed(nil) }
+                    guard !Task.isCancelled else { return .failed(nil) }
                     host.activate()
+                    guard code == 0 else { return .failed(nil) }
                     // Model discovery probes each candidate. Only run it when someone asks for options.
                     return .done
                 }
@@ -112,7 +113,7 @@ extension Setup {
                     guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
                     self?.open(page, in: "ai")
                 }
-                if code == 0 { self?.host.activate() }
+                if !Task.isCancelled { self?.host.activate() }
                 return code == 0 ? .done : .failed(nil)
             },
         ]

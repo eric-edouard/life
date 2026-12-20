@@ -14,7 +14,7 @@ struct SourcesStep: View {
 
     var body: some View {
         SetupPage(
-            setup: setup, answer: setup.sourcesAnswer, isAnswerOn: !setup.isSigningInToGoogle,
+            setup: setup, answer: setup.sourcesAnswer, isAnswerOn: setup.sourceProgress == nil,
             act: { connectOrAdvance() }
         ) {
             Part(at: 0) { Question("What should Life read?") }
@@ -27,7 +27,10 @@ struct SourcesStep: View {
                 Part(at: 2) {
                     GroupHeading(words: "One permission opens these", note: "Full Disk Access, in System Settings")
                 }
-                Part(at: 3) { rows(setup.permissionSources) }
+                Part(at: 3) {
+                    if !setup.fullDiskAccess { DiskAccessHelp(setup: setup) }
+                    rows(setup.permissionSources)
+                }
                 Part(at: 4) { GroupHeading(words: "And these") }
                 Part(at: 5) { rows(setup.otherSources) }
             }
@@ -39,7 +42,6 @@ struct SourcesStep: View {
                         Chip(words: "Connect account") { connectAnotherGoogle() }
                             .disabled(setup.isSigningInToGoogle)
                             .opacity(setup.isSigningInToGoogle ? Brand.Opacity.disabled : Brand.Opacity.opaque)
-                        if let note = setup.googleSignInNote { Sentence(note) }
                     }
                 }
             } else if setup.ticked.contains("google") {
@@ -47,7 +49,6 @@ struct SourcesStep: View {
                     Tile {
                         Field(label: "Google email address", text: $setup.googleEmail)
                         Lead(Setup.googleUnverifiedNote)
-                        if let note = setup.googleSignInNote { Sentence(note) }
                     }
                 }
             }
@@ -71,6 +72,26 @@ struct SourcesStep: View {
                     why: setup.rowWhy[integration.id],
                     act: { setup.toggle(integration) },
                     fix: { setup.openFullDiskAccess() })
+            }
+        }
+    }
+}
+
+/// Finder reveals the installed app so it can be dragged onto the permission list.
+struct DiskAccessHelp: View {
+    let setup: Setup
+
+    var body: some View {
+        Tile {
+            Sentence("To read local apps, turn on Life in Full Disk Access. Life only reads the sources you choose.")
+            Sentence(
+                "If Life isn’t listed, click + and choose Life in Applications, or drag Life from Finder. Choose Quit & Reopen to return here."
+            )
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: "Open Full Disk Access") { setup.openFullDiskAccess() }
+                Chip(words: "Show Life in Finder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                }
             }
         }
     }

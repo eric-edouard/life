@@ -34,15 +34,25 @@ extension Setup {
     /// Whether any messaging app is turned on (WhatsApp reader or a linked bridge).
     public var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isSwitchedOn) }
 
+    public var whatsAppSaved: Bool {
+        sources.contains("whatsapp") || savedSourceIDs.contains("network:whatsapp")
+    }
+
     /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
     public func enableWhatsAppReader() async {
+        guard sourceProgress == nil else { return }
+        sourceProgress = "Enabling WhatsApp…"
+        defer { sourceProgress = nil }
+        saveWhy = nil
         do {
-            guard try await addSources(["whatsapp"]) else { return }
+            let changed = try await addSources(["whatsapp"])
+            savedSourceIDs.insert("network:whatsapp")
+            sourceProgress = "Checking WhatsApp access…"
+            if changed { await supervisor.restart() }
+            await refresh()
         } catch {
-            return  // Its words are `saveWhy`, which the messaging step shows.
+            saveWhy = "Life couldn’t enable WhatsApp. Try again or continue without it."
         }
-        await supervisor.restart()
-        await refresh()
     }
 
     /// Opens the Mac-native bridge sign-in window for `integration` (WhatsApp send bridge, Telegram, LINE, Instagram, Messenger, LinkedIn).
@@ -59,7 +69,11 @@ extension Setup {
     /// A source's tick: toggles while off, and lets the user untick an unfinished source (`.connecting` / `.waitingOnUser`)
     /// so a skipped permission or empty local store never traps Step 5.
     public func toggle(_ integration: Integration) {
+        guard sourceProgress == nil else { return }
+        sourceNotice = nil
+        rowWhy[integration.id] = nil
         if integration.state == .off {
+            guard !savedSourceIDs.contains(integration.id) else { return }
             if ticked.contains(integration.id) { ticked.remove(integration.id) } else { ticked.insert(integration.id) }
             if integration.id == "google", ticked.contains("google"), googleEmail.isEmpty { googleEmail = email }
             return
@@ -67,17 +81,28 @@ extension Setup {
         guard integration.state == .connecting || integration.state == .waitingOnUser,
             integration.sourceName != nil
         else { return }
+        savedSourceIDs.remove(integration.id)
         ticked.remove(integration.id)
         guard let name = integration.sourceName else { return }
+        sourceProgress = "Saving your choices…"
         Task { await disableSource(name) }
     }
 
     private func disableSource(_ name: String) async {
-        await readSettings(refreshVoice: false)
+        defer { sourceProgress = nil }
+        guard let fresh = await readAnswer(["settings"], as: SetupSettings.self, operation: .settings),
+            let enabled = fresh.sources
+        else {
+            rowWhy["source:" + name] = "Life couldn’t check your sources. Try again."
+            return
+        }
+        sources = enabled
         guard sources.contains(name) else { return }
         if await writeSetting("sources", sources.filter { $0 != name }) {
             await supervisor.restart()
             await refresh()
+        } else {
+            rowWhy["source:" + name] = "Life couldn’t save that choice."
         }
     }
 
@@ -85,7 +110,27 @@ extension Setup {
     public var tickedSources: [Integration] { sourceIntegrations.filter { ticked.contains($0.id) || $0.isSwitchedOn } }
 
     /// Whether any ticked row is still off and needs connecting before advancing.
-    public var hasFreshTickedSources: Bool { tickedSources.contains { $0.state == .off } }
+    private var pendingSources: [Integration] {
+        tickedSources.filter { $0.state == .off && !savedSourceIDs.contains($0.id) }
+    }
+    public var hasFreshTickedSources: Bool { !pendingSources.isEmpty }
+
+    public func skipSources() {
+        guard step == .sources, sourceProgress == nil else { return }
+        ticked.subtract(pendingSources.map(\.id))
+        rowWhy.removeAll()
+        sourceNotice = nil
+        advance()
+    }
+
+    public var sourceFeedback: String? {
+        if let sourceProgress { return sourceProgress }
+        if let why = rowWhy["google"] { return why }
+        if !rowWhy.isEmpty { return "Life couldn’t save all your choices. Try again or skip for now." }
+        if !savedSourceIDs.isEmpty { return sourceNotice }
+        if sourceNotice != nil { return "Choices saved. Check any remaining permissions or continue." }
+        return nil
+    }
 
     /// Whether Full Disk Access is granted: the server's own answer, the permission requirement's `done`.
     public var fullDiskAccess: Bool {
@@ -97,7 +142,7 @@ extension Setup {
     public var sourcesAnswer: String? {
         let on = tickedSources
         if on.isEmpty { return "Skip for now" }
-        let fresh = on.filter { $0.state == .off }.count
+        let fresh = pendingSources.count
         if fresh > 0 { return "Connect \(fresh)" }
         let pending = on.filter { $0.state == .broken || $0.state == .connecting || $0.state == .waitingOnUser }.count
         return pending > 0 ? "Continue, finish \(pending) later" : "Continue"
@@ -105,6 +150,7 @@ extension Setup {
 
     /// Primary button on Step 5: connects newly ticked sources, or advances when none remain to connect.
     public func connectOrAdvance() async {
+        guard step == .sources, sourceProgress == nil else { return }
         if hasFreshTickedSources {
             await connect()
         } else {
@@ -115,11 +161,14 @@ extension Setup {
     /// The answer "Connect": Google's consent first (it opens in his browser), then every other ticked row becomes a source
     /// the helper reads, and Life starts again on the settings that say so.
     public func connect() async {
-        guard !isSigningInToGoogle else { return }
+        guard sourceProgress == nil else { return }
+        sourceProgress = "Saving your choices…"
+        sourceNotice = nil
+        defer { sourceProgress = nil }
         var added: [String] = []
         var addedIDs: [String] = []
         var googleConnected = false
-        for integration in tickedSources where integration.state == .off {
+        for integration in pendingSources {
             if integration.id == "google" {
                 let address = googleEmail.trimmed
                 guard address.contains("@") else {
@@ -131,6 +180,7 @@ extension Setup {
                     continue
                 }
                 // `connect-google` already enabled gmail, appointmentsCalendar and todoList; restart picks them up.
+                savedSourceIDs.insert("google")
                 googleConnected = true
             } else if let name = integration.sourceName {
                 added.append(name)
@@ -140,20 +190,29 @@ extension Setup {
         // Photos' first day to describe is the gate's default, written with it. A refusal stays on each row, still off.
         do {
             _ = try await addSources(added)
+            savedSourceIDs.formUnion(addedIDs)
             for id in addedIDs { rowWhy[id] = nil }
         } catch {
             for id in addedIDs { rowWhy[id] = error.why }
             added = []
         }
         if !added.isEmpty || googleConnected {
+            sourceProgress = "Checking access…"
             await supervisor.restart()
         }
         await refresh()
+        if !added.isEmpty || googleConnected {
+            askForFullDiskAccess()
+            sourceNotice = "Choices saved. You can continue while Life checks access."
+        }
     }
 
     /// Connects an additional Google account (e.g. work + personal) after Google is already connected.
     public func connectAnotherGoogle() async {
-        guard !isSigningInToGoogle else { return }
+        guard sourceProgress == nil else { return }
+        sourceProgress = "Saving your choices…"
+        sourceNotice = nil
+        defer { sourceProgress = nil }
         let address = extraGoogle.trimmed
         guard address.contains("@") else {
             rowWhy["google"] = "Enter a Google email address to connect."
@@ -179,7 +238,12 @@ extension Setup {
     /// One `connect-google` run, marked as running while it lasts; nil once signed in, else the words his row shows.
     private func signInToGoogle(_ address: String) async -> String? {
         isSigningInToGoogle = true
-        defer { isSigningInToGoogle = false }
+        sourceProgress = "Finish signing in to Google in your browser…"
+        defer {
+            isSigningInToGoogle = false
+            sourceProgress = "Saving your choices…"
+            if step == .sources { host.activate() }
+        }
         rowWhy["google"] = nil
         let signedIn = await host.run(["connect-google", address])
         return signedIn.code == 0 ? nil : Self.googleSignInWhy(signedIn.err)
@@ -188,7 +252,13 @@ extension Setup {
     /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
     /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
     internal static func googleSignInWhy(_ err: String) -> String {
-        err.trimmed.isEmpty ? "Sign-in wasn't finished. Connect again to retry." : err.trimmed
+        if err.contains("didn't grant everything") {
+            return "Google needs all the requested permissions. Try again or skip for now."
+        }
+        if err.contains("Could not check Google permissions") {
+            return "Life couldn’t verify Google access. Try again or skip for now."
+        }
+        return "Sign-in wasn't finished. Connect again to retry."
     }
 
     /// macOS hasn't granted Full Disk Access to what he ticked: System Settings opens beside the window, and the page says
@@ -196,7 +266,8 @@ extension Setup {
     public func askForFullDiskAccess() {
         let candidates = step == .messaging ? messagingIntegrations.filter(\.isSwitchedOn) : tickedSources
         let waiting = candidates.contains {
-            $0.requiresFullDiskAccess && ($0.state == .waitingOnUser || $0.state == .broken)
+            $0.isMissingFullDiskAccess
+                && ($0.state == .waitingOnUser || $0.state == .broken || savedSourceIDs.contains($0.id))
         }
         guard waiting, !askedFullDiskAccess else { return }
         askedFullDiskAccess = true
@@ -214,6 +285,9 @@ extension Setup {
             let url = URL(
                 string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
         else { return }
+        keep(step)
+        host.defaults.set(true, forKey: Self.returningFromSettings)
+        askedFullDiskAccess = true
         host.open(url)
     }
 }

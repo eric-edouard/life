@@ -13,13 +13,29 @@ enum SetupWindow {
     @MainActor private static var window: NSWindow?
     @MainActor private static var setup: Setup?
 
+    @MainActor private static var priorPolicy: NSApplication.ActivationPolicy?
+
+    /// Dock clicks and browser completions only restore a window that is still open.
+    @MainActor @discardableResult
+    static func focus() -> Bool {
+        guard priorPolicy != nil, let window else { return false }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        NSApp.unhide(nil)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+
     /// Setup, at the step he last reached or at `step`'s id (the menu's pairing step), and reading again while it is open.
     @MainActor
     static func show(supervisor: Supervisor, step: String? = nil) {
-        if let window, let setup {
+        if priorPolicy == nil {
+            priorPolicy = NSApp.activationPolicy()
+            NSApp.setActivationPolicy(.regular)
+        }
+        if window != nil, let setup {
             setup.openPage(step)
-            NSApp.activate()
-            window.makeKeyAndOrderFront(nil)
+            focus()
             Task { await setup.start() }
             return
         }
@@ -27,7 +43,7 @@ enum SetupWindow {
             supervisor: supervisor, host: .mac(supervisor: supervisor), pageID: step)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
-            styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .darkAqua)
         window.title = "Life"
         window.titlebarAppearsTransparent = true
@@ -42,9 +58,14 @@ enum SetupWindow {
         // nobody sees.
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
-        ) { _ in MainActor.assumeIsolated { setup.pause() } }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        ) { _ in
+            MainActor.assumeIsolated {
+                setup.pause()
+                if let priorPolicy { NSApp.setActivationPolicy(priorPolicy) }
+                priorPolicy = nil
+            }
+        }
+        focus()
         Task { await setup.start() }
     }
 
@@ -71,7 +92,7 @@ extension SetupHost {
                 ).out
             },
             open: { Browser.open($0) },
-            activate: { NSApp.activate() },
+            activate: { SetupWindow.focus() },
             closeWindow: { SetupWindow.close() },
             signIn: { network, title, isDownloadingServer, done in
                 NetworkSignInWindow.show(

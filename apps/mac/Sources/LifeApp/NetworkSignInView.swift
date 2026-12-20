@@ -8,6 +8,8 @@ import WebKit
 struct NetworkSignInView: View {
     let title: String
     let flow: NetworkSignIn
+    let supervisor: Supervisor
+    @State private var started = Date()
     let onWebMode: (Bool) -> Void
     let onClose: () -> Void
     @State private var values: [String: String] = [:]
@@ -33,6 +35,7 @@ struct NetworkSignInView: View {
         .onChange(of: isWebStep, initial: true) { _, web in onWebMode(web) }
         .onChange(of: flow.phase) { _, now in
             if case .step(let s) = now, s.type != .cookies { values = [:] }
+            if now == .starting { started = Date() }
             if now == .done {
                 closeAfterConnecting()
             }
@@ -59,8 +62,21 @@ struct NetworkSignInView: View {
                 Text("Setting up \(title)…").font(Brand.sans(Brand.FontSize.largeBody)).foregroundStyle(Brand.muted)
             }
             .padding(.top, Brand.Spacing.m)
+            let installed = supervisor.integrations.contains {
+                $0.network == flow.network && $0.isHomeserverMissing != true
+            }
             if let note = flow.startingNote {
-                Text(note).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                Sentence(installed ? "Server installed. Waiting for the sign-in instructions…" : note)
+                ProgressView(value: installed ? 1 : 0, total: 2)
+                    .tint(Brand.fg)
+                    .accessibilityLabel("Messaging setup steps completed")
+            }
+            TimelineView(.periodic(from: started, by: 1)) { context in
+                let seconds = max(0, Int(context.date.timeIntervalSince(started)))
+                Sentence("Elapsed \(seconds / 60)m \(seconds % 60)s. You can close this window and return later.")
+            }
+            if flow.network == "whatsapp" {
+                Sentence("The QR link is for sending. It isn’t needed to read WhatsApp on this Mac.")
             }
         case .step(let step) where step.cookies != nil:
             if let cookies = step.cookies {
@@ -164,6 +180,8 @@ struct NetworkSignInView: View {
                 .buttonStyle(CreamButton())
                 .disabled(!isFilled)
                 .opacity(isFilled ? Brand.Opacity.opaque : Brand.Opacity.disabled)
+            case .starting:
+                Chip(words: "Finish later") { onClose() }
             case .sending:
                 HStack(spacing: Brand.Spacing.s) {
                     Spinner()

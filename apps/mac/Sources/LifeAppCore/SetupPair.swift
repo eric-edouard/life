@@ -14,6 +14,7 @@ extension Setup {
     /// The pairing step shown: whether Life was already paired when he came (then nothing closes this window),
     /// and automatically generates a fresh 5-minute QR code so he never hits a redundant second button.
     public func enterPair() {
+        pairCheckNote = nil
         pairedAtEntry = supervisor.info?.phonePaired == true
         pairEntered = true
         paired = false
@@ -60,15 +61,30 @@ extension Setup {
 
     /// The phone paired while this step shows (never when he opened it with a phone already paired): three seconds after,
     /// so he reads that it happened, the web address step, or the end when this Mac already has its address.
-    internal func watchPhone() {
+    public func watchPhone() {
         guard pairEntered, step == .pair, !pairedAtEntry, !paired, supervisor.info?.phonePaired == true else {
             return
         }
         paired = true
+        hideCode()
         Task {
             do { try await host.sleep(.seconds(3)) } catch { return }
+            guard step == .pair, paired else { return }
             await address.read()
+            guard step == .pair, paired else { return }
             if live.contains(.address) { keep(.address) } else { finish() }
+        }
+    }
+
+    /// Re-read the host without creating a new pairing code or trusting a tap as evidence.
+    public func checkPhone() async {
+        guard step == .pair, !checkingPair, !paired else { return }
+        checkingPair = true
+        defer { checkingPair = false }
+        await supervisor.refresh()
+        watchPhone()
+        if !paired {
+            pairCheckNote = "This Mac hasn’t confirmed pairing yet. Keep Life open on your phone and check again."
         }
     }
 

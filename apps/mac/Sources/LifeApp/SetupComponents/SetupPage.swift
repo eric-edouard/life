@@ -20,6 +20,15 @@ struct SetupPage<Parts: View>: View {
                     .padding(.bottom, Brand.Spacing.m)
             }
             .scrollIndicators(.hidden)
+            .disabled(setup.step == .sources && setup.sourceProgress != nil)
+            if setup.step == .sources, let feedback = setup.sourceFeedback {
+                HStack(spacing: Brand.Spacing.s) {
+                    if setup.sourceProgress != nil { Spinner() }
+                    Sentence(feedback)
+                    Spacer()
+                }
+                .accessibilityElement(children: .combine)
+            }
             SetupFoot(setup: setup, answer: answer, isAnswerOn: isAnswerOn, act: act)
         }
         .padding(.top, Brand.Spacing.s)

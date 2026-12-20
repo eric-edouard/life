@@ -4,6 +4,7 @@ import LifeAppWire
 extension Setup {
     public var backupAnswer: String { folders.isEmpty ? "Skip for now" : "Back up here" }
     public func submitBackup() async {
+        guard !startingBackup else { return }
         if folders.isEmpty { advance() } else { await startBackup() }
     }
 
@@ -11,16 +12,34 @@ extension Setup {
 
     /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
     public func readFolders() async {
-        folders = await readAnswer(["backup", "folders"], as: [CloudFolder].self, operation: .backupFolders) ?? []
-        if folder == nil { folder = folders.first }
+        guard !checkingFolders, !startingBackup else { return }
+        checkingFolders = true
+        defer { checkingFolders = false }
+        let found = await readAnswer(["backup", "folders"], as: [CloudFolder].self, operation: .backupFolders)
+        checkedFolders = true
+        folders = found ?? []
+        folder = folders.first { $0.path == folder?.path } ?? folders.first
+        backupWhy =
+            found == nil ? "Life couldn’t check your cloud folders. Allow access if macOS asks, then try again." : nil
+    }
+
+    /// Drive may appear after the page opens. Stop when a destination appears or the page goes away.
+    public func discoverFolders() async {
+        await readFolders()
+        while folders.isEmpty && step == .backup && !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            await readFolders()
+        }
     }
 
     /// "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it.
     public func startBackup() async {
-        guard let folder else { return }
+        guard !startingBackup, !checkingFolders, let folder else { return }
+        startingBackup = true
+        defer { startingBackup = false }
         let made = await host.run(["backup", "start", folder.path])
         guard made.code == 0 else {
-            backupWhy = made.err.trimmed.isEmpty ? "Life couldn't make its copy there." : made.err.trimmed
+            backupWhy = "Life couldn’t make a backup here. Check folder access or choose another drive."
             return
         }
         backupWhy = nil

@@ -25,6 +25,9 @@ struct MessagingStep: View {
                 )
             }
             Part(at: 2) {
+                if setup.messagingIntegrations.contains(where: \.isMissingFullDiskAccess) {
+                    DiskAccessHelp(setup: setup)
+                }
                 VStack(spacing: Brand.Spacing.section) {
                     ForEach(setup.messagingIntegrations) { integration in
                         messagingRow(integration)
@@ -104,10 +107,16 @@ struct MessagingStep: View {
     }
 
     @ViewBuilder private func whatsAppControl(_ integration: Integration) -> some View {
-        if integration.isMissingFullDiskAccess {
+        if let progress = setup.sourceProgress {
+            HStack {
+                Spinner(); Sentence(progress)
+            }
+        } else if integration.isMissingFullDiskAccess {
             Chip(words: "Open System Settings", small: true) { setup.openFullDiskAccess() }
         } else if integration.state == .connecting {
             Text("Connecting").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+        } else if !integration.isSwitchedOn && setup.whatsAppSaved {
+            Sentence("Enabled. Checking access…")
         } else if !integration.isSwitchedOn {
             Chip(words: "Enable", small: true) { Task { await setup.enableWhatsAppReader() } }
         } else if integration.bridgeLinked == true {

@@ -59,6 +59,7 @@ enum NetworkSignInWindow {
             rootView: NetworkSignInView(
                 title: title,
                 flow: signIn,
+                supervisor: supervisor,
                 onWebMode: { [weak win] web in
                     guard let win else { return }
                     let size =

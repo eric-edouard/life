@@ -217,7 +217,10 @@ private actor Gateway {
     @Test func aFirstSignInSaysItDownloadsTheMessagingServerUntilLifeAnswers() async throws {
         let gateway = Gateway([.success(.step(try step(form)))])
         let flow = NetworkSignIn(network: "whatsapp", isDownloadingServer: true) { try await gateway.answer($0) }
-        #expect(flow.startingNote == "First time: downloading the messaging server, a few minutes…")
+        #expect(
+            flow.startingNote
+                == "First, Life installs Python and a private messaging server on this Mac. Then it requests sign-in. This can take several minutes."
+        )
         await flow.run(.start("whatsapp"))
         #expect(flow.startingNote == nil)
         #expect(NetworkSignIn(network: "whatsapp") { _ in .done }.startingNote == nil)
