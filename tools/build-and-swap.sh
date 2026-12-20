@@ -16,14 +16,9 @@ POSTHOG_PROJECT_TOKEN=$POSTHOG_PROJECT_TOKEN LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENT
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
 STATE="$HOME/Library/Application Support/Life/state"
 D="$STATE/agent-service/agent-service.sqlite"
-PRIOR="$STATE/desk/desk.sqlite"
-if [[ -f "$PRIOR" ]]; then
-  [[ ! -f "$D" ]] || { echo MIXED_SERVICE_STORES; exit 1; }
-  D="$PRIOR"
-fi
 n=0
 # With no agent service running, an open turn is a killed run's leftover, closed at its next start.
-if [[ -e "$D" ]] && pgrep -f "Life.app/Contents/Helpers/life (agent-service|desk)([[:space:]]|$)" >/dev/null; then
+if [[ -e "$D" ]] && pgrep -f "Life.app/Contents/Helpers/life agent-service([[:space:]]|$)" >/dev/null; then
   # Bound the wait, but never replace a binary while work is open or the store cannot be read.
   for i in {1..36}; do
     n=$(sqlite3 -readonly "$D" < "$SP/swap-wait.sql") || { echo DRAIN_UNREADABLE; exit 1; }
