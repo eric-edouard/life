@@ -339,13 +339,38 @@ export function flowLines(S, id) {
   return `<ol class="steps">${lines.join("")}</ol>${opened}`;
 }
 
-/** An option card: a radio, its name, one line of facts and what it costs. */
+const PROVIDER_MARKS = {
+  both: [
+    { name: "claude", tone: "flag" },
+    { name: "deepseek", tone: "ai" },
+  ],
+  claude: [{ name: "claude", tone: "flag" }],
+  codex: [{ name: "openai", tone: "fg" }],
+  openrouter: [{ name: "deepseek", tone: "ai" }],
+};
+
+const providerMarksHtml = (providerId) => {
+  const list = PROVIDER_MARKS[providerId];
+  if (!list) {
+    return "";
+  }
+  const spans = list
+    .map(
+      (m) =>
+        `<span class="opt-mark tone-${m.tone}" style="--mark-url:url('/marks/providers/${m.name}.svg')"></span>`
+    )
+    .join("");
+  return `<span class="opt-marks" aria-hidden="true">${spans}</span>`;
+};
+
+/** An option card: a radio, optional provider mark, its name, one line of facts and what it costs. */
 export function optionCard(o) {
   const fig = o.fig
     ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
     : "";
   const pick = o.pick ? " <em>Life's pick</em>" : "";
-  return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i><span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
+  const marks = o.providerId ? providerMarksHtml(o.providerId) : "";
+  return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i>${marks}<span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
 const CODEX_BUSY_LABELS = {
@@ -376,10 +401,15 @@ const codexBodyHtml = (S) => {
   return `<h3 class="grp">Compatible models</h3>${list}<div class="chips"><button type="button" class="chip sm" data-codex-update>Update Codex</button><button type="button" class="chip sm" data-codex-remove>Remove Codex</button><button type="button" class="chip sm" data-codex-models>Refresh models</button></div>`;
 };
 
-/** Codex update, remove and compatible model controls shown inside the existing AI step. */
+/** Codex update, remove and compatible model controls shown inside the existing AI step once Codex setup is done. */
 const codexControls = (S) => {
   const isCodex = S.ai === "codex" || (!S.ai && S.settings?.engine === "codex");
-  if (!isCodex || S.flows.ai?.running === true) {
+  const aiFlow = S.flows.ai;
+  const ready =
+    aiFlow !== undefined
+      ? aiFlow.done === true && aiFlow.running !== true
+      : S.app?.started === true && S.settings?.engine === "codex";
+  if (!isCodex || !ready) {
     return "";
   }
   const status = S.codexStatus
@@ -395,7 +425,8 @@ const codexControls = (S) => {
     S.app?.updateChecks === false
       ? "Automatic update checks are off in Settings."
       : "Automatic update checks follow Settings.";
-  return `<div class="tile">${codexBodyHtml(S)}${status}${why}<div class="priv">${updatesNote}</div></div>`;
+  const open = Boolean(S.codexBusy || S.codexStatus || S.codexWhy);
+  return `<details class="codex-advanced"${open ? " open" : ""}><summary>Advanced settings</summary><div class="tile">${codexBodyHtml(S)}${status}${why}<div class="priv">${updatesNote}</div></div></details>`;
 };
 
 const patchCodex = (S, patch) => {
@@ -826,12 +857,12 @@ const agentChipsOf = (a) => {
   return `<div class="chips">${chips}</div>`;
 };
 
-/** Agent accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
+/** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
 export function agentsPage() {
   const lead =
     '<p class="lead">Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on.</p>';
   if (AGENTS.rows === undefined) {
-    return `${mark()}<h2 class="q">Agent accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
+    return `${mark()}<h2 class="q">AI accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
   }
   // The why sits in a block that is always there, so a refusal redraws it alone and never blanks what he typed.
   const rows = AGENTS.rows
@@ -840,7 +871,7 @@ export function agentsPage() {
         `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`
     )
     .join("");
-  return `${mark()}<h2 class="q">Agent accounts</h2>${lead}${rows}<div${AGENTS.why ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
+  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${rows}<div${AGENTS.why ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
@@ -865,18 +896,24 @@ export function createStepsUI(ctx) {
       const picks =
         typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? []);
       const selected = S.ai ?? (S.app?.started ? S.settings?.engine : null);
-      const cards = picks
-        .map((pick) =>
-          optionCard({
-            chosen: String(selected === pick.id),
-            data: `data-ai="${pick.id}"${running ? " disabled" : ""}`,
-            fig: pick.fig,
-            figSmall: pick.figSmall,
-            text: pick.line,
-            title: pick.name,
-          })
-        )
-        .join("");
+      const cardOf = (pick) =>
+        optionCard({
+          chosen: String(selected === pick.id),
+          data: `data-ai="${pick.id}"${running ? " disabled" : ""}`,
+          fig: pick.fig,
+          figSmall: pick.figSmall,
+          providerId: pick.id,
+          text: pick.line,
+          title: pick.name,
+        });
+      const primary = picks.slice(0, 2);
+      const secondary = picks.slice(2);
+      const primaryCards = primary.map(cardOf).join("");
+      const secondarySelected = secondary.some((pick) => selected === pick.id);
+      const more =
+        secondary.length > 0
+          ? `<details class="more-opts"${secondarySelected ? " open" : ""}><summary>More options</summary><div class="opts">${secondary.map(cardOf).join("")}</div></details>`
+          : "";
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
@@ -893,14 +930,18 @@ export function createStepsUI(ctx) {
         selected === "openrouter"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${cards}</div>${flow}${later}${codex}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${primaryCards}</div>${more}${flow}${later}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {
         return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. It is shown only now.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>`;
       }
       if (S.folders.length === 0) {
-        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Connect a cloud folder to start nightly encrypted backups.</p><div class="say">No OneDrive or Google Drive on this PC yet.</div>${whyLine(S.saveWhy)}`;
+        const body =
+          S.checkingFolders || !S.checkedFolders
+            ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
+            : `<div class="tile">${S.backupWhy ? whyLine(S.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in, then check again. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
+        return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const cards = S.folders
         .map((folder) =>
@@ -1082,7 +1123,7 @@ export function createStepsUI(ctx) {
         S.app?.phonePaired === true
           ? "<li>Record a voice note, or ask Life a question.</li><li>Your requests and answers show up there.</li>"
           : "<li>Pair your iPhone when you’re ready: right-click the Life icon, then <b>Pair an app…</b></li>";
-      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>Ask Life uses a separate sign-in. Check <b>Agent accounts</b> before asking a question.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>Agent accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-accounts>Agent accounts</button><button type="button" class="chip" data-web="open">Web address</button><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      return `${mark()}<h2 class="q">Life is set up</h2><p class="lead">You can close this page. Life keeps running in the background.</p><div class="tile"><h3 class="grp">Now, on this PC</h3><ul class="checks"><li>${reading}</li>${voiceLine}<li>Ask Life uses your chosen AI account. Check <b>AI accounts</b> before asking a question.</li></ul></div><div class="tile"><h3 class="grp">Where Life lives</h3><ul class="checks"><li>The <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow).</li><li>Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</li></ul></div><div class="tile"><h3 class="grp">Next, on your iPhone</h3><ul class="checks">${phone}</ul></div><div class="chips"><button type="button" class="chip" data-accounts>AI accounts</button><button type="button" class="chip" data-web="open">Web address</button><button type="button" class="chip" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();
@@ -1108,7 +1149,13 @@ export function createStepsUI(ctx) {
           : S.picked.google
             ? `<div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="email"></div>`
             : "";
-      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}`;
+      const hasTicked = list.some(
+        (x) => Boolean(S.picked[x.id]) || x.state !== "off"
+      );
+      const skip = hasTicked
+        ? '<div class="chips"><button type="button" class="chip" data-skip-sources>Skip for now</button></div>'
+        : "";
+      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}${skip}`;
     },
     you() {
       const phoneHint = invalidPhone(S.phone)

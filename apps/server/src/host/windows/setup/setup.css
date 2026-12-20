@@ -544,6 +544,69 @@ h2.q {
   font-weight: 450;
 }
 
+.opt-marks {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.opt-mark {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  -webkit-mask: var(--mark-url) center / contain no-repeat;
+  mask: var(--mark-url) center / contain no-repeat;
+}
+
+.opt-mark.tone-flag {
+  background: var(--flag);
+}
+
+.opt-mark.tone-fg {
+  background: var(--fg);
+}
+
+.opt-mark.tone-ai {
+  background: var(--ai);
+}
+
+.more-opts,
+.codex-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.more-opts > summary,
+.codex-advanced > summary {
+  font-size: var(--text-line);
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.more-opts > summary::-webkit-details-marker,
+.codex-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-opts > summary::before,
+.codex-advanced > summary::before {
+  display: inline-block;
+  margin-right: 6px;
+  content: "▸";
+  transition: transform 0.18s ease;
+}
+
+.more-opts[open] > summary::before,
+.codex-advanced[open] > summary::before {
+  transform: rotate(90deg);
+}
+
 /* an integration row: tick, its name, what it is good for, what leaves, its state */
 .rows {
   display: flex;

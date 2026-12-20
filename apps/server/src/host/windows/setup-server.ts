@@ -7,6 +7,9 @@ import { z } from "zod";
 
 import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
+import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
+import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
+import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { isObject, settings } from "../../core/settings";
 import {
   connectorOrigin,
@@ -58,6 +61,18 @@ const PAGE = setupHtml as unknown as string;
 const STATIC: Record<string, { file: string; type: string }> = {
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
   "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
+  "/marks/providers/claude.svg": {
+    file: claudeMark,
+    type: "image/svg+xml",
+  },
+  "/marks/providers/deepseek.svg": {
+    file: deepseekMark,
+    type: "image/svg+xml",
+  },
+  "/marks/providers/openai.svg": {
+    file: openaiMark,
+    type: "image/svg+xml",
+  },
   "/setup-whatsapp.js": {
     file: setupWhatsappJs,
     type: "text/javascript; charset=utf-8",

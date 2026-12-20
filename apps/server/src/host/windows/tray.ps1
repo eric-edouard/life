@@ -403,7 +403,7 @@ function Show($line) {
     [Console]::Out.Flush()
   }
   [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-  $agents = New-Object System.Windows.Forms.ToolStripMenuItem("Agent accounts" + [char]0x2026)
+  $agents = New-Object System.Windows.Forms.ToolStripMenuItem("AI accounts" + [char]0x2026)
   $agents.add_Click({ Click "agent-accounts" })
   [void]$menu.Items.Add($agents)
   $setup = New-Object System.Windows.Forms.ToolStripMenuItem("Set up Life" + [char]0x2026)

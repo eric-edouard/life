@@ -228,7 +228,7 @@ test.skipIf(!browser)(
       await signIn.waitFor({ timeout: 3000 });
       await page.getByRole("button", { name: "Done", exact: true }).click();
       await page
-        .getByRole("button", { name: "Agent accounts", exact: true })
+        .getByRole("button", { name: "AI accounts", exact: true })
         .click({ timeout: 2000 });
       await signIn.waitFor({ timeout: 3000 });
       await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -448,4 +448,98 @@ test.skipIf(!browser)(
     }
   },
   15_000
+);
+
+test.skipIf(!browser)(
+  "U2 Windows parity: provider marks, More options fold, Codex controls gate, persistent Skip, backup refresh, and AI accounts",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    // 1. Embedded provider SVG assets are served directly by setup-server.
+    const origin = new URL(setup.url).origin;
+    for (const name of ["claude", "openai", "deepseek"]) {
+      const res = await fetch(`${origin}/marks/providers/${name}.svg`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toContain("image/svg+xml");
+      expect(await res.text()).toContain("<svg");
+    }
+
+    const page = await browser.newPage();
+    let folderAttempt = 0;
+    const googleStarts: string[][] = [];
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: false, phonePaired: false } })
+      );
+      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [
+            {
+              group: "sources",
+              icon: "google",
+              id: "google",
+              name: "Google",
+              privacy: "Local tokens only.",
+              requirements: [{ done: false, kind: "sign_in", with: "google" }],
+              state: "off",
+              value: { answer: "Mail and calendar", ask: "What's on today?" },
+            },
+          ],
+        })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        if (args[0] === "init" && args.includes("codex")) {
+          await route.fulfill({ body: "init failed\nexit: 1" });
+          return;
+        }
+        if (args[0] === "connect-google") {
+          googleStarts.push(args);
+          await route.fulfill({ body: "exit: 0" });
+          return;
+        }
+        if (args[0] === "backup" && args[1] === "folders") {
+          folderAttempt += 1;
+          const payload =
+            folderAttempt === 1
+              ? []
+              : [{ name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" }];
+          await route.fulfill({ body: `${JSON.stringify(payload)}\nexit: 0` });
+          return;
+        }
+        await route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      // 2. AI step: Claude & ChatGPT visible with marks, secondary folded under "More options", failed Codex hides controls.
+      await page.goto(setupPageUrlOf(setup.url, "ai"));
+      await page.locator('[data-ai="claude"] .opt-mark').waitFor();
+      await page.locator('[data-ai="codex"] .opt-mark').waitFor();
+      expect(await page.locator(".more-opts").getAttribute("open")).toBeNull();
+      await page.locator('[data-ai="codex"]').click();
+      await page.locator(".steps li.bad").waitFor();
+      expect(await page.locator(".codex-advanced").count()).toBe(0);
+      expect(await page.locator("[data-codex-update]").count()).toBe(0);
+
+      // 3. Sources step: "Skip for now" stays visible even while Google is ticked and skips without running connect-google.
+      await page.goto(setupPageUrlOf(setup.url, "sources"));
+      await page.locator('[data-src="google"]').click();
+      await page.locator("#email").waitFor();
+      await page.locator("[data-skip-sources]").click();
+      await page.locator("h2.q", { hasText: "How far back" }).waitFor();
+      expect(googleStarts).toEqual([]);
+
+      // 4. Backup step: empty first scan offers "Check again", second scan finds OneDrive.
+      await page.goto(setupPageUrlOf(setup.url, "backup"));
+      await page.locator("[data-refresh-folders]").waitFor();
+      await page.locator("[data-refresh-folders]").click();
+      await page.getByText("OneDrive", { exact: true }).waitFor();
+    } finally {
+      await page.close();
+    }
+  },
+  20_000
 );
