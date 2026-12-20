@@ -19,6 +19,7 @@ public final class HostUpdates {
     private let key = "life.hostUpdateAttempt"
     private var pairing: PairedLife?
     private var attempt: Attempt?
+    private var showSuccess = false
     private var lostSince: Date?
     private var later: (offer: String, until: Date)?
     public private(set) var status: HostUpdate?
@@ -30,6 +31,7 @@ public final class HostUpdates {
 
     public func reset() {
         revision += 1
+        showSuccess = false
         pairing = nil
         status = nil
         notice = nil
@@ -54,6 +56,7 @@ public final class HostUpdates {
         guard let status else { return false }
         switch status.phase {
         case .current: return false
+        case .updated: return showSuccess
         case .available, .desktop: return status.deferred != true && (later == nil || status.offer != later?.offer)
         default: return true
         }
@@ -84,6 +87,7 @@ public final class HostUpdates {
         case .status(let fresh):
             lostSince = nil
             notice = nil
+            showSuccess = fresh.phase == .updated && attempt?.version == fresh.current
             status = fresh
             if let later {
                 if fresh.deferred != true, fresh.offer == later.offer, now < later.until {
@@ -91,6 +95,10 @@ public final class HostUpdates {
                     return 5
                 }
                 self.later = nil
+            }
+            // A lost receipt must not permanently hide a later, fresh offer. A new explicit tap is required.
+            if let attempt, fresh.offer != nil, now.timeIntervalSince(attempt.began) >= 600 {
+                clearAttempt()
             }
             if let attempt {
                 let matches = fresh.target == attempt.version

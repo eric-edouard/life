@@ -6,6 +6,7 @@ import Sparkle
 
 extension MacUpdates: SPUUserDriver {
     func tick() {
+        guard session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
         if let tx = Transaction.active, tx.rehearsed {
             if !tx.phase.terminal, let workers = supervisor?.updateWorkers {
@@ -180,7 +181,7 @@ extension MacUpdates: SPUUserDriver {
     }
     func dismissUpdateInstallation() {
         if session.remote == nil { standard.dismissUpdateInstallation() }
-        if ["downloading", "waiting"].contains(session.status.phase) { session.fail() }
+        session.endDownload()
         resumeWorkers()
         cancelDownload = nil
         session.reset()

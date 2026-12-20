@@ -91,6 +91,16 @@ import Testing
         #expect(acknowledged == 3)
     }
 
+    @Test func localCancellationIsDeferredAndDevelopmentCannotPublish() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        session.status.phase = "downloading"
+        session.endDownload()
+        #expect(session.status.phase == "desktop" && session.status.deferred == true)
+        #expect(!UpdateSession().canPublish)
+    }
+
     @Test func recoveryAfterInterruption() throws {
         var tx = Transaction(old: "1.0.0", target: "1.1.0", shape: "")
         let root = try isolated()

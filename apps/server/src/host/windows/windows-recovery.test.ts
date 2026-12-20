@@ -190,5 +190,12 @@ test("failed arming cannot reach Velopack, and recovery suppresses the failed re
   expect(phase).toBe("refused");
   expect(apply).toBe(false);
   await loop.look();
-  expect(loop.trayUpdate()).toBeUndefined();
+  expect(loop.trayUpdate()?.version).toBe(full.Version);
+  expect(loop.deferred()).toBe(true);
+  id = undefined;
+  loop.heartbeat();
+  expect(id).toBeUndefined();
+  await loop.accept(full.Version);
+  await handoff;
+  expect(apply).toBe(false);
 });

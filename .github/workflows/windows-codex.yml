@@ -34,7 +34,11 @@ jobs:
           path: ${{ runner.temp }}/tray-probe
           if-no-files-found: warn
   update:
-    name: Update installed Windows Life from N to N+1
+    name: Update installed Windows Life from N to N+1 (${{ matrix.mode }})
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [desktop, recovery]
     runs-on: windows-latest
     timeout-minutes: 65
     steps:
@@ -60,6 +64,7 @@ jobs:
           path: ~/.dotnet/tools
           key: dotnet-vpk-1.2.161-${{ runner.os }}
       - name: Enable the isolated Windows recovery rehearsal for these two test builds
+        if: matrix.mode == 'recovery'
         run: ./scripts/packaging/enable-windows-recovery-proof.ps1
       # N, then N+1 beside it: each build starts from an empty dist/windows, so N's release is moved out first.
       - name: Package N and N+1 without signing or publishing
@@ -72,7 +77,7 @@ jobs:
           bun scripts/packaging/windows.ts 0.1.1
       - name: Install N, then update it to N+1 through a local feed
         timeout-minutes: 45
-        run: ./scripts/packaging/check-windows-update.ps1 -Old "$env:RUNNER_TEMP\release-n" -Feed dist/windows/releases -NewExe dist/windows/app/life.exe
+        run: ./scripts/packaging/check-windows-update.ps1 -Mode ${{ matrix.mode }} -Old "$env:RUNNER_TEMP\release-n" -Feed dist/windows/releases -NewExe dist/windows/app/life.exe
       # Logs only: the state folder beside them holds the local key and the paired app's grants.
       - name: Collect the logs
         if: "!cancelled()"
@@ -88,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: "!cancelled()"
         with:
-          name: windows-update-logs
+          name: windows-update-logs-${{ matrix.mode }}
           path: ${{ runner.temp }}/update-logs
           if-no-files-found: warn
   windows:

@@ -136,6 +136,19 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
 export function watchServingConnector(port: number, dir = DIR) {
   const probe = async () => {
     try {
+      // No ongoing loopback traffic or health writes outside a recovery rehearsal or update.
+      const tx = readJson<{ phase?: string }>(join(dir, "transaction.json"));
+      if (
+        !tx?.phase ||
+        ![
+          "installing",
+          "validating",
+          "restoring",
+          "restored",
+          "restarting",
+        ].includes(tx.phase)
+      )
+        return;
       const response = await fetch(`http://127.0.0.1:${port}/host-update`, {
         proxy: false,
         redirect: "error",

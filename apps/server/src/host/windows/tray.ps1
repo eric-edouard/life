@@ -445,7 +445,8 @@ function Show($line) {
     $promptNum = 0
     $rawPrompt = Prop $update 'prompt'
     if ($null -ne $rawPrompt) { $promptNum = [int]$rawPrompt }
-    if ((Prop $update 'deferred') -and !$script:wasDeferred) {
+    if ((Prop $update 'deferred') -and (!$script:wasDeferred -or $promptNum -gt $script:shownUpdatePrompt)) {
+      $script:shownUpdatePrompt = $promptNum
       CloseUpdatePromptSilently
     } elseif ($promptNum -gt $script:shownUpdatePrompt) {
       $script:shownUpdatePrompt = $promptNum

@@ -38,7 +38,20 @@ struct Decision: Codable {
             current: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     }
 
+    var canPublish: Bool { root != Files.root || Bundle.main.bundleURL.path == Files.app.path }
+
+    func endDownload() {
+        guard ["downloading", "waiting"].contains(status.phase) else { return }
+        if remote != nil {
+            fail()
+        } else {
+            status.phase = "desktop"
+            status.deferred = true
+        }
+    }
+
     func publish() {
+        guard canPublish else { return }
         status.at = Files.now
         try? Files.save(status, root.appending(path: "status.json"))
     }

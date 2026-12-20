@@ -445,6 +445,11 @@ export function updateLoopOf(
         });
         return;
       }
+      if (result?.target === target) {
+        active.offerId = undefined;
+        phone.publish(result);
+        return;
+      }
       if (!active.offerId && phone.eligible(active.asset))
         active.offerId = crypto.randomUUID();
       const id = active.offerId;
@@ -553,8 +558,7 @@ export function updateLoopOf(
           !enabled() ||
           asset === undefined ||
           result?.phase === "checking" ||
-          result?.phase === "manual" ||
-          result?.target === asset.Version
+          result?.phase === "manual"
         ) {
           if (offer !== undefined) {
             offer = undefined;
@@ -562,6 +566,9 @@ export function updateLoopOf(
           }
           return;
         }
+        // Suppress repeated phone and desktop prompts after recovery. Keep a deliberate tray retry,
+        // which still has to pass the same verification and recovery checks.
+        const suppress = result?.target === asset.Version;
         const notes = releaseNotesOf(asset.ReleaseNotes);
         if (
           offer === undefined ||
@@ -570,7 +577,7 @@ export function updateLoopOf(
           promptSeq += 1;
           offer = {
             asset,
-            deferred: false,
+            deferred: suppress,
             notes,
             prompt: promptSeq,
             state: "available",
@@ -594,7 +601,7 @@ export function updateLoopOf(
         offer = {
           ...offer,
           asset,
-          deferred: false,
+          deferred: suppress,
           error: shouldRemind ? undefined : offer.error,
           notes,
           prompt: promptSeq,

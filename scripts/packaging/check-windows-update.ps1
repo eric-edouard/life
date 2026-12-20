@@ -1,4 +1,5 @@
 param(
+  [ValidateSet('desktop','recovery')][string]$Mode = 'desktop',
   [Parameter(Mandatory = $true)][string]$Old,
   [Parameter(Mandatory = $true)][string]$Feed,
   [Parameter(Mandatory = $true)][string]$NewExe
@@ -481,41 +482,48 @@ function Choose-Offer($Offer, [string]$Action) {
   [IO.File]::WriteAllText($temp,($decision | ConvertTo-Json -Compress))
   [IO.File]::Move($temp,(Join-Path $updateDir "decision-$($Offer.offerId).json"))
 }
-$trayPid = Start-Life $good
-$null = Assert-PromptShown $trayPid
-$offer = Read-Update
-Choose-Offer $offer 'later'
-Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
-$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
-Choose-Offer (Read-Update) 'update'
-Wait-Until { (Read-Update 'transaction').phase -eq 'validating' -and (Test-Gateway) } 600 'the installed replacement to start under recovery'
-$txn = Read-Update 'transaction'
-$login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
-$scriptPath = Join-Path $updateDir 'recover-update.ps1'
-if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
-$watcher = Get-Process -Id $txn.watcher
-if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
-$watcher.Kill()
-if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
-$resumed = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
-Wait-Until { (Read-Update 'transaction').watcher -eq $resumed.Id -and (Read-Update 'helpers').version -eq $offeredVersion -and (Read-Update 'serving').pid -eq (Read-Update 'helpers').helpers.gateway } 120 'recovery resumed with fresh serving evidence'
-Start-Sleep -Seconds 35
-if ((Read-Update 'transaction').phase -ne 'validating') { throw 'Early success' }
-Stop-Life
-Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback after replacement crash'
-if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
-$refresh = Get-Refreshed $client $refresh
-if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
-Write-Host 'Interrupted watcher resumed, rejected a late crash, restored N, verified health and pairing'
-Stop-Life
-# Reset just the disposable proof's failed-release suppression for a separate desktop acceptance of the same N+1.
-Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
-Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
+if ($Mode -eq 'recovery') {
+  $trayPid = Start-Life $good
+  $null = Assert-PromptShown $trayPid
+  $offer = Read-Update
+  Choose-Offer $offer 'later'
+  Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
+  $null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+  Choose-Offer (Read-Update) 'update'
+  Wait-Until { (Read-Update 'transaction').phase -eq 'validating' -and (Test-Gateway) } 600 'the installed replacement to start under recovery'
+  $txn = Read-Update 'transaction'
+  $login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
+  $scriptPath = Join-Path $updateDir 'recover-update.ps1'
+  if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
+  $watcher = Get-Process -Id $txn.watcher
+  if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
+  $watcher.Kill()
+  if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
+  $resumed = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
+  Wait-Until { (Read-Update 'transaction').watcher -eq $resumed.Id -and (Read-Update 'helpers').version -eq $offeredVersion -and (Read-Update 'serving').pid -eq (Read-Update 'helpers').helpers.gateway } 120 'recovery resumed with fresh serving evidence'
+  Start-Sleep -Seconds 35
+  if ((Read-Update 'transaction').phase -ne 'validating') { throw 'Early success' }
+  Stop-Life
+  Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback after replacement crash'
+  if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
+  $refresh = Get-Refreshed $client $refresh
+  if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
+  Write-Host 'Interrupted watcher resumed, rejected a late crash, restored N, verified health and pairing'
+  Stop-Life
+  # Reset just the disposable proof's failed-release suppression for a separate desktop acceptance of the same N+1.
+  Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
+  Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
+
+}
 
 # 2) Valid feed: prompt appears without downloading, Later dismisses, tray menu reopens, Update accepts and triggers
 #    safe idle handoff: N quits, Update.exe installs N+1 and starts it.
 $trayPid = Start-Life $good
 $null = Assert-PromptShown $trayPid
+if ($Mode -eq 'desktop') {
+  Wait-Until { (Read-Update).phase -eq 'desktop' } 30 'production desktop-only update'
+  if ((Read-Update).offerId) { throw 'Unexpected phone approval on production installer' }
+}
 if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Valid feed downloaded before user acceptance' }
 
 $null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLaterButton'
@@ -551,7 +559,9 @@ $expected = "$offeredVersion.0"
 if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
 Write-Host "N+1 runs and reports $version"
 
-Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
+if ($Mode -eq 'recovery') {
+  Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
+}
 # What N had survives: the paired app's grant, the settings and the data.
 $null = Get-Refreshed $client $refresh
 $settingsAfter = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
@@ -563,6 +573,7 @@ foreach ($name in $settingsBefore.PSObject.Properties.Name) {
 if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'The data is gone' }
 Write-Host 'The paired app, the settings and the data survived the update from N to N+1'
 Stop-Life
+if ($Mode -eq 'desktop') { exit 0 }
 # Rehearse a failed restore on this disposable machine. A corrupt backup must leave the working install alone.
 $failed = Read-Update 'transaction'
 $failed.phase = 'restoring'

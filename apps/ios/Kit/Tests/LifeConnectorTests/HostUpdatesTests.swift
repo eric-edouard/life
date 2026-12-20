@@ -91,3 +91,26 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     }
     #expect(updates.canChoose)
 }
+
+@MainActor @Test func hostUpdateDoesNotStrandLaterOrAnUnconfirmedChoice() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    _ = await updates.refresh(paired) { _, _ in .status(try snapshot("desktop", deferred: true)) }
+    #expect(!updates.showsInInbox && !updates.canChoose)
+    let offer = try snapshot("available")
+    _ = await updates.refresh(paired) { _, _ in .status(offer) }
+    await updates.choose(.update, status: offer, for: paired) { _, _ in throw URLError(.timedOut) }
+    _ = await updates.refresh(paired, at: Date().addingTimeInterval(601)) { _, decision in
+        #expect(decision == nil)
+        return .status(offer)
+    }
+    #expect(updates.canChoose && updates.expected == nil)
+    await updates.choose(.update, status: offer, for: paired) { _, _ in .received }
+    for first in [true, false] {
+        _ = await updates.refresh(paired) { _, _ in .status(try snapshot("updated", "2.0.0")) }
+        #expect(updates.showsInInbox == first)
+    }
+}
