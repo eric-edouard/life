@@ -99,21 +99,6 @@ final class HeyLifeShadowDetector {
     }
 
     /// Disables detection, unloads the model, and removes any cached model files on pairing change or server forget.
-    func updateThreshold(_ next: Float) {
-        guard gate.withLock({ $0.active && $0.isLoaded }) else { return }
-        guard abs(next - threshold) > 0.0005 else { return }
-        threshold = next
-        if var meta = readCachedMeta() {
-            meta.threshold = next
-            if let encoded = try? JSONEncoder().encode(meta) {
-                try? encoded.write(to: metaFileURL, options: .atomic)
-            }
-        }
-        appEvent(
-            "hey_life.shadow.threshold_updated",
-            ["threshold": String(format: "%.3f", next)])
-    }
-
     func resetForPairingChange() {
         syncTask?.cancel()
         syncTask = nil
