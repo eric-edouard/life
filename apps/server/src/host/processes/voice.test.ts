@@ -381,13 +381,13 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
       capable
         ? [
             "restarted",
-            ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"],
-            [],
+            ["voice-server", "voice-quiet", "voice-identity"],
+            ["voice-embedder"],
           ]
         : [
             expect.stringContaining("OpenRouter"),
-            ["voice-quiet", "voice-embedder"],
-            ["voice-server", "voice-identity"],
+            ["voice-quiet"],
+            ["voice-server", "voice-identity", "voice-embedder"],
           ]
     );
     kept.length = 0;
@@ -396,7 +396,7 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
       voice: { speakers: true, transcriber: capable ? "hybrid" : "mai" },
     });
     expect(await voiceStart(paths, o)).toStrictEqual({
-      embedder: "running",
+      embedder: "off",
       identity: capable ? "running" : "off",
       quiet: "running",
       server: "restarted",
@@ -429,8 +429,8 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
     await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
     expect(kept).toStrictEqual(
       capable
-        ? ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"]
-        : ["voice-quiet", "voice-embedder"]
+        ? ["voice-server", "voice-quiet", "voice-identity"]
+        : ["voice-quiet"]
     );
   } finally {
     Bun.env.OPENROUTER_API_KEY = prevKey;

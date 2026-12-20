@@ -356,6 +356,13 @@ export const Settings = z
     reporting: Reporting.optional(),
     /** The folder holding his code repos, `~/` allowed: where a coding step's worktree starts from, in the repo its project names (`readRepoFolder`); never read into memory. */
     reposFolder: z.string().optional(),
+    /** Search by meaning's on-demand local embedding model (`host/processes/embedder-model.ts`): on unless `false`. */
+    search: z
+      .object({
+        semanticModel: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
     sources: z.array(SourceName).default([]),
     /**

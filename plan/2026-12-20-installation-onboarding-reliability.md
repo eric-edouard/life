@@ -148,7 +148,7 @@ Each milestone lands as 1–2 small focused PRs off `origin/main`. Reconcile `or
   - Audit T3 runtime externals (`@cursor/sdk`, `onnxruntime-node`, `@transcribe-cpp`, `playwright-core`) by tracing actual enabled T3 provider/driver dynamic imports; remove a package **only** if a consumer-specific audit + targeted test proves it is unreachable in Life's embedded T3 configuration (otherwise keep it bundled).
   - **Acceptance check:** record measured before/after ZIP + DMG sizes; `check-mac-update.ts`, DMG mount/codesign check, native `libonnxruntime` load check, and `packaged-onboarding.ts` all pass.
 
-- [ ] **M7 · Lean Mac DMG — Wave 2 (On-Demand `embedder/model.gguf`)** *(Strict — `scripts/packaging/app.ts`, `apps/server/src/host/processes/`, `SECURITY.md`)*
+- [x] **M7 · Lean Mac DMG — Wave 2 (On-Demand `embedder/model.gguf`)** *(Strict — `scripts/packaging/app.ts`, `apps/server/src/host/processes/`, `SECURITY.md`)*
   - Remove `Resources/embedder/model.gguf` from `Life.app`; add a single download manager (`apps/server/src/host/processes/embedder-model.ts`) with lockfile + in-process single-flight downloading into `APP_MACHINE_DIR/models/<sha256>.gguf` (via `.part`).
   - **Lifecycle & privacy contract:**
     - Triggered only after setup finishes (never blocks onboarding, pairing, or Ask Life).

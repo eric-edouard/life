@@ -58,6 +58,10 @@ import {
 import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import {
+  cancelEmbedderModelDownload,
+  retryEmbedderModelDownload,
+} from "../processes/embedder-model";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
@@ -278,6 +282,16 @@ async function syncVoiceAfterSettings(
   const keys = new Set(checked.map(({ def }) => def.key));
   if (keys.has("engine")) {
     await reconcileVoiceSwitches(saved, { tries: 1 });
+  }
+  if (keys.has("search.semanticModel")) {
+    if (saved.search?.semanticModel === false) {
+      cancelEmbedderModelDownload();
+    } else {
+      retryEmbedderModelDownload();
+    }
+    if (from !== "setup" && hasVoiceJobs()) {
+      await voiceStart();
+    }
   }
   if (
     from !== "setup" &&

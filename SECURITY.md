@@ -585,7 +585,12 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   pinned model files from Hugging Face and speaker code from GitHub. These requests expose the PC's IP
   and requested files. The offline check uses a bundled sample. Inference uses local files.
   Skip the speech step to avoid these downloads. Cloud transcription requires its own selection.
-- Downloads, which carry nothing of his but the Mac's IP address: the describer's model files from Hugging Face
+- Downloads, which carry nothing of his but the Mac's IP address: the local semantic search model (EmbeddingGemma-300M,
+  ~318 MB, `EMBEDDER_FILE`, `host/processes/embedder-model.ts`) downloaded on demand after setup finishes from Hugging Face
+  (`huggingface.co`) and its verified CDN redirect hosts (`cdn-lfs.huggingface.co`, `cdn-lfs-us-1.huggingface.co`,
+  `cdn-lfs.hf.co`, `cdn-lfs-us-1.hf.co`, `cas-bridge.xethub.hf.co`, `transfer.xethub.hf.co`, `us.aws.cdn.hf.co`,
+  `cdn.hf.co`) with `credentials: "omit"` and full SHA-256 verification before activating local embeddings (off: turn off
+  `search.semanticModel`, which cancels the download and keeps keyword search offline); the describer's model files from Hugging Face
   (`huggingface.co`, once, when `describePhotos` is on); RemCTL from its GitHub release (`github.com`, once, when
   Reminders is his to-do list's backend); `imessage-cli` from beeper/platform-imessage's GitHub release (`github.com`,
   once, when he turns iMessage automation on); Life.app's update check, Sparkle reading the latest release's

@@ -1,6 +1,7 @@
-import { clock, HOUR, MIN } from "../../core/clock";
+import { clock, HOUR, isMeasuredCopy, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { TEST } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
@@ -12,6 +13,7 @@ import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { hasPairedPhone } from "../connector/oauth-store";
 import { offerPausedImportReports } from "../integrations/paused-import-requests";
 import {
   deliverExactAlertPush,
@@ -26,7 +28,15 @@ import {
   lookForPaymentsDone,
 } from "../owner-requests/done-seen";
 import { sweepDraftFiles } from "../owner-requests/draft-files";
+import { hostPlatform } from "../platform/host-platform";
+import {
+  ensureEmbedderModel,
+  isEmbedderModelDisabled,
+  verifyCachedEmbedderModel,
+} from "../processes/embedder-model";
 import { rotateProcessLogs } from "../processes/process-logs";
+import { hasVoiceJobs, voiceStart } from "../processes/voice";
+import { isSetUp } from "../setup/init";
 import { chatFilterReader } from "./chat-filter-reader";
 import { describePhotos } from "./describe-photos";
 import { supervisedJob } from "./job-status";
@@ -178,6 +188,67 @@ export const runExactAlertsJob = (
 const refreshStyles = styleRefresher();
 const readChatFilters = chatFilterReader();
 
+/**
+ * Post-setup on-demand semantic search model upkeep (macOS only): never runs during onboarding, pairing, or
+ * tests/measured copies. Reconciles launchd automatically when the model finishes downloading (activating semantic
+ * indexing live without app restart) or when a cached model disappears/fails integrity checks.
+ */
+export async function syncEmbedderModel(
+  deps: {
+    ensure?: typeof ensureEmbedderModel;
+    hasJobs?: () => boolean;
+    isDisabled?: () => boolean;
+    isEligible?: () => boolean;
+    onReady?: () => Promise<void> | void;
+    reconcile?: () => Promise<unknown>;
+    verify?: () => Promise<string | undefined>;
+  } = {}
+): Promise<void> {
+  const isEligible =
+    deps.isEligible ??
+    (() =>
+      !hostPlatform.windows &&
+      !TEST &&
+      !isMeasuredCopy() &&
+      isSetUp() &&
+      hasPairedPhone());
+  if (!isEligible()) {
+    return;
+  }
+  const hasJobs = deps.hasJobs ?? hasVoiceJobs;
+  const reconcile = deps.reconcile ?? (() => voiceStart());
+  const isDisabled = deps.isDisabled ?? (() => isEmbedderModelDisabled());
+  const verify =
+    deps.verify ??
+    (() =>
+      verifyCachedEmbedderModel(undefined, undefined, { fastStamp: false }));
+  if (isDisabled()) {
+    if (hasJobs()) {
+      await reconcile();
+    }
+    return;
+  }
+  const verified = await verify();
+  if (verified !== undefined) {
+    return;
+  }
+  if (hasJobs()) {
+    // Stop any stale voice-embedder launchd job before downloading if the file disappeared or failed integrity.
+    await reconcile();
+  }
+  const ensure = deps.ensure ?? ensureEmbedderModel;
+  await ensure({
+    onReady: async () => {
+      await reconcile();
+      if (deps.onReady !== undefined) {
+        await deps.onReady();
+      } else {
+        embedEvery();
+      }
+    },
+  });
+}
+
 /** Named jobs retain their original startup order and individual cadence. */
 const WATCH_JOB_DEFINITIONS: {
   every: number;
@@ -216,6 +287,11 @@ const WATCH_JOB_DEFINITIONS: {
     every: MIN,
     name: "watch.resources",
     run: () => (isOwnLife() ? sampleResources() : undefined),
+  },
+  {
+    every: EMBED_EVERY,
+    name: "watch.embedder-model",
+    run: () => syncEmbedderModel(),
   },
   {
     every: EMBED_EVERY,

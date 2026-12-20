@@ -12,7 +12,6 @@ import {
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
-import { EMBEDDER_FILE } from "@life/server/src/core/embedder";
 import { digest } from "@life/server/src/core/hash";
 import type { Pin } from "@life/server/src/core/pinned";
 import {
@@ -315,8 +314,7 @@ const unpackVoiceTools = async (): Promise<void> => {
 
 const copyResources = async (): Promise<void> => {
   writeRollbackShape(resources);
-  const [embedderModel] = await Promise.all([
-    fetched(EMBEDDER_FILE),
+  await Promise.all([
     mkdir(join(resources, "embedder"), { recursive: true }),
     mkdir(join(resources, "identity"), { recursive: true }),
   ]);
@@ -327,7 +325,6 @@ const copyResources = async (): Promise<void> => {
       join(ROOT, "licenses", "Apache-2.0.txt"),
       join(resources, "Apache-2.0.txt")
     ),
-    cp(embedderModel, join(resources, "embedder", "model.gguf")),
     writeFile(
       join(resources, "embedder", "NOTICE"),
       "The model (EmbeddingGemma-300M) is Gemma, provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n"

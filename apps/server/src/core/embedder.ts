@@ -10,11 +10,54 @@ import { digest } from "./hash";
 /** The model's id, kept on every stored vector: a vector of another model is never compared with this one's. */
 export const EMBEDDER_MODEL = "embeddinggemma-300m-q8";
 export const EMBEDDER_DIMENSIONS = 768;
-/** The model's file, pinned: Life.app bundles it (`scripts/packaging/app.ts`). A new file is a new `EMBEDDER_MODEL`. */
+/** The model's file, pinned: downloaded on demand after setup finishes (`host/processes/embedder-model.ts`). A new file is a new `EMBEDDER_MODEL`. */
 export const EMBEDDER_FILE = {
+  bytes: 333_590_944,
   sha256: "b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63",
   url: "https://huggingface.co/ggml-org/embeddinggemma-300M-GGUF/resolve/0f741b5a6585bd53aeb15cd1372c56f2a0f65e12/embeddinggemma-300M-Q8_0.gguf",
-};
+} as const;
+
+/** Exact HTTPS hosts allowed when downloading `EMBEDDER_FILE` (initial URL + verified Hugging Face CDN redirects). */
+export const EMBEDDER_DOWNLOAD_HOSTS = [
+  "huggingface.co",
+  "cdn-lfs.huggingface.co",
+  "cdn-lfs-us-1.huggingface.co",
+  "cdn-lfs.hf.co",
+  "cdn-lfs-us-1.hf.co",
+  "cas-bridge.xethub.hf.co",
+  "transfer.xethub.hf.co",
+  "us.aws.cdn.hf.co",
+  "cdn.hf.co",
+] as const;
+
+const EMBEDDER_HOST_SET: ReadonlySet<string> = new Set(EMBEDDER_DOWNLOAD_HOSTS);
+
+/** Whether `url` is an authorized HTTPS Hugging Face / CDN download target for `EMBEDDER_FILE`. */
+export function isAllowedEmbedderUrl(
+  url: URL,
+  allowedHosts: ReadonlySet<string> = EMBEDDER_HOST_SET,
+  allowLoopbackHttp = false
+): boolean {
+  if (url.username !== "" || url.password !== "") {
+    return false;
+  }
+  const host = url.hostname.toLowerCase();
+  if (allowLoopbackHttp && url.protocol === "http:" && host === "127.0.0.1") {
+    return allowedHosts.has(host);
+  }
+  if (url.protocol !== "https:" || (url.port !== "" && url.port !== "443")) {
+    return false;
+  }
+  if (allowedHosts.has(host)) {
+    return true;
+  }
+  // Regional Hugging Face CDN edge nodes (e.g. `us.aws.cdn.hf.co`, `eu.aws.cdn.hf.co`).
+  return (
+    allowedHosts === EMBEDDER_HOST_SET &&
+    host.endsWith(".cdn.hf.co") &&
+    host.length > ".cdn.hf.co".length
+  );
+}
 /**
  * The longest input embedded, in UTF-8 bytes, prompt included: an input must fit voice's `--ubatch-size 2048`
  * (`host/processes/voice.test.ts` checks), and Gemma's tokenizer never makes more tokens than bytes (it falls back to bytes),

@@ -45,6 +45,10 @@ import {
   isCloudVoiceAuthorized,
 } from "../setup/computer";
 import { supervisedJob } from "../watcher/job-status";
+import {
+  isEmbedderModelDisabled,
+  readVerifiedEmbedderModelPath,
+} from "./embedder-model";
 
 const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
@@ -122,6 +126,8 @@ export interface VoiceInputs {
   build: string;
   /** Whether this computer supports local Parakeet speech (`hostPlatform.isCapableHere()`). */
   capable: boolean;
+  /** Verified local path of the on-demand semantic search model (`host/processes/embedder-model.ts`), undefined when absent/corrupt/disabled. */
+  embedderModelPath?: string;
   /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
   extra: Record<string, string | undefined>;
   /** His `voice.heyLifeTranscriber` choice: `mai` grants the wake clip's MAI send (`LIFE_WAKE_CLIP_GRANTED`). */
@@ -297,12 +303,14 @@ export const VOICE_LAUNCHES: Record<
   VoiceChild,
   (v: VoiceInputs) => VoiceLaunch | string | undefined
 > = {
-  embedder: ({ at, windows }) =>
-    hostPlatformFor(windows).localVoiceLaunch(() => ({
-      args: embedderArgsOf(join(at.resources, "embedder", "model.gguf")),
-      binary: join(at.helpers, "llama", "llama-server"),
-      env: {},
-    })),
+  embedder: ({ at, embedderModelPath, windows }) =>
+    embedderModelPath !== undefined && embedderModelPath !== ""
+      ? hostPlatformFor(windows).localVoiceLaunch(() => ({
+          args: embedderArgsOf(embedderModelPath),
+          binary: join(at.helpers, "llama", "llama-server"),
+          env: {},
+        }))
+      : undefined,
   identity: ({ at, capable, secrets, windows }) => {
     if (!capable) {
       return undefined;
@@ -362,12 +370,22 @@ export async function readVoiceInputs(
   const backups = isOn("backup");
   const capable = hostPlatform.isCapableHere();
   const current = settings();
+  const embedderModelPath =
+    !hostPlatform.windows &&
+    !isEmbedderModelDisabled(
+      undefined,
+      undefined,
+      current.search?.semanticModel
+    )
+      ? await readVerifiedEmbedderModelPath({ resourcesDir: at.resources })
+      : undefined;
   return {
     at,
     backup: backups ? await readBackup() : undefined,
     backups,
     build: await build(),
     capable,
+    embedderModelPath,
     extra,
     openRouterKey: readOpenRouterKey(),
     heyLifeTranscriber: current.voice?.heyLifeTranscriber,

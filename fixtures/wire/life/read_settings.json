@@ -2148,6 +2148,26 @@
       "value": null
     },
     {
+      "caption": "Download the local search-by-meaning model (~318 MB) after setup finishes",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, downloading automatically after setup finishes without blocking onboarding.",
+        "effect": "When on, Life downloads the model once in the background and verifies its SHA-256 checksum before running local embeddings. When off, Life cancels any download and searches by keywords only.",
+        "note": "Only your Mac's IP address and the pinned model request reach Hugging Face; no personal data leaves your Mac.",
+        "title": "Semantic search model",
+        "what": "Downloads the pinned EmbeddingGemma-300M model (~318 MB) from Hugging Face to this Mac after setup finishes so search can rank by meaning locally."
+      },
+      "isChanged": false,
+      "key": "search.semanticModel",
+      "label": "Semantic search model",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": true
+    },
+    {
       "control": {
         "kind": "switch"
       },
