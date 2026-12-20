@@ -119,10 +119,7 @@
   {
     "locked": "always",
     "stored": "people-inferred.jsonl",
-    "writers": [
-      "memory/episodes/record-inferred.ts:recordInferred",
-      "memory/people/convert-inferred-handles.ts:convertInferredHandles"
-    ]
+    "writers": ["memory/episodes/record-inferred.ts:recordInferred"]
   },
   {
     "locked": "always",

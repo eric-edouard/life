@@ -240,13 +240,13 @@ test("a name or handle is asked about until it reads as someone in truth/ or as 
     (s: string) => reads[s] ?? null,
     [guess("Bob"), guess("Dan", false), guess("Eve", true)]
   );
-  // A Beeper ghost id judged is judged for Life's own bridge's form too.
-  expect(
-    answeredBy(
-      () => "person:inf_kit",
-      [guess("@line__u91_abc:beeper.local", false)]
-    )("_u91_abc")
-  ).toBe(true);
+  const handles = ["@line__u91_abc:bridge.example", "_u91_abc"];
+  const judged = answeredBy(
+    () => "person:inf_kit",
+    [{ ...guess("Kit", false), namesAndHandles: handles }]
+  );
+  expect(handles.map((h) => judged(h))).toEqual([true, true]);
+  expect(judged("_u92_abc")).toBe(false);
   expect(
     ["Claire", "Bob", "Dan", "Eve", "Zed"].map((s) => answered(s))
   ).toEqual([true, false, true, true, false]);

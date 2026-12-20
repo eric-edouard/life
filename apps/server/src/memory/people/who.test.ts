@@ -356,11 +356,14 @@ test("a WhatsApp lid its bridge maps to a phone reads as that phone's person, an
   expect(ruled.canon("person:inf_lid")).toBe("person:inf_lid");
 });
 
-test("one bridged user in Beeper's form and in Life's own bridge's reads as one key", () => {
-  const guess = inferred("inf_kit", ["@line__u91_abc:beeper.local"]);
+test("an inferred person resolves by both recorded handles without extracting a handle from another id", () => {
+  const full = "@line__u91_abc:bridge.example";
+  const single = inferred("inf_kit", [full]);
+  expect(foldsOf([], [single], [], []).resolve("_u91_abc")).toBeNull();
+  const guess = inferred("inf_kit", [full, "_u91_abc"]);
   const { resolve } = foldsOf([], [guess], [], []);
   expect(resolve("_u91_abc")).toBe("person:inf_kit");
-  expect(resolve("@line__u91_abc:beeper.local")).toBe("person:inf_kit");
+  expect(resolve(full)).toBe("person:inf_kit");
   expect(resolve("_u92_abc")).toBeNull();
 });
 

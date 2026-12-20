@@ -206,8 +206,8 @@ test("a chat lands where the archive already holds it: the bridge's room by the 
     },
     ben_10002: { messages: BEN, other: "Ben Ito" },
   });
-  // The bridge knows Ben's chat by its id; Beeper's copy holds four of Ana's five messages under its own chat, the
-  // fourth stamped a little later.
+  // The bridge knows Ben's chat by ID. An earlier archive holds four of Ana's five messages in a separate chat.
+  // Its fourth message has a slightly later timestamp.
   mkdirSync(join(bridges, "instagram"));
   const bridge = new Database(join(bridges, "instagram/instagram.db"));
   bridge.run(
@@ -221,7 +221,7 @@ test("a chat lands where the archive already holds it: the bridge's room by the 
   for (const i of [0, 1, 2, 3]) {
     db.run(
       `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-       values (?, ?, '!beeper:beeper.local', 'Ana', '555', 'Ana', ?, ?, 'TEXT', ?, 0, '2026-10-01T00:00:00.000Z')`,
+       values (?, ?, '!other:archive.example', 'Ana', '555', 'Ana', ?, ?, 'TEXT', ?, 0, '2026-10-01T00:00:00.000Z')`,
       [
         i,
         `$e${i}`,
@@ -241,10 +241,10 @@ test("a chat lands where the archive already holds it: the bridge's room by the 
   }).filter(
     (e) => e.id.endsWith(String(T + 4 * 60_000)) || e.chat === "!ben:life.local"
   );
-  // Ana's fifth message joins Beeper's chat under the id Beeper gave her; Ben's is in the bridge's room, under the bridge's id for him.
+  // Ana's fifth message keeps the archived sender and chat. Ben's uses his current bridge ID and room.
   expect(added.map((e) => [e.chat, e.sender, e.text])).toStrictEqual([
     ["!ben:life.local", "777", "hello"],
-    ["!beeper:beeper.local", "555", "m4"],
+    ["!other:archive.example", "555", "m4"],
   ]);
 });
 

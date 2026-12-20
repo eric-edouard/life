@@ -14,7 +14,7 @@ import { foldsOf } from "./who";
 
 // The likely matches, made-up people: a guess with a handle and someone else going by its whole name.
 
-const LINE = "@line__u1:beeper.local";
+const LINE = "_u1";
 const kit = { ...inferred("inf_kit", [LINE, "+33600000001"]), name: "Kit Lee" };
 const cousin = Person.parse({
   id: "kit-lee",

@@ -161,7 +161,7 @@ test("a Matrix id is no address; a card folded into a person gives them its addr
             confidence: 0.9,
             id: "inf_line",
             name: "Kit",
-            namesAndHandles: ["@line__u91_abc:beeper.local"],
+            namesAndHandles: ["@line__u91_abc:bridge.example"],
             relation: "friend",
           } as InferredPerson,
         ]

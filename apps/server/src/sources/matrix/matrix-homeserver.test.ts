@@ -16,7 +16,7 @@ import {
   roomPeopleOf,
 } from "./matrix-homeserver";
 
-test("the homeserver's rooms are the ones it holds: a room version 12 id has no server part, a Beeper chat key is not one", () => {
+test("the homeserver's rooms are the ones it holds: version 12 ids have no server part and archived rooms may be absent", () => {
   const dir = join(BRIDGES, "..", `hs-${crypto.randomUUID()}`);
   mkdirSync(dir, { recursive: true });
   const file = join(dir, "homeserver.db");
@@ -27,6 +27,7 @@ test("the homeserver's rooms are the ones it holds: a room version 12 id has no 
   db.close();
   const rooms = readHomeserverRooms(file);
   expect(rooms).toContain("!AbCdEf123");
+  expect(rooms).not.toContain("!other:archive.example");
 });
 
 test("a room's features are its bridge's own state event; a room with none has none", () => {

@@ -159,7 +159,6 @@
   "const:BATCHED_FROM": ["5"],
   "const:BATTERY": ["\"/(\\\\d+)%/\""],
   "const:BEARER": ["\"/^Bearer /\""],
-  "const:BEEPER_GHOST": ["\"/^@[a-z0-9]+?_(.+):beeper\\\\.local$/\""],
   "const:BEFORE_MS": ["1000"],
   "const:BETWEEN_WORDS": ["\"/\\\\?=\\\\s+=\\\\?/g\""],
   "const:BIAS": ["-0.6942"],

@@ -92,10 +92,10 @@ test("a handle's kind decides its key: a network's id never reads as whoever's n
   }
   const { resolve } = foldsOf(truth, [], [], []);
   expect(resolve("677777777", "telegram")).toBeNull();
-  // An Instagram id ending the same, read from its source or copied out of it; a Beeper ghost of a Telegram id.
+  // An Instagram id ending the same, read from its source or copied out of it; a Matrix id containing the same digits.
   expect(resolve("17841400677777777", "instagram")).toBeNull();
   expect(resolve("17841400677777777")).toBeNull();
-  expect(resolve("@telegram_677777777:beeper.local")).toBeNull();
+  expect(resolve("@telegram_677777777:bridge.example")).toBeNull();
   // A GitHub login shaped like a phone is a login.
   const ann = now("card-ann", "Ann Lee", ["+1 415-555-0123"]);
   expect(

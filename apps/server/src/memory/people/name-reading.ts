@@ -17,17 +17,9 @@ import type { ContactNow } from "./contact-people";
 // key only when its kind says so (where it was read, `HandleFrom`): a network's id never meets a phone's digits.
 // `who.ts` folds what it reads.
 
-/** A bridged user as Beeper writes it (`@line__u9:beeper.local`): the network's prefix and Beeper's server around the localpart Life's own bridge keeps (`_u9`). */
-const BEEPER_GHOST = /^@[a-z0-9]+?_(.+):beeper\.local$/;
-
-/** A name or handle's lookup keys: as given, lowercased, normalized; a Beeper ghost id also as its localpart, so both bridges' ids for one user read as one. */
+/** Lookup uses the supplied handle and its ordinary text keys. Alternate handles come from the person's records. */
 export const keysOf = (s: string) =>
-  [
-    s.trim(),
-    s.trim().toLowerCase(),
-    nameKey(s),
-    s.trim().match(BEEPER_GHOST)?.[1],
-  ].filter((k): k is string => !!k);
+  [s.trim(), s.trim().toLowerCase(), nameKey(s)].filter((k) => !!k);
 
 /**
  * A name or handle's contact key, by where it was read (`from`): a Contacts field's always, a source's number when its

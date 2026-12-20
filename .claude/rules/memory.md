@@ -38,7 +38,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
 | `people-contacts.jsonl` | `memory/people/record-contact-people.ts:recordContactPeople` | always |
-| `people-inferred.jsonl` | `memory/episodes/record-inferred.ts:recordInferred`, `memory/people/convert-inferred-handles.ts:convertInferredHandles` | always |
+| `people-inferred.jsonl` | `memory/episodes/record-inferred.ts:recordInferred` | always |
 | `personas/*` | `personal/personas.ts:personas` | always |
 | `project-situations/*` | `memory/pages/project-situations.ts:projectSituations` | always |
 | `publications.jsonl` | `memory/units/record-publication.ts:recordPublication` | always |

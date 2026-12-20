@@ -292,7 +292,7 @@ test("same person: Same person folds the guess into the other; Different people 
   const pair = requestOf(
     samePersonRefOf("person:inf_kit", "person:kit-lee"),
     "same person",
-    ["@line__u1:beeper.local", "+33600000001"]
+    ["_u1", "+33600000001"]
   );
   await answerRequest(pair, { options: ["same-person"] });
   await answerRequest(pair, { options: ["not-this-person"] });
@@ -300,7 +300,7 @@ test("same person: Same person folds the guess into the other; Different people 
     { from: "person:inf_kit", kind: "same-person", to: "person:kit-lee" },
     {
       kind: "not-this-person",
-      nameOrHandle: "@line__u1:beeper.local",
+      nameOrHandle: "_u1",
       person: "person:kit-lee",
     },
     {
