@@ -10,15 +10,15 @@ import { signedOutProvidersAt } from "../runtimes/t3/t3-catalog";
 
 function readUpdate(dir: string, now: number) {
   const snapshot = readHostUpdateStatus(dir, now);
-  if (!snapshot) return;
+  if (!snapshot) return undefined;
   const { current, deferred, phase, platform, target } = snapshot.status;
   if (
-    deferred ||
+    deferred === true ||
     (phase !== "desktop" && phase !== "available") ||
-    !target ||
+    target === undefined ||
     Bun.semver.order(target, current) !== 1
   )
-    return;
+    return undefined;
   return {
     at: snapshot.at,
     update: {
@@ -71,7 +71,7 @@ export function refreshMainSessionHealth(
   }
   try {
     const sources = enabledSources(undefined, config.sources)
-      .filter((s) => s.messaging && appHere(s))
+      .filter((s) => s.messaging === true && appHere(s))
       .map((s) => s.name);
     messaging = readMessaging(path, sources);
   } catch {
@@ -92,7 +92,7 @@ export function mainSessionHealthAt(now: number) {
       ? [{ source, state, ...(reads === 1 ? { reads: true } : {}) }]
       : [];
   });
-  if (!update && !signIn.length && !networks.length) return;
+  if (!update && !signIn.length && !networks.length) return undefined;
   return {
     ...(update ? { update } : {}),
     ...(signIn.length ? { signIn } : {}),

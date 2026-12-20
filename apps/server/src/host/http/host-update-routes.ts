@@ -37,7 +37,8 @@ function publishDecision(
     linkSync(temp, join(dir, `decision-${decision.offerId}.json`));
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
+    if (error instanceof Error && "code" in error && error.code === "EEXIST")
+      return false;
     throw error;
   } finally {
     rmSync(temp, { force: true });
@@ -95,7 +96,7 @@ export function watchServingConnector(port: number, dir = DIR) {
       // No ongoing loopback traffic or health writes outside a recovery rehearsal or update.
       const tx = readJson<{ phase?: string }>(join(dir, "transaction.json"));
       if (
-        !tx?.phase ||
+        tx?.phase === undefined ||
         ![
           "installing",
           "validating",
@@ -122,5 +123,7 @@ export function watchServingConnector(port: number, dir = DIR) {
     }
   };
   void probe();
-  return setInterval(probe, REFRESH).unref();
+  return setInterval(() => {
+    void probe();
+  }, REFRESH).unref();
 }

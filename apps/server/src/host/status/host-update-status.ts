@@ -39,14 +39,18 @@ const Status = z.strictObject({
 export function readHostUpdateStatus(dir: string, now: number) {
   const file = join(dir, "status.json");
   const stat = statSync(file, { throwIfNoEntry: false });
-  if (!stat?.isFile() || stat.size > MAX_STATUS_BYTES) return;
+  if (stat?.isFile() !== true || stat.size > MAX_STATUS_BYTES) return undefined;
   const parsed = Status.safeParse(readJson(file));
-  if (!parsed.success) return;
+  if (!parsed.success) return undefined;
   const { at, ...status } = parsed.data;
-  if (at > now || now - at >= MIN) return;
+  if (at > now || now - at >= MIN) return undefined;
   if (status.phase === "available") {
-    if (!status.offerId || !status.target || status.target === status.current)
-      return;
-  } else if (status.offerId) return;
+    if (
+      status.offerId === undefined ||
+      status.target === undefined ||
+      status.target === status.current
+    )
+      return undefined;
+  } else if (status.offerId !== undefined) return undefined;
   return { at, status };
 }

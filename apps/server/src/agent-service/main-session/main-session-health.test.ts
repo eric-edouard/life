@@ -41,7 +41,7 @@ afterEach(async () => {
   setSystemTime();
   refreshMainSessionHealth(at, dir, path, { sources: [], updateChecks: false });
   await refreshAgentChoices(
-    { config: async () => ({ providers: [] }) },
+    { config: () => Promise.resolve({ providers: [] }) },
     choices
   );
 });
@@ -105,16 +105,16 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     models: [],
   };
   const client = {
-    config: async () => {
+    config: () => {
       calls++;
-      return {
+      return Promise.resolve({
         providers: [
           account,
           { ...account, driver: "codex", enabled: false },
           { ...account, driver: "private", installed: false },
           { ...account, driver: "private", auth: { status: "unknown" } },
         ],
-      };
+      });
     },
   };
   let now = at;
@@ -127,7 +127,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     reachPass(chat, {
       now: () => now,
       stamp: join(dir, "stamp"),
-      reaches: async () => reaches,
+      reaches: () => Promise.resolve(reaches),
     });
   try {
     await refreshAgentChoices(client, choices);
@@ -165,7 +165,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     expect(mainSessionHealthAt(now)).toBeUndefined();
     await refreshAgentChoices(client, choices);
     await expect(
-      refreshAgentChoices({ config: async () => null }, choices)
+      refreshAgentChoices({ config: () => Promise.resolve(null) }, choices)
     ).rejects.toThrow();
     expect(mainSessionHealthAt(now)).toBeUndefined();
   } finally {
