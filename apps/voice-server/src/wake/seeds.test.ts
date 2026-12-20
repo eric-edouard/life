@@ -48,12 +48,25 @@ describe("wake onboarding seeds", () => {
     });
     expect(before).toEqual({ count: 0, state: "needed", target: 1 });
 
+    // Decoded WAV longer than 20 s (e.g. concatenated Ogg streams) is rejected and not retained.
+    const tooLong = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
+      ffmpegBinary: "/bin/sh",
+      platform: "darwin",
+      stateDir: dir,
+      transcodeFn: async (_in, out) => {
+        writeFileSync(out, new Uint8Array(44 + 24 * 32_000));
+        return true;
+      },
+    });
+    expect(tooLong).toEqual({ count: 0, state: "retry", target: 1 });
+
+    // Valid 5 s decoded WAV (44 + 5 * 32_000 bytes) is retained cleanly.
     const saved = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
       ffmpegBinary: "/bin/sh",
       platform: "darwin",
       stateDir: dir,
       transcodeFn: async (_in, out) => {
-        writeFileSync(out, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
+        writeFileSync(out, new Uint8Array(44 + 5 * 32_000));
         return true;
       },
     });
@@ -82,6 +95,12 @@ describe("wake onboarding seeds", () => {
       method: "POST",
     });
     expect(noConsent.status).toBe(400);
+    const noConsentBody = (await noConsent.json()) as {
+      error: string;
+      message: string;
+    };
+    expect(noConsentBody.error).toBe("invalid_request");
+    expect(noConsentBody.message).toContain("X-Wake-Seed-Consent");
 
     // Too-short clip (1 s < 3 s) with consent returns retry cleanly.
     const tooShort = await app.request("/owner-voice/wake-seeds", {

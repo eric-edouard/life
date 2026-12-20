@@ -112,16 +112,18 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
                     Text(
-                        "One quick step left: say “Hey Life” five times so your Mac can personalize wake detection for your voice."
+                        "One optional step: say “Hey Life” five times to save a local sample on your Mac for future wake-word personalization."
                     )
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Teach “Hey Life”") { enterWakeMode() }.buttonStyle(.pill(.filled))
                     Button("Skip for now") { dismiss() }.buttonStyle(.pill(.quiet))
                 } else if case .wakeReady = stage {
                     Glyph(.tick).foregroundStyle(Palette.ok)
-                    Text("“Hey Life” is set up").font(.onboardingTitle)
-                    Text("Your Mac saved your sample locally and will personalize wake detection automatically.")
-                        .font(.onboardingLead).foregroundStyle(Palette.muted)
+                    Text("“Hey Life” sample saved").font(.onboardingTitle)
+                    Text(
+                        "Saved locally on your Mac. It will be included if Life later retrains your wake model on this Mac."
+                    )
+                    .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                 } else {
                     Glyph(.mic).foregroundStyle(Palette.ai)

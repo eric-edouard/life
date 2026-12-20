@@ -103,7 +103,8 @@ export function ownerVoiceRoutes({ config, db }: Services) {
         ) {
           return c.json(
             {
-              error:
+              error: "invalid_request" as const,
+              message:
                 "Explicit local retention consent (X-Wake-Seed-Consent: local-retain) is required.",
             },
             400

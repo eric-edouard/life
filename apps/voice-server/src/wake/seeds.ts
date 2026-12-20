@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readdirSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -24,6 +25,10 @@ import { resolveLocalFfmpeg } from "./clips";
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
 export const WAKE_SEED_CONSENT_VALUE = "local-retain";
 export const WAKE_SEED_TARGET = 1; // One guided 5-repetition recording (or multiple clips) seeds training.
+const MIN_SEED_SECONDS = 3;
+const MAX_SEED_SECONDS = 20;
+const PCM16_MONO_16KHZ_BYTES_PER_SEC = 32_000;
+const WAV_HEADER_BYTES = 44;
 
 export type WakeSeedState = "needed" | "ready" | "retry" | "unavailable";
 
@@ -135,6 +140,16 @@ export async function saveWakeSeed(
       ? await opts.transcodeFn(tempInput, tempWav)
       : await transcodeOggToWav(ffmpeg!, tempInput, tempWav);
     if (!ok) {
+      const count = countSeedWavs(dir);
+      return { count, state: "retry", target: WAKE_SEED_TARGET };
+    }
+    // Validate the decoded 16 kHz mono PCM16 WAV duration so concatenated Ogg streams cannot exceed 20 s.
+    const pcmBytes = Math.max(0, statSync(tempWav).size - WAV_HEADER_BYTES);
+    const decodedSeconds = pcmBytes / PCM16_MONO_16KHZ_BYTES_PER_SEC;
+    if (
+      decodedSeconds < MIN_SEED_SECONDS ||
+      decodedSeconds > MAX_SEED_SECONDS
+    ) {
       const count = countSeedWavs(dir);
       return { count, state: "retry", target: WAKE_SEED_TARGET };
     }
