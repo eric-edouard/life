@@ -563,10 +563,9 @@ class Admission(Fixture):
         pr_head = self.ready
         pr_tree = turn.git("rev-parse", f"{pr_head}^{{tree}}")
         turn.git("push", "-q", "origin", "HEAD:topic")
-        # Switch to a different branch with a different commit AND an uncommitted file.
+        # Switch to a clean checkout of main under another branch name: not the PR's branch.
         turn.git("checkout", "-q", "-b", "other-work", self.base)
-        other_head = self.commit("unrelated local branch", "OTHER.md")
-        Path("scratch.txt").write_text("untracked local file\n")
+        other_head = turn.git("rev-parse", "HEAD")
         self.assertNotEqual(other_head, pr_head)
 
         data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
@@ -584,7 +583,7 @@ class Admission(Fixture):
             f"pathlib.Path({str(captured)!r}).write_text(pathlib.Path(os.environ['LIFE_PUBLICATION_RECORD']).read_text())\n"
             f"print('Verified remote squash ' + 'a' * 40 + ' on origin/main for #7')\n"
         )
-        # 1. Merging from another branch (even with local untracked changes) admits and records the fetched PR head.
+        # 1. Merging from another branch admits and records the fetched PR head.
         with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", (sys.executable, str(door_script))):
             turn.main("merge", "7")
         recorded = json.loads(captured.read_text())
@@ -664,7 +663,7 @@ class Admission(Fixture):
         turn.git("checkout", "-q", "topic")
         self.assertNotEqual(turn.git("rev-parse", "HEAD"), pr_head)
         with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("true",)):
-            with self.assertRaisesRegex(SystemExit, "Local branch topic .* differs from PR head"):
+            with self.assertRaisesRegex(SystemExit, "neither origin/main nor the PR head|Local branch topic .* differs from PR head"):
                 turn.main("merge", "7")
         self.assertFalse(self.path.exists())
 
@@ -747,16 +746,16 @@ class Admission(Fixture):
         # 1. Uncommitted edit to .work-on-code.json is refused before DOOR runs.
         Path(".work-on-code.json").write_text('{"strict":[]}\n')
         with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("false",)):
-            with self.assertRaisesRegex(SystemExit, "local changes in door files"):
+            with self.assertRaisesRegex(SystemExit, "local changes in this checkout"):
                 turn.main("merge", "7")
         turn.git("checkout", "--", ".work-on-code.json")
 
-        # 2. Untracked file inside a door directory is also refused.
+        # 2. An untracked file is also refused (it could shadow a module the door imports).
         extra_door = Path("scripts/doors/untracked.py")
         extra_door.parent.mkdir(parents=True, exist_ok=True)
         extra_door.write_text("# stray\n")
         with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("false",)):
-            with self.assertRaisesRegex(SystemExit, "local changes in door files"):
+            with self.assertRaisesRegex(SystemExit, "local changes in this checkout"):
                 turn.main("merge", "7")
         extra_door.unlink()
 
@@ -768,7 +767,7 @@ class Admission(Fixture):
         turn.git("-C", str(other), "commit", "-qm", "tighten strict policy")
         turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
         with patch.object(turn, "read", fake_read), patch.object(turn, "DOOR", ("false",)):
-            with self.assertRaisesRegex(SystemExit, "Refresh this checkout on origin/main"):
+            with self.assertRaisesRegex(SystemExit, "neither origin/main nor the PR head"):
                 turn.main("merge", "7")
         self.assertFalse(self.path.exists())
 
