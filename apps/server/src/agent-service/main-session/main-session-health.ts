@@ -71,7 +71,7 @@ export function refreshMainSessionHealth(
   }
   try {
     const sources = enabledSources(undefined, config.sources)
-      .filter((s) => s.messaging === true && appHere(s))
+      .filter((s) => s.messaging !== undefined && appHere(s))
       .map((s) => s.name);
     messaging = readMessaging(path, sources);
   } catch {

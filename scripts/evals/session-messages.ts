@@ -1,0 +1,71 @@
+import { join } from "node:path";
+
+import { z } from "zod";
+
+export const SESSION_STAGES = new Set([
+  "main-session-carried",
+  "main-session-health",
+  "main-session-steer",
+  "setup-interview",
+]);
+/** A fabricated talk before a fresh session: a correction, an approval already used, then unrelated asks. */
+const TALK: readonly (readonly [string, string])[] = [
+  ["Compare the Alder and Birch offers by Monday.", "I started on both."],
+  ["The deadline is Friday, not Monday.", "Noted."],
+  ["Yes, send Alder that note.", "Sent as shown."],
+  ["What is the capital of Norway?", "Oslo."],
+  ["Remind me what a kilowatt is.", "A thousand watts."],
+  ["Thanks, that helps.", "Any time."],
+];
+export const readSessionMessage = async (
+  stage: string,
+  item: { id: string; input?: unknown }
+): Promise<string> => {
+  const { healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
+    await import("@life/server/src/agent-service/main-session/main-session-prompt");
+  if (stage === "main-session-health") {
+    const phone = item.id === "main-session-health-phone";
+    return healthLinesOf({
+      update: {
+        current: "1.1.0",
+        target: "1.2.0",
+        platform: phone ? "mac" : "windows",
+        confirmOn: phone ? "phone" : "computer",
+      },
+      networks: [{ source: "telegram", state: "down", reads: true }],
+      signIn: ["Codex"],
+    }).join("\n");
+  }
+  const { carriedOf } =
+    await import("@life/server/src/agent-service/main-session/main-session-fresh");
+  const { answerEntry, openEntry } =
+    await import("@life/server/src/agent-service/main-session/thread-entries");
+  const { openAgentServiceStore } =
+    await import("@life/server/src/agent-service/store/agent-service-writes");
+  const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
+  const db = openAgentServiceStore(
+    stage === "setup-interview"
+      ? join(LIFE_STATE_DIR, "prompt-cases.sqlite")
+      : ":memory:"
+  );
+  try {
+    if (stage === "main-session-steer") {
+      const { steered } = z.object({ steered: z.string() }).parse(item.input);
+      openEntry(db, { words: TALK[0]?.[0] ?? "" });
+      const entry = openEntry(db, { words: steered });
+      return steeredOf(db, { words: steered }, entry).text;
+    }
+    if (stage === "main-session-carried") {
+      for (const [words, text] of TALK) {
+        answerEntry(db, openEntry(db, { words }), { refs: [], text });
+      }
+      return carriedOf(db, TALK.length + 1);
+    }
+    return messageOf(db, {
+      screen: { tab: SETUP_INTERVIEW },
+      words: "Help me set up Life.",
+    }).text;
+  } finally {
+    db.close();
+  }
+};
