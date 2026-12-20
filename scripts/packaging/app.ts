@@ -5,7 +5,6 @@ import {
   open,
   readdir,
   readFile,
-  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
