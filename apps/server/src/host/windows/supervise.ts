@@ -36,6 +36,8 @@ import {
 } from "../setup/computer-handoffs";
 import { enableWhatsapp } from "../setup/connect-whatsapp";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
+import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
 import { publishLinkFailure } from "../status/whatsapp-link-health";
 import type { Child } from "./children";
@@ -48,8 +50,6 @@ import {
 } from "./children";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
-import type { SetupReporter, SupervisorStage } from "./setup-reporting";
-import { createSetupReporter } from "./setup-reporting";
 import { serveSetup } from "./setup-server";
 import {
   readSpeechModel,

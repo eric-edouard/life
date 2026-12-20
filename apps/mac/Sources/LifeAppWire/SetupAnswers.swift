@@ -17,6 +17,11 @@ public struct CloudFolder: Decodable, Identifiable, Sendable {
     public var id: String { path }
 }
 
+/// `life settings setup-report status` (`createSetupReporter().mac(["status"])`, `host/setup/setup-reporting.ts`).
+public enum SetupReportStatus: String, Decodable, Sendable {
+    case off, on, paired
+}
+
 /// `life settings`, the parts setup reads: the sources Life reads now and the configured engine.
 public struct SetupSettings: Decodable, Sendable {
     /// Configured AI engine (`claude`, `codex`, `openrouter`), when set.

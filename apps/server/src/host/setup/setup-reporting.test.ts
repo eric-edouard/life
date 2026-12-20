@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readSettings, setSettings } from "../../core/settings";
-import { REFUSED_HELPER } from "./children";
 import {
   createSetupReporter,
   STALL_MS,
@@ -86,9 +85,9 @@ describe("setup reporting", () => {
     const refused = reporter.command(["connect-google", "avery@example.com"]);
     refused.end({
       code: 1,
-      error: REFUSED_HELPER,
       isAborted: false,
       isReadOnly: false,
+      isRefused: true,
     });
     expect(sent.map((s) => s.event)).toEqual([
       "setup_started",

@@ -1,4 +1,5 @@
 import Foundation
+import LifeAppWire
 import Observation
 
 /// Only fixed setup events reach the helper. It checks the stored switch and phone again before every capture.
@@ -35,10 +36,16 @@ public final class SetupProgress {
         let version = generation
         let result = await run(["settings", "setup-report", "status"])
         guard version == generation, !isSaving else { return }
-        let status = try? JSONDecoder().decode(String.self, from: Data(result.out.utf8))
+        switch HelperRead.parse(SetupReportStatus.self, code: result.code, out: result.out) {
+        case .success(let status):
+            isOn = status == .on
+            paired = status == .paired
+        case .failure(let failure):
+            if failure != .decode { HelperRead.log(failure) }
+            isOn = false
+            paired = false
+        }
         isReady = true
-        isOn = result.code == 0 && status == "on"
-        paired = status == "paired"
     }
 
     public func set(_ on: Bool) {

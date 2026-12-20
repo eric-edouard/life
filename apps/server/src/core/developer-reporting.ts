@@ -19,7 +19,7 @@ const Reporting = z
   .object({
     analytics: z.union([Consent, z.literal(false)]).optional(),
     diagnostics: z.union([Consent, z.literal(false)]).optional(),
-    // Setup's progress (`host/windows/setup-reporting.ts`): on until he says no (`false`); its ID is drawn at its first event.
+    // Setup's progress (`host/setup/setup-reporting.ts`): on until he says no (`false`); its ID is drawn at its first event.
     setup: z.union([Consent, z.literal(false)]).optional(),
   })
   .strict();
