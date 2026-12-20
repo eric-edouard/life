@@ -6,6 +6,8 @@ import { execOk } from "@life/server/src/core/proc";
 import { isNewerVersion } from "@life/server/src/host/windows/update";
 
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { isSignedBy } from "./sparkle-signature";
+export { isSignedBy } from "./sparkle-signature";
 
 // The release's install, update and rollback proof, on the runner that built it, before anything is published:
 //   bun scripts/release/check-mac-update.ts <new Life-x.y.z.zip> <its appcast.xml> <previous release's Life zip>
@@ -55,30 +57,6 @@ export function edSignatureOf(appcast: string, zipName: string) {
     throw new Error(`appcast.xml lists no signed ${zipName}`);
   }
   return signature;
-}
-
-/** Whether `signature` (base64) signs `data` under the raw Ed25519 `publicKey` (base64), as Sparkle checks it. */
-const bytesForCrypto = (data: Uint8Array): Uint8Array<ArrayBuffer> =>
-  new Uint8Array(data);
-
-export async function isSignedBy(
-  data: Uint8Array,
-  signature: string,
-  publicKey: string
-) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    bytesForCrypto(Buffer.from(publicKey, "base64")),
-    "Ed25519",
-    false,
-    ["verify"]
-  );
-  return crypto.subtle.verify(
-    "Ed25519",
-    key,
-    bytesForCrypto(Buffer.from(signature, "base64")),
-    bytesForCrypto(data)
-  );
 }
 
 async function check(newZip: string, appcastFile: string, oldZip: string) {

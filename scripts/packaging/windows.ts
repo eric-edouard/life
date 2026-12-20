@@ -32,6 +32,8 @@ import { parseScriptArgs } from "../shared/script-cli";
 import { copyGoogleClient } from "./google-client";
 import { buildResources, COMPILE_FLAGS } from "./helper";
 import { REPORTING_FLAGS } from "./reporting-flags";
+import { writeRollbackShape } from "./rollback-shape";
+import { windowsFeedWith } from "./windows-feed";
 import { copyWindowsT3 } from "./windows-t3";
 import UV_WINDOWS from "./windows-uv.json" with { type: "json" };
 
@@ -278,6 +280,7 @@ async function build(version: string) {
   // The files it reads, its pinned tools and voice's server, all beside the exe (`core/paths.ts` puts `tools\bin` first
   // on the PATH its children inherit).
   await buildResources(join(APP, "resources"));
+  const shape = writeRollbackShape(join(APP, "resources"));
   await copyGoogleClient(join(APP, "resources"));
   await copyFile(
     join(ROOT, "scripts", "voice", "retrain-wake-model.py"),
@@ -325,6 +328,13 @@ async function build(version: string) {
       }),
     ],
     { timeout: 900_000 }
+  );
+  const feedFile = join(RELEASES, FEED_FILE);
+  await writeFile(
+    feedFile,
+    windowsFeedWith(await readFile(feedFile, "utf8"), version, {
+      RollbackShape: shape,
+    })
   );
   console.log(
     `windows: ${RELEASES} (Setup.exe, the full package, ${FEED_FILE})`

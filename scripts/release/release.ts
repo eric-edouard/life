@@ -6,6 +6,7 @@ import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import { sparklePublicKey } from "./sparkle-signature";
 
 // Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
@@ -94,8 +95,6 @@ const sparklePrivateKey = await secret(
   "SPARKLE_ED_PRIVATE_KEY",
   "Life Sparkle EdDSA key/password"
 );
-// The public half of Sparkle's key pair, which every app carries as SUPublicEDKey: a new pair changes it here.
-const sparklePublicKey = "J3CtCGPj/CZ3Uk/nJ19xnb8ApFSYzm8rdOIlzyhNohk=";
 // What the build of the app is told (Bun's child processes do not see a changed `process.env`): the identity to sign
 // with, the app's feed (the latest release's appcast), its Sparkle public key, and the Google client's file.
 const env = {

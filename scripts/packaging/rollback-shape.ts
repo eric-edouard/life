@@ -1,0 +1,89 @@
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Release review must add every new durable format, startup writer or dependency
+// that upgrades a store here and exercise reopening synthetic prior data.
+const server = [
+  "agent-service-reads/agent-service-schema.ts",
+  "agent-service-reads/agent-service-shape.ts",
+  "agent-service-reads/store-copies.ts",
+  "agent-service/store/*.ts",
+  "core/{agent-role,developer-reporting,engine,model-selection,preferences,settings,source-name,sqlite}.ts",
+  "records/*.ts",
+  // Additional persisted records in stored-schema-inventory.test.ts.
+  "core/replay-intent.ts",
+  "core/replay-wake.ts",
+  "host/design/design-basics.ts",
+  "memory/communication-styles/style-wants.ts",
+  "memory/ledger/instructions.ts",
+  "memory/owner-requests/submitted-request-events.ts",
+  "memory/units/told-life.ts",
+  "memory/identity/read-truth.ts",
+  "sources/archive/*.ts",
+  "sources/voice-server/voice-store.ts",
+  "sources/health/apple-health-sync.ts",
+  "sources/photos/photos-descriptions.ts",
+  "memory/index/memory-store.ts",
+  "memory/matters/matter-index-schema.ts",
+  "memory/store/projection.ts",
+  "memory/units/{period,passage}-writer.ts",
+  "memory/search/{vectors,chat-search-index,index-writer}.ts",
+  "host/messaging/{chat-changes,network-reach}.ts",
+  "core/pinned.ts",
+  "host/messaging/bridges.ts",
+  "sources/shared/networks.ts",
+];
+
+const inputs = [
+  ...server.map((path) => `apps/server/src/${path}`),
+  // Includes the exact Drizzle migrator and the parsers of strict records.
+  "bun.lock",
+  "packages/voice-db/src/index.ts",
+  "packages/voice-db/src/schema/*.ts",
+  "packages/voice-db/src/migrations/*.sql",
+  "packages/voice-db/src/migrations/meta/_journal.json",
+  "docs/plans/2026-12-10-rebuild-data-changes/*.md",
+  "scripts/packaging/embedded-t3-pin.json",
+  "scripts/packaging/embedded-t3-patches/*.patch",
+  "apps/whatsapp-link/go.mod",
+  "apps/whatsapp-link/go.sum",
+  "apps/whatsapp-link/*.go",
+];
+
+const sha256 = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
+
+export function rollbackInputs(root: string) {
+  const paths = inputs.flatMap((pattern) => {
+    const files = [
+      ...new Bun.Glob(pattern).scanSync({ cwd: root, onlyFiles: true }),
+    ]
+      .map((path) => path.replaceAll("\\", "/"))
+      .filter(
+        (path) => !path.endsWith(".test.ts") && !path.endsWith("_test.go")
+      );
+    if (!files.length) {
+      throw new Error(`Missing rollback input: ${pattern}`);
+    }
+    return files;
+  });
+  return paths.sort();
+}
+
+export function rollbackShape(root = join(import.meta.dir, "../..")) {
+  const manifest = rollbackInputs(root).map((path) => {
+    const source = readFileSync(join(root, path), "utf8").replaceAll(
+      "\r\n",
+      "\n"
+    );
+    return [path, sha256(source)];
+  });
+  return sha256(JSON.stringify(manifest));
+}
+
+export function writeRollbackShape(resources: string) {
+  const shape = rollbackShape();
+  writeFileSync(join(resources, "rollback-shape.txt"), shape);
+  return shape;
+}

@@ -38,6 +38,7 @@ import { buildEmbeddedT3 } from "./embedded-t3-build";
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
+import { writeRollbackShape } from "./rollback-shape";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
@@ -309,6 +310,7 @@ const unpackVoiceTools = async (): Promise<void> => {
 };
 
 const copyResources = async (): Promise<void> => {
+  writeRollbackShape(resources);
   const [embedderModel] = await Promise.all([
     fetched(EMBEDDER_FILE),
     mkdir(join(resources, "embedder"), { recursive: true }),

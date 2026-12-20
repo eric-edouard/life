@@ -1,5 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 
+import { rollbackShape } from "../packaging/rollback-shape";
+import { windowsFeedWith } from "../packaging/windows-feed";
 import { parseScriptArgs } from "../shared/script-cli";
 
 // Embeds only the human-approved release notes body (without the generated header, change range, voice contract or
@@ -7,9 +9,7 @@ import { parseScriptArgs } from "../shared/script-cli";
 // publication. Keeps zero external package dependencies so the publish job runs it without `bun install`.
 
 const MAX_FEED_NOTES_CHARS = 8000;
-const PACKAGE_ID = "LifeApp";
 const NUMERIC_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
-const SHA256_HEX = /^[0-9a-f]{64}$/iu;
 const AUDIT_LINE = /^independent privacy audit:/imu;
 const HEADER_START = /^Life v\d+\.\d+\.\d+\nCommit: [0-9a-f]{40}\b/u;
 const SPARKLE_ITEM = /<item\b[^>]*>[\s\S]*?<\/item>/gu;
@@ -197,7 +197,11 @@ const embedAppcastReleaseNotes = (
     );
   }
 
-  const description = `<description sparkle:format="plain-text">${escapeXmlText(safeBody)}</description>`;
+  const shape = `<sparkle:rollbackShape>${rollbackShape()}</sparkle:rollbackShape>`;
+  const prefixShape = target.text.includes(shape)
+    ? ""
+    : `${shape}\n            `;
+  const description = `${prefixShape}<description sparkle:format="plain-text">${escapeXmlText(safeBody)}</description>`;
   let updatedItem: string;
   if (SPARKLE_DESCRIPTION.test(target.text)) {
     updatedItem = target.text.replace(SPARKLE_DESCRIPTION, () => description);
@@ -227,14 +231,6 @@ const embedAppcastReleaseNotes = (
   );
 };
 
-interface VelopackFeed {
-  Assets?: unknown;
-  [key: string]: unknown;
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 /**
  * Embeds plain-text release notes as `ReleaseNotes` on the matching `LifeApp` `Full` asset in Windows
  * `releases.win.json`, preserving every other asset and all integrity fields (`SHA256`, `Size`, `FileName`).
@@ -246,50 +242,7 @@ const embedWindowsReleaseNotes = (
 ): string => {
   assertNumericVersion(version);
   const safeBody = validateNotesBody(notesBody);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(feedJson);
-  } catch (error: unknown) {
-    throw new Error("releases.win.json is not valid JSON", { cause: error });
-  }
-  if (!(isRecord(parsed) && Array.isArray((parsed as VelopackFeed).Assets))) {
-    throw new Error("releases.win.json is missing an Assets array");
-  }
-
-  const assets = (parsed as { Assets: unknown[] }).Assets;
-  const matching = assets.filter(
-    (entry): entry is Record<string, unknown> =>
-      isRecord(entry) &&
-      entry.PackageId === PACKAGE_ID &&
-      entry.Type === "Full" &&
-      entry.Version === version
-  );
-  if (matching.length !== 1) {
-    throw new Error(
-      `releases.win.json must contain exactly one ${PACKAGE_ID} Full asset for version ${version}, found ${matching.length}`
-    );
-  }
-
-  const asset = matching[0];
-  if (!asset) {
-    throw new Error(`releases.win.json has no Full asset for ${version}`);
-  }
-  if (
-    typeof asset.FileName !== "string" ||
-    asset.FileName.trim() === "" ||
-    typeof asset.SHA256 !== "string" ||
-    !SHA256_HEX.test(asset.SHA256) ||
-    typeof asset.Size !== "number" ||
-    !Number.isInteger(asset.Size) ||
-    asset.Size <= 0
-  ) {
-    throw new Error(
-      `releases.win.json Full asset for ${version} is missing valid integrity fields`
-    );
-  }
-
-  asset.ReleaseNotes = safeBody;
-  return `${JSON.stringify(parsed, null, 2)}\n`;
+  return windowsFeedWith(feedJson, version, { ReleaseNotes: safeBody });
 };
 
 interface EmbedFeedsOptions {
