@@ -329,7 +329,7 @@ private actor ShadowWorker {
                 "hey_life.shadow.no_model",
                 [
                     "reason": "missing_file",
-                    "file": meta.file ?? "legacy",
+                    "file": meta.file ?? "unset",
                     "download": downloadOutcome,
                 ])
             return

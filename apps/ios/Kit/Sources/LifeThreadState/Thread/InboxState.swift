@@ -18,7 +18,9 @@ public struct InboxState: Equatable, Sendable {
 
     public private(set) var parts: [Part] = []
 
-    public init() {}
+    public init() {
+        // Empty initial state.
+    }
 
     /// Merges the latest `ThreadRead.opening` while retaining previously shown `.ask` rows that settled during this
     /// visit (so they stay tappable for Undo/Rate). New open asks appear immediately in their live order.

@@ -26,7 +26,7 @@ struct HostUpdateRow: View {
                     }
                 }
                 if let version = updates.lastVersion {
-                    let host = updates.status.map { $0.platform == .mac ? "Mac" : "Windows" } ?? "Computer"
+                    let host = updates.status?.platform == .windows ? "Windows" : "Computer"
                     Text("\(host) · Last confirmed version \(version)").font(.line)
                 }
                 if let status = updates.status, updates.notice == nil, !updates.sending {
@@ -45,13 +45,11 @@ struct HostUpdateRow: View {
                         Text("Life will restart briefly on your computer.").font(.line)
                         HStack(spacing: Metrics.Spacing.s) {
                             ActionPill(title: "Update") {
-                                Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
+                                choose(.update, status: status, paired: paired, exchange: exchange)
                             }
                             if status.deferred != true {
-                                ActionPill(title: "Later", isFilled: false) {
-                                    Task {
-                                        await updates.choose(.later, status: status, for: paired, exchange: exchange)
-                                    }
+                                ActionPill(title: UICopy.later, isFilled: false) {
+                                    choose(.later, status: status, paired: paired, exchange: exchange)
                                 }
                             }
                         }
@@ -64,8 +62,14 @@ struct HostUpdateRow: View {
         }
     }
 
+    private func choose(
+        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: HostUpdates.Exchange
+    ) {
+        Task { await life.hostUpdates.choose(action, status: status, for: paired, exchange: exchange) }
+    }
+
     private func title(_ updates: HostUpdates) -> String {
-        if updates.sending { return "Sending…" }
+        if updates.sending { return UICopy.sending }
         if let notice = updates.notice {
             if let expected = updates.expected { return "Life \(expected) · \(notice)" }
             return notice
