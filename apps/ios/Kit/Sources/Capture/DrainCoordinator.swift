@@ -93,6 +93,20 @@ public actor DrainCoordinator: OmiUpdateDrain {
         var omiHadAdvanceTimeout = false
         /// Last custody `ring_id` seen on this connection, so a clear while connected starts a new flash life cleanly.
         var omiRingID: UInt64?
+        /// Disjoint flash life for legacy Omi (`3.0.20–3.0.22`) live-persisted `OmiRecord`s.
+        var omiLiveLife: FlashLife?
+        var omiLegacyPackFrames: [Data] = []
+        var omiLegacyPackStartMillis: Int64?
+        var omiLegacyLastTimestampMillis: Int64?
+        var omiLegacyNextSeq: UInt64 = 0
+        var omiLegacyPersistQueue: [OmiLegacyRecord] = []
+        var omiLegacyPersisting = false
+        var omiLegacyPendingGap = false
+        var omiLegacyLastPersistedSeq: UInt64?
+        var omiLegacyLastPersistedAt: Date?
+        var omiLegacyLastPublishedAt: Date?
+        /// True only once the offline SD ring drain on this connection has confirmed caught-up (never after `.incomplete`).
+        var omiOfflineDrainCaughtUp = false
     }
 
     let transport: any PendantTransport
@@ -223,6 +237,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
         }
         if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
             await resumeDownloadIfReady(generation)
+        } else if let current = session, current.kind == .omi,
+            case .live(.legacyPersisted) = current.omiCustodyState, current.drain == nil
+        {
+            await flushLegacyLive(generation)
         } else {
             await startCycle(generation)
         }
@@ -232,6 +250,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// No-op while disconnected, before the Pendant first answered, or while another query is still open.
     func refreshStatus() async {
         guard let current = session, current.hasReplied, current.queries.isEmpty, omiWindow == nil else { return }
+        if current.kind == .omi, case .live(.legacyPersisted) = current.omiCustodyState, current.drain == nil {
+            await transport.readBattery()
+            return
+        }
         var meter = BackgroundBudgetMeter(.capturePoll)
         guard meter.admit() else { return }
         defer { event("background.budget", meter.fields) }
@@ -329,7 +351,12 @@ public actor DrainCoordinator: OmiUpdateDrain {
     public func holdForFirmwareUpdate() {
         isHeldForFirmwareUpdate = true
         if let current = session, current.kind == .omi {
-            let wasSubscribingOrLive = current.omiCustodyState == .subscribing || current.omiCustodyState == .live
+            let wasSubscribingOrLive: Bool =
+                switch current.omiCustodyState {
+                case .subscribing, .live: true
+                default: false
+                }
+            rescueLegacyLiveFrames()
             current.omiLiveIdleFlushTask?.cancel()
             session?.omiLiveIdleFlushTask = nil
             session?.omiLiveIdleDeadline = nil
@@ -522,6 +549,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private func endSession() {
         // Pages that arrived are still stored: an Omi on 3.0.21 freed them on delivery. Nothing here ACKs; the drain
         // and partial fragments belong to the connection and go.
+        rescueLegacyLiveFrames()
         session?.omiLiveIdleFlushTask?.cancel()
         if let drain = session?.drain, !drain.queue.isEmpty {
             let rescue = Task {
@@ -754,7 +782,11 @@ public actor DrainCoordinator: OmiUpdateDrain {
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
                 guard let current = session, current.generation == generation else { return }
                 if current.kind == .omi {
-                    await startCycle(generation)
+                    if case .live(.legacyPersisted) = current.omiCustodyState, current.drain == nil {
+                        await flushLegacyLive(generation)
+                    } else {
+                        await startCycle(generation)
+                    }
                 } else {
                     await refreshStatus()
                     await catchUp(generation)

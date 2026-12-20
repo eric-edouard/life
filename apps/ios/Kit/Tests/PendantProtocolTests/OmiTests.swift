@@ -230,4 +230,21 @@ import Testing
         #expect(!OmiButtonEvent.isSingleTap(Data([1, 0])))
         #expect(!OmiButtonEvent.isSingleTap(Data([1, 0, 0, 0, 0, 0, 0, 0, 0])))
     }
+
+    @Test func recordPackSplitsLosslesslyByByteBudgetAndRejectsMalformedFrames() throws {
+        let f1 = Data(repeating: 0xB8, count: 200)
+        let f2 = Data(repeating: 0x5A, count: 200)
+        let f3 = Data(repeating: 0x3C, count: 150)
+        let empty = Data()
+        let oversized = Data(repeating: 0xFF, count: 256)
+
+        let packed = OmiRecord.pack(timestampSeconds: 1_700_000_500, frames: [f1, empty, f2, oversized, f3])
+        #expect(packed.rejected == 2)
+        #expect(packed.records.count == 2)
+        let decoded = try packed.records.flatMap { try OmiRecord(decoding: $0).frames }
+        #expect(decoded == [f1, f2, f3])
+        let page = try DeviceKind.omi.decodePage(packed.records[0])
+        #expect(page.timestampMillis == 1_700_000_500_000)
+        #expect(page.packets.map(\.data) == [f1, f2])
+    }
 }

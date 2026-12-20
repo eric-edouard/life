@@ -286,12 +286,15 @@ left out is in `docs/voice/research/omi.md`; anyone working on it reads that fil
 - A guided voice exercise can reuse a sync requested within 15 seconds on the same connection, or a batch that
   just finished. It checks the device again, syncs after the exercise and excludes quiet intervals before saving.
 - Low Power Mode allows speech processing and upload. Thermal pressure pauses both. Backups keep their power limits.
-- On custody firmware (`>= 3.0.24`), after the initial drain and `ADVANCE_ID` ACKs settle, Life sends
-  `CUSTODY_ENABLE`, verifies the 3-byte ACK granting `OMI_CAP_LIVE_PERSIST`, and stays connected in the background:
-  live audio (`19B10001`) drives instant local "Hey Life" wake detection and `SINGLE_TAP` (`23BA7925`) submits spoken
-  asks, while the SD ring stays the sole durable storage path (drained on every `LIVE_MARK`, wake, or tap). On legacy
-  firmware (`< 3.0.24`), the app still connects only to drain, then lets go (`ConnectionState.resting`), because older
-  firmware drops audio while connected without streaming.
+- On custody firmware (`INFO` advertises `OMI_CAP_LIVE_PERSIST` `0x02`, i.e., `3.0.23+`), after the initial drain and
+  `ADVANCE_ID` ACKs settle, Life sends `CUSTODY_ENABLE`, verifies the 3-byte ACK granting `0x02`, and stays connected
+  in the background: live audio (`19B10001`) drives instant local "Hey Life" wake detection and `SINGLE_TAP`
+  (`23BA7925`) submits spoken asks, while the SD ring stays the sole durable storage path (drained on every
+  `LIVE_MARK`, wake, or tap).
+- On legacy ring firmware (`3.0.20–3.0.22` without `0x02`), Life subscribes to `19B10001` + `23BA7925` immediately
+  after `INFO`, packs live frames into 444-byte `OmiRecord`s persisted durably to `SourceStore` before wake detection,
+  and falls back to `.resting` (SD-ring batching) on any subscribe or storage write failure. While disconnected, the
+  Omi records to its SD ring and drains on reconnect.
 - ⚠️ **Omi firmware 3.0.21 to 3.0.23 deletes audio from the Omi as soon as the phone receives it**, before Life
   has saved it. If the phone dies or the app is killed mid-transfer, that audio is lost. The owner accepted the risk;
   the Pendant screen says so to an Omi user. Life updates 3.0.22 and 3.0.23 itself; 3.0.21 can't be updated safely

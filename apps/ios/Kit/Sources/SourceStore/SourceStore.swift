@@ -179,13 +179,21 @@ public actor SourceStore: PageSink {
     public func flashLife(deviceID: String, evidence: String?) throws -> FlashLife {
         let latest = try latestLife(deviceID)
         if let latest, evidence == nil || evidence == latest.evidence { return FlashLife(number: latest.number) }
+        // Legacy Omi offline rings reuse their last ring life across intervening live-stream lives so replayed ring
+        // records after a mid-drain disconnect still dedupe cleanly.
+        if evidence == "omi-ring-legacy", latest?.evidence?.hasPrefix("omi-live-") == true,
+            let ringLife = try latestLife(deviceID, evidence: "omi-ring-legacy")
+        {
+            return FlashLife(number: ringLife.number)
+        }
         let reason = latest == nil ? "first use" : "the Pendant’s identity or flash generation changed"
         return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: evidence, reason: reason)
     }
 
     public func startNewFlashLife(deviceID: String, reason: String) throws -> FlashLife {
         let latest = try latestLife(deviceID)
-        return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: latest?.evidence, reason: reason)
+        let inherited = latest?.evidence?.hasPrefix("omi-live-") == true ? "omi-ring-legacy" : latest?.evidence
+        return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: inherited, reason: reason)
     }
 
     /// A new gap also opens an `unreadablePage` incident, once: replays of the same page add nothing. A page already
@@ -550,6 +558,13 @@ public actor SourceStore: PageSink {
     private func latestLife(_ deviceID: String) throws -> (number: Int64, evidence: String?)? {
         try db.query(
             "SELECT life, evidence FROM flash_lives WHERE device_id = ?1 ORDER BY life DESC LIMIT 1", [.text(deviceID)]
+        ) { ($0.int(0), $0.isNull(1) ? nil : $0.text(1)) }.first
+    }
+
+    private func latestLife(_ deviceID: String, evidence: String) throws -> (number: Int64, evidence: String?)? {
+        try db.query(
+            "SELECT life, evidence FROM flash_lives WHERE device_id = ?1 AND evidence = ?2 ORDER BY life DESC LIMIT 1",
+            [.text(deviceID), .text(evidence)]
         ) { ($0.int(0), $0.isNull(1) ? nil : $0.text(1)) }.first
     }
 

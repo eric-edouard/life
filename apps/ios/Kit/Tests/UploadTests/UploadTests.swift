@@ -832,6 +832,53 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(body["pressedAt"] as? String != nil)
 }
 
+@Test func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac() async throws {
+    let host = "omi-legacy-live-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    let life = try await fixture.source.flashLife(deviceID: DeviceKind.omi.deviceID, evidence: "omi-live-test")
+    let startSec: UInt32 = 1_760_000_000
+    for seq in UInt64(0)..<30 {
+        let sec = startSec + UInt32(seq / 10)
+        let frames = (0..<5).map { _ in Data([0xB8] + [UInt8](repeating: 0x2A, count: 39)) }
+        let (records, rejected) = OmiRecord.pack(timestampSeconds: sec, frames: frames)
+        #expect(rejected == 0 && records.count == 1)
+        let raw = RawPage(
+            key: PageKey(deviceID: DeviceKind.omi.deviceID, index: life.base + seq),
+            session: 0, deviceTimeMillis: Int64(sec) * 1000, payload: records[0],
+            receivedAt: Date(timeIntervalSince1970: Double(sec) + 0.1))
+        _ = try await fixture.source.persist(raw)
+    }
+    let scanner = try TimelineScanner(
+        source: fixture.source, derived: fixture.derived, library: fixture.library,
+        database: fixture.directory.appending(path: "timeline-omi-live.sqlite"),
+        deviceID: DeviceKind.omi.deviceID, flushes: false)
+    let uploader = try Uploader(
+        source: fixture.source, scanner: scanner, client: RebuildServer.client(host),
+        directory: fixture.directory.appending(path: "upload-omi-live"), flushes: false, rendersAudio: false,
+        canRunHeavyWork: { true })
+    await fixture.worker.run { try await scanner.index($0) }
+    for var segment in try fixture.derived.manifest(deviceID: DeviceKind.omi.deviceID).segments {
+        segment.windows = [
+            StoredWindow(
+                ActivityWindow(
+                    interval: segment.interval, activity: .speech, confidence: 0.9, analyzer: "test"))
+        ]
+        try fixture.derived.write(segment)
+        try await scanner.index(segment)
+    }
+
+    // Saved-through 10 s after the last record (matching published durable frontier) closes and uploads the fragment.
+    let frontier = Date(timeIntervalSince1970: Double(startSec + 10))
+    try await uploader.run(savedThrough: frontier, savedPage: life.base + 29)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/omi-pendant/speech/")
+    #expect(sent.count == 1)
+    let uploadStatus = try #require(try await uploader.status())
+    let held = whatIsNotOnTheMac(
+        backlog: Observed(Backlog(pages: 0, estimatedDuration: .zero, savedPage: life.base + 29), at: frontier),
+        uploads: uploadStatus, now: frontier)
+    #expect(held.isEmpty)
+}
+
 @Test func aFreshUploadDatabaseHasTheCurrentTablesAtTheShippedVersion() throws {
     let path = FileManager.default.temporaryDirectory.appending(path: "upload-\(UUID().uuidString).sqlite").path
     let db = try SQLite(path: path)

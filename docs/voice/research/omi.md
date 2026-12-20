@@ -21,14 +21,21 @@ and Life updates it itself where it can ("Vetting a new firmware" below). Checke
   ACK status 11 and nothing is freed. Both phones send it instead of ADVANCE whenever INFO carries a ring id, naming
   the ring the read came from, and keep the link until its ACK: the firmware queues ring commands and drops them on
   disconnect. Status 11 means the ring was cleared since the read; the next INFO's new id starts a new flash life.
-- **Live custody (`CUSTODY_ENABLE`, 0x14).** On `>= 3.0.24` (when INFO carries `ring_id` and `OMI_CAP_LIVE_PERSIST`
-  `0x02`), once the initial backlog drain and all `ADVANCE_ID` ACKs settle, Life stays connected, sends
-  `CUSTODY_ENABLE` (`[0x14, 0x01, 0x0F]`), verifies the exact 3-byte ACK (`[0x01, 0x00, granted]` with `0x02` set),
-  and only then subscribes to live audio (`19B10001`) and button (`23BA7925`). Live audio drives instant local
-  `HeyLifeShadowDetector` wake detection (25-frame / 500 ms batches + 250 ms idle flush) and iOS background wakes;
-  the SD ring (`INFO` → `READ` → `SourceStore` → `ADVANCE_ID`) remains the sole durable storage truth, triggered
-  automatically on `LIVE_MARK` (`0x06`, 19 bytes) and immediately on a wake candidate or `SINGLE_TAP`. If custody
-  negotiation or notification activation fails, Life unsubscribes and falls back to `.resting`.
+- **Live custody (`CUSTODY_ENABLE`, 0x14) vs legacy live persistence.** Routing is capability-driven from `INFO`:
+  - **Custody firmware (`INFO` advertises `ring_id` and `OMI_CAP_LIVE_PERSIST` `0x02`, i.e., `3.0.23`, `3.0.24`,
+    `3.0.26`+):** once the initial backlog drain and all `ADVANCE_ID` ACKs settle, Life stays connected, sends
+    `CUSTODY_ENABLE` (`[0x14, 0x01, 0x0F]`), verifies the exact 3-byte ACK (`[0x01, 0x00, granted]` with `0x02` set),
+    and only then subscribes to live audio (`19B10001`) and button (`23BA7925`). The SD ring (`INFO` → `READ` →
+    `SourceStore` → `ADVANCE_ID`) remains the sole durable storage truth, triggered on `LIVE_MARK` (`0x06`), wake, or
+    `SINGLE_TAP`.
+  - **Legacy ring firmware (`3.0.20–3.0.22` without `0x02`):** immediately after `INFO` (before/alongside draining any
+    offline SD backlog, closing the connected-unsubscribed drop window), Life allocates a disjoint `omi-live-*`
+    `FlashLife`, subscribes to `19B10001` + `23BA7925`, packs live frames losslessly into 444-byte `OmiRecord`s
+    (`OmiRecord.pack`), and persists them durably to `SourceStore` *before* handing them to `HeyLifeShadowDetector`
+    (preventing false "On it" on write failure). Live records never trigger SD `ADVANCE`. Any storage write failure or
+    subscribe failure immediately unsubscribes and falls back to `.resting` so the Omi resumes SD-ring recording.
+    Physical limit: on `3.0.20–3.0.21` firmware without `0x02`, audio is not written to SD while subscribed, so a
+    dropped BLE packet (after 3 firmware retries) or mid-transfer phone crash cannot be recovered from SD.
   A record stamped while the clock was unset (after a reboot) carries uptime (bit 31): it is stored and ACKed like
   any other, with no instant on the timeline.
 
@@ -102,12 +109,12 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   data notifications is a page at its ring number, and ADVANCE to `ackableIndex + 1` is the ACK (ADVANCE_ID with the
   ring's id on 3.0.24, so a ring cleared since INFO frees nothing). The clock goes to its
   own characteristic. Live audio is never subscribed to.
-- **Letting go vs staying connected.** On firmware before `3.0.24`, after each drain the phone disconnects
-  (`ConnectionState.resting`): an Omi before `3.0.24` drops its audio while a phone is connected without streaming.
-  On custody firmware (`>= 3.0.24`), after `CUSTODY_ENABLE` succeeds, the phone keeps the persistent BLE link in the
-  background (`CaptureStatus.isOmiLive = true`), streams live audio (`19B10001`) for instant wake detection, listens
-  for `SINGLE_TAP` (`23BA7925`, 8 bytes LE `UInt32[2]`, word 0 == 1), and drains the SD ring on every `LIVE_MARK`
-  (`0x06`), wake candidate, or button tap.
+- **Letting go vs staying connected.** On all supported ring firmware (`>= 3.0.20`), Life keeps a persistent BLE link
+  in the background (`CaptureStatus.isOmiLive = true`): custody firmware (`INFO` advertises `0x02` + `ring_id`) streams
+  live audio for wake detection while keeping the SD ring as the sole durable store; legacy ring firmware (`3.0.20–3.0.22`
+  without `0x02`) streams live audio and persists it durably to `SourceStore` in a disjoint `omi-live-*` flash life
+  (reusing `omi-ring-legacy` across reconnects so replayed offline ring records still dedupe). On any custody/subscribe
+  or storage write failure, Life unsubscribes and falls back to `.resting` so the Omi records to its SD ring.
 - **Its own slot.** Records are stored raw under the source id `omi-pendant`, so the server needs nothing new: any id
   but `import:` is a Pendant's. The page decoder reads a page by its source's kind (`DeviceKind.decodePage`).
 - **One pendant per phone.** Pairing an Omi moves `CaptureStore.deviceID` to `omi-pendant`, so Limitless pages not

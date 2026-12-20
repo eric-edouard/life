@@ -261,6 +261,33 @@ public struct OmiRecord: Equatable, Sendable {
         payload.append(Data(count: payloadSize - payload.count))
         return withUnsafeBytes(of: timestampSeconds.bigEndian) { Data($0) } + payload
     }
+
+    /// Losslessly packs `frames` into one or more 444-byte records by exact byte budget (`1 + frame.count`, preserving
+    /// the trailing zero terminator at `payloadSize - 1`). Empty or oversized (`> maxFrameSize`) frames are rejected
+    /// explicitly rather than silently dropped.
+    public static func pack(timestampSeconds: UInt32, frames: [Data]) -> (records: [Data], rejected: Int) {
+        let limit = payloadSize - 1
+        var records: [Data] = []
+        var payload = Data()
+        var rejected = 0
+        func emit() {
+            guard !payload.isEmpty else { return }
+            payload.append(Data(count: payloadSize - payload.count))
+            records.append(withUnsafeBytes(of: timestampSeconds.bigEndian) { Data($0) } + payload)
+            payload = Data()
+        }
+        for frame in frames {
+            guard !frame.isEmpty, frame.count <= maxFrameSize, 1 + frame.count <= limit else {
+                rejected += 1
+                continue
+            }
+            if payload.count + 1 + frame.count > limit { emit() }
+            payload.append(UInt8(frame.count))
+            payload.append(frame)
+        }
+        emit()
+        return (records, rejected)
+    }
 }
 
 /// Rebuilds whole records from data notifications that split them anywhere. One per read: `begin` at its start.

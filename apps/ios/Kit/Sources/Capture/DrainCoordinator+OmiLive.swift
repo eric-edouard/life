@@ -1,20 +1,39 @@
 import CaptureTypes
 import Foundation
 import PendantProtocol
+import SourceStore
 import Timeline
 
-/// Omi custody live streaming (`CUSTODY_ENABLE` 0x14, `19B10001` live Opus audio, `23BA7925` button, `LIVE_MARK` 0x06).
+/// Omi live streaming for both custody firmware (`INFO` advertises `OMI_CAP_LIVE_PERSIST` `0x02` + `ringID`, e.g.
+/// `3.0.23+`) and legacy ring firmware (`3.0.20–3.0.22` without `0x02`).
 ///
-/// The SD ring remains the sole durable storage path (`PageSink.ackableIndex` untouched). Live audio is subscribed to
-/// ONLY after `CUSTODY_ENABLE` returns an exact 3-byte ACK granting `OMI_CAP_LIVE_PERSIST` (`0x02`) on the current
-/// connection, and drives instant local wake detection (`HeyLifeShadowDetector`) plus iOS background wakes.
+/// - **Custody mode:** `CUSTODY_ENABLE` (`0x14`) -> exact 3-byte ACK granting `0x02` -> subscribe `19B10001` + `23BA7925`.
+///   The SD ring remains the sole durable storage path (`PageSink.ackableIndex` untouched).
+/// - **Legacy persisted mode:** Subscribe `19B10001` + `23BA7925` immediately after `INFO` into a disjoint `omi-live-*`
+///   `FlashLife`. Live Opus frames are byte-bounded packed into 444-byte `OmiRecord`s and persisted durably to
+///   `SourceStore` *before* feeding `onLiveAudioPage` (no false "On it"). Live records never trigger SD `ADVANCE`. Any
+///   storage or subscribe failure immediately unsubscribes and falls back to `.resting` so the Omi records to SD.
 extension DrainCoordinator {
+    enum OmiLiveMode: Equatable {
+        case custody
+        case legacyPersisted
+    }
+
     enum OmiCustodyState: Equatable {
         case inactive
         case awaitingAck(requestID: Int64)
-        case subscribing
-        case live
+        case subscribing(OmiLiveMode)
+        case live(OmiLiveMode)
         case failed
+    }
+
+    struct OmiLegacyRecord: Sendable {
+        let seq: UInt64
+        let timestampMillis: Int64
+        let record: Data
+        let frames: [Data]
+        let receivedAt: Date
+        let precededByGap: Bool
     }
 
     /// Throttle `status.lastContact` updates during 50 Hz live audio to avoid spamming MainActor status snapshots.
@@ -23,6 +42,12 @@ extension DrainCoordinator {
     static let omiLiveBatchFrames = 25
     /// Flush partial trailing speech quickly so a short utterance followed by silence is never stranded.
     static let omiLiveIdleFlush: Duration = .milliseconds(250)
+    /// 5 × 20 ms Opus frames = 100 ms per packed `OmiRecord`, matching native Omi firmware cadence.
+    static let omiLegacyPackFrameCount = 5
+    /// Upper bound on queued live records waiting for SQLite persist (~50 s) before failing safe to `.resting`.
+    static let omiLegacyPersistQueueLimit = 512
+    /// Minimum interval between steady-state durable frontier publications in legacy live mode.
+    static let omiLegacyPublishThrottle: TimeInterval = 5
 
     /// Whether this connection retains its BLE link after a drain settles.
     func sessionHoldsLink(_ current: Session) -> Bool {
@@ -32,17 +57,45 @@ extension DrainCoordinator {
         switch current.omiCustodyState {
         case .awaitingAck, .subscribing, .live: return true
         case .failed: return false
-        case .inactive: return canNegotiateOmiLive(current)
+        case .inactive: return canNegotiateOmiCustody(current) || canStartOmiLegacyLive(current)
         }
     }
 
-    /// Whether this connection satisfies the static firmware and `INFO` prerequisites for `CUSTODY_ENABLE`.
-    func canNegotiateOmiLive(_ current: Session) -> Bool {
-        guard current.kind == .omi, OmiFirmware.supportsCustody(linkRevision),
+    /// Whether `INFO` advertised `OMI_CAP_LIVE_PERSIST` (`0x02`) + `ringID` (custody path: `3.0.23`, `3.0.24`, `3.0.26`+).
+    func canNegotiateOmiCustody(_ current: Session) -> Bool {
+        guard current.kind == .omi, !OmiFirmware.isTooOld(linkRevision),
             let codec = current.codec as? OmiCodec,
             let ring = codec.ring, ring.ringID != nil, ring.custody?.supportsLivePersist == true
         else { return false }
         return true
+    }
+
+    /// Whether this is a supported legacy ring Omi (`>= 3.0.20`) whose `INFO` lacks `OMI_CAP_LIVE_PERSIST`.
+    func canStartOmiLegacyLive(_ current: Session) -> Bool {
+        guard current.kind == .omi, !OmiFirmware.isTooOld(linkRevision),
+            let codec = current.codec as? OmiCodec, codec.ring != nil,
+            !canNegotiateOmiCustody(current)
+        else { return false }
+        return true
+    }
+
+    /// Starts legacy live streaming immediately after `INFO` (before/alongside offline SD drain) so `3.0.20`/`3.0.21`
+    /// do not drop live audio while connected unsubscribed during a backlog drain. The disjoint `omi-live-*` flash life
+    /// is allocated lazily on the first live record persisted so quiet/draining-only sessions leave no empty lives.
+    func startOmiLegacyLiveIfReady(_ generation: UInt64) async {
+        guard !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate,
+            let current = session, current.generation == generation,
+            current.kind == .omi, current.omiCustodyState == .inactive,
+            !current.omiHadAdvanceTimeout, canStartOmiLegacyLive(current)
+        else { return }
+
+        session?.omiCustodyState = .subscribing(.legacyPersisted)
+        await transport.setOmiLiveStreaming(true)
+        let timeout = configuration.replyTimeout
+        Task {
+            try? await clock.sleep(for: timeout)
+            await self.omiLiveSubscribeTimedOut(generation)
+        }
     }
 
     /// Sends `CUSTODY_ENABLE` once the initial drain and all outstanding `ADVANCE_ID` ACKs have settled.
@@ -50,8 +103,16 @@ extension DrainCoordinator {
         guard !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate,
             var current = session, current.generation == generation,
             current.kind == .omi, current.omiCustodyState == .inactive,
-            current.drain == nil, current.acksInFlight.isEmpty, !current.omiHadAdvanceTimeout,
-            canNegotiateOmiLive(current),
+            !current.omiHadAdvanceTimeout
+        else { return }
+
+        if canStartOmiLegacyLive(current) {
+            await startOmiLegacyLiveIfReady(generation)
+            return
+        }
+
+        guard current.drain == nil, current.acksInFlight.isEmpty,
+            canNegotiateOmiCustody(current),
             var codec = current.codec as? OmiCodec
         else { return }
 
@@ -92,7 +153,7 @@ extension DrainCoordinator {
             return
         }
 
-        session?.omiCustodyState = .subscribing
+        session?.omiCustodyState = .subscribing(.custody)
         await transport.setOmiLiveStreaming(true)
         let timeout = configuration.replyTimeout
         Task {
@@ -114,9 +175,9 @@ extension DrainCoordinator {
     }
 
     func omiLiveSubscribeTimedOut(_ generation: UInt64) async {
-        guard let current = session, current.generation == generation, current.omiCustodyState == .subscribing else {
-            return
-        }
+        guard let current = session, current.generation == generation,
+            case .subscribing = current.omiCustodyState
+        else { return }
         await transport.setOmiLiveStreaming(false)
         await failOmiLive(generation)
     }
@@ -127,23 +188,29 @@ extension DrainCoordinator {
             return
         }
         if enabled {
-            guard current.omiCustodyState == .subscribing, !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate else {
+            guard case .subscribing(let mode) = current.omiCustodyState,
+                !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate
+            else {
                 await transport.setOmiLiveStreaming(false)
                 return
             }
-            session?.omiCustodyState = .live
+            session?.omiCustodyState = .live(mode)
             status.isOmiLive = true
-            if session?.catchUpPending == true {
+            if mode == .custody, session?.catchUpPending == true {
                 session?.catchUpPending = false
                 await startCycle(current.generation)
             }
-        } else if current.omiCustodyState == .subscribing || current.omiCustodyState == .live {
-            await failOmiLive(current.generation)
+        } else {
+            switch current.omiCustodyState {
+            case .subscribing, .live: await failOmiLive(current.generation)
+            default: break
+            }
         }
     }
 
     func failOmiLive(_ generation: UInt64) async {
         guard let current = session, current.generation == generation else { return }
+        rescueLegacyLiveFrames()
         current.omiLiveIdleFlushTask?.cancel()
         session?.omiLiveIdleFlushTask = nil
         session?.omiLiveIdleDeadline = nil
@@ -151,9 +218,89 @@ extension DrainCoordinator {
         session?.omiLiveBatchStartMillis = nil
         session?.omiCustodyState = .failed
         status.isOmiLive = false
-        if !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate, current.drain == nil {
+        if !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate,
+            current.drain == nil, !current.awaitingInfo,
+            !current.queries.contains(where: { $0.purpose == .drain })
+        {
             await letGo(generation)
         }
+    }
+
+    func failOmiLiveStorage(_ detail: String, _ generation: UInt64) async {
+        guard let current = session, current.generation == generation else { return }
+        current.omiLiveIdleFlushTask?.cancel()
+        session?.omiLiveIdleFlushTask = nil
+        session?.omiLiveIdleDeadline = nil
+        session?.omiLiveFrames = []
+        session?.omiLiveBatchStartMillis = nil
+        session?.omiLegacyPackFrames = []
+        session?.omiLegacyPersistQueue = []
+        session?.omiCustodyState = .failed
+        status.isOmiLive = false
+        status.incidents.insert(.storageWriteFailed(detail))
+        status.sync = .failed(.storage(detail))
+        await transport.setOmiLiveStreaming(false)
+        if !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate,
+            current.drain == nil, !current.awaitingInfo,
+            !current.queries.contains(where: { $0.purpose == .drain })
+        {
+            await letGo(generation)
+        }
+    }
+
+    /// Rescues any complete live frames received in legacy mode into `SourceStore` before tearing down a session.
+    func rescueLegacyLiveFrames() {
+        guard var current = session, current.kind == .omi else { return }
+        if let tail = current.omiLiveAudio.flush() {
+            current.omiLegacyPackFrames.append(tail)
+        }
+        if !current.omiLegacyPackFrames.isEmpty {
+            let at = now()
+            let stampMillis = max(
+                current.omiLegacyLastTimestampMillis ?? 0,
+                current.omiLegacyPackStartMillis ?? Int64(at.timeIntervalSince1970 * 1000))
+            let (records, _) = OmiRecord.pack(
+                timestampSeconds: UInt32(clamping: stampMillis / 1000), frames: current.omiLegacyPackFrames)
+            for bytes in records {
+                let seq = current.omiLegacyNextSeq
+                current.omiLegacyNextSeq += 1
+                current.omiLegacyPersistQueue.append(
+                    OmiLegacyRecord(
+                        seq: seq, timestampMillis: Int64(UInt32(clamping: stampMillis / 1000)) * 1000,
+                        record: bytes, frames: current.omiLegacyPackFrames, receivedAt: at,
+                        precededByGap: current.omiLegacyPendingGap))
+                current.omiLegacyPendingGap = false
+            }
+            current.omiLegacyPackFrames = []
+            current.omiLegacyPackStartMillis = nil
+        }
+        let remaining = current.omiLegacyPersistQueue
+        let existingLiveLife = current.omiLiveLife
+        current.omiLegacyPersistQueue = []
+        session = current
+        guard !remaining.isEmpty else { return }
+        let slot = deviceIDs(.omi)
+        let sink = sink
+        let rescue = Task {
+            let life: FlashLife
+            if let existingLiveLife {
+                life = existingLiveLife
+            } else if let created = try? await sink.flashLife(
+                deviceID: slot, evidence: "omi-live-\(UUID().uuidString.lowercased())")
+            {
+                life = created
+            } else {
+                return
+            }
+            for item in remaining {
+                let raw = RawPage(
+                    key: PageKey(deviceID: slot, index: life.base + item.seq),
+                    session: 0, deviceTimeMillis: item.timestampMillis,
+                    payload: item.record, receivedAt: item.receivedAt)
+                _ = try? await sink.persist(raw)
+            }
+        }
+        persistTasks = persistTasks.suffix(15) + [rescue]
     }
 
     func handleOmiLiveMark(ringID: UInt64, ringSeq: UInt64, _ generation: UInt64) async {
@@ -164,7 +311,9 @@ extension DrainCoordinator {
     }
 
     func handleOmiLiveAudio(_ packet: Data) {
-        guard var current = session, current.kind == .omi, current.omiCustodyState == .live else { return }
+        guard var current = session, current.kind == .omi,
+            case .live(let mode) = current.omiCustodyState
+        else { return }
         // Refresh lastContact at most once every `omiLiveContactThrottle` s and only when no storage query or drain
         // is in flight, so 50 Hz live audio neither floods MainActor nor masks a wedged storage command.
         let at = now()
@@ -177,21 +326,215 @@ extension DrainCoordinator {
         let (frames, droppedGap) = current.omiLiveAudio.accept(packet)
         session = current
 
-        if droppedGap {
-            emitOmiLiveBatch(current.generation, includePendingReassemblerFrame: false)
-            // Jump by +1 after emitting (so next batch is +2 from previous) to signal a discontinuity to the detector.
-            session?.omiLiveBatchIndex += 1
-        }
-        if !frames.isEmpty {
-            if session?.omiLiveBatchStartMillis == nil {
-                session?.omiLiveBatchStartMillis = Int64(at.timeIntervalSince1970 * 1000)
+        switch mode {
+        case .custody:
+            if droppedGap {
+                emitOmiLiveBatch(current.generation, includePendingReassemblerFrame: false)
+                session?.omiLiveBatchIndex += 1
             }
-            session?.omiLiveFrames.append(contentsOf: frames)
-            while (session?.omiLiveFrames.count ?? 0) >= Self.omiLiveBatchFrames {
-                emitOmiLiveChunk(current.generation, count: Self.omiLiveBatchFrames)
+            if !frames.isEmpty {
+                enqueueDetectorFrames(frames, at: at, generation: current.generation)
+            }
+            armOmiLiveIdleFlush(current.generation, at: at)
+
+        case .legacyPersisted:
+            if droppedGap {
+                packLegacyLiveFrames(current.generation, at: at, force: true)
+                session?.omiLegacyPendingGap = true
+            }
+            if !frames.isEmpty {
+                if session?.omiLegacyPackStartMillis == nil {
+                    let nowMillis = Int64(at.timeIntervalSince1970 * 1000)
+                    let monotonic = max(session?.omiLegacyLastTimestampMillis ?? 0, nowMillis)
+                    session?.omiLegacyPackStartMillis = monotonic
+                }
+                session?.omiLegacyPackFrames.append(contentsOf: frames)
+                if (session?.omiLegacyPackFrames.count ?? 0) >= Self.omiLegacyPackFrameCount {
+                    packLegacyLiveFrames(current.generation, at: at, force: false)
+                }
+            }
+            armOmiLiveIdleFlush(current.generation, at: at)
+        }
+    }
+
+    private func enqueueDetectorFrames(_ frames: [Data], at: Date, generation: UInt64) {
+        guard session?.generation == generation, !frames.isEmpty else { return }
+        if session?.omiLiveBatchStartMillis == nil {
+            session?.omiLiveBatchStartMillis = Int64(at.timeIntervalSince1970 * 1000)
+        }
+        session?.omiLiveFrames.append(contentsOf: frames)
+        while (session?.omiLiveFrames.count ?? 0) >= Self.omiLiveBatchFrames {
+            emitOmiLiveChunk(generation, count: Self.omiLiveBatchFrames)
+        }
+    }
+
+    private func packLegacyLiveFrames(_ generation: UInt64, at: Date, force: Bool) {
+        guard var current = session, current.generation == generation,
+            case .live(.legacyPersisted) = current.omiCustodyState
+        else { return }
+        if force, let tail = current.omiLiveAudio.flush() {
+            if current.omiLegacyPackStartMillis == nil {
+                let nowMillis = Int64(at.timeIntervalSince1970 * 1000)
+                current.omiLegacyPackStartMillis = max(current.omiLegacyLastTimestampMillis ?? 0, nowMillis)
+            }
+            current.omiLegacyPackFrames.append(tail)
+        }
+        guard !current.omiLegacyPackFrames.isEmpty else {
+            session = current
+            return
+        }
+        let framesToPack = current.omiLegacyPackFrames
+        let startMillis = current.omiLegacyPackStartMillis ?? Int64(at.timeIntervalSince1970 * 1000)
+        let monotonicMillis = max(current.omiLegacyLastTimestampMillis ?? 0, startMillis)
+        let stampSeconds = UInt32(clamping: monotonicMillis / 1000)
+        let (records, _) = OmiRecord.pack(timestampSeconds: stampSeconds, frames: framesToPack)
+        current.omiLegacyPackFrames = []
+        current.omiLegacyPackStartMillis = nil
+        current.omiLegacyLastTimestampMillis = monotonicMillis
+
+        if current.omiLegacyPersistQueue.count + records.count > Self.omiLegacyPersistQueueLimit {
+            session = current
+            Task { await self.failOmiLiveStorage("legacy live persist queue overflow", generation) }
+            return
+        }
+        for (offset, bytes) in records.enumerated() {
+            let seq = current.omiLegacyNextSeq
+            current.omiLegacyNextSeq += 1
+            let decodedFrames = (try? OmiRecord(decoding: bytes).frames) ?? []
+            current.omiLegacyPersistQueue.append(
+                OmiLegacyRecord(
+                    seq: seq, timestampMillis: Int64(stampSeconds) * 1000,
+                    record: bytes, frames: decodedFrames, receivedAt: at,
+                    precededByGap: offset == 0 ? current.omiLegacyPendingGap : false))
+            if offset == 0 { current.omiLegacyPendingGap = false }
+        }
+        let shouldStart = !current.omiLegacyPersisting && !current.omiLegacyPersistQueue.isEmpty
+        if shouldStart { current.omiLegacyPersisting = true }
+        session = current
+
+        if shouldStart {
+            let task = Task { await self.legacyLivePersistLoop(generation) }
+            persistTasks = persistTasks.suffix(15) + [task]
+        }
+    }
+
+    private func legacyLivePersistLoop(_ generation: UInt64) async {
+        while true {
+            guard var current = session, current.generation == generation,
+                case .live(.legacyPersisted) = current.omiCustodyState
+            else {
+                if session?.generation == generation { session?.omiLegacyPersisting = false }
+                return
+            }
+            guard !current.omiLegacyPersistQueue.isEmpty else {
+                current.omiLegacyPersisting = false
+                session = current
+                return
+            }
+            let item = current.omiLegacyPersistQueue.removeFirst()
+            var liveLife = current.omiLiveLife
+            session = current
+
+            if liveLife == nil {
+                do {
+                    let created = try await sink.flashLife(
+                        deviceID: deviceIDs(.omi), evidence: "omi-live-\(UUID().uuidString.lowercased())")
+                    guard session?.generation == generation,
+                        case .live(.legacyPersisted) = session?.omiCustodyState
+                    else { return }
+                    session?.omiLiveLife = created
+                    liveLife = created
+                } catch {
+                    if session?.generation == generation { session?.omiLegacyPersisting = false }
+                    await failOmiLiveStorage(String(describing: error), generation)
+                    return
+                }
+            }
+            guard let liveLife else { return }
+
+            let raw = RawPage(
+                key: PageKey(deviceID: deviceIDs(.omi), index: liveLife.base + item.seq),
+                session: 0, deviceTimeMillis: item.timestampMillis,
+                payload: item.record, receivedAt: item.receivedAt)
+            let outcome: PersistOutcome
+            do {
+                outcome = try await sink.persist(raw)
+            } catch {
+                if session?.generation == generation { session?.omiLegacyPersisting = false }
+                await failOmiLiveStorage(String(describing: error), generation)
+                return
+            }
+            guard session?.generation == generation,
+                case .live(.legacyPersisted) = session?.omiCustodyState
+            else { return }
+
+            switch outcome {
+            case .stored:
+                let audioSeconds = Double(Int64(item.frames.count) * DeviceKind.packetMillis) / 1000
+                measuredAudio = (measuredAudio.seconds + audioSeconds, measuredAudio.pages + 1)
+                status.saved.bytes += item.record.count
+                status.saved.pushed += 1
+                let prevAt = session?.omiLegacyLastPersistedAt ?? .distantPast
+                session?.omiLegacyLastPersistedSeq = item.seq
+                session?.omiLegacyLastPersistedAt = max(prevAt, item.receivedAt)
+                if item.precededByGap {
+                    emitOmiLiveBatch(generation, includePendingReassemblerFrame: false)
+                    session?.omiLiveBatchIndex += 1
+                }
+                // Gate legacy wake-detector delivery strictly on successful persistence so failed writes never fire
+                // a false "On it" notification.
+                enqueueDetectorFrames(item.frames, at: item.receivedAt, generation: generation)
+                if session?.omiLegacyPersistQueue.isEmpty == true,
+                    now().timeIntervalSince(session?.omiLegacyLastPublishedAt ?? .distantPast)
+                        >= Self.omiLegacyPublishThrottle
+                {
+                    publishLegacyLiveFrontier(generation)
+                }
+            case .duplicate:
+                let prevSeq = session?.omiLegacyLastPersistedSeq ?? 0
+                let prevAt = session?.omiLegacyLastPersistedAt ?? .distantPast
+                session?.omiLegacyLastPersistedSeq = max(prevSeq, item.seq)
+                session?.omiLegacyLastPersistedAt = max(prevAt, item.receivedAt)
+            case .conflict, .indexReused:
+                session?.omiLegacyPersisting = false
+                await failOmiLiveStorage("legacy live persist conflict at \(item.seq)", generation)
+                return
             }
         }
-        armOmiLiveIdleFlush(current.generation, at: at)
+    }
+
+    /// Publishes the actual durable contiguous frontier to `CaptureStatus` (preserving real `StorageState` telemetry
+    /// from the last `INFO`, and ONLY when offline drain is confirmed caught-up and no live records remain queued).
+    func publishLegacyLiveFrontier(_ generation: UInt64) {
+        guard let current = session, current.generation == generation,
+            case .live(.legacyPersisted) = current.omiCustodyState,
+            current.drain == nil, current.omiOfflineDrainCaughtUp,
+            current.omiLegacyPersistQueue.isEmpty, current.omiLegacyPackFrames.isEmpty,
+            let liveLife = current.omiLiveLife,
+            let lastSeq = current.omiLegacyLastPersistedSeq,
+            let lastAt = current.omiLegacyLastPersistedAt,
+            let existingStorage = status.storage?.value
+        else { return }
+        let at = max(lastAt, now())
+        status.storage = Observed(existingStorage, at: at)
+        status.backlog = Observed(
+            Backlog(pages: 0, estimatedDuration: .zero, savedPage: liveLife.base + lastSeq), at: at)
+        status.sync = .caughtUp(at: at)
+        session?.omiLegacyLastPublishedAt = at
+    }
+
+    /// Flushes any pending live frames in legacy mode, waits for durable persistence, and publishes the frontier.
+    func flushLegacyLive(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation,
+            case .live(.legacyPersisted) = current.omiCustodyState
+        else { return }
+        packLegacyLiveFrames(generation, at: now(), force: true)
+        await waitForPersistence()
+        guard session?.generation == generation,
+            case .live(.legacyPersisted) = session?.omiCustodyState
+        else { return }
+        emitOmiLiveBatch(generation, includePendingReassemblerFrame: false)
+        publishLegacyLiveFrontier(generation)
     }
 
     private func armOmiLiveIdleFlush(_ generation: UInt64, at: Date) {
@@ -206,7 +549,8 @@ extension DrainCoordinator {
     }
 
     private func nextOmiLiveIdleWait(_ generation: UInt64) -> Duration? {
-        guard let current = session, current.generation == generation, current.omiCustodyState == .live,
+        guard let current = session, current.generation == generation,
+            case .live(let mode) = current.omiCustodyState,
             let deadline = current.omiLiveIdleDeadline
         else {
             session?.omiLiveIdleFlushTask = nil
@@ -218,7 +562,13 @@ extension DrainCoordinator {
         }
         session?.omiLiveIdleDeadline = nil
         session?.omiLiveIdleFlushTask = nil
-        emitOmiLiveBatch(generation, includePendingReassemblerFrame: true)
+        switch mode {
+        case .custody:
+            emitOmiLiveBatch(generation, includePendingReassemblerFrame: true)
+        case .legacyPersisted:
+            packLegacyLiveFrames(generation, at: now(), force: true)
+            emitOmiLiveBatch(generation, includePendingReassemblerFrame: false)
+        }
         return nil
     }
 
@@ -258,7 +608,8 @@ extension DrainCoordinator {
     }
 
     func handleOmiButton(_ payload: Data) async {
-        guard let current = session, current.kind == .omi, current.omiCustodyState == .live,
+        guard let current = session, current.kind == .omi,
+            case .live(let mode) = current.omiCustodyState,
             OmiButtonEvent.isSingleTap(payload)
         else { return }
         let at = now()
@@ -270,7 +621,12 @@ extension DrainCoordinator {
             isPausedAtPress: false)
         shortPressContinuation.yield(press)
         event("capture.short_press", ["id": press.id, "paused": "0"])
-        await startCycle(current.generation)
+        switch mode {
+        case .custody:
+            await startCycle(current.generation)
+        case .legacyPersisted:
+            await flushLegacyLive(current.generation)
+        }
         schedulePressFollowUp(current.generation)
     }
 }

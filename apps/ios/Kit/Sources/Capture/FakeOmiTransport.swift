@@ -90,12 +90,13 @@ import CaptureTypes
 
         public init(
             capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false,
-            notificationInterval: Duration = .zero
+            notificationInterval: Duration = .zero, failLiveStreamingSubscribe: Bool = false
         ) {
             self.notificationInterval = notificationInterval
             self.capacity = capacity
             self.freesOnDelivery = freesOnDelivery && !custody
             self.custody = custody
+            self.failLiveStreamingSubscribe = failLiveStreamingSubscribe
             firmwareRevision = custody ? "3.0.24" : "3.0.21"
             (events, continuation) = AsyncStream.makeStream()
         }

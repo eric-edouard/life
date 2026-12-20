@@ -19,9 +19,12 @@ private struct OmiHarness {
     init(
         capacity: UInt64 = 10_000, freesOnDelivery: Bool = true, custody: Bool = false, ackBatchSize: Int = 25,
         timing: CaptureConfiguration? = nil,
+        legacyLive: Bool = false,
         onLiveAudioPage: (@Sendable (StoredAudioPage) -> Void)? = nil
     ) {
-        fake = FakeOmiTransport(capacity: capacity, freesOnDelivery: freesOnDelivery, custody: custody)
+        fake = FakeOmiTransport(
+            capacity: capacity, freesOnDelivery: freesOnDelivery, custody: custody,
+            failLiveStreamingSubscribe: !custody && !legacyLive)
         let clock = clock
         coordinator = DrainCoordinator(
             transport: fake, sink: sink, deviceID: { _ in Harness.deviceID },
@@ -1321,16 +1324,27 @@ extension OmiFirmwareGate {
         }
     }
 
-    @Test func firmware3_0_20NeverNegotiatesCustodyOrSubscribes() async throws {
-        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+    @Test func firmware3_0_20UsesLegacyLiveWithoutSendingCustodyEnable() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: false, legacyLive: true)
         await harness.fake.reportFirmware("3.0.20")
         await harness.fake.record(5)
         await harness.run {
-            #expect(await harness.rested())
+            #expect(await harness.isLive())
         }
         #expect(!(await harness.fake.commands.contains(.custodyEnable())))
-        #expect(await harness.fake.liveStreamingSubscriptions == 0)
-        #expect(!(await harness.coordinator.status.isOmiLive))
+        #expect(await harness.fake.liveStreamingEnabled)
+        #expect(await harness.coordinator.status.isOmiLive)
+    }
+
+    @Test func firmware3_0_23AdvertisingLivePersistTakesCustodyPath() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware("3.0.23")
+        await harness.fake.record(5)
+        await harness.run {
+            #expect(await harness.isLive())
+        }
+        #expect(await harness.fake.commands.contains(.custodyEnable()))
+        #expect(await harness.fake.liveStreamingEnabled)
     }
 
     @Test func failedOrPartialCustodyEnableNeverSubscribesAndFallsBackToResting() async throws {
@@ -1548,5 +1562,162 @@ extension OmiFirmwareGate {
         let legacyExercise = try #require(
             VoiceExercise(status: legacyStatus, paired: id, kind: .omi, syncedSince: .distantPast))
         #expect(legacyExercise.canSpeak(legacyStatus, paired: id))
+    }
+}
+
+@Suite(.timeLimit(.minutes(1))) struct OmiLegacyLive {
+    private struct StorageFailure: Error {}
+
+    @Test func legacy3_0_21SubscribesImmediatelyDuringBacklogDrainPersistsLiveAudioAndNeverAdvancesLive() async throws {
+        let received = Mutex<[StoredAudioPage]>([])
+        let harness = OmiHarness(
+            freesOnDelivery: true, custody: false, legacyLive: true,
+            onLiveAudioPage: { page in received.withLock { $0.append(page) } })
+        await harness.fake.record(10)
+        await harness.sink.holdPersists()
+        try await harness.run {
+            // Live streaming activates immediately after INFO even while the offline SD drain is still held.
+            #expect(await eventually { await harness.fake.liveStreamingEnabled })
+            #expect(await eventually { await harness.coordinator.status.isOmiLive })
+            #expect(!(await harness.fake.commands.contains(.custodyEnable())))
+
+            await harness.sink.releasePersists()
+            #expect(await harness.isLive())
+            #expect(await harness.stored == Array(0..<10))
+            let advancesAfterOffline = await harness.advances
+
+            // Stream 26 live Opus frames -> persisted into disjoint omi-live-* flash life, then delivered to detector.
+            for i in 0..<26 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            #expect(await eventually { received.withLock(\.count) == 1 })
+            let first = try #require(received.withLock { $0.first })
+            #expect(first.pageIndex == 0)
+            #expect(first.packets.count == DrainCoordinator.omiLiveBatchFrames)
+
+            // Flush trailing frame via syncNow() (as wake candidate / PendantExercise does).
+            await harness.coordinator.syncNow()
+            #expect(await eventually { received.withLock(\.count) == 2 })
+            #expect(await harness.advances == advancesAfterOffline, "live records never send SD ADVANCE")
+            #expect(await harness.sink.lives.count == 2, "offline ring life + disjoint live life")
+            // Preserves real totalPages from INFO (never fabricated).
+            #expect(await harness.coordinator.status.storage?.value.totalPages == 10_000)
+            #expect(await harness.coordinator.status.backlog?.value.pages == 0)
+            #expect(await harness.coordinator.status.backlog?.value.savedPage != nil)
+        }
+    }
+
+    @Test func legacyPersistFailurePreventsFalseOnItUnsubscribesAndFallsBackToResting() async throws {
+        let received = Mutex<[StoredAudioPage]>([])
+        let harness = OmiHarness(
+            freesOnDelivery: true, custody: false, legacyLive: true,
+            onLiveAudioPage: { page in received.withLock { $0.append(page) } })
+        await harness.run {
+            #expect(await harness.isLive())
+            await harness.sink.failPersists(StorageFailure())
+
+            for i in 0..<30 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            #expect(
+                await eventually {
+                    if case .resting = await harness.coordinator.status.connection { true } else { false }
+                })
+            #expect(!(await harness.fake.liveStreamingEnabled))
+            #expect(!(await harness.coordinator.status.isOmiLive))
+            let receivedEmpty = received.withLock(\.isEmpty)
+            #expect(receivedEmpty, "failed persist must never trigger wake detector / false On it")
+            #expect(
+                await harness.coordinator.status.incidents.contains {
+                    if case .storageWriteFailed = $0 { true } else { false }
+                })
+        }
+    }
+
+    @Test func legacyTeardownRescuesReceivedCompleteLiveFrames() async throws {
+        let harness = OmiHarness(freesOnDelivery: true, custody: false, legacyLive: true)
+        await harness.run {
+            #expect(await harness.isLive())
+            // Send 4 frames (below the 5-frame pack threshold), then disconnect immediately.
+            for i in 0..<4 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            await harness.fake.disconnect()
+            await harness.coordinator.waitForPersistence()
+            #expect(await eventually { await harness.sink.pages.count >= 1 })
+        }
+    }
+
+    @Test func legacy3_0_20DroppedLinkMidDrainReusesRingLifeAndDedupesOnReconnect() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: false, legacyLive: true)
+        await harness.fake.reportFirmware("3.0.20")
+        await harness.fake.record(100)
+        await harness.fake.dropLink(afterSendingRecords: 35)
+        await harness.run {
+            #expect(await harness.isLive())
+            #expect(await eventually { await harness.stored == Array(0..<100) })
+        }
+        #expect(
+            await harness.sink.lives.count == 1, "reconnected 3.0.20 ring reuses omi-ring-legacy without duplicates")
+        #expect(await harness.sink.pages.count == 100)
+        #expect(try await harness.sink.store.incidents().isEmpty)
+    }
+
+    @Test func incompleteOfflineDrainIsNeverOverwrittenByLiveFlushOrCaughtUp() async throws {
+        let harness = OmiHarness(
+            freesOnDelivery: true, custody: false,
+            timing: .init(ackPolicy: .acknowledge, replyTimeout: .seconds(5), pageIdleTimeout: .seconds(2)),
+            legacyLive: true)
+        await harness.fake.record(20)
+        await harness.fake.holdRead(afterRecords: 10)
+        await harness.run {
+            #expect(await eventually { await harness.fake.liveStreamingEnabled })
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(2)...(.seconds(2))) })
+            await harness.clock.advance(by: .seconds(3))
+            #expect(
+                await eventually {
+                    if case .failed(.incomplete) = await harness.coordinator.status.sync { true } else { false }
+                })
+
+            // Live frames still persist durably, but syncNow() must NOT overwrite .failed(.incomplete) with .caughtUp.
+            for i in 0..<10 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            await harness.coordinator.syncNow()
+            if case .failed(.incomplete) = await harness.coordinator.status.sync {
+                // Expected: incomplete offline drain preserved, heardThrough never advanced past missing records.
+            } else {
+                Issue.record("Expected .failed(.incomplete), got \(await harness.coordinator.status.sync)")
+            }
+        }
+    }
+
+    @Test func legacySingleTapAndBackwardClockJumpPersistMonotonicallyAndEmitShortPress() async throws {
+        let harness = OmiHarness(freesOnDelivery: true, custody: false, legacyLive: true)
+        await harness.run {
+            #expect(await harness.isLive())
+            let presses = Mutex<[ShortPress]>([])
+            let listener = Task {
+                for await press in harness.coordinator.shortPresses {
+                    presses.withLock { $0.append(press) }
+                }
+            }
+            defer { listener.cancel() }
+
+            for i in 0..<6 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            // Simulate a backward wall-clock jump before the next frames and SINGLE_TAP.
+            await harness.clock.advance(by: .seconds(-10))
+            for i in 6..<10 {
+                await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)]))
+            }
+            await harness.fake.sendSingleTap()
+
+            #expect(await eventually { presses.withLock(\.count) == 1 })
+            #expect(await eventually { await harness.sink.pages.count >= 2 })
+            let timestamps = await harness.sink.pages.map(\.deviceTimeMillis)
+            #expect(timestamps == timestamps.sorted(), "packed live records stay monotonic across backward clock jump")
+        }
     }
 }
