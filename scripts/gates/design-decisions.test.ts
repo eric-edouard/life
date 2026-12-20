@@ -595,7 +595,9 @@ const checks: Record<string, () => void> = {
     expect(rootView).toContain(
       ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
     );
-    expect(rootView).toContain("if case .file? = page {} else { askField }");
+    expect(rootView).toMatch(
+      /switch page \{\s*case \.file\?, \.artifact\?: EmptyView\(\)\s*default: askField\s*\}/
+    );
     expect(rootView).toContain("door.closeOverlays()");
     expect(rootView).not.toContain("ZoomBackdropBlur");
     expect(rootView).toContain(

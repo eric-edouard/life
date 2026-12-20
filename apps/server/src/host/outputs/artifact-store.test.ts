@@ -442,10 +442,10 @@ describe("artifact-context: optional preferences, design skills and capabilities
     expect(claudeDenied.designSkills.shouldOfferFrontendDesign).toBe(false);
     rmSync(join(customClaudeDir, "settings.json"), { force: true });
 
-    // Frontmatter disable-model-invocation: true disables it.
+    // Frontmatter disable-model-invocation: true disables it (CRLF included).
     writeFileSync(
       join(codexHomeSkill, "SKILL.md"),
-      "---\nname: frontend-design\ndisable-model-invocation: true\n---\n# frontend-design\n",
+      "---\r\nname: frontend-design\r\ndisable-model-invocation: true\r\n---\r\n# frontend-design\r\n",
       "utf8"
     );
     const modelInvocationOff = readArtifactCapabilities({
