@@ -28,6 +28,7 @@ header img { width: 56px; height: 56px; border-radius: 13px; }
 header h1 { font: 650 26px/1.1 var(--display); letter-spacing: -0.01em; margin: 0; }
 header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .stage { background: var(--wash); border-radius: 22px; padding: 22px 20px 20px; display: grid; gap: 6px; }
+.stage .who { margin: 0 0 2px; color: var(--muted); font-size: 13px; font-weight: 500; }
 .stage .title { font: 600 34px/1.08 var(--display); letter-spacing: -0.02em; margin: 0; display: flex; align-items: center; gap: 10px; }
 .stage[data-tone="ok"] .tick { color: var(--ok); }
 .stage[data-tone="flag"] .title::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--flag); flex: none; }
@@ -49,13 +50,22 @@ header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
 .steps i { flex: 1; height: 6px; border-radius: 999px; background: var(--tint); }
 .steps i.done { background: var(--fg); } .steps i.now { background: var(--fg); animation: now 1.6s ease-in-out infinite alternate; }
 @keyframes now { from { opacity: 0.25; } to { opacity: 0.75; } }
-.phones { background: var(--wash); border-radius: 18px; padding: 4px 16px; }
-.phones ul { list-style: none; margin: 0; padding: 0; }
-.phones li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 0; }
-.phones b { font-weight: 600; } .phones span { font-variant-numeric: tabular-nums; text-align: right; }
+.phones { background: var(--wash); border-radius: 18px; padding: 8px; display: grid; gap: 4px; }
+.phones ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.phones li { margin: 0; padding: 0; }
+.phone-row { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 10px 12px; border-radius: 12px;
+  -webkit-tap-highlight-color: transparent; transition: background 0.15s ease; }
+.phone-row[aria-pressed="true"] { background: var(--tint); }
+.phone-row:active { opacity: 0.78; }
+.phone-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.phones b { font-weight: 600; }
+.here { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--tint); color: var(--fg); }
+.phone-row[aria-pressed="true"] .here { background: var(--fg); color: var(--on); }
+.phones span.meta { font-variant-numeric: tabular-nums; text-align: right; }
 .phones small { display: block; color: var(--muted); font-size: 13px; }
 .phones li[data-tone="flag"] small { color: var(--flag); } .phones li[data-tone="ok"] small { color: var(--ok); }
-.phones p { margin: 0; padding: 0 0 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.phones p { margin: 0; padding: 4px 12px 6px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .flow { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--muted); }
 .flow span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .flow span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tint); flex: none; }
@@ -105,22 +115,51 @@ let timer = 0;
 let showAll = false;
 let checkedAt = 0;
 let isChecking = true;
+let pickedModel;
+let detectedModel;
+const screenNow = () => ({ dpr: window.devicePixelRatio || 1, height: screen.height || 0, width: screen.width || 0 });
 const make = (tag, text, cls) => { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (cls) el.className = cls; return el; };
-function phoneItem(row) {
+function phoneItem(row, canSwitch) {
   const li = make("li");
   li.dataset.tone = row.tone;
-  const name = make("b", row.name);
-  const build = make("span", row.build);
+  const btn = make("button", undefined, "phone-row");
+  btn.type = "button";
+  btn.setAttribute("aria-pressed", row.isSelected ? "true" : "false");
+  if (!canSwitch) btn.disabled = true;
+  btn.addEventListener("click", () => { pickedModel = row.model; draw(); });
+  const left = make("span", undefined, "phone-name");
+  left.append(make("b", row.name));
+  if (row.isThisPhone) left.append(make("span", "This iPhone", "here"));
+  const build = make("span", row.build, "meta");
   build.append(make("small", row.note));
-  li.append(name, build);
+  btn.append(left, build);
+  li.append(btn);
   return li;
 }
 function draw() {
   const now = Date.now();
-  const view = installViewOf(reached ? status : undefined, tappedAt, now);
+  const latest = reached && status ? status.latest : null;
+  const phones = reached && status && Array.isArray(status.phones) ? status.phones : [];
+  detectedModel = detectPhoneModelOf(screenNow(), phones);
+  const validPicked = pickedModel && phones.some((p) => p.model === pickedModel) ? pickedModel : undefined;
+  const selectedModel = validPicked || detectedModel || (phones.length ? oldestPhoneOf(phones).model : undefined);
+  const view = installViewOf(reached ? status : undefined, tappedAt, now, detectedModel, selectedModel);
   if (!view.isLive && tappedAt && view.action !== undefined) tappedAt = 0;
   const stage = $("stage");
   stage.dataset.tone = view.tone;
+  const whoEl = $("who");
+  const focusPhone = phoneByModelOf(phones, selectedModel);
+  if (focusPhone && phones.length > 1) {
+    whoEl.hidden = false;
+    whoEl.textContent = detectedModel === focusPhone.model
+      ? phoneNameOf(focusPhone.model) + " · This iPhone"
+      : phoneNameOf(focusPhone.model) + (detectedModel ? " · Other iPhone" : "");
+  } else if (focusPhone && detectedModel === focusPhone.model) {
+    whoEl.hidden = false;
+    whoEl.textContent = phoneNameOf(focusPhone.model);
+  } else {
+    whoEl.hidden = true;
+  }
   const title = $("title");
   title.textContent = view.title;
   if (view.tone === "ok") title.insertAdjacentHTML("afterbegin", TICK);
@@ -147,16 +186,14 @@ function draw() {
     });
     flow.replaceChildren(...parts);
   }
-  const latest = reached && status ? status.latest : null;
-  const phones = reached && status && Array.isArray(status.phones) ? status.phones : [];
-  // Each iPhone and the build it runs, newest report first; the newest build below once any phone is behind it.
-  const rows = phoneRowsOf(latest, phones, now);
-  $("phoneList").replaceChildren(...rows.map(phoneItem));
+  // Each iPhone and the build it runs; tapping switches which phone's updates are shown.
+  const rows = phoneRowsOf(latest, phones, now, detectedModel, phones.length > 1 ? selectedModel : undefined);
+  $("phoneList").replaceChildren(...rows.map((r) => phoneItem(r, phones.length > 1)));
   $("phones").hidden = !rows.length;
   const isAllNewest = latest && phones.length && phones.every((p) => p.build === latest.build);
   $("newest").hidden = !latest || isAllNewest;
   if (latest) $("newest").textContent = "Newest on this page: " + buildLabelOf(latest.build) + " · " + (latest.bytes / 1048576).toFixed(1) + " MB";
-  const oldest = phones.length ? oldestPhoneOf(phones) : null;
+  const shown = focusPhone || (phones.length ? oldestPhoneOf(phones) : null);
   $("notify").hidden = !reached;
   const next = reached && status ? makingViewOf(status, now) : undefined;
   $("next").hidden = !next;
@@ -171,17 +208,17 @@ function draw() {
   $("fresh").textContent = isChecking ? "Checking" : reached ? "Checked " + agoOf(new Date(checkedAt).toISOString(), now) : checkedAt ? "Last reached your Mac " + agoOf(new Date(checkedAt).toISOString(), now) : "Not reached yet";
   $("whatsNew").hidden = !latest;
   if (latest) {
-    const better = improvementsOf(latest, oldest ? oldest.build : "");
+    const better = improvementsOf(latest, shown ? shown.build : "");
     $("better").replaceChildren(...better.map((line) => make("li", line)));
     $("better").hidden = !better.length;
-    const since = oldest && oldest.build !== latest.build ? buildInstantOf(oldest.build) : 0;
+    const since = shown && shown.build !== latest.build ? buildInstantOf(shown.build) : 0;
     const all = showAll ? latest.changes : latest.changes.slice(0, 8);
     const item = (c) => { const li = make("li", c.subject); li.append(make("small", agoOf(c.at, now))); return li; };
     const fresh = since ? all.filter((c) => Date.parse(c.at) > since) : all;
     const older = since ? all.filter((c) => Date.parse(c.at) <= since) : [];
-    const whose = phones.length > 1 ? phoneNameOf(oldest.model) + "'s" : "your iPhone's";
-    $("newTitle").textContent = since && better.length ? "New since " + whose + " build" : "What's new";
-    $("olderTitle").textContent = phones.length > 1 ? "Already on " + phoneNameOf(oldest.model) : "Already on your iPhone";
+    const whose = shown && phones.length > 1 ? phoneNameOf(shown.model) : "your iPhone";
+    $("newTitle").textContent = since && better.length ? "New for " + whose : "What's new";
+    $("olderTitle").textContent = "Already on " + whose;
     $("changes").replaceChildren(...fresh.map(item));
     $("changes").hidden = !fresh.length;
     $("olderTitle").hidden = !older.length;
@@ -224,7 +261,14 @@ async function refresh() {
   const isMaking = reached && status.making && status.making.isRunning;
   timer = setTimeout(refresh, live ? 1500 : isMaking || !reached ? 4000 : 15000);
 }
-$("install").addEventListener("click", () => { tappedAt = Date.now(); draw(); setTimeout(refresh, 800); });
+$("install").addEventListener("click", () => {
+  tappedAt = Date.now();
+  if (detectedModel) {
+    fetch("/installing", { method: "POST", body: JSON.stringify({ model: detectedModel }), keepalive: true }).catch(() => {});
+  }
+  draw();
+  setTimeout(refresh, 800);
+});
 $("more").addEventListener("click", () => { showAll = true; draw(); });
 // iOS freezes a Home Screen copy in the background: every way back asks the Mac again at once.
 const isVisible = () => document.visibilityState === "visible";
@@ -326,6 +370,7 @@ const otaLandingHtml = (opts: { title: string }): string => {
       <div><h1>${title} Updates</h1><p>Dev channel · every change merged to main</p></div>
     </header>
     <section class="stage" id="stage" data-tone="quiet" aria-live="polite">
+      <p class="who" id="who" hidden></p>
       <p class="title" id="title">Checking</p>
       <p class="detail" id="detail">Looking at your Mac and your iPhones.</p>
       <div class="meter" id="meter" hidden><span></span></div>

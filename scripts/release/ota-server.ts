@@ -34,6 +34,7 @@ interface OtaEvent {
   build: string;
   commit?: string;
   kind: "asked" | "cut" | "downloaded" | "downloading";
+  model?: string;
 }
 
 type OtaStatus = PageStatus;
@@ -64,8 +65,9 @@ type PushSend = (
 type PhoneState = PhoneReport[] | undefined;
 type PhoneReader = () => Promise<PhoneState>;
 
-/** The .ipa being sent: how much went of how much. */
+/** The .ipa being sent: how much went of how much, and which iPhone tapped Install when known. */
 interface Transfer {
+  model?: string;
   sent: number;
   total: number;
 }
@@ -98,6 +100,8 @@ interface OtaServer {
   ipa: RegExp;
   manifest: string;
   page: string;
+  /** The iPhone that most recently tapped Install (`POST /installing`), while fresh. */
+  pendingInstall: { at: number; model: string } | undefined;
   /** One reading of the phone's build and when it was taken. */
   phone: { at: number; value: PhoneState };
   push: OtaPush;
@@ -158,14 +162,26 @@ const statusOf = (
       (last.kind === "cut" && age < TIMINGS_MS.progress));
   return {
     lastDownload: done
-      ? { at: done.at, build: done.build, commit: done.commit }
+      ? {
+          at: done.at,
+          build: done.build,
+          ...(done.commit === undefined ? {} : { commit: done.commit }),
+          ...(done.model === undefined ? {} : { model: done.model }),
+        }
       : null,
     latest,
     progress: isUnderWay
       ? {
           at: last.at,
           kind: sending === undefined ? last.kind : "downloading",
-          ...sending,
+          ...(sending?.model !== undefined
+            ? { model: sending.model }
+            : last.model === undefined
+              ? {}
+              : { model: last.model }),
+          ...(sending === undefined
+            ? {}
+            : { sent: sending.sent, total: sending.total }),
         }
       : null,
   };
@@ -450,13 +466,26 @@ const readEvents = (path: string): OtaEvent[] =>
         .filter((line: string): boolean => line !== "")
         .map(parseEvent)
     : [];
-const note = (config: OtaConfig, kind: OtaEvent["kind"]): void => {
+const MODEL_ID = /^[A-Za-z0-9,._-]{1,40}$/u;
+const activeModelOf = (server: OtaServer): string | undefined => {
+  const pending = server.pendingInstall;
+  if (!pending || Date.now() - pending.at > TIMINGS_MS.progress) {
+    return undefined;
+  }
+  return pending.model;
+};
+const note = (
+  config: OtaConfig,
+  kind: OtaEvent["kind"],
+  model?: string
+): void => {
   const latest = readLatest(config);
   const event: OtaEvent = {
     at: new Date().toISOString(),
     build: latest?.build ?? "",
     commit: latest?.commit,
     kind,
+    ...(model === undefined ? {} : { model }),
   };
   appendFileSync(config.eventsPath, `${JSON.stringify(event)}\n`);
 };
@@ -486,15 +515,20 @@ const countedStreamOf = (
   file: Blob
 ): ReadableStream<Uint8Array> => {
   const reader = file.stream().getReader();
-  const transfer: Transfer = { sent: 0, total: file.size };
+  const model = activeModelOf(server);
+  const transfer: Transfer = {
+    ...(model === undefined ? {} : { model }),
+    sent: 0,
+    total: file.size,
+  };
   server.sending = transfer;
-  note(server.config, "downloading");
+  note(server.config, "downloading", model);
   const end = (kind: OtaEvent["kind"]): void => {
     if (server.sending !== transfer) {
       return;
     }
     server.sending = undefined;
-    note(server.config, kind);
+    note(server.config, kind, model);
     // A finished download makes the phone's next report worth reading at once.
     server.phone.at = 0;
   };
@@ -641,9 +675,32 @@ const assetResponseOf = async (
     : notFound();
 };
 
+const installingRoute = async (
+  server: OtaServer,
+  req: Request
+): Promise<Response> => {
+  if (req.method !== "POST") {
+    return notFound();
+  }
+  const body = await bodyOf(req).catch((): undefined => undefined);
+  const model =
+    typeof body === "object" &&
+    body !== null &&
+    "model" in body &&
+    typeof body.model === "string" &&
+    MODEL_ID.test(body.model)
+      ? body.model
+      : "";
+  if (model === "") {
+    return new Response("bad request\n", { status: HTTP.badRequest });
+  }
+  server.pendingInstall = { at: Date.now(), model };
+  return Response.json({ ok: true }, { headers: NO_STORE });
+};
+
 const manifestResponseOf = (server: OtaServer, req: Request): Response => {
   if (req.method !== "HEAD" && req.headers.get("X-Life-OTA-Probe") !== "1") {
-    note(server.config, "asked");
+    note(server.config, "asked", activeModelOf(server));
   }
   return new Response(
     Bun.file(join(server.config.publicDir, "manifest.plist")),
@@ -664,6 +721,9 @@ const routeOf = (server: OtaServer, req: Request): Promise<Response> => {
   }
   if (path === "/status.json") {
     return statusResponseOf(server);
+  }
+  if (path === "/installing") {
+    return installingRoute(server, req);
   }
   if (path.startsWith("/assets/")) {
     return assetResponseOf(server.config, path.slice("/assets/".length));
@@ -692,6 +752,7 @@ const otaHandlerOf = (
     ipa: new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`),
     manifest: webManifestOf(config.title),
     page: otaLandingHtml(config),
+    pendingInstall: undefined,
     phone: { at: 0, value: undefined },
     push,
     readPhone,

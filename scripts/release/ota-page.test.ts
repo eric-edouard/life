@@ -13,6 +13,7 @@ import {
   agoOf,
   buildLabelOf,
   changesSinceOf,
+  detectPhoneModelOf,
   improvementsOf,
   installViewOf,
   makingViewOf,
@@ -295,23 +296,94 @@ describe("installViewOf: after the download", () => {
     ).toEqual([
       {
         build: buildLabelOf(latest.build),
+        model: "iPhone19,4",
         name: "iPhone Duo",
         note: "Newest · seen 1 min ago",
         tone: "ok",
       },
       {
         build: buildLabelOf("20261215.0900"),
+        model: "iPhone18,3",
         name: "iPhone 17",
         note: "Behind · seen 3 h ago",
         tone: "flag",
       },
       {
         build: buildLabelOf("20261215.0900"),
+        model: "unknown",
         name: "Unknown iPhone",
         note: "Behind · seen 1 min ago",
         tone: "flag",
       },
     ]);
+  });
+
+  it("detects the viewing iPhone from screen size and focuses the stage per phone", () => {
+    const phones = [
+      phoneOn(latest.build, 1, 1, "iPhone19,4"),
+      phoneOn("20261215.0900", 5, 5, "iPhone18,3"),
+    ];
+    // iPhone 17 logical screen (402x874 @ 3x) matches iPhone18,3.
+    expect(
+      detectPhoneModelOf({ dpr: 3, height: 874, width: 402 }, phones)
+    ).toBe("iPhone18,3");
+    // Unfolded iPhone Duo (near-square wide mobile) matches iPhone19,4.
+    expect(
+      detectPhoneModelOf({ dpr: 3, height: 960, width: 720 }, phones)
+    ).toBe("iPhone19,4");
+    // Folded iPhone Duo (distinct narrow screen) matches iPhone19,4.
+    expect(
+      detectPhoneModelOf({ dpr: 3, height: 790, width: 380 }, phones)
+    ).toBe("iPhone19,4");
+    // Desktop Mac screen does not pretend to be a phone.
+    expect(
+      detectPhoneModelOf({ dpr: 2, height: 900, width: 1440 }, phones)
+    ).toBeUndefined();
+
+    // Viewing on iPhone Duo (already up to date) shows Up to date for iPhone Duo.
+    expect(
+      installViewOf(statusWith({ phones }), 0, NOW, "iPhone19,4", "iPhone19,4")
+    ).toMatchObject({
+      action: { label: "Reinstall on iPhone Duo", primary: false },
+      detail: "iPhone Duo runs the newest build.",
+      title: "Up to date",
+      tone: "ok",
+    });
+
+    // Tapping iPhone 17 while viewing on iPhone Duo shows iPhone 17's behind state with no wrong-phone Install button.
+    const inspecting = installViewOf(
+      statusWith({ phones }),
+      0,
+      NOW,
+      "iPhone19,4",
+      "iPhone18,3"
+    );
+    expect(inspecting).toMatchObject({
+      title: "iPhone 17 is behind",
+      tone: "flag",
+    });
+    expect(inspecting.action).toBeUndefined();
+
+    // Download tagged with iPhone18,3 names iPhone 17 and only confirms when iPhone18,3 reports the new build.
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: {
+            ...downloaded(OPEN_NUDGE_MINUTES),
+            model: "iPhone18,3",
+          },
+          phones,
+        }),
+        0,
+        NOW,
+        "iPhone18,3",
+        "iPhone18,3"
+      )
+    ).toMatchObject({
+      isLive: true,
+      step: 2,
+      title: "Open Life on iPhone 17",
+    });
   });
 
   it("forgets an old download: a report from before it proves nothing", () => {

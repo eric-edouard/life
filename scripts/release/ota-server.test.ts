@@ -279,6 +279,47 @@ describe("ota-server and his iPhones", (): void => {
           seenAt: "2026-12-02T09:00:00Z",
         },
       ]);
+
+      // POST /installing validates model and tags the ensuing download in status.json.
+      expect(
+        (
+          await handle(
+            new Request("http://127.0.0.1/installing", {
+              body: JSON.stringify({ model: "bad model!" }),
+              method: "POST",
+            })
+          )
+        ).status
+      ).toBe(400);
+      expect(
+        (
+          await handle(
+            new Request("http://127.0.0.1/installing", {
+              body: JSON.stringify({ model: "iPhone19,4" }),
+              method: "POST",
+            })
+          )
+        ).status
+      ).toBe(200);
+      await Bun.write(
+        join(root, "build.json"),
+        JSON.stringify({
+          build: "20261220.1100",
+          builtAt: "2026-12-20T11:00:00Z",
+          bytes: 4,
+          changes: [],
+          commit: "abc1234",
+          installUrl: "itms-services://test",
+        })
+      );
+      await Bun.write(join(root, "Life-20261220.1100.ipa"), "test");
+      await (
+        await handle(new Request("http://127.0.0.1/Life-20261220.1100.ipa"))
+      ).text();
+      const after = (await (
+        await handle(new Request("http://127.0.0.1/status.json"))
+      ).json()) as { lastDownload?: { model?: string } };
+      expect(after.lastDownload?.model).toBe("iPhone19,4");
     } finally {
       await voice.stop(true);
     }

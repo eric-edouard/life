@@ -21,9 +21,19 @@ interface PhoneReport {
 /** One line of the page's list of iPhones. */
 interface PhoneRow {
   build: string;
+  isSelected?: boolean;
+  isThisPhone?: boolean;
+  model: string;
   name: string;
   note: string;
   tone: "flag" | "ok" | "quiet";
+}
+
+/** Browser screen metrics used to match which iPhone is viewing the install page. */
+interface ScreenMetrics {
+  dpr?: number;
+  height: number;
+  width: number;
 }
 
 interface PageChange {
@@ -64,7 +74,12 @@ interface PageMaking {
 }
 
 interface PageStatus {
-  lastDownload?: { at: string; build: string; commit?: string } | null;
+  lastDownload?: {
+    at: string;
+    build: string;
+    commit?: string;
+    model?: string;
+  } | null;
   latest?: PageBuild | null;
   making?: PageMaking;
   /** The page the server would send now: an open copy of another one loads itself again. */
@@ -75,6 +90,7 @@ interface PageStatus {
   progress?: {
     at: string;
     kind: "asked" | "cut" | "downloaded" | "downloading";
+    model?: string;
     sent?: number;
     total?: number;
   } | null;
@@ -184,13 +200,20 @@ const busyViewOf = (
 const megabytesOf = (bytes: number): string => (bytes / MEGABYTE).toFixed(1);
 
 /** The .ipa on its way, with its share once its size is known. */
-const downloadingViewOf = (sent: number, total: number): InstallView => {
+const downloadingViewOf = (
+  sent: number,
+  total: number,
+  model?: string
+): InstallView => {
   const share = total > 0 ? sent / total : 0;
+  const who = model ? `${phoneNameOf(model)} · ` : "";
   return busyViewOf(
     `Downloading ${Math.floor(share * PERCENT)}%`,
     total > 0
-      ? `${megabytesOf(sent)} of ${megabytesOf(total)} MB`
-      : "Your iPhone is fetching the app",
+      ? `${who}${megabytesOf(sent)} of ${megabytesOf(total)} MB`
+      : model
+        ? `${phoneNameOf(model)} is fetching the app`
+        : "Your iPhone is fetching the app",
     0,
     share
   );
@@ -201,38 +224,50 @@ const eventViewOf = (
   status: PageStatus,
   latest: PageBuild,
   tappedAt: number,
-  now: number
+  now: number,
+  currentModel?: string
 ): InstallView | undefined => {
   const event = status.progress;
   if (!event || instantOf(event.at) < now - FOLLOW_MS) {
     return undefined;
   }
+  const model = event.model;
   if (event.kind === "downloading") {
-    return downloadingViewOf(event.sent ?? 0, event.total ?? 0);
+    return downloadingViewOf(event.sent ?? 0, event.total ?? 0, model);
   }
   if (event.kind === "asked") {
-    return busyViewOf("Starting the download", ASKING_DETAIL, 0, 0);
+    return busyViewOf(
+      model ? `Starting on ${phoneNameOf(model)}` : "Starting the download",
+      ASKING_DETAIL,
+      0,
+      0
+    );
   }
   if (event.kind !== "cut" || instantOf(event.at) < tappedAt) {
     return undefined;
   }
+  const retryLabel =
+    currentModel === undefined
+      ? "Try again"
+      : `Try again on ${phoneNameOf(currentModel)}`;
   return {
     ...quietViewOf(
       "Download stopped",
       "The download stopped before the end. Nothing changed on your iPhone.",
       "flag"
     ),
-    action: installActionOf(latest, "Try again", true),
+    action: installActionOf(latest, retryLabel, true),
   };
 };
 
 /** After a recent download of the newest build: installed once a phone starts running it after the download, else
- * waiting on iOS or him. The download itself doesn't say which iPhone fetched it (iOS's installer names no model), so
- * only a phone's own switch to the build counts: one that already ran it never confirms another's install. */
+ * waiting on iOS or him. When the download recorded which iPhone started it, only that iPhone's switch confirms it;
+ * otherwise any phone that switches after the download confirms it. */
 const downloadedViewOf = (
   status: PageStatus,
   latest: PageBuild,
-  now: number
+  now: number,
+  currentModel?: string
 ): InstallView | undefined => {
   const downloaded = status.lastDownload;
   if (
@@ -241,13 +276,19 @@ const downloadedViewOf = (
   ) {
     return undefined;
   }
+  const targetModel = downloaded.model;
   const phones = status.phones ?? [];
   const installed = phones.find(
     (p) =>
       p.build === latest.build &&
-      instantOf(p.runningSince) >= instantOf(downloaded.at)
+      instantOf(p.runningSince) >= instantOf(downloaded.at) &&
+      (targetModel === undefined || p.model === targetModel)
   );
   if (installed) {
+    const reinstallLabel =
+      currentModel === undefined
+        ? "Reinstall"
+        : `Reinstall on ${phoneNameOf(currentModel)}`;
     return {
       ...quietViewOf(
         "Installed",
@@ -256,34 +297,51 @@ const downloadedViewOf = (
           : `${phoneNameOf(installed.model)} reported the new build.`,
         "ok"
       ),
-      action: installActionOf(latest, "Reinstall", false),
+      action: installActionOf(latest, reinstallLabel, false),
       step: 3,
     };
   }
-  // Every phone ran this build before the download: a reinstall, which no report can confirm.
-  if (phones.length > 0 && phones.every((p) => p.build === latest.build)) {
+  // Every relevant phone ran this build before the download: a reinstall, which no report can confirm.
+  const targetPhones = targetModel
+    ? phones.filter((p) => p.model === targetModel)
+    : phones;
+  if (
+    targetPhones.length > 0 &&
+    targetPhones.every((p) => p.build === latest.build)
+  ) {
     return undefined;
   }
   // iOS reports nothing while it installs: say what is known (the download, how long ago) and where to look.
   const since = now - instantOf(downloaded.at);
+  const targetName = targetModel ? phoneNameOf(targetModel) : "that iPhone";
   const got = `Downloaded ${megabytesOf(latest.bytes)} MB ${agoOf(downloaded.at, now)}.`;
   return since > OPEN_NUDGE_MS
     ? busyViewOf(
-        "Open Life to finish",
-        `${got} When Life's icon is ready, open it once on that iPhone so this page sees the new build.`,
+        targetModel ? `Open Life on ${targetName}` : "Open Life to finish",
+        `${got} When Life's icon is ready, open it once on ${targetName} so this page sees the new build.`,
         2
       )
     : busyViewOf(
-        "Installing",
+        targetModel ? `Installing on ${targetName}` : "Installing",
         `${got} iOS shows its progress on Life's Home Screen icon.`,
         1
       );
 };
 
-/** Where his iPhones stand when no install is under way: up to date only when every one runs the newest build. */
+/** Finds one reported iPhone by its model identifier. */
+const phoneByModelOf = (
+  phones: PhoneReport[],
+  model: string | undefined
+): PhoneReport | undefined =>
+  model === undefined ? undefined : phones.find((p) => p.model === model);
+
+/** Where his iPhones stand when no install is under way. When viewing a specific phone (this iPhone or one he tapped
+ * to inspect), focuses on that phone; otherwise falls back to the oldest phone so nothing behind is missed. */
 const phoneViewOf = (
   latest: PageBuild,
-  phones: PageStatus["phones"]
+  phones: PageStatus["phones"],
+  currentModel?: string,
+  selectedModel?: string
 ): InstallView => {
   if (phones === undefined) {
     return {
@@ -298,6 +356,52 @@ const phoneViewOf = (
     return {
       ...quietViewOf("Not installed", "Life hasn't heard from this iPhone."),
       action: installActionOf(latest, "Install Life", true),
+    };
+  }
+  const focusModel = selectedModel ?? currentModel;
+  const focused = phoneByModelOf(phones, focusModel);
+  const isInspectingOther =
+    currentModel !== undefined &&
+    focused !== undefined &&
+    focused.model !== currentModel;
+  if (focused !== undefined) {
+    const name = phoneNameOf(focused.model);
+    if (focused.build === latest.build) {
+      return {
+        ...quietViewOf("Up to date", `${name} runs the newest build.`, "ok"),
+        ...(isInspectingOther
+          ? {}
+          : { action: installActionOf(latest, `Reinstall on ${name}`, false) }),
+      };
+    }
+    if (focused.build > latest.build) {
+      return {
+        ...quietViewOf(
+          "Ahead of this page",
+          `${name} runs a newer build than this page offers.`
+        ),
+        ...(isInspectingOther
+          ? {}
+          : {
+              action: installActionOf(latest, `Install on ${name}`, false),
+            }),
+      };
+    }
+    const changes = changesSinceOf(latest, focused.build);
+    const detail =
+      changes === ""
+        ? `Newer than ${name}'s build.`
+        : `${changes} since ${name}'s build.`;
+    if (isInspectingOther) {
+      return quietViewOf(
+        `${name} is behind`,
+        `${detail} Open this page on ${name} to update it.`,
+        "flag"
+      );
+    }
+    return {
+      ...quietViewOf("Update ready", detail),
+      action: installActionOf(latest, `Update ${name}`, true),
     };
   }
   const oldest = oldestPhoneOf(phones);
@@ -369,16 +473,72 @@ const phoneNameOf = (model: string): string => {
   return names[model] ?? model;
 };
 
+/** Matches the viewing browser's logical screen size against the iPhones reported by the Mac. */
+const detectPhoneModelOf = (
+  screen: ScreenMetrics | undefined,
+  phones: PhoneReport[]
+): string | undefined => {
+  if (!screen || phones.length === 0) {
+    return undefined;
+  }
+  const short = Math.round(Math.min(screen.width, screen.height));
+  const long = Math.round(Math.max(screen.width, screen.height));
+  if (short <= 0 || long <= 0) {
+    return undefined;
+  }
+  const dpr = screen.dpr ?? 0;
+  // Desktop / Mac screens are wide and low-DPR; never misclassify a laptop as a phone.
+  if (long > 1100 && dpr <= 2) {
+    return undefined;
+  }
+  const known: Record<string, string[]> = {
+    "375x812": ["iPhone14,4", "iPhone13,1"],
+    "390x844": ["iPhone15,2", "iPhone14,7", "iPhone14,5"],
+    "393x852": ["iPhone17,3", "iPhone16,1", "iPhone15,4", "iPhone15,2"],
+    "402x874": ["iPhone18,3", "iPhone18,1", "iPhone17,1"],
+    "420x912": ["iPhone18,4"],
+    "430x932": ["iPhone17,4", "iPhone16,2", "iPhone15,5", "iPhone15,3"],
+    "440x956": ["iPhone18,2", "iPhone17,2"],
+  };
+  const key = `${short}x${long}`;
+  const candidates = known[key] ?? [];
+  const matched = phones.filter((p) => candidates.includes(p.model));
+  if (matched.length === 1) {
+    return matched[0]?.model;
+  }
+  // Foldable iPhone Duo (`iPhone19,4`): either unfolded (near-square / wide mobile) or folded with a distinct screen
+  // that did not match any standard slab phone in `phones`.
+  const hasDuo = phones.some((p) => p.model === "iPhone19,4");
+  if (
+    hasDuo &&
+    ((short >= 500 && long <= 1100 && long / short < 1.65) ||
+      (candidates.length === 0 && short <= 460 && long <= 1000))
+  ) {
+    return "iPhone19,4";
+  }
+  return undefined;
+};
+
 /** The page's list: each iPhone, the build it runs and whether that is the newest. Behind is flagged. */
 const phoneRowsOf = (
   latest: PageBuild | null | undefined,
   phones: PhoneReport[],
-  now: number
+  now: number,
+  currentModel?: string,
+  selectedModel?: string
 ): PhoneRow[] =>
   phones.map((p): PhoneRow => {
     const seen = `seen ${agoOf(p.seenAt, now)}`;
+    const isThisPhone = currentModel !== undefined && p.model === currentModel;
+    const isSelected = selectedModel !== undefined && p.model === selectedModel;
+    const meta = {
+      ...(isSelected ? { isSelected: true } : {}),
+      ...(isThisPhone ? { isThisPhone: true } : {}),
+      model: p.model,
+    };
     if (!latest || p.build === latest.build) {
       return {
+        ...meta,
         build: buildLabelOf(p.build),
         name: phoneNameOf(p.model),
         note: latest ? `Newest · ${seen}` : seen,
@@ -386,10 +546,17 @@ const phoneRowsOf = (
       };
     }
     const isBehind = p.build < latest.build;
+    const diff = isBehind ? changesSinceOf(latest, p.build) : "";
+    const statusLabel = isBehind
+      ? diff === ""
+        ? "Behind"
+        : `${diff} behind`
+      : "Newer";
     return {
+      ...meta,
       build: buildLabelOf(p.build),
       name: phoneNameOf(p.model),
-      note: `${isBehind ? "Behind" : "Newer"} · ${seen}`,
+      note: `${statusLabel} · ${seen}`,
       tone: isBehind ? "flag" : "quiet",
     };
   });
@@ -402,7 +569,9 @@ const phoneRowsOf = (
 const installViewOf = (
   status: PageStatus | undefined,
   tappedAt: number,
-  now: number
+  now: number,
+  currentModel?: string,
+  selectedModel?: string
 ): InstallView => {
   if (status === undefined) {
     return {
@@ -423,11 +592,18 @@ const installViewOf = (
   }
   const isAsking = tappedAt !== 0 && now - tappedAt < NO_START_MS;
   return (
-    eventViewOf(status, latest, tappedAt, now) ??
-    downloadedViewOf(status, latest, now) ??
+    eventViewOf(status, latest, tappedAt, now, currentModel) ??
+    downloadedViewOf(status, latest, now, currentModel) ??
     (isAsking
-      ? busyViewOf("Asking your iPhone", ASKING_DETAIL, 0, 0)
-      : phoneViewOf(latest, status.phones))
+      ? busyViewOf(
+          currentModel
+            ? `Asking ${phoneNameOf(currentModel)}`
+            : "Asking your iPhone",
+          ASKING_DETAIL,
+          0,
+          0
+        )
+      : phoneViewOf(latest, status.phones, currentModel, selectedModel))
   );
 };
 
@@ -538,6 +714,7 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["buildLabelOf", buildLabelOf],
   ["busyViewOf", busyViewOf],
   ["changesSinceOf", changesSinceOf],
+  ["detectPhoneModelOf", detectPhoneModelOf],
   ["downloadedViewOf", downloadedViewOf],
   ["downloadingViewOf", downloadingViewOf],
   ["eventViewOf", eventViewOf],
@@ -549,6 +726,7 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["minutesOf", minutesOf],
   ["makingViewOf", makingViewOf],
   ["oldestPhoneOf", oldestPhoneOf],
+  ["phoneByModelOf", phoneByModelOf],
   ["phoneNameOf", phoneNameOf],
   ["phoneRowsOf", phoneRowsOf],
   ["phoneViewOf", phoneViewOf],
@@ -576,16 +754,19 @@ export type {
   PastNotes,
   PhoneReport,
   PhoneRow,
+  ScreenMetrics,
 };
 export {
   agoOf,
   buildLabelOf,
   changesSinceOf,
+  detectPhoneModelOf,
   EMBEDDED_SCRIPT,
   improvementsOf,
   installViewOf,
   makingViewOf,
   oldestPhoneOf,
+  phoneByModelOf,
   phoneNameOf,
   phoneRowsOf,
 };
