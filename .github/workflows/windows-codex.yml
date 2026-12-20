@@ -583,6 +583,10 @@ jobs:
         with:
           name: windows-installer
           path: ${{ runner.temp }}/windows-installer
+      - name: Block life.exe from the internet
+        run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
+          New-NetFirewallRule -DisplayName 'Life offline (installed)' -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
       - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
         run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent; Velopack starts Life; icon and version
@@ -678,6 +682,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path $claudeHome | Out-Null
           Set-Content -LiteralPath (Join-Path $claudeHome 'settings.json') -Value "{`"env`":{`"ANTHROPIC_BASE_URL`":`"http://127.0.0.1:$env:FAKE_MODELS_PORT`",`"ANTHROPIC_API_KEY`":`"sk-made-up`",`"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`":`"1`"}}"
           Set-Content -LiteralPath (Join-Path $env:USERPROFILE '.claude.json') -Value '{"hasCompletedOnboarding":true}'
+      - name: Block life.exe from the internet
+        run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
+          New-NetFirewallRule -DisplayName 'Life offline (ask-life)' -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
       - name: Plant hostile inherited Git defaults (SSH signing + failing hook)
         run: bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
       - name: Install without --silent; Velopack starts Life

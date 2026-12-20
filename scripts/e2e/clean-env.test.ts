@@ -8,7 +8,10 @@ import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 import { macLinkRelayModeOf } from "../../apps/server/src/host/http/mac-link";
 import { signInCodex } from "../../apps/server/src/models/providers/codex";
 import { createCleanEnv, installMarkerShim, readMarkerLog } from "./clean-env";
-import { runPackagedOnboarding } from "./packaged-onboarding";
+import {
+  assertNoBundledToolShadow,
+  runPackagedOnboarding,
+} from "./packaged-onboarding";
 import { parseLsofUdpAddresses } from "./pair-fixture";
 
 test("clean-env isolates directories, disables reporting via real settings + fail-closed proxy, and breaks raw git commit", () => {
@@ -243,6 +246,40 @@ test("signInCodex drives real marker-emitting codex shim through cancel, retry, 
     clean.cleanup();
   }
 }, 30_000);
+
+test("assertNoBundledToolShadow refuses synthetic provider runs against packaged helpers or bundled gog/claude", () => {
+  const clean = createCleanEnv();
+  try {
+    const winApp = join(clean.root, "win-app");
+    const winTools = join(winApp, "tools", "bin");
+    mkdirSync(winTools, { recursive: true });
+    writeFileSync(join(winApp, "life.exe"), "");
+    writeFileSync(join(winTools, "gog.exe"), "");
+    expect(() =>
+      assertNoBundledToolShadow([join(winApp, "life.exe")], ["gog", "claude"])
+    ).toThrow(/shadow synthetic shim/u);
+
+    const macHelpers = join(clean.root, "Life.app", "Contents", "Helpers");
+    mkdirSync(macHelpers, { recursive: true });
+    writeFileSync(join(macHelpers, "life"), "");
+    expect(() =>
+      assertNoBundledToolShadow([join(macHelpers, "life")], ["gog", "claude"])
+    ).toThrow(/compiled helper/u);
+
+    // Checkout bun runtime has no bundled gog/claude beside it and is allowed.
+    expect(() =>
+      assertNoBundledToolShadow(
+        [
+          process.execPath,
+          join(LIFE_CODE_DIR, "apps/server/src/agent-service/life-entry.ts"),
+        ],
+        ["gog", "claude"]
+      )
+    ).not.toThrow();
+  } finally {
+    clean.cleanup();
+  }
+});
 
 test("parseLsofUdpAddresses extracts direct loopback IPv4 and IPv6 addresses on macOS", () => {
   const sample = [

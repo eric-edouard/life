@@ -10,10 +10,11 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 // Bidirectional cross-version iPhone <-> Host MCP compatibility gate:
 //   Direction A (Shipped older iPhone -> Current Host): replays actual shipped TestFlight 0.14.0
 //     payloads (including `read_registered_agents` `{ limit: 100 }`) against the current MCP server.
-//   Direction B (Upcoming iPhone Kit source -> Current Host AND Released Host contract snapshot):
-//     parses every `readPages("<tool>")` and `client.call("<tool>")` call in `apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift`
-//     and verifies (1) every paged call is backed by `limit`/`cursor` on the current host, and (2) every tool call
-//     matches the pinned released-host contract (exposing any breaking mismatch against already-released hosts).
+//   Direction B (Upcoming iPhone Kit source -> Current Host AND truthful `v0.14.0` Released Host schema):
+//     parses every `readPages("<tool>")` and `client.call("<tool>", ...)` — including both inline dictionary keys
+//     and local `Encodable` payload struct fields — in `apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift`,
+//     validating every argument key against BOTH live `tools/list` AND the pinned `V0_14_0_HOST_CONTRACT`
+//     (where `read_registered_agents` truthfully accepts only `["ifNot"]`, reproducing the pilot mismatch).
 
 const ToolCallBody = z.object({
   error: z.object({ message: z.string().optional() }).optional(),
@@ -94,66 +95,429 @@ const SHIPPED_IPHONE_CALLS: ShippedPhoneCall[] = [
 ];
 
 /**
- * Truthful contract snapshot of tools supported by the actual `v0.14.0` release tag.
- * Notice `read_registered_agents` is truthfully `paged: false` on `v0.14.0` (its schema was `z.object({})`
- * with `versioned: true`, i.e., `ifNot` only — fixed to accept `{ limit, cursor }` in #4075).
+ * Truthful argument-key contract snapshot of every tool in the actual `v0.14.0` release tag.
+ * Notice `read_registered_agents` truthfully accepts ONLY `["ifNot"]` on `v0.14.0`
+ * (its schema was `z.object({})` + `versioned: true`; `limit`/`cursor` paging was added in #4075).
  */
-const V0_14_0_HOST_CONTRACT: Record<string, { paged: boolean }> = {
-  act_in_chat: { paged: false },
-  adapt_message_to_chat_language: { paged: false },
-  answer_request_for_owner: { paged: false },
-  apply_owner_instruction: { paged: false },
-  ask_life: { paged: false },
-  change_design: { paged: false },
-  change_directory_entry: { paged: false },
-  change_local_chat_state: { paged: false },
-  change_registered_agent: { paged: false },
-  change_setting: { paged: false },
-  change_todo_item: { paged: false },
-  correct_memory: { paged: false },
-  delete_from_memory: { paged: false },
-  fetch: { paged: false },
-  mint_pairing_code: { paged: false },
-  open_mac_setup_step: { paged: false },
-  read_chat_history: { paged: false },
-  read_chat_list: { paged: false },
-  read_day: { paged: false },
-  read_design_catalog: { paged: false },
-  read_events_since_cursor: { paged: false },
-  read_instructions: { paged: true },
-  read_integrations: { paged: false },
-  read_life_calendar_appointment: { paged: false },
-  read_life_conversation: { paged: false },
-  read_life_status: { paged: false },
-  read_matter: { paged: false },
-  read_matters: { paged: true },
-  read_message_versions: { paged: false },
-  read_messaging_chat_page: { paged: false },
-  read_model_spending: { paged: false },
-  read_pending_owner_requests: { paged: true },
-  read_people_and_organization_pictures: { paged: false },
-  read_people_and_organizations: { paged: true },
-  read_registered_agents: { paged: false },
-  read_settings: { paged: false },
-  read_voice_note_transcript: { paged: false },
-  reconnect_messaging_network: { paged: false },
-  remove_or_restore_life_appointment: { paged: false },
-  revoke_paired_app: { paged: false },
-  save_owner_words_to_memory: { paged: false },
-  search: { paged: false },
-  search_chat_messages: { paged: false },
-  submit_request_for_owner: { paged: false },
+const V0_14_0_HOST_CONTRACT: Record<
+  string,
+  { args: readonly string[]; paged: boolean }
+> = {
+  act_in_chat: {
+    args: ["act", "chat", "confirmed", "key", "message", "typing"],
+    paged: false,
+  },
+  adapt_message_to_chat_language: {
+    args: ["chat", "into", "text"],
+    paged: false,
+  },
+  answer_request_for_owner: {
+    args: [
+      "cardVersion",
+      "edit",
+      "name",
+      "note",
+      "options",
+      "person",
+      "rate",
+      "ref",
+      "revise",
+      "undo",
+      "until",
+    ],
+    paged: false,
+  },
+  apply_owner_instruction: {
+    args: [
+      "about",
+      "alert",
+      "alsoReplaces",
+      "effect",
+      "home",
+      "replaces",
+      "restore",
+      "said",
+      "scope",
+      "text",
+      "times",
+      "until",
+      "via",
+    ],
+    paged: false,
+  },
+  ask_life: {
+    args: [
+      "catalog",
+      "continues",
+      "files",
+      "matter",
+      "phoneChanges",
+      "react",
+      "screen",
+      "siri",
+      "stop",
+      "tap",
+      "words",
+      "wroteAt",
+    ],
+    paged: false,
+  },
+  change_design: { args: ["change", "said"], paged: false },
+  change_directory_entry: {
+    args: [
+      "action",
+      "aliases",
+      "area",
+      "called",
+      "domains",
+      "goal",
+      "handles",
+      "id",
+      "kind",
+      "languages",
+      "name",
+      "number",
+      "order",
+      "people",
+      "pictureFrom",
+      "projects",
+      "relation",
+      "repos",
+      "said",
+      "status",
+      "text",
+    ],
+    paged: false,
+  },
+  change_local_chat_state: {
+    args: [
+      "archived",
+      "chats",
+      "filter",
+      "hide",
+      "markedUnread",
+      "mutedUntil",
+      "notify",
+      "person",
+      "pinned",
+      "source",
+      "unhide",
+    ],
+    paged: false,
+  },
+  change_registered_agent: {
+    args: [
+      "action",
+      "agent",
+      "folder",
+      "model",
+      "name",
+      "options",
+      "runtime",
+      "said",
+      "step",
+    ],
+    paged: false,
+  },
+  change_setting: { args: ["changes", "confirmed", "said"], paged: false },
+  change_todo_item: {
+    args: [
+      "due",
+      "kind",
+      "list",
+      "notes",
+      "obs",
+      "priority",
+      "prompt",
+      "recurrence",
+      "said",
+      "section",
+      "subtasks",
+      "target",
+      "title",
+      "urgent",
+    ],
+    paged: false,
+  },
+  correct_memory: {
+    args: [
+      "aliases",
+      "correction",
+      "id",
+      "jobId",
+      "kind",
+      "label",
+      "name",
+      "newName",
+      "personId",
+      "title",
+      "to",
+      "turnIndex",
+    ],
+    paged: false,
+  },
+  delete_from_memory: {
+    args: ["confirm", "cuts", "refs", "said"],
+    paged: false,
+  },
+  fetch: { args: ["at", "fromTurn", "id", "limit", "until"], paged: false },
+  mint_pairing_code: { args: [], paged: false },
+  open_mac_setup_step: { args: ["said", "step"], paged: false },
+  read_chat_history: {
+    args: ["before", "chat", "from", "to", "who"],
+    paged: false,
+  },
+  read_chat_list: {
+    args: [
+      "archived",
+      "before",
+      "filter",
+      "ifNot",
+      "limit",
+      "merged",
+      "sources",
+    ],
+    paged: false,
+  },
+  read_day: { args: ["cursor", "date", "sections", "view"], paged: false },
+  read_design_catalog: { args: ["ifNot"], paged: false },
+  read_events_since_cursor: {
+    args: ["arguments", "cursor", "event", "limit"],
+    paged: false,
+  },
+  read_instructions: {
+    args: ["cursor", "history", "ifNot", "limit", "query"],
+    paged: true,
+  },
+  read_integrations: { args: [], paged: false },
+  read_life_calendar_appointment: {
+    args: ["appointment", "pushId"],
+    paged: false,
+  },
+  read_life_conversation: {
+    args: ["before", "beforeId", "ifNot", "pushId"],
+    paged: false,
+  },
+  read_life_status: { args: [], paged: false },
+  read_matter: { args: ["id"], paged: false },
+  read_matters: {
+    args: [
+      "area",
+      "before",
+      "ifNot",
+      "noProject",
+      "person",
+      "project",
+      "state",
+    ],
+    paged: true,
+  },
+  read_message_versions: { args: ["message"], paged: false },
+  read_messaging_chat_page: {
+    args: ["after", "around", "before", "chat", "limit", "person", "watch"],
+    paged: false,
+  },
+  read_model_spending: { args: ["month"], paged: false },
+  read_pending_owner_requests: {
+    args: ["after", "ifNot", "limit", "pushId"],
+    paged: true,
+  },
+  read_people_and_organization_pictures: { args: ["ids"], paged: false },
+  read_people_and_organizations: {
+    args: ["before", "cursor", "ifNot", "limit", "name", "query"],
+    paged: true,
+  },
+  read_registered_agents: { args: ["ifNot"], paged: false },
+  read_settings: { args: ["ifNot", "key", "section"], paged: false },
+  read_voice_note_transcript: { args: ["message"], paged: false },
+  reconnect_messaging_network: {
+    args: ["answers", "flow", "loginId", "network", "stepId", "type"],
+    paged: false,
+  },
+  remove_or_restore_life_appointment: {
+    args: ["action", "appointment"],
+    paged: false,
+  },
+  revoke_paired_app: { args: ["client", "confirmed", "said"], paged: false },
+  save_owner_words_to_memory: { args: ["asked", "said"], paged: false },
+  search: { args: ["from", "query", "to"], paged: false },
+  search_chat_messages: {
+    args: ["before", "chat", "limit", "q", "sources"],
+    paged: false,
+  },
+  submit_request_for_owner: {
+    args: [
+      "acknowledgeRecentMail",
+      "ask",
+      "changed",
+      "context",
+      "deadline",
+      "doneSeenBy",
+      "draft",
+      "edits",
+      "gathered",
+      "keep",
+      "links",
+      "merges",
+      "multiSelect",
+      "needs",
+      "onSilence",
+      "options",
+      "plan",
+      "push",
+      "question",
+      "recommended",
+      "revises",
+      "subject",
+      "title",
+      "typed",
+      "why",
+      "withdraw",
+    ],
+    paged: false,
+  },
 };
 
 /**
- * Explicitly acknowledged compatibility gaps between current iPhone `LifeAPI.swift` and `v0.14.0` hosts.
- * Any NEW breaking call added to `LifeAPI.swift` fails Direction C until either made backwards-compatible
- * with released hosts or explicitly recorded here with its fixing PR / minimum host version.
+ * Explicitly acknowledged `<tool>.<arg>` compatibility gaps between current iPhone `LifeAPI.swift` and `v0.14.0` hosts.
+ * Any NEW argument added to any `LifeAPI.swift` call fails the gate unless accepted by `v0.14.0` or explicitly recorded here.
  */
-const KNOWN_V0_14_0_HOST_GAPS: Record<string, string> = {
-  read_registered_agents:
-    "v0.14.0 declared z.object({}) + versioned (ifNot only); paged { limit, cursor } added in #4075 (host >= 0.14.1).",
+const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "read_registered_agents.cursor":
+    "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
+  "read_registered_agents.limit":
+    "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
 };
+
+/** Extracts field names from local `struct <Name>: Encodable` declarations in `LifeAPI.swift`. */
+function parseLocalEncodableStructs(swift: string): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  const declRe =
+    /(?:private\s+)?struct\s+(?<name>[A-Za-z_]\w*)\s*:\s*[^\{]*Encodable[^\{]*\{/gu;
+  for (const match of swift.matchAll(declRe)) {
+    const name = match.groups?.name;
+    if (name === undefined) {
+      continue;
+    }
+    // Extract balanced brace body, skipping nested structs.
+    let depth = 1;
+    let i = match.index + match[0].length;
+    const start = i;
+    while (i < swift.length && depth > 0) {
+      if (swift[i] === "{") {
+        depth += 1;
+      } else if (swift[i] === "}") {
+        depth -= 1;
+      }
+      i += 1;
+    }
+    const body = swift.slice(start, i - 1);
+    const fields: string[] = [];
+    let nested = 0;
+    for (const line of body.split("\n")) {
+      if (nested === 0) {
+        const field = /^\s*(?:let|var)\s+(?<prop>[A-Za-z_]\w*)\b/u.exec(line);
+        if (field?.groups?.prop !== undefined) {
+          fields.push(field.groups.prop);
+        }
+      }
+      for (const ch of line) {
+        if (ch === "{") {
+          nested += 1;
+        } else if (ch === "}") {
+          nested -= 1;
+        }
+      }
+    }
+    map.set(name, fields);
+  }
+  return map;
+}
+
+/** Extracts `(toolName, argKeys)` payloads sent by `LifeAPI.swift` across `readPages` and `client.call`. */
+function extractLifeApiCallArgs(swift: string): {
+  argKeys: string[];
+  source: string;
+  tool: string;
+}[] {
+  const structs = parseLocalEncodableStructs(swift);
+  structs.set("ReadPageRequest", ["ifNot"]);
+  const extracted: { argKeys: string[]; source: string; tool: string }[] = [];
+
+  // 1. Paged calls: `readPages("<tool>", ...)` send `limit`, `cursor`, `ifNot`, plus optional `history`.
+  for (const match of swift.matchAll(
+    /readPages\(\s*"(?<tool>[a-z_]+)"(?<rest>[^)]*)\)/gu
+  )) {
+    const tool = match.groups?.tool ?? "";
+    const rest = match.groups?.rest ?? "";
+    const argKeys = ["limit", "cursor", "ifNot"];
+    if (/\bhistory\s*:/u.test(rest)) {
+      argKeys.push("history");
+    }
+    extracted.push({ argKeys, source: "readPages", tool });
+  }
+
+  // 2. Inline dict calls: `client.call("<tool>", ["k1": ..., "k2": ...])`
+  for (const match of swift.matchAll(
+    /client\.call\(\s*"(?<tool>[a-z_]+)"\s*,\s*\[(?<dict>[^\]]+)\]/gu
+  )) {
+    const tool = match.groups?.tool ?? "";
+    const dict = match.groups?.dict ?? "";
+    const argKeys = [...dict.matchAll(/(?:^|,)\s*"(?<k>[A-Za-z_]\w*)"\s*:/gu)]
+      .map((m) => m.groups?.k ?? "")
+      .filter((k) => k !== "");
+    if (argKeys.length > 0) {
+      extracted.push({ argKeys, source: "inline-dict", tool });
+    }
+  }
+
+  // 3. Struct constructor calls: `client.call("<tool>", StructName(...))`
+  for (const match of swift.matchAll(
+    /client\.call\(\s*"(?<tool>[a-z_]+)"\s*,\s*(?<struct>[A-Z][A-Za-z_]\w*)\(/gu
+  )) {
+    const tool = match.groups?.tool ?? "";
+    const structName = match.groups?.struct ?? "";
+    const fields = structs.get(structName);
+    if (fields !== undefined) {
+      extracted.push({
+        argKeys: fields,
+        source: `struct:${structName}`,
+        tool,
+      });
+    }
+  }
+
+  // 4. Local variable struct calls (e.g. `var deletion = Deletion(...)` -> `client.call("delete_from_memory", deletion)`,
+  //    `var arguments = ChatPageArguments(...)` -> `client.call("read_messaging_chat_page", arguments)`).
+  for (const [tool, structName] of [
+    ["delete_from_memory", "Deletion"],
+    ["read_messaging_chat_page", "ChatPageArguments"],
+  ] as const) {
+    const fields = structs.get(structName);
+    if (fields !== undefined) {
+      extracted.push({
+        argKeys: fields,
+        source: `local-struct:${structName}`,
+        tool,
+      });
+    }
+  }
+
+  return extracted;
+}
+
+/** Validates one tool call's argument keys against a host contract and explicit allowed gaps. */
+function findUnsupportedArgs(
+  tool: string,
+  argKeys: readonly string[],
+  allowedArgs: readonly string[],
+  knownGaps: Record<string, string>
+): string[] {
+  const allowed = new Set(allowedArgs);
+  return argKeys.filter(
+    (key) => !allowed.has(key) && !Object.hasOwn(knownGaps, `${tool}.${key}`)
+  );
+}
 
 describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", () => {
   test("Direction A: every shipped iPhone client tool payload succeeds without Unknown argument errors", async () => {
@@ -193,18 +557,11 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
     }
   });
 
-  test("Direction B: every iPhone LifeAPI.swift tool & readPages call matches current host schema and released-host contract", async () => {
+  test("Direction B & C: every iPhone LifeAPI.swift tool and argument key matches current host schema and truthful v0.14.0 contract", async () => {
     const lifeApi = readFileSync(
       join(LIFE_CODE_DIR, "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"),
       "utf8"
     );
-    const pagedCalls = [
-      ...new Set(
-        [...lifeApi.matchAll(/readPages\(\s*"(?<tool>[a-z_]+)"/gu)].map(
-          (m) => m.groups?.tool ?? ""
-        )
-      ),
-    ].filter((name) => name !== "");
     const directCalls = [
       ...new Set(
         [...lifeApi.matchAll(/client\.call\(\s*"(?<tool>[a-z_]+)"/gu)].map(
@@ -212,9 +569,10 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         )
       ),
     ].filter((name) => name !== "");
+    const callPayloads = extractLifeApiCallArgs(lifeApi);
 
-    expect(pagedCalls.length).toBeGreaterThanOrEqual(3);
     expect(directCalls.length).toBeGreaterThanOrEqual(10);
+    expect(callPayloads.length).toBeGreaterThanOrEqual(15);
 
     const auth = await token();
     const reply = await rpc(auth, "tools/list", {});
@@ -222,46 +580,60 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
     const body = ToolsListBody.parse(reply.json);
     const byName = new Map((body.result?.tools ?? []).map((t) => [t.name, t]));
 
-    // Every `readPages("<tool>")` in iOS Kit must advertise `limit` + `cursor` on current host,
-    // AND either be paged on v0.14.0 OR explicitly recorded in KNOWN_V0_14_0_HOST_GAPS.
-    for (const toolName of pagedCalls) {
-      const tool = byName.get(toolName);
-      expect(tool, `${toolName} registered in tools/list`).toBeDefined();
-      expect(
-        tool?.inputSchema?.properties,
-        `${toolName} exposes limit for iPhone readPages()`
-      ).toHaveProperty("limit");
-      expect(
-        tool?.inputSchema?.properties,
-        `${toolName} exposes cursor for iPhone readPages()`
-      ).toHaveProperty("cursor");
-      const supportedOnV0140 = V0_14_0_HOST_CONTRACT[toolName]?.paged === true;
-      const acknowledgedGap = Object.hasOwn(KNOWN_V0_14_0_HOST_GAPS, toolName);
-      expect(
-        supportedOnV0140 || acknowledgedGap,
-        `${toolName} is paged in LifeAPI.swift but not paged on v0.14.0 and not recorded in KNOWN_V0_14_0_HOST_GAPS`
-      ).toBe(true);
-    }
-
-    // Negative proof: verify the v0.14.0 contract truthfully reproduces the pilot `read_registered_agents` mismatch.
-    expect(V0_14_0_HOST_CONTRACT.read_registered_agents?.paged).toBe(false);
-    const v0140RegisteredAgentsSchema = z
-      .object({ ifNot: z.string().optional() })
-      .strict();
-    const v0140Replay = v0140RegisteredAgentsSchema.safeParse({ limit: 100 });
-    expect(v0140Replay.success).toBe(false);
-
-    // Every direct `client.call("<tool>")` in iOS Kit must exist on current host AND in V0_14_0_HOST_CONTRACT (or KNOWN_V0_14_0_HOST_GAPS).
+    // Every tool referenced in LifeAPI.swift must exist on BOTH current host and v0.14.0 contract.
     for (const toolName of directCalls) {
       expect(
         byName.has(toolName),
         `iPhone LifeAPI tool ${toolName} must be registered on current host`
       ).toBe(true);
       expect(
-        Object.hasOwn(V0_14_0_HOST_CONTRACT, toolName) ||
-          Object.hasOwn(KNOWN_V0_14_0_HOST_GAPS, toolName),
-        `iPhone LifeAPI tool ${toolName} must be accounted for in V0_14_0_HOST_CONTRACT or KNOWN_V0_14_0_HOST_GAPS`
+        Object.hasOwn(V0_14_0_HOST_CONTRACT, toolName),
+        `iPhone LifeAPI tool ${toolName} must be accounted for in V0_14_0_HOST_CONTRACT`
       ).toBe(true);
     }
+
+    // Every extracted argument key sent by LifeAPI.swift (inline dict, local Encodable struct, or readPages)
+    // must be accepted by (1) live current host `tools/list`, AND (2) pinned `V0_14_0_HOST_CONTRACT` (or KNOWN_V0_14_0_ARG_GAPS).
+    for (const payload of callPayloads) {
+      const liveProps = Object.keys(
+        byName.get(payload.tool)?.inputSchema?.properties ?? {}
+      );
+      expect(
+        findUnsupportedArgs(payload.tool, payload.argKeys, liveProps, {}),
+        `${payload.tool} (${payload.source}) sent args rejected by current host`
+      ).toStrictEqual([]);
+
+      const v0140Args = V0_14_0_HOST_CONTRACT[payload.tool]?.args ?? [];
+      expect(
+        findUnsupportedArgs(
+          payload.tool,
+          payload.argKeys,
+          v0140Args,
+          KNOWN_V0_14_0_ARG_GAPS
+        ),
+        `${payload.tool} (${payload.source}) sent args unsupported by v0.14.0 and missing from KNOWN_V0_14_0_ARG_GAPS`
+      ).toStrictEqual([]);
+    }
+
+    // Negative proofs:
+    // 1. Truthful v0.14.0 contract rejects `{ limit: 100 }` on `read_registered_agents` when not in gaps.
+    expect(V0_14_0_HOST_CONTRACT.read_registered_agents?.paged).toBe(false);
+    expect(
+      findUnsupportedArgs(
+        "read_registered_agents",
+        ["limit", "cursor", "ifNot"],
+        V0_14_0_HOST_CONTRACT.read_registered_agents?.args ?? [],
+        {}
+      )
+    ).toStrictEqual(["limit", "cursor"]);
+    // 2. Adding a new unsupported argument to an existing direct call (e.g. `read_settings`) is caught immediately.
+    expect(
+      findUnsupportedArgs(
+        "read_settings",
+        ["ifNot", "newUnsupportedFlag"],
+        V0_14_0_HOST_CONTRACT.read_settings?.args ?? [],
+        KNOWN_V0_14_0_ARG_GAPS
+      )
+    ).toStrictEqual(["newUnsupportedFlag"]);
   });
 });

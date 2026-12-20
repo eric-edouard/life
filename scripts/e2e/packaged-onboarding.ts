@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -64,6 +64,45 @@ async function runHelper(
     proc.exited,
   ]);
   return { code, stderr, stdout };
+}
+
+/**
+ * Refuses synthetic provider runs when the target helper sits beside bundled tools (e.g. packaged Windows
+ * `life.exe` whose `helper-environment.ts` prepends `<exe>/tools/bin` ahead of `PATH`, or macOS `Contents/Helpers`),
+ * so a bundled `gog`/`claude` binary can NEVER shadow a synthetic shim and trigger real OAuth consent.
+ */
+export function assertNoBundledToolShadow(
+  cmd: string[],
+  tools: string[]
+): void {
+  const exe = cmd[0];
+  if (exe === undefined || exe === "") {
+    return;
+  }
+  const exeDir = dirname(exe);
+  const exeName = basename(exe).toLowerCase();
+  const isPackagedHelper = exeName === "life" || exeName === "life.exe";
+  for (const tool of tools) {
+    const candidates = [
+      join(exeDir, "tools", "bin", tool),
+      join(exeDir, "tools", "bin", `${tool}.exe`),
+      join(exeDir, "tools", "bin", `${tool}.cmd`),
+      join(exeDir, tool),
+      join(exeDir, `${tool}.exe`),
+      join(exeDir, "..", "Helpers", tool),
+    ];
+    const found = candidates.find((p) => existsSync(p));
+    if (found !== undefined) {
+      throw new Error(
+        `refusing synthetic provider run: bundled ${tool} at ${found} would shadow synthetic shim`
+      );
+    }
+  }
+  if (isPackagedHelper) {
+    throw new Error(
+      `refusing synthetic provider run against compiled helper ${exe}: packaged binaries run genuine suite only (zero fakes)`
+    );
+  }
 }
 
 /** Probes for 5 consecutive free loopback TCP ports (matching `LIFE_PORT` + 4) so tests never collide with a live Life host. */
@@ -260,6 +299,7 @@ export async function runPackagedOnboarding(
     let syntheticGogMarkers = 0;
     let noRepeatConsentVerified = false;
     if (options.syntheticProviders === true) {
+      assertNoBundledToolShadow(options.cmd, ["gog", "claude"]);
       const synthRoot = createCleanEnv({
         hostileGit: false,
         lifeCodeDir: options.lifeCodeDir,
