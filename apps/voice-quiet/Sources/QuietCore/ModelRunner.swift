@@ -120,7 +120,7 @@ extension Helper {
         switch resolveCodex(request.model, request.effort, codexMode) {
         case let .ready(path):
             guard signedIn() else {
-                let why: String = "Open Life → AI settings → Codex → Sign in for voice summaries."
+                let why: String = "Open Life → AI accounts and check your ChatGPT sign-in."
                 return .failure(LaunchFailure(signedOut: true, why: why))
             }
             return .success(ResolvedLaunch(binary: path, token: nil))
@@ -243,13 +243,20 @@ extension Helper {
             request.engine == .codex
             ? request.codexArguments(schema: schema.path, output: final.path, directory: folder.path)
             : request.claudeArguments
-        process.environment = CLI.environment(
-            adding: request.engine == .claude
-                ? [
-                    "CLAUDE_CODE_OAUTH_TOKEN": ready.token ?? "",
-                    "CLAUDE_CODE_MAX_OUTPUT_TOKENS": String(request.maxTokens),
-                ]
-                : ["CODEX_HOME": Summaries.codexHome.path])
+        do {
+            process.environment = CLI.environment(
+                adding: request.engine == .claude
+                    ? [
+                        "CLAUDE_CODE_OAUTH_TOKEN": ready.token ?? "",
+                        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": String(request.maxTokens),
+                    ]
+                    : try Summaries.codexLoginEnvironment)
+        } catch {
+            state.markFinished()
+            Self.removeFolder(folder, log: log)
+            done(.unrun(id: request.id, signedOut: false, why: "Life couldn’t verify the ChatGPT sign-in folder."))
+            return
+        }
         process.terminationHandler = { [self] _ in
             queue.async { [self] in
                 state.markFinished()

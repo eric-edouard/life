@@ -8,12 +8,15 @@ import type {
   SelectionOption,
 } from "../../../core/model-selection";
 import { AGENT_CHOICES } from "../../../core/paths";
+import { isMac } from "../../../core/platform";
 import { READS_THREAD } from "../send-guard";
 
 // T3's catalog of what an agent can run on, read over its own `server.getConfig` (`config.providers`, one per provider
 // instance): Life lists the instances that are ready and signed in, with their models and each model's options, and
 // names no driver. A selection is checked against it before a turn starts; an instance or model it no longer lists
 // refuses, visibly, and nothing is picked in its place.
+
+const accountMenu = isMac ? "AI accounts" : "Agent accounts";
 
 const Descriptor = z
   .object({
@@ -158,7 +161,7 @@ export function t3RefusalOf(
         ? p.displayName
         : p.instanceId;
     return {
-      signIn: `On your computer, open Life’s menu and choose Agent accounts. Sign in to ${name}, then ask again.`,
+      signIn: `On your computer, open Life’s menu and choose ${accountMenu}. Sign in to ${name}, then ask again.`,
     };
   }
   if (p.status !== "ready") {
@@ -219,7 +222,7 @@ function setupRefusalOf(
     return (
       "Life needs one signed-in " +
       (picked === "codex" ? "ChatGPT" : "Claude Pro or Max") +
-      " subscription in Agent accounts. To choose an account and model yourself, open Settings › Agents."
+      ` subscription in ${accountMenu}. To choose an account and model yourself, open Settings › Agents.`
     );
   }
   return undefined;
@@ -313,7 +316,7 @@ export async function requireT3Selection(
     }
     if (s.instanceId !== s.setupProvider) {
       throw new SelectionRefused(
-        "This session is on a different account. Check Agent accounts or choose a model in Settings › Agents."
+        `This session is on a different account. Check ${accountMenu} or choose a model in Settings › Agents.`
       );
     }
     const refusal = setupRefusalOf(config, s.instanceId, s.setupProvider);

@@ -37,8 +37,8 @@ vouched for it, so dictated audio never reaches a provider. If it hasn't heard f
 or the helper is removed), it goes on without it.
 
 The server also uses the socket to run its model calls (the voices read) on your selected ChatGPT or Claude
-subscription. ChatGPT uses Codex with GPT-6.1 Sol at the effort the server asks (medium). The helper has a separate
-Codex home at `~/Library/Application Support/Life/voice-quiet/codex`, so personal recordings do not load your engineering
+subscription. ChatGPT uses Codex with GPT-6.1 Sol at the effort the server asks (medium). Linked ChatGPT sign-ins use Life’s private
+`~/Library/Application Support/Life/codex`. Existing separate logins keep `voice-quiet/codex` until linked. Both exclude personal engineering
 rules, skills, plugins or tools. Codex runs with `--ephemeral --ignore-user-config --ignore-rules`, a read-only
 sandbox, disabled tools and web search, and the server's JSON schema.
 

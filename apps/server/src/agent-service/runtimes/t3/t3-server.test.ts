@@ -202,6 +202,7 @@ describe("the launch", () => {
       BUN_BE_BUN: "1",
       HOME: "/Users/someone",
       LIFE_AGENT_SERVICE_AGENT: "1",
+      LIFE_CODEX_PRIMARY_HOME: "/state/Life/codex",
       LIFE_SEND_FACTS: "{}",
       PATH: "/opt/someone/bin:/usr/bin",
       TMPDIR: "/private/tmp/someone",
@@ -216,6 +217,7 @@ describe("the launch", () => {
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
     });
+    expect(launch.env.CODEX_HOME).toBeUndefined();
     const win = t3LaunchOf(
       {
         agentEnv: {

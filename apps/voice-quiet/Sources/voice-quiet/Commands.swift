@@ -54,7 +54,7 @@ func runOneShotCommand() throws {
         let login = Process()
         login.executableURL = URL(filePath: binary)
         login.arguments = Summaries.codexLogin
-        login.environment = CLI.environment(adding: Summaries.codexLoginEnvironment)
+        login.environment = try CLI.environment(adding: Summaries.codexLoginEnvironment)
         try login.run()
         login.waitUntilExit()
         exit(login.terminationStatus)

@@ -3,12 +3,14 @@ import { mkdirSync } from "node:fs";
 import { Command } from "commander";
 
 import { SECOND } from "../../core/clock";
+import { checkCodexHome } from "../../core/codex-login";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { isMac } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { ensureManagedCodex } from "../../models/runtime-auth";
 import { readBackupTarget } from "../backups/backup";
 import {
-  CODEX_HOME,
+  voiceCodexHome,
   exportRecordings,
   hasVoiceJobs,
   OWNER_KEYS,
@@ -58,10 +60,10 @@ const writeStderr = (message: string): void => {
 
 /**
  * Ensures Life's managed Codex binary first, then becomes `codex login` in the browser so Life.app's Cancel stops it;
- * preserves the voice helper's dedicated `CODEX_HOME` login directory.
+ * uses the voice helper's selected `CODEX_HOME` login directory.
  */
 const signInVoiceChatgpt = async ({
-  codexHome = CODEX_HOME,
+  codexHome = voiceCodexHome(),
   ensureCodex = ensureManagedCodex,
   execve = process.execve as NonNullable<typeof process.execve>,
   mkdir = mkdirSync,
@@ -90,6 +92,7 @@ const signInVoiceChatgpt = async ({
     return EXIT_FAILED;
   }
   mkdir(codexHome, { mode: 0o700, recursive: true });
+  if (isMac) checkCodexHome(codexHome);
   execve(
     codex,
     [codex, "login"],

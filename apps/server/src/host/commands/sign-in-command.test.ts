@@ -60,6 +60,32 @@ const runCodexCli = async (
 };
 
 describe("sign-in codex install and login", (): void => {
+  for (const mode of ["setup", "link"] as const) {
+    it(
+      "reports linking only after the " + mode + " login has been confirmed",
+      async () => {
+        const result = await runCodexCli(["codex", mode], {
+          ensureManagedCodex: async () => "/verified/codex",
+          signInCodex: async (deps) => {
+            expect(deps?.mode).toBe(mode);
+            deps?.onLinked?.();
+            return 0;
+          },
+        });
+        expect(result).toEqual({
+          code: 0,
+          err: [],
+          out: ["installing", "signing-in", "linked"],
+        });
+      }
+    );
+  }
+  it("reads account scope without a login or install", async () => {
+    const result = await runCodexCli(["codex", "scope"], {
+      signInCodex: async () => 1,
+    });
+    expect(result).toEqual({ code: 0, err: [], out: ["separate"] });
+  });
   it("installs managed Codex before running sign-in and streams stage lines", async (): Promise<void> => {
     const order: string[] = [];
     const result = await runCodexCli(["codex"], {

@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { linkedCodexHome } from "../../core/codex-login";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
@@ -24,6 +25,8 @@ interface ManagedCodexAuth {
   removeManagedCodex?: () => Promise<void>;
   selectManagedCodexModel?: (model: string) => Promise<void>;
   signInCodex: (deps?: {
+    mode?: "setup" | "link";
+    onLinked?: () => void;
     onSecondSignIn?: () => void;
     signal?: AbortSignal;
   }) => Promise<number>;
@@ -149,7 +152,8 @@ const runRequiredCodex = async <T>(
 
 const runCodexSignIn = (
   deps?: ManagedCodexAuth,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  mode?: "setup" | "link"
 ): Promise<number> =>
   runCodexStep(
     async (auth, activeSignal) => {
@@ -163,6 +167,8 @@ const runCodexSignIn = (
       }
       writeOut("signing-in");
       const code = await auth.signInCodex({
+        mode,
+        onLinked: () => writeOut("linked"),
         onSecondSignIn: () => writeOut("signing-in-again"),
         signal: activeSignal,
       });
@@ -295,6 +301,17 @@ const buildCodexSubcommand = (
     .command("login", { hidden: true, isDefault: true })
     .description("Install managed Codex if needed and sign in")
     .action(setExit(slot, (): Promise<number> => runCodexSignIn(deps, signal)));
+  codex.command("scope").action(
+    setExit(slot, () => {
+      writeOut(linkedCodexHome() ? "linked" : "separate");
+      return EXIT_OK;
+    })
+  );
+  for (const mode of ["setup", "link"] as const) {
+    codex
+      .command(mode)
+      .action(setExit(slot, () => runCodexSignIn(deps, signal, mode)));
+  }
   codex
     .command("install")
     .description("Install managed Codex")

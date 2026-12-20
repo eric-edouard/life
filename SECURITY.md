@@ -272,10 +272,18 @@ exchange or at renewal is refused (proof in #3516). A thread he starts or steers
 there runs on the same providers, under the same send guard and with the same agents' mark (`LIFE_AGENT_SERVICE_AGENT`, so `bun life` refuses his writes there too) as Life's own turns (a session on a driver that can't run Life's hooks is refused by T3, Life's patch 0004), but
 outside Life's turn records and spending stop. Life mints one only on `bun life agent-service t3-pair`, a loopback call to the agent tool server
 behind the local key (`/t3-pair`), printed to the terminal that asked. His agent accounts themselves (T3's provider
-instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, and removing an added account) he manages on setup's Agents page, Mac or Windows, through the helper's
+instances: on or off, sign-in, install, update, adding another account of a provider with its own sign-in kept under T3's state, and removing an added account) he manages in AI accounts on Mac or Agent accounts on Windows, through the helper's
 `agent-service providers`, a loopback call to the agent tool server behind the local key (`/t3-providers`) that makes
 only T3's own provider calls (`t3-provider-setup.ts`); a key he types there goes on stdin to T3, never stored by Life.
-`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. Life never puts the server on a network; the
+`bun life agent-service providers` is one of `OWNER_WRITES`: no agent can run it. On a fresh Mac, ChatGPT setup can use one private Life login
+for memory, voice summaries and the primary Codex agent. Existing logins stay separate until the person explicitly
+chooses Life’s memory account. The empty `codex-linked` file in Life’s Application Support folder records that
+choice, outside the login. Signing out of the linked account affects all three. No credentials are copied or merged.
+Added accounts and custom homes keep their own sign-ins. Before a memory or summary call, Life also checks that
+the private Codex folder isn’t redirected and has no home instructions. Neither linking nor signing in turns on
+a provider, grants more tools or changes which content may leave the computer.
+
+Life never puts the server on a network; the
 owner may serve its loopback port to his own devices on his tailnet with his Mac's `tailscale serve` (his machine's
 setting, outside Life; `tailscale serve --https=<port> off` turns it off), where a client still needs that code.
 

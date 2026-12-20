@@ -16,10 +16,14 @@ Then continue [on your iPhone](#on-your-iphone).
    your computer and your choices need.
 
 Choose **Claude** or **ChatGPT (Codex)** and finish signing in through your browser. For DeepSeek, open
-**More options**. After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
+**More options**. A new ChatGPT setup uses one Life sign-in for memory, voice summaries and the default Codex agent.
+If you already have accounts, open **L** → **AI accounts…** to keep them separate or link them to the account
+you use for Life’s memory. Signing out of a linked account signs out all three uses.
+
+After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
 
 ChatGPT or Claude becomes the default for Ask Life unless you already chose an agent account. With Claude and
-DeepSeek, Claude handles agents. DeepSeek alone covers memory only. If asked, open **L** → **Agent accounts…**
+DeepSeek, Claude handles agents. DeepSeek alone covers memory only. If asked, open **L** → **AI accounts…**
 and finish signing in. With several accounts, choose one on your phone in **Settings** → **Agents** → **Agents run on**.
 
 You do not need Terminal, git, Homebrew or any developer tool. Life carries its own git, Google command line and

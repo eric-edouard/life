@@ -1,8 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { checkCodexHome, linkedCodexHome } from "../../core/codex-login";
 import { askCodexWith, readCodexReadiness, signInCodex } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
@@ -479,5 +487,129 @@ describe("codex second sign-in", (): void => {
         ]);
       }
     );
+  });
+});
+
+describe("Mac ChatGPT login", () => {
+  const run = (
+    root: string,
+    mode: "setup" | "link" | undefined,
+    authenticated = "Logged in using ChatGPT"
+  ) => {
+    const home = join(root, "codex");
+    const calls: string[] = [];
+    let signedIn = false;
+    return signInCodex({
+      mac: { root, personal: root },
+      codexHome: home,
+      mode,
+      isOwn: true,
+      onLinked: () => calls.push("linked"),
+      resolveBinary: async () => ({
+        ok: true,
+        binary: stagedAt("f", "/verified/codex"),
+      }),
+      runExec: async (args, opts) => {
+        const scope = opts?.env?.CODEX_HOME === home ? "life" : "native";
+        if (args[2] === "status") {
+          return {
+            code: signedIn ? 0 : 1,
+            stderr: signedIn ? authenticated : "Not logged in",
+            timedOut: false,
+          };
+        }
+        calls.push(scope);
+        signedIn = true;
+        return { code: 0, timedOut: false };
+      },
+    }).then((code) => ({ code, calls }));
+  };
+  it("uses a single isolated login on a clean Mac and remembers the selection even after sign-out", async () => {
+    await withTempDir("codex-fresh-", async (root) => {
+      expect(await run(root, "setup")).toEqual({
+        code: 0,
+        calls: ["life", "linked"],
+      });
+      expect(linkedCodexHome(root, true)).toBe(join(root, "codex"));
+      expect(linkedCodexHome(root, false)).toBeUndefined();
+      expect(await run(root, undefined)).toEqual({
+        code: 0,
+        calls: ["life", "linked"],
+      });
+    });
+  });
+  for (const prior of [".codex", "voice-quiet/codex", "codex"]) {
+    it("preserves " + prior + " until explicit linking", async () => {
+      await withTempDir("codex-existing-", async (root) => {
+        const dir = join(root, prior);
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(dir, "auth.json"), "fixture");
+        expect((await run(root, "setup")).calls).not.toContain("linked");
+        expect(linkedCodexHome(root, true)).toBeUndefined();
+        expect(await run(root, "link")).toEqual({
+          code: 0,
+          calls: ["life", "linked"],
+        });
+        expect(await Bun.file(join(dir, "auth.json")).text()).toBe("fixture");
+      });
+    });
+  }
+  it("rejects API key logins and refuses home instructions even after verification", async () => {
+    await withTempDir("codex-refuse-", async (root) => {
+      expect((await run(root, "link", "Logged in using an API key")).code).toBe(
+        1
+      );
+      expect(linkedCodexHome(root, true)).toBeUndefined();
+      const home = join(root, "codex");
+      checkCodexHome(home);
+      await symlink("missing", join(home, "auth.json"));
+      expect(() => checkCodexHome(home)).toThrow();
+      await rm(join(home, "auth.json"));
+      await symlink("missing", join(home, "AGENTS.override.md"));
+      expect(() => checkCodexHome(home)).toThrow();
+      await rm(join(home, "AGENTS.override.md"));
+      await writeFile(join(home, "AGENTS.md"), "fixture");
+      expect(() => checkCodexHome(home)).toThrow();
+      await symlink(home, join(root, "redirect"));
+      expect(() => checkCodexHome(join(root, "redirect"))).toThrow();
+    });
+  });
+});
+
+it("leaves the Mac unlinked if sign-in is cancelled and permits a fresh retry", async () => {
+  await withTempDir("codex-cancelled-", async (root) => {
+    const controller = new AbortController();
+    const opts = {
+      mac: { root, personal: root },
+      codexHome: join(root, "codex"),
+      mode: "setup" as const,
+      isOwn: true,
+      resolveBinary: async () => ({
+        ok: true as const,
+        binary: stagedAt("f", "/verified/codex"),
+      }),
+    };
+    expect(
+      await signInCodex({
+        ...opts,
+        signal: controller.signal,
+        runExec: async (args) => {
+          if (args[2] !== "status") controller.abort();
+          return { code: 1, timedOut: false };
+        },
+      })
+    ).toBe(1);
+    expect(linkedCodexHome(root, true)).toBeUndefined();
+    expect(
+      await signInCodex({
+        ...opts,
+        runExec: async () => ({
+          code: 0,
+          stdout: "Logged in using ChatGPT",
+          timedOut: false,
+        }),
+      })
+    ).toBe(0);
+    expect(linkedCodexHome(root, true)).toBe(opts.codexHome);
   });
 });

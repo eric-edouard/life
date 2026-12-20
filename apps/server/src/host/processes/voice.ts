@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 
 import { isMeasuredCopy } from "../../core/clock";
+import { checkCodexHome, linkedCodexHome } from "../../core/codex-login";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
@@ -20,6 +21,7 @@ import {
 import { UV_MANAGED_PYTHON_ENV } from "../../core/pinned";
 import {
   APP_MACHINE_DIR,
+  isMac,
   isOwnLife,
   resticBinaryPath,
 } from "../../core/platform";
@@ -596,7 +598,19 @@ export async function voiceRun(child: VoiceChild, at = voicePathsHere()) {
 }
 
 /** The Mac helper's own ChatGPT login (`codex login`), apart from the owner's everyday Codex. */
-export const CODEX_HOME = join(dirname(SECRETS.voiceSecrets), "codex");
+export const voiceCodexHome = () =>
+  linkedCodexHome() ?? join(dirname(SECRETS.voiceSecrets), "codex");
+
+function hasVoiceCodexLogin() {
+  try {
+    const home = voiceCodexHome();
+    if (isMac) checkCodexHome(home);
+    return existsSync(join(home, "auth.json"));
+  } catch {
+    // Match the helper's refusal without hiding unrelated voice diagnostics.
+    return false;
+  }
+}
 
 /** Each child's launchd state (none when not loaded) and why it isn't meant to run (none when it is). */
 export interface VoiceChildStatus {
@@ -699,7 +713,7 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     /** Whether Life's own backup is set: voice's backups go there. */
     backupSet: isOn("backup"),
     backups: inputs.backups,
-    chatgpt: existsSync(join(CODEX_HOME, "auth.json")),
+    chatgpt: hasVoiceCodexLogin(),
     claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),

@@ -7,6 +7,7 @@ import {
   TURN_RECIPIENTS_ENV,
 } from "../../core/agent-acts";
 import { cliEnv } from "../../core/cli-env";
+import { linkedCodexHome } from "../../core/codex-login";
 import {
   AGENT_ACTS,
   LIFE_CODE_DIR,
@@ -72,9 +73,13 @@ export const readGuardEnv = (): Record<string, string> => ({
  * shell's (`cliEnv`: his home and PATH, so T3's own instances find his CLIs and native homes), the guard's, the agents'
  * mark (`UNDER_AGENT`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script. No secret of Life's.
  */
-export const agentEnvOf = (): Record<string, string> => ({
-  ...cliEnv(),
-  ...readGuardEnv(),
-  ...UNDER_AGENT,
-  BUN_BE_BUN: "1",
-});
+export const agentEnvOf = (): Record<string, string> => {
+  const linked = linkedCodexHome();
+  return {
+    ...(linked ? { LIFE_CODEX_PRIMARY_HOME: linked } : {}),
+    ...cliEnv(),
+    ...readGuardEnv(),
+    ...UNDER_AGENT,
+    BUN_BE_BUN: "1",
+  };
+};

@@ -6,7 +6,14 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { cliEnv } from "../../core/cli-env";
-import { isOwnLife, MACHINE_DIR } from "../../core/platform";
+import {
+  checkCodexHome,
+  hasPriorCodexHome,
+  linkedCodexHome,
+  linkCodexHome,
+  memoryCodexHome,
+} from "../../core/codex-login";
+import { isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
 import { exec, firstLine } from "../../core/proc";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
 import { AI_VALUE, failureOf } from "../model-call";
@@ -49,7 +56,7 @@ const SOL: Record<Tier, string> = {
 // its own (`CODEX_HOME=<this> codex login --device-auth`, once) and no instruction files. The repo's own AGENTS.md is
 // kept out by running in an empty temp folder and `project_doc_max_bytes=0`; `skills.include_instructions=false` drops
 // the skills catalog.
-export const CODEX_HOME = join(MACHINE_DIR, "codex");
+export const CODEX_HOME = memoryCodexHome;
 /** Codex's reasoning effort by tier. */
 const CODEX_EFFORT: Record<Tier, string> = {
   deep: "high",
@@ -77,6 +84,7 @@ const runAskCodex = async (
       "Sign in to Codex in Life settings."
     );
   }
+  if (isMac) checkCodexHome(codexHome);
   const reply = join(dir, "codex.txt");
   const events = await withCodexCatalog(
     binary,
@@ -204,7 +212,7 @@ export const codexLoginEnvOf: (
   env?: LoginEnv,
   codexHome?: string
 ) => LoginEnv = (isOwn, env = cliEnv(), codexHome = CODEX_HOME): LoginEnv =>
-  isOwn ? env : { ...env, CODEX_HOME: codexHome };
+  isOwn && !linkedCodexHome() ? env : { ...env, CODEX_HOME: codexHome };
 
 const LOGIN_ERROR_CHARS = 200;
 const LOGIN_STATUS_TIMEOUT_MS = 5000;
@@ -510,9 +518,18 @@ type SignInExec = (
     signal?: AbortSignal;
     timeout?: number;
   }
-) => Promise<{ code: number; timedOut: boolean }>;
+) => Promise<{
+  code: number;
+  timedOut: boolean;
+  stdout?: string;
+  stderr?: string;
+}>;
 
 interface SignInCodexDeps {
+  mode?: "setup" | "link";
+  onLinked?: () => void;
+  // Fixture paths never reach the real login.
+  mac?: { root: string; personal: string };
   codexHome?: string;
   isOwn?: boolean;
   /** Called before a second browser sign-in (Life's own Codex home, apart from his), so setup can say so. */
@@ -594,7 +611,50 @@ const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
   if (clis === undefined || isSignalAborted(deps.signal)) {
     return 1;
   }
+  const root = deps.mac?.root ?? MACHINE_DIR;
+  const eligible =
+    deps.mac !== undefined || (isMac && isOwn && codexHome === CODEX_HOME);
+  if (!eligible && deps.mode) return 1;
+  const linked = linkedCodexHome(root, eligible);
+  const wantsLink =
+    deps.mode === "link" ||
+    (deps.mode === "setup" && !hasPriorCodexHome(root, deps.mac?.personal));
   await mkdir(codexHome, { mode: PRIVATE_HOME_MODE, recursive: true });
+  if (eligible) checkCodexHome(codexHome);
+  if (linked || wantsLink) {
+    if (codexHome !== join(root, "codex")) return 1;
+    if (
+      !(await isCodexHomeSignedIn(
+        clis.memoryCli,
+        false,
+        codexHome,
+        runExec,
+        deps.signal
+      )) ||
+      isSignalAborted(deps.signal)
+    )
+      return 1;
+    // A CLI can be signed in with an API key. Only link a confirmed ChatGPT subscription login.
+    const check = await runExec([clis.memoryCli, "login", "status"], {
+      env: codexLoginEnvOf(false, cliEnv(), codexHome),
+      group: true,
+      signal: deps.signal,
+      timeout: SIGN_IN_STATUS_TIMEOUT_MS,
+    });
+    if (
+      check.code !== 0 ||
+      check.timedOut ||
+      isSignalAborted(deps.signal) ||
+      ![check.stdout, check.stderr].some(
+        (text) => text?.trim() === "Logged in using ChatGPT"
+      )
+    )
+      return 1;
+    checkCodexHome(codexHome);
+    if (!linked) linkCodexHome(root);
+    deps.onLinked?.();
+    return 0;
+  }
   return (await isCodexHomeSignedIn(
     clis.agentCli,
     isOwn,

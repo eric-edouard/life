@@ -32,7 +32,7 @@ where the device token writes `/apple-health` and Life's scoped `life` token rea
   address in the app's defaults. Only the verified phone can use `reconnect_messaging_network` for added bridges. See [bridge sign-in](../use/bridges.md).
 - **The Mac** keeps the voice tokens and the helper's Claude sign-in in
   `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder).
-  Life's helper mints the tokens and writes this file. Codex signs in under its own home beside it.
+  Life's helper mints the tokens and writes this file. On Mac, Codex uses the private Life memory home for linked ChatGPT accounts. Separate voice logins stay beside this file until explicitly linked.
   The pairing QR includes the phone's device token. Life calls the server with its scoped `lifeToken`.
 - **OpenRouter** sign-in writes `OPENROUTER_API_KEY` to `LIFE_STATE_DIR/sign-in-keys.json`
   (normally `~/Library/Application Support/Life/state/sign-in-keys.json`). The host falls back to

@@ -652,7 +652,7 @@ export async function readSettingsView(
         ...m,
         canOpen: page !== undefined,
         caption: words(m.caption),
-        label: words(m.label),
+        label: !windows && m.id === "agents" ? "AI accounts" : words(m.label),
         status: statuses.get(m.id),
       })),
       macStepWords: {

@@ -28,22 +28,28 @@ public enum Summaries {
     static let folder = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Application Support/Life/voice-quiet")
 
-    /// A dedicated ChatGPT login, with none of the owner's everyday rules or skills.
-    public static let codexHome = folder.appending(path: "codex")
+    static func codexHome() throws -> URL { try selectedHome(in: folder.deletingLastPathComponent()) }
 
     /// `codex login` with `codexLoginEnvironment` signed the helper's own Codex login in.
     public static var codexSignedIn: Bool {
-        FileManager.default.fileExists(atPath: codexHome.appending(path: "auth.json").path)
+        guard let home = try? codexHome(), (try? checkHome(home)) != nil else { return false }
+        return FileManager.default.fileExists(atPath: home.appending(path: "auth.json").path)
     }
 
     /// `codex login` in the browser, into the helper's own home: the subscription's login, never an API key's.
     public static let codexLogin = ["login"]
-    public static var codexLoginEnvironment: [String: String] { ["CODEX_HOME": codexHome.path] }
+    public static var codexLoginEnvironment: [String: String] {
+        get throws {
+            let home = try codexHome()
+            try checkHome(home)
+            return ["CODEX_HOME": home.path]
+        }
+    }
 
     /// The login's home, the owner's only.
     public static func makeCodexHome() throws {
         try FileManager.default.createDirectory(
-            at: codexHome, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            at: codexHome(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
 
     /// The token `claude setup-token` printed, as pasted: one word, or nil.
