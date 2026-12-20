@@ -33,6 +33,8 @@ const worker = Bun.serve({
     )
       return new Response(null, { status: 401 });
     if (req.method === "GET") return Response.json(pin);
+    if (req.headers.get("X-Priority") !== "interactive")
+      return new Response(null, { status: 503 });
     await req.arrayBuffer();
     uploads++;
     return answer();

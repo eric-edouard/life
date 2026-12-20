@@ -20,3 +20,8 @@ Voice proof on t3/pendant-owner-voice: device Release build (unsigned) passed, 1
 including clock bounds, gaps, cancellation, pairing, fresh settlement and the recording cap. A synthetic Ogg Opus
 clip loaded as playable through the in-memory asset on macOS. Host tests passed (75 Bun, 45 Python), including
 recognition on a later synthetic job. Real mics, a physical pendant and the installed host remain unverified.
+
+Review correction: enrollment uses the interactive speech path during the first backlog. A loopback check
+with the real local models, all eight ordinary queue slots full and no ordinary worker accepted a synthetic
+one-voice phrase in 4.8 s and refused a two-voice clip. The revised phrase retained 9.4 s of speech after
+trimming five seconds of synthesized audio. 80 Bun tests and 46 Python contract tests passed.

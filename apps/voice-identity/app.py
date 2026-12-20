@@ -646,11 +646,11 @@ def speaker_info():
 def owner_voice(models, samples):
     import numpy as np
 
-    ranges = setup_ranges(speaker_segments(models, samples), samples.size)
+    # Called inside the interactive gate. Waiting on that gate here would wait on ourselves.
+    ranges = setup_ranges(speaker_segments(models, samples, preemptible=False), samples.size)
     if not ranges:
         return {"retry": True}
     speech = np.concatenate([samples[a:b] for a, b in ranges])
-    wait_for_interactive_clear()
     return {**speaker_info(), "durationSeconds": speech.size / SAMPLE_RATE, "embedding": embed(models, speech)}
 
 
@@ -956,9 +956,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": "X-Priority must be interactive or ordinary"})
         body = self.rfile.read(length)
         try:
-            if self.path == "/owner-voice":
-                samples = read_audio(body, setup=True)
-                return self.run(lambda models: owner_voice(models, samples), lambda result: result, priority)
             if self.path == "/dictate":
                 samples = read_audio(body)
                 if self.models is None:
@@ -971,16 +968,18 @@ class Handler(BaseHTTPRequestHandler):
                 if heard is None:
                     return None
                 return self.reply(200, heard)
-            if self.path == "/transcribe":
-                samples = read_audio(body)
-                if priority == "interactive":
+            if self.path in ("/transcribe", "/owner-voice"):
+                setup = self.path == "/owner-voice"
+                samples = read_audio(body, setup=True) if setup else read_audio(body)
+                if setup or priority == "interactive":
                     if self.models is None:
                         return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
                     try:
                         with interactive_gate():
                             if self.caller_gone():
                                 return None
-                            heard = transcribe(self.models, samples, preemptible=False)
+                            heard = (owner_voice(self.models, samples) if setup
+                                     else transcribe(self.models, samples, preemptible=False))
                     except Exception as error:
                         return self.reply(500, {"error": type(error).__name__})
                     return self.reply(200, heard)

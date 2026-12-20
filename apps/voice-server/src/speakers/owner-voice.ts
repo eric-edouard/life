@@ -78,6 +78,7 @@ export function ownerVoiceSetup(db: Db, config: Config) {
       const response = await fetch(url, {
         ...options,
         method: "POST",
+        headers: { ...options.headers, "X-Priority": "interactive" },
         body: audio,
       });
       if (response.status === 400) return "retry";

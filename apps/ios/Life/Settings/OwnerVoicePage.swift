@@ -143,9 +143,9 @@ private struct OwnerVoiceSetup: View {
                     .font(.heading)
             }
             Text(
-                "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine.”"
+                "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine. Tomorrow I might take a different route and see where it leads.”"
             )
-            .font(.onboardingTitle).fixedSize(horizontal: false, vertical: true)
+            .font(.onboardingLead).fixedSize(horizontal: false, vertical: true)
             switch stage {
             case .recording(let start):
                 Text(timerInterval: start...start.addingTimeInterval(20), countsDown: true).monospacedDigit()
@@ -344,7 +344,7 @@ private struct OwnerVoiceSetup: View {
             discard()
             stage = .prompt
             if sample != nil || state == .retry {
-                note = "Your computer couldn’t pick out one clear voice. Try the whole phrase alone."
+                note = "Read the whole phrase alone. Life needs at least eight seconds of clear speech."
             }
         case .busy:
             let message = "Your computer is busy. Try again in a moment."
