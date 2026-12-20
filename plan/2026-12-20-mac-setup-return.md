@@ -12,3 +12,8 @@ Keep Skip for now visible beside Connect with any selections, including stale of
 
 - Offer Full Disk Access on the sources page before WhatsApp. Save the active page before leaving for System Settings. Restore on relaunch even when paired and let reopening Life return to setup. Show progress and confirmation for WhatsApp Enable even with a delayed gateway. Show what first-time messaging setup installs, elapsed wait, available progress from the helper and an exit, without invented percentages.
 - Separately extend the existing Share setup progress control and closed event schema to Mac during unfinished setup, with a visible opt-out before reporting, no new destination, no user content or arguments. Report step, operation outcome and time, including stalls. Stop at pairing or opt-out. Verify fake captures and document the new platform. No real pilot events during tests.
+
+## Keep setup current
+
+- Distinguish checking cloud folders, a failed read and an empty result. Repeat the check in place while empty and on demand. Explain where to enable sync. Keep the existing backup and key writer unchanged.
+- Start the setup refresh loop independently of optional helper reads. Observe the supervisor's confirmed phone pairing on the QR page without waiting for unrelated status calls. Offer a manual recheck and explain the address comes after pairing. Do not treat a tap as proof or mint another code to check.
