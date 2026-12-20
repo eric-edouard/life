@@ -236,7 +236,7 @@ export async function verifyCachedEmbedderModel(
   return modelPath;
 }
 
-/** Resolves the verified model path from `modelsDir` (or legacy bundled `resources/embedder/model.gguf` if present and valid). */
+/** Resolves the verified model path from `modelsDir` (or app-bundled `resources/embedder/model.gguf` when present and valid). */
 export async function readVerifiedEmbedderModelPath(
   options: {
     fastStamp?: boolean;
@@ -254,12 +254,16 @@ export async function readVerifiedEmbedderModelPath(
     return cached;
   }
   if (options.resourcesDir !== undefined && options.resourcesDir !== "") {
-    const legacy = join(options.resourcesDir, "embedder", "model.gguf");
-    if (existsSync(legacy)) {
+    const bundledResourcesModel = join(
+      options.resourcesDir,
+      "embedder",
+      "model.gguf"
+    );
+    if (existsSync(bundledResourcesModel)) {
       try {
-        const info = lstatSync(legacy);
+        const info = lstatSync(bundledResourcesModel);
         if (info.isFile() && info.size === file.bytes) {
-          return legacy;
+          return bundledResourcesModel;
         }
       } catch {
         return undefined;
@@ -752,7 +756,10 @@ export function ensureEmbedderModel(
             };
           }
           if (attempt === maxAttempts) {
-            if (error instanceof DownloadAbortError) {
+            if (
+              error instanceof DownloadAbortError &&
+              error.code !== "cancelled"
+            ) {
               return {
                 detail: error.message,
                 reason: error.code,
