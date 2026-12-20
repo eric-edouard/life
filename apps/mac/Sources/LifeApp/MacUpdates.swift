@@ -1,6 +1,8 @@
 import AppKit
 import Combine
 import Foundation
+import LifeAppCore
+import MacRecovery
 import Sparkle
 import SwiftUI
 
@@ -15,29 +17,51 @@ import SwiftUI
         return MacUpdates()
     }
 
-    private lazy var controller = SPUStandardUpdaterController(
-        startingUpdater: false, updaterDelegate: nil, userDriverDelegate: self)
+    lazy var standard = SPUStandardUserDriver(hostBundle: .main, delegate: self)
+    private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: nil)
+    weak var supervisor: Supervisor?
+    let session: UpdateSession
+    init(session: UpdateSession = UpdateSession()) {
+        self.session = session
+        super.init()
+    }
+    var automatic = false
+    var heartbeat: Task<Void, Never>?
+    var cancelDownload: (() -> Void)?
+    var drained = false
     private var started = false
     @Published private(set) var canCheck = true
     @Published private(set) var hasUpdate = false
 
     func apply(automatic: Bool) {
-        let updater = controller.updater
-        // Updates install only when accepted in Sparkle's prompt, never silently in the background or on quit.
+        self.automatic = automatic
+        if !automatic {
+            session.disable()
+            let cancel = cancelDownload
+            cancelDownload = nil
+            cancel?()
+        }
+        // Sparkle should never start a download on its own.
         updater.automaticallyDownloadsUpdates = false
         updater.automaticallyChecksForUpdates = automatic
         guard !started else { return }
         started = true
-        controller.startUpdater()
+        do { try updater.start() } catch { canCheck = false; return }
+        heartbeat = Task { [weak self] in
+            while self != nil, !Task.isCancelled {
+                self?.tick()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
         updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheck)
     }
 
     func check() {
         // A broken helper must not strand an installation or opt it in to automatic checks.
         if !started { apply(automatic: false) }
-        guard controller.updater.canCheckForUpdates else { return }
+        guard updater.canCheckForUpdates else { return }
         NSApp.activate()
-        controller.checkForUpdates(nil)
+        updater.checkForUpdates()
     }
 
     func noteUpdateAvailable() {

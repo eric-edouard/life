@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
+        updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
         supervisor.onFirstInfo = { [weak self] info in

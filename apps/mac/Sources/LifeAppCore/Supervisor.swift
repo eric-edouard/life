@@ -357,6 +357,31 @@ public final class Supervisor {
         return changed
     }
 
+    public var updateWorkers: (gateway: Int32, workers: [Int32])? {
+        guard let info, info.started, !isAsleep, !isStopped, helperFailure == nil,
+            let gateway = commands[info.gatewayCommand.joined(separator: " ")]?.process,
+            gateway.isRunning, commands.count == info.supervised.count,
+            commands.values.allSatisfy({ $0.process?.isRunning == true })
+        else { return nil }
+        return (gateway.processIdentifier, commands.values.compactMap { $0.process?.processIdentifier })
+    }
+
+    public var canDrain: Bool {
+        updateWorkers != nil && !isReading && nightly?.isRunning != true && voiceRefresh == nil && handoffs.isEmpty
+    }
+
+    public func drainForUpdate() async -> Bool {
+        guard canDrain else { return false }
+        let workers = commands.values.compactMap(\.process)
+        stop()
+        for _ in 0..<100 {
+            if workers.allSatisfy({ !$0.isRunning }) { return true }
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+        await start()
+        return false
+    }
+
     public func stop() {
         isStopped = true; hasPendingRefresh = false; generation += 1; integrationRead += 1
         recovery?.cancel(); recovery = nil
