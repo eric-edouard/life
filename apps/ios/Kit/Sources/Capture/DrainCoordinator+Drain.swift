@@ -21,8 +21,8 @@ extension DrainCoordinator {
         let id: UInt64
         /// The pendant's kind, which reads its pages and names its slot.
         let kind: DeviceKind
-        /// Store index base of the flash life. Every other index here is the Pendant's own.
-        var base: UInt64
+        /// Store bands for this download. Every other index here is the Pendant's own.
+        var life: FlashLife
         var oldest: UInt64
         let newest: UInt64
         var progress: DrainProgress
@@ -119,6 +119,13 @@ extension DrainCoordinator {
         guard let current = session, current.generation == generation, current.awaitingInfo else { return }
         // Writes are silently dropped when another host holds the bond.
         guard current.hasReplied else { await apply(connection.handle(.unresponsive(current.peripheral))); return }
+        // An Omi needs its ring numbers before any replay can be placed or acknowledged.
+        if current.kind == .omi, (current.codec as? OmiCodec)?.ring == nil {
+            session?.awaitingInfo = false
+            status.sync = .failed(.noReply)
+            await letGo(generation)
+            return
+        }
         await identified(nil, generation)
     }
 
@@ -136,7 +143,11 @@ extension DrainCoordinator {
             }
         let life: FlashLife
         do {
-            life = try await sink.flashLife(deviceID: deviceID, evidence: evidence)
+            if evidence == "omi-ring-legacy", let ring = (session?.codec as? OmiCodec)?.ring {
+                life = try await sink.legacyOmiRing(deviceID: deviceID, read: ring.read, write: ring.write)
+            } else {
+                life = try await sink.flashLife(deviceID: deviceID, evidence: evidence)
+            }
         } catch {
             guard session?.generation == generation else { return }
             session?.awaitingInfo = false
@@ -159,7 +170,7 @@ extension DrainCoordinator {
     }
 
     func beginDrain(_ storage: StorageState, unsaved: UInt64, _ generation: UInt64) async {
-        guard let current = session, current.generation == generation, let base = current.life?.base else { return }
+        guard let current = session, current.generation == generation, let life = current.life else { return }
         // This reply is newer than any trigger before it.
         session?.catchUpPending = false
         guard current.drain == nil else {
@@ -204,7 +215,7 @@ extension DrainCoordinator {
         drainCounter += 1
         session?.omiOfflineDrainCaughtUp = false
         var drain = Drain(
-            id: drainCounter, kind: current.kind, base: base, oldest: storage.oldestPage,
+            id: drainCounter, kind: current.kind, life: life, oldest: storage.oldestPage,
             newest: UInt64(storage.newestPage),
             progress: DrainProgress(expected: unsaved, received: 0, settled: 0))
         drain.firstUnsaved = UInt64(storage.newestPage) + 1 - unsaved
@@ -251,13 +262,13 @@ extension DrainCoordinator {
     /// connection's verified run (or starts at the Pendant's oldest page), so the usual fencing, gap and ACK rules
     /// hold: a run that doesn't reach it never ACKs it.
     func startTail(at page: StorageBuffer) {
-        guard let current = session, current.tailing, let base = current.life?.base,
+        guard let current = session, current.tailing, let life = current.life,
             let oldest = current.verified?.lowerBound ?? status.storage?.value.oldestPage
         else { return }
         drainCounter += 1
         session?.omiOfflineDrainCaughtUp = false
         var drain = Drain(
-            id: drainCounter, kind: current.kind, base: base, oldest: oldest, newest: page.index,
+            id: drainCounter, kind: current.kind, life: life, oldest: oldest, newest: page.index,
             progress: DrainProgress(expected: 1, received: 0, settled: 0))
         drain.pushed = true
         drain.settledThrough = current.verified?.upperBound
@@ -267,7 +278,12 @@ extension DrainCoordinator {
 
     func persistLoop(_ generation: UInt64, _ id: UInt64) async {
         while case let (page, base, kind)? = updateDrain(
-            generation, id, { $0.queue.isEmpty ? nil : ($0.queue.removeFirst(), $0.base, $0.kind) }) ?? nil
+            generation, id,
+            { drain -> (StorageBuffer, UInt64, DeviceKind)? in
+                guard !drain.queue.isEmpty else { return nil }
+                let page = drain.queue.removeFirst()
+                return (page, drain.life.base(for: page.index), drain.kind)
+            }) ?? nil
         {
             let settled: Settled
             var carriedInto: FlashLife?
@@ -390,7 +406,7 @@ extension DrainCoordinator {
     /// page, so no receipt of the old life vouches for the new one.
     func carry(_ page: StorageBuffer, into life: FlashLife, _ generation: UInt64, _ id: UInt64) {
         let carried: Void? = updateDrain(generation, id) { drain in
-            drain.base = life.base
+            drain.life = life
             drain.oldest = page.index
             drain.settledThrough = nil
             drain.settledAhead = []
@@ -484,15 +500,17 @@ extension DrainCoordinator {
                 })
         else { return }
         // Observe mode never sends DeleteFlashPage.
-        guard configuration.ackPolicy == .acknowledge, drain.settledThrough != nil else { return }
-        let authorized = try? await sink.ackableIndex(deviceID: deviceID, startingAt: drain.base + drain.oldest)
+        guard configuration.ackPolicy == .acknowledge, let through = drain.settledThrough else { return }
+        let slot = deviceID
+        let authorized = try? await drain.life.contiguousRun(from: drain.oldest, through: through) { [sink] index in
+            try await sink.ackableIndex(deviceID: slot, startingAt: index)
+        }
         // Fence: the answer belongs to this drain only if it is still the live one.
         guard session?.queries.contains(where: { $0.purpose == .resumeDownload }) == false,
-            let current = updateDrain(generation, id, { $0 }), let authorized = authorized ?? nil,
+            let current = updateDrain(generation, id, { $0 }), current.life == drain.life, let authorized,
             let settled = current.settledThrough
         else { return }
-        // Back to the Pendant's own index: the sink answers in store indices, at least `base + oldest`.
-        let target = min(authorized - current.base, settled)
+        let target = min(authorized.device, settled)
         guard target >= current.oldest, current.acked.map({ target > $0 }) ?? true else { return }
         status.sync = .acking(throughIndex: target)
         guard let requestID = await send(.acknowledge(throughIndex: target), generation) else { return }
@@ -547,8 +565,7 @@ extension DrainCoordinator {
         // via `LIVE_MARK` and never sets `tailing`.
         if session?.kind == .limitless { session?.tailing = true }
         if !drain.pushed, !drain.windowFailed { await acknowledge(generation, id) }
-        let start = drain.base + drain.oldest
-        let savedThrough = (try? await sink.savedIndex(deviceID: deviceID, startingAt: start)) ?? nil
+        let savedThrough = await savedRun(in: drain.life, from: drain.oldest)
         guard
             let (settled, flashMode, sinceAck) = updateDrain(
                 generation, id,
@@ -574,7 +591,7 @@ extension DrainCoordinator {
         // page, so only now does its backlog shrink to the page being written (`FactsBuilder.savedThrough`). A status
         // newer than `savedThrough` only counts more pages unsaved.
         if let storage = status.storage {
-            updateBacklog(storage.value, savedThrough: savedThrough, base: drain.base, at: storage.at)
+            updateBacklog(storage.value, savedThrough: savedThrough, at: storage.at)
         }
         if drain.windowFailed, let settled, settled >= drain.newest {
             session?.omiOfflineDrainCaughtUp = false

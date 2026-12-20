@@ -281,13 +281,12 @@ extension DrainCoordinator {
         guard !remaining.isEmpty else { return }
         let slot = deviceIDs(.omi)
         let sink = sink
+        let write = current.omiRingID == nil ? (current.codec as? OmiCodec)?.ring?.write : nil
         let rescue = Task {
             let life: FlashLife
             if let existingLiveLife {
                 life = existingLiveLife
-            } else if let created = try? await sink.flashLife(
-                deviceID: slot, evidence: "omi-live-\(UUID().uuidString.lowercased())")
-            {
+            } else if let created = try? await sink.startOmiLive(deviceID: slot, ringWrite: write) {
                 life = created
             } else {
                 return
@@ -317,7 +316,7 @@ extension DrainCoordinator {
         // Refresh lastContact at most once every `omiLiveContactThrottle` s and only when no storage query or drain
         // is in flight, so 50 Hz live audio neither floods MainActor nor masks a wedged storage command.
         let at = now()
-        if session?.queries.isEmpty == true, session?.drain == nil,
+        if current.queries.isEmpty, current.drain == nil,
             at.timeIntervalSince(status.lastContact ?? .distantPast) >= Self.omiLiveContactThrottle
         {
             status.lastContact = at
@@ -444,8 +443,8 @@ extension DrainCoordinator {
             var liveLife = current.omiLiveLife
             if liveLife == nil {
                 do {
-                    let created = try await sink.flashLife(
-                        deviceID: deviceIDs(.omi), evidence: "omi-live-\(UUID().uuidString.lowercased())")
+                    let write = current.omiRingID == nil ? (current.codec as? OmiCodec)?.ring?.write : nil
+                    let created = try await sink.startOmiLive(deviceID: deviceIDs(.omi), ringWrite: write)
                     guard session?.generation == generation,
                         case .live(.legacyPersisted) = session?.omiCustodyState
                     else { return }

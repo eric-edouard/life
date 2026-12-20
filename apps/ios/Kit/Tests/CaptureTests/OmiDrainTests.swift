@@ -1612,7 +1612,7 @@ extension OmiFirmwareGate {
             await harness.coordinator.syncNow()
             #expect(await eventually { received.withLock(\.count) == 2 })
             #expect(await harness.advances == advancesAfterOffline, "live records never send SD ADVANCE")
-            #expect(await harness.sink.lives.count == 2, "offline ring life + disjoint live life")
+            #expect(await harness.sink.lives.count == 3, "offline ring, disjoint live audio and next offline range")
             // Preserves real totalPages from INFO (never fabricated).
             #expect(await harness.coordinator.status.storage?.value.totalPages == 10_000)
             #expect(await harness.coordinator.status.backlog?.value.pages == 0)
@@ -1644,6 +1644,33 @@ extension OmiFirmwareGate {
                 await harness.coordinator.status.incidents.contains {
                     if case .storageWriteFailed = $0 { true } else { false }
                 })
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func liveDuringInterruptedDownloadSeparatesOldAndNewRingPages(freesOnDelivery: Bool) async throws {
+        let harness = OmiHarness(freesOnDelivery: freesOnDelivery, ackBatchSize: 50, legacyLive: true)
+        await harness.fake.reportFirmware(freesOnDelivery ? "3.0.21" : "3.0.20")
+        await harness.fake.record(10)
+        await harness.fake.holdRead(afterRecords: 3)
+        try await harness.run {
+            try #require(await eventually { await harness.sink.pages.count == 3 })
+            for i in 0..<6 { await harness.fake.sendLiveAudioFrame(Data([0xB8, UInt8(i)])) }
+            try #require(await eventually { await harness.sink.pages.count == 4 })
+            await harness.fake.record(5)
+            await harness.fake.restart()
+            try #require(await eventually { await harness.fake.connectionCount >= 2 })
+            try #require(await harness.isLive())
+            let indices = await harness.sink.pages.map(\.key.index)
+            let original = FlashLife(number: 1).base
+            let live = FlashLife(number: 2).base
+            let resumed = FlashLife(number: 3).base
+            #expect(
+                indices == (0..<10).map { original + UInt64($0) } + [live, live + 1]
+                    + (10..<15).map { resumed + UInt64($0) })
+            #expect(await harness.advances.last == 15)
+            #expect(await harness.coordinator.status.backlog?.value.pages == 0)
+            #expect(try await harness.sink.store.incidents().isEmpty)
         }
     }
 

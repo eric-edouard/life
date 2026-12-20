@@ -554,7 +554,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
         session?.omiLiveIdleFlushTask?.cancel()
         if let drain = session?.drain, !drain.queue.isEmpty {
             let rescue = Task {
-                for page in drain.queue { _ = try? await settle(page, base: drain.base, kind: drain.kind) }
+                for page in drain.queue {
+                    _ = try? await settle(page, base: drain.life.base(for: page.index), kind: drain.kind)
+                }
             }
             persistTasks = persistTasks.suffix(15) + [rescue]
         }
@@ -895,8 +897,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
             session?.clockSet = nil
             await recordClockSync(set, after: storage, base: base)
         }
-        let savedThrough = try? await sink.savedIndex(deviceID: deviceID, startingAt: base + storage.oldestPage)
-        let unsaved = updateBacklog(storage, savedThrough: savedThrough, base: base, at: at)
+        let savedThrough = await savedRun(in: life, from: storage.oldestPage)
+        guard session?.generation == generation, session?.life == life else { return }
+        let unsaved = updateBacklog(storage, savedThrough: savedThrough, at: at)
         // Any other status (a push after a state change, a refresh, a confirmation) is a Pendant event.
         if purpose == .resumeDownload { return }
         if purpose == .drain {
@@ -953,17 +956,26 @@ public actor DrainCoordinator: OmiUpdateDrain {
         status.charging = Observed(battery.isCharging == true ? .charging : .unverified(state), at: now())
     }
 
+    func savedRun(in life: FlashLife, from oldest: UInt64) async -> (device: UInt64, stored: UInt64)? {
+        let slot = deviceID
+        return try? await life.contiguousRun(from: oldest, through: (1 << 40) - 1) { [sink] index in
+            try await sink.savedIndex(deviceID: slot, startingAt: index)
+        }
+    }
+
     /// Returns the unsaved pages: the newest ones, past the run the phone has (`PageSink.savedIndex`: held pages
     /// count as saved).
     @discardableResult
-    func updateBacklog(_ storage: StorageState, savedThrough stored: UInt64?, base: UInt64, at: Date) -> UInt64 {
+    func updateBacklog(_ storage: StorageState, savedThrough stored: (device: UInt64, stored: UInt64)?, at: Date)
+        -> UInt64
+    {
         let beforeOldest = Int64(storage.oldestPage) - 1
-        let savedThrough = max(stored.map { Int64(clamping: $0 - base) } ?? beforeOldest, beforeOldest)
+        let savedThrough = max(stored.map { Int64(clamping: $0.device) } ?? beforeOldest, beforeOldest)
         let unsaved = UInt64(max(0, storage.newestPage - savedThrough))
         status.backlog = Observed(
             Backlog(
                 pages: unsaved, estimatedDuration: secondsPerPage.map { .seconds($0 * Double(unsaved)) },
-                savedPage: stored),
+                savedPage: stored?.stored),
             at: at)
         return unsaved
     }

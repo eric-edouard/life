@@ -57,7 +57,7 @@ extension DrainCoordinator {
             generation: 1, peripheral: peripheral, kind: .omi, codec: OmiCodec(), isFirmwareChecked: true)
         session?.acksInFlight = [0: 0, 1: 1]
         session?.drain = Drain(
-            id: 1, kind: .omi, base: 0, oldest: 0, newest: 1,
+            id: 1, kind: .omi, life: .init(number: 0), oldest: 0, newest: 1,
             progress: DrainProgress(expected: 1, received: 0, settled: 0), downloadPaused: true)
     }
 
@@ -65,7 +65,7 @@ extension DrainCoordinator {
         session?.queries.append((0, .resumeDownload))
         if hasDrain {
             session?.drain = Drain(
-                id: 0, kind: .limitless, base: 0, oldest: 0, newest: 1,
+                id: 0, kind: .limitless, life: .init(number: 0), oldest: 0, newest: 1,
                 progress: DrainProgress(expected: 1, received: 1, settled: 1))
         }
         status.recording = .unknown

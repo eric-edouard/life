@@ -42,6 +42,14 @@ actor TestSink: PageSink {
         try await store.flashLife(deviceID: deviceID, evidence: evidence)
     }
 
+    func legacyOmiRing(deviceID: String, read: UInt64, write: UInt64) async throws -> FlashLife {
+        try await store.legacyOmiRing(deviceID: deviceID, read: read, write: write)
+    }
+
+    func startOmiLive(deviceID: String, ringWrite: UInt64?) async throws -> FlashLife {
+        try await store.startOmiLive(deviceID: deviceID, ringWrite: ringWrite)
+    }
+
     func startNewFlashLife(deviceID: String, reason: String) async throws -> FlashLife {
         if let newLifeFailure { throw newLifeFailure }
         return try await store.startNewFlashLife(deviceID: deviceID, reason: reason)

@@ -9,6 +9,7 @@ public enum SourceStoreError: Error, Equatable {
     case unknownSchemaVersion(Int)
     /// Pack files exist but the receipt database is missing or empty. Fail closed.
     case missingDatabase
+    case invalidRingBoundary
     case indexOutOfRange(UInt64)
     case checksumMismatch(PageKey)
     case io(errno: Int32)
@@ -190,9 +191,61 @@ public actor SourceStore: PageSink {
         return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: evidence, reason: reason)
     }
 
+    private static let ringBoundary = "omi-ring-legacy:"
+
+    /// Reserve the next offline range together with the live range. A crash between those writes must not
+    /// leave a live range without its boundary. Named rings continue to use their hardware identity.
+    public func startOmiLive(deviceID: String, ringWrite: UInt64?) throws -> FlashLife {
+        try db.transaction {
+            let live = try flashLife(deviceID: deviceID, evidence: "omi-live-\(UUID().uuidString.lowercased())")
+            if let ringWrite {
+                _ = try startLife(
+                    deviceID, number: live.number + 1, evidence: Self.ringBoundary + String(ringWrite),
+                    reason: "offline audio after live streaming")
+            }
+            return live
+        }
+    }
+
+    /// INFO.write at subscription is the first sequence that can follow that live interval. Recover just
+    /// the intervals crossed by this download. A counter reset cuts off all prior receipts.
+    public func legacyOmiRing(deviceID: String, read: UInt64, write: UInt64) throws -> FlashLife {
+        guard var row = try latestLife(deviceID), row.evidence?.hasPrefix(Self.ringBoundary) == true else {
+            return try flashLife(deviceID: deviceID, evidence: "omi-ring-legacy")
+        }
+        var life = FlashLife(number: row.number)
+        while let evidence = row.evidence, evidence.hasPrefix(Self.ringBoundary) {
+            guard let end = UInt64(evidence.dropFirst(Self.ringBoundary.count)) else {
+                throw SourceStoreError.invalidRingBoundary
+            }
+            if write < end {
+                return try startNewFlashLife(deviceID: deviceID, reason: "the ring write number restarted")
+            }
+            if read >= end { break }
+            // A phone can have several live intervals since the previous offline range.
+            // Never cross a different device identity or an explicit reset.
+            guard
+                let previous = try db.query(
+                    """
+                    SELECT life, evidence FROM flash_lives WHERE device_id = ?1 AND life < ?2
+                    AND (evidence IS NULL OR evidence NOT GLOB 'omi-live-*') ORDER BY life DESC LIMIT 1
+                    """, [.text(deviceID), .int(row.number)], row: { ($0.int(0), $0.text(1)) }
+                ).first,
+                previous.1 == "omi-ring-legacy" || previous.1.hasPrefix(Self.ringBoundary)
+            else { throw SourceStoreError.invalidRingBoundary }
+            row = previous
+            life.earlier.append(.init(end: end, base: FlashLife(number: row.number).base))
+        }
+        life.earlier.reverse()
+        return life
+    }
+
     public func startNewFlashLife(deviceID: String, reason: String) throws -> FlashLife {
         let latest = try latestLife(deviceID)
-        let inherited = latest?.evidence?.hasPrefix("omi-live-") == true ? "omi-ring-legacy" : latest?.evidence
+        let legacy =
+            latest?.evidence?.hasPrefix("omi-live-") == true
+            || latest?.evidence?.hasPrefix(Self.ringBoundary) == true
+        let inherited = legacy ? "omi-ring-legacy" : latest?.evidence
         return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: inherited, reason: reason)
     }
 

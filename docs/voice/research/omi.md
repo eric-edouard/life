@@ -113,7 +113,11 @@ or unreadable one is let go of without reconnecting until the owner updates it a
   in the background (`CaptureStatus.isOmiLive = true`): custody firmware (`INFO` advertises `0x02` + `ring_id`) streams
   live audio for wake detection while keeping the SD ring as the sole durable store; legacy ring firmware (`3.0.20–3.0.22`
   without `0x02`) streams live audio and persists it durably to `SourceStore` in a disjoint `omi-live-*` flash life
-  (reusing `omi-ring-legacy` across reconnects so replayed offline ring records still dedupe). On any custody/subscribe
+  (the phone reserves the following offline range at the same time). For an unnamed ring, the first sequence
+  after the live interval is INFO's exclusive write number. The phone keeps this boundary in `flash_lives` as
+  `omi-ring-legacy:<sequence>`. A reconnect can deliver older and newer offline records in the same read.
+  Each keeps its own range, so late pages cannot push live speech forward. An ACK still requires contiguous
+  evidence across all ranges, excluding the live ones. A lower write number starts a new ring. On any custody/subscribe
   or storage write failure, Life unsubscribes and falls back to `.resting` so the Omi records to its SD ring.
 - **Its own slot.** Records are stored raw under the source id `omi-pendant`, so the server needs nothing new: any id
   but `import:` is a Pendant's. The page decoder reads a page by its source's kind (`DeviceKind.decodePage`).

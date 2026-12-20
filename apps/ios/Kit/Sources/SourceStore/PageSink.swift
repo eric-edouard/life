@@ -24,6 +24,36 @@ public struct FlashLife: Sendable, Equatable {
     public init(number: Int64) { self.number = number }
 
     public var base: UInt64 { UInt64(number) << 40 }
+
+    /// One reconnect can deliver older ring pages on both sides of a live interval.
+    struct EarlierBand: Equatable, Sendable {
+        let end: UInt64
+        let base: UInt64
+    }
+    var earlier: [EarlierBand] = []
+
+    public func base(for index: UInt64) -> UInt64 {
+        earlier.first { index < $0.end }?.base ?? base
+    }
+
+    /// Stop at the first hole or conflict, even if later bands are entirely durable.
+    public func contiguousRun(
+        from oldest: UInt64, through limit: UInt64, read: (UInt64) async throws -> UInt64?
+    ) async rethrows -> (device: UInt64, stored: UInt64)? {
+        var next = oldest
+        var result: (UInt64, UInt64)?
+        while next <= limit {
+            let band = earlier.first { next < $0.end }
+            let offset = band?.base ?? base
+            let last = min(limit, band.map { $0.end - 1 } ?? limit)
+            guard let stored = try await read(offset + next), stored >= offset + next else { break }
+            let end = min(stored - offset, last)
+            result = (end, offset + end)
+            guard end == last, last < limit else { break }
+            next = last + 1
+        }
+        return result
+    }
 }
 
 /// One raw page exactly as received (the `StorageBufferMsg` bytes), before any decoding.
@@ -85,6 +115,8 @@ public protocol PageSink: Sendable {
     /// The flash life to store under. `evidence` is the Pendant's identity and generation (`DeviceInfo`); evidence
     /// that differs from the current life's starts a new one. `nil` (the Pendant didn't say) keeps the current life.
     func flashLife(deviceID: String, evidence: String?) async throws -> FlashLife
+    func legacyOmiRing(deviceID: String, read: UInt64, write: UInt64) async throws -> FlashLife
+    func startOmiLive(deviceID: String, ringWrite: UInt64?) async throws -> FlashLife
     /// Starts a new life with the current evidence, after the Pendant re-used an index (`indexReused`).
     func startNewFlashLife(deviceID: String, reason: String) async throws -> FlashLife
     /// Returns only after the page is durable. Idempotent: a replayed page returns `.duplicate`.
