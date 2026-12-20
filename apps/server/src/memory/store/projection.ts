@@ -48,7 +48,8 @@ export const isBusy = (e: unknown) => {
   return BUSY_SQLITE.test(code) || BUSY_SQLITE.test(message);
 };
 
-const versionOf = (db: Database) =>
+/** The store's `pragma user_version`: 0 for one never stamped. */
+export const versionOf = (db: Database): number =>
   db.query<{ user_version: number }, []>("pragma user_version").get()
     ?.user_version ?? 0;
 
