@@ -199,12 +199,12 @@ const readDevice: Reader = async (mode, signal, emit) => {
       windowsHide: true,
     }
   );
-  let stopped = false;
+  const drain = { stopped: false };
   const stop = () => {
-    if (stopped) {
+    if (drain.stopped) {
       return;
     }
-    stopped = true;
+    drain.stopped = true;
     void child.stdin.end();
   };
   signal.addEventListener("abort", stop, { once: true });
@@ -214,11 +214,14 @@ const readDevice: Reader = async (mode, signal, emit) => {
       if (line.length > 1024 * 1024) {
         throw new Error("Invalid device event");
       }
-      const saved = await emit(JSON.parse(line));
-      if (!stopped && saved !== undefined) {
-        void child.stdin.write(saved ? "1" : "0");
+      const ack = await emit(JSON.parse(line));
+      if (drain.stopped) {
+        continue;
+      }
+      if (typeof ack === "boolean") {
+        void child.stdin.write(ack ? "1" : "0");
         await child.stdin.flush();
-        if (saved === false) {
+        if (ack === false) {
           stop();
         }
       }
@@ -256,8 +259,18 @@ export function whatsappReader(
         return;
       }
       let reason = "";
-      let connected = mode === "sync";
-      let loggedOut = false;
+      const outcome = {
+        loggedOut: false,
+        retrySync: mode === "sync",
+        stopped: false,
+      };
+      signal.addEventListener(
+        "abort",
+        () => {
+          outcome.stopped = true;
+        },
+        { once: true }
+      );
       try {
         const onEvent = async (
           value: unknown
@@ -288,10 +301,10 @@ export function whatsappReader(
             return undefined;
           }
           if (value.type === "unlinked") {
-            loggedOut = true;
+            outcome.loggedOut = true;
             reply({ id, type: "unlinked" });
           } else if (value.type === "connected" && mode !== "unlink") {
-            connected = true;
+            outcome.retrySync = true;
             delay = 5 * SECOND;
             reply({ id, type: "connected" });
           } else if (value.type === "qr" && mode === "link") {
@@ -308,15 +321,16 @@ export function whatsappReader(
       } catch {
         // Never forward helper output, device details or private text as an error.
       }
-      if (signal.aborted || loggedOut) {
+      if (outcome.stopped || outcome.loggedOut) {
         return;
       }
       reply({ id, type: "error", reason });
-      if (connected && on()) {
-        retry = setTimeout(
-          () => run({ id, mode: "sync" }, Math.min(2 * delay, MIN)),
-          delay
-        );
+      if (outcome.retrySync) {
+        retry = setTimeout(() => {
+          if (on()) {
+            run({ id, mode: "sync" }, Math.min(2 * delay, MIN));
+          }
+        }, delay);
       }
     });
   }
@@ -346,10 +360,12 @@ export function whatsappReader(
 export function listenForWhatsapp(
   arrived: () => void
 ): (() => Promise<void>) | undefined {
-  const send = process.send;
-  if (send === undefined) {
+  if (process.send === undefined) {
     return undefined;
   }
+  const send = (message: unknown): void => {
+    process.send!(message);
+  };
   const reader = whatsappReader((msg) => {
     send(msg);
   }, arrived);

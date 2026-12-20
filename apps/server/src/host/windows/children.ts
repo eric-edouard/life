@@ -233,7 +233,12 @@ export function startChild(
       .then(() => {
         whatsapp.detached(child);
       })
-      .catch(() => undefined);
+      .catch((error) => {
+        log("run.error", {
+          ...errorOf(error),
+          step: "windows.child-exit",
+        });
+      });
   }
   const line = containmentLineOf(
     containOrEnd(child.pid),

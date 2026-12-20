@@ -4717,10 +4717,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-void-return": {
       "count": 2

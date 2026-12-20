@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { AddressLabel } from "@life/web-relay/wire";
 import { Hono } from "hono";
 import { renderSVG } from "uqr";
+import { z } from "zod";
 
 import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
@@ -24,17 +25,11 @@ import { hasPhoneLink } from "./phone-link";
 import type { SetupReporter } from "./setup-reporting";
 import { createSetupReporter } from "./setup-reporting";
 import setupHtml from "./setup/index.html" with { type: "file" };
-import * as setupRunJsRef from "./setup/setup-run.js" with { type: "file" };
-import * as setupStateJsRef from "./setup/setup-state.js" with { type: "file" };
-import * as setupStepsJsRef from "./setup/setup-steps.js" with { type: "file" };
-import * as setupWhatsappJsRef from "./setup/setup-whatsapp.js" with { type: "file" };
-import * as setupJsRef from "./setup/setup.js" with { type: "file" };
-
-const setupRunJs = setupRunJsRef.default as string;
-const setupStateJs = setupStateJsRef.default as string;
-const setupStepsJs = setupStepsJsRef.default as string;
-const setupWhatsappJs = setupWhatsappJsRef.default as string;
-const setupJs = setupJsRef.default as string;
+import setupRunJs from "./setup/setup-run.js" with { type: "file" };
+import setupStateJs from "./setup/setup-state.js" with { type: "file" };
+import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
+import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 import { importWhatsappUpload } from "./whatsapp-import";
@@ -87,6 +82,11 @@ const MARK = readFileSync(mark, "utf-8").replace(
 
 /** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): computed per request so installing Codex and retrying refreshes visibility immediately. */
 const catalogJs = () => `export default ${JSON.stringify(setupCatalogOf())};\n`;
+
+const runSetupBody = z.object({
+  args: z.array(z.string()).optional(),
+  input: z.string().optional(),
+});
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 interface SetupServer {
@@ -380,11 +380,8 @@ async function runSetupCommand(
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
     return text("not our page", 403);
   }
-  const asked = (await req.json().catch(() => ({}))) as {
-    args?: unknown;
-    input?: unknown;
-  };
-  const args = Array.isArray(asked.args) ? (asked.args as string[]) : [];
+  const body = runSetupBody.safeParse(await req.json().catch(() => ({})));
+  const args = body.success ? (body.data.args ?? []) : [];
   if (!isSetupCommand(args)) {
     return text("not a setup command", 403);
   }
@@ -404,7 +401,7 @@ async function runSetupCommand(
   if (args[0] === "setup-languages" && args[2] === "mai") {
     speech.cancel();
   }
-  const input = typeof asked.input === "string" ? asked.input : undefined;
+  const input = body.success ? body.data.input : undefined;
   const stream = createCommandStream({
     args,
     input,
