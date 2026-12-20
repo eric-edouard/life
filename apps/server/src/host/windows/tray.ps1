@@ -2,11 +2,13 @@
 param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [string]$Logs, [string]$CheckLog, [int]$FrozenAfterTicks = 450)
 
 # Life's tray: the Windows supervisor's menu (the Mac's menu bar here). It reads the supervisor's menu on its stdin, one
-# JSON line ("rows" of text, dot and line, and whether anything is broken), draws it, and writes its clicks on stdout, one
-# JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"} or {"click":"quit"}. Run by the supervisor, never by hand.
+# JSON line ("rows" of text, dot and line, whether anything is broken, and any pending "update" offer), draws it, shows
+# a nonblocking native update prompt when offered or reopened from the menu, and writes its clicks/decisions on stdout,
+# one JSON line each: {"click":"agent-accounts"}, {"click":"set-up-life"}, {"click":"pair-an-app"}, {"click":"quit"},
+# or {"update":{"action":"accept"|"later","version":"..."}}. Run by the supervisor, never by hand.
 # The supervisor writes its menu every minute; silent for three, it is frozen, and the menu offers "Restart Life" itself.
-# Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed), so a frozen
-# supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to Downloads itself. Nothing is uploaded.
+# Its state goes to Logs\tray.log (started, menu, frozen, restart-clicked, diagnostics-copied or -failed, update-*), so
+# a frozen supervisor is seen even once it is gone; "Copy diagnostics..." zips Logs to Downloads itself. Nothing is uploaded.
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
@@ -88,6 +90,17 @@ function Click($what) {
   [Console]::Out.Flush()
 }
 
+function UpdateAction($action, $version) {
+  $json = (@{ update = @{ action = [string]$action; version = [string]$version } } | ConvertTo-Json -Depth 4 -Compress)
+  [Console]::Out.WriteLine($json)
+  [Console]::Out.Flush()
+}
+
+function Prop($obj, $name) {
+  if ($null -ne $obj -and $obj.PSObject.Properties[$name]) { return $obj.$name }
+  return $null
+}
+
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Text = "Life"
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
@@ -115,8 +128,178 @@ $notify.Visible = $true
 # Counted in the pump's own ticks (400 ms), not the clock: they stop while the PC sleeps, so a wake never looks frozen.
 $script:silentTicks = 0
 $script:frozen = $false
+$script:currentUpdate = $null
+$script:shownUpdatePrompt = 0
+$script:updateForm = $null
+$script:updateHeading = $null
+$script:updateNotes = $null
+$script:updateStatus = $null
+$script:updateNowButton = $null
+$script:updateLaterButton = $null
+$script:promptVersion = $null
+$script:promptState = $null
+$script:closingPromptInternally = $false
 if ($Logs) { try { [void][System.IO.Directory]::CreateDirectory($Logs) } catch { } }
 Note "started"
+
+function CloseUpdatePromptSilently {
+  $f = $script:updateForm
+  $script:updateForm = $null
+  if ($f -and -not $f.IsDisposed) {
+    $script:closingPromptInternally = $true
+    try {
+      $f.Close()
+      if (-not $f.IsDisposed) { $f.Dispose() }
+    } finally {
+      $script:closingPromptInternally = $false
+    }
+  }
+}
+
+# Untrusted plain text from releases.win.json is bound solely to WinForms .Text properties, never command-interpolated.
+function ApplyUpdatePromptContent($u) {
+  if ($null -eq $script:updateForm -or $script:updateForm.IsDisposed) { return }
+  $version = [string](Prop $u 'version')
+  $notes = Prop $u 'notes'
+  $state = [string](Prop $u 'state')
+  $err = Prop $u 'error'
+  $script:promptVersion = $version
+  $script:promptState = $state
+  $script:updateHeading.Text = "Life " + $version + " is available"
+  $notesText = if ($notes) { ([string]$notes) -replace "`r?`n", "`r`n" } else { "A new version of Life is ready to install." }
+  $script:updateNotes.Text = $notesText
+  $script:updateNotes.SelectionStart = 0
+  $script:updateNotes.SelectionLength = 0
+  if ($state -eq "downloading") {
+    $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
+    $script:updateStatus.Text = "Downloading and verifying update" + [char]0x2026
+    $script:updateNowButton.Enabled = $false
+  } elseif ($state -eq "waiting_idle") {
+    $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
+    $script:updateStatus.Text = "Ready to install once Life finishes its current task" + [char]0x2026
+    $script:updateNowButton.Enabled = $false
+  } elseif ($state -eq "error") {
+    $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.broken)
+    $script:updateStatus.Text = if ($err) { [string]$err } else { "The update failed. Try again later." }
+    $script:updateNowButton.Enabled = $true
+  } else {
+    $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.ok)
+    $script:updateStatus.Text = ""
+    $script:updateNowButton.Enabled = $true
+  }
+  $script:updateLaterButton.Enabled = $true
+}
+
+# Nonblocking modeless WinForms prompt so the tray icon, menu and supervisor heartbeats keep running while it is open.
+function ShowUpdatePrompt($u, [bool]$activate) {
+  if ($null -eq $u -or -not (Prop $u 'version')) { return }
+  if ($null -eq $script:updateForm -or $script:updateForm.IsDisposed) {
+    $form = New-Object System.Windows.Forms.Form
+    $form.Name = "LifeUpdatePrompt"
+    $form.Text = "Update Life"
+    $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+    $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+    $form.MaximizeBox = $false
+    $form.MinimizeBox = $false
+    $form.ShowInTaskbar = $true
+    $form.ClientSize = New-Object System.Drawing.Size(440, 308)
+    $form.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+    if ($notify.Icon) { $form.Icon = [System.Drawing.Icon]$notify.Icon.Clone() }
+
+    $heading = New-Object System.Windows.Forms.Label
+    $heading.Name = "UpdateHeading"
+    $heading.Location = New-Object System.Drawing.Point(16, 16)
+    $heading.Size = New-Object System.Drawing.Size(408, 28)
+    $heading.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+    [void]$form.Controls.Add($heading)
+
+    $notesBox = New-Object System.Windows.Forms.TextBox
+    $notesBox.Name = "UpdateNotes"
+    $notesBox.Location = New-Object System.Drawing.Point(16, 52)
+    $notesBox.Size = New-Object System.Drawing.Size(408, 164)
+    $notesBox.Multiline = $true
+    $notesBox.ReadOnly = $true
+    $notesBox.ScrollBars = [System.Windows.Forms.ScrollBars]::Vertical
+    $notesBox.WordWrap = $true
+    $notesBox.TabStop = $false
+    $notesBox.BackColor = [System.Drawing.SystemColors]::Window
+    [void]$form.Controls.Add($notesBox)
+
+    $status = New-Object System.Windows.Forms.Label
+    $status.Name = "UpdateStatus"
+    $status.Location = New-Object System.Drawing.Point(16, 224)
+    $status.Size = New-Object System.Drawing.Size(408, 32)
+    [void]$form.Controls.Add($status)
+
+    $later = New-Object System.Windows.Forms.Button
+    $later.Name = "UpdateLaterButton"
+    $later.Text = "Later"
+    $later.Location = New-Object System.Drawing.Point(246, 264)
+    $later.Size = New-Object System.Drawing.Size(84, 28)
+    $later.add_Click({
+      $v = $script:promptVersion
+      $s = $script:promptState
+      CloseUpdatePromptSilently
+      if ($v -and ($s -eq "available" -or $s -eq "error")) {
+        UpdateAction "later" $v
+      }
+      Note "update-later"
+    })
+    [void]$form.Controls.Add($later)
+
+    $updateBtn = New-Object System.Windows.Forms.Button
+    $updateBtn.Name = "UpdateNowButton"
+    $updateBtn.Text = "Update"
+    $updateBtn.Location = New-Object System.Drawing.Point(340, 264)
+    $updateBtn.Size = New-Object System.Drawing.Size(84, 28)
+    $updateBtn.add_Click({
+      if (-not $script:updateNowButton.Enabled) { return }
+      $v = $script:promptVersion
+      if (-not $v) { return }
+      $script:updateNowButton.Enabled = $false
+      $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
+      $script:updateStatus.Text = "Downloading and verifying update" + [char]0x2026
+      $script:promptState = "downloading"
+      UpdateAction "accept" $v
+      Note "update-accept"
+    })
+    [void]$form.Controls.Add($updateBtn)
+
+    $form.CancelButton = $later
+    $form.add_FormClosing({
+      param($sender, $e)
+      if (-not $script:closingPromptInternally) {
+        $v = $script:promptVersion
+        $s = $script:promptState
+        if ($v -and ($s -eq "available" -or $s -eq "error")) {
+          UpdateAction "later" $v
+          Note "update-later"
+        }
+      }
+      $script:updateForm = $null
+    })
+
+    $script:updateForm = $form
+    $script:updateHeading = $heading
+    $script:updateNotes = $notesBox
+    $script:updateStatus = $status
+    $script:updateNowButton = $updateBtn
+    $script:updateLaterButton = $later
+    ApplyUpdatePromptContent $u
+    $form.Show()
+    if ($activate) { $form.Activate() }
+    Note "update-prompt"
+    return
+  }
+  ApplyUpdatePromptContent $u
+  if ($activate) {
+    if ($script:updateForm.WindowState -eq [System.Windows.Forms.FormWindowState]::Minimized) {
+      $script:updateForm.WindowState = [System.Windows.Forms.FormWindowState]::Normal
+    }
+    $script:updateForm.Show()
+    $script:updateForm.Activate()
+  }
+}
 
 # Ends the frozen supervisor's tree and starts Life again. Started through WMI: a process of ours stays in the
 # supervisor's job and would die with it; WMI's is outside it.
@@ -127,6 +310,7 @@ function RestartLife {
 }
 
 function ShowFrozen {
+  CloseUpdatePromptSilently
   ClearMenu
   $item = New-Object System.Windows.Forms.ToolStripMenuItem
   $item.Text = [char]0x25CF + " Life isn" + [char]0x2019 + "t responding"
@@ -144,6 +328,8 @@ function ShowFrozen {
 function Show($line) {
   ClearMenu
   $state = $line | ConvertFrom-Json
+  $update = Prop $state 'update'
+  $script:currentUpdate = $update
   $acked = @()
   foreach ($row in $state.rows) {
     $item = New-Object System.Windows.Forms.ToolStripMenuItem
@@ -188,8 +374,19 @@ function Show($line) {
   $pair.add_Click({ Click "pair-an-app" })
   [void]$menu.Items.Add($pair)
   AddDiagnostics
+  if ($update -and (Prop $update 'version')) {
+    $updateItem = New-Object System.Windows.Forms.ToolStripMenuItem("Update Life to " + [string]$update.version + [char]0x2026)
+    $updateItem.add_Click({
+      if ($script:currentUpdate) {
+        Note "update-opened"
+        ShowUpdatePrompt $script:currentUpdate $true
+      }
+    })
+    [void]$menu.Items.Add($updateItem)
+  }
   $quit = New-Object System.Windows.Forms.ToolStripMenuItem("Quit Life")
   $quit.add_Click({
+    CloseUpdatePromptSilently
     Click "quit"
     $notify.Visible = $false
     [System.Windows.Forms.Application]::Exit()
@@ -203,6 +400,19 @@ function Show($line) {
     SetIcon $Icon
   }
   $notify.Text = if ($state.broken) { "Life: something needs you" } else { "Life" }
+  if ($null -eq $update) {
+    CloseUpdatePromptSilently
+  } else {
+    $promptNum = 0
+    $rawPrompt = Prop $update 'prompt'
+    if ($null -ne $rawPrompt) { $promptNum = [int]$rawPrompt }
+    if ($promptNum -gt $script:shownUpdatePrompt) {
+      $script:shownUpdatePrompt = $promptNum
+      ShowUpdatePrompt $update $true
+    } elseif ($script:updateForm -and -not $script:updateForm.IsDisposed) {
+      ApplyUpdatePromptContent $update
+    }
+  }
 }
 
 $pump = New-Object System.Windows.Forms.Timer

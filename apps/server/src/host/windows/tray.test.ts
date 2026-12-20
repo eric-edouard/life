@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { computerHandoffShownLine } from "../../memory/asks/computer-handoff";
 import type { IntegrationState } from "../integrations/integration-health";
 import type { Integration } from "../integrations/integrations";
 import { dispatchTrayLine, handleWindowsHandoffClick } from "./supervise";
+import type { TrayUpdateAction } from "./tray";
 import {
   clickOf,
   handoffAckOf,
@@ -12,6 +15,7 @@ import {
   trayMenuOf,
   trayMessageOf,
   trayRowsOf,
+  updateActionOf,
 } from "./tray";
 
 /** An integration as the tray sees it, with the parts a test changes. */
@@ -148,6 +152,7 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   const acks: string[][] = [];
   const handoffClicks: string[] = [];
   const handoffDismisses: string[] = [];
+  const updateActions: TrayUpdateAction[] = [];
   const handlers = {
     onClick: (c: string) => {
       clicks.push(c);
@@ -161,17 +166,29 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
     onHandoffDismiss: (id: string) => {
       handoffDismisses.push(id);
     },
+    onUpdateAction: (action: TrayUpdateAction) => {
+      updateActions.push(action);
+    },
   };
 
   dispatchTrayLine('{"click":"pair-an-app"}', handlers);
   dispatchTrayLine('{"ack":["setup:backup"]}', handlers);
   dispatchTrayLine('{"click":"handoff:setup:backup"}', handlers);
   dispatchTrayLine('{"click":"handoff-dismiss:setup:backup"}', handlers);
+  dispatchTrayLine('{"update":{"action":"later","version":"0.2.0"}}', handlers);
+  dispatchTrayLine(
+    '{"update":{"version":"0.2.0","action":"accept"}}',
+    handlers
+  );
 
   expect(clicks).toEqual(["pair-an-app"]);
   expect(acks).toEqual([["setup:backup"]]);
   expect(handoffClicks).toEqual(["setup:backup"]);
   expect(handoffDismisses).toEqual(["setup:backup"]);
+  expect(updateActions).toEqual([
+    { action: "later", version: "0.2.0" },
+    { action: "accept", version: "0.2.0" },
+  ]);
 
   const pagesOpened: (string | undefined)[] = [];
   const actionsOpened: string[] = [];
@@ -218,4 +235,66 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   expect(computerHandoffShownLine(false)).toBe(
     "Shown in Life's menu bar on your computer"
   );
+});
+
+test("Windows tray update offer serializes cleanly and updateActionOf validates strict accept/later lines", () => {
+  const menu = trayMenuOf(
+    [integration({ name: "Google", state: "working" })],
+    [],
+    {
+      notes: "Faster startup\nSafer prompts",
+      prompt: 1,
+      state: "available",
+      version: "0.2.0",
+    }
+  );
+  expect(menu.broken).toBe(false);
+  expect(JSON.parse(trayMessageOf(menu))).toEqual({
+    broken: false,
+    rows: [{ dot: "ok", text: "Google" }],
+    update: {
+      notes: "Faster startup\nSafer prompts",
+      prompt: 1,
+      state: "available",
+      version: "0.2.0",
+    },
+  });
+
+  expect(
+    updateActionOf('{"update":{"action":"accept","version":"0.2.0"}}')
+  ).toEqual({ action: "accept", version: "0.2.0" });
+  expect(
+    updateActionOf('{"update":{"version":"0.2.0.1","action":"later"}}')
+  ).toEqual({ action: "later", version: "0.2.0.1" });
+  expect(
+    updateActionOf('{"update":{"action":"install","version":"0.2.0"}}')
+  ).toBeUndefined();
+  expect(
+    updateActionOf('{"update":{"action":"accept","version":"0.2.0; calc"}}')
+  ).toBeUndefined();
+  expect(
+    updateActionOf('{"update":{"action":"accept","version":"0.2.0","x":1}}')
+  ).toBeUndefined();
+  expect(updateActionOf('{"click":"quit"}')).toBeUndefined();
+  expect(updateActionOf("not json")).toBeUndefined();
+});
+
+test("tray.ps1 stays ASCII-safe, nonblocking, and exposes the native update prompt UIA contract", () => {
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(Array.from(script).every((ch) => ch.charCodeAt(0) < 128)).toBe(true);
+  expect(script).not.toContain("ShowDialog(");
+  expect(script).not.toContain("MessageBox");
+  for (const token of [
+    '"LifeUpdatePrompt"',
+    '"UpdateHeading"',
+    '"UpdateNotes"',
+    '"UpdateStatus"',
+    '"UpdateLaterButton"',
+    '"UpdateNowButton"',
+    '"Update Life to "',
+    'UpdateAction "accept"',
+    'UpdateAction "later"',
+  ]) {
+    expect(script).toContain(token);
+  }
 });

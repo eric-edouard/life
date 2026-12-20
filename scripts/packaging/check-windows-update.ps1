@@ -4,9 +4,11 @@ param(
   [Parameter(Mandatory = $true)][string]$NewExe
 )
 # The update from N to N+1 on a disposable Windows runner, with no network feed (G3): install N from $Old, set it up
-# with synthetic data and pair an app, then run its supervisor with LIFE_UPDATE_FEED (update.ts) at a folder holding
-# N+1. First a copy of that feed with a wrong package hash must change nothing; then the real feed must be applied at
-# the idle minute: N quits, Update.exe installs N+1 and starts it, and the paired app and settings survive.
+# with synthetic data and pair an app, then run its supervisor with LIFE_UPDATE_FEED (update.ts) at local feeds holding
+# N+1 with ReleaseNotes. Without any auto-accept bypass, drive the native tray and update prompt through Windows UI
+# Automation and Active Accessibility: verify no download before acceptance, choose Later, reopen from the tray menu,
+# accept a bad-hash package and assert verification fails and recovers cleanly, then repeat Later + tray reopen + Update
+# against the valid feed and assert safe idle handoff and survival of the paired app, settings and data.
 # Never print the local key, the pairing code or a token.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -17,10 +19,252 @@ $exe = Join-Path $root 'current/life.exe'
 $life = Join-Path $env:LOCALAPPDATA 'Life'
 $settingsFile = Join-Path $life 'state/settings.json'
 $origin = 'http://127.0.0.1:46200'
+$ps5 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $newHash = (Get-FileHash -LiteralPath $NewExe).Hash
 $newPackage = Get-ChildItem -LiteralPath $Feed -File -Filter '*-full.nupkg' | Select-Object -First 1
 if (!$newPackage) { throw 'The feed holds no full package' }
 if (Test-Path $root) { throw 'Expected a PC without Life' }
+$offered = (Get-Content -LiteralPath (Join-Path $Feed 'releases.win.json') -Raw | ConvertFrom-Json).Assets | Where-Object Type -eq 'Full' | Select-Object -First 1
+if (!$offered -or !$offered.Version) { throw 'The feed names no Full release version' }
+$offeredVersion = [string]$offered.Version
+$releaseNotes = "Faster startup`nSafer update prompt"
+$verifyError = 'The update package failed verification. Nothing was installed.'
+
+# Windows PowerShell 5.1 helper for UI Automation + Active Accessibility (same runtime proven by check-windows-tray.ps1),
+# so this script works identically when invoked from pwsh 7 on windows-latest.
+$uiaHelper = Join-Path $env:RUNNER_TEMP 'life-update-uia.ps1'
+$uiaScript = @'
+param(
+  [Parameter(Mandatory = $true)][string]$Action,
+  [Parameter(Mandatory = $true)][int]$TrayPid,
+  [string]$Target = '',
+  [switch]$WithEllipsis,
+  [int]$TimeoutSeconds = 60
+)
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+public static class UpdateProbeWin {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  public static void Click(int x, int y) { SetCursorPos(x, y); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); mouse_event(8, 0, 0, 0, UIntPtr.Zero); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
+  public delegate bool EachWindow(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  public static List<IntPtr> WindowsOf(int process) {
+    var found = new List<IntPtr>();
+    EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == process && IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
+Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Accessibility;
+public static class UpdateProbeAcc {
+  [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+  [DllImport("oleacc.dll")] static extern int AccessibleChildren(IAccessible a, int start, int count, [Out] object[] kids, out int got);
+  static IEnumerable<KeyValuePair<string, Action>> Items(IntPtr h) {
+    var iid = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
+    object o;
+    if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out o) != 0) yield break;
+    var acc = (IAccessible)o;
+    var kids = new object[acc.accChildCount];
+    int got;
+    AccessibleChildren(acc, 0, kids.Length, kids, out got);
+    for (int i = 0; i < got; i++) {
+      var child = kids[i] as IAccessible;
+      if (child != null) { var c = child; yield return new KeyValuePair<string, Action>(c.get_accName(0), () => c.accDoDefaultAction(0)); }
+      else if (kids[i] is int) { var id = (int)kids[i]; yield return new KeyValuePair<string, Action>(acc.get_accName(id), () => acc.accDoDefaultAction(id)); }
+    }
+  }
+  public static string[] Names(IntPtr h) { var n = new List<string>(); foreach (var i in Items(h)) n.Add(i.Key); return n.ToArray(); }
+  public static bool Do(IntPtr h, string name) { foreach (var i in Items(h)) if (i.Key == name) { i.Value(); return true; } return false; }
+}
+"@
+
+$AE = [System.Windows.Automation.AutomationElement]
+$all = [System.Windows.Automation.Condition]::TrueCondition
+$rootEl = $AE::RootElement
+
+function WaitFor([string]$what, [int]$seconds, [scriptblock]$done) {
+  $until = (Get-Date).AddSeconds($seconds)
+  while ((Get-Date) -lt $until) {
+    $r = & $done
+    if ($r) { return $r }
+    Start-Sleep -Milliseconds 250
+  }
+  throw "Timed out after ${seconds}s waiting for $what"
+}
+
+function FindPromptWindow {
+  foreach ($w in $rootEl.FindAll('Children', $all)) {
+    try {
+      if ($w.Current.ProcessId -eq $TrayPid -and ($w.Current.AutomationId -eq 'LifeUpdatePrompt' -or $w.Current.Name -eq 'Update Life')) {
+        return $w
+      }
+    } catch { }
+  }
+  foreach ($h in [UpdateProbeWin]::WindowsOf($TrayPid)) {
+    try {
+      $w = $AE::FromHandle($h)
+      if ($w.Current.AutomationId -eq 'LifeUpdatePrompt' -or $w.Current.Name -eq 'Update Life') {
+        return $w
+      }
+    } catch { }
+  }
+  return $null
+}
+
+function FindChild($win, [string]$idOrName) {
+  foreach ($e in $win.FindAll('Descendants', $all)) {
+    try {
+      if ($e.Current.AutomationId -eq $idOrName -or $e.Current.Name -eq $idOrName) { return $e }
+    } catch { }
+  }
+  return $null
+}
+
+function ReadElementText($el) {
+  if ($null -eq $el) { return '' }
+  try {
+    $tp = $el.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
+    return $tp.DocumentRange.GetText(-1)
+  } catch { }
+  try {
+    $vp = $el.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    return [string]$vp.Current.Value
+  } catch { }
+  return [string]$el.Current.Name
+}
+
+function ReadPromptState($win) {
+  $heading = FindChild $win 'UpdateHeading'
+  $notes = FindChild $win 'UpdateNotes'
+  $status = FindChild $win 'UpdateStatus'
+  $nowBtn = FindChild $win 'UpdateNowButton'
+  $laterBtn = FindChild $win 'UpdateLaterButton'
+  return @{
+    heading = if ($heading) { [string]$heading.Current.Name } else { '' }
+    notes = ReadElementText $notes
+    status = if ($status) { [string]$status.Current.Name } else { '' }
+    updateEnabled = if ($nowBtn) { [bool]$nowBtn.Current.IsEnabled } else { $false }
+    laterEnabled = if ($laterBtn) { [bool]$laterBtn.Current.IsEnabled } else { $false }
+  }
+}
+
+function LifeIcon {
+  foreach ($w in $rootEl.FindAll('Children', $all)) {
+    if ($w.Current.ClassName -notin @('Shell_TrayWnd', 'NotifyIconOverflowWindow', 'TopLevelWindowForOverflowXamlIsland')) { continue }
+    foreach ($e in $w.FindAll('Descendants', $all)) {
+      try { if ($e.Current.Name -like 'Life*') { return $e } } catch { }
+    }
+  }
+  return $null
+}
+
+function ShowOverflow {
+  $trayWnd = $rootEl.FindFirst('Children', (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'Shell_TrayWnd')))
+  if (-not $trayWnd) { return }
+  foreach ($e in $trayWnd.FindAll('Descendants', $all)) {
+    if ($e.Current.Name -match 'hidden icons|Notification Chevron') {
+      try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch {
+        $r = $e.Current.BoundingRectangle
+        [UpdateProbeWin]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+      }
+      Start-Sleep -Seconds 1
+      return
+    }
+  }
+}
+
+function MenuItem([string]$name) {
+  foreach ($h in [UpdateProbeWin]::WindowsOf($TrayPid)) {
+    if ([UpdateProbeAcc]::Names($h) -contains $name) { return @{ Handle = $h; Name = $name } }
+  }
+  return $null
+}
+
+switch ($Action) {
+  'read-prompt' {
+    $win = WaitFor 'the Update Life prompt' $TimeoutSeconds { FindPromptWindow }
+    (ReadPromptState $win) | ConvertTo-Json -Compress
+  }
+  'wait-status' {
+    $state = WaitFor "prompt status containing '$Target'" $TimeoutSeconds {
+      $win = FindPromptWindow
+      if (-not $win) { return $null }
+      $s = ReadPromptState $win
+      if ($s.status -like "*$Target*" -and $s.updateEnabled) { return $s }
+      return $null
+    }
+    $state | ConvertTo-Json -Compress
+  }
+  'click-prompt' {
+    $win = WaitFor 'the Update Life prompt' $TimeoutSeconds { FindPromptWindow }
+    $btn = WaitFor "prompt button '$Target'" $TimeoutSeconds {
+      $b = FindChild $win $Target
+      if ($b -and $b.Current.IsEnabled) { return $b }
+      return $null
+    }
+    try {
+      $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    } catch {
+      try { [void][UpdateProbeWin]::SetForegroundWindow([IntPtr]$win.Current.NativeWindowHandle) } catch { }
+      Start-Sleep -Milliseconds 150
+      $r = $btn.Current.BoundingRectangle
+      [UpdateProbeWin]::Click([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+    }
+    Write-Output "clicked:$Target"
+  }
+  'wait-prompt-closed' {
+    WaitFor 'the Update Life prompt to close' $TimeoutSeconds {
+      if ($null -eq (FindPromptWindow)) { return $true }
+      return $null
+    } | Out-Null
+    Write-Output 'closed'
+  }
+  'open-tray-item' {
+    $itemName = if ($WithEllipsis) { $Target + [char]0x2026 } else { $Target }
+    $found = $null
+    foreach ($how in @('left', 'invoke', 'right')) {
+      $icon = LifeIcon
+      if (-not $icon) { ShowOverflow; $icon = LifeIcon }
+      if (-not $icon) { throw 'UI Automation found no Life icon in the notification area' }
+      $r = $icon.Current.BoundingRectangle
+      $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
+      switch ($how) {
+        'invoke' { try { $icon.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { } }
+        'left' { [UpdateProbeWin]::Click($x, $y) }
+        'right' { [UpdateProbeWin]::RightClick($x, $y) }
+      }
+      try {
+        $found = WaitFor "tray menu item '$itemName'" 5 { MenuItem $itemName }
+        break
+      } catch {
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 250
+      }
+    }
+    if (-not $found) { throw "No way opened the tray menu to '$itemName'" }
+    if (-not [UpdateProbeAcc]::Do($found.Handle, $found.Name)) { throw "Tray menu lost '$itemName'" }
+    Write-Output "opened:$Target"
+  }
+  default {
+    throw "Unknown action: $Action"
+  }
+}
+'@
+Set-Content -LiteralPath $uiaHelper -Value $uiaScript -Encoding Ascii
 
 # One life.exe command, its output returned; a hidden-console exe, so its streams go through files.
 function Invoke-Life([string[]]$Arguments) {
@@ -40,15 +284,64 @@ function Wait-Until([scriptblock]$Done, [int]$Seconds, [string]$What) {
   }
 }
 function Test-Gateway { [bool](Get-NetTCPConnection -LocalPort 46200 -State Listen -ErrorAction SilentlyContinue) }
+function Get-TrayPid {
+  $p = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*tray.ps1*' } |
+    Select-Object -First 1
+  if ($p) { return [int]$p.ProcessId }
+  return $null
+}
 # The supervisor and everything it started, from a clean slate.
 function Stop-Life {
   Get-Process -Name life -ErrorAction SilentlyContinue | ForEach-Object { taskkill /F /T /PID $_.Id 2>&1 | Out-Null }
-  Wait-Until { !(Get-Process -Name life -ErrorAction SilentlyContinue) -and !(Test-Gateway) } 60 'Life to stop'
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like '*tray.ps1*' } |
+    ForEach-Object { taskkill /F /T /PID $_.ProcessId 2>&1 | Out-Null }
+  Wait-Until { !(Get-Process -Name life -ErrorAction SilentlyContinue) -and !(Test-Gateway) -and !(Get-TrayPid) } 60 'Life and tray to stop'
 }
 function Start-Life([string]$From) {
   $env:LIFE_UPDATE_FEED = $From
   try { $null = Start-Process -FilePath $exe -PassThru } finally { Remove-Item Env:LIFE_UPDATE_FEED }
-  Wait-Until { Test-Gateway } 120 'the gateway to bind'
+  Wait-Until { (Test-Gateway) -and (Get-TrayPid) } 120 'the gateway and tray to start'
+  return (Get-TrayPid)
+}
+function Invoke-Uia([string]$Action, [int]$TrayPid, [string]$Target = '', [switch]$WithEllipsis, [int]$Timeout = 60) {
+  $argsList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $uiaHelper, '-Action', $Action, '-TrayPid', $TrayPid, '-TimeoutSeconds', $Timeout)
+  if ($Target) { $argsList += @('-Target', $Target) }
+  if ($WithEllipsis) { $argsList += '-WithEllipsis' }
+  $output = & $ps5 @argsList 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    throw "UI automation '$Action' failed ($LASTEXITCODE): $($output -join "`n")"
+  }
+  return ($output -join "`n").Trim()
+}
+function Assert-PromptShown([int]$TrayPid) {
+  $raw = Invoke-Uia -Action 'read-prompt' -TrayPid $TrayPid -Timeout 120
+  $state = $raw | ConvertFrom-Json
+  $wantHeading = "Life $offeredVersion is available"
+  if ($state.heading -ne $wantHeading) { throw "Prompt heading was '$($state.heading)', expected '$wantHeading'" }
+  if ($state.notes -notlike '*Faster startup*' -or $state.notes -notlike '*Safer update prompt*') {
+    throw "Prompt notes did not show ReleaseNotes: '$($state.notes)'"
+  }
+  if (!$state.updateEnabled -or !$state.laterEnabled) {
+    throw "Expected Update and Later buttons enabled (update=$($state.updateEnabled), later=$($state.laterEnabled))"
+  }
+  return $state
+}
+function New-FeedCopy([string]$Name, [bool]$CorruptHash) {
+  $dir = Join-Path $env:RUNNER_TEMP $Name
+  if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+  Copy-Item -LiteralPath $Feed -Destination $dir -Recurse
+  $feedFile = Join-Path $dir 'releases.win.json'
+  $doc = Get-Content -LiteralPath $feedFile -Raw | ConvertFrom-Json
+  $full = @($doc.Assets | Where-Object { $_.Type -eq 'Full' })
+  if ($full.Count -lt 1) { throw 'The feed names no Full asset' }
+  foreach ($a in $full) {
+    $a | Add-Member -NotePropertyName ReleaseNotes -NotePropertyValue $releaseNotes -Force
+    if ($CorruptHash) { $a.SHA256 = '0' * 64 }
+  }
+  Set-Content -LiteralPath $feedFile -Value ($doc | ConvertTo-Json -Depth 10) -NoNewline
+  return $dir
 }
 function ConvertTo-Base64Url([byte[]]$Bytes) { [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
 function Get-Refreshed([string]$ClientId, [string]$Refresh) {
@@ -69,15 +362,10 @@ $oldHash = (Get-FileHash -LiteralPath $exe).Hash
 if ($oldHash -eq $newHash) { throw 'N and N+1 are the same life.exe' }
 $null = Invoke-Life @('init', '--name', 'Sample', '--engine', 'codex', '--language', 'English')
 
-# The wrong feed: the same package under a hash it does not have. N must look, refuse it and keep running.
-$bad = Join-Path $env:RUNNER_TEMP 'feed-wrong-hash'
-Copy-Item -LiteralPath $Feed -Destination $bad -Recurse
-$feedFile = Join-Path $bad 'releases.win.json'
-$feedText = Get-Content -LiteralPath $feedFile -Raw
-$wrongText = $feedText -replace '"SHA256":\s*"[0-9A-Fa-f]{64}"', ('"SHA256": "' + ('0' * 64) + '"')
-if ($wrongText -eq $feedText) { throw 'The feed names no SHA256 to make wrong' }
-Set-Content -LiteralPath $feedFile -Value $wrongText -NoNewline
-Start-Life $bad
+# Two local feed copies with ReleaseNotes: one with a wrong SHA256, one valid.
+$bad = New-FeedCopy 'feed-wrong-hash' $true
+$good = New-FeedCopy 'feed-valid' $false
+$trayPid = Start-Life $bad
 
 # An app paired with N: register, a pairing code, the sign-in, its tokens.
 $redirect = 'http://localhost/callback'
@@ -106,16 +394,50 @@ $refresh = Get-Refreshed $client $tokens.refresh_token
 $settingsBefore = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
 Write-Host 'Paired an app with N'
 
-# The look runs at start and the tick each minute: a few ticks with nothing applied.
-Start-Sleep -Seconds 120
+# 1) Bad feed: prompt appears with ReleaseNotes and no package downloaded; Later dismisses without downloading;
+#    reopening via the real tray menu and clicking Update checks the bad package, rejects it, logs the failure and recovers.
+$null = Assert-PromptShown $trayPid
+if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'A package was downloaded before user acceptance' }
+Write-Host "Prompt opened for $offeredVersion with ReleaseNotes and no premature download"
+
+$null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLaterButton'
+$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+Start-Sleep -Seconds 5
+$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 10
+if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Choosing Later still downloaded a package' }
+if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'Choosing Later still installed an update' }
+Write-Host 'Later dismissed the prompt without downloading or installing'
+
+$null = Invoke-Uia -Action 'open-tray-item' -TrayPid $trayPid -Target "Update Life to $offeredVersion" -WithEllipsis
+$null = Assert-PromptShown $trayPid
+Write-Host 'Reopened update prompt from the native tray menu'
+
+$null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateNowButton'
+$null = Invoke-Uia -Action 'wait-status' -TrayPid $trayPid -Target $verifyError -Timeout 90
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash) { throw 'A package with the wrong hash was installed' }
 if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'A package with the wrong hash was kept' }
 if (!(Test-Gateway)) { throw 'N stopped on a wrong feed' }
-Write-Host 'Refused N+1 under a wrong hash and kept N running'
+$badLog = Get-ChildItem (Join-Path $life 'state/log/*.jsonl') -ErrorAction SilentlyContinue |
+  Select-String -Pattern '"windows-update".*is not the file the feed names|is not the file the feed names.*"windows-update"'
+if (!$badLog) { throw 'Expected windows-update log proving the bad package hash was checked and refused' }
+Write-Host 'Accepted bad package via UI, verified rejection and recovery, and kept N running'
 Stop-Life
 
-# The real feed: applied at an idle minute, N quits, Update.exe installs N+1 and starts it.
-Start-Life $Feed
+# 2) Valid feed: prompt appears without downloading, Later dismisses, tray menu reopens, Update accepts and triggers
+#    safe idle handoff: N quits, Update.exe installs N+1 and starts it.
+$trayPid = Start-Life $good
+$null = Assert-PromptShown $trayPid
+if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Valid feed downloaded before user acceptance' }
+
+$null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateLaterButton'
+$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+if (Test-Path (Join-Path $root "packages/$($newPackage.Name)")) { throw 'Choosing Later on valid feed downloaded a package' }
+
+$null = Invoke-Uia -Action 'open-tray-item' -TrayPid $trayPid -Target "Update Life to $offeredVersion" -WithEllipsis
+$null = Assert-PromptShown $trayPid
+$null = Invoke-Uia -Action 'click-prompt' -TrayPid $trayPid -Target 'UpdateNowButton'
+Write-Host 'Accepted valid package via real tray and prompt UI'
+
 Wait-Until { (Test-Path $exe) -and (Get-FileHash -LiteralPath $exe -ErrorAction SilentlyContinue).Hash -eq $newHash } 600 'N+1 to be installed'
 Write-Host 'Update.exe installed N+1'
 # Nothing of N ran while its files changed: Update.exe waited for the supervisor to exit, and before replacing the
@@ -136,8 +458,7 @@ Write-Host 'Update.exe waited for N to exit and found nothing of it running'
 Wait-Until { (Test-Gateway) -and (Get-Process -Name life -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Resolve-Path $exe).Path }) } 180 'N+1 to start by itself'
 $version = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
 # The version the feed offers, as Bun stamps it on the exe (`--windows-version`).
-$offered = (Get-Content -LiteralPath (Join-Path $Feed 'releases.win.json') -Raw | ConvertFrom-Json).Assets | Where-Object Type -eq 'Full'
-$expected = "$($offered.Version).0"
+$expected = "$offeredVersion.0"
 if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
 Write-Host "N+1 runs and reports $version"
 

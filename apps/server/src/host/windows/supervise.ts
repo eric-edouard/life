@@ -55,7 +55,7 @@ import {
   speechPaths,
   speechToRecheck,
 } from "./speech-windows";
-import type { TrayClick, TrayMenu } from "./tray";
+import type { TrayClick, TrayMenu, TrayUpdate, TrayUpdateAction } from "./tray";
 import {
   clickOf,
   handoffAckOf,
@@ -63,6 +63,7 @@ import {
   handoffDismissOf,
   trayMenuOf,
   trayMessageOf,
+  updateActionOf,
 } from "./tray";
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
@@ -535,7 +536,7 @@ export function trayHandoffWritesOf(refreshTrayMenu: () => void) {
   };
 }
 
-/** Routes one line emitted by `tray.ps1` (menu click, handoff ack, handoff click, or handoff dismiss). Pure dispatch. */
+/** Routes one line emitted by `tray.ps1` (menu click, handoff ack/click/dismiss, or update prompt action). Pure dispatch. */
 export function dispatchTrayLine(
   line: string,
   handlers: {
@@ -543,6 +544,7 @@ export function dispatchTrayLine(
     onHandoffAck: (ids: string[]) => void;
     onHandoffClick: (id: string) => void;
     onHandoffDismiss: (id: string) => void;
+    onUpdateAction: (action: TrayUpdateAction) => void;
   }
 ): void {
   const click = clickOf(line);
@@ -563,6 +565,11 @@ export function dispatchTrayLine(
   const handoffId = handoffClickOf(line);
   if (handoffId !== undefined) {
     handlers.onHandoffClick(handoffId);
+    return;
+  }
+  const updateAction = updateActionOf(line);
+  if (updateAction !== undefined) {
+    handlers.onUpdateAction(updateAction);
   }
 }
 
@@ -710,16 +717,20 @@ export async function superviseCommand(): Promise<number> {
   supervisorJob.add(tray.pid);
   reached("tray_started");
   // The last menu told: re-told every minute even when the minute failed, as the tray reads three silent minutes as a
-  // frozen supervisor.
+  // frozen supervisor. Any current update offer is merged on every write so menu refreshes never clear it.
   let lastMenu: TrayMenu = { broken: false, rows: [] };
   let trayOpen = true;
+  let readUpdate: () => TrayUpdate | undefined = () => undefined;
   const tell = (menu: TrayMenu) => {
     // The minute that starts an update can finish after Quit closes the pipe. EPIPE would kill Velopack's wait target.
     if (!trayOpen) {
       return;
     }
-    lastMenu = menu;
-    tray.stdin.write(`${trayMessageOf(menu)}\n`);
+    const base: TrayMenu = { broken: menu.broken, rows: menu.rows };
+    lastMenu = base;
+    const update = readUpdate();
+    const message: TrayMenu = update === undefined ? base : { ...base, update };
+    tray.stdin.write(`${trayMessageOf(message)}\n`);
   };
 
   let timer: Timer | undefined;
@@ -738,6 +749,19 @@ export async function superviseCommand(): Promise<number> {
     },
     stopChildren: () => supervisor.stop(),
   });
+
+  // Velopack's update: checked at start and every six hours; prompts via the tray and only downloads/applies after
+  // acceptance for that version, at the first idle minute (setup done, no nightly running).
+  const updates = updateLoopOf({
+    isIdle: () =>
+      supervisor.latestAnswer().started && !supervisor.isNightlyRunning(),
+    onChange: () => tell(lastMenu),
+    onError: (error) => {
+      log("run.error", { ...errorOf(error), step: "windows-update" });
+    },
+    quit,
+  });
+  readUpdate = updates.trayUpdate;
 
   const refreshTrayMenu = () => {
     supervisor.menu().then(tell).catch(failedAt("menu_read"));
@@ -759,6 +783,13 @@ export async function superviseCommand(): Promise<number> {
       });
     },
     onHandoffDismiss: (id) => handoffWrites.dismiss(id),
+    onUpdateAction: (action) => {
+      if (action.action === "accept") {
+        void updates.accept(action.version);
+      } else {
+        updates.later(action.version);
+      }
+    },
   });
 
   // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while: never an empty tray.
@@ -792,14 +823,7 @@ export async function superviseCommand(): Promise<number> {
   tell(await menuNow().catch(() => lastMenu));
   reached("menu_told");
   supervisor.nightly();
-  // Velopack's update: at start and every six hours, applied at the first minute setup is done and no nightly runs (an
-  // update may fix a setup that never got to pairing).
-  const updates = updateLoopOf({
-    isIdle: () =>
-      supervisor.latestAnswer().started && !supervisor.isNightlyRunning(),
-    quit,
-  });
-  updates.look();
+  void updates.look();
   handoffTimer = setInterval(() => {
     handoffWrites.flush();
     const version = computerHandoffsVersionOf(readComputerHandoffs());

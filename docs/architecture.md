@@ -387,7 +387,9 @@ setup's address — under `%LOCALAPPDATA%\Life`, never the roaming AppData other
 Velopack installed it in. Windows uses the same encrypted phone link as macOS when the native iroh module
 loads. Checking the module creates no identity. Only the pairing command requests a key. Builds without the
 module still need a reachable HTTPS origin. In a build configured with a release feed, Velopack handles updates without its SDK. `life.exe` reads the release's
-`releases.win.json`, downloads and checks the package, and `Update.exe` installs it (`host/windows/update.ts`).
+`releases.win.json` (including optional plain-text `ReleaseNotes`), prompts via the native tray for **Update** or
+**Later**, downloads and verifies the package only after acceptance for that version, and hands it to `Update.exe` once
+idle (`host/windows/update.ts`).
 
 ## Pages
 

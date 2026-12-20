@@ -96,9 +96,12 @@ result.
 
 ## Updates
 
-Life updates itself: it checks for a new version at startup and every six hours, then installs it and restarts
-the first minute nothing is running. A pilot installer handed to you outside a release updates by hand: finish setup
-and save your backup key, quit Life, then run the next installer.
+Life checks for a new version at startup and every six hours while **Update checks** is on. When a release is
+available, Life shows what’s new and asks whether to **Update** or choose **Later**. Nothing downloads or installs
+until you choose **Update**; after verification, Life installs the update and restarts once its current work finishes.
+If you choose **Later**, you can reopen the prompt from the **L** tray menu or wait for the next check. A pilot
+installer handed to you outside a release updates by hand: finish setup and save your backup key, quit Life, then run
+the next installer.
 
 ## When something does not work
 
