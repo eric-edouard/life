@@ -82,7 +82,7 @@ test("overlapping cuts see the same input in either order, later requests see th
     [a, a, b],
   ]) {
     const first = blankCuts(text, cuts);
-    expect(first).toBe("Meet at".padEnd(21) + "tonight");
+    expect(first).toBe(`${"Meet at".padEnd(21)}tonight`);
     const later = cutOf("m1", first, 15, text.length);
     const d = deletionsOf([deleted({ cuts }), deleted({ cuts: [later] })]);
     expect(blankCuts(text, d.cuts.get("m1"))).toBe(

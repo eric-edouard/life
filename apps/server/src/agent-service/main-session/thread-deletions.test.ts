@@ -129,7 +129,9 @@ test("the agent tool server: the preview lists the entries and instructions hold
     // The agent service off: its copies are found all the same.
     setSettings({ agentService: null });
     const preview = await deleteFromMemoryAndTodoItems(ask);
-    if (!("confirm" in preview)) throw new Error("expected preview");
+    if (!("confirm" in preview)) {
+      throw new Error("expected preview");
+    }
     expect(preview.copies).toEqual([{ id: "thread:2", kind: "thread entry" }]);
     expect(preview.retained.map((c) => c.id).sort()).toEqual(
       [
@@ -145,7 +147,9 @@ test("the agent tool server: the preview lists the entries and instructions hold
       ...ask,
       confirm: preview.confirm,
     });
-    if (!("confirm" in changed)) throw new Error("expected a fresh preview");
+    if (!("confirm" in changed)) {
+      throw new Error("expected a fresh preview");
+    }
     expect(changed.confirm).not.toBe(preview.confirm);
     const refs = ["thread:1", "thread:4", "quiet:asg_quoting@r1", quoting.id];
     const chosen = await deleteFromMemoryAndTodoItems({
@@ -153,7 +157,9 @@ test("the agent tool server: the preview lists the entries and instructions hold
       refs,
       confirm: changed.confirm,
     });
-    if (!("confirm" in chosen)) throw new Error("expected selection preview");
+    if (!("confirm" in chosen)) {
+      throw new Error("expected selection preview");
+    }
     expect(chosen.retained).toEqual([
       { id: "quiet:asg_other@r1", kind: "quiet line" },
     ]);

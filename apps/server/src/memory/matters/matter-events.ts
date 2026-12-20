@@ -31,20 +31,25 @@ const CONTROL_FIELD = new Map<string, string>([
 /** The fields an event sets, which his own event on them holds against Life's later ones. */
 function fieldsOf(e: MatterEvent): string[] {
   switch (e.kind) {
-    case "watch":
+    case "watch": {
       return ["watch"];
+    }
     case "closing":
     case "closed":
     case "reopened":
-    case "merged_into":
+    case "merged_into": {
       return ["lifecycle"];
-    case "control":
+    }
+    case "control": {
       return [CONTROL_FIELD.get(e.action) ?? "snooze"];
+    }
     case "step_ended":
-    case "step_reopened":
+    case "step_reopened": {
       return [`step:${e.step}`];
-    default:
+    }
+    default: {
       return [];
+    }
   }
 }
 

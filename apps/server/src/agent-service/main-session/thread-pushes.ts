@@ -34,7 +34,9 @@ type ThreadPush = UnsentThreadPush["kind"] | "thread.heard";
 async function pushThread(stage: ThreadPush, entryId: number) {
   const pushId = threadPushIdOf(entryId);
   const accepted = await notifyPhone({ kind: stage, pushId });
-  if (accepted) log("thread.accepted", { entryId, stage });
+  if (accepted) {
+    log("thread.accepted", { entryId, stage });
+  }
   return accepted;
 }
 
@@ -48,7 +50,9 @@ async function send(
   work: () => Promise<void>
 ) {
   const active = sending.get(db) ?? new Set<number | undefined>();
-  if (active.has(id)) return;
+  if (active.has(id)) {
+    return;
+  }
   sending.set(db, active);
   active.add(id);
   try {
@@ -65,8 +69,9 @@ export function startThreadPushRetries(db: Store, entry?: number) {
   if (entry === undefined) {
     void send(db, undefined, async () => {
       for (const item of readUnsentThreadPushes(db)) {
-        if (Date.parse(item.nextAt) <= clock().getTime())
+        if (Date.parse(item.nextAt) <= clock().getTime()) {
           await sendOutcome(db, item.entryId);
+        }
       }
     });
   } else {
@@ -78,7 +83,9 @@ function sendOutcome(db: Store, id: number) {
   return send(db, id, async () => {
     const item = readUnsentThreadPushes(db).find((p) => p.entryId === id);
     const now = clock().getTime();
-    if (!item || Date.parse(item.nextAt) > now) return;
+    if (!item || Date.parse(item.nextAt) > now) {
+      return;
+    }
     const row = threadEntryOf(db, id);
     if (
       !row ||

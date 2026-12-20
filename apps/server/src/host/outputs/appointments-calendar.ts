@@ -265,13 +265,20 @@ const deliverAddedPushes = async (
         now.getTime() - Date.parse(at) < DAY && latest.get(id)?.op === "created"
     )
   );
-  for (const id of newlyAdded)
+  for (const id of newlyAdded) {
     pending.set(id, pending.get(id) ?? now.toISOString());
-  if (!pending.size && !Object.keys(before ?? {}).length) return;
+  }
+  if (!pending.size && !Object.keys(before ?? {}).length) {
+    return;
+  }
   writeJson(UNSENT_APPOINTMENT_PUSHES, Object.fromEntries(pending));
-  if (!pending.size) return;
+  if (!pending.size) {
+    return;
+  }
   for (const id of pending.keys()) {
-    if (await isAddedPushSent(id)) pending.delete(id);
+    if (await isAddedPushSent(id)) {
+      pending.delete(id);
+    }
   }
   writeJson(UNSENT_APPOINTMENT_PUSHES, Object.fromEntries(pending));
 };
@@ -346,7 +353,9 @@ async function sync(now: Date) {
     published
   ).filter((a) => {
     const last = events.byAppointment.get(a.id);
-    if (blocked.has(a.id)) return false;
+    if (blocked.has(a.id)) {
+      return false;
+    }
     return (
       last?.op !== "refused" &&
       (last?.op !== "created" ||
@@ -377,7 +386,9 @@ async function sync(now: Date) {
   // No receipt: leave ambiguous or edited events untouched, even on subsequent syncs.
   const wanted = drafts.filter((d) => {
     const matches = held.get(d.of);
-    if (!matches || events.byAppointment.has(d.of)) return true;
+    if (!matches || events.byAppointment.has(d.of)) {
+      return true;
+    }
     const [e] = matches;
     const occurrence = published.get(d.of);
     if (
@@ -386,8 +397,9 @@ async function sync(now: Date) {
       occurrence?.timing === d.timing &&
       occurrence.from === d.from &&
       occurrence.to === d.to
-    )
+    ) {
       recovered.set(d, e.id);
+    }
     return false;
   });
   const { create, remove, update } = reconcile(wanted, held, isKept);
@@ -511,8 +523,8 @@ export const removeAppointment = (id: string, now = clock()) =>
         occurrence =
           occurrenceFrom(publishedMeetingOf(event)) ?? last.occurrence;
       }
-    } catch (e) {
-      return failed((e as Error).message);
+    } catch (error) {
+      return failed((error as Error).message);
     }
     appendEvent(
       "refused",
@@ -537,7 +549,7 @@ export const restoreAppointment = (id: string, now = clock()) =>
     appendEvent("restored", last, now);
     const error = await sync(now).then(
       () => null,
-      (e: Error) => e.message
+      (error: Error) => error.message
     );
     // Its own outcome, never the whole sync's: written again, it is restored whatever failed after it.
     if (readAppointmentEvents().byAppointment.get(id)?.op === "created") {

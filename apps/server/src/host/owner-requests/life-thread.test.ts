@@ -788,7 +788,7 @@ it("thread-step-deleted: a closed card on a step he deleted leaves his conversat
   // The card rests on a made-up step (no matter here to hold one, so it is written into its stored line).
   writeFileSync(
     OWNER_REQUESTS,
-    readFileSync(OWNER_REQUESTS, "utf8").replace(
+    readFileSync(OWNER_REQUESTS, "utf-8").replace(
       `"id":"${id}",`,
       `"id":"${id}","subject":"obs_0000000000c7",`
     )

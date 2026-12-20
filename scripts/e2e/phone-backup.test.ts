@@ -27,7 +27,9 @@ test("source snapshots stream through the phone origin and restore beyond pack s
   const original = audio.put;
   let staged = 0;
   audio.put = (key, bytes, sha) => {
-    if (bytes instanceof Uint8Array) throw new Error("buffered upload");
+    if (bytes instanceof Uint8Array) {
+      throw new Error("buffered upload");
+    }
     staged = bytes.size;
     return original(key, bytes, sha);
   };
@@ -61,7 +63,7 @@ test("source snapshots stream through the phone origin and restore beyond pack s
             Authorization: `Bearer ${OWNER_TOKEN}`,
             "X-Content-Sha256": sha,
           },
-          signal: AbortSignal.timeout(30000),
+          signal: AbortSignal.timeout(30_000),
         }
       );
       await res.text();
@@ -85,4 +87,4 @@ test("source snapshots stream through the phone origin and restore beyond pack s
     env.drop();
     await rm(dir, { recursive: true, force: true });
   }
-}, 60000);
+}, 60_000);

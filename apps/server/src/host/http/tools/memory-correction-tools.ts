@@ -91,29 +91,37 @@ export const CORRECT_MEMORY = sharedWrite({
 export function correctionReceiptOf(c: Record<string, unknown>) {
   const onMatter = typeof c.matter === "string";
   switch (c.kind) {
-    case "outdated":
+    case "outdated": {
       if (!onMatter) {
         return "Marked a fact as no longer true";
       }
       return c.outcome === "dropped"
         ? "Dropped a matter"
         : "Closed a matter as done";
-    case "wrong":
+    }
+    case "wrong": {
       return "Corrected a fact";
-    case "matter-reopened":
+    }
+    case "matter-reopened": {
       return "Reopened a matter";
-    case "matter-holder":
+    }
+    case "matter-holder": {
       return c.holder === "owner"
         ? "Marked a matter as yours to handle"
         : "Handed a matter back to Life";
-    case "matter-later":
+    }
+    case "matter-later": {
       return "Put a matter off";
-    case "deferred":
+    }
+    case "deferred": {
       return "Put a card off";
-    case "owner-request-dismissed":
+    }
+    case "owner-request-dismissed": {
       return "Dismissed a question";
-    default:
+    }
+    default: {
       return "Corrected your memory";
+    }
   }
 }
 
@@ -123,14 +131,13 @@ export const DELETE_FROM_MEMORY = sharedWrite({
   input: DeletionRequest,
   isHisOnly: true,
   name: "delete_from_memory",
-  run: async (request, caller) => {
+  run: async (request, caller) =>
     // Only a deletion that stands leaves a receipt (a preview, or a `confirm` of another set, deletes nothing), kept
     // even when his list app then refuses removing its to-do items.
-    return await deleteFromMemoryAndTodoItems(
+    await deleteFromMemoryAndTodoItems(
       { ...request, said: caller.hisWords(request.said) },
       () => caller.acted({ kind: "done", what: "Deleted from your memory" })
-    );
-  },
+    ),
   says: [
     "Only on his explicit request. Search first if needed. Preview whole refs or cuts inside a message or turn, then repeat the exact request with its confirm. Originals and backups stay. For a person, project or area use change_directory_entry.",
     "Use refs for whole records (including ins_… or thread:<id>) and cuts for phrases. Check what the preview reaches. Retained matches stay visible. Add only intended copies by ID to refs and preview again. A matter opening hides that matter. Never claim unresolved copies or originals were erased.",

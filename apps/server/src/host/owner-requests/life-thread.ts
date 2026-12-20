@@ -452,15 +452,15 @@ export async function readLifeConversation(
     (db) => ({
       ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
       deleted:
-        o.before !== undefined
-          ? []
-          : deletedThreadEntriesOf(db, gone).map(({ id, key }) => ({
+        o.before === undefined
+          ? deletedThreadEntriesOf(db, gone).map(({ id, key }) => ({
               id,
               askKey:
                 o.isHisPhone === true && key !== null && ASK_UUID.test(key)
                   ? key
                   : undefined,
-            })),
+            }))
+          : [],
     }),
     empty
   );

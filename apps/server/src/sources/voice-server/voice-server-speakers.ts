@@ -48,11 +48,11 @@ export interface VoiceKind {
 export async function readVoiceKinds(conversationId: string) {
   const answer = await call(
     `/conversations/${encodeURIComponent(conversationId)}`
-  ).catch((e: { status?: number }) => {
-    if (e.status === 404) {
+  ).catch((error: { status?: number }) => {
+    if (error.status === 404) {
       return { latestRun: null };
     }
-    throw e;
+    throw error;
   });
   return new Map<string, VoiceKind>(
     (
@@ -115,10 +115,12 @@ export async function readSpeakerVoices(from: Date, to: Date) {
       );
       return call(`/speakers/voices?from=${start}&to=${end}`)
         .then((rows) => Voices.parse(rows))
-        .catch((e: { status?: number }) => {
-          throw e.status === 404
-            ? new Error("voice naming needs a newer voice server", { cause: e })
-            : e;
+        .catch((error: { status?: number }) => {
+          throw error.status === 404
+            ? new Error("voice naming needs a newer voice server", {
+                cause: error,
+              })
+            : error;
         });
     })
   );
@@ -247,11 +249,11 @@ export const readTurnClip = (jobId: string, turnIndex: number) =>
     `/turns/clip?jobId=${encodeURIComponent(jobId)}&turnIndex=${turnIndex}`
   ).then(
     (clip) => Clip.parse(clip),
-    (e: { status?: number }) => {
-      if (e.status === 404) {
+    (error: { status?: number }) => {
+      if (error.status === 404) {
         return null;
       }
-      throw e;
+      throw error;
     }
   );
 
@@ -334,12 +336,12 @@ const refresh = (
       isDown = false;
       return since === answered ? queue : (cache.kept ?? []);
     })
-    .catch((e: Error) => {
+    .catch((error: Error) => {
       if (!isDown) {
-        log("run.error", { ...errorOf(e), step: "naming-queue" });
+        log("run.error", { ...errorOf(error), step: "naming-queue" });
       }
       isDown = true;
-      throw e;
+      throw error;
     })
     .finally(() => {
       cache.reading = undefined;

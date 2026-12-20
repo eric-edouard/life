@@ -102,7 +102,7 @@ function agentServiceOf() {
     agentService: { defaultSelection: { instanceId: "pi", model: "default" } },
   });
   const lines = existsSync(LEDGER)
-    ? readFileSync(LEDGER, "utf8").split("\n").length - 1
+    ? readFileSync(LEDGER, "utf-8").split("\n").length - 1
     : 0;
   saveSpokenAndForwardedOwnerAsksCursor(s.agentService.db, {
     line: lines,
@@ -144,7 +144,7 @@ const settle = async () => {
 
 test("a restart immediately after commit delivers both outcomes exactly once", async () => {
   const { s } = agentServiceOf();
-  const db = s.agentService.db;
+  const { db } = s.agentService;
   const answer = openEntry(db, { key: spoken(), words: "One" });
   const failure = openEntry(db, { key: spoken(), words: "Two" });
   expect(() =>
@@ -469,7 +469,7 @@ test("a paired app is never revoked on spoken words", async () => {
 test("plain-failure-line: an ask Life fails on for a reason of its own ends with a plain line; the reason goes to the log", async () => {
   const d = agentServiceOf();
   // Life's own reason: a full agent service registers no main session.
-  const db = d.s.agentService.db;
+  const { db } = d.s.agentService;
   for (let i = 0; i < 50; i++) {
     seeding(db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'fake', '/tmp', 'active', ?)",

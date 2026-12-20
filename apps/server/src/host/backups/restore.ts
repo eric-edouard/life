@@ -98,27 +98,27 @@ export async function putRestoredFiles(
       try {
         copyFileSync(n.from, n.to, constants.COPYFILE_EXCL);
         made.push(n);
-      } catch (e) {
-        if ((e as { code?: string }).code !== "EEXIST") {
-          throw e;
+      } catch (error) {
+        if ((error as { code?: string }).code !== "EEXIST") {
+          throw error;
         }
         if ((await sha256Of(n.to)) !== n.sha256) {
           throw new Error(
             `${n.to} holds ${n.isProject ? "another file" : "other notes"}: nothing was changed`,
             {
-              cause: e,
+              cause: error,
             }
           );
         }
       }
     }
-  } catch (e) {
+  } catch (error) {
     for (const n of made) {
       if ((await sha256Of(n.to).catch(() => null)) === n.sha256) {
         rmSync(n.to, { force: true });
       }
     }
-    throw e;
+    throw error;
   }
 }
 
@@ -406,20 +406,25 @@ async function putState(m: Manifest, staged: string, state: string) {
   const files = [];
   for (const f of m.files) {
     const { part, path } = partOf(f.path);
-    if (part !== "state") continue;
+    if (part !== "state") {
+      continue;
+    }
     const from = join(staged, path);
     const to = join(state, path);
     if (existsSync(to)) {
       const expected = path === service ? await sha256Of(from) : f.sha256;
-      if ((await sha256Of(to)) !== expected)
+      if ((await sha256Of(to)) !== expected) {
         throw new Error(`${to} holds another file: nothing was changed`);
+      }
       continue;
     }
     files.push({ from, to, sha256: f.sha256, isProject: isInProject(path) });
   }
   await putRestoredFiles(files.filter((f) => f.isProject));
   for (const f of files) {
-    if (f.isProject) continue;
+    if (f.isProject) {
+      continue;
+    }
     mkdirSync(dirname(f.to), { recursive: true });
     renameSync(f.from, f.to);
   }
@@ -448,7 +453,7 @@ const restorableOf = (m: Manifest): Manifest => ({
  */
 export async function restore(dir: string, to: Install = HERE) {
   const read = JSON.parse(
-    readFileSync(join(dir, "manifest.json"), "utf8")
+    readFileSync(join(dir, "manifest.json"), "utf-8")
   ) as Manifest;
   const m = restorableOf(read);
   const skipped = read.files.length - m.files.length;

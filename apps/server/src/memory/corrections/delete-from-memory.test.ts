@@ -393,7 +393,9 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
       primary: { at: now.toISOString(), ref: "msg:whatsapp|m1" },
       projects: [],
     }).event;
-    if (!opening) throw new Error("expected matter opening");
+    if (!opening) {
+      throw new Error("expected matter opening");
+    }
     // A cut on a different message leaves the whole fact's copy protection intact.
     const mixed = await deleteFromMemory(
       {
@@ -554,7 +556,9 @@ it("deleteFromMemory resolves matter-only matters by id and previews/hides them 
       said: "forget just those words",
     };
     const exact = await deleteFromMemory(partial, NO_ADD_ON_SHOWN);
-    if (!("confirm" in exact)) throw new Error("expected preview");
+    if (!("confirm" in exact)) {
+      throw new Error("expected preview");
+    }
     await expect(
       deleteFromMemory(
         { ...partial, refs: ["msg:whatsapp|att_m1"], confirm: exact.confirm },

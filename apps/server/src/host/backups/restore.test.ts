@@ -79,7 +79,7 @@ test("an import changes nothing when a file is not as exported, his data is ther
   const dir = await exported();
   // A file changed after the export.
   const changed = install();
-  const file = readFileSync(join(dir, "manifest.json"), "utf8");
+  const file = readFileSync(join(dir, "manifest.json"), "utf-8");
   const one = (JSON.parse(file) as { files: { path: string }[] }).files.find(
     (f) => f.path.endsWith(".jsonl")
   )?.path as string;
@@ -107,7 +107,7 @@ test("an import changes nothing when a file is not as exported, his data is ther
 
 test("an import that fails partway leaves nothing: no data, no half-made install, nothing beside it", async () => {
   const dir = await exported();
-  const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as {
+  const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf-8")) as {
     files: { path: string }[];
   };
   // The last file listed is changed: everything before it was checked and copied aside.
@@ -133,7 +133,7 @@ test("an archive folder with media but no store is never wiped: the import is re
   mkdirSync(join(to.archive, "media"), { recursive: true });
   writeFileSync(join(to.archive, "media", "photo.jpg"), "jpeg");
   await expect(restore(dir, to)).rejects.toThrow("no store");
-  expect(readFileSync(join(to.archive, "media", "photo.jpg"), "utf8")).toBe(
+  expect(readFileSync(join(to.archive, "media", "photo.jpg"), "utf-8")).toBe(
     "jpeg"
   );
 });
@@ -173,7 +173,7 @@ test("a note another writer puts in place after the check is kept, and the notes
       { from: ours, sha256, to: second },
     ])
   ).rejects.toThrow("holds other notes");
-  expect(readFileSync(second, "utf8")).toBe("Test notes: written meanwhile");
+  expect(readFileSync(second, "utf-8")).toBe("Test notes: written meanwhile");
   expect(existsSync(first)).toBe(false);
   // The same bytes there pass, kept as they are.
   writeFileSync(second, "Test notes: ours");
@@ -181,7 +181,7 @@ test("a note another writer puts in place after the check is kept, and the notes
     { from: ours, sha256, to: first },
     { from: ours, sha256, to: second },
   ]);
-  expect(readFileSync(first, "utf8")).toBe("Test notes: ours");
+  expect(readFileSync(first, "utf-8")).toBe("Test notes: ours");
 });
 
 // Confirm on PR 831: the rollback took back a note by its path, someone's edit with it, and a failure other than a
@@ -220,10 +220,10 @@ test("a failed note placement takes back only the notes it made that still hold 
   } finally {
     spy.mockRestore();
   }
-  expect(readFileSync(note("asg_2"), "utf8")).toBe(
+  expect(readFileSync(note("asg_2"), "utf-8")).toBe(
     "Test notes: edited meanwhile"
   );
-  expect(readFileSync(note("asg_3"), "utf8")).toBe(
+  expect(readFileSync(note("asg_3"), "utf-8")).toBe(
     "Test notes: another writer's"
   );
 });
@@ -291,7 +291,7 @@ test("restore-project-exclusive: project files survive races and SQLite attachme
   } finally {
     spy.mockRestore();
   }
-  expect(await readFile(at, "utf8")).toBe("concurrent");
+  expect(await readFile(at, "utf-8")).toBe("concurrent");
   expect(existsSync(to.data)).toBe(false);
   await rm(at);
   await writeFile(join(dirname(at), "PLAN.md"), "plan");
@@ -304,8 +304,8 @@ test("restore-project-exclusive: project files survive races and SQLite attachme
   expect(await readFile(join(dirname(at), "standalone.sqlite"))).toStrictEqual(
     original
   );
-  expect(await readFile(join(dirname(at), "PLAN.md"), "utf8")).toBe("plan");
-  expect(await readFile(`${at}-journal`, "utf8")).toBe("metadata");
+  expect(await readFile(join(dirname(at), "PLAN.md"), "utf-8")).toBe("plan");
+  expect(await readFile(`${at}-journal`, "utf-8")).toBe("metadata");
 });
 
 test("the existing backup restores the catalog's undo history", async () => {
@@ -581,7 +581,7 @@ exit 0
     writeFileSync(
       settingsPath,
       JSON.stringify({
-        ...JSON.parse(readFileSync(settingsPath, "utf8")),
+        ...JSON.parse(readFileSync(settingsPath, "utf-8")),
         backup: { repository: join(root, "repo") },
       })
     );
@@ -604,7 +604,7 @@ exit 0
       }
     );
     expect(nextBackup.exitCode).toBe(0);
-    const calls = readFileSync(resticLog, "utf8").trim().split("\n");
+    const calls = readFileSync(resticLog, "utf-8").trim().split("\n");
     expect(calls[0]).toBe("cat config");
     expect(calls[1]).toBe("init");
     expect(calls[2]).toContain(
@@ -722,7 +722,7 @@ test("an older export holding the embedded T3 server's folder restores without i
   const m: {
     counts: { rows: Record<string, Record<string, number>> };
     files: { mtime: number; path: string; sha256: string; size: number }[];
-  } = JSON.parse(readFileSync(manifestFile, "utf8"));
+  } = JSON.parse(readFileSync(manifestFile, "utf-8"));
   for (const p of ["userdata/settings.json", "auth.json", "state.sqlite"]) {
     const path = `state/agent-service/t3/${p}`;
     const sha256 = await sha256Of(join(dir, path));

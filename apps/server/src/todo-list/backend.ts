@@ -121,8 +121,8 @@ export async function checks(): Promise<string[]> {
   try {
     await b.lists();
     return [];
-  } catch (e) {
-    return [`${b.label}: ${(e as Error).message}`];
+  } catch (error) {
+    return [`${b.label}: ${(error as Error).message}`];
   }
 }
 
@@ -146,8 +146,9 @@ export async function pull(b = backend()): Promise<Snapshot> {
   // After the lists: an item he removes meanwhile is live or deleted, never neither.
   const deleted = (await b.deleted?.()) ?? [];
   const live: TodoItem[] = [];
-  for (const item of rows.flat())
+  for (const item of rows.flat()) {
     (item.deleted === true ? deleted : live).push(item);
+  }
   return {
     deleted,
     live,

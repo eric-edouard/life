@@ -345,7 +345,7 @@ const ticksDuringCopy = async (to: string): Promise<number> => {
 const integrityOf = (file: string): string => {
   const copy = new Database(file, { readonly: true });
   try {
-    return copy.query("pragma integrity_check").values().flat().join();
+    return copy.query("pragma integrity_check").values().flat().join(",");
   } finally {
     copy.close();
   }
@@ -575,7 +575,7 @@ test("failed snapshots keep the last good receipt and clean private staging", as
       audio,
     })
   );
-  const path = "/backup/source-db/" + SOURCE;
+  const path = `/backup/source-db/${SOURCE}`;
   const good = pack();
   const next = pack();
   expect((await put(app, path, good)).status).toBe(200);
@@ -583,7 +583,7 @@ test("failed snapshots keep the last good receipt and clean private staging", as
   const headers = { ...auth, "X-Content-Sha256": sha256Hex(next) };
   for (const [route, mib] of [
     [path, 128],
-    ["/backup/packs/" + SOURCE + "/p1", 64],
+    [`/backup/packs/${SOURCE}/p1`, 64],
   ] as const) {
     expect(
       (
@@ -602,8 +602,11 @@ test("failed snapshots keep the last good receipt and clean private staging", as
   let emitted = 0;
   const oversized = new ReadableStream({
     pull(controller) {
-      if (++emitted > 66) controller.close();
-      else controller.enqueue(chunk);
+      if (++emitted > 66) {
+        controller.close();
+      } else {
+        controller.enqueue(chunk);
+      }
     },
   });
   expect(
@@ -621,9 +624,13 @@ test("failed snapshots keep the last good receipt and clean private staging", as
     async pull(controller) {
       if (++chunks === 5) {
         const [part] = await readdir(dir);
-        if (part !== undefined) stagedBytes = Bun.file(join(dir, part)).size;
+        if (part !== undefined) {
+          stagedBytes = Bun.file(join(dir, part)).size;
+        }
         controller.error(new Error("disconnected"));
-      } else controller.enqueue(next);
+      } else {
+        controller.enqueue(next);
+      }
     },
   });
   expect(

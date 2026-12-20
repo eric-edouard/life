@@ -136,8 +136,9 @@ export const DeletionRequest = z
 export type DeletionRequest = z.infer<typeof DeletionRequest>;
 
 export function deletionProblemOf(ask: DeletionRequest) {
-  if (!ask.refs.length && !ask.cuts.length)
+  if (!ask.refs.length && !ask.cuts.length) {
     return "a deletion names refs or cuts";
+  }
   const whole = new Set(ask.refs.map(refKeyOf));
   return ask.cuts.some((c) => whole.has(refKeyOf(c.ref)))
     ? "a target cannot be both whole and partial"
@@ -235,7 +236,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const cuts = ask.cuts.map(({ quote, ref }) => {
     const text = resolved.find((r) => r.named.id === ref)?.text;
     const cut = cutInLine(text ?? "", quote, ref);
-    if (!cut) throw new Error(`Not done: those words are not in ${ref}.`);
+    if (!cut) {
+      throw new Error(`Not done: those words are not in ${ref}.`);
+    }
     return cut;
   });
   const days = [
@@ -354,8 +357,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const wholeWords = [...words];
   const partialWords = [...partial];
   for (const o of observations) {
-    if (reachedRefs.has(o.id))
+    if (reachedRefs.has(o.id)) {
       (wholeFacts.has(o.id) ? wholeWords : partialWords).push(o.quote);
+    }
   }
   const matchesWhole = copyMatchOf(wholeWords, []);
   const matchesPartial = copyMatchOf(partialWords, []);
@@ -365,7 +369,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   const matterEvents = matterEventsReachedOf(
     (r) => reachedRefs.has(refKeyOf(r)),
     (texts, refs, event) => {
-      if (matchesWhole(texts, refs)) return true;
+      if (matchesWhole(texts, refs)) {
+        return true;
+      }
       if (matchesPartial(texts, refs)) {
         candidates.push({
           id: event.id,
@@ -378,8 +384,9 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
       return false;
     }
   );
-  if (selectors.some((id) => !candidates.some((c) => c.id === id)))
+  if (selectors.some((id) => !candidates.some((c) => c.id === id))) {
     throw new Error("Not done: select only matching copies from the preview.");
+  }
   const refs = [
     ...new Set([...ask.refs, ...copies.map((c) => c.id), ...matterEvents]),
   ];
@@ -478,21 +485,21 @@ async function readDaysAgain(
           );
         }
       }
-    } catch (e) {
+    } catch (error) {
       // The deletion stands: a day that could not be read again is the next night's.
-      const err = errorOf(e);
+      const err = errorOf(error);
       log("run.error", { ...err, step: "delete.publish" });
-      publishError = `publish failed: ${err.error ?? (e as Error).message}`;
+      publishError = `publish failed: ${err.error ?? (error as Error).message}`;
     }
     let reindexed = false;
     let reindexError: string | undefined;
     try {
       await reindex();
       reindexed = true;
-    } catch (e) {
-      const err = errorOf(e);
+    } catch (error) {
+      const err = errorOf(error);
       log("run.error", { ...err, step: "delete.index" });
-      reindexError = `reindex failed: ${err.error ?? (e as Error).message}`;
+      reindexError = `reindex failed: ${err.error ?? (error as Error).message}`;
     }
     return { publishError, published, reindexError, reindexed };
   });

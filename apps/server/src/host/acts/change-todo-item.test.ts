@@ -239,7 +239,8 @@ test("the auto-add permission sets an add's title, named list, due and section o
 
 test("with the to-do list off, a change is refused before anything is recorded", async () => {
   const on = settings().todoList;
-  const ledger = () => (existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "");
+  const ledger = () =>
+    existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
   const before = ledger();
   setSettings({ todoList: null });
   try {
@@ -274,24 +275,24 @@ test("reopen-nothing-ticked-list-off: a matter change with no item to change ask
 });
 
 test("a matter's to-do items are ticked only when they are all this install's list app's: one of another, and none is", async () => {
-  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
   mkdirSync(dirname(LEDGER), { recursive: true });
   appendFileSync(
     LEDGER,
     `${JSON.stringify({ after: { title: "Call the plumber" }, at: "2026-11-10T10:00:00.000Z", id: "entry_00000000feed", kind: "add", result: "ok", schemaVersion: 1, target: "gtasks:abc", via: "session", why: "he asked" })}\n`
   );
-  const written = readFileSync(LEDGER, "utf8");
+  const written = readFileSync(LEDGER, "utf-8");
   await expect(
     changeMatterTodoItems(["entry_00000000feed"], "It is done.", "done")
   ).rejects.toThrow("isn't an item of");
-  expect(readFileSync(LEDGER, "utf8")).toBe(written);
+  expect(readFileSync(LEDGER, "utf-8")).toBe(written);
   writeWhole(LEDGER, before);
 });
 
 // A review of 20 Nov 2026: a tick the list app refused came back as a `failed` ledger line, so his `ends` answer wrote
 // its `ended` line with no error and the matter read as done.
 test("a tick the list app refused is no tick: the ticks throw with its error, so his word never reads as done", async () => {
-  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
   mkdirSync(dirname(LEDGER), { recursive: true });
   appendFileSync(
     LEDGER,
@@ -320,7 +321,7 @@ test("a tick the list app refused is no tick: the ticks throw with its error, so
 
 test("Google Tasks refuses edit with subtasks via changeTodoItem before touching gog or recording anything", async () => {
   const on = settings().todoList;
-  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
   setSettings({
     todoList: { account: "owner@example.test", backend: "google" },
   });
@@ -338,7 +339,9 @@ test("Google Tasks refuses edit with subtasks via changeTodoItem before touching
         "session"
       )
     ).rejects.toThrow("Google Tasks cannot do this (no subtasksOnEdit)");
-    expect(existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "").toBe(before);
+    expect(existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "").toBe(
+      before
+    );
   } finally {
     setSettings({ todoList: on });
     writeWhole(LEDGER, before);
@@ -346,7 +349,7 @@ test("Google Tasks refuses edit with subtasks via changeTodoItem before touching
 });
 
 test("concurrent changeTodoItem adds with the same title serialize to one backend write and one duplicate", async () => {
-  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
   let writes = 0;
   const added = spyOn(reminders, "add").mockImplementation(async () => {
     writes += 1;
@@ -439,7 +442,7 @@ test("concurrent changeTodoItem adds with the same title serialize to one backen
 async function withLedgerAndReport(
   body: (reported: ReturnType<typeof spyOn>) => Promise<void>
 ) {
-  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  const before = existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
   const reported = spyOn(
     await import("../outputs/report"),
     "sendReport"
@@ -452,7 +455,7 @@ async function withLedgerAndReport(
   }
 }
 const ledgerNow = () =>
-  existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : "";
+  existsSync(LEDGER) ? readFileSync(LEDGER, "utf-8") : "";
 
 // Audit 07 #1: a done with no target reached the backend, was recorded failed and mailed him "do it by hand".
 test("a change that names no item (all but add) is refused as the caller's mistake: nothing recorded, nothing mailed", async () => {
@@ -558,12 +561,12 @@ for (const prefix of ["reminder", "gtask"]) {
   test(`${prefix}: an unanswered automatic add suspends its grant without losing its day or observation`, () => {
     const ref = "obs_000000000009";
     const intent = {
-      ...line("add", prefix + ":new", ref),
+      ...line("add", `${prefix}:new`, ref),
       result: "intent" as const,
       after: { title: "Water" },
     };
     const manual = {
-      ...line("add", prefix + ":4", "session:m"),
+      ...line("add", `${prefix}:4`, "session:m"),
       after: intent.after,
     };
     const tomorrow = "2026-10-22T12:00:00.000Z";
@@ -586,7 +589,7 @@ for (const prefix of ["reminder", "gtask"]) {
       const ok = {
         ...intent,
         result: "ok" as const,
-        target: prefix + ":8",
+        target: `${prefix}:8`,
         at: tomorrow,
       };
       expect(status([...actions, ok], 1, tomorrow)).toBeUndefined();
@@ -607,7 +610,9 @@ for (const landed of [true, false]) {
       const items: string[] = [];
       const add = spyOn(reminders, "add").mockImplementation((c) => {
         if (c.title === "Ferns") {
-          if (landed) items.push(c.title);
+          if (landed) {
+            items.push(c.title);
+          }
           throw new TimedOut("lost response");
         }
         items.push(c.title);

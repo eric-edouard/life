@@ -168,8 +168,12 @@ async function valuesNowOf(
     ? await readVoiceSettings()
     : undefined;
   return defs.map((def) => {
-    if (def.store === "ledger") return reason === null;
-    if (def.store === "voice") return voice?.[switchOf(def.key)] ?? null;
+    if (def.store === "ledger") {
+      return reason === null;
+    }
+    if (def.store === "voice") {
+      return voice?.[switchOf(def.key)] ?? null;
+    }
     return settingValueOf(def, current);
   });
 }
@@ -371,11 +375,13 @@ export async function changeSettingOf(
           Object.keys({ ...now, ...next }).map((k) => [k, next[k] ?? null])
         );
       });
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        throw new Error(`Not done: ${z.prettifyError(e)}`, { cause: e });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        throw new Error(`Not done: ${z.prettifyError(error)}`, {
+          cause: error,
+        });
       }
-      throw e;
+      throw error;
     }
     saved = settings();
   }

@@ -27,8 +27,8 @@ const manifestThreshold = (modelPath: string): number | null => {
     return null;
   }
   try {
-    const raw = JSON.parse(readFileSync(manifestPath, "utf8")) as {
-      models?: Array<{ file?: string; threshold_0_5_val?: number }>;
+    const raw = JSON.parse(readFileSync(manifestPath, "utf-8")) as {
+      models?: { file?: string; threshold_0_5_val?: number }[];
     };
     const file = basename(modelPath);
     const entry = raw.models?.find((m) => m.file === file);
@@ -46,7 +46,7 @@ const manifestThreshold = (modelPath: string): number | null => {
 };
 
 const stripQuotes = (value: string | undefined): string =>
-  (value ?? "").trim().replace(/^W\//, "").replace(/^"|"$/g, "");
+  (value ?? "").trim().replace(/^W\//, "").replaceAll(/^"|"$/g, "");
 
 export function wakeModelRoutes(
   config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">

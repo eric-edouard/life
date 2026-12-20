@@ -72,7 +72,9 @@ async function resolvedTurn(
   }
   const lines = await transcripts([{ jobId: t.jobId }]);
   const line = lines.get(t.jobId)?.[t.turnIndex];
-  if (!line) throw new Error(`Not done: the voice server has no turn ${id}.`);
+  if (!line) {
+    throw new Error(`Not done: the voice server has no turn ${id}.`);
+  }
   const turnAt = found.place.at;
   const day = localDate(turnAt);
   return {
@@ -118,8 +120,9 @@ export async function readResolvedTarget(
   const entry = parseThreadEntryRef(id);
   if (entry !== undefined) {
     const words = entryWords(entry);
-    if (words === undefined)
+    if (words === undefined) {
       throw new Error(`Not done: no thread entry ${id}.`);
+    }
     return named("thread entry", words || id);
   }
   const ref = parseRef(id);
@@ -141,8 +144,9 @@ export async function readResolvedTarget(
     }
     case "observation": {
       const o = readObservationById(id);
-      if (!o || isObservationDeleted(o, deletionsNow()))
+      if (!o || isObservationDeleted(o, deletionsNow())) {
         throw new Error(`Not done: no observation ${id}.`);
+      }
       return named("observation", o.text, o.date, o.unit);
     }
     case "episode": {
@@ -152,10 +156,12 @@ export async function readResolvedTarget(
       }
       return named("episode", line.day, line.day.slice(0, 10));
     }
-    case "message":
+    case "message": {
       return resolvedMessage(id, ref);
-    case "turn":
+    }
+    case "turn": {
       return await resolvedTurn(id, ref);
+    }
     case "file": {
       const file = readFiles().get(ref.file);
       if (!file) {
@@ -163,8 +169,9 @@ export async function readResolvedTarget(
       }
       return named("file", file.description ?? file.text ?? ref.file);
     }
-    case "matter":
+    case "matter": {
       return named("matter", matterTitleOf(id));
+    }
     case "requestForOwner": {
       const card = readSubmittedRequestById(id, clock(), {
         includeOwnerComposedMessages: true,
@@ -176,13 +183,16 @@ export async function readResolvedTarget(
     }
     case "instruction": {
       const line = readInstructions().find((i) => i.id === id);
-      if (!line) throw new Error(`Not done: no instruction ${id}.`);
+      if (!line) {
+        throw new Error(`Not done: no instruction ${id}.`);
+      }
       return named("instruction", `${line.scope}: ${line.text}`);
     }
-    default:
+    default: {
       throw new Error(
         `Not done: a deletion names no ${ref.kind}: its units, its messages or its turns instead.`
       );
+    }
   }
 }
 

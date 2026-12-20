@@ -774,19 +774,30 @@ for (const scenario of [
     }
     const e = events.get("ev1");
     const id = e?.props.lifeAppointment;
-    if (!e || id === undefined) throw new Error("missing provider event");
-    if (scenario === "duplicate") events.set("copy", e);
-    if (scenario === "foreign") e.props.lifeOutput = "decision";
-    if (scenario === "edited") e.from = "2031-03-12T01:00:00Z";
-    if (scenario === "recurring")
+    if (!e || id === undefined) {
+      throw new Error("missing provider event");
+    }
+    if (scenario === "duplicate") {
+      events.set("copy", e);
+    }
+    if (scenario === "foreign") {
+      e.props.lifeOutput = "decision";
+    }
+    if (scenario === "edited") {
+      e.from = "2031-03-12T01:00:00Z";
+    }
+    if (scenario === "recurring") {
       Object.assign(e, { recurringEventId: "series" });
+    }
     await syncAppointments(NOW);
     await syncAppointments(NOW);
     expect(events.size).toBe(scenario === "duplicate" ? 2 : 1);
     expect(updates).toHaveLength(0);
     expect(lastOp(id)).toBe(scenario === "exact" ? "created" : undefined);
     expect(pushed).toHaveBeenCalledTimes(scenario === "exact" ? 1 : 0);
-    if (scenario !== "exact") return;
+    if (scenario !== "exact") {
+      return;
+    }
     expect(await removeAppointment(id, NOW)).toEqual({ result: "removed" });
     await syncAppointments(NOW);
     expect(events.size).toBe(0);

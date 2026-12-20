@@ -196,12 +196,12 @@ export async function attempt(
   let done: LedgerEntry;
   try {
     done = { ...intent, ...(await run()), result: "ok" };
-  } catch (e) {
+  } catch (error) {
     // Unknown, not failed: the intent stays the last line, so the fold keeps its fields unsettled until sync reads them.
-    if (e instanceof TimedOut || e instanceof UnconfirmedAdd) {
-      return { ...intent, error: (e as Error).message };
+    if (error instanceof TimedOut || error instanceof UnconfirmedAdd) {
+      return { ...intent, error: (error as Error).message };
     }
-    done = { ...intent, error: (e as Error).message, result: "failed" };
+    done = { ...intent, error: (error as Error).message, result: "failed" };
   }
   done.at = clock().toISOString();
   appendJsonl(LEDGER, LedgerEntry, [done]);
@@ -234,8 +234,8 @@ export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
       }),
       { by: "code" }
     );
-  } catch (e) {
-    log("run.error", { ...errorOf(e as Error), step: "todo.matter-steps" });
+  } catch (error) {
+    log("run.error", { ...errorOf(error as Error), step: "todo.matter-steps" });
   }
 }
 
@@ -329,17 +329,21 @@ function automaticAdds(actions: readonly LedgerEntry[]) {
   const adds = new Map<string, LedgerEntry>();
   const unanswered: LedgerEntry[] = [];
   for (const a of actions) {
-    if (a.kind !== "add" || a.instruction?.ref.startsWith("obs_") !== true)
+    if (a.kind !== "add" || a.instruction?.ref.startsWith("obs_") !== true) {
       continue;
+    }
     const intent = adds.get(a.id);
     if (
       intent?.result === "intent" &&
       (a.result === "intent" || a.result === "duplicate")
-    )
+    ) {
       unanswered.push(intent);
-    if (a.result === "failed") adds.delete(a.id);
-    else
+    }
+    if (a.result === "failed") {
+      adds.delete(a.id);
+    } else {
       adds.set(a.id, intent && a.result === "ok" ? { ...a, at: intent.at } : a);
+    }
   }
   return [...unanswered, ...adds.values()];
 }
@@ -356,12 +360,17 @@ export function autoAddOffOf(
 ) {
   const grant = actions.findLastIndex((a) => a.kind === "auto_add");
   const on = actions[grant];
-  if (on?.after.on !== true) return "only his own words turn it on";
+  if (on?.after.on !== true) {
+    return "only his own words turn it on";
+  }
   const keys = new Set<string>();
   for (const a of adds) {
-    if (a.result === "intent" && actions.lastIndexOf(a) > grant)
+    if (a.result === "intent" && actions.lastIndexOf(a) > grant) {
       return UNKNOWN_ADD;
-    if (a.result === "ok") keys.add(a.id);
+    }
+    if (a.result === "ok") {
+      keys.add(a.id);
+    }
   }
   const undone = [...todoItemsOf(actions).values()].some(
     (it) =>
@@ -460,11 +469,14 @@ export function autoAddTodoItem(
   return autoAdding(async () => {
     const actions = readLedger();
     const old = autoAddedFrom(actions, o.id);
-    if (old?.result === "intent")
+    if (old?.result === "intent") {
       throw mayHaveHappened(
         "This automatic add was never confirmed. It won’t be repeated."
       );
-    if (old) return old;
+    }
+    if (old) {
+      return old;
+    }
     const no = autoAddRefusal({
       actions,
       daily: readPreferences().autoAddDaily,

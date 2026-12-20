@@ -125,7 +125,9 @@ test("Google Tasks passes valid IDs (including internal hyphens) cleanly through
 
 test("one complete snapshot reads 250 tasks in four calls including lists", async () => {
   const { backend, cmds } = harness((args) => {
-    if (args[0] === "lists") return { tasklists: [{ id: "l", title: "Home" }] };
+    if (args[0] === "lists") {
+      return { tasklists: [{ id: "l", title: "Home" }] };
+    }
     expect(args).toContain("--show-deleted");
     const page = Number(
       args.find((a) => a.startsWith("--page="))?.split("=")[1] ?? 0
@@ -182,8 +184,12 @@ test("an add with no provider identity is uncertain even after a successful comm
 
 test("a failed second page never returns the first as a snapshot", async () => {
   const { backend } = harness((args) => {
-    if (args[0] === "lists") return { tasklists: [{ id: "l", title: "Home" }] };
-    if (args.includes("--page=next")) throw new Error("offline");
+    if (args[0] === "lists") {
+      return { tasklists: [{ id: "l", title: "Home" }] };
+    }
+    if (args.includes("--page=next")) {
+      throw new Error("offline");
+    }
     return { tasks: [{ id: "a" }], nextPageToken: "next" };
   });
   await expect(pull(backend)).rejects.toThrow("offline");

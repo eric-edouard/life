@@ -91,7 +91,9 @@ export function commitPages(
       return now;
     }
     // A competing upload may own different objects. Verify them on retry.
-    if (now.fresh.length !== expectedFresh) return "unavailable" as const;
+    if (now.fresh.length !== expectedFresh) {
+      return "unavailable" as const;
+    }
     // The source exists once its pages do (page-processing.ts finds its sources there).
     tx.insert(sources).values({ id: sourceId }).onConflictDoNothing().run();
     tx.insert(rawPages)

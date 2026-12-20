@@ -58,7 +58,7 @@ export const stageOf = (file: string) => file.replace(VERSIONED, "");
 /** Each prompt file's record: an edit is a new version file, never a change to a recorded one. */
 export const readPromptVersions = (): Record<string, PromptVersion> =>
   JSON.parse(
-    readFileSync(join(LIFE_CODE_DIR, "prompts", "versions.json"), "utf8")
+    readFileSync(join(LIFE_CODE_DIR, "prompts", "versions.json"), "utf-8")
   );
 
 const CaseCall = z
@@ -201,7 +201,7 @@ const stageCodeOf = (stage: string): readonly string[] => {
   return [];
 };
 const readCode = (file: string) =>
-  readFileSync(join(LIFE_CODE_DIR, file), "utf8");
+  readFileSync(join(LIFE_CODE_DIR, file), "utf-8");
 const stageFixtureDigestOf = (
   stage: string,
   read: (file: string) => string

@@ -78,8 +78,9 @@ const gogAs = (account: string) => async (args: string[]) => {
   try {
     return out.trim() ? (JSON.parse(out) as unknown) : {};
   } catch (error) {
-    if (args[0] === "add")
+    if (args[0] === "add") {
       throw new UnconfirmedAdd("Unreadable Google Tasks add response");
+    }
     throw error;
   }
 };
@@ -110,7 +111,9 @@ export function google(
         validPart(item.id, key === "tasks" ? "task id" : "list id");
         rows.push(item);
       }
-      if (!next) return rows;
+      if (!next) {
+        return rows;
+      }
       page = next;
     }
     throw new Error(
@@ -159,7 +162,9 @@ export function google(
     async info(id) {
       const parts = split(id);
       const { task } = await gog<{ task?: GoogleTask }>(["get", ...parts]);
-      if (!task) throw new Error(`Google Tasks: no task ${id}`);
+      if (!task) {
+        throw new Error(`Google Tasks: no task ${id}`);
+      }
       const l = (await lists()).find((x) => x.id === parts[0]) ?? {
         id: parts[0],
         title: "",
@@ -175,9 +180,7 @@ export function google(
           ? ["--show-completed", "--show-hidden", "--show-deleted"]
           : []),
       ]);
-      return tasks
-        .filter((t) => !Boolean(t.parent))
-        .map((t) => itemOfTask(l, t));
+      return tasks.filter((t) => !t.parent).map((t) => itemOfTask(l, t));
     },
     label: "Google Tasks",
     lists,

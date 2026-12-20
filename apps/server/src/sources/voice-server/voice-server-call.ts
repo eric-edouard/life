@@ -24,7 +24,7 @@ export function readOwnerOnly(file: string, windows = WINDOWS) {
       );
     }
   }
-  return readFileSync(file, "utf8");
+  return readFileSync(file, "utf-8");
 }
 
 /** Voice's secrets as stored (`{}` without the file), refused when others can read them. */
@@ -49,8 +49,8 @@ export function voiceServerMissing() {
     return voiceServerUrl() && voiceServerToken()
       ? undefined
       : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
-  } catch (e) {
-    return (e as Error).message;
+  } catch (error) {
+    return (error as Error).message;
   }
 }
 

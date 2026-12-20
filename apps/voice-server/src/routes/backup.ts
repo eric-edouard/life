@@ -202,7 +202,9 @@ export function backupRoutes({ audio, config, db }: Services) {
     const path = join(dir, `voice-${randomUUID()}.part`);
     let size = 0;
     try {
-      if (config.AUDIO_DIR !== undefined) await mkdir(dir, { recursive: true });
+      if (config.AUDIO_DIR !== undefined) {
+        await mkdir(dir, { recursive: true });
+      }
       const hash = sha256Hasher();
       const part = await open(path, "wx", 0o600);
       try {
@@ -210,7 +212,9 @@ export function backupRoutes({ audio, config, db }: Services) {
           new WritableStream<Uint8Array>({
             async write(chunk) {
               size += chunk.length;
-              if (size > limit) throw new Error("backup too large");
+              if (size > limit) {
+                throw new Error("backup too large");
+              }
               hash.update(chunk);
               await part.writeFile(chunk);
             },
@@ -224,12 +228,16 @@ export function backupRoutes({ audio, config, db }: Services) {
         return c.json(mismatch, 400);
       }
       const held = await readBackupState(db, audio, file);
-      if (held === true) return c.json({ stored: false }, 200);
+      if (held === true) {
+        return c.json({ stored: false }, 200);
+      }
       if (held === false && (await keepRaw(db, audio, file, Bun.file(path)))) {
         return c.json({ stored: true }, 200);
       }
     } catch {
-      if (size > limit) return tooLarge();
+      if (size > limit) {
+        return tooLarge();
+      }
     } finally {
       await rm(path, { force: true }).catch((error) =>
         reportError(db, "backup staging cleanup", error)

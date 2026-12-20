@@ -50,9 +50,9 @@ function fakeEvent(id: string) {
         end: e.allDay ? { date: e.to } : { dateTime: e.to },
         extendedProperties: { private: e.props },
         id,
-        ...(e.recurringEventId !== undefined
-          ? { recurringEventId: e.recurringEventId }
-          : {}),
+        ...(e.recurringEventId === undefined
+          ? {}
+          : { recurringEventId: e.recurringEventId }),
         start: e.allDay ? { date: e.from } : { dateTime: e.from },
       }
     : null;
@@ -95,7 +95,7 @@ export const fake = {
 };
 const was = settings().appointmentsCalendar;
 const nightFile = existsSync(APPOINTMENTS)
-  ? readFileSync(APPOINTMENTS, "utf8")
+  ? readFileSync(APPOINTMENTS, "utf-8")
   : null;
 export let updates: { busy: boolean; description: string; id: string }[] = [];
 export let calendar: ReturnType<typeof spyOn<typeof google, "googleCalendar">>;

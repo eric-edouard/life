@@ -28,7 +28,7 @@ import {
 const filesNow = () =>
   readPromptFiles().map(({ file }) => ({
     file,
-    text: readFileSync(join(LIFE_CODE_DIR, "prompts", file), "utf8"),
+    text: readFileSync(join(LIFE_CODE_DIR, "prompts", file), "utf-8"),
   }));
 
 test("every prompt file is frozen by its digest, with its re-check recorded", async (): Promise<void> => {
@@ -45,7 +45,7 @@ test("every prompt file is frozen by its digest, with its re-check recorded", as
   );
   await Promise.all(
     examples.map(async (name: string): Promise<void> => {
-      const receipt = await readFile(join(folder, name), "utf8");
+      const receipt = await readFile(join(folder, name), "utf-8");
       expect([
         name,
         receipt.includes("/Users/") || receipt.includes("/home/"),
@@ -496,9 +496,11 @@ describe("receiptCodeDigest fixtures and shared core", (): void => {
     });
     const dir = join(OWNER_DATA_DIR, "bootstrap-test-dir");
     await bootstrapFabricatedPromptDir(dir);
-    expect(await readFile(join(dir, "truth/me.md"), "utf8")).toContain("Avery");
+    expect(await readFile(join(dir, "truth/me.md"), "utf-8")).toContain(
+      "Avery"
+    );
     expect(
-      await readFile(join(dir, "fabricated-prompt-cases.json"), "utf8")
+      await readFile(join(dir, "fabricated-prompt-cases.json"), "utf-8")
     ).toContain('"synthetic": true');
   });
 });
