@@ -21,7 +21,8 @@ const reg = (...args: string[]): RunKeyResult => {
     timeout: 10_000,
     windowsHide: true,
   });
-  const code = result.exitCode;
+  // A `reg` killed by the timeout has no exit code: it failed.
+  const code = result.exitCode ?? 1;
   return {
     code,
     ok: code === 0,
