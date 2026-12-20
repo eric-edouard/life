@@ -79,6 +79,7 @@ const BRIEFS = new Set([
   "main-session-steer.v2",
   "main-session.v18",
   "setup-interview.v3",
+  "send-guard-t3-refusal.v1",
   "spending-stop.v2",
   "spending-stop-waiting.v2",
   "worker-brief.v1",

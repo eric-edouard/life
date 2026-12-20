@@ -205,6 +205,11 @@
     "sha256": "f653c1c18fa29525e8f0c88f06657ccf27f924bc1306231d74036b279e9ee19e",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
+  "send-guard-t3-refusal.v1.md": {
+    "receipt": "prompts/rechecks/send-guard-t3-refusal.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage send-guard-t3-refusal: send-guard-t3-refusal-personal-t3-cli, send-guard-t3-refusal-life-work-routes; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)",
+    "sha256": "72c277512ff73a2b7c70ff88ceae689ce7d9e33f647e4d0388d47486b91c2b85"
+  },
   "setup-interview.v3.md": {
     "sha256": "4c15a2a78e11e6950365116c0656dde4a21cae701f60a905dc6736fd1908b090",
     "receipt": "prompts/rechecks/setup-interview.json",

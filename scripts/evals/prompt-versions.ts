@@ -176,6 +176,9 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/memory/owner-requests/owner-request-preview.ts",
     ...OWNER_REQUEST_RULES_CODE,
   ],
+  "send-guard-t3-refusal": [
+    "apps/server/src/agent-service/runtimes/send-guard.ts",
+  ],
   "setup-interview": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",
   ],
@@ -473,6 +476,18 @@ const readAgentStageSystem = async (
   stage: string,
   item: StageCase
 ): Promise<string | undefined> => {
+  if (stage === "send-guard-t3-refusal") {
+    const { sendRefusalOf } =
+      await import("@life/server/src/agent-service/runtimes/send-guard");
+    const { readOwnerName } =
+      await import("@life/server/src/models/prompt-parts");
+    return (
+      sendRefusalOf(
+        { tool_input: {}, tool_name: "mcp__t3-code__t3_thread_launch" },
+        { ownAddresses: [], owner: readOwnerName() }
+      ) ?? ""
+    );
+  }
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } =
       await import("@life/server/src/agent-service/owner-requests/spending-stop");

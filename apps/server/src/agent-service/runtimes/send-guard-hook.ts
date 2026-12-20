@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import { z } from "zod";
 
 import {
@@ -6,13 +9,6 @@ import {
   turnRecipientsOf,
 } from "../../core/agent-acts";
 import type { GuardedCall } from "./send-guard";
-import {
-  agentActOf,
-  delegationRefusalOf,
-  readsRefusalOf,
-  SEND_FACTS_ENV,
-  sendRefusalOf,
-} from "./send-guard";
 import {
   AGENT_TOOL_PREFIX,
   CONNECTOR_TOOL,
@@ -76,6 +72,23 @@ const isOutsideResult = (c: GuardedCall) =>
   );
 
 try {
+  // Bundled under `resources/apps/server/src/agent-service/runtimes/send-guard-hook.js` (5 levels below `prompts/`):
+  // set LIFE_CODE_DIR for this short-lived hook alone so prompt reads find `prompts/` without leaking into agent shells.
+  const codeRoot = join(import.meta.dir, "..", "..", "..", "..", "..");
+  if (
+    (process.env.LIFE_CODE_DIR === undefined ||
+      process.env.LIFE_CODE_DIR === "") &&
+    existsSync(join(codeRoot, "prompts"))
+  ) {
+    process.env.LIFE_CODE_DIR = codeRoot;
+  }
+  const {
+    agentActOf,
+    delegationRefusalOf,
+    readsRefusalOf,
+    SEND_FACTS_ENV,
+    sendRefusalOf,
+  } = await import("./send-guard");
   const raw = T3ToolCall.parse(JSON.parse(await Bun.stdin.text()));
   const call = guardedCallOf(raw);
   if (raw.event === "postToolUse") {
