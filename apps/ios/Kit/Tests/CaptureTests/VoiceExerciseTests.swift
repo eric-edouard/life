@@ -97,6 +97,9 @@ import Testing
     state.sync = .failed(.noReply)
     #expect(!matches(1))
     state.sync = .caughtUp(at: now)
+    let fresh = VoicePreflight(status: state, paired: id, kind: .omi, now: now.addingTimeInterval(10))
+    #expect(fresh?.requested == now)
+    #expect(VoicePreflight(status: state, paired: id, kind: .omi, now: now.addingTimeInterval(16)) == nil)
     state.linksUp += 1
     #expect(!matches(1))
 }

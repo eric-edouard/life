@@ -50,10 +50,13 @@ public actor DerivedAudioWorker {
         self.encodesAudio = encodesAudio
     }
 
-    /// False while the phone is hot (thermal state serious or critical) or in Low Power Mode.
+    /// Speech stays available in Low Power Mode. Backups can wait.
+    public static func allowsSpeech() -> Bool {
+        ![.serious, .critical].contains(ProcessInfo.processInfo.thermalState)
+    }
+
     public static func deviceAllowsHeavyWork() -> Bool {
-        let info = ProcessInfo.processInfo
-        return ![.serious, .critical].contains(info.thermalState) && !info.isLowPowerModeEnabled
+        allowsSpeech() && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
 
     /// Runs due jobs until the queue is empty, the task is cancelled or the device should rest. Returns how many

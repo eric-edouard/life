@@ -271,6 +271,25 @@ func makeUploader(
         configuration: configuration, canRunHeavyWork: { true }, event: event)
 }
 
+@Test func speechResumesWhileBackupsStayPausedInLowPowerMode() async throws {
+    let host = "power-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<15)
+    let cool = Mutex(false)
+    let uploader = try Uploader(
+        source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
+        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: true,
+        canRunHeavyWork: { false }, canSendSpeech: { cool.withLock { $0 } })
+    try await uploader.run(savedThrough: at(400).date)
+    let waiting = try await uploader.status()
+    #expect(waiting?.lastError == nil && (waiting?.unsent ?? .zero) > .zero)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").isEmpty)
+    cool.withLock { $0 = true }
+    try await uploader.run(savedThrough: at(400).date)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+    #expect(try await uploader.status()?.unsent == .zero)
+}
+
 // MARK: Timeline facts
 
 @Test func theTimelineSendsEachSpanWithItsFactsOnceAndAgainWhenTheClockMovesIt() async throws {

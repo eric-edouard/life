@@ -70,7 +70,6 @@ private struct VoiceOffer: View {
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
                 Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
                     .font(.line).foregroundStyle(Palette.muted)
-                Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
             }
         }
         .onAppear { skipped = VoiceSetupSkipped.isSkipped(server: offer.dismissalID) }
@@ -125,6 +124,7 @@ private struct OwnerVoiceSetup: View {
     let server: String
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var pendant
+    @Environment(LifeStore.self) private var life
     @State private var preflight: VoicePreflight?
     @State private var warming: Task<Void, Never>?
     @State private var exercise: PendantExercise?
@@ -178,10 +178,18 @@ private struct OwnerVoiceSetup: View {
                 } else if case .wakeReady = stage {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("“Hey Life” sample saved").font(.onboardingTitle)
-                    Text(
-                        "Your computer kept this sample for future training. Your current wake word still works the same way."
-                    )
-                    .font(.onboardingLead).foregroundStyle(Palette.muted)
+                    Text("Your computer saved these examples for future training.")
+                        .font(.onboardingLead).foregroundStyle(Palette.muted)
+                    if pendant.hasKnownPendant {
+                        if let view = life.settings.value, let setting = view.setting("voice.heyLife"),
+                            isVisibleSetting(setting, view: view)
+                        {
+                            SettingsBlock { LiveSettingRow(setting: setting) }
+                        } else {
+                            Text("For faster replies, check Hear “Hey Life” on your phone in Settings › Pendant.")
+                                .font(.line).foregroundStyle(Palette.muted)
+                        }
+                    }
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                 } else {
                     Glyph(.mic).foregroundStyle(Palette.ai)
@@ -244,7 +252,16 @@ private struct OwnerVoiceSetup: View {
                     Button("Stop") { stop() }.buttonStyle(.pill(.filled))
                 }
             case .starting:
-                ProgressView(usingPendant ? "Syncing your pendant first. Wait to speak…" : "Opening microphone…")
+                if usingPendant {
+                    ProgressView("Getting your pendant ready…")
+                    Text("Wait for the prompt, or use your iPhone now while earlier audio syncs.")
+                        .font(.line).foregroundStyle(Palette.muted)
+                    Button("Record on iPhone instead") {
+                        discard(); record()
+                    }.buttonStyle(.pill(.quiet))
+                } else {
+                    ProgressView("Opening microphone…")
+                }
             default:
                 Text(
                     mode == .wake
@@ -344,7 +361,7 @@ private struct OwnerVoiceSetup: View {
                     pendant.status, paired: pendant.knownPeripheral, kind: CaptureStore.pairedKind, now: .now)
             else { return }
             preflight = request
-            await pendant.syncNow()
+            if case .ready = pendant.status.connection { await pendant.syncNow() }
         }
     }
 

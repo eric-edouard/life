@@ -94,11 +94,20 @@ public struct VoicePreflight: Sendable {
     private let links: Int
 
     public init?(status: CaptureStatus, paired: UUID?, kind: DeviceKind, now: Date) {
-        guard let paired, status.connection == .ready(paired), status.deviceKind == kind else { return nil }
+        guard let paired, status.deviceKind == kind else { return nil }
+        if status.connection == .ready(paired) {
+            requested = now
+        } else if kind == .omi, status.connection == .resting(paired), case .caughtUp(let at) = status.sync,
+            (0...15).contains(now.timeIntervalSince(at))
+        {
+            // A just-finished batch already gave us a fresh boundary. Leave the Omi recording off-link.
+            requested = at
+        } else {
+            return nil
+        }
         peripheral = paired
         self.kind = kind
         links = status.linksUp
-        requested = now
     }
 
     public func matches(_ status: CaptureStatus, paired: UUID?, kind: DeviceKind, now: Date) -> Bool {

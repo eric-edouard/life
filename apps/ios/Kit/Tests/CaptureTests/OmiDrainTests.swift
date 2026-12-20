@@ -1185,6 +1185,54 @@ extension OmiDrain {
         #expect(!(await isHeld(harness)))
     }
 
+    @Test func heldPairingCanReadBatteryAgainWithoutStartingSync() async {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware("3.0.24")
+        await harness.fake.withholdBattery(true)
+        let (updater, _) = updater(harness, upload: fakeUpload(harness, .installed))
+        await updater.checkAtSetup(linksUp: 0)
+        await run(harness) {
+            #expect(await soon { updater.isSetupStep })
+            #expect(await harness.status().batteryPercent == nil)
+            await harness.fake.withholdBattery(false)
+            updater.checkAgain()
+            #expect(await soon { await harness.status().batteryPercent?.value == 64 })
+            #expect(await harness.fake.commands.isEmpty)
+        }
+    }
+
+    @Test func firmwareWaitIsBoundToOneLiveOmiLink() async {
+        let harness = OmiHarness()
+        let (updater, _) = updater(harness, upload: fakeUpload(harness, .installed))
+        var status = CaptureStatus()
+        status.linksUp = 1
+        status.deviceKind = .omi
+        status.firmwareRevision = "3.0.26"
+        status.firmwareReadOnLink = 1
+        await updater.checkAtSetup(linksUp: 1)
+        status.connection = .scanning
+        updater.observe(status)
+        #expect(!updater.holdsPairing)
+        status.connection = .ready(harness.fake.id)
+        status.linksUp = 2
+        updater.observe(status)
+        #expect(updater.isCheckingAtSetup && updater.holdsPairing)
+        status.connection = .disconnected(harness.fake.id, .linkLost(nil))
+        updater.observe(status)
+        #expect(!updater.holdsPairing)
+        status.linksUp = 3
+        status.connection = .ready(harness.fake.id)
+        status.firmwareReadOnLink = 3
+        status.firmwareRevision = "3.0.21"
+        updater.observe(status)
+        #expect(!updater.holdsPairing && updater.offer(for: status) == nil)
+        await updater.checkAtSetup(linksUp: 3)
+        status.linksUp = 4
+        status.deviceKind = .limitless
+        updater.observe(status)
+        #expect(!updater.holdsPairing)
+    }
+
     /// First setup: the gate's word on the first link decides, and nothing is written meanwhile.
     @Test(arguments: [("3.0.24", true), ("3.0.26", false)])
     func setupAsksOnlyAnOmiItWouldUpdate(revision: String, asks: Bool) async throws {
@@ -1197,8 +1245,10 @@ extension OmiDrain {
         await run(harness) {
             if asks {
                 #expect(await soon { updater.isSetupStep })
+                #expect(await soon { await harness.status().batteryPercent?.value == 64 })
                 #expect(await harness.fake.commands.isEmpty)
-                updater.skipAtSetup()
+                updater.start(await harness.status(), peripheral: nil)
+                #expect(await until(harness) { updater.state == .installed })
             }
             #expect(await harness.isLive())
         }

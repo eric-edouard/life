@@ -8,7 +8,7 @@ import SwiftUI
 /// firmware-too-old state, and its quiet row. Draws itself from capture; nothing when there is nothing to offer.
 struct OmiUpdateSection: View {
     /// Pairing (first setup, the pair sheet): shown only while the update holds pairing or runs, or when the
-    /// firmware gate let go of it; first setup's step offers "Not now" (`OmiFirmwareUpdater.skipAtSetup`).
+    /// firmware gate let go of it. Leaving the flow cancels an unfinished pairing.
     var isPairing = false
     /// The Pendant screen of a paired Omi that syncs: the offer waits behind a quiet row.
     var startsFolded = false
@@ -25,7 +25,9 @@ struct OmiUpdateSection: View {
 
     var body: some View {
         let update = capture.omiUpdate
-        if isShown, let shown = OmiUpdateCard.Shown(update: update, status: capture.status) {
+        if isPairing, update.isCheckingAtSetup {
+            ProgressView("Checking pendant firmware…")
+        } else if isShown, let shown = OmiUpdateCard.Shown(update: update, status: capture.status) {
             if startsFolded, !isUnfolded, shown.state == .idle, shown.offer == .update {
                 OmiUpdateRow(from: shown.from, to: shown.to) { Motion.animate(Motion.standard) { isUnfolded = true } }
             } else {
@@ -35,8 +37,7 @@ struct OmiUpdateSection: View {
                         update.reset()
                         update.start(capture.status, peripheral: capture.knownPeripheral)
                     },
-                    checkAgain: { update.checkAgain() },
-                    notNow: update.isSetupStep ? { update.skipAtSetup() } : nil)
+                    checkAgain: { update.checkAgain() })
             }
         }
     }
@@ -107,8 +108,11 @@ struct OmiUpdateCard: View {
                 var offer = OmiFirmwareUpdater.Offer.update
                 // Its second restart on the old firmware: can't be used, or quiet and syncing as before.
                 if case .notInstalled = update.state, !update.canTryAgain {
-                    guard let after = update.offer(for: status) else { return nil }
-                    offer = after
+                    if let after = update.offer(for: status) {
+                        offer = after
+                    } else if !update.isSetupStep {
+                        return nil
+                    }
                 }
                 self.init(
                     state: update.state, offer: offer, from: from, to: to, battery: battery, isCharging: isCharging,
@@ -139,8 +143,6 @@ struct OmiUpdateCard: View {
     var start: () -> Void = { /* preview */  }
     var tryAgain: () -> Void = { /* preview */  }
     var checkAgain: () -> Void = { /* preview */  }
-    /// First setup only: go on without it.
-    var notNow: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -247,10 +249,6 @@ struct OmiUpdateCard: View {
             VStack(spacing: Metrics.Spacing.s) {
                 Button("Check again", action: checkAgain).buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("pendant.omiUpdate.checkAgain")
-                if let notNow, shown.state == .idle {
-                    Button("Not now", action: notNow).buttonStyle(.pill(.quiet))
-                        .accessibilityIdentifier("pendant.omiUpdate.notNow")
-                }
             }
         } else if shown.offer == .update {
             switch shown.state {
@@ -258,20 +256,12 @@ struct OmiUpdateCard: View {
                 VStack(spacing: Metrics.Spacing.s) {
                     Button("Update now", action: start).buttonStyle(.pill(.filled)).disabled(!shown.hasPower)
                         .accessibilityIdentifier("pendant.omiUpdate.start")
-                    if let notNow {
-                        Button("Not now", action: notNow).buttonStyle(.pill(.quiet))
-                            .accessibilityIdentifier("pendant.omiUpdate.notNow")
-                    }
                 }
             case .uploadFailed, .notInstalled:
                 VStack(spacing: Metrics.Spacing.s) {
                     if shown.canTryAgain {
                         Button("Try again", action: tryAgain).buttonStyle(.pill(.filled)).disabled(!shown.hasPower)
                             .accessibilityIdentifier("pendant.omiUpdate.tryAgain")
-                    }
-                    if let notNow {
-                        Button("Not now", action: notNow).buttonStyle(.pill(.quiet))
-                            .accessibilityIdentifier("pendant.omiUpdate.notNow")
                     }
                 }
             case .unreachable:
@@ -291,9 +281,9 @@ struct OmiUpdateCard: View {
         var body: some View {
             ScrollView {
                 VStack(spacing: Metrics.Spacing.l) {
-                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19"), notNow: { /* skip */  })
-                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: 12), notNow: { /* skip */  })
-                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: nil), notNow: { /* skip */  })
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19"))
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: 12))
+                    OmiUpdateCard(shown: .init(state: .idle, from: "3.0.19", battery: nil))
                     OmiUpdateCard(shown: .init(state: .uploading(sent: 113_000, total: 269_100), from: "3.0.19"))
                     OmiUpdateCard(shown: .init(state: .restarting, from: "3.0.19"))
                     OmiUpdateCard(shown: .init(state: .installed, from: "3.0.19"))

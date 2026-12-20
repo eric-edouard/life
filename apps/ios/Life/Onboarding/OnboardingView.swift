@@ -127,11 +127,15 @@ struct OnboardingView: View {
                 Motion.animate { pillStates[.pendant] = .idle }
             }
         }
+        .onChange(of: PendantPairing.waitsForBluetooth(capture.shown.connection)) {
+            if PendantPairing.waitsForBluetooth(capture.shown.connection) { hasGivenUp = false }
+        }
         .givesUpPairing(
-            since: capture.omiUpdate.holdsPairing ? nil : pairingSince, phase: { pendantPairing },
+            since: capture.omiUpdate.holdsPairing || PendantPairing.waitsForBluetooth(capture.shown.connection)
+                ? nil : pairingSince, phase: { pendantPairing },
             hasGivenUp: $hasGivenUp
         )
-        .onDisappear { capture.omiUpdate.leaveSetup() }
+        .onDisappear { capture.leavePairing() }
     }
 
     /// Quiet single row for returning users with unfinished setup; same title as the expanded card.
@@ -369,6 +373,10 @@ struct OnboardingView: View {
             if display.showsPairingBox {
                 PendantPairingBox(
                     name: "Your \(pendantName)", pairing: pendantPairing, battery: nil,
+                    waitsForApproval: {
+                        if case .pairingPending = capture.shown.connection { true } else { false }
+                    }(),
+                    checkingBluetooth: capture.shown.connection == .idle,
                     kind: selectedKind,
                     choose: choosePendant,
                     rescan: { Task { await startPairing() } },
@@ -386,7 +394,7 @@ struct OnboardingView: View {
                         Motion.animate(Motion.standard) { showsLightGuide.toggle() }
                     }
                     .accessibilityIdentifier("pendant.lightGuide.open")
-                    if showsLightGuide { LightGuideRows(kind: capture.shown.deviceKind ?? selectedKind) }
+                    if showsLightGuide { LightGuideRows(kind: selectedKind) }
                 }
                 .padding(.leading, indent).padding(.top, Metrics.Spacing.s)
             }
@@ -422,7 +430,15 @@ struct OnboardingView: View {
     ) -> some View {
         let state = pillState(for: access)
         if access == .pendant && capture.omiUpdate.holdsPairing {
-            EmptyView()
+            if !capture.omiUpdate.state.isRunning {
+                QuietChip(title: "Cancel pairing") {
+                    capture.leavePairing()
+                    pairingSince = nil
+                    pillStates[.pendant] = .idle
+                }
+            }
+        } else if access == .pendant && pairingFailure == .bluetoothOff {
+            Text("Turn on Bluetooth in Settings › Bluetooth, then return to Life.").font(.line)
         } else if state == .approved || state == .loading || status == .notAsked {
             ActionPill(title: access.allow, isFilled: isPrimary, state: state) { allow(access) }
                 .accessibilityIdentifier(AID.onboarding(access.rawValue))
@@ -571,8 +587,10 @@ struct OnboardingView: View {
     }
 
     private func startPairing(skippingTried: Bool = false) async {
+        let kind: DeviceKind? = PhoneAccess.pendantPick(pick(.pendant)).map { $0 == .omi ? .omi : .limitless }
+        let retry = !skippingTried && pairingFailure == .didNotPair ? capture.shown.connection.peripheral : nil
         hasGivenUp = false
-        await capture.discoverPendant(skippingTried: skippingTried) { pairingSince = .now }
+        await capture.discoverPendant(kind: kind, skippingTried: skippingTried, retrying: retry) { pairingSince = .now }
     }
 
     /// His pick among several heard: the wait for it to pair starts now.

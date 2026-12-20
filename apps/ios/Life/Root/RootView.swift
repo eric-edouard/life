@@ -165,21 +165,6 @@ struct RootView: View {
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)
-        .onChange(of: capture.needsLightCheck) {
-            guard capture.needsLightCheck else { return }
-            capture.needsLightCheck = false
-            let isOmiSetup = showsDedicatedOnboarding && CaptureStore.pairedKind == .omi
-            door.open(
-                .confirm(
-                    .init(
-                        title: isOmiSetup ? "Did the brightness change?" : "Did the light change?",
-                        message: isOmiSetup
-                            ? "Omi is paired. Its light can turn red between syncs. Did it get brighter or dimmer?"
-                            : "Check the LED on your pendant to confirm brightness controls work.",
-                        action: "Yes, it changed", cancel: GlanceCopy.no,
-                        cancelled: { Settings.shared.lightBrightnessCheck = .unchanged }
-                    ) { Settings.shared.lightBrightnessCheck = .changed }))
-        }
         // An answer may have changed the design or settled a card (his words naming a guessed person).
         .onChange(of: thread.latestLandedAnswer) {
             answerLanded()

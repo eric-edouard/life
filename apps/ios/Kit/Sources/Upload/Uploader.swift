@@ -45,6 +45,7 @@ public actor Uploader {
     /// In the background a render is followed by a rest as long as it took, so the loop stays near half a core: iOS
     /// kills a background app that holds the CPU (back-to-back Opus encodes did).
     let inBackground: @Sendable () -> Bool
+    let canSendSpeech: @Sendable () -> Bool
     let canRunHeavyWork: @Sendable () -> Bool
     let rest: @Sendable (Duration) async throws -> Void
     /// Test seam matching `DerivedAudioWorker.encodesAudio`: `false` skips Opus re-encoding in scheduler tests.
@@ -72,12 +73,14 @@ public actor Uploader {
         configuration: Configuration = .init(),
         inBackground: @escaping @Sendable () -> Bool = { false },
         canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
+        canSendSpeech: @escaping @Sendable () -> Bool = DerivedAudioWorker.allowsSpeech,
         rest: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         event: @escaping AppEvent = { _, _ in }
     ) throws {
         try self.init(
             source: source, scanner: scanner, client: client, directory: directory, flushes: true, rendersAudio: true,
-            configuration: configuration, inBackground: inBackground, canRunHeavyWork: canRunHeavyWork, rest: rest,
+            configuration: configuration, inBackground: inBackground, canRunHeavyWork: canRunHeavyWork,
+            canSendSpeech: canSendSpeech, rest: rest,
             event: event)
     }
 
@@ -87,6 +90,7 @@ public actor Uploader {
         configuration: Configuration = .init(),
         inBackground: @escaping @Sendable () -> Bool = { false },
         canRunHeavyWork: @escaping @Sendable () -> Bool = DerivedAudioWorker.deviceAllowsHeavyWork,
+        canSendSpeech: @escaping @Sendable () -> Bool = DerivedAudioWorker.allowsSpeech,
         rest: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         event: @escaping AppEvent = { _, _ in }
     ) throws {
@@ -95,6 +99,7 @@ public actor Uploader {
         self.client = client
         self.configuration = configuration
         self.inBackground = inBackground
+        self.canSendSpeech = canSendSpeech
         self.canRunHeavyWork = canRunHeavyWork
         self.rest = rest
         self.rendersAudio = rendersAudio
@@ -322,7 +327,7 @@ public actor Uploader {
                 pressInstants: pressInstants)
             {
                 if !fragment.segments.isEmpty {
-                    guard canRunHeavyWork(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
+                    guard canSendSpeech(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
                         meter.admit()
                     else { return waiting() }
                     switch try await send(fragment, cursor: cursor, timeline: timeline) {

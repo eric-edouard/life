@@ -269,7 +269,8 @@ empty press gets one status with the original press time.
 
 ⚠️ LED brightness: revived in Settings (`phone.pendantLight`: Dim 10, Low 35, Medium 65, Bright 100; Limitless only, no
 Off; applied when the Pendant is connected or on next connect unless it matches the last level sent,
-`CaptureStore.wantedLight`). The BLE command exists (takes 0–100) and Omi sends it, but hardware firmware behavior
+`CaptureStore.wantedLight`). A settings refresh or reconnection applies the saved level silently.
+It never asks for a visual check. The BLE command exists (takes 0–100) and Omi sends it, but hardware firmware behavior
 remains unverified — whether the Pendant applies it, whether 0 turns the recording light off, or whether it survives a
 reboot.
 
@@ -279,6 +280,12 @@ Life can drain an Omi pendant (firmware 3.0.20 or later) instead of a Limitless 
 itself (from 3.0.6, bundled firmware, never the Omi app: `docs/voice/research/omi.md`, "Vetting a new firmware"). How it works and what is
 left out is in `docs/voice/research/omi.md`; anyone working on it reads that file's first section first.
 
+- Pairing checks the revision from this link before saving the pendant. An eligible update requires a tap and
+  a verified restart. A held connection reads the battery directly, including on Check again. A cancellation
+  abandons an unfinished pairing and does not erase the pendant. Firmware writes cannot be interrupted in the app.
+- A guided voice exercise can reuse a sync requested within 15 seconds on the same connection, or a batch that
+  just finished. It checks the device again, syncs after the exercise and excludes quiet intervals before saving.
+- Low Power Mode allows speech processing and upload. Thermal pressure pauses both. Backups keep their power limits.
 - On custody firmware (`>= 3.0.24`), after the initial drain and `ADVANCE_ID` ACKs settle, Life sends
   `CUSTODY_ENABLE`, verifies the 3-byte ACK granting `OMI_CAP_LIVE_PERSIST`, and stays connected in the background:
   live audio (`19B10001`) drives instant local "Hey Life" wake detection and `SINGLE_TAP` (`23BA7925`) submits spoken

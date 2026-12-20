@@ -18,10 +18,7 @@ struct PairPendantSheet: View {
 
     private var connection: ConnectionState { capture.shown.connection }
 
-    /// The known pendant's model; a fresh pairing scans for any, so its hints name each model.
-    private var kind: DeviceKind? {
-        capture.shown.deviceKind ?? (capture.hasKnownPendant ? CaptureStore.pairedKind : nil)
-    }
+    private var kind: DeviceKind? { capture.guidanceKind }
 
     private var hasActiveOmiUpdate: Bool {
         capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
@@ -46,7 +43,7 @@ struct PairPendantSheet: View {
         content
             .faces(phase)
             .sheetScroll {
-                SheetHeader(title: title, color: color) { dismiss() }
+                SheetHeader(title: title, color: color) { if !capture.omiUpdate.state.isRunning { dismiss() } }
             } buttons: {
                 VStack(spacing: Metrics.Spacing.m) { buttons }.faces(phase)
             }
@@ -55,14 +52,20 @@ struct PairPendantSheet: View {
             .presentationBackground(Palette.sheet)
             .accessibilityIdentifier("pendant.pairSheet")
             .task { await start() }
-            .onDisappear { capture.omiUpdate.leaveSetup() }
+            .interactiveDismissDisabled(capture.omiUpdate.state.isRunning)
+            .onDisappear { capture.leavePairing() }
+            .onChange(of: PendantPairing.waitsForBluetooth(capture.shown.connection)) {
+                if PendantPairing.waitsForBluetooth(capture.shown.connection) { hasGivenUp = false }
+            }
             .givesUpPairing(
-                since: capture.omiUpdate.holdsPairing ? nil : startedAt, phase: { phase }, hasGivenUp: $hasGivenUp)
+                since: capture.omiUpdate.holdsPairing || PendantPairing.waitsForBluetooth(capture.shown.connection)
+                    ? nil : startedAt, phase: { phase }, hasGivenUp: $hasGivenUp)
     }
 
     private func start(skippingTried: Bool = false) async {
+        let retry = !skippingTried && failure == .didNotPair ? connection.peripheral : nil
         hasGivenUp = false
-        await capture.discoverPendant(skippingTried: skippingTried) { startedAt = .now }
+        await capture.discoverPendant(skippingTried: skippingTried, retrying: retry) { startedAt = .now }
     }
 
     private func choose(_ pendant: DiscoveredPendant) {
@@ -94,7 +97,7 @@ struct PairPendantSheet: View {
             switch phase {
             case .looking:
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text("Looking nearby").font(.bodyStrong)
+                    Text(connection == .idle ? "Checking Bluetooth…" : "Looking nearby").font(.bodyStrong)
                     LightHint(moment: .looking, kind: kind)
                 }
             case .choosing(let heard):
@@ -106,7 +109,11 @@ struct PairPendantSheet: View {
                 if !hasActiveOmiUpdate {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                         RowGroup(surface: .sheet) { checks(failedAt: nil) }
-                        LightHint(moment: .found, kind: kind)
+                        if case .pairingPending = connection {
+                            Text("Tap Pair on the Bluetooth request on this iPhone.").font(.line)
+                        } else {
+                            LightHint(moment: .found, kind: kind)
+                        }
                     }
                 }
             case .paired:
@@ -138,12 +145,7 @@ struct PairPendantSheet: View {
                 Motion.animate(Motion.standard) { showsLightGuide.toggle() }
             }
             .accessibilityIdentifier("pendant.lightGuide.open")
-            if showsLightGuide {
-                let models = kind.map { [$0] } ?? DeviceKind.allCases
-                ForEach(models, id: \.self) { model in
-                    LightGuideRows(kind: model, label: models.count > 1 ? model.modelName : nil, surface: .sheet)
-                }
-            }
+            if showsLightGuide { ModelLightGuide(kind: kind) }
         }
     }
 
@@ -163,7 +165,8 @@ struct PairPendantSheet: View {
     @ViewBuilder private var buttons: some View {
         switch phase {
         case .looking:
-            Button(GlanceCopy.looking) {}.buttonStyle(.pill(.filled, isBusy: true))
+            Button(connection == .idle ? "Checking Bluetooth…" : GlanceCopy.looking) {}.buttonStyle(
+                .pill(.filled, isBusy: true))
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
         case .choosing:
             Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
@@ -176,15 +179,17 @@ struct PairPendantSheet: View {
                         .accessibilityIdentifier("pendant.notThisOne")
                 }
             }
-            Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
+            if !capture.omiUpdate.state.isRunning {
+                Button(PhoneCopy.cancel) { dismiss() }.buttonStyle(.pill(.quiet))
+            }
         case .paired:
             Button(GlanceCopy.done) { dismiss() }.buttonStyle(.pill(.filled)).accessibilityIdentifier(
                 "pendant.pair.done")
         case .failed:
-            if failure?.needsBluetoothSettings == true {
+            if failure == .bluetoothUnauthorized {
                 Button(GlanceCopy.openSettings) { openAppSettings() }.buttonStyle(.pill(.filled))
                 Button(PhoneCopy.tryAgain) { Task { await start() } }.buttonStyle(.pill(.quiet))
-            } else if failure != .bluetoothUnsupported {
+            } else if failure != .bluetoothUnsupported && failure != .bluetoothOff {
                 Button(failure?.missedScan == true ? PhoneCopy.scanAgain : PhoneCopy.tryAgain) {
                     Task { await start() }
                 }

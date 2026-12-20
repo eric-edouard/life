@@ -116,6 +116,7 @@ extension SoundJourney.Standing {
         case .caughtUp: "All caught up"
         case .gaveUp(let duration): "\(duration.heldWords) couldn’t be turned into words"
         case .leavingPendant: "Bringing audio over from your pendant"
+        case .cooling: "Waiting for your iPhone to cool before sending audio."
         case .leavingPhone: "Sending audio to your computer"
         case .gettingWords: "Turning audio into words"
         case .wordsLate(let since?):

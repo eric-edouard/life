@@ -276,8 +276,6 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   "life.hostUpdateAttempt":
     "expected host version after an approved update tap so confirmation survives launch",
   lifeEndpoint: "paired connector endpoint; device-local pairing state",
-  lightBrightnessCheck:
-    "device-local observation of whether the pendant light changed",
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
   macReach: "last connector reachability state",
@@ -514,4 +512,15 @@ test("settings-write-trust-has-one-authorizer", () => {
     expect(source).not.toContain("caller.hisWords(");
     expect(source).not.toContain("said === undefined");
   }
+});
+
+test("a pendant brightness sync never prompts for a hardware check", () => {
+  const root = readFileSync("apps/ios/Life/Root/RootView.swift", "utf-8");
+  const capture = readFileSync(
+    "apps/ios/Life/Pendant/CaptureStore.swift",
+    "utf-8"
+  );
+  expect(root).not.toContain("Did the light change?");
+  expect(capture).not.toContain("needsLightCheck");
+  expect(capture).toContain("setLightBrightness(wanted)");
 });

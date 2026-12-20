@@ -99,7 +99,7 @@ struct HostUpdateRow: View {
     }
 
     private func choose(
-        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: HostUpdates.Exchange
+        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange
     ) {
         Task { await life.hostUpdates.choose(action, status: status, for: paired, exchange: exchange) }
     }

@@ -17,6 +17,14 @@ private let now = Date(timeIntervalSince1970: 1_750_000_000)
             wordless: wordless, isPaired: isPaired, isComputerAway: isComputerAway, now: now)
     }
 
+    @Test func coolingWithSpeechWaitingExplainsThePause() {
+        let paused = SoundJourney(
+            held: NotOnTheMac(
+                pendantPages: 0, pendantDuration: nil, phoneDuration: .seconds(480), isPhoneUnknown: false),
+            wordless: .init(), isPaired: true, isComputerAway: false, now: now, cooling: true)
+        #expect(paused.standing == .cooling)
+    }
+
     @Test func successfulReleaseKeepsTheNextStageVisible() {
         func after(_ phone: Duration, unknown: Bool = false, failed: Bool = false) -> SoundJourney.Standing {
             SoundJourney(

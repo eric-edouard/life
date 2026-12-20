@@ -38,6 +38,11 @@ struct PendantScreen: View {
                     status(reading, now: now)
                     if reading.state != .noPendant {
                         // Unfolded where the firmware gate let go of it; a quiet row while it syncs as usual.
+                        if capture.pairedKind == .omi,
+                            let version = OmiFirmwareUpdate.versionWords(capture.status.firmwareRevision)
+                        {
+                            Text("Omi firmware \(version)").font(.line).foregroundStyle(Palette.muted)
+                        }
                         OmiUpdateSection(startsFolded: !isLetGo)
                         if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
                         boxes
@@ -100,7 +105,7 @@ struct PendantScreen: View {
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
                 BatteryLine(battery: battery)
             }
-            if capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
+            if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
                 Text("A steady red light is normal between syncs off the charger.")
                     .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
                 QuietChip(title: "Sync now") { Task { await actions.refresh() } }

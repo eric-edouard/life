@@ -1,3 +1,4 @@
+import AudioPipeline
 import Capture
 import Incidents
 import LifeUI
@@ -25,7 +26,7 @@ struct PendantView: View {
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
             latest: latest, journey: journey,
-            actions: PendantActions(capture: capture), offersVoiceSetup: capture.hasKnownPendant,
+            actions: PendantActions(capture: capture, sync: sync), offersVoiceSetup: capture.hasKnownPendant,
             firmwareBusy: capture.omiUpdate.holdsPairing
         )
         // Refresh live evidence and resume interrupted Omi transfers only while this screen is active.
@@ -45,7 +46,7 @@ struct PendantView: View {
             held: whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: sync.uploads, now: readAt),
             wordless: latest?.wordless, isPaired: sync.isPaired, isComputerAway: health.isEstablished, now: readAt,
             isPendantWaiting: isPendantWaiting, betweenSyncs: capture.shown.completedBatchAt != nil,
-            uploadFailed: sync.uploads?.lastError != nil)
+            uploadFailed: sync.uploads?.lastError != nil, cooling: !DerivedAudioWorker.allowsSpeech())
     }
 
     private var isPendantWaiting: Bool {

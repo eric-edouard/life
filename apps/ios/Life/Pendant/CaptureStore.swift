@@ -99,6 +99,16 @@ final class CaptureStore {
     private static let knownDeviceKey = "pendantPeripheral"
     private static let knownKindKey = "pendantKind"
     /// The paired pendant's kind, kept with it: known before it connects.
+    /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.
+    var guidanceKind: DeviceKind? {
+        guard hasKnownPendant else {
+            if case .ready = shown.connection { return shown.deviceKind }
+            if case .busyElsewhere = shown.connection { return shown.deviceKind }
+            return nil
+        }
+        return UserDefaults.standard.string(forKey: Self.knownKindKey).flatMap(DeviceKind.init(rawValue:))
+    }
+
     static var pairedKind: DeviceKind {
         UserDefaults.standard.string(forKey: knownKindKey).flatMap(DeviceKind.init(rawValue:)) ?? .limitless
     }
@@ -265,17 +275,38 @@ final class CaptureStore {
 
     /// Starts Bluetooth discovery to pair a pendant: asks iOS for Bluetooth if skipped earlier, then scans.
     /// Shared by onboarding and the later "Pair a pendant" sheet so both take the exact same Bluetooth path.
-    /// `kind`: the model he picked, so the scan finds that one alone (nil: any). `updatesFirst`: first setup, where an
-    /// Omi below the firmware the app carries updates before its first sync (`OmiFirmwareUpdater.checkAtSetup`).
+    /// Scan only the selected model (nil: any). Check firmware before the first sync.
     func discoverPendant(
-        kind: DeviceKind? = nil, skippingTried: Bool = false, updatesFirst: Bool = false, beforeScan: () -> Void = {}
+        kind: DeviceKind? = nil, skippingTried: Bool = false, retrying id: UUID? = nil, beforeScan: () -> Void = {}
     ) async {
+        guard !omiUpdate.holdsPairing else { return }
+        isPairing = true
         await askBluetooth()
-        if skippingTried { await forgetPendant() }
-        if updatesFirst, kind == .omi { await omiUpdate.checkAtSetup(linksUp: status.linksUp) }
+        guard isPairing, !Task.isCancelled, !omiUpdate.holdsPairing else { return }
+        if !hasKnownPendant, id == nil, status.connection.peripheral == nil || skippingTried {
+            await omiUpdate.checkAtSetup(linksUp: status.linksUp)
+        }
+        guard isPairing, !Task.isCancelled else { return }
         beforeScan()
-        await coordinator?.reconnect(scanning: kind)
+        if skippingTried {
+            guard !hasKnownPendant else { return }
+            await coordinator?.forget(scanning: kind)
+        } else {
+            await coordinator?.reconnect(scanning: kind, retrying: id)
+        }
     }
+    private var isPairing = false
+
+    func leavePairing() {
+        guard isPairing, !omiUpdate.state.isRunning else { return }
+        isPairing = false
+        guard !hasKnownPendant else { omiUpdate.leaveSetup(); return }
+        Task {
+            await coordinator?.cancelPairing()
+            if !isPairing { omiUpdate.leaveSetup() }
+        }
+    }
+
     /// His pick among several pendants heard while pairing (`ConnectionState.choosing`).
     func choosePendant(_ id: UUID) async { await coordinator?.choose(id) }
 
@@ -306,6 +337,8 @@ final class CaptureStore {
     func forgetPendant() async {
         // Forget first: a buffered `.ready(old)` must not save the old pendant again. The kind stays until a pendant of
         // another model actually pairs (its slot moves then, not now).
+        isPairing = true
+        await omiUpdate.checkAtSetup(linksUp: status.linksUp)
         await coordinator?.forget()
         UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
         hasKnownPendant = false
@@ -319,9 +352,7 @@ final class CaptureStore {
         didSet { sendWantedLight() }
     }
 
-    /// Nothing confirms the light changed: only that the command reached the Pendant.
-    var needsLightCheck = false
-
+    // A settings sync or reconnect can send the stored level. Neither is a request to test the LED.
     private func sendWantedLight() {
         guard let wanted = wantedLight, wanted.rawValue != Settings.shared.lightBrightnessLevel,
             case .ready = status.connection
@@ -329,7 +360,6 @@ final class CaptureStore {
         Task {
             guard await coordinator?.setLightBrightness(wanted) == true, wantedLight == wanted else { return }
             Settings.shared.lightBrightnessLevel = wanted.rawValue
-            if Settings.shared.lightBrightnessCheck.shouldAsk(afterCommandSucceeded: true) { needsLightCheck = true }
         }
     }
 
@@ -449,7 +479,9 @@ final class CaptureStore {
         if new.recording != old.recording, let sourceStore {
             Task { recordingChanges = (try? await sourceStore.recordingChanges(deviceID: Self.deviceID)) ?? [] }
         }
-        if persistKnownDevice, case .ready(let id) = new.connection {
+        if persistKnownDevice, isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
+            case .ready(let id) = new.connection
+        {
             UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
             UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
             hasKnownPendant = true

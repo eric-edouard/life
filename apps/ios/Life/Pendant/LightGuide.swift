@@ -5,20 +5,16 @@ import PendantProtocol
 import SwiftUI
 
 /// What a pendant's light means, a sheet from Settings › Pendant and from the Pendant screen's problems: the paired
-/// model's table (both when none is paired), each light in its real colours blinking its real pattern, held still under
-/// Reduce Motion. A Limitless Pendant's brightness leads it. Kit's `PendantLight` holds every word.
+/// model's table (a choice when none is paired), each light in its real colours blinking its real pattern, held still under
+/// Reduce Motion. The paired pendant's brightness leads it. Kit's `PendantLight` holds every word.
 struct LightGuide: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(LifeStore.self) private var life
     @Environment(\.dismiss) private var dismiss
 
-    private var kinds: [DeviceKind] {
-        capture.hasKnownPendant ? [CaptureStore.pairedKind] : DeviceKind.allCases
-    }
-
     /// `phone.pendantLight`, while one pendant is paired.
     private var brightness: Setting? {
-        guard kinds.count == 1, let view = life.settings.value,
+        guard capture.hasKnownPendant, let view = life.settings.value,
             let setting = view.setting("phone.pendantLight"),
             isVisibleSetting(setting, view: view)
         else { return nil }
@@ -28,15 +24,32 @@ struct LightGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             if let brightness { SettingsBlock { LiveSettingRow(setting: brightness) } }
-            ForEach(kinds, id: \.self) { kind in
-                LightGuideRows(kind: kind, label: kinds.count > 1 ? kind.modelName : nil, surface: .sheet)
-            }
+            ModelLightGuide(kind: capture.guidanceKind)
         }
         .sheetScroll { SheetHeader(title: "Light guide") { dismiss() } }
         .readingWidth()
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
         .accessibilityIdentifier("pendant.lightGuide")
+    }
+}
+
+struct ModelLightGuide: View {
+    let kind: DeviceKind?
+    @State private var selected: DeviceKind?
+
+    var body: some View {
+        if kind == nil {
+            Picker("Which pendant?", selection: $selected) {
+                Text("Choose a pendant").tag(nil as DeviceKind?)
+                ForEach(DeviceKind.allCases, id: \.self) { model in
+                    Text(model.modelName).tag(Optional(model))
+                }
+            }
+        }
+        if let model = kind ?? selected {
+            LightGuideRows(kind: model, label: model.modelName, surface: .sheet)
+        }
     }
 }
 
@@ -119,20 +132,14 @@ extension PendantLight.Colour {
 }
 
 /// One line on what the light says now, where it decides his next step (`PendantLight.Moment`). With no model known
-/// (a first pairing from the sheet), each model's line, named.
+/// (a first pairing from the sheet), no light advice.
 struct LightHint: View {
     let moment: PendantLight.Moment
     let kind: DeviceKind?
     var alignment = TextAlignment.leading
 
     var body: some View {
-        let lines: [String] =
-            if let kind { [PendantLight.hint(moment, kind: kind)].compactMap(\.self) } else {
-                DeviceKind.allCases.compactMap { kind in
-                    PendantLight.hint(moment, kind: kind).map { "\(kind.modelName): \($0)" }
-                }
-            }
-        ForEach(lines, id: \.self) { line in
+        if let line = PendantLight.hint(moment, kind: kind) {
             Text(line).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(alignment)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("pendant.lightHint")

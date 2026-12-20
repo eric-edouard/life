@@ -68,7 +68,11 @@ that safe.
    by the phone itself, never by sending him to Omi's app: at first setup "Update your Omi" comes before any sync
    (saying what an old one's earlier recordings lose), later one quiet row on its page; it needs 30 % battery or the
    charger, shows its progress, counts only once the Omi restarts on the new version, and tries again only on his tap.
-   An Omi Life can't update or use says so plainly. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
+   An Omi Life can't update or use says so plainly. Pairing checks the version on the current link. When an
+   update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
+   Earlier audio syncs in the background. The person can finish setup without waiting for it.
+   Voice setup offers three timed “Hey Life” cues in one sample. Saving it leaves phone detection opt-in.
+   A confirmed profile immediately clears invitations for that computer, even if an earlier read finishes late. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
    is said as fine. These few are the only fixed points; everything else Life brings up. The phone opens on them (his yes

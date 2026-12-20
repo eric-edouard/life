@@ -12,7 +12,6 @@ struct OmiCustodyCard: View {
     var body: some View {
         DisclosureGroup {
             Text(detail).font(.line).foregroundStyle(Palette.muted)
-            if let revision { Text("Omi firmware \(revision)").font(.line).foregroundStyle(Palette.faint) }
         } label: {
             Text("Keep Life open during sync to avoid losing audio.")
                 .font(.line).foregroundStyle(Palette.muted)

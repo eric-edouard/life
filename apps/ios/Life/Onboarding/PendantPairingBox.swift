@@ -12,7 +12,8 @@ struct PendantPairingBox: View {
     let battery: Int?
     /// iOS shows its Bluetooth pairing request and waits for his Pair.
     var waitsForApproval = false
-    /// The model he picked (nil: not known, each model's): what its light should show while looking, choosing and
+    var checkingBluetooth = false
+    /// The model he picked (nil: no hint): what its light should show while looking, choosing and
     /// waiting (`PendantLight`).
     var kind: DeviceKind?
     /// Several heard: his pick, and a scan again.
@@ -37,7 +38,9 @@ struct PendantPairingBox: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text(name).font(.rowTitle)
                 line
-                if let moment = PendantLight.Moment(pairing) { LightHint(moment: moment, kind: kind) }
+                if !checkingBluetooth, let moment = PendantLight.Moment(pairing) {
+                    LightHint(moment: moment, kind: kind)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -52,7 +55,7 @@ struct PendantPairingBox: View {
                 Spinner(size: .small)
                 Text(
                     pairing == .looking
-                        ? GlanceCopy.looking
+                        ? (checkingBluetooth ? "Checking Bluetooth…" : GlanceCopy.looking)
                         : waitsForApproval ? "Found one. Tap Pair on the Bluetooth request." : "Found one, pairing…")
             }
             .font(.line).foregroundStyle(Palette.muted)

@@ -12,9 +12,6 @@ public final class Settings {
     public var lightBrightnessLevel: Int? {
         didSet { defaults.set(lightBrightnessLevel, forKey: Key.lightBrightnessLevel) }
     }
-    public var lightBrightnessCheck: LightBrightnessCheck {
-        didSet { defaults.set(lightBrightnessCheck.rawValue, forKey: Key.lightBrightnessCheck) }
-    }
     /// In the app group for historical reasons; only the app reads it.
     public var alerts: AlertSettings {
         didSet { group.set(try? JSONEncoder().encode(alerts), forKey: Key.alerts) }
@@ -28,8 +25,6 @@ public final class Settings {
         self.defaults = defaults
         self.group = group
         lightBrightnessLevel = defaults.object(forKey: Key.lightBrightnessLevel) as? Int
-        lightBrightnessCheck =
-            defaults.string(forKey: Key.lightBrightnessCheck).flatMap(LightBrightnessCheck.init) ?? .unasked
         alerts =
             group.data(forKey: Key.alerts).flatMap { try? JSONDecoder.json().decode(AlertSettings.self, from: $0) }
             ?? AlertSettings()
@@ -38,18 +33,6 @@ public final class Settings {
     /// Never rename one: each holds a value the owner already chose.
     private enum Key {
         static let lightBrightnessLevel = "lightBrightnessLevel"
-        static let lightBrightnessCheck = "lightBrightnessCheck"
         static let alerts = "alertSettings"
     }
-}
-
-/// Did changing the brightness visibly change the light? Asked once, after the first change, because nothing on the
-/// firmware confirms the command (docs/pendant.md).
-public enum LightBrightnessCheck: String, Sendable {
-    case unasked
-    case changed = "dimmed"
-    case unchanged
-
-    /// A hardware command must succeed before asking whether the light visibly changed.
-    public func shouldAsk(afterCommandSucceeded succeeded: Bool) -> Bool { succeeded && self == .unasked }
 }

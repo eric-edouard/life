@@ -196,8 +196,9 @@ extension PendantLight {
     }
 
     /// The one line its light says at `moment`; nil where this model's light says nothing about it.
-    public static func hint(_ moment: Moment, kind: DeviceKind) -> String? {
+    public static func hint(_ moment: Moment, kind: DeviceKind?) -> String? {
         switch kind {
+        case nil: nil
         case .omi: omiHint(moment)
         case .limitless: limitlessHint(moment)
         }
@@ -208,7 +209,8 @@ extension PendantLight {
         case .looking:
             "Steady red or flashing green on its dock means Omi is ready. Blinking red slowly? Keep it close. Life sets its clock when it connects. No light? Press its button or set it on its dock."
         case .choosing: "They all show red until one connects. Pick one: if it’s yours, its light turns blue."
-        case .found: "Look for blue as Omi connects. It can turn red again between syncs."
+        case .found:
+            "Blue means Omi has a connection. If this iPhone is still waiting, turn off Bluetooth in Settings on your old phone. Red is normal between syncs."
         case .notConnected: "Red on it: on, not connected. Blue: another phone holds it. No light: it’s off or flat."
         case .notAnswering:
             "A short red flash each second means safe mode: hold its button 3 seconds, then turn it on."

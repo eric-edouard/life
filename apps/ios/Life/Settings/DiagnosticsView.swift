@@ -1,3 +1,4 @@
+import AudioPipeline
 import LifeNavigation
 import CaptureTypes
 import LifeWire
@@ -21,7 +22,7 @@ struct DiagnosticsView: View {
             ("Pendant server answers", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
         let isConnected = if case .ready = capture.shown.connection { true } else { false }
-        let resting = capture.shown.completedBatchAt != nil
+        let resting = capture.guidanceKind == .omi && capture.shown.completedBatchAt != nil
         rows.append(
             (
                 "Pendant connection",
@@ -30,7 +31,7 @@ struct DiagnosticsView: View {
                     word: resting ? "Between syncs" : isConnected ? "Connected" : "Not connected")
             ))
         let transfer = capture.status.omiTransfer
-        if transfer.reads > 0 {
+        if capture.guidanceKind == .omi, transfer.reads > 0 {
             func count(_ title: String, _ value: String) {
                 rows.append((title, StateMark(glyph: .off, word: value)))
             }
@@ -52,12 +53,14 @@ struct DiagnosticsView: View {
             count("Unreadable messages", "\(capture.status.droppedMessages)")
         }
         if let uploads = sync.uploads {
+            let pending = uploads.unsent > .zero
+            let waiting = DerivedAudioWorker.allowsSpeech() ? "Waiting to send" : "Waiting for iPhone to cool"
             rows.append(
                 (
                     "Uploads",
                     StateMark(
-                        glyph: uploads.lastError == nil ? .ok : .flag,
-                        word: uploads.lastError == nil ? "Fine" : "Failing")
+                        glyph: uploads.lastError != nil ? .flag : pending ? .off : .ok,
+                        word: uploads.lastError != nil ? "Failing" : pending ? waiting : "Fine")
                 ))
             rows.append(
                 (

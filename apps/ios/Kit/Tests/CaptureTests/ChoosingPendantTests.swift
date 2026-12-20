@@ -19,6 +19,40 @@ import Testing
         (0..<count).map { DiscoveredPendant(id: UUID(), name: "Omi", rssi: -40 - $0 * 10) }
     }
 
+    @Test func tryAgainKeepsTheSamePendingDeviceAndRestartsOnlyAnUnfinishedHandshake() {
+        var machine = scanning()
+        let one = heard(1)
+        let id = one[0].id
+        _ = machine.handle(.discovered(one))
+        #expect(machine.handle(.retryPairing(id)).isEmpty)
+        for needsPair in [false, true] {
+            _ = machine.handle(.linkUp(id))
+            if needsPair { _ = machine.handle(.pairingRequired(id)) }
+            #expect(machine.handle(.retryPairing(UUID())).isEmpty)
+            #expect(machine.handle(.retryPairing(id)) == [.disconnect])
+            #expect(machine.handle(.disconnected(id, .linkLost(nil))) == [.connect(id)])
+        }
+        _ = machine.handle(.ready(id))
+        #expect(machine.handle(.retryPairing(id)).isEmpty)
+        _ = machine.handle(.cancelPairing)
+        #expect(machine.device == nil && machine.state == .idle)
+        #expect(machine.handle(.ready(id)).isEmpty)
+        #expect(machine.handle(.disconnected(id, .linkLost(nil))).isEmpty)
+    }
+
+    @Test func poweredOffNeverScansOrRetriesAndReturnsToThePendingScan() {
+        var machine = scanning()
+        _ = machine.handle(.availability(.poweredOff))
+        #expect(machine.handle(.discover).isEmpty)
+        #expect(machine.handle(.forget).isEmpty)
+        #expect(machine.state == .bluetoothOff)
+        #expect(machine.handle(.availability(.poweredOn)) == [.scan])
+        #expect(machine.handle(.cancelPairing) == [.stopScan])
+        _ = machine.handle(.availability(.poweredOff))
+        #expect(machine.handle(.availability(.poweredOn)).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
     @Test func severalHeardNeverConnectAndWaitForHisPick() {
         var machine = scanning()
         let two = heard(2)

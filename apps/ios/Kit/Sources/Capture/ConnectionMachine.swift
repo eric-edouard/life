@@ -6,6 +6,9 @@ public enum ConnectionEvent: Sendable, Equatable {
     /// The owner asked to find a Pendant (setup or retry). Only this may start a scan: launching never does,
     /// so a new install can never take the Pendant from another app on its own.
     case discover
+    /// Only an unfinished handshake on the device the owner just retried.
+    case retryPairing(UUID)
+    case cancelPairing
     case scanTimedOut
     /// The owner replaces the Pendant: this phone lets go of the remembered one and looks for another, never taking
     /// that one again. It clears only the phone's own memory of the Pendant, never the Pendant's pairing or its audio.
@@ -72,13 +75,22 @@ public struct ConnectionMachine: Sendable {
             // After a missed scan, an explicit Scan again allows re-pairing the previously forgotten pendant.
             if state == .scanTimedOut { forgotten = nil }
             return resume()
+        case .cancelPairing:
+            let ended = endSession()
+            let stop: [ConnectionEffect] = state == .scanning ? [.stopScan] : device == nil ? [] : [.disconnect]
+            device = nil
+            forgotten = nil
+            started = false
+            discoveryAllowed = false
+            if availability == .poweredOn { state = .idle }
+            return ended + stop
         case .forget:
             started = true
             discoveryAllowed = true
             let ended = endSession()
             forgotten = device
             device = nil
-            state = .idle
+            if availability == .poweredOn { state = .idle }
             // The disconnect cancels a live link or a pending connect to the old Pendant, and it is not one for the next.
             return ended + (forgotten == nil ? [] : [.disconnect]) + resume()
         case .availability(let new):
@@ -86,7 +98,9 @@ public struct ConnectionMachine: Sendable {
             availability = new
             let ended = endSession()
             switch new {
-            case .poweredOn: return ended + resume()
+            case .poweredOn:
+                if !started { state = .idle }
+                return ended + resume()
             case .poweredOff: state = .bluetoothOff
             case .unauthorized: state = .unauthorized
             case .unsupported: state = .unsupported
@@ -135,6 +149,15 @@ public struct ConnectionMachine: Sendable {
             let ended = endSession()
             state = .busyElsewhere(id)
             return ended + [.disconnect]
+        case .retryPairing(let id):
+            guard availability == .poweredOn, id == device else { return [] }
+            switch state {
+            case .discovering(id), .pairingPending(id):
+                state = .connecting(id)
+                return [.disconnect]  // The disconnect reconnects to this same device.
+            case .busyElsewhere(id), .disconnected(id, _): return resume()
+            default: return []  // In particular, leave a pending connect or a completed pairing alone.
+            }
         case .stalled(let id):
             guard id == device, case .ready = state else { return [] }
             let ended = endSession()

@@ -33,6 +33,13 @@ public enum PendantPairing: Hashable, Sendable {
         }
     }
 
+    public static func waitsForBluetooth(_ connection: ConnectionState) -> Bool {
+        switch connection {
+        case .idle, .bluetoothOff, .unauthorized, .unsupported: true
+        default: false
+        }
+    }
+
     /// Why it failed, by class: its raw value is developer reporting's `reason` (`pendant_pairing_failed`).
     public enum Failure: String, Sendable {
         case bluetoothOff = "bluetooth_off"
@@ -88,8 +95,10 @@ public enum PendantPairing: Hashable, Sendable {
         /// What he reads; a firmware too old names its revision (`PendantPairing.firmwareTooOld`).
         public var words: String {
             switch self {
-            case .bluetoothOff: "Bluetooth is off. Turn on Bluetooth, then try again."
-            case .bluetoothUnauthorized: "Bluetooth is off for Life. Allow Bluetooth in Settings, then try again."
+            case .bluetoothOff:
+                "On this iPhone, open Settings › Bluetooth and turn it on. Come back to Life to pair here."
+            case .bluetoothUnauthorized:
+                "Allow Bluetooth for Life. Tap Open Settings, turn on Bluetooth for Life, then come back."
             case .bluetoothUnsupported: "This iPhone can’t connect to a pendant."
             case .scanTimedOut: "No pendant found"
             case .nothingAnswered: PendantPairing.nothingAnswered
@@ -101,9 +110,9 @@ public enum PendantPairing: Hashable, Sendable {
     }
 
     public static let nothingAnswered =
-        "It did not answer. Keep it close and charged, close its own app (Omi or Limitless) on every phone, then try again."
+        "It did not answer. Keep it close and charged. Close its app on other phones, then try again."
     public static let didNotPair =
-        "Found one, but it did not pair. Close its own app on every phone and forget it in Settings › Bluetooth if listed. Try again looks for another one nearby."
+        "This iPhone saw the pendant but couldn’t pair. Turn off Bluetooth in Settings on the old phone. Try again and tap Pair if asked. If it still fails, contact support."
 
     /// Why the firmware gate let go: its revision, or that it could not be read. One Life's update takes
     /// (`OmiFirmwareUpdate.isUpdatable`) is to be updated, its card beside; any other can't be used.

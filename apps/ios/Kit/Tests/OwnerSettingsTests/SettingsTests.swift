@@ -12,7 +12,6 @@ struct SettingsTests {
     /// under the same keys: the owner's choices must survive the update.
     @Test func existingValuesLoad() throws {
         defaults.set(40, forKey: "lightBrightnessLevel")
-        defaults.set("dimmed", forKey: "lightBrightnessCheck")
         var alerts = AlertSettings()
         alerts.lowBattery = false
         alerts.lowBatteryPercent = 35
@@ -20,33 +19,22 @@ struct SettingsTests {
 
         let settings = Settings(defaults: defaults, group: group)
         #expect(settings.lightBrightnessLevel == 40)
-        #expect(settings.lightBrightnessCheck == .changed)
         #expect(settings.alerts == alerts)
     }
 
     @Test func defaultsBeforeAnyChoice() {
         let settings = Settings(defaults: defaults, group: group)
         #expect(settings.lightBrightnessLevel == nil)
-        #expect(settings.lightBrightnessCheck == .unasked)
         #expect(settings.alerts == AlertSettings())
     }
 
     @Test func changesSurviveARelaunch() {
         let settings = Settings(defaults: defaults, group: group)
         settings.lightBrightnessLevel = 10
-        settings.lightBrightnessCheck = .unchanged
         settings.alerts.lowBatteryPercent = 15
 
         let relaunched = Settings(defaults: defaults, group: group)
         #expect(relaunched.lightBrightnessLevel == 10)
-        #expect(relaunched.lightBrightnessCheck == .unchanged)
         #expect(relaunched.alerts.lowBatteryPercent == 15)
     }
-}
-
-@Test func pendantBrightnessCheckNeedsASuccessfulCommandAndOnlyAsksOnce() {
-    #expect(!LightBrightnessCheck.unasked.shouldAsk(afterCommandSucceeded: false))
-    #expect(LightBrightnessCheck.unasked.shouldAsk(afterCommandSucceeded: true))
-    #expect(!LightBrightnessCheck.changed.shouldAsk(afterCommandSucceeded: true))
-    #expect(!LightBrightnessCheck.unchanged.shouldAsk(afterCommandSucceeded: true))
 }

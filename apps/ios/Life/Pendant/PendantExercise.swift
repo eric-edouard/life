@@ -44,7 +44,10 @@ import Timeline
                 if let ready = VoiceExercise(status: pendant.status, paired: id, kind: kind, syncedSince: since) {
                     return ready
                 }
-                if case .failed = pendant.status.sync, case .resting = pendant.status.connection { break }
+                if case .failed = pendant.status.sync {
+                    if case .resting = pendant.status.connection { break }
+                    if pendant.status.isOmiLive { break }
+                }
             }
             try await Task.sleep(for: .milliseconds(250))
         }

@@ -8,6 +8,7 @@ import SwiftUI
 /// screen compares equal to itself while nothing it shows changed.
 struct PendantActions {
     let capture: CaptureStore
+    var sync: SyncStore?
 
     /// What came of it: the condition it was for gone ("Reconnected", "Synced"), or still there. Opening iOS Settings
     /// has no answer here: the row changes when he comes back.
@@ -17,7 +18,7 @@ struct PendantActions {
             openAppSettings()
             return .known
         case .reconnect: await capture.reconnect()
-        case .syncNow: await capture.syncNow()
+        case .syncNow: await refresh()
         }
         let isStill = CaptureCondition.evaluate(capture.status, context: capture.context, now: .now).contains {
             $0.recovery == recovery
@@ -34,5 +35,8 @@ struct PendantActions {
     /// His Pause switch: the pendant stops recording, or goes on.
     func setPaused(_ paused: Bool) async { paused ? await capture.pause() : await capture.resume() }
 
-    func refresh() async { await capture.syncNow() }
+    func refresh() async {
+        sync?.run()
+        await capture.syncNow()
+    }
 }

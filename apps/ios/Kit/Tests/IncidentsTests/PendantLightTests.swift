@@ -87,3 +87,11 @@ import Testing
     let off = PendantLight.all(.omi).first { $0.id == "off" }!
     #expect(off.lit(at: nil) == nil)
 }
+
+@Test func unknownModelNeverShowsTheOtherPendantsLightAndPowerIsDistinctFromPermission() {
+    #expect(PendantLight.hint(.looking, kind: nil) == nil)
+    #expect(PendantPairing.waitsForBluetooth(.bluetoothOff))
+    #expect(!PendantPairing.waitsForBluetooth(.scanning))
+    #expect(PendantPairing.Failure.bluetoothOff.words.contains("Settings › Bluetooth"))
+    #expect(PendantPairing.Failure.bluetoothUnauthorized.words.contains("for Life"))
+}

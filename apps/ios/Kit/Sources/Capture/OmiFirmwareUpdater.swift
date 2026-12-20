@@ -101,14 +101,17 @@ public final class OmiFirmwareUpdater {
         return OmiFirmwareUpdate.losesEarlierRecordings(revision) ? .unsupported : nil
     }
 
-    /// Pairing shows the update step instead of moving on. The silent check before it never does.
-    public var holdsPairing: Bool { isSetupStep || state.isRunning }
+    /// Only a live, newly connected Omi can pause the ordinary pairing timeout.
+    public private(set) var isCheckingAtSetup = false
+    public var holdsPairing: Bool { isCheckingAtSetup || isSetupStep || state.isRunning }
 
     /// First setup, before the scan: hold the drain so an Omi below the image updates before anything is read from it.
     /// The firmware gate's admit or let-go on the first link decides (`observe`), and its own wait bounds it.
     public func checkAtSetup(linksUp: Int) async {
         guard image != nil, !state.isRunning else { return }
         isSetupStep = false
+        isCheckingAtSetup = false
+        state = .idle
         setupLinksBefore = linksUp
         isHolding = true
         await drain?.holdForFirmwareUpdate()
@@ -116,32 +119,36 @@ public final class OmiFirmwareUpdater {
 
     /// He left first setup's pendant step without it ("Continue without pendant"): the hold ends unless it runs.
     public func leaveSetup() {
-        isSetupStep = false
-        setupLinksBefore = nil
         guard !state.isRunning else { return }
+        isSetupStep = false
+        isCheckingAtSetup = false
+        setupLinksBefore = nil
         endHold(afterUpdate: false)
     }
 
     /// Every status from the drain: decides first setup's question and reads the version after the update.
     public func observe(_ status: CaptureStatus) {
-        if let before = setupLinksBefore, status.linksUp > before, Self.isDecidedByGate(status) {
+        if let before = setupLinksBefore, status.linksUp > before {
+            if case .ready = status.connection {
+                isCheckingAtSetup = !Self.isDecidedByGate(status)
+            } else {
+                isCheckingAtSetup = false
+            }
+            guard Self.isDecidedByGate(status) else { return }
             setupLinksBefore = nil
             if offer(for: status) == .update { isSetupStep = true } else { endHold(afterUpdate: false) }
         }
         // A model read later can still say it is no CV1: the step goes, and so does the hold.
-        if isSetupStep, state == .idle, offer(for: status) != .update { skipAtSetup() }
+        if isSetupStep, state == .idle, status.currentLinkRevision != nil, status.modelNumber != nil,
+            offer(for: status) != .update
+        {
+            leaveSetup()
+        }
         if run.hasUploaderEnded || state == .unreachable, status.linksUp > linksBeforeUpdate,
             let revision = status.currentLinkRevision
         {
             apply(.revisionRead(revision))
         }
-    }
-
-    /// He went on without updating at first setup: pairing carries on as usual.
-    public func skipAtSetup() {
-        isSetupStep = false
-        setupLinksBefore = nil
-        endHold(afterUpdate: false)
     }
 
     /// Starts the update on the Omi `status` describes, with enough battery or on its charger.
@@ -204,7 +211,9 @@ public final class OmiFirmwareUpdater {
     /// Admitted with this link's revision, or let go of by the firmware gate (its revision or none read).
     private static func isDecidedByGate(_ status: CaptureStatus) -> Bool {
         switch status.connection {
-        case .ready: status.currentLinkRevision != nil
+        case .ready:
+            status.deviceKind == .limitless
+                || (status.deviceKind == .omi && !OmiFirmware.isTooOld(status.currentLinkRevision))
         case .busyElsewhere: true
         default: false
         }
@@ -256,7 +265,6 @@ public final class OmiFirmwareUpdater {
         case .notInstalled, .uploadFailed, .unreachable:
             if case .notInstalled = state {
                 failedInstalls += 1
-                if !canTryAgain { isSetupStep = false }
             }
             if wasRunning { send("failed", reason: state.failureReason) }
         case .idle, .uploading, .restarting: break

@@ -20,6 +20,7 @@ public struct SoundJourney: Sendable, Equatable {
         /// Nothing waits, but this much of the last day never got its words.
         case gaveUp(Duration)
         case leavingPendant
+        case cooling
         case leavingPhone
         case gettingWords
         /// The oldest has waited past `lateAfter`, whatever holds it; `nil` when the hold has no name here.
@@ -63,7 +64,7 @@ public struct SoundJourney: Sendable, Equatable {
 
     public init(
         held: NotOnTheMac, wordless: LatestTurns.Wordless?, isPaired: Bool, isComputerAway: Bool, now: Date,
-        isPendantWaiting: Bool = false, betweenSyncs: Bool = false, uploadFailed: Bool = false
+        isPendantWaiting: Bool = false, betweenSyncs: Bool = false, uploadFailed: Bool = false, cooling: Bool = false
     ) {
         let pendant: Holding =
             if let pages = held.pendantPages {
@@ -97,6 +98,8 @@ public struct SoundJourney: Sendable, Equatable {
                 .wordsLate(since: since)
             } else if uploadFailed {
                 .uploadFailed
+            } else if cooling, held.phoneDuration > .zero {
+                .cooling
             } else if case .some = pendant, !betweenSyncs {
                 isPendantWaiting ? .waitingForSync : .leavingPendant
             } else if case .some = phone {

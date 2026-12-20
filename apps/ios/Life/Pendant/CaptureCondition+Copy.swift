@@ -78,7 +78,7 @@ extension CaptureCondition {
         case .bluetoothDenied: "Turn on Bluetooth for Life in Settings."
         case .bluetoothRestricted: "Allow Bluetooth for apps in Screen Time."
         case .bluetoothUnsupported: "Use another iPhone."
-        case .bluetoothOff: "Turn on Bluetooth."
+        case .bluetoothOff: "Turn on Bluetooth in Settings › Bluetooth, then return to Life."
         case .neverConfigured: "Pair your pendant."
         case .noPendantFound: "Keep it close and charged."
         case .pairingPending: "Accept the pairing request."

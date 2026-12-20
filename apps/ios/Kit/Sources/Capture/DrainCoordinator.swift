@@ -309,8 +309,12 @@ public actor DrainCoordinator: OmiUpdateDrain {
     public static let liveRefresh: Duration = .seconds(5)
 
     /// Owner retry or a connect to a newly paired Pendant (`device`); `kind` narrows the scan to the model he picked.
-    public func reconnect(to device: UUID? = nil, scanning kind: DeviceKind? = nil) async {
+    public func reconnect(to device: UUID? = nil, scanning kind: DeviceKind? = nil, retrying id: UUID? = nil) async {
         guard !isOffLinkForFirmwareUpdate else { return }
+        if let id {
+            await apply(connection.handle(.retryPairing(id)))
+            return
+        }
         scanKind = kind
         await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
     }
@@ -378,11 +382,22 @@ public actor DrainCoordinator: OmiUpdateDrain {
     }
 
     /// The owner's Check again after an update: connects to the known pendant.
-    public func reconnectAfterFirmwareUpdate() async { await reconnect() }
+    public func reconnectAfterFirmwareUpdate() async {
+        if case .ready = connection.state {
+            await transport.readBattery()
+        } else {
+            await reconnect()
+        }
+    }
+
+    /// Abandon an unfinished pairing without starting another scan.
+    public func cancelPairing() async {
+        await apply(connection.handle(.cancelPairing))
+    }
 
     /// Replaces the Pendant: drops saved state and scans for any model again.
-    public func forget() async {
-        scanKind = nil
+    public func forget(scanning kind: DeviceKind? = nil) async {
+        scanKind = kind
         await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
         fresh.connection = connection.state
@@ -674,6 +689,9 @@ public actor DrainCoordinator: OmiUpdateDrain {
             return
         }
         session?.isFirmwareChecked = true
+        // At setup the first sync is held. Fetch the battery directly so Update now can become available.
+        if isHeldForFirmwareUpdate, !linkHasBatteryLevel { await transport.readBattery() }
+        guard session?.generation == generation else { return }
         if OmiFirmware.is3021Firmware(revision) {
             var codec = OmiCodec()
             codec.omi3021ReadWindows = true

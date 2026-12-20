@@ -513,7 +513,7 @@ final class SyncStore {
                         unsentSeconds: uploads.unsent / .seconds(1), failing: uploads.lastError != nil,
                         lastErrorStatus: uploads.lastErrorStatus, heardThrough: uploads.heardThrough,
                         storedThrough: uploads.storedThrough, failedJobs: failedJobs,
-                        heavyWorkAllowed: DerivedAudioWorker.deviceAllowsHeavyWork())
+                        heavyWorkAllowed: DerivedAudioWorker.allowsSpeech())
                 }
             }
         }
@@ -593,7 +593,7 @@ final class SyncStore {
             let worker = DerivedAudioWorker(
                 store: source, output: derived,
                 // Low Power Mode doesn't stop decoding the owner's audio; only real thermal pressure does.
-                canRunHeavyWork: { ![.serious, .critical].contains(ProcessInfo.processInfo.thermalState) },
+                canRunHeavyWork: DerivedAudioWorker.allowsSpeech,
                 event: appEvent)
             self.worker = worker
             driver = Driver(
