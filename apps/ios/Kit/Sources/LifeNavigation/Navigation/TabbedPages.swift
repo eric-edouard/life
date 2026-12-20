@@ -75,19 +75,32 @@ public final class TabbedPages<Page: TabbedPage> {
         set { setPath(of: .life, to: newValue) }
     }
 
+    /// Inbox's `NavigationStack` path (`InboxTab`).
+    public var inboxPath: [Shown] {
+        get { pages(in: .inbox) }
+        set { setPath(of: .inbox, to: newValue) }
+    }
+
     /// Messaging's `NavigationStack` path.
     public var messagingPath: [Shown] {
         get { pages(in: .messaging) }
         set { setPath(of: .messaging, to: newValue) }
     }
 
-    /// The Life pages Life's field speaks to, whatever tab is selected: a trip to Messaging never changes them.
-    public var fieldPages: [Shown] { lifePath.filter(\.what.isFieldPage) }
+    /// The path whose pushed Ask/Matter/Profile pages `AskField` speaks to: Inbox's when on Inbox, else Life's.
+    private var askFieldPath: [Shown] { selectedTab == .inbox ? inboxPath : lifePath }
 
-    /// Life's Ask pages' ids (oldest -> newest).
-    public var askPages: [UUID] { lifePath.compactMap(\.what.askID) }
+    /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
+    public var fieldPages: [Shown] { askFieldPath.filter(\.what.isFieldPage) }
 
-    /// The top Life page the field speaks to.
+    /// Every mounted Ask/Matter/Profile page across both Life and Inbox stacks: changes only on actual push/dismiss,
+    /// never on a tab switch, so inactive-tab draft edits stay intact until their page actually closes.
+    public var allFieldPages: [Shown] { (lifePath + inboxPath).filter(\.what.isFieldPage) }
+
+    /// The active Life or Inbox tab's Ask pages' ids (oldest -> newest).
+    public var askPages: [UUID] { askFieldPath.compactMap(\.what.askID) }
+
+    /// The top Ask, Matter, or Profile page the field speaks to.
     public var topField: Page? { fieldPages.last?.what }
 
     /// Whether `page` (nil: the tab's root) is the layer on top: its tab is selected, it is the last of its tab's path,

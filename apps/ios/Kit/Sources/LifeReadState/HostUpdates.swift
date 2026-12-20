@@ -49,12 +49,12 @@ public final class HostUpdates {
     public var canChoose: Bool {
         status?.offer != nil && later == nil && !sending && lostSince == nil && attempt == nil
     }
-    public var showsInThread: Bool {
+    public var showsInInbox: Bool {
         if attempt != nil || sending { return true }
         guard let status else { return false }
         switch status.phase {
         case .current: return false
-        case .available: return status.deferred != true && (later == nil || status.offer != later?.offer)
+        case .available, .desktop: return status.deferred != true && (later == nil || status.offer != later?.offer)
         default: return true
         }
     }

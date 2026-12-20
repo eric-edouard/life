@@ -107,7 +107,7 @@ that safe.
 
 ### Computer updates
 
-On his instruction of 20 Dec 2026, the paired phone shows a computer update inline in the Life thread
+On his instruction of 20 Dec 2026, the paired phone shows a computer update in the Inbox tab
 and in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and
 leaves the offer in Settings. Unsupported or unverified installs direct the owner to the computer.

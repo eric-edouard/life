@@ -124,7 +124,11 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
         !file.startsWith("DesignSystem/Catalog/") &&
         code(file).some((line) => COMPACT_TABS.test(line))
     )
-  ).toEqual(["Messaging/MessagingTab.swift", "Root/RootView.swift"]);
+  ).toEqual([
+    "Items/InboxTab.swift",
+    "Messaging/MessagingTab.swift",
+    "Root/RootView.swift",
+  ]);
   expect(
     code("Messaging/MessagingTab.swift")
       .filter((line) => LAYERS.test(line))
@@ -193,31 +197,22 @@ const children = (file: string, after: string, start: string) => {
   return found;
 };
 
-test("the thread is only turns: its scroll content draws the turn list and the opening, nothing beside them", () => {
+test("the thread is only turns: its scroll content draws the turn list, pending wake, empty state and notices, nothing beside them", () => {
   const thread = "Thread/ThreadView.swift";
   expect(
     children(
       thread,
-      "private func threaded(_ timeline: ThreadTimeline) -> some View {",
-      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap"), pinnedViews: [.sectionHeaders]) {'
+      "var body: some View {",
+      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
     )
   ).toEqual([
-    // The timeline's lines (Show earlier, marks, the opening, turns, brought asks), then the notices.
-    "ForEach(timeline.lines) { line($0, of: timeline, target: target) }",
+    "if thread.hasEarlier {",
+    "if thread.isLoadingEarlier {",
+    "if timeline.lines.isEmpty { empty }",
+    "ForEach(Array(timeline.lines.enumerated()), id: \\.element.id) { index, item in",
     "Notices()",
   ]);
-  // The opening: the greeting, the setup conversation, and what waits on him only with no conversation on it.
-  expect(
-    children(
-      thread,
-      "struct ThreadView: View {",
-      "@ViewBuilder private var openingRows: some View {"
-    )
-  ).toEqual([
-    "openingGreeting",
-    "if onboarding.record.isBegun {",
-    "ForEach(opening.parts, id: \\.part) { part in",
-  ]);
+  expect(code(thread).join("\n")).not.toContain("openingRows");
 });
 
 test("setup interview visibility belongs to its current question, not Later", () => {
@@ -264,6 +259,7 @@ test("external deep links close open modals before opening the target (deep-link
 const STACKS: Record<string, string> = {
   "DesignSystem/Sheets.swift":
     "sheetStack(): a sheet's own bar and Close (Pendant, Edited versions)",
+  "Items/InboxTab.swift": "the Inbox tab's stack, on the door's inboxPath",
   "Messaging/MessagingTab.swift":
     "the Messaging tab's stack, on the door's messagingPath",
   "Root/RootView.swift": "the Life tab's stack, on the door's lifePath",

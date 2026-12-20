@@ -3,15 +3,18 @@ import LifeUI
 import SwiftUI
 
 /// Life's compact tabs (owner, 9 and 18 Dec 2026, ChatGPT's): wherever the system has no vertical bar on the side (an
-/// iPhone, the Duo open upright) the two tabs are small icon-only buttons centred under the field, no pill behind them;
-/// the chosen one sits in a clear glass capsule that slides to the other on a tap (a cross-fade under Reduce Motion).
-/// The tab itself changes at once; only the capsule travels, so a tap never waits on it. No
-/// labels (each keeps its accessibility label and the large content viewer); Messaging's unread count on its icon.
-/// Tapping the chosen one again goes back to its tab's root, as the system's bar does. One bar for both tabs, drawn once
+/// iPhone, the Duo open upright) the three tabs (Life, Inbox, Messaging) are small icon-only buttons centred under the
+/// field, no pill behind them; the chosen one sits in a clear glass capsule that slides to another on a tap (a
+/// cross-fade under Reduce Motion). The tab itself changes at once; only the capsule travels, so a tap never waits on
+/// it. No labels (each keeps its accessibility label and the large content viewer); Inbox's waiting count and
+/// Messaging's unread count on their icons. Tapping the chosen one again goes back to its tab's root, as the system's
+/// bar does. One bar for every tab, drawn once
 /// over the tab view (`CompactTabs`); each tab keeps its room under its field (`CompactTabsSlot`).
 struct CompactTabBar: View {
     @Binding var selection: AppTab
     let unreadChats: Int
+    /// Asks waiting on him: the Inbox icon's count.
+    var waitingCount = 0
     /// The chosen tab tapped again: its pages close.
     var reselected: () -> Void = {}
     @Namespace private var pill
@@ -24,6 +27,10 @@ struct CompactTabBar: View {
         HStack(spacing: Metrics.Spacing.zero) {
             item(.life, title: GlanceCopy.life, image: "tab.life")
                 .accessibilityIdentifier(AID.lifeTab)
+            let inbox = selection == .inbox ? "tab.inbox" : "tab.inbox.outline"
+            item(.inbox, title: GlanceCopy.inbox, image: inbox)
+                .accessibilityValue(waitingCount > 0 ? "\(waitingCount) waiting" : "")
+                .accessibilityIdentifier(AID.inboxTab)
             let messaging = selection == .messaging ? "tab.messaging" : "tab.messaging.outline"
             item(.messaging, title: GlanceCopy.messaging, image: messaging)
                 .accessibilityValue(unreadChats > 0 ? "\(unreadChats) unread" : "")
@@ -56,7 +63,7 @@ struct CompactTabBar: View {
                 .resizable().scaledToFit()
                 .frame(width: Self.icon, height: Self.icon)
                 .foregroundStyle(isOn ? Palette.fg : Palette.muted)
-                .overlay(alignment: .topTrailing) { if tab == .messaging { badge } }
+                .overlay(alignment: .topTrailing) { badge(of: tab) }
                 .frame(width: Self.pill, height: Metrics.tapTarget)
                 .background { if reduceMotion, isOn { Self.choice.appears(Motion.fade) } }
                 .contentShape(.capsule)
@@ -68,9 +75,15 @@ struct CompactTabBar: View {
         .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
     }
 
-    @ViewBuilder private var badge: some View {
-        if unreadChats > 0 {
-            CountBadge(count: unreadChats, color: Palette.unread)
+    @ViewBuilder private func badge(of tab: AppTab) -> some View {
+        let (count, color): (Int, Color) =
+            switch tab {
+            case .inbox: (waitingCount, Palette.flag)
+            case .messaging: (unreadChats, Palette.unread)
+            case .life: (0, Palette.unread)
+            }
+        if count > 0 {
+            CountBadge(count: count, color: color)
                 .offset(x: Metrics.countBadge / 2, y: -Metrics.Spacing.xs)
                 .appears(.scale.combined(with: .opacity))
         }
@@ -99,7 +112,7 @@ extension EnvironmentValues {
         @Previewable @State var selection = AppTab.life
         VStack {
             Spacer()
-            CompactTabBar(selection: $selection, unreadChats: 3)
+            CompactTabBar(selection: $selection, unreadChats: 3, waitingCount: 2)
             CompactTabBar(selection: .constant(.messaging), unreadChats: 120)
         }
         .frame(maxWidth: .infinity)

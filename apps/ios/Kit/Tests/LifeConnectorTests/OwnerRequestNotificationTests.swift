@@ -284,19 +284,14 @@ let drafted = requestForOwnerJSON(
     let first = Date(timeIntervalSince1970: 10)
     let second = first.addingTimeInterval(2)
     var held = PushedCards()
-    var scroll = ThreadScroll()
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
     held.hold(RequestThreadItem(requestForOwner: a), at: first)
-    scroll.go(.focus(a.ref))
     held.hold(RequestThreadItem(requestForOwner: b), at: second)
-    scroll.go(.focus(b.ref))
     #expect(held.cards.map(\.ref) == [a.ref, b.ref])
-    held.reconcile(empty, asked: first.addingTimeInterval(1), scroll: &scroll)
+    held.reconcile(empty, asked: first.addingTimeInterval(1))
     #expect(held.cards.map(\.ref) == [b.ref])
-    #expect(scroll.target == .focus(b.ref))
-    held.reconcile(empty, asked: second, scroll: &scroll)
+    held.reconcile(empty, asked: second)
     #expect(held.cards.isEmpty)
-    #expect(scroll.target == .resumeFollowing)
 }
 
 @Test func aCachedNotificationFocusIsReconciledLikeAKeptCard() throws {
@@ -307,17 +302,15 @@ let drafted = requestForOwnerJSON(
     let ask = try #require(cached.cards.first)
     let tap = Date(timeIntervalSince1970: 10)
     var held = PushedCards()
-    var scroll = ThreadScroll()
     held.hold(ask, at: tap)
-    scroll.go(.focus(ask.ref))
-    held.reconcile(cached, asked: tap, scroll: &scroll)
+    held.reconcile(cached, asked: tap)
     #expect(held.cards.isEmpty)
-    #expect(scroll.target == .focus(ask.ref))
+    #expect(!held.withdrawn.contains(ask.ref))
 
     held.hold(ask, at: tap)
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
-    held.reconcile(empty, asked: tap, scroll: &scroll)
-    #expect(scroll.target == .resumeFollowing)
+    held.reconcile(empty, asked: tap)
+    #expect(held.withdrawn.contains(ask.ref))
 }
 
 @Test func smartNotificationActionsShowRecommendedSecondaryReplyAndLaterUpToFour() throws {

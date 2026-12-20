@@ -7,11 +7,11 @@ import OwnerSettings
 import SwiftUI
 import UIKit
 
-/// The whole app: once paired and past onboarding, two tabs (Life's glass tabs under the field, `CompactTabs`, unless
+/// The whole app: once paired and past onboarding, three tabs (Life's glass tabs under the field, `CompactTabs`, unless
 /// the system has a vertical bar on the right edge, the Duo open on its side or folded and held sideways: there the
-/// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a clean chat-first thread with a bottom input bar and a top-right Pendant dot, Asks,
-/// Matters, and Profiles pushed natively over it (`OutsideThread`); and Messaging, his chats (`MessagingTab`). Before
-/// that, onboarding alone, no tab bar.
+/// system's own tabs; never a sidebar, owner 18 Dec 2026): Life, a pure chat with a bottom input bar and a top-right
+/// Pendant dot, Asks, Matters, and Profiles pushed natively over it (`OutsideThread`); Inbox, what waits on him
+/// (`InboxTab`); and Messaging, his chats (`MessagingTab`). Before that, onboarding alone, no tab bar.
 struct RootView: View {
     private struct UpdateWatch: Equatable {
         let pairing: PairedLife?
@@ -78,6 +78,15 @@ struct RootView: View {
                         Label(GlanceCopy.life, image: "tab.life")
                     }
                     .accessibilityIdentifier(AID.lifeTab)
+                    Tab(value: AppTab.inbox) {
+                        lifeEnvironment(InboxTab { page in bottomBar(under: page) })
+                            .toolbarVisibility(systemTabBar, for: .tabBar)
+                    } label: {
+                        let isOn: Bool = door.selectedTab == .inbox
+                        Label(GlanceCopy.inbox, image: isOn ? "tab.inbox" : "tab.inbox.outline")
+                    }
+                    .badge(life.inboxWaitingCount)
+                    .accessibilityIdentifier(AID.inboxTab)
                     Tab(value: AppTab.messaging) {
                         MessagingTab()
                             .toolbarVisibility(systemTabBar, for: .tabBar)
@@ -145,19 +154,11 @@ struct RootView: View {
                 isAsking = false
             }
         }
-        .onChange(of: door.fieldPages.map(\.id)) {
-            // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
-            life.cards.naming = nil
-            guard let edit = life.cards.draftEdit() else { return }
-            if case .ask(let presentation) = door.topField {
-                let topRef: String? =
-                    switch presentation.kind {
-                    case .ref(let id, _, _), .evidence(let id, _, _): id
-                    default: life.cards.openedAsk(for: presentation.id) ?? life.cards.openRef(onTop: door.askPages)
-                    }
-                if topRef == edit.ref { return }
-            }
-            life.cards.cancelDraftEdit()
+        .onChange(of: door.allFieldPages.map(\.id)) {
+            // Only actual push/dismiss clears naming, opened asks, or unmounted draft edits; tab switches keep them.
+            let mountedIDs = Set(door.allFieldPages.compactMap(\.what.askID))
+            let mountedRefs = Set(door.allFieldPages.compactMap { askRef(of: $0.what) })
+            life.cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, life.designCatalog)
         .environment(life.toasts)
@@ -275,6 +276,10 @@ struct RootView: View {
 
     /// The Life tab: the thread at the root of its `NavigationStack`, Asks, Matters, Profiles and files pushed on it.
     private var lifeTab: some View {
+        lifeEnvironment(lifeStack)
+    }
+
+    private var lifeStack: some View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack {
                 Palette.bg.ignoresSafeArea()
@@ -295,28 +300,32 @@ struct RootView: View {
                 if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
             }
         }
-        // On the stack, so the thread and every pushed page take them.
-        .environment(\.fillAsk, FillAsk(fill: fillAsk))
-        .environment(\.messageTranslationOwner, life.messaging.list.read.value?.owner)
-        .environment(
-            \.draftFileOpening,
-            DraftFileOpening(
-                open: { card, index, name, zoomFrom in
-                    door.open(
-                        .file(FilePresentation(name: name, source: .card(card, index: index))),
-                        zoomFrom: zoomFrom)
-                }, namespace: pageZoom
-            ) { token, name, zoomFrom in
-                door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
-            }
-        )
-        .selectionMenu { words in
-            [
-                UIAction(title: "Ask Life about this") { _ in
-                    fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+    }
+
+    /// On Life's and Inbox's stacks, so the thread, the Inbox and every page pushed on them take them.
+    private func lifeEnvironment(_ stack: some View) -> some View {
+        stack
+            .environment(\.fillAsk, FillAsk(fill: fillAsk))
+            .environment(\.messageTranslationOwner, life.messaging.list.read.value?.owner)
+            .environment(
+                \.draftFileOpening,
+                DraftFileOpening(
+                    open: { card, index, name, zoomFrom in
+                        door.open(
+                            .file(FilePresentation(name: name, source: .card(card, index: index))),
+                            zoomFrom: zoomFrom)
+                    }, namespace: pageZoom
+                ) { token, name, zoomFrom in
+                    door.open(.file(FilePresentation(name: name, source: .chat(token))), zoomFrom: zoomFrom)
                 }
-            ]
-        }
+            )
+            .selectionMenu { words in
+                [
+                    UIAction(title: "Ask Life about this") { _ in
+                        fillAsk("> " + words.replacingOccurrences(of: "\n", with: "\n> ") + "\n\n")
+                    }
+                ]
+            }
     }
 
     @ViewBuilder private var topControls: some View {
@@ -404,11 +413,37 @@ struct RootView: View {
         }
     }
 
+    private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
+        guard case .ask(let presentation) = page else { return nil }
+        return switch presentation.kind {
+        case .ref(let id, _, _), .evidence(let id, _, _): id
+        default:
+            life.cards.openedAsk(for: presentation.id)
+                ?? (fallbackAskPages.isEmpty ? nil : life.cards.openRef(onTop: fallbackAskPages))
+        }
+    }
+
+    /// The active draft edit only when its owning Ask page is on top of the selected tab, so an inactive Inbox draft
+    /// edit never hijacks Life's own chat field while staying preserved across tab switches.
+    private var activeDraftEdit: DraftEdit? {
+        guard let edit = life.cards.draftEdit(), let top = door.topField,
+            askRef(of: top, fallbackAskPages: door.askPages) == edit.ref
+        else { return nil }
+        return edit
+    }
+
+    private var activeNamingRef: String? {
+        guard let naming = life.cards.naming, let top = door.topField,
+            askRef(of: top, fallbackAskPages: door.askPages) == naming
+        else { return nil }
+        return naming
+    }
+
     private var askField: some View {
-        // While naming or editing a draft, the field binds directly to `ThreadRequests`'s own state (`namingWords` /
-        // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
-        let isNaming = life.cards.naming != nil
-        let isEditingDraft = life.cards.draftEdit() != nil
+        // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
+        // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
+        let isNaming = activeNamingRef != nil
+        let isEditingDraft = activeDraftEdit != nil
         let fieldText: Binding<String> =
             if isNaming {
                 Binding(get: { life.cards.namingWords }, set: { life.cards.namingWords = $0 })
@@ -423,7 +458,7 @@ struct RootView: View {
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.cards.draftEdit(),
+            draftEdit: activeDraftEdit,
             draftRows: Binding(
                 get: { life.cards.draftEditRows() },
                 set: { rows in rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1) } }),
@@ -508,7 +543,7 @@ struct RootView: View {
         switch screen {
         case .thread:
             toThread(animated: false)
-            thread.scroll.go(.follow(nil))
+            thread.scroll.go(.bottom)
         case .pendant:
             door.replace(with: .pendant)
         case .voices:
@@ -525,7 +560,7 @@ struct RootView: View {
     private func send(_ words: String) {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
-        if let submission = life.cards.captureDraftEditSubmission() {
+        if activeDraftEdit != nil, let submission = life.cards.captureDraftEditSubmission() {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
@@ -557,7 +592,9 @@ struct RootView: View {
         isAsking = false
         attachments = []
         if about != nil {
+            // Back on Life's chat root, wherever the item was open (Life's stack or Inbox's), to see the answer come.
             door.closeOverlays()
+            door.closeAll(in: .life)
         } else if screen.tab == Onboarding.setupInterviewTab {
             onboarding.answer(.setupInterview, isLeft: false)
         }
@@ -699,7 +736,7 @@ struct RootView: View {
             readForTap(pushId: pushId, entryId: trustedEntryId)
         case .removed:
             toThread()
-            thread.scroll.go(.follow(nil))
+            thread.scroll.go(.bottom)
             readForTap()
         }
     }

@@ -4,7 +4,7 @@ import LifeUI
 import SwiftUI
 
 /// A list of asks as text-first links (`ItemRow`, every voice in one `VoicesRow`, an `items` block's matter a
-/// `MatterLinkRow`): the one list every run of asks goes through (the opening's parts, what Life brought, an `items`
+/// `MatterLinkRow`): the one list every run of asks goes through (Inbox's parts, an `items`
 /// block, a matter's or a profile's asks), so rows sit the same distance apart everywhere. `more` asks held back end it
 /// as one pill, "Show N more" (plus a muted remaining count when `moreLeft > more`); its tap is `showMore`, and once
 /// shown "Show less" folds them back (`showLess`). A tap opens the ask's full-screen view; a card never unfolds in the
@@ -19,8 +19,6 @@ struct CardList: View {
     /// Optional labeled subsections rendered in order instead of a flat list (used by "Done, or still on?" in both
     /// folded and expanded states to split "Looks done" and "Still open").
     var sections: [Subsection]? = nil
-    /// Life brought them to the bottom of the thread on its own: each led by its context.
-    var isBrought = false
     var isOnTheirMatter = false
     /// How many rows the next "Show N more" tap reveals.
     var more = 0
@@ -81,7 +79,7 @@ struct CardList: View {
             case .ask(let ref):
                 // A matter page's rows include its own checks, which the thread's read never lists.
                 if let ask = isOnTheirMatter ? life.cards.askOnAMatter(ref) : life.cards.ask(ref) {
-                    ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter, isBrought: isBrought)
+                    ItemRow(ask: ask, isOnTheirMatter: isOnTheirMatter)
                         .appears(Motion.arrivesRow, reduced: Motion.fadeInOnly)
                 }
             case .matter(let id):

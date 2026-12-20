@@ -293,10 +293,17 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         public let parts: [Part]
     }
 
+    /// Cursor to continue reading older entries inside the same 3-day window (`read_life_conversation`).
+    public struct NextEntries: Decodable, Equatable, Sendable {
+        public let before: String
+        public let beforeId: Int
+    }
+
     /// Every ask of the page, the thread's then the opening screen's it does not hold (his steps, done or still on).
     public let cards: [RequestThreadItem]
     public let entries: [ThreadWireEntry]
     public let earlier: String?
+    public let nextEntries: NextEntries?
     public let version: String?
     public let opening: Opening?
     public struct Deleted: Decodable, Equatable, Sendable {
@@ -307,13 +314,16 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let matchedEntryId: Int?
     private let byRef: [String: RequestThreadItem]
 
-    private enum CodingKeys: String, CodingKey { case items, earlier, version, opening, matchedEntryId, deleted }
+    private enum CodingKeys: String, CodingKey {
+        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted
+    }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
+        nextEntries = try c.decodeIfPresent(NextEntries.self, forKey: .nextEntries)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []

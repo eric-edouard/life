@@ -117,9 +117,11 @@ import XCTest
 
     func testAChatLinkInACardOpensTheChat() {
         launch("MS3")
-        let more = app.buttons["Show 2 more"]
-        appears(more, "the opening list's more")
-        more.tap()
+        tap(AID.inboxTab)
+        let row = element(AID.askRow("dec_000000000019"))
+        if !row.waitForExistence(timeout: 2), app.buttons["Show 2 more"].exists {
+            app.buttons["Show 2 more"].tap()
+        }
         tap(AID.askRow("dec_000000000019"))
         let source = app.buttons["Ben, WhatsApp, 9 Dec"]
         appears(source, "the quote's source, a button that opens the chat")
@@ -253,6 +255,7 @@ import XCTest
         launch("C1")
         appears(field, "the thread")
         step(1)
+        tap(AID.inboxTab)
         tap(AID.askRow(Self.ask))
         let send = element(AID.askAnswer(Self.ask, "send"))
         appears(send, "Send")
@@ -400,12 +403,12 @@ import XCTest
 @MainActor final class Q1QuoteSourceTests: FlowTest {
     func testAQuoteSaysWhereItCameFrom() {
         launch("Q1")
-        // The card is the opening list's last: past its "Show 2 more".
-        let more = app.buttons["Show 2 more"]
-        appears(more, "the opening list's more")
-        more.tap()
+        tap(AID.inboxTab)
         let row = element(AID.askRow("dec_000000000019"))
-        appears(row, "the card in the opening list")
+        if !row.waitForExistence(timeout: 2), app.buttons["Show 2 more"].exists {
+            app.buttons["Show 2 more"].tap()
+        }
+        appears(row, "the card in Inbox")
         row.tap()
         let source = app.buttons["Relay Co, Mail, 7 Dec"]
         appears(source, "the quote's source, a button that opens the message")
@@ -421,9 +424,9 @@ import XCTest
 @MainActor final class C16OutdatedWhileOpenTests: FlowTest {
     func testOutdatedWhileOpen() {
         launch("C16")
-        // The ask is a row of the opening list: he opens it there, with no question of his own in the thread.
+        tap(AID.inboxTab)
         let row = element(AID.askRow(Self.ask))
-        appears(row, "the ask in the opening list")
+        appears(row, "the ask in Inbox")
         row.tap()
         appears(element(AID.askAnswer(Self.ask, "send")), "Send")
         step(1)
@@ -565,7 +568,6 @@ import XCTest
 @MainActor final class U1UnderWayRowOpensItsMatterTests: FlowTest {
     func testUnderWayRowOpensItsMatter() {
         launch("U1")
-        app.buttons["Show earlier"].tap()
         appears(text("Looking it up"), "the plain row, titled by its kind")
         XCTAssertFalse(app.buttons["Looking it up"].exists, "a row with no matter is not a button")
         let row = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Calling the repair shop")).firstMatch
@@ -582,6 +584,7 @@ import XCTest
         launch("U2")
         appears(field, "the thread")
         step(1)
+        tap(AID.inboxTab)
         tap(AID.askRow(Self.ask))
         let chip = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "made-up-quote.pdf")).firstMatch
         appears(chip, "the draft's file")
@@ -706,8 +709,6 @@ import XCTest
     func testKeyboardAndLongAnswer() {
         launch("Keyboard")
         appears(field, "the composer")
-        // The answer from before the app opened waits behind Show earlier.
-        app.buttons["Show earlier"].tap()
         appears(text("An answer."), "the short answer")
         field.tap()
         let keyboard = app.keyboards.firstMatch
@@ -773,6 +774,7 @@ import XCTest
 @MainActor final class V1NamingAVoiceTests: FlowTest {
     func testNamingAVoice() {
         launch("V1")
+        tap(AID.inboxTab)
         tap(AID.voicesRow)
         // The list: every waiting voice, nothing answered from it, and nothing auto-plays on appear (Rule 10).
         appears(element(AID.voicesListRow("dec_000000000042")), "the list of voices")

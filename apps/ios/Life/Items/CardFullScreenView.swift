@@ -42,6 +42,7 @@ struct AskPresentation: Identifiable {
 struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dismiss) private var dismiss
 
     private var resolution: CardViewResolution {
@@ -165,6 +166,8 @@ struct CardFullScreenView: View {
                     seedInitialAsk()
                 }
                 .onDisappear {
+                    let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentation.id } ?? false
+                    guard !isStillMounted else { return }
                     life.cards.closeOpenedAsk(id: presentation.id)
                     if isEditingThisDraft { life.cards.cancelDraftEdit() }
                 }

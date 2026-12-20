@@ -31,7 +31,6 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @State private var contextPosition = ScrollPosition()
     @State private var actionsPosition = ScrollPosition()
     @State private var containerSize: CGSize = .zero
-    @State private var pageTopY: CGFloat = 0
     @State private var contextHeight: CGFloat = 0
     @State private var actionsHeight: CGFloat = 0
     @State private var scrollState = DuoCardLayout.ScrollState()
@@ -40,7 +39,6 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     @State private var pendingRestore: PendingScrollRestore?
     @State private var scrollRestoreTask: Task<Void, Never>?
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
-    @Environment(Toasts.self) private var toasts: Toasts?
 
     private enum PendingScrollRestore: Equatable {
         case toSplit(context: Double, actions: Double)
@@ -51,12 +49,6 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         let offsetY: CGFloat
         let contentHeight: CGFloat
         let containerHeight: CGFloat
-    }
-
-    /// Top inset below the navigation bar applied outside the scroll viewport so a floating toast (`ToastHost`) stays
-    /// clear of a page’s title at rest and throughout scrolling on every device height (SHARED-RULES §5).
-    private var toastClearance: CGFloat {
-        toasts?.clearance(above: pageTopY) ?? Metrics.Spacing.zero
     }
 
     /// Bottom padding tall enough that the last answer and its effect line scroll completely clear of the soft bottom edge.
@@ -120,12 +112,11 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                 columnSpacing: Metrics.Spacing.xl,
                 stackSpacing: Metrics.Spacing.l,
                 readingWidth: Metrics.cardReadingWidth,
-                splitHeight: max(0, containerSize.height - toastClearance)
+                splitHeight: max(0, containerSize.height)
             ) {
                 paneScroll(
                     position: $contextPosition,
                     followsKeyboard: false,
-                    isScrolled: liveContextOffset > 1,
                     measuredHeight: $contextHeight,
                     onMetrics: { metrics in
                         liveContextOffset = metrics.offsetY
@@ -147,7 +138,6 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
                     paneScroll(
                         position: $actionsPosition,
                         followsKeyboard: isSplit,
-                        isScrolled: liveActionsOffset > 1,
                         measuredHeight: $actionsHeight,
                         onMetrics: { metrics in
                             liveActionsOffset = metrics.offsetY
@@ -196,15 +186,11 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
             }
             scrollState.recordSingleScroll(Double(metrics.offsetY))
         }
-        .fadesBelowToast(isShown: toastClearance > 0)
-        .padding(.top, toastClearance)
-        .motion(Motion.toast, value: toastClearance)
         .environment(\.isDuoSplitPane, isSplit)
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-        } action: { frame in
-            containerSize = frame.size
-            pageTopY = frame.minY
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: { size in
+            containerSize = size
         }
         .onChange(of: isSplit) { wasSplit, nowSplit in
             restoreScrollAfterRotation(wasSplit: wasSplit, nowSplit: nowSplit)
@@ -303,7 +289,7 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
     }
 
     private func paneScroll<Pane: View>(
-        position: Binding<ScrollPosition>, followsKeyboard: Bool, isScrolled: Bool,
+        position: Binding<ScrollPosition>, followsKeyboard: Bool,
         measuredHeight: Binding<CGFloat>,
         onMetrics: @escaping (ScrollMetrics) -> Void, @ViewBuilder body: () -> Pane
     ) -> some View {
@@ -328,7 +314,6 @@ struct PageShell<Content: View, Actions: View, Trailing: View>: View {
         .scrollBounceBehavior(isSplit ? .always : .basedOnSize, axes: .vertical)
         .scrollContentBackground(.hidden)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
-        .fadesBelowToast(isShown: isSplit && isScrolled)
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition(position)
         .modifier(OptionalKeyboardScroll(position: position, isEnabled: followsKeyboard))
@@ -400,24 +385,6 @@ private struct OptionalKeyboardScroll: ViewModifier {
             content.scrollsToBottomWithKeyboard($position)
         } else {
             content
-        }
-    }
-}
-
-extension View {
-    /// Softens scrolled content as it leaves the top of a page padded below a floating toast (`ToastHost`). Keeps a
-    /// single stable view identity so inner `ScrollView` state and its soft edges survive toast transitions.
-    func fadesBelowToast(isShown: Bool) -> some View {
-        mask {
-            VStack(spacing: Metrics.Spacing.zero) {
-                LinearGradient(
-                    colors: [Palette.fg.opacity(isShown ? 0 : 1), Palette.fg],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: isShown ? Metrics.Spacing.l : Metrics.Spacing.zero)
-                Rectangle()
-            }
-            .ignoresSafeArea(edges: isShown ? .bottom : .all)
         }
     }
 }

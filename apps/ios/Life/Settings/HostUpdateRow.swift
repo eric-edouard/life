@@ -12,7 +12,7 @@ struct HostUpdateRow: View {
     var body: some View {
         let updates = life.hostUpdates
         if let paired = life.pairedLife, let exchange = life.hostExchange,
-            updates.showsInThread || (inSettings && (updates.notice != nil || updates.status != nil))
+            updates.showsInInbox || (inSettings && (updates.notice != nil || updates.status != nil))
         {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text(title(updates)).font(.threadBody).fontWeight(.semibold)

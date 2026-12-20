@@ -15,12 +15,17 @@ struct FillAsk {
 }
 
 extension ComposerOwner {
-    /// Life's field's owner, from Life's pages only (never Messaging's): what a trip to another tab never changes.
+    /// Life's field's owner, from the active Life or Inbox tab's pages only (never Messaging's).
     @MainActor static func current(door: OutsideThreadDoor, life: LifeStore) -> Self {
-        if let naming = life.cards.naming { return .naming(naming) }
         guard let top = door.topField else { return .thread }
         switch top {
         case .ask(let presentation):
+            let resolvedRef: String? =
+                switch presentation.kind {
+                case .ref(let id, _, _), .evidence(let id, _, _): id
+                default: life.cards.openedAsk(for: presentation.id)
+                }
+            if let naming = life.cards.naming, resolvedRef == naming { return .naming(naming) }
             if case .voices = presentation.kind, life.cards.openedAsk(for: presentation.id) == nil {
                 return .voices(presentation.id)
             }

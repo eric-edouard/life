@@ -30,18 +30,13 @@ public struct PushedCards {
     public mutating func pruneWithdrawn(keeping activeRefs: Set<String>) { withdrawn.formIntersection(activeRefs) }
 
     public mutating func reconcile(
-        _ read: ThreadRead, asked: Date, scroll: inout ThreadScroll, watching: [String] = []
+        _ read: ThreadRead, asked: Date, watching: [String] = []
     ) {
         if lastReconciled.map({ !(asked < $0.asked) }) ?? true {
             lastReconciled = (asked: asked, refs: Set(read.cards.map(\.ref)))
         }
         withdrawn = withdrawn.filter { read.ask($0) == nil }
         for item in held where !(asked < item.at) && read.ask(item.ask.ref) == nil { withdrawn.insert(item.ask.ref) }
-        if case .focus(let ref) = scroll.target,
-            held.contains(where: { $0.ask.ref == ref && !(asked < $0.at) }), read.ask(ref) == nil
-        {
-            scroll.go(.resumeFollowing)
-        }
         held.removeAll { !(asked < $0.at) }
         for ref in watching where read.ask(ref) == nil && !held.contains(where: { $0.ask.ref == ref }) {
             withdrawn.insert(ref)

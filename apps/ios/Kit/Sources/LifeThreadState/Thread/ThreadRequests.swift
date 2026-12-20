@@ -12,6 +12,8 @@ import Observation
 public final class ThreadRequests {
     /// The newest page of his thread, of which only the asks are read here (the entries are `LifeThread`'s).
     public var resolutions: [UUID: CardViewResolution] = [:]
+    /// Live Inbox sections, retaining rows settled during this visit so Undo and Rate remain reachable.
+    public private(set) var inbox = InboxState()
     public let readStore: ReadStore<ThreadRead>
     public var read: ReadState<ThreadRead> {
         get { readStore[""] }
@@ -62,6 +64,21 @@ public final class ThreadRequests {
         resolutions[id] = nil
         openedAsks.remove(id)
         pushedCards.pruneWithdrawn(keeping: Set(openedAsks.cardRefs.map(latestRef(from:))))
+    }
+
+    /// Reconciles mounted Ask pages across Life and Inbox stacks: closes dismissed pages and ends naming or Life-field
+    /// draft edits (releasing their Matter hold) only when their owning page is no longer mounted on either tab.
+    public func reconcileMountedAskPages(mountedIDs: Set<UUID>, mountedRefs: Set<String>) {
+        for id in openedAsks.ids where !mountedIDs.contains(id) {
+            closeOpenedAsk(id: id)
+        }
+        if let naming, !mountedRefs.contains(naming) {
+            self.naming = nil
+            self.namingWords = ""
+        }
+        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) {
+            cancelDraftEdit()
+        }
     }
 
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
@@ -210,6 +227,7 @@ public final class ThreadRequests {
         (read, queued, flushingRef, caughtUp, taps, pushedCards, answeredAsks, matterChecks, openedAsks) = (
             ReadState(), QueuedAnswers(), nil, nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
+        inbox = InboxState()
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
     }
@@ -269,12 +287,12 @@ public final class ThreadRequests {
     }
 
     /// Drop pushes adopted by the read. Keep unlisted answers and open matter checks.
-    public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+    public func reconcile(_ read: ThreadRead, asked: Date) {
         // A check the thread now lists is the thread's: kept before its first read, it leaves the matter's.
         matterChecks = matterChecks.mapValues { $0.filter { read.ask($0.ref) == nil } }
         let onMatters = Set(matterChecks.values.flatMap { $0.map(\.ref) })
         pushedCards.reconcile(
-            read, asked: asked, scroll: &scroll,
+            read, asked: asked,
             watching: openedAsks.cardRefs.map(latestRef(from:)).filter { !onMatters.contains($0) })
         for ref in draftEdits.keys where isClosed(ref, in: read) { endDraftEdit(ref) }
         // A name he is typing also ends when nothing knows its ask any more.
@@ -286,7 +304,14 @@ public final class ThreadRequests {
         }
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+        inbox.apply(read, lookup: ask)
     }
+
+    /// Seeds Inbox sections from a cached thread read on launch.
+    public func syncInbox(_ read: ThreadRead) { inbox.apply(read, lookup: ask) }
+
+    /// Clears retained settled rows on an explicit pull-to-refresh of Inbox.
+    public func refreshInbox(_ read: ThreadRead) { inbox.clearSettled(from: read, lookup: ask) }
 
     /// Whether `ref` closed in `read`: withdrawn, or it or its newest card no longer answerable.
     private func isClosed(_ ref: String, in read: ThreadRead) -> Bool {

@@ -50,10 +50,10 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
     let offer = try snapshot("available")
     _ = await updates.refresh(paired) { _, _ in .status(offer) }
     await updates.choose(.later, status: offer, for: paired) { _, _ in .received }
-    #expect(!updates.showsInThread)
+    #expect(!updates.showsInInbox)
     let quiet = try snapshot("available", deferred: true)
     _ = await updates.refresh(paired) { _, _ in .status(quiet) }
-    #expect(!updates.showsInThread && updates.canChoose)
+    #expect(!updates.showsInInbox && updates.canChoose)
     await updates.choose(.update, status: quiet, for: paired) { _, _ in .received }
     #expect(updates.expected == "2.0.0")
     _ = await updates.refresh(paired) { _, _ in .status(try snapshot("rolledBack", "3.0.0")) }

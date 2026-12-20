@@ -2,61 +2,27 @@
 import Foundation
 import Testing
 
-@Test func newestIntentOwnsTheScroll() {
-    let a = UUID(), b = UUID()
+@Test func scrollJumpsCarryUniqueTokensEvenForTheSameEntry() throws {
+    let entryID = UUID()
     var scroll = ThreadScroll()
-    scroll.go(.follow(a))
-    #expect(
-        scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 20), viewport: 600)?.destination
-            == .bottom)
-    #expect(
-        scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 800), viewport: 600)?.destination
-            == .offset(100))
-    scroll.go(.focus("card/b"))
-    let focus = scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 800), viewport: 600)
-    #expect(focus?.destination == .offset(100))
-    scroll.paused = true
-    #expect(scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 800), viewport: 600) == nil)
-    scroll.go(.focus("card/b"))
-    #expect(scroll.move(latest: a, frame: ThreadScroll.Frame(top: 100, height: 800), viewport: 600) != focus)
-    scroll.go(.pendingFocus)
-    let pending = scroll.request
-    scroll.go(.follow(b))
-    scroll.resolve("card/b", request: pending)
-    #expect(scroll.move(latest: b, frame: nil, viewport: 600)?.destination == .bottom)
-    #expect(scroll.answerID(latest: a) == b)
-}
+    #expect(scroll.jump == nil)
 
-@Test func anAskFromHiddenHistoryOrAVoiceGroupGetsItsOwnFocus() {
-    var scroll = ThreadScroll()
-    scroll.go(.focus("voice/grouped"))
-    #expect(scroll.move(latest: nil, frame: nil, viewport: 600) == nil)
-    let frame = ThreadScroll.Frame(top: 900, height: 300)
-    #expect(scroll.move(latest: nil, frame: frame, viewport: 600)?.destination == .offset(900))
-}
+    scroll.go(.entry(entryID))
+    let first = try #require(scroll.jump)
+    #expect(first.target == .entry(entryID))
 
-@Test func setupAppendsAfterHandScrollWithoutTakingFocus() {
-    var scroll = ThreadScroll()
-    let before = scroll.move(latest: nil, frame: nil, viewport: 600)
-    #expect(before?.destination == .bottom)
-    scroll.paused = true
-    // Setup adds its turn to the thread's content, not a new navigation intent.
-    #expect(scroll.move(latest: nil, frame: nil, viewport: 600) == nil)
-    scroll.go(.focus("card/new"))
-    let frame = ThreadScroll.Frame(top: 800, height: 100)
-    #expect(scroll.move(latest: nil, frame: frame, viewport: 600)?.destination == .offset(800))
-}
+    // Repeat notification tap to the same entry UUID generates a fresh token so SwiftUI `.onChange` fires again.
+    scroll.go(.entry(entryID))
+    let second = try #require(scroll.jump)
+    #expect(second.target == .entry(entryID))
+    #expect(second.token != first.token)
 
-@Test func missedNotificationResumesFollowingWithoutJumping() {
-    var scroll = ThreadScroll()
-    scroll.go(.pendingFocus)
-    let pending = scroll.request
-    #expect(scroll.move(latest: nil, frame: nil, viewport: 600) == nil)
-    scroll.resolve(nil, request: pending)
-    let resumed = scroll.move(latest: nil, frame: nil, viewport: 600)
-    #expect(resumed?.destination == .bottom)
-    #expect(scroll.destination(of: resumed, after: nil) == nil)
-    let latest = UUID()
-    let next = scroll.move(latest: latest, frame: .init(top: 300, height: 800), viewport: 600)
-    #expect(scroll.destination(of: next, after: resumed) == .offset(300))
+    // Clearing an old token never clears a newer jump.
+    scroll.clear(first.token)
+    #expect(scroll.jump == second)
+    scroll.clear(second.token)
+    #expect(scroll.jump == nil)
+
+    scroll.go(.bottom)
+    #expect(scroll.jump?.target == .bottom)
 }

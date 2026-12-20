@@ -30,6 +30,7 @@ struct VoicesFullScreenContent: View {
     /// The answer he tapped last: its pill spins while Life takes it.
     @State private var tapped: String?
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(Toasts.self) private var toasts: Toasts?
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var size
@@ -126,6 +127,8 @@ struct VoicesFullScreenContent: View {
             life.cards.changeOpenedAsk(id: presentationID, ref.map { .open($0) } ?? .clear)
         }
         .onDisappear {
+            let isStillMounted = door?.allFieldPages.contains { $0.what.askID == presentationID } ?? false
+            guard !isStillMounted else { return }
             if life.voiceNameTypedHandler?.id == presentationID { life.voiceNameTypedHandler = nil }
             life.cards.closeOpenedAsk(id: presentationID)
         }

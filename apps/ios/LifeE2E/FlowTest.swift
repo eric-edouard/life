@@ -117,11 +117,12 @@ class FlowTest: XCTestCase {
         rows.element(boundBy: rows.count - 1).tap()
     }
 
-    /// The draft Life brings once the screen is open (the scenario's step 1 adds it): its row lands at the bottom, opens
-    /// the ask, then is sent in one tap and settled.
+    /// A new draft arrives in Inbox (the scenario's step 1 adds it): opens Inbox, taps the ask, sends in one tap, and
+    /// verifies the settled row stays visible in Inbox so Undo/Rate remain reachable.
     func sendTheBroughtDraft() {
         appears(field, "the thread")
         step(1)
+        tap(AID.inboxTab)
         tap(AID.askRow(Self.ask))
         tap(AID.askAnswer(Self.ask, "send"))
         rowSays(Self.settled)
