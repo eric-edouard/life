@@ -1698,7 +1698,7 @@ extension OmiFirmwareGate {
             #expect(await eventually { await harness.stored == Array(0..<100) })
         }
         #expect(
-            await harness.sink.lives.count == 1, "reconnected 3.0.20 ring reuses omi-ring-legacy without duplicates")
+            await harness.sink.lives.count == 1, "reconnected 3.0.20 ring reuses omi-ring-unnamed without duplicates")
         #expect(await harness.sink.pages.count == 100)
         #expect(try await harness.sink.store.incidents().isEmpty)
     }

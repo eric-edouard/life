@@ -20,11 +20,11 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
         #expect(try await source.persist(page) == .stored)
     }
 
-    let ring = try await source.flashLife(deviceID: device, evidence: "omi-ring-legacy")
+    let ring = try await source.flashLife(deviceID: device, evidence: "omi-ring-unnamed")
     if previousRingHadAudio { try await save(ring.base + 9, at: start - 60) }
     let live = try await source.startOmiLive(deviceID: device, ringWrite: 10)
     try await save(live.base, at: start)
-    let resumed = try await source.legacyOmiRing(deviceID: device, read: 10, write: 11)
+    let resumed = try await source.unnamedOmiRing(deviceID: device, read: 10, write: 11)
     try await save(resumed.base + 10, at: start + 2700)
 
     let scan = try await PageScan.scan(source, deviceID: device, afterSeq: 0)
@@ -53,11 +53,11 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
         }
     }
 
-    let ring = try await source.legacyOmiRing(deviceID: device, read: 0, write: 30)
+    let ring = try await source.unnamedOmiRing(deviceID: device, read: 0, write: 30)
     try await store(ring, 0..<10, start)
     let live = try await source.startOmiLive(deviceID: device, ringWrite: 30)
     try await store(live, 0..<30, start + 60)
-    let resumed = try await source.legacyOmiRing(deviceID: device, read: 10, write: 60)
+    let resumed = try await source.unnamedOmiRing(deviceID: device, read: 10, write: 60)
     try await store(resumed, 10..<30, start + 1)
     try await store(resumed, 30..<60, start + 2760)
     let scanner = try TimelineScanner(
@@ -86,7 +86,7 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
 @Test func omiReconnectCannotAckPastAnEarlierHoleOrUseReceiptsAfterReset() async throws {
     let source = try ScannerFixture().source
     let device = DeviceKind.omi.deviceID
-    let ring = try await source.legacyOmiRing(deviceID: device, read: 0, write: 2)
+    let ring = try await source.unnamedOmiRing(deviceID: device, read: 0, write: 2)
     func save(_ index: UInt64, byte: UInt8 = 1) async throws -> PersistOutcome {
         try await source.persist(
             RawPage(
@@ -95,11 +95,11 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
     }
     #expect(try await save(ring.base) == .stored)
     _ = try await source.startOmiLive(deviceID: device, ringWrite: 2)
-    let middle = try await source.legacyOmiRing(deviceID: device, read: 1, write: 3)
+    let middle = try await source.unnamedOmiRing(deviceID: device, read: 1, write: 3)
     #expect(try await save(middle.base + 2) == .stored)
     _ = try await source.startOmiLive(deviceID: device, ringWrite: 3)
     _ = try await source.startOmiLive(deviceID: device, ringWrite: 3)
-    let resumed = try await source.legacyOmiRing(deviceID: device, read: 0, write: 4)
+    let resumed = try await source.unnamedOmiRing(deviceID: device, read: 0, write: 4)
     func ack(_ life: FlashLife) async throws -> UInt64? {
         try await life.contiguousRun(from: 0, through: 3) { index in
             try await source.ackableIndex(deviceID: device, startingAt: index)
@@ -113,7 +113,7 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
     #expect(try await ack(resumed) == 2)
     #expect(try await save(ring.base + 1, byte: 2) == .conflict)
     #expect(try await ack(resumed) == 0)
-    let cleared = try await source.legacyOmiRing(deviceID: device, read: 0, write: 1)
+    let cleared = try await source.unnamedOmiRing(deviceID: device, read: 0, write: 1)
     #expect(cleared.base(for: 0) > resumed.base)
     #expect(try await ack(cleared) == nil)
 }

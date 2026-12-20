@@ -180,10 +180,10 @@ public actor SourceStore: PageSink {
     public func flashLife(deviceID: String, evidence: String?) throws -> FlashLife {
         let latest = try latestLife(deviceID)
         if let latest, evidence == nil || evidence == latest.evidence { return FlashLife(number: latest.number) }
-        // Legacy Omi offline rings reuse their last ring life across intervening live-stream lives so replayed ring
+        // Unnamed Omi offline rings reuse their last ring life across intervening live-stream lives so replayed ring
         // records after a mid-drain disconnect still dedupe cleanly.
-        if evidence == "omi-ring-legacy", latest?.evidence?.hasPrefix("omi-live-") == true,
-            let ringLife = try latestLife(deviceID, evidence: "omi-ring-legacy")
+        if evidence == "omi-ring-unnamed", latest?.evidence?.hasPrefix("omi-live-") == true,
+            let ringLife = try latestLife(deviceID, evidence: "omi-ring-unnamed")
         {
             return FlashLife(number: ringLife.number)
         }
@@ -191,7 +191,7 @@ public actor SourceStore: PageSink {
         return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: evidence, reason: reason)
     }
 
-    private static let ringBoundary = "omi-ring-legacy:"
+    private static let ringBoundary = "omi-ring-unnamed:"
 
     /// Reserve the next offline range together with the live range. A crash between those writes must not
     /// leave a live range without its boundary. Named rings continue to use their hardware identity.
@@ -209,9 +209,9 @@ public actor SourceStore: PageSink {
 
     /// INFO.write at subscription is the first sequence that can follow that live interval. Recover just
     /// the intervals crossed by this download. A counter reset cuts off all prior receipts.
-    public func legacyOmiRing(deviceID: String, read: UInt64, write: UInt64) throws -> FlashLife {
+    public func unnamedOmiRing(deviceID: String, read: UInt64, write: UInt64) throws -> FlashLife {
         guard var row = try latestLife(deviceID), row.evidence?.hasPrefix(Self.ringBoundary) == true else {
-            return try flashLife(deviceID: deviceID, evidence: "omi-ring-legacy")
+            return try flashLife(deviceID: deviceID, evidence: "omi-ring-unnamed")
         }
         var life = FlashLife(number: row.number)
         while let evidence = row.evidence, evidence.hasPrefix(Self.ringBoundary) {
@@ -231,7 +231,7 @@ public actor SourceStore: PageSink {
                     AND (evidence IS NULL OR evidence NOT GLOB 'omi-live-*') ORDER BY life DESC LIMIT 1
                     """, [.text(deviceID), .int(row.number)], row: { ($0.int(0), $0.text(1)) }
                 ).first,
-                previous.1 == "omi-ring-legacy" || previous.1.hasPrefix(Self.ringBoundary)
+                previous.1 == "omi-ring-unnamed" || previous.1.hasPrefix(Self.ringBoundary)
             else { throw SourceStoreError.invalidRingBoundary }
             row = previous
             life.earlier.append(.init(end: end, base: FlashLife(number: row.number).base))
@@ -242,10 +242,10 @@ public actor SourceStore: PageSink {
 
     public func startNewFlashLife(deviceID: String, reason: String) throws -> FlashLife {
         let latest = try latestLife(deviceID)
-        let legacy =
+        let isUnnamedRing =
             latest?.evidence?.hasPrefix("omi-live-") == true
             || latest?.evidence?.hasPrefix(Self.ringBoundary) == true
-        let inherited = legacy ? "omi-ring-legacy" : latest?.evidence
+        let inherited = isUnnamedRing ? "omi-ring-unnamed" : latest?.evidence
         return try startLife(deviceID, number: (latest?.number ?? 0) + 1, evidence: inherited, reason: reason)
     }
 

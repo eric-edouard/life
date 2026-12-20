@@ -93,18 +93,18 @@ public actor DrainCoordinator: OmiUpdateDrain {
         var omiHadAdvanceTimeout = false
         /// Last custody `ring_id` seen on this connection, so a clear while connected starts a new flash life cleanly.
         var omiRingID: UInt64?
-        /// Disjoint flash life for legacy Omi (`3.0.20–3.0.22`) live-persisted `OmiRecord`s.
+        /// Disjoint flash life for pre-custody Omi (`3.0.20–3.0.22`) phone-persisted live `OmiRecord`s.
         var omiLiveLife: FlashLife?
-        var omiLegacyPackFrames: [Data] = []
-        var omiLegacyPackStartMillis: Int64?
-        var omiLegacyLastTimestampMillis: Int64?
-        var omiLegacyNextSeq: UInt64 = 0
-        var omiLegacyPersistQueue: [OmiLegacyRecord] = []
-        var omiLegacyPersisting = false
-        var omiLegacyPendingGap = false
-        var omiLegacyLastPersistedSeq: UInt64?
-        var omiLegacyLastPersistedAt: Date?
-        var omiLegacyLastPublishedAt: Date?
+        var omiLivePackFrames: [Data] = []
+        var omiLivePackStartMillis: Int64?
+        var omiLiveLastTimestampMillis: Int64?
+        var omiLiveNextSeq: UInt64 = 0
+        var omiLivePersistQueue: [OmiLiveRecord] = []
+        var omiLivePersisting = false
+        var omiLivePendingGap = false
+        var omiLiveLastPersistedSeq: UInt64?
+        var omiLiveLastPersistedAt: Date?
+        var omiLiveLastPublishedAt: Date?
         /// True only once the offline SD ring drain on this connection has confirmed caught-up (never after `.incomplete`).
         var omiOfflineDrainCaughtUp = false
     }
@@ -238,10 +238,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
         if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
             await resumeDownloadIfReady(generation)
         } else if let current = session, current.kind == .omi,
-            case .live(.legacyPersisted) = current.omiCustodyState,
+            case .live(.phonePersisted) = current.omiCustodyState,
             current.drain == nil, current.omiOfflineDrainCaughtUp
         {
-            await flushLegacyLive(generation)
+            await flushPhonePersistedLive(generation)
         } else {
             await startCycle(generation)
         }
@@ -251,7 +251,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// No-op while disconnected, before the Pendant first answered, or while another query is still open.
     func refreshStatus() async {
         guard let current = session, current.hasReplied, current.queries.isEmpty, omiWindow == nil else { return }
-        if current.kind == .omi, case .live(.legacyPersisted) = current.omiCustodyState, current.drain == nil {
+        if current.kind == .omi, case .live(.phonePersisted) = current.omiCustodyState, current.drain == nil {
             await transport.readBattery()
             return
         }
@@ -357,7 +357,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
                 case .subscribing, .live: true
                 default: false
                 }
-            rescueLegacyLiveFrames()
+            rescuePhonePersistedLiveFrames()
             current.omiLiveIdleFlushTask?.cancel()
             session?.omiLiveIdleFlushTask = nil
             session?.omiLiveIdleDeadline = nil
@@ -550,7 +550,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private func endSession() {
         // Pages that arrived are still stored: an Omi on 3.0.21 freed them on delivery. Nothing here ACKs; the drain
         // and partial fragments belong to the connection and go.
-        rescueLegacyLiveFrames()
+        rescuePhonePersistedLiveFrames()
         session?.omiLiveIdleFlushTask?.cancel()
         if let drain = session?.drain, !drain.queue.isEmpty {
             let rescue = Task {
@@ -785,10 +785,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
                 guard let current = session, current.generation == generation else { return }
                 if current.kind == .omi {
-                    if case .live(.legacyPersisted) = current.omiCustodyState,
+                    if case .live(.phonePersisted) = current.omiCustodyState,
                         current.drain == nil, current.omiOfflineDrainCaughtUp
                     {
-                        await flushLegacyLive(generation)
+                        await flushPhonePersistedLive(generation)
                     } else {
                         await startCycle(generation)
                     }
