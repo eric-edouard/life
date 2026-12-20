@@ -18,7 +18,6 @@ import { createApp } from "../app";
 import { applyMacEvent } from "../mac/mac-transitions";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";
-import type { Job } from "../store/jobs";
 import { admit, QUIET_RANGES_FROM } from "../store/jobs";
 import { quietIn, touchesQuiet } from "../store/quiet-ranges";
 import { setSwitches } from "../store/switches";
@@ -109,7 +108,14 @@ const pieces: Piece[] = await Promise.all(
     })
   )
 );
-const [a, b, c] = pieces;
+const pieceAt = (i: number): Piece => {
+  const piece = pieces[i];
+  if (piece === undefined) {
+    throw new Error(`fragments.json has no fragment ${i}`);
+  }
+  return piece;
+};
+const [a, b, c] = [pieceAt(0), pieceAt(1), pieceAt(2)];
 const lastEnd = (p: Piece) => p.map.segments.at(-1)?.[1] ?? 0;
 
 function putFragment(
@@ -284,10 +290,10 @@ test("a wake on a later fragment splits pre-wake fragments into their own job", 
       .from(events)
       .where(eq(events.name, "mai.completed"))
       .all()
-      .map((e) => e.fields);
+      .map((e) => z.object({ job: z.string() }).parse(e.fields).job);
     expect(completed).toHaveLength(2);
     for (const job of jobs()) {
-      expect(completed.filter((f) => f?.job === job.id)).toHaveLength(1);
+      expect(completed.filter((id) => id === job.id)).toHaveLength(1);
     }
     expect(
       env.db
