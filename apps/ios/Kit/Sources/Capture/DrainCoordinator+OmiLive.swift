@@ -93,7 +93,7 @@ extension DrainCoordinator {
         await transport.setOmiLiveStreaming(true)
         let timeout = configuration.replyTimeout
         Task {
-            try? await clock.sleep(for: timeout)
+            do { try await clock.sleep(for: timeout) } catch { return }
             await self.omiLiveSubscribeTimedOut(generation)
         }
     }
@@ -123,7 +123,7 @@ extension DrainCoordinator {
 
         let timeout = configuration.replyTimeout
         Task {
-            try? await clock.sleep(for: timeout)
+            do { try await clock.sleep(for: timeout) } catch { return }
             await self.omiCustodyEnableTimedOut(requestID, generation)
         }
 
@@ -157,7 +157,7 @@ extension DrainCoordinator {
         await transport.setOmiLiveStreaming(true)
         let timeout = configuration.replyTimeout
         Task {
-            try? await clock.sleep(for: timeout)
+            do { try await clock.sleep(for: timeout) } catch { return }
             await self.omiLiveSubscribeTimedOut(generation)
         }
     }
@@ -281,22 +281,30 @@ extension DrainCoordinator {
         guard !remaining.isEmpty else { return }
         let slot = deviceIDs(.omi)
         let sink = sink
+        let event = event
         let write = current.omiRingID == nil ? (current.codec as? OmiCodec)?.ring?.write : nil
         let rescue = Task {
             let life: FlashLife
             if let existingLiveLife {
                 life = existingLiveLife
-            } else if let created = try? await sink.startOmiLive(deviceID: slot, ringWrite: write) {
-                life = created
             } else {
-                return
+                do {
+                    life = try await sink.startOmiLive(deviceID: slot, ringWrite: write)
+                } catch {
+                    event("omi.live_rescue_failed", ["stage": "start", "error": String(describing: error)])
+                    return
+                }
             }
             for item in remaining {
                 let raw = RawPage(
                     key: PageKey(deviceID: slot, index: life.base + item.seq),
                     session: 0, deviceTimeMillis: item.timestampMillis,
                     payload: item.record, receivedAt: item.receivedAt)
-                _ = try? await sink.persist(raw)
+                do {
+                    _ = try await sink.persist(raw)
+                } catch {
+                    event("omi.live_rescue_failed", ["stage": "persist", "error": String(describing: error)])
+                }
             }
         }
         persistTasks = persistTasks.suffix(15) + [rescue]
@@ -405,7 +413,13 @@ extension DrainCoordinator {
         for (offset, bytes) in records.enumerated() {
             let seq = current.omiLiveNextSeq
             current.omiLiveNextSeq += 1
-            let decodedFrames = (try? OmiRecord(decoding: bytes).frames) ?? []
+            let decodedFrames: [Data]
+            do {
+                decodedFrames = try OmiRecord(decoding: bytes).frames
+            } catch {
+                event("omi.live_decode_failed", ["error": String(describing: error)])
+                decodedFrames = []
+            }
             current.omiLivePersistQueue.append(
                 OmiLiveRecord(
                     seq: seq, timestampMillis: Int64(stampSeconds) * 1000,

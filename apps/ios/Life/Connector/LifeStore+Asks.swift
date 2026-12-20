@@ -1,8 +1,9 @@
-import LifeNavigation
-import LifeWire
-import LifeUI
 import Foundation
+import LifeNavigation
+import LifeUI
+import LifeWire
 import UIKit
+import os
 
 extension LifeStore {
     // MARK: Files
@@ -52,11 +53,15 @@ extension LifeStore {
     /// pairing generation so a re-pair mid-download never shows a stale computer's artifact.
     func artifactPreview(_ ref: ArtifactRef) async -> ArtifactPreviewPayload? {
         guard let life = pairedLife else { return nil }
-        guard
-            let payload = try? await api.readArtifactPreview(ref, for: life.target),
-            life.generation == parties.generation.current
-        else { return nil }
-        return payload
+        do {
+            let payload = try await api.readArtifactPreview(ref, for: life.target)
+            guard life.generation == parties.generation.current else { return nil }
+            return payload
+        } catch {
+            Logger(subsystem: "com.ericedouard.life", category: "artifact-preview")
+                .error("Failed to read artifact preview: \(String(describing: type(of: error)))")
+            return nil
+        }
     }
 
     /// A file opened full page, on the phone: his ask's as `fileOnPhone(_:)` keeps it; a card's or a chat's read from Life

@@ -148,7 +148,7 @@
                 await fake.setNeedsPairing(true)
                 Task {
                     while await fake.connectionCount < 1 {
-                        try? await Task.sleep(for: .milliseconds(100))
+                        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                     }
                     await fake.setNeedsPairing(false)
                 }

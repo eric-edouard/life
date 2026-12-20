@@ -594,7 +594,15 @@ public actor SourceStore: PageSink {
         }
         // One open per pack in the batch, not one per page.
         var handles: [Int64: FileHandle] = [:]
-        defer { for handle in handles.values { try? handle.close() } }
+        defer {
+            for handle in handles.values {
+                do {
+                    try handle.close()
+                } catch {
+                    // Read-only pack handle: a close error leaves nothing dirty.
+                }
+            }
+        }
         return try receipts.map { receipt in
             var page = receipt.page
             let handle = try handles[receipt.pack] ?? FileHandle(forReadingFrom: packURL(receipt.pack))
@@ -727,7 +735,13 @@ public actor SourceStore: PageSink {
 
     private func read(pack: Int64, offset: UInt64, length: Int) throws -> Data {
         let handle = try FileHandle(forReadingFrom: packURL(pack))
-        defer { try? handle.close() }
+        defer {
+            do {
+                try handle.close()
+            } catch {
+                // Read-only pack handle: a close error leaves nothing dirty.
+            }
+        }
         return try read(handle, offset: offset, length: length)
     }
 

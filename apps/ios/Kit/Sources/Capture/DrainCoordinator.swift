@@ -203,7 +203,10 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Runs until the calling task is cancelled.
     public func run(knownDevice: UUID? = nil) async {
         let beating = Task {
-            repeat { stampBeat() } while (try? await clock.sleep(for: Self.beatInterval)) != nil
+            while true {
+                stampBeat()
+                do { try await clock.sleep(for: Self.beatInterval) } catch { break }
+            }
         }
         defer { beating.cancel(); scanTask?.cancel() }
         await transport.start()
@@ -292,9 +295,12 @@ public actor DrainCoordinator: OmiUpdateDrain {
         defer { isWatchingLive = false }
         await syncIfDue()
         var retriedPage: UInt64?
-        while (try? await clock.sleep(for: isLowPowerModeEnabled() ? Self.lowPowerLiveRefresh : Self.liveRefresh))
-            != nil
-        {
+        while true {
+            do {
+                try await clock.sleep(for: isLowPowerModeEnabled() ? Self.lowPowerLiveRefresh : Self.liveRefresh)
+            } catch {
+                break
+            }
             if case .caughtUp = status.sync {
                 retriedPage = nil
                 if case .resting = connection.state {
@@ -311,7 +317,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             // Older Omis need time off the link to record. Retry once per advancing cursor, only while
             // this screen is active and only if nobody started a different sync or an update in the meantime.
             let generation = connection.generation
-            guard (try? await clock.sleep(for: Self.liveRefresh)) != nil else { return }
+            do { try await clock.sleep(for: Self.liveRefresh) } catch { return }
             guard !Task.isCancelled, !isHeldForFirmwareUpdate, connection.generation == generation,
                 connection.state == .resting(device), status.sync == .failed(.incomplete(missingFrom: page))
             else { continue }
@@ -871,15 +877,18 @@ public actor DrainCoordinator: OmiUpdateDrain {
         if purpose == .drain, kind == .omi, let ringID = (session?.codec as? OmiCodec)?.ring?.ringID,
             let previous = session?.omiRingID, ringID != previous
         {
-            if let newLife = try? await sink.flashLife(
-                deviceID: deviceID, evidence: DeviceInfo(omiRingID: ringID).flashLifeEvidence),
-                session?.generation == generation
-            {
-                session?.omiRingID = ringID
-                session?.life = newLife
-                session?.verified = nil
-                session?.streamedThrough = nil
-                life = newLife
+            do {
+                let newLife = try await sink.flashLife(
+                    deviceID: deviceID, evidence: DeviceInfo(omiRingID: ringID).flashLifeEvidence)
+                if session?.generation == generation {
+                    session?.omiRingID = ringID
+                    session?.life = newLife
+                    session?.verified = nil
+                    session?.streamedThrough = nil
+                    life = newLife
+                }
+            } catch {
+                event("omi.ring_life_failed", ["error": String(describing: error)])
             }
         }
         let base = life.base

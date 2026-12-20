@@ -2,6 +2,7 @@
     import Foundation
     import LifeWire
     import WebKit
+    import os
 
     /// Private in-memory `WKURLSchemeHandler` serving only the verified inner artifact document at
     /// `life-preview://local/content`. Zero disk reads, zero network access and zero local servers.
@@ -51,10 +52,16 @@
             identifier: String = ArtifactContentBlocking.identifier
         ) async -> WKContentRuleList? {
             guard let store = WKContentRuleListStore.default() else { return nil }
-            return try? await store.compileContentRuleList(
-                forIdentifier: identifier,
-                encodedContentRuleList: ArtifactContentBlocking.rulesJSON
-            )
+            do {
+                return try await store.compileContentRuleList(
+                    forIdentifier: identifier,
+                    encodedContentRuleList: ArtifactContentBlocking.rulesJSON
+                )
+            } catch {
+                Logger(subsystem: "com.ericedouard.life", category: "artifact-preview")
+                    .error("Failed to compile artifact content rules: \(String(describing: type(of: error)))")
+                return nil
+            }
         }
 
         /// Builds a non-persistent `WKWebViewConfiguration` with content JS disabled, the private in-memory scheme

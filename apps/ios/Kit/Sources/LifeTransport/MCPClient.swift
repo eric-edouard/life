@@ -465,7 +465,10 @@ extension MCPClient {
             installed: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
         switch response.statusCode {
         case 200 where decision == nil && data.count <= 32768:
-            guard let status = try? JSONDecoder().decode(HostUpdate.self, from: data) else {
+            let status: HostUpdate
+            do {
+                status = try JSONDecoder().decode(HostUpdate.self, from: data)
+            } catch {
                 if phone.isKnown { return .inactive(phone) }
                 throw URLError(.cannotParseResponse)
             }

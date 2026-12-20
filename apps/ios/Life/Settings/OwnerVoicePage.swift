@@ -221,7 +221,7 @@ private struct OwnerVoiceSetup: View {
                         } else {
                             if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
                             Button("Enable instant feedback") {
-                                work = Task { await enableFeedback() }
+                                startEnableFeedback()
                             }.buttonStyle(.pill(.filled))
                         }
                     } else {
@@ -713,6 +713,10 @@ private struct OwnerVoiceSetup: View {
         }
     }
 
+    private func startEnableFeedback() {
+        work = Task { await enableFeedback() }
+    }
+
     private func enableFeedback() async {
         guard !Task.isCancelled, sync.pairedServerID == server else { return }
         stage = .enablingFeedback
@@ -828,6 +832,8 @@ private struct OwnerVoiceSetup: View {
 private struct WakeGuide: View {
     let start: Date
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric private var barWidth = Metrics.chip
+    @ScaledMetric private var barHeight = Metrics.Spacing.xs
 
     var body: some View {
         TimelineView(.periodic(from: start, by: 1)) { context in
@@ -843,7 +849,7 @@ private struct WakeGuide: View {
                     HStack {
                         ForEach(1...3, id: \.self) { index in
                             Capsule().fill(index <= turn ? Palette.ai : Palette.muted.opacity(0.2))
-                                .frame(width: 32, height: 4)
+                                .frame(width: barWidth, height: barHeight)
                         }
                     }
                     Text("\(turn) of 3").font(.line).monospacedDigit()
