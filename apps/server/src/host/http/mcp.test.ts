@@ -114,11 +114,6 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
     name: string;
   }[] = json.result.tools;
   // The tools and their arguments' names are pinned: a part of a read goes through `fetch`'s `id`, never a new argument.
-  const toolSignatures = CONNECTOR_TOOL_SIGNATURES.map((signature) =>
-    signature === "read_registered_agents(ifNot)"
-      ? "read_registered_agents(cursor,ifNot,limit)"
-      : signature
-  );
   expect(
     json.result.tools
       .map(
@@ -128,7 +123,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_own
             .join(",")})`
       )
       .sort()
-  ).toEqual(toolSignatures);
+  ).toEqual(CONNECTOR_TOOL_SIGNATURES);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.
   const byName = (n: string) =>
     json.result.tools.find((t: { name: string }) => t.name === n);
