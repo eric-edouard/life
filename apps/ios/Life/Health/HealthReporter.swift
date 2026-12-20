@@ -119,7 +119,7 @@ final class HealthReporter {
     nonisolated fileprivate static let events = EventReporter(outbox: eventOutbox)
     nonisolated fileprivate static let reporting = Atomic(false)
     /// The paired server's client, asked at each delivery (`start`); nil: not paired, and the reports wait for a retry.
-    nonisolated private static let client = Mutex<@Sendable () -> ServerClient?>({ nil })
+    nonisolated private static let client = Mutex<ServerClient.ReportClientProvider>({ nil })
     /// The upload side as `SyncStore` last read it, carried by the next heartbeat.
     nonisolated static let uploads = Mutex<Heartbeat.Uploads?>(nil)
     /// MetricKit's Swift manager, kept for the app's life. iOS 27 only: an older phone sends no diagnostics or metrics.
@@ -140,7 +140,7 @@ final class HealthReporter {
 
     /// Call once at launch, in the foreground or a background relaunch: MetricKit hands over its reports while the app
     /// runs. Not called for a simulated Pendant, so its made-up status never reaches the server.
-    func start(client: @escaping @Sendable () -> ServerClient?) {
+    func start(client: @escaping ServerClient.ReportClientProvider) {
         guard !started else { return }
         Self.client.withLock { $0 = client }
         Self.reporting.store(true, ordering: .relaxed)
@@ -217,7 +217,7 @@ final class HealthReporter {
     /// Non-urgent reports wait out Low Power Mode. A refusal for the request itself drops the report; anything else
     /// (offline, no token yet, the server down) is retried later.
     @concurrent nonisolated fileprivate static func deliver(_ outbox: HealthOutbox) async {
-        let client = Self.client.withLock({ $0 })() ?? .unpaired
+        let client = await ServerClient.forReportDelivery(Self.client.withLock { $0 })
         await outbox.flush(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled) { path, body in
             do {
                 try await client.postReport(path, json: body)
