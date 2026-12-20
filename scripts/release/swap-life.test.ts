@@ -74,7 +74,8 @@ function swap({
     "plutil",
     `case "$*" in *settings.json*) echo ${disabled ? "true" : "false"} ;; *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
   );
-  stub("ditto", 'cp -R "$1" "$2"');
+  // App Management denies writes inside a registered /Applications bundle (20 Dec 2026): never copy into $APPS.
+  stub("ditto", `case "$2" in '${apps}'*) exit 1 ;; esac; cp -R "$1" "$2"`);
   stub(
     "pgrep",
     `version=$(cat '${apps}/Life.app/version')
