@@ -167,9 +167,11 @@ function ApplyUpdatePromptContent($u) {
   $script:promptState = $state
   $script:updateHeading.Text = "Life " + $version + " is available"
   $notesText = if ($notes) { ([string]$notes) -replace "`r?`n", "`r`n" } else { "A new version of Life is ready to install." }
-  $script:updateNotes.Text = $notesText
-  $script:updateNotes.SelectionStart = 0
-  $script:updateNotes.SelectionLength = 0
+  if ($script:updateNotes.Text -cne $notesText) {
+    $script:updateNotes.Text = $notesText
+    $script:updateNotes.SelectionStart = 0
+    $script:updateNotes.SelectionLength = 0
+  }
   if ($state -eq "downloading") {
     $script:updateStatus.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots.connecting)
     $script:updateStatus.Text = "Downloading and verifying update" + [char]0x2026

@@ -234,7 +234,7 @@ updated feeds.
 
 Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on, never silently downloads or installs
 updates (`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`), marks the menu bar icon and the update
-row when a release is waiting, and installs only when the user accepts (or defers via Remind Me Later).
+row while Sparkle offers the update, and installs only when the user accepts. Remind Me Later clears the mark until the next reminder.
 
 For a local build only, run
 `LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.

@@ -2,8 +2,8 @@
 
 Created: 2026-12-20
 Updated: 2026-12-20
-Branch: t3/windows-update-consent
-PRs: pending
+Branch: t3/desktop-update-consent
+PRs: #4016
 
 ## Goal
 

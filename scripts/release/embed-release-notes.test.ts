@@ -231,6 +231,13 @@ describe("Sparkle appcast.xml release notes embedding", () => {
 
   it("rejects version mismatch, missing signature, duplicate items or external releaseNotesLink", () => {
     const valid = sampleAppcast("0.10.0");
+    expect(() =>
+      embedAppcastReleaseNotes(
+        valid + "<!-- sparkle-signatures: signed -->",
+        "0.10.0",
+        "Notes"
+      )
+    ).toThrow("before signing");
     expect(() => embedAppcastReleaseNotes(valid, "0.11.0", "Notes")).toThrow(
       "exactly one item"
     );

@@ -135,6 +135,9 @@ const embedAppcastReleaseNotes = (
   notesBody: string
 ): string => {
   assertNumericVersion(version);
+  if (appcastXml.includes("sparkle-signatures")) {
+    throw new Error("Embed release notes before signing the appcast feed");
+  }
   const safeBody = validateNotesBody(notesBody);
   if (
     !(
