@@ -12,6 +12,7 @@ import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
+import { clock } from "../../apps/server/src/core/clock";
 import { WINDOWS } from "../../apps/server/src/core/platform";
 
 // Clean-machine isolation harness for packaged onboarding tests on macOS and Windows.
@@ -179,7 +180,7 @@ export function createCleanEnv(options: CleanEnvOptions = {}): CleanEnv {
     HTTPS_PROXY: discardProxy,
     LANG: "en_US.UTF-8",
     LIFE_MACHINE_DIR: machineDir,
-    LIFE_NOW: new Date().toISOString(),
+    LIFE_NOW: clock().toISOString(),
     LIFE_OWNER_DATA_DIR: dataDir,
     LIFE_STATE_DIR: stateDir,
     LOCALAPPDATA: localAppData,
