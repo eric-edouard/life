@@ -4,6 +4,8 @@ import { z } from "zod";
 
 import { HOUR, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 
 const Pilot = z.strictObject({
   build: z.string().regex(/^\d{8}\.([01]\d|2[0-3])[0-5]\d$/u),
@@ -56,7 +58,9 @@ export function pilotBuild(
             writeJson(file, { checked: now, pilot });
           }
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          log("run.error", { ...errorOf(error), step: "status.pilot-build" });
+        });
     }
     const pilot = cache?.pilot;
     return pilot && Date.parse(pilot.expires) > now ? pilot.build : undefined;

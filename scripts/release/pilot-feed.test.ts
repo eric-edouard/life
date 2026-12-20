@@ -10,17 +10,24 @@ const now = Date.parse("2026-01-03T00:00:00Z");
 const first = { build: "20260101.1234", expires: "2026-03-01T10:00:00Z" };
 const newer = { ...first, build: "20260102.1334" };
 
+const list = (data: unknown[]) => Promise.resolve(JSON.stringify({ data }));
+
 function apple(active: string[], partial = false) {
   return (args: string[]) => {
     const cmd = args.slice(0, 3).join(" ");
-    const list = (data: unknown[]) => Promise.resolve(JSON.stringify({ data }));
-    if (args[0] === "apps") return list([{ id: "app" }]);
+    if (args[0] === "apps") {
+      return list([{ id: "app" }]);
+    }
     if (cmd === "testflight groups list") {
-      expect(args).toContain("--external");
+      if (!args.includes("--external")) {
+        throw new Error("missing --external");
+      }
       return list([{ id: "external" }]);
     }
     if (cmd === "testflight groups links") {
-      expect(args).toContain("--paginate");
+      if (!args.includes("--paginate")) {
+        throw new Error("missing --paginate");
+      }
       return Promise.resolve(
         JSON.stringify({
           data: ["older", "new", "expired"].map((id) => ({ id })),
@@ -29,7 +36,9 @@ function apple(active: string[], partial = false) {
       );
     }
     if (args[1] === "list") {
-      expect(args).toContain("--paginate");
+      if (!args.includes("--paginate")) {
+        throw new Error("missing --paginate");
+      }
       return list(
         ["older", "new", "internal", "expired"].map((id, index) => ({
           id,
@@ -49,13 +58,18 @@ function apple(active: string[], partial = false) {
         }))
       );
     }
-    expect(cmd).toBe("builds build-beta-detail view");
-    expect(["older", "new"]).toContain(args[4]);
+    if (cmd !== "builds build-beta-detail view") {
+      throw new Error(`unexpected asc command: ${cmd}`);
+    }
+    const buildId = args[4];
+    if (buildId === undefined || !["older", "new"].includes(buildId)) {
+      throw new Error(`unexpected build id: ${buildId ?? "missing"}`);
+    }
     return Promise.resolve(
       JSON.stringify({
         data: {
           attributes: {
-            externalBuildState: active.includes(args[4] ?? "")
+            externalBuildState: active.includes(buildId)
               ? "IN_BETA_TESTING"
               : "READY_FOR_BETA_SUBMISSION",
           },
@@ -75,7 +89,7 @@ test("only external testing counts, including withdrawal and expiry", async () =
     readExternalPilot("app", apple([], true), now)
   ).rejects.toThrow();
   await expect(
-    readExternalPilot("app", async () => '{"data":[]}', now)
+    readExternalPilot("app", () => Promise.resolve('{"data":[]}'), now)
   ).rejects.toThrow();
 });
 
@@ -89,7 +103,8 @@ test("one-file remote advances on confirmed changes alone and refuses a racing p
   await git("config", "user.email", "test@example.invalid");
   await git("init", "--bare", "-q", remote);
   await git("remote", "add", "origin", remote);
-  const sync = (value: object) => syncPilotFeed(cwd, async () => value, true);
+  const sync = (value: object) =>
+    syncPilotFeed(cwd, () => Promise.resolve(value), true);
   const read = () =>
     git("--git-dir", remote, "show", "pilot-ios:pilot-ios.json");
   const start = await sync(first);
@@ -97,26 +112,24 @@ test("one-file remote advances on confirmed changes alone and refuses a racing p
   expect(await sync(first)).toBe("unchanged");
   let turn = 0;
   await expect(
-    syncPilotFeed(cwd, async () => (++turn === 1 ? newer : {}), true)
+    syncPilotFeed(cwd, () => Promise.resolve(++turn === 1 ? newer : {}), true)
   ).rejects.toThrow("changed");
   await expect(
-    syncPilotFeed(
-      cwd,
-      async () => {
-        throw new Error("offline");
-      },
-      true
-    )
+    syncPilotFeed(cwd, () => Promise.reject(new Error("offline")), true)
   ).rejects.toThrow("offline");
-  expect(
-    (await git("--git-dir", remote, "rev-parse", "pilot-ios")).trim()
-  ).toBe(start);
+  const headAfterRace = (
+    await git("--git-dir", remote, "rev-parse", "pilot-ios")
+  ).trim();
+  expect(headAfterRace).toBe(start);
   turn = 0;
   await expect(
     syncPilotFeed(
       cwd,
       async () => {
-        if (++turn === 2) await sync(newer);
+        turn += 1;
+        if (turn === 2) {
+          await sync(newer);
+        }
         return {};
       },
       true
@@ -125,14 +138,12 @@ test("one-file remote advances on confirmed changes alone and refuses a racing p
   expect(JSON.parse(await read())).toEqual(newer);
   await sync({});
   expect(JSON.parse(await read())).toEqual({});
-  expect(
-    (
-      await git("--git-dir", remote, "for-each-ref", "--format=%(refname)")
-    ).trim()
-  ).toBe("refs/heads/pilot-ios");
-  expect(
-    (
-      await git("--git-dir", remote, "ls-tree", "--name-only", "pilot-ios")
-    ).trim()
-  ).toBe("pilot-ios.json");
+  const refs = (
+    await git("--git-dir", remote, "for-each-ref", "--format=%(refname)")
+  ).trim();
+  expect(refs).toBe("refs/heads/pilot-ios");
+  const treeFiles = (
+    await git("--git-dir", remote, "ls-tree", "--name-only", "pilot-ios")
+  ).trim();
+  expect(treeFiles).toBe("pilot-ios.json");
 }, 15000);
