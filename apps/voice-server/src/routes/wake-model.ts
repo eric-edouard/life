@@ -10,6 +10,7 @@ import { router } from "./common";
 
 const DEFAULT_THRESHOLD = 0.94;
 const DEFAULT_MODEL_NAME = "lk_priv_all51.onnx";
+const SHIPPED_FALLBACK_MODEL_NAME = "lk_ship_std.onnx";
 
 interface CachedModelSha {
   mtimeMs: number;
@@ -27,7 +28,14 @@ const defaultWakeModelPath = (): string | null => {
   if (process.platform !== "darwin") {
     return null;
   }
-  return join(wakeStateDirOf(), "wake-eval", "models", DEFAULT_MODEL_NAME);
+  const modelsDir = join(wakeStateDirOf(), "wake-eval", "models");
+  const priv = join(modelsDir, DEFAULT_MODEL_NAME);
+  if (existsSync(priv)) {
+    return priv;
+  }
+  // Fresh-install baseline: synthetic-only Apache-2.0 model works on Day 1 until personalized.
+  const shipped = join(modelsDir, SHIPPED_FALLBACK_MODEL_NAME);
+  return existsSync(shipped) ? shipped : priv;
 };
 
 export function activeWakeModelPath(

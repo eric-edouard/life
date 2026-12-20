@@ -1362,6 +1362,24 @@
         },
         "required": ["state"]
       },
+      "WakeSeeds": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": ["ready", "needed", "unavailable", "retry"]
+          },
+          "target": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["count", "state", "target"]
+      },
       "SourceBlocks": {
         "type": "object",
         "properties": {
@@ -4555,6 +4573,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OwnerVoice"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/owner-voice/wake-seeds": {
+      "get": {
+        "description": "Read whether local 'Hey Life' wake-word seed clips have been recorded on this Mac.",
+        "responses": {
+          "200": {
+            "description": "Local wake-word personalization seed clips on this computer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WakeSeeds"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      },
+      "post": {
+        "description": "Store an explicitly consented Ogg Opus recording (3–20 s) of the owner saying 'Hey Life' locally on this Mac to seed wake-word personalization. Requires X-Wake-Seed-Consent: local-retain.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/ogg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Local wake-word personalization seed clips on this computer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WakeSeeds"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Explicit local retention consent required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }

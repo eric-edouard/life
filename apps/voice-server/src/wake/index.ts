@@ -28,3 +28,12 @@ export {
   type WakeFlywheel,
   watermarkOf,
 } from "./flywheel";
+export {
+  readWakeSeedStatus,
+  saveWakeSeed,
+  WAKE_SEED_CONSENT_HEADER,
+  WAKE_SEED_CONSENT_VALUE,
+  WAKE_SEED_TARGET,
+  type WakeSeedState,
+  type WakeSeedStatus,
+} from "./seeds";

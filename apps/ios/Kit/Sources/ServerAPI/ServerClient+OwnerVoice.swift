@@ -5,6 +5,16 @@ public enum OwnerVoiceState: String, Sendable, UnknownTolerant {
     case ready, needed, unavailable, retry, busy, unknown
 }
 
+public enum WakeSeedState: String, Sendable, UnknownTolerant {
+    case ready, needed, unavailable, retry, unknown
+}
+
+public struct WakeSeedStatus: Sendable, Decodable, Equatable {
+    public let state: WakeSeedState
+    public let count: Int
+    public let target: Int
+}
+
 extension ServerClient {
     struct OwnerVoiceReply: Decodable { let state: OwnerVoiceState }
 
@@ -19,6 +29,18 @@ extension ServerClient {
         return request
     }
 
+    func wakeSeedsRequest(sample: Data?) throws -> URLRequest {
+        var request = try request("owner-voice/wake-seeds", method: sample == nil ? "GET" : "POST")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 30
+        if let sample {
+            guard (1...1_048_576).contains(sample.count) else { throw URLError(.dataLengthExceedsMaximum) }
+            request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
+            request.setValue("local-retain", forHTTPHeaderField: "X-Wake-Seed-Consent")
+        }
+        return request
+    }
+
     public func readOwnerVoice() async throws -> OwnerVoiceState {
         try decode(OwnerVoiceReply.self, await send(ownerVoiceRequest(sample: nil))).state
     }
@@ -26,5 +48,14 @@ extension ServerClient {
     public func saveOwnerVoice(_ sample: Data) async throws -> OwnerVoiceState {
         try Task.checkCancellation()
         return try decode(OwnerVoiceReply.self, await send(ownerVoiceRequest(sample: sample), body: sample)).state
+    }
+
+    public func readWakeSeeds() async throws -> WakeSeedStatus {
+        try decode(WakeSeedStatus.self, await send(wakeSeedsRequest(sample: nil)))
+    }
+
+    public func saveWakeSeed(_ sample: Data) async throws -> WakeSeedStatus {
+        try Task.checkCancellation()
+        return try decode(WakeSeedStatus.self, await send(wakeSeedsRequest(sample: sample), body: sample))
     }
 }

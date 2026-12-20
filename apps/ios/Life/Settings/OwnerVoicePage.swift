@@ -85,10 +85,15 @@ private struct OwnerVoiceSetup: View {
     @State private var playbackID = UUID().uuidString
     @State private var confirmed = false
     @State private var note: String?
+    @State private var mode = Mode.voice
+    @State private var wakeSeeds: WakeSeedStatus?
     @State private var stage = Stage.checking
 
+    private enum Mode { case voice, wake }
+
     private enum Stage {
-        case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, denied, failed
+        case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, wakeIntro, wakeReady,
+            denied, failed
     }
 
     var body: some View {
@@ -98,6 +103,26 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
+                    if let wakeSeeds, wakeSeeds.state == .needed || wakeSeeds.state == .ready {
+                        Button(wakeSeeds.state == .ready ? "Add “Hey Life” sample" : "Teach “Hey Life”") {
+                            enterWakeMode()
+                        }.buttonStyle(.pill(.quiet))
+                    }
+                } else if case .wakeIntro = stage {
+                    Glyph(.tick).foregroundStyle(Palette.ok)
+                    Text("Your voice is set up").font(.onboardingTitle)
+                    Text(
+                        "One quick step left: say “Hey Life” five times so your Mac can personalize wake detection for your voice."
+                    )
+                    .font(.onboardingLead).foregroundStyle(Palette.muted)
+                    Button("Teach “Hey Life”") { enterWakeMode() }.buttonStyle(.pill(.filled))
+                    Button("Skip for now") { dismiss() }.buttonStyle(.pill(.quiet))
+                } else if case .wakeReady = stage {
+                    Glyph(.tick).foregroundStyle(Palette.ok)
+                    Text("“Hey Life” is set up").font(.onboardingTitle)
+                    Text("Your Mac saved your sample locally and will personalize wake detection automatically.")
+                        .font(.onboardingLead).foregroundStyle(Palette.muted)
+                    Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                 } else {
                     Glyph(.mic).foregroundStyle(Palette.ai)
                     if let note {
@@ -105,9 +130,14 @@ private struct OwnerVoiceSetup: View {
                     }
                     controls
                     if case .saving = stage {
-                        Text("Your computer is checking the sample.").font(.line)
+                        Text(
+                            mode == .wake
+                                ? "Saving your “Hey Life” sample on your computer."
+                                : "Your computer is checking the sample."
+                        )
+                        .font(.line)
                     } else {
-                        Button("Cancel") {
+                        Button(mode == .wake ? "Skip" : "Cancel") {
                             discard(); dismiss()
                         }.buttonStyle(.pill(.quiet))
                     }
@@ -143,7 +173,9 @@ private struct OwnerVoiceSetup: View {
                     .font(.heading)
             }
             Text(
-                "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine. Tomorrow I might take a different route and see where it leads.”"
+                mode == .wake
+                    ? "“Hey Life” · (pause) · “Hey Life” · (pause) · “Hey Life” · (pause) · “Hey Life” · (pause) · “Hey Life”"
+                    : "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine. Tomorrow I might take a different route and see where it leads.”"
             )
             .font(.onboardingLead).fixedSize(horizontal: false, vertical: true)
             switch stage {
@@ -153,8 +185,12 @@ private struct OwnerVoiceSetup: View {
             case .starting:
                 ProgressView(usingPendant ? "Syncing your pendant first. Wait to speak…" : "Opening microphone…")
             default:
-                Text("In a quiet place, read this aloud at your usual pace. Tap Stop when you finish.")
-                    .font(.onboardingLead).foregroundStyle(Palette.muted)
+                Text(
+                    mode == .wake
+                        ? "In a quiet place, say “Hey Life” five times at your usual pace, pausing briefly between each one. Tap Stop when you finish."
+                        : "In a quiet place, read this aloud at your usual pace. Tap Stop when you finish."
+                )
+                .font(.onboardingLead).foregroundStyle(Palette.muted)
                 if pendant.hasKnownPendant {
                     Button("Use my pendant") { preparePendant() }.buttonStyle(.pill(.filled))
                     Text(
@@ -171,9 +207,11 @@ private struct OwnerVoiceSetup: View {
         case .review(let sample):
             Text("Is that just you?").font(.onboardingTitle)
             Text(
-                usingPendant
-                    ? "Check that only you are speaking. Save adds a voice profile on your paired computer. Your normal pendant recording stays in your library."
-                    : "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
+                mode == .wake
+                    ? "Check that only you are speaking. Save keeps this short clip locally on your paired Mac to personalize “Hey Life” detection. It never leaves your Mac."
+                    : usingPendant
+                        ? "Check that only you are speaking. Save adds a voice profile on your paired computer. Your normal pendant recording stays in your library."
+                        : "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
             )
             .font(.onboardingLead).foregroundStyle(Palette.muted)
             if playback.playingID == playbackID {
@@ -181,8 +219,15 @@ private struct OwnerVoiceSetup: View {
             } else {
                 Button("Play sample") { listen(sample) }.buttonStyle(.pill(.quiet))
             }
-            Toggle("Only my voice", isOn: $confirmed).font(.line)
-            Button("Save voice") { save(sample) }.buttonStyle(.pill(.filled)).disabled(!confirmed)
+            Toggle(
+                mode == .wake
+                    ? "Only my voice — keep this clip on my Mac for “Hey Life”"
+                    : "Only my voice",
+                isOn: $confirmed
+            )
+            .font(.line)
+            Button(mode == .wake ? "Save “Hey Life” sample" : "Save voice") { save(sample) }
+                .buttonStyle(.pill(.filled)).disabled(!confirmed)
             Button("Record again") {
                 discard(); note = nil; stage = .prompt
             }.buttonStyle(.pill(.quiet))
@@ -192,7 +237,7 @@ private struct OwnerVoiceSetup: View {
             Button("Try again") { record() }.buttonStyle(.pill(.quiet))
         case .failed:
             Button("Check again") { check() }.buttonStyle(.pill(.filled))
-        case .ready: EmptyView()
+        case .ready, .wakeIntro, .wakeReady: EmptyView()
         }
     }
 
@@ -208,7 +253,7 @@ private struct OwnerVoiceSetup: View {
             do {
                 let state = try await pinned.readOwnerVoice()
                 guard !Task.isCancelled else { return }
-                apply(state)
+                await apply(state)
             } catch ServerClient.ClientError.server(404, _, _) {
                 if !Task.isCancelled { fail("Update Life on your computer to set up your voice.") }
             } catch {
@@ -328,20 +373,59 @@ private struct OwnerVoiceSetup: View {
                             range: CaptureInstant(exercise.start)..<CaptureInstant(sampleEnd))
                     else { pendantFailed(); return }
                 }
-                let state = try await client.saveOwnerVoice(sample)
-                guard !Task.isCancelled else { return }
-                apply(state, sample: sample)
+                if mode == .wake {
+                    let status = try await client.saveWakeSeed(sample)
+                    guard !Task.isCancelled else { return }
+                    wakeSeeds = status
+                    applyWake(status)
+                } else {
+                    let state = try await client.saveOwnerVoice(sample)
+                    guard !Task.isCancelled else { return }
+                    await apply(state, sample: sample)
+                }
             } catch {
                 if !Task.isCancelled { fail("Couldn’t confirm the save. Check again before recording another sample.") }
             }
         }
     }
 
-    private func apply(_ state: OwnerVoiceState, sample: Data? = nil) {
-        switch state {
-        case .ready: stage = .ready
+    private func enterWakeMode() {
+        discard()
+        mode = .wake
+        note = nil
+        stage = .prompt
+    }
+
+    private func applyWake(_ status: WakeSeedStatus) {
+        switch status.state {
+        case .ready:
+            stage = .wakeReady
         case .needed, .retry:
             discard()
+            stage = .prompt
+            note = "Say “Hey Life” clearly at least three seconds total in a quiet place."
+        case .unavailable:
+            stage = .ready
+        case .unknown:
+            fail("Update Life on your iPhone and computer to teach “Hey Life”.")
+        }
+    }
+
+    private func apply(_ state: OwnerVoiceState, sample: Data? = nil) async {
+        switch state {
+        case .ready:
+            let seeds = try? await client?.readWakeSeeds()
+            guard !Task.isCancelled else { return }
+            wakeSeeds = seeds
+            // Newly saved voice profile: offer Step 2 seamlessly if the host supports wake seeds and needs them.
+            if sample != nil, seeds?.state == .needed {
+                stage = .wakeIntro
+            } else {
+                stage = .ready
+            }
+        case .needed, .retry:
+            discard()
+            mode = .voice
             stage = .prompt
             if sample != nil || state == .retry {
                 note = "Read the whole phrase alone. Life needs at least eight seconds of clear speech."

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -125,6 +125,35 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
     expect(resetFeed.switches.heyLifeThreshold).toBe(0.94);
   } finally {
     rmSync(join(dir, "settings.json"), { force: true });
+    if (previousStateDir === undefined) {
+      delete process.env.LIFE_STATE_DIR;
+    } else {
+      process.env.LIFE_STATE_DIR = previousStateDir;
+    }
+  }
+});
+
+test("GET /wake-model falls back to shipped synthetic lk_ship_std.onnx when no private model exists", async () => {
+  if (process.platform !== "darwin") {
+    return;
+  }
+  const previousStateDir = process.env.LIFE_STATE_DIR;
+  const freshDir = mkdtempSync(join(tmpdir(), "wake-model-ship-"));
+  const modelsDir = join(freshDir, "wake-eval", "models");
+  mkdirSync(modelsDir, { recursive: true });
+  const shipBytes = new Uint8Array([0x53, 0x48, 0x49, 0x50]);
+  writeFileSync(join(modelsDir, "lk_ship_std.onnx"), shipBytes);
+  process.env.LIFE_STATE_DIR = freshDir;
+  try {
+    const app = makeApp(undefined);
+    const res = await app.request("/wake-model", {
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-wake-model-name")).toBe("lk_ship_std.onnx");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(shipBytes);
+  } finally {
+    rmSync(freshDir, { force: true, recursive: true });
     if (previousStateDir === undefined) {
       delete process.env.LIFE_STATE_DIR;
     } else {
