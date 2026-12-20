@@ -117,6 +117,23 @@ export type IntegrationFacts = {
   | { kind: "google" }
 );
 
+const nonEmpty = (s: string | undefined): string | undefined =>
+  s !== undefined && s !== "" ? s : undefined;
+
+const awaitingArchiveHealthOf = (
+  f: Extract<IntegrationFacts, { kind: "source" }>
+): IntegrationHealth => {
+  const failure = nonEmpty(f.storeFailing) ?? nonEmpty(f.bridgeDown);
+  return failure !== undefined
+    ? { state: "broken", tone: "bad", why: failure, word: "unreadable" }
+    : {
+        state: "connecting",
+        tone: "idle",
+        why: f.missing,
+        word: "waiting for first copy",
+      };
+};
+
 /** An integration's state, in the order the user meets it: off, a requirement missing, not readable, then by kind. */
 export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
   if (!f.on) {
@@ -142,17 +159,8 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
       word: "can't read",
     };
   }
-  if (f.kind === "source" && f.awaitingArchive) {
-    const failure = f.storeFailing || f.bridgeDown;
-    if (failure) {
-      return { state: "broken", tone: "bad", why: failure, word: "unreadable" };
-    }
-    return {
-      state: "connecting",
-      tone: "idle",
-      why: f.missing,
-      word: "waiting for first copy",
-    };
+  if (f.kind === "source" && f.awaitingArchive === true) {
+    return awaitingArchiveHealthOf(f);
   }
   if (f.missing !== undefined && f.missing !== "") {
     const why = f.missing;

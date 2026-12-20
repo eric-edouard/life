@@ -98,7 +98,7 @@ test("each network is one messaging row, in NETWORKS order, with its network's t
 test("a missing Photos library and a first WhatsApp copy are distinct from a missing permission", () => {
   const photos = sourceOf("photos");
   const whatsapp = sourceOf("whatsapp");
-  if (!appHere(photos) || !whatsapp.store?.app) {
+  if (!appHere(photos) || whatsapp.store?.app === undefined) {
     return;
   }
   const r = reads({

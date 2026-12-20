@@ -35,8 +35,7 @@ if (problems.length > 0) {
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
 
-export const WAITING_FOR_WHATSAPP =
-  "Waiting for the first copy of WhatsApp chats from this Mac.";
+export { WAITING_FOR_WHATSAPP } from "../../sources/whatsapp/whatsapp-source";
 
 /** The registry (`source-registry.ts`) with each archived source's holding and missing told by its archive. */
 export const SOURCES = REGISTERED.map((s): Descriptor => {
@@ -49,14 +48,9 @@ export const SOURCES = REGISTERED.map((s): Descriptor => {
     ? {
         ...s,
         holding: () => readArchivedHolding(s.name, store.copies),
-        missing: () =>
-          s.name === "whatsapp" && store.app
-            ? unreadable(
-                archiveDb(s.name),
-                "Life can’t read the WhatsApp archive.",
-                WAITING_FOR_WHATSAPP
-              )
-            : unreadable(archiveDb(s.name), `${s.label} not archived yet`),
+        missing:
+          s.missing ??
+          (() => unreadable(archiveDb(s.name), `${s.label} not archived yet`)),
       }
     : s;
 });

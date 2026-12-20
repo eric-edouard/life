@@ -1,5 +1,6 @@
 import { clock, HOUR } from "../../core/clock";
-import { ARCHIVE, incomingArchived } from "../archive/archived";
+import { unreadable } from "../../core/file-access";
+import { ARCHIVE, archiveDb, incomingArchived } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
 import { networkNamed } from "../shared/networks";
@@ -36,6 +37,9 @@ const network = networkNamed("whatsapp");
 
 /** The export copies this process tried, kept to those still on disk (`importWhatsappExports`). */
 const drainedExports = new Set<string>();
+
+export const WAITING_FOR_WHATSAPP =
+  "Waiting for the first copy of WhatsApp chats from this Mac.";
 
 // Both hosts read the archive. Only the Mac has the app store, messaging and send bridge.
 export const linkedWhatsappSource: Descriptor = {
@@ -76,6 +80,12 @@ export const whatsappSource: Descriptor = {
   integration: network.integration,
   macOnly: true,
   messaging: whatsappMessaging(),
+  missing: () =>
+    unreadable(
+      archiveDb("whatsapp"),
+      "Life can’t read the WhatsApp archive.",
+      WAITING_FOR_WHATSAPP
+    ),
   pictures: () => readWhatsappPictures(),
   reach: { handles: (d) => d.whatsapp, order: 1 },
   readEnded: (since, through) => readEndedWhatsappCalls(since, through),
