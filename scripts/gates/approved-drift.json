@@ -2942,5 +2942,50 @@
     "before": ["1"],
     "key": "refusal:Not done: the voice server didn't take it (${(e as Error).message}).",
     "ruling": "Mechanical lint fix in #3846 replaced the unsafe `as Error` type assertion with `error instanceof Error ? error.message : String(error)`; runtime refusal text is unchanged for Error instances."
+  },
+  {
+    "after": ["50"],
+    "before": ["200"],
+    "key": "const:OWNER_REQUESTS_SETTLE_MS",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3883 read-path speed-ups: the watcher hands a new owner request to the server after 50 ms instead of 200 ms."
+  },
+  {
+    "after": [
+      "\"/^mxc:\\\\/\\\\/[^/]+\\\\/([A-Za-z0-9_-]{2})([A-Za-z0-9_-]{2})([A-Za-z0-9_-]+)$/\""
+    ],
+    "before": ["\"/^mxc:\\\\/\\\\/[^/]+\\\\/(.{2})(.{2})(.+)$/\""],
+    "key": "const:MXC",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3893 approved Wave 2 security item: matrix media ids capture only [A-Za-z0-9_-], so no path characters reach the media path."
+  },
+  {
+    "after": [
+      "[\"HOME\",\"USER\",\"LOGNAME\",\"PATH\",\"TMPDIR\",\"LANG\",\"LC_ALL\",\"SystemRoot\",\"WINDIR\",\"TEMP\",\"TMP\",\"USERPROFILE\",\"LOCALAPPDATA\",\"APPDATA\",\"COMSPEC\",\"PATHEXT\"]",
+      "[\"success\",\"skipped\"]"
+    ],
+    "before": [
+      "[\"HOME\",\"USER\",\"LOGNAME\",\"PATH\",\"TMPDIR\",\"LANG\",\"LC_ALL\"]"
+    ],
+    "key": "const:PASSED",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3876 Windows host fix: the voice server also receives Windows' runtime variables when present (Windows is a first-class host). The second value is scripts/doors/promotion-run.ts's own PASSED, sharing the name."
+  },
+  {
+    "after": null,
+    "before": ["30000"],
+    "key": "const:PAUSE_FIRST_MS",
+    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; provider-pause.ts had no live caller and was removed in #3877."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/rate.?limit|too many requests|overloaded|quota|ECONNRESET|ECONNREFUSED|ETIMEDOUT|socket hang up|fetch failed|network|timed? ?out|terminated/i\""
+    ],
+    "key": "const:PROVIDER_WORDS",
+    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; provider-pause.ts had no live caller and was removed in #3877."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${s.name} couldn't say whether ${draft.to} exists: ${e.message}.",
+    "ruling": "Mechanical formatter fix in #3903 renamed the catch parameter `e` to `error`; the refusal's runtime words are unchanged and listed under their new key."
   }
 ]
