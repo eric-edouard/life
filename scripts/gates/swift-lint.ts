@@ -1,6 +1,8 @@
+import { relative } from "node:path";
+
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
-import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
+import { isSwiftTest, swiftCommand } from "./swift-baseline";
 import ceilings from "./swift-ceilings.json" with { type: "json" };
 
 export const SWIFT_LINT_ZEROS = [
@@ -26,18 +28,34 @@ export const ceilingFindingsOf = (findings: GateFinding[]): GateFinding[] =>
       : [{ ...finding, key: `ceiling/${finding.key}` }];
   });
 
-export function readSwiftLintFindings() {
+/** SwiftLint's findings for `files` (every file by default), run from `cwd` with the config there. */
+export function readSwiftLintFindings(
+  files: string[] = [],
+  cwd = process.cwd()
+) {
   if (swiftCommand(["swiftlint", "version"]).trim() !== "0.65.1") {
     throw new Error("SwiftLint 0.65.1 required");
   }
   const rows = JSON.parse(
     swiftCommand(
-      ["swiftlint", "lint", "--quiet", "--no-cache", "--reporter", "json"],
-      [0, 2]
+      [
+        "swiftlint",
+        "lint",
+        "--quiet",
+        "--no-cache",
+        "--reporter",
+        "json",
+        // Explicit paths still honour `.swiftlint.yml`'s included/excluded, as the repo-wide run does.
+        ...(files.length > 0 ? ["--force-exclude", ...files] : []),
+      ],
+      [0, 2],
+      cwd,
+      // A few named files take a second; bounded so a hung run fails instead of holding a builder.
+      files.length > 0 ? 120_000 : undefined
     )
   ) as { file: string; line: number; reason: string; rule_id: string }[];
   const findings = rows.map((row) => {
-    const path = swiftPath(row.file);
+    const path = row.file.startsWith("/") ? relative(cwd, row.file) : row.file;
     const isSafety = ["force_try", "force_unwrapping"].includes(row.rule_id);
     return {
       key: isSafety

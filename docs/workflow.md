@@ -144,7 +144,7 @@ Nobody waits on the owner, and nobody hand-patches production. Each kind of red 
 flowchart TD
   F{"What is red?"}
   F -->|"a gate or test on main"| P1["The promoter's next batch catches it"]
-  P1 --> P2["Deterministic autofix first<br/>(bun lint --fix, bun fmt, swift format)"]
+  P1 --> P2["Deterministic autofix first<br/>(bun fmt, swift format)"]
   P2 --> P3["ONE repair coordinator per batch<br/>groups failures by root cause"]
   P3 --> P4["Up to 8 isolated workers, tiered by difficulty<br/>through the model router"]
   P4 --> P5["Each fix lands through main's door,<br/>self-contained on the batch's snapshot"]
