@@ -7,12 +7,16 @@ import SwiftUI
 struct HostUpdateRow: View {
     let inSettings: Bool
     @Environment(LifeStore.self) private var life
+    @Environment(\.openURL) private var openURL
     @State private var expanded = false
 
     var body: some View {
         let updates = life.hostUpdates
+        if life.pairedLife != nil, life.hostExchange != nil, inSettings || updates.phone?.advice != nil {
+            phoneRow(updates.phone)
+        }
         if let paired = life.pairedLife, let exchange = life.hostExchange,
-            updates.showsInInbox || (inSettings && (updates.notice != nil || updates.status != nil))
+            updates.showsComputerInInbox || (inSettings && (updates.notice != nil || updates.status != nil))
         {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 Text(title(updates)).font(.threadBody).fontWeight(.semibold)
@@ -62,6 +66,38 @@ struct HostUpdateRow: View {
         }
     }
 
+    private func phoneRow(_ check: PhoneCompatibility?) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            switch check?.advice {
+            case .updateComputer:
+                Text("Update Life on your computer to work with this iPhone.").font(.threadBody)
+            case .updatePhone:
+                Text("Update Life on this iPhone to work with your computer.").font(.threadBody)
+            case .newerBuild(let build):
+                Text("A newer iPhone build is on TestFlight (\(build)).").font(.threadBody)
+            case nil:
+                Text(check?.isKnown == true ? "This iPhone and computer are compatible." : "Compatibility unknown.")
+                    .font(.threadBody)
+            }
+            if inSettings, let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                Text("iPhone · Build \(build)").font(.line)
+                if let pilot = check?.pilotBuild {
+                    Text("TestFlight · Pilot build \(pilot)").font(.line)
+                } else {
+                    Text("Pilot build unknown.").font(.line)
+                }
+            }
+            if check?.advice != .updateComputer {
+                Text("In TestFlight, choose Life and tap Update if available.").font(.line)
+                if let url = URL(string: "itms-beta://") {
+                    ActionPill(title: "Open TestFlight", isFilled: false) { openURL(url) }
+                }
+            }
+        }
+        .foregroundStyle(Palette.fg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func choose(
         _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: HostUpdates.Exchange
     ) {
@@ -77,7 +113,7 @@ struct HostUpdateRow: View {
         guard let status = updates.status else { return "Computer updates" }
         let release = status.target.map { "Life \($0)" } ?? "Life"
         switch status.phase {
-        case .current: return "Life is up to date"
+        case .current: return "Life on your computer is up to date"
         case .available where status.offer != nil: return "Update to \(release)?"
         case .available, .desktop: return "Update \(release) on your computer"
         case .downloading: return "Downloading \(release)…"

@@ -36,7 +36,8 @@ public struct HostUpdate: Decodable, Sendable, Equatable {
     }
 
     public enum Response: Sendable {
-        case status(HostUpdate), inactive, unavailable, received, stale
+        case status(HostUpdate, PhoneCompatibility? = nil)
+        case inactive(PhoneCompatibility? = nil), unavailable, received, stale
     }
 }
 

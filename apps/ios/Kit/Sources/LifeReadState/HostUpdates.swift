@@ -22,6 +22,7 @@ public final class HostUpdates {
     private var showSuccess = false
     private var lostSince: Date?
     private var later: (offer: String, until: Date)?
+    public private(set) var phone: PhoneCompatibility?
     public private(set) var status: HostUpdate?
     public private(set) var notice: String?
     public private(set) var sending = false
@@ -33,6 +34,7 @@ public final class HostUpdates {
         revision += 1
         showSuccess = false
         pairing = nil
+        phone = nil
         status = nil
         notice = nil
         lostSince = nil
@@ -51,7 +53,8 @@ public final class HostUpdates {
     public var canChoose: Bool {
         status?.offer != nil && later == nil && !sending && lostSince == nil && attempt == nil
     }
-    public var showsInInbox: Bool {
+    public var showsInInbox: Bool { phone?.advice != nil || showsComputerInInbox }
+    public var showsComputerInInbox: Bool {
         if attempt != nil || sending { return true }
         guard let status else { return false }
         switch status.phase {
@@ -63,8 +66,12 @@ public final class HostUpdates {
     }
 
     public func follow(_ life: PairedLife, exchange: Exchange) async {
+        var first = true
         while !Task.isCancelled && !sending {
-            let delay = await refresh(life, exchange: exchange)
+            var delay = await refresh(life, exchange: exchange)
+            // The first GET can start a five-second background check on the computer.
+            if first, phone?.isKnown == true, phone?.pilotBuild == nil { delay = min(delay, 6) }
+            first = false
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
         }
     }
@@ -89,7 +96,11 @@ public final class HostUpdates {
         let reply = await send(nil, to: life.target, via: exchange)
         guard !Task.isCancelled, began == revision, pairing == life else { return 60 }
         switch reply {
-        case .status(let fresh):
+        case .status(_, let check), .inactive(let check): phone = check
+        default: phone = nil
+        }
+        switch reply {
+        case .status(let fresh, _):
             lostSince = nil
             notice = nil
             showSuccess = fresh.phase == .updated && attempt?.version == fresh.current

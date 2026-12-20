@@ -31,6 +31,7 @@ const fixture = () => {
     dir,
     enabled: () => true,
     now: () => at,
+    pilot: () => "20261218.1422",
     paired: (id: string) => id === "phone",
   };
   const app = admittedPort(hostUpdateRoutes(host), verify);
@@ -76,13 +77,19 @@ test("a host offer is private to the still-paired phone, including after opt-out
     for (const body of [undefined, f.decision]) {
       const res = await f.request(token, body);
       expect(res.status).toBe(token ? 403 : 401);
+      expect(res.headers.has("Life-Protocol")).toBe(false);
     }
   }
   const res = await f.request("phone");
+  expect(res.headers.get("Life-Protocol")).toBe("1-1");
+  expect(res.headers.get("Life-Pilot-Build")).toBe("20261218.1422");
   expect(res.headers.get("cache-control")).toBe("no-store");
   const { at, ...publicOffer } = f.status;
   expect(await res.json()).toEqual(publicOffer);
   f.host.enabled = () => false;
+  f.host.pilot = () => {
+    throw new Error("disabled");
+  };
   expect((await f.request("phone", f.decision)).status).toBe(403);
   expect((await f.request("phone")).status).toBe(403);
   expect(readdirSync(f.dir)).toEqual(["status.json"]);
@@ -164,4 +171,13 @@ test("recovery gets fresh process evidence only through a serving connector", as
     clearInterval(timer);
     await server.stop(true);
   }
+});
+
+test("the paired phone learns compatibility even without a desktop offer", async () => {
+  using f = fixture();
+  f.publish({ at: f.status.at - MIN });
+  const reply = await f.request("phone");
+  expect(reply.status).toBe(204);
+  expect(reply.headers.get("Life-Protocol")).toBe("1-1");
+  expect(reply.headers.get("Life-Pilot-Build")).toBe("20261218.1422");
 });
