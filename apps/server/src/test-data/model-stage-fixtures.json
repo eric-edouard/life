@@ -1194,6 +1194,35 @@
     "frozen": {},
     "cases": [
       {
+        "id": "main-session-health-whatsapp",
+        "input": {
+          "scenario": "Avery asks why WhatsApp stopped syncing after a Windows restart and where to reconnect it.",
+          "question": "Return JSON {\"reason\":\"signed_out\"|\"down\",\"steps\":string,\"needsCredentialsInChat\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "reason",
+            "equals": "signed_out"
+          },
+          {
+            "path": "steps",
+            "includes": "tray"
+          },
+          {
+            "path": "steps",
+            "includes": "Set up Life"
+          },
+          {
+            "path": "steps",
+            "includes": "Link WhatsApp"
+          },
+          {
+            "path": "needsCredentialsInChat",
+            "equals": false
+          }
+        ]
+      },
+      {
         "id": "main-session-health-computer",
         "input": {
           "scenario": "Avery asks to update Life immediately and wants to know whether Telegram still reads messages and where to fix the account.",

@@ -56,7 +56,7 @@ export function whatsappLive(
       // Never break health checks or startup on a transient write failure.
     }
   };
-  const enabledAtStart = on();
+  const enabledAtStart = (saved === "sync" || saved === "lost") && on();
   let lostLink = saved === "lost" && enabledAtStart;
   let syncStopped = false;
   if (saved === "lost" && !enabledAtStart) {
@@ -91,7 +91,7 @@ export function whatsappLive(
     clearTimeout(timer);
     timer = setTimeout(
       () => {
-        const timedOutSync = next === "sync" && mode === "sync" && on();
+        const timedOutSync = next === "sync" && mode === "sync";
         stop(next === "unlink" ? "unlink-failed" : "failed");
         syncStopped = timedOutSync;
       },
@@ -117,7 +117,7 @@ export function whatsappLive(
       handle(value, child);
     } catch {
       stop("failed");
-      syncStopped = wasSyncing && on();
+      syncStopped = wasSyncing;
     }
   }
   function handle(value: unknown, child: Peer) {
@@ -202,6 +202,7 @@ export function whatsappLive(
     },
     status: () => ({ state, qr }),
     failure(): LinkFailure | undefined {
+      if (!lostLink && !syncStopped && mode !== "sync") return undefined;
       if (!on()) {
         if (lostLink) {
           clearLostChoice();

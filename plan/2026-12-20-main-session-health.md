@@ -36,3 +36,5 @@ An unexpected logout during sync previously saved the same choice as an intentio
 - [x] Follow-up proof · Exercise restarts, stale peers, early archive failures, sync and link timeouts, helper retries, stopped recovery wording and every clear path using synthetic peers and temporary state directories. No archive, migration, global brief or personal data changes.
 
 Follow-up proof ran the Windows link, link health, main-session health, import and privacy gate tests (40 passed, 2 skipped), TypeScript, formatting and changed-file lint. No native Windows host or real account was used.
+
+The integrated checks passed 218 tests with 4 skips. Three live model cases on fabricated data passed, including Windows tray relinking after a restart. No credentials were requested.
