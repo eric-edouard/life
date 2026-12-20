@@ -3,7 +3,7 @@ import { unreadable } from "../../core/file-access";
 import { ARCHIVE, archiveDb, incomingArchived } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
-import { networkNamed } from "../shared/networks";
+import { networkNamed, WAITING_FOR_WHATSAPP } from "../shared/networks";
 import {
   isWhatsappGroup,
   newestWhatsapp,
@@ -37,9 +37,6 @@ const network = networkNamed("whatsapp");
 
 /** The export copies this process tried, kept to those still on disk (`importWhatsappExports`). */
 const drainedExports = new Set<string>();
-
-export const WAITING_FOR_WHATSAPP =
-  "Waiting for the first copy of WhatsApp chats from this Mac.";
 
 // Both hosts read the archive. Only the Mac has the app store, messaging and send bridge.
 export const linkedWhatsappSource: Descriptor = {

@@ -35,8 +35,6 @@ if (problems.length > 0) {
 /** Whether its app is on this system: a Mac-only one only on the Mac. */
 export const appHere = (s: Descriptor) => !(s.macOnly && WINDOWS);
 
-export { WAITING_FOR_WHATSAPP } from "../../sources/whatsapp/whatsapp-source";
-
 /** The registry (`source-registry.ts`) with each archived source's holding and missing told by its archive. */
 export const SOURCES = REGISTERED.map((s): Descriptor => {
   if (!(s.store || appHere(s))) {
