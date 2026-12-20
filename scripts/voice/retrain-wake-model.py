@@ -925,6 +925,18 @@ def atomic_promote(
     return cand_sha
 
 
+def read_negative_holdout(path: Path):
+    """Own the evaluation tail before releasing the file mapping on Windows."""
+    import numpy as np
+
+    samples = np.load(path, mmap_mode="r", allow_pickle=False)
+    try:
+        split = int(len(samples) * 0.75)
+        return np.array(samples[split:], dtype=np.int16, copy=True)
+    finally:
+        _close_mmap(samples)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--state-dir", required=True)
@@ -1003,11 +1015,9 @@ def main() -> int:
     holdout_neg_parts: list[Any] = []
     neg_npy = eval_dir / "pendant_neg.npy"
     if neg_npy.exists():
-        neg_all = np.load(neg_npy, mmap_mode="r")
-        split_idx = int(len(neg_all) * 0.75)
-        if split_idx < len(neg_all):
-            holdout_neg_parts.append(np.asarray(neg_all[split_idx:], dtype=np.int16))
-        _close_mmap(neg_all)
+        tail = read_negative_holdout(neg_npy)
+        if len(tail):
+            holdout_neg_parts.append(tail)
     for neg_wav in sorted((archive_dir / "holdout" / "neg").glob("*.wav")):
         pcm = read_wav_int16(neg_wav)
         if len(pcm) > 0:

@@ -174,6 +174,15 @@ class OfflineTrainerPrerequisitesTests(unittest.TestCase):
             os.environ["LIVEKIT_WAKEWORD_ENCODERS"] = self.prev_enc_env
         self._tmp.cleanup()
 
+    @unittest.skipUnless(HAS_NUMPY, "numpy required")
+    def test_evaluation_tail_outlives_the_mapped_input(self) -> None:
+        path = self.root / "pendant_neg.npy"
+        np.save(path, np.arange(20, dtype=np.int16))
+        held = MOD.read_negative_holdout(path)
+        self.assertTrue(held.flags.owndata)
+        path.unlink()
+        np.testing.assert_array_equal(held, np.arange(15, 20, dtype=np.int16))
+
     def test_absent_inputs_report_fixed_unavailable_labels(self) -> None:
         cache = self.root / "empty-cache"
         loaded, missing = MOD.load_offline_inputs(cache)
