@@ -340,13 +340,27 @@ public actor SourceStore: PageSink {
         }
     }
 
+    /// The latest receipt write, including replacements, without opening a pack.
+    package func latestReceiptSeq(deviceID: String) throws -> Int64 {
+        try db.query("SELECT MAX(seq) FROM receipts WHERE device_id = ?1", [.text(deviceID)]) {
+            $0.int(0)
+        }.first ?? 0
+    }
+
     public func clockSyncs(deviceID: String) throws -> [ClockSync] {
+        try clockSyncs(deviceID: deviceID, from: 0, limit: -1)
+    }
+
+    /// Include the epoch already open at the first page.
+    package func clockSyncs(deviceID: String, from page: UInt64, limit: Int) throws -> [ClockSync] {
         try db.query(
             """
             SELECT first_page_index, phone_ms, device_ms_before_set FROM clock_syncs
-            WHERE device_id = ?1 ORDER BY first_page_index
+            WHERE device_id = ?1 AND first_page_index >= COALESCE((
+                SELECT MAX(first_page_index) FROM clock_syncs WHERE device_id = ?1 AND first_page_index <= ?2
+            ), 0) ORDER BY first_page_index LIMIT ?3
             """,
-            [.text(deviceID)]
+            [.text(deviceID), .int(Int64(clamping: page)), .int(Int64(limit))]
         ) {
             ClockSync(
                 firstPageIndex: UInt64($0.int(0)), phoneMillis: $0.int(1),

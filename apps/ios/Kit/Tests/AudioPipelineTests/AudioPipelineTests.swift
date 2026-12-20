@@ -579,3 +579,67 @@ extension Array {
         #expect(!reencoded.isEmpty)
     }
 }
+
+@Test func pendantSampleRequiresNewReceiptsAndBoundedLimitlessTime() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try SourceStore(directory: directory)
+    let packets = Array(try encode(signal(seconds: 1)).prefix(50))
+    let start = CaptureInstant(millis: base)
+    let range = start..<start.advanced(by: 2000)
+    _ = try await store.persist(page(0, packets: packets))
+    let sample = try await PendantVoiceSample.begin(store: store, deviceID: device)
+    #expect(try await sample.audio(in: range) == nil)
+    _ = try await store.persist(page(1, packets: packets))
+    #expect(try await sample.audio(in: range) == nil)
+    try await store.recordClockSync(
+        ClockSync(firstPageIndex: 0, phoneMillis: base, deviceMillisBeforeSet: nil), deviceID: device)
+    let audio = try await sample.audio(in: range)
+    #expect(audio?.starts(with: "OggS".utf8) == true)
+    #expect(try await sample.audio(in: start..<start.advanced(by: 1000)) == nil)
+    #expect(try await sample.audio(in: start..<start.advanced(by: 20_001)) == nil)
+}
+
+@Test func pendantSampleBoundsOmiByWholeSecondsAndRefusesMissingRecords() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try SourceStore(directory: directory)
+    let omi = DeviceKind.omi.deviceID
+    let frames = Array(try encode(signal(seconds: 1)).prefix(5))
+    let start = CaptureInstant(millis: base)
+    let sample = try await PendantVoiceSample.begin(store: store, deviceID: omi)
+    func persist(_ index: Int, second: Int64) async throws {
+        let stamp = base + second * 1000
+        let record = OmiRecord.encode(timestampSeconds: UInt32(stamp / 1000), frames: frames)
+        _ = try await store.persist(
+            RawPage(
+                key: PageKey(deviceID: omi, index: UInt64(index)), session: 0, deviceTimeMillis: stamp,
+                payload: record, receivedAt: .now))
+    }
+    try await persist(0, second: -60)
+    try await persist(1, second: 0)
+    let range = start..<start.advanced(by: 6000)
+    #expect(try await sample.audio(in: range) == nil)
+    for index in 2..<32 { try await persist(index, second: Int64((index - 2) / 10 + 1)) }
+    let audio = try await sample.audio(in: range)
+    #expect(audio?.starts(with: "OggS".utf8) == true)
+    #expect(try await sample.audio(in: start..<start.advanced(by: 3000)) == nil)
+    try await persist(32, second: 4)
+    #expect(try await sample.audio(in: range) == audio)
+    try await persist(34, second: 4)
+    #expect(try await sample.audio(in: range) == nil)
+}
+
+@Test func pendantSampleRefusesShortHolesThatPlaybackWouldFill() async throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = try SourceStore(directory: directory)
+    let sample = try await PendantVoiceSample.begin(store: store, deviceID: device)
+    try await store.recordClockSync(
+        ClockSync(firstPageIndex: 0, phoneMillis: base, deviceMillisBeforeSet: nil), deviceID: device)
+    let packets = Array(try encode(signal(seconds: 1)).prefix(50))
+    let offsets = packets.indices.map { $0 * 20 + ($0 >= 25 ? 200 : 0) }
+    _ = try await store.persist(page(0, packets: packets, offsets: offsets))
+    let start = CaptureInstant(millis: base)
+    #expect(try await sample.audio(in: start..<start.advanced(by: 1200)) == nil)
+}
