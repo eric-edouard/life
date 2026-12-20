@@ -546,7 +546,7 @@ describe("hearPress after a registered wake", (): void => {
           await hear(store, "c1", "", Date.parse("2026-10-19T10:02:21Z"));
           const asks = readTasks().map((t) => t.ask);
           expect(asks.map((a) => a.instruction.quote)).toStrictEqual([
-            covered ? `${wake} ${context}` : wake,
+            owner ? (covered ? `${wake} ${context}` : wake) : "",
             // No pause or speaker change separates the uncovered context from the request.
             [
               ...(covered ? [] : [context]),
@@ -554,6 +554,7 @@ describe("hearPress after a registered wake", (): void => {
               ...(correction ? [edit] : []),
             ].join(" "),
           ]);
+          expect(asks[0]?.after.confidence).toBe(owner ? "high" : "low");
           expect(asks[1]?.after.confidence).toBe("high");
         } finally {
           server.close();

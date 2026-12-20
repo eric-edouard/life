@@ -23,7 +23,7 @@ import {
 } from "../../test-data/store-fixtures";
 import type { Turn } from "./hear-wake-words";
 import { hear, hearPress, spansIn, speechIn, wakes } from "./hear-wake-words";
-import { fold } from "./hearing-queue";
+import { fold, resumed } from "./hearing-queue";
 import type { Pending } from "./hearing-queue";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', (): void => {
@@ -2069,3 +2069,50 @@ for (const separate of [false, true]) {
     }
   });
 }
+
+test("restart at an already heard continuation still checks its new tail", async () => {
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [
+        { text: "Hey Life, check the list" },
+        { text: "for today" },
+        { text: "send it" },
+      ],
+    }),
+  });
+  const store = voiceStore();
+  try {
+    apply(
+      store,
+      pageFixture({ turns: [fed(0, iso(0), "p-me", "Me", "c1", true)] }),
+      iso(1)
+    );
+    await hear(store, "c1", "", AT + 1000);
+    apply(
+      store,
+      pageFixture({ turns: [fed(1, iso(4), "p-me", "Me", "c1", true)] }),
+      iso(605)
+    );
+    await hear(store, "c1", iso(4), AT + 605000);
+    apply(
+      store,
+      pageFixture({ turns: [fed(2, iso(8), NONE, NONE)] }),
+      iso(610)
+    );
+    const from = resumed(store, AT + 611000).get("c1")?.from ?? "";
+    expect(from).toBe(iso(4));
+    expect((await hear(store, "c1", from, AT + 611000)).heard).toBe(false);
+    await hear(store, "c1", from, AT + 650000);
+    await hear(store, "c1", from, AT + 651000);
+    expect(
+      readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
+    ).toEqual([
+      ["Hey Life, check the list", "high"],
+      ["for today", "high"],
+      ["", "low"],
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});

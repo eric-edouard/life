@@ -145,8 +145,8 @@ const isWakeMarkedLeadingName = (t: Turn): boolean =>
 
 /**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
- * after `from`: a wake turn, then the following turns, his or unnamed (one speaker for an ask: a short greeting is often
- * left unnamed while his next turn is named), until someone else's, a 15 s pause or a new wake. Its confidence is `wakeOf`'s.
+ * after `from`: candidate wake and follow-up turns until another speaker, a 15 s pause or a new wake.
+ * Unnamed turns stay in the candidate for verification before dispatch.
  */
 export const spansIn = (turns: Turn[], from: string) =>
   turns.flatMap((t, i) => {
@@ -329,7 +329,10 @@ const uncoveredTailOf = (
       continue;
     }
     const existing = readAskForRef(t.ref);
-    if (existing?.after.confidence === "low") {
+    if (
+      existing?.after.confidence === "low" ||
+      existing?.after.trigger === "press"
+    ) {
       return undefined;
     }
     if (existing?.timing?.ended !== undefined) {
@@ -386,7 +389,11 @@ export const hear = async (
   const leadingContinuation = hasPriorWake
     ? continuationSpanAt(turns, firstAtFrom)
     : undefined;
-  const tailContinuations = candidates.flatMap((s) => {
+  // Restart replay can begin at a continuation whose original wake predates the replay window.
+  const tailRoots = leadingContinuation
+    ? [leadingContinuation, ...candidates]
+    : candidates;
+  const tailContinuations = tailRoots.flatMap((s) => {
     const tail = uncoveredTailOf(turns, s);
     return tail ? [tail] : [];
   });
