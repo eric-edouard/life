@@ -403,10 +403,12 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": ["[\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\"]"],
+    "after": [
+      "[\"address\",\"ai\",\"agents\",\"langs\",\"sources\",\"backup\",\"pair\"]"
+    ],
     "before": ["[\"ai\",\"langs\",\"sources\",\"backup\",\"phone\"]"],
     "key": "const:WINDOWS_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): setup gains the address step (pick the web address) before phone pairing."
   },
   {
     "after": ["\"/[\\\\p{L}\\\\p{M}\\\\p{N}']+/gu\"", "\"/\\\\s+/\""],
@@ -1557,10 +1559,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:707bcb7d07e53313"],
+    "after": ["sha256:082efacdab3e5da1"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents."
   },
   {
     "after": null,
