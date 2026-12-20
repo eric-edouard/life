@@ -154,7 +154,7 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/events/events.ts": 1,
   },
   "apps/server/src/host/acts:readLedger": {
-    "apps/server/src/host/acts/change-todo-item.ts": 5,
+    "apps/server/src/host/acts/change-todo-item.ts": 4,
   },
   "apps/server/src/host/agents:agentQuestionsNow": {
     "apps/server/src/host/agents/registered-agents.ts": 3,
