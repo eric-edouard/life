@@ -118,7 +118,7 @@ private struct SpokenListeningToast: ViewModifier {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
     private var isAwayFromThread: Bool {
-        door?.selectedTab != .life || !(door?.shown.isEmpty ?? true)
+        door?.isTopLayer(nil, in: .life) == false
     }
 
     private var status: Status {
