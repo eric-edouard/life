@@ -13,6 +13,7 @@ import {
   clearComputerHandoffs,
   putComputerHandoff,
 } from "../setup/computer-handoffs";
+import { removeRunKey } from "./launch-at-login";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
   answerWithin,
@@ -716,6 +717,36 @@ test("settings-open-at-login-retries-on-failure: a failed Run key write retries 
   await supervisor.reconcile();
   expect(attempts).toBe(2);
   await supervisor.stop();
+});
+
+test("removeRunKey treats an already-absent value as removed while preserving genuine registry errors", () => {
+  const absent = removeRunKey((verb) =>
+    verb === "delete"
+      ? {
+          code: 1,
+          ok: false,
+          stderr:
+            "ERROR: The system was unable to find the specified registry key or value.",
+        }
+      : {
+          code: 1,
+          ok: false,
+          stderr:
+            "ERROR: The system was unable to find the specified registry key or value.",
+        }
+  );
+  expect(absent).toEqual({ code: 0, ok: true, stderr: "" });
+
+  const accessDenied = removeRunKey(() => ({
+    code: 1,
+    ok: false,
+    stderr: "ERROR: Access is denied.",
+  }));
+  expect(accessDenied).toEqual({
+    code: 1,
+    ok: false,
+    stderr: "ERROR: Access is denied.",
+  });
 });
 
 describe("hygiene regressions", () => {

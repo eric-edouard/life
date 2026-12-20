@@ -19,7 +19,7 @@ internal struct SetupRenderedUITests {
 
         let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
         let notes: Integration = try RenderedSetupHarness.makeIntegration(
-            id: "source:notes", name: "Apple Notes", state: "off")
+            id: "source:notes", name: "Apple Notes", state: "off", overrides: [:])
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [notes])
         defer { supervisor.stop() }
         let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
@@ -216,15 +216,27 @@ internal struct SetupRenderedUITests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
-        let google: Integration = try RenderedSetupHarness.makeIntegration(id: "google", name: "Google", state: "off")
+        let google: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "google", name: "Google", state: "off", overrides: [:])
         let whatsapp: Integration = try RenderedSetupHarness.makeIntegration(
-            id: "network:whatsapp", name: "WhatsApp", state: "off")
+            id: "network:whatsapp", name: "WhatsApp", state: "off",
+            overrides: [
+                "group": "messaging",
+                "sourceName": "whatsapp",
+                "requirements": [["check": "full_disk_access", "kind": "permission", "done": true]],
+            ])
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [google, whatsapp])
         defer { supervisor.stop() }
+        let (waGate, waRelease): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+        defer { waRelease.finish() }
         var ranCommands: [[String]] = []
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
             ranCommands.append(args)
             if args == ["settings"] { return (0, #"{"sources":[]}"#, "") }
+            if args.starts(with: ["settings", "set"]) {
+                for await _ in waGate { break }
+                return (0, "{}", "")
+            }
             return (0, "{}", "")
         }
         let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "sources")
@@ -247,6 +259,17 @@ internal struct SetupRenderedUITests {
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.step == .messaging)
         #expect(!ranCommands.contains { $0.first == "connect-google" })
+
+        // On MessagingStep, pressing WhatsApp's Enable button shows progress immediately and saves cleanly.
+        let enableButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Enable", in: hosting))
+        #expect(enableButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.sourceProgress != nil)
+        waRelease.finish()
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.sourceProgress == nil)
+        #expect(setup.whatsAppSaved)
     }
 
     @Test("rendered-pair-check-again-confirms-phone")
@@ -264,6 +287,10 @@ internal struct SetupRenderedUITests {
             process: { _ in Process() },
             refreshVoice: { 0 },
             readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, waitMs in
+                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+            },
             handoffDelay: { _ in
                 // instant in tests
             },
@@ -271,7 +298,16 @@ internal struct SetupRenderedUITests {
                 // no real child process spawned
             })
         defer { supervisor.stop() }
-        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            sleep: { duration in
+                if duration >= .seconds(60) {
+                    try await Task.sleep(for: duration)
+                } else {
+                    try await Task.sleep(for: .milliseconds(5))
+                }
+            }
+        ) { args, _ in
             if args == ["pair", "--link"] { return (0, "life://pair?code=ABC123", "") }
             return (0, "{}", "")
         }
@@ -304,5 +340,100 @@ internal struct SetupRenderedUITests {
         #expect(setup.paired)
         let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(pairedText.contains("Paired"))
+    }
+
+    @Test("rendered-pair-address-failure-recovers-via-try-again")
+    internal func renderedPairStepAddressFailureRecoversViaTryAgain() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.pair.retry.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let isPaired: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
+        let isAddressReachable: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
+        let unpairedInfo: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
+        let pairedInfo: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor: Supervisor = .init(
+            readInfo: { .success(isPaired.withLock { $0 } ? pairedInfo : unpairedInfo) },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, waitMs in
+                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+            },
+            handoffDelay: { _ in
+                // instant in tests
+            },
+            runProcess: { _ in
+                // no real child process spawned
+            })
+        defer { supervisor.stop() }
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            sleep: { duration in
+                if duration >= .seconds(60) {
+                    try await Task.sleep(for: duration)
+                } else {
+                    try await Task.sleep(for: .milliseconds(5))
+                }
+            }
+        ) { args, _ in
+            if args == ["pair", "--link"] { return (0, "life://pair?code=ABC123", "") }
+            return (0, "{}", "")
+        }
+        let gateway: RenderedAddressGateway = .init { isAddressReachable.withLock { $0 } }
+        let setup: Setup = .init(supervisor: supervisor, host: host, gateway: { gateway }, pageID: "pair")
+        defer { setup.pause() }
+        await setup.refresh()
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        isPaired.withLock { $0 = true }
+        let checkAgain: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Check again", in: hosting))
+        #expect(checkAgain.accessibilityPerformPress?() == true)
+        for _ in 0..<20 {
+            await RenderedSetupHarness.pump(hosting)
+            if setup.pairCheckNote != nil { break }
+        }
+        #expect(setup.paired)
+        #expect(setup.step == .pair)
+        let failedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(failedText.contains("web address"))
+
+        isAddressReachable.withLock { $0 = true }
+        let tryAgain: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Try again", in: hosting))
+        #expect(tryAgain.accessibilityPerformPress?() == true)
+        for _ in 0..<20 {
+            await RenderedSetupHarness.pump(hosting)
+            if setup.step == .address { break }
+        }
+        #expect(setup.step == .address)
+        #expect(setup.pairCheckNote == nil)
+    }
+}
+
+private struct RenderedAddressGateway: WebAddressGateway {
+    let isReachable: @Sendable () -> Bool
+
+    func webAddress() async -> WebAddressStatus? {
+        guard isReachable() else { return nil }
+        return try? JSONDecoder().decode(
+            WebAddressStatus.self,
+            from: Data(#"{"address":null,"expires":null,"name":"k3f9q2m7xa.hostedbyme.app"}"#.utf8))
+    }
+
+    func checkWebAddress(_ name: String) async -> WebAddressCheck? { nil }
+    func pickWebAddress(_ name: String?, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
+        // unused in this test
     }
 }

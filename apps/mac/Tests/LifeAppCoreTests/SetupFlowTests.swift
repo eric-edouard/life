@@ -66,7 +66,7 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     func setup(
-        step: SetupStep? = nil, gateway: SetupReplayGateway = SetupReplayGateway(),
+        step: SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
         streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
     ) -> Setup {
         Setup(

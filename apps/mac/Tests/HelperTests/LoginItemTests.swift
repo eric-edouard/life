@@ -66,5 +66,14 @@ internal struct LoginItemTests {
             })
         #expect(!needsAfterDisable)
         #expect(unregisteredCount == 1)
+
+        // Unsigned/development builds report `.notFound`; do not show misleading Login Items approval instructions.
+        currentStatus = .notFound
+        let needsOnDevBuild: Bool = await AppDelegate.syncLoginItem(
+            enabled: true,
+            status: { currentStatus },
+            register: { throw NSError(domain: "SMAppService", code: 1) },
+            unregister: { unregisteredCount += 1 })
+        #expect(!needsOnDevBuild)
     }
 }

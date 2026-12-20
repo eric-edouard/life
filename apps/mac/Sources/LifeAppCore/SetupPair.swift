@@ -100,6 +100,21 @@ extension Setup {
         }
     }
 
+    /// Retries loading the web address after pairing succeeded but the gateway was transiently unreachable.
+    public func retryAddressAfterPair() async {
+        guard step == .pair, paired, !checkingPair else { return }
+        checkingPair = true
+        defer { checkingPair = false }
+        let loaded = await address.read()
+        guard step == .pair, paired else { return }
+        if !loaded {
+            pairCheckNote = "Your phone is paired, but this Mac couldn’t load your web address yet."
+            return
+        }
+        pairCheckNote = nil
+        if live.contains(.address) { keep(.address) } else { finish() }
+    }
+
     /// Setup's end: its kept place cleared, the window closed.
     public func finish() {
         explicit = nil

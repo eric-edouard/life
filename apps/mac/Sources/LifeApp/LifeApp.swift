@@ -80,7 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Registers or unregisters the macOS Login Item and reports whether user approval (or retry) is still needed.
+    /// Registers or unregisters the macOS Login Item and reports whether user approval in Login Items is needed.
+    /// Development/unsigned builds (`.notFound`) log registration failures without showing bogus Login Items approval prompts.
     internal static func syncLoginItem(
         enabled: Bool,
         status: () -> SMAppService.Status,
@@ -88,14 +89,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         unregister: () async throws -> Void
     ) async -> Bool {
         if enabled {
-            if status() == .enabled { return false }
+            let current = status()
+            if current == .enabled { return false }
+            if current == .requiresApproval { return true }
             do {
                 try register()
             } catch {
                 Logger(subsystem: "app.life.mac", category: "login").error("Could not register the login item")
-                return true
+                return status() == .requiresApproval
             }
-            return status() != .enabled
+            return status() == .requiresApproval
         }
         if status() != .notRegistered {
             do {

@@ -28,10 +28,26 @@ const reg = (...args: string[]): RunKeyResult => {
   };
 };
 
-/** Life starts at login as `exe` (the supervisor's own path by default). */
-export const writeRunKey = (exe = process.execPath): RunKeyResult =>
-  reg("add", RUN_KEY, "/v", VALUE, "/t", "REG_SZ", "/d", `"${exe}"`, "/f");
+const MISSING_VALUE = /unable to find|cannot find/iu;
 
-/** Life no longer starts at login. */
-export const removeRunKey = (): RunKeyResult =>
-  reg("delete", RUN_KEY, "/v", VALUE, "/f");
+/** Life starts at login as `exe` (the supervisor's own path by default). */
+export const writeRunKey = (
+  exe = process.execPath,
+  run: (...args: string[]) => RunKeyResult = reg
+): RunKeyResult =>
+  run("add", RUN_KEY, "/v", VALUE, "/t", "REG_SZ", "/d", `"${exe}"`, "/f");
+
+/** Life no longer starts at login. An already-absent value counts as removed; real registry failures stay failures. */
+export const removeRunKey = (
+  run: (...args: string[]) => RunKeyResult = reg
+): RunKeyResult => {
+  const deleted = run("delete", RUN_KEY, "/v", VALUE, "/f");
+  if (deleted.ok) {
+    return deleted;
+  }
+  const checked = run("query", RUN_KEY, "/v", VALUE);
+  if (!checked.ok && MISSING_VALUE.test(checked.stderr)) {
+    return { code: 0, ok: true, stderr: "" };
+  }
+  return deleted;
+};

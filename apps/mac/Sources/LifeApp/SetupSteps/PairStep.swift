@@ -72,6 +72,17 @@ struct PairStep: View {
                 Text("✓ Paired").font(Brand.sans(Brand.TextSize.body)).foregroundStyle(Brand.ok)
                     .frame(maxWidth: .infinity)
                     .padding(.top, Brand.Spacing.pairingTop)
+                if let note = setup.pairCheckNote {
+                    Sentence(note)
+                    HStack(spacing: Brand.Spacing.s) {
+                        Chip(words: setup.checkingPair ? "Checking…" : "Try again") {
+                            Task { await setup.retryAddressAfterPair() }
+                        }
+                        .disabled(setup.checkingPair)
+                        Chip(words: "Continue") { setup.finish() }
+                            .disabled(setup.checkingPair)
+                    }
+                }
             } else {
                 code
                 if mode == .firstPhone, setup.qr != nil {

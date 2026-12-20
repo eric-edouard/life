@@ -32,13 +32,18 @@ internal enum RenderedSetupHarness {
         return try JSONDecoder.life().decode(Info.self, from: encoded)
     }
 
-    internal static func makeIntegration(id: String, name: String, state: String) throws -> Integration {
+    internal static func makeIntegration(
+        id: String, name: String, state: String, overrides: [String: Any]
+    ) throws -> Integration {
         let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "read_integrations.json"))
         let list: [[String: Any]] = try #require(JSONSerialization.jsonObject(with: raw) as? [[String: Any]])
         var obj: [String: Any] = try #require(list.first { ($0["id"] as? String) == "source:notes" } ?? list.first)
         obj["id"] = id
         obj["name"] = name
         obj["state"] = state
+        for (key, value) in overrides {
+            obj[key] = value
+        }
         let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
         return try JSONDecoder.life().decode(Integration.self, from: encoded)
     }
@@ -49,6 +54,10 @@ internal enum RenderedSetupHarness {
             process: { _ in Process() },
             refreshVoice: { 0 },
             readIntegrations: { _ in .success(integrations) },
+            readHandoffs: { _, _, waitMs in
+                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+            },
             handoffDelay: { _ in
                 // instant in tests
             },
@@ -59,6 +68,7 @@ internal enum RenderedSetupHarness {
 
     internal static func makeHost(
         defaults: UserDefaults,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
@@ -82,9 +92,7 @@ internal enum RenderedSetupHarness {
             },
             qrImage: { QR.image($0) },
             defaults: defaults,
-            sleep: { duration in
-                try await Task.sleep(for: duration)
-            })
+            sleep: sleep)
     }
 
     internal static func accessibilityTree(of root: AnyObject) -> [AnyObject] {
