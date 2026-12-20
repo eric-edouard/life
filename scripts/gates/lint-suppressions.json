@@ -4821,9 +4821,6 @@
   "apps/server/src/host/windows/update.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 4
     }
   },
   "apps/server/src/host/windows/velopack.ts": {

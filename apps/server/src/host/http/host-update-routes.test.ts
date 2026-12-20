@@ -46,9 +46,9 @@ const fixture = () => {
   const publish = (fields: object) =>
     writeJson(join(dir, "status.json"), { ...status, ...fields });
   publish({});
-  const request = (token: string, body?: unknown) =>
-    app.request("/host-update", {
-      method: body ? "POST" : "GET",
+  const request = async (token: string, body?: unknown) =>
+    await app.request("/host-update", {
+      method: body !== undefined ? "POST" : "GET",
       headers: {
         authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
@@ -128,7 +128,7 @@ test("competing taps publish exactly one decision and a receipt never asserts in
     choices.map((choice) => f.request("phone", choice))
   );
   const codes = responses.map((r) => r.status);
-  expect([...codes].sort()).toEqual([202, 409]);
+  expect([...codes].toSorted((a, b) => a - b)).toEqual([202, 409]);
   const file = join(f.dir, `decision-${f.status.offerId}.json`);
   expect(readJson(file)).toEqual({
     ...choices[codes.indexOf(202)],
@@ -153,15 +153,15 @@ test("recovery gets fresh process evidence only through a serving connector", as
   const timer = watchServingConnector(server.port!, f.dir);
   try {
     const at = join(f.dir, "serving.json");
-    for (let i = 0; i < 100 && !readJson(at); i++) {
+    let serving = readJson<{ pid: number; at: number }>(at);
+    for (let i = 0; i < 100 && serving === undefined; i++) {
       await Bun.sleep(10);
+      serving = readJson<{ pid: number; at: number }>(at);
     }
-    expect(readJson(at)).toMatchObject({
-      pid: process.pid,
-      at: expect.any(Number),
-    });
+    expect(serving?.pid).toBe(process.pid);
+    expect(typeof serving?.at).toBe("number");
   } finally {
     clearInterval(timer);
-    server.stop(true);
+    await server.stop(true);
   }
 });
