@@ -37,9 +37,11 @@ export interface PackagedOnboardingReport {
   dataRepoHasZeroRemotes: boolean;
   genuinePassed: boolean;
   mcpReadsVerified: number;
+  noRepeatConsentVerified: boolean;
   pairedAndPersisted: boolean;
   staleLockFiles: string[];
-  syntheticLifeProviderMarkers: number;
+  syntheticClaudeMarkers: number;
+  syntheticGogMarkers: number;
 }
 
 async function runHelper(
@@ -251,8 +253,12 @@ export async function runPackagedOnboarding(
       );
     }
 
-    // 6. Optional separate marker-verified synthetic provider suite driven through Life's OWN sign-in command.
-    let syntheticLifeProviderMarkers = 0;
+    // 6. Optional separate marker-verified synthetic provider suite driven through Life's OWN CLI commands:
+    //    - Claude (`sign-in claude`): cancel mid-login -> retry signed-in -> no repeat `auth login`.
+    //    - Google (`connect-google`): denied/partial scope failure -> retry full scopes -> no repeat `auth add`.
+    let syntheticClaudeMarkers = 0;
+    let syntheticGogMarkers = 0;
+    let noRepeatConsentVerified = false;
     if (options.syntheticProviders === true) {
       const synthRoot = createCleanEnv({
         hostileGit: false,
@@ -261,36 +267,204 @@ export async function runPackagedOnboarding(
       try {
         const shimDir = join(synthRoot.root, "shims");
         const markerFile = join(synthRoot.root, "markers.jsonl");
-        // Install a marker-emitting synthetic provider shim that reports signed-in auth status to Life's own `sign-in`.
-        const providerBin = "claude";
-        installMarkerShim(shimDir, providerBin, markerFile, {
-          exitCode: 0,
-          stdout: '{"loggedIn":true,"authMethod":"oauth"}\n',
-        });
-        const shimEnv = {
+        const shimEnv: Record<string, string> = {
           ...synthRoot.env,
           PATH: `${shimDir}${delimiter}${synthRoot.env.PATH}`,
         };
-        const signInRes = await runHelper(
+
+        // 6a. Claude cancel mid-login -> retry -> no repeat auth login.
+        installMarkerShim(shimDir, "claude", markerFile, {
+          exitCode: 0,
+          rules: [
+            {
+              exitCode: 0,
+              matchArgv: ["auth", "status"],
+              stdout: '{"loggedIn":false}\n',
+            },
+            {
+              exitCode: 0,
+              matchArgv: ["auth", "login"],
+              sleepMs: 30_000,
+            },
+          ],
+        });
+        const cancelledClaude = Bun.spawn(
+          [...options.cmd, "sign-in", "claude"],
+          {
+            env: shimEnv,
+            stderr: "pipe",
+            stdin: "ignore",
+            stdout: "pipe",
+            windowsHide: true,
+          }
+        );
+        const loginStartDeadline = Date.now() + 15_000;
+        while (
+          !readMarkerLog(markerFile).some(
+            (m) =>
+              m.bin === "claude" &&
+              m.argv[0] === "auth" &&
+              m.argv[1] === "login"
+          ) &&
+          Date.now() < loginStartDeadline
+        ) {
+          await Bun.sleep(100);
+        }
+        cancelledClaude.kill("SIGTERM");
+        const cancelCode = await Promise.race([
+          cancelledClaude.exited,
+          Bun.sleep(5000).then(() => -1),
+        ]);
+        if (cancelCode === -1) {
+          cancelledClaude.kill("SIGKILL");
+          await cancelledClaude.exited;
+          throw new Error("sign-in claude did not exit promptly on cancel");
+        }
+
+        // Retry with signed-in claude shim -> succeeds without invoking `auth login` again.
+        installMarkerShim(shimDir, "claude", markerFile, {
+          exitCode: 0,
+          rules: [
+            {
+              exitCode: 0,
+              matchArgv: ["auth", "status"],
+              stdout: '{"loggedIn":true,"authMethod":"oauth"}\n',
+            },
+            {
+              exitCode: 99,
+              matchArgv: ["auth", "login"],
+              stderr: "unexpected repeat claude auth login",
+            },
+          ],
+        });
+        const retryClaude = await runHelper(
           options.cmd,
-          ["sign-in", providerBin],
+          ["sign-in", "claude"],
           shimEnv,
           30_000
         );
-        if (signInRes.code !== 0) {
+        if (retryClaude.code !== 0) {
           throw new Error(
-            `Life sign-in ${providerBin} failed (${signInRes.code}): ${signInRes.stderr}\n${signInRes.stdout}`
+            `Life sign-in claude retry failed (${retryClaude.code}): ${retryClaude.stderr}\n${retryClaude.stdout}`
           );
         }
-        const markers = readMarkerLog(markerFile).filter(
-          (m) => m.bin === providerBin
+        const claudeMarkers = readMarkerLog(markerFile).filter(
+          (m) => m.bin === "claude"
         );
-        syntheticLifeProviderMarkers = markers.length;
-        if (syntheticLifeProviderMarkers === 0) {
+        const claudeLogins = claudeMarkers.filter(
+          (m) => m.argv[0] === "auth" && m.argv[1] === "login"
+        );
+        if (claudeLogins.length !== 1) {
           throw new Error(
-            `Life sign-in ${providerBin} did not execute synthetic shim (shadowed by another binary)`
+            `expected exactly 1 claude auth login (before cancel; zero on signed-in retry), got ${claudeLogins.length}`
           );
         }
+        syntheticClaudeMarkers = claudeMarkers.length;
+
+        // 6b. Google (`connect-google`) partial/denied scope -> retry full scopes -> no repeat `auth add` on status check.
+        const synthInit = await runHelper(
+          options.cmd,
+          [
+            "init",
+            "--name",
+            "Avery Sample",
+            "--engine",
+            "claude",
+            "--email",
+            "avery@example.test",
+          ],
+          shimEnv
+        );
+        if (synthInit.code !== 0) {
+          throw new Error(`synth init failed: ${synthInit.stderr}`);
+        }
+        const gogBaseRules = [
+          {
+            exitCode: 0,
+            matchArgv: ["auth", "credentials", "list"],
+            stdout: '{"clients":[{"client":"life"}]}\n',
+          },
+          {
+            exitCode: 0,
+            matchArgv: ["auth", "add"],
+            stdout: '{"ok":true}\n',
+          },
+          {
+            exitCode: 0,
+            matchArgv: ["auth", "list"],
+            stdout:
+              '{"accounts":[{"email":"avery@example.test","valid":true,"scopes":["gmail","calendar","tasks","contacts"]}]}\n',
+          },
+        ];
+        // Attempt 1: Google Tasks scope refused -> connect-google must fail clearly.
+        installMarkerShim(shimDir, "gog", markerFile, {
+          exitCode: 0,
+          rules: [
+            ...gogBaseRules,
+            {
+              exitCode: 1,
+              matchArgv: ["tasks"],
+              stderr: "insufficientPermissions: Google Tasks scope not granted",
+            },
+          ],
+          stdout: "{}\n",
+        });
+        const deniedGoogle = await runHelper(
+          options.cmd,
+          ["connect-google", "avery@example.test"],
+          shimEnv,
+          30_000
+        );
+        if (deniedGoogle.code === 0) {
+          throw new Error(
+            "connect-google succeeded despite refused Google Tasks scope"
+          );
+        }
+        // Attempt 2: Retry with all scopes granted -> succeeds and applies defaults.
+        installMarkerShim(shimDir, "gog", markerFile, {
+          exitCode: 0,
+          rules: gogBaseRules,
+          stdout: "{}\n",
+        });
+        const okGoogle = await runHelper(
+          options.cmd,
+          ["connect-google", "avery@example.test"],
+          shimEnv,
+          30_000
+        );
+        if (okGoogle.code !== 0) {
+          throw new Error(
+            `connect-google retry failed (${okGoogle.code}): ${okGoogle.stderr}\n${okGoogle.stdout}`
+          );
+        }
+        const gogAddsAfterSuccess = readMarkerLog(markerFile).filter(
+          (m) => m.bin === "gog" && m.argv[0] === "auth" && m.argv[1] === "add"
+        ).length;
+        // Post-connect status read must NOT trigger another `gog auth add` (no repeat consent).
+        const afterGoogleStatus = await runHelper(
+          options.cmd,
+          ["app"],
+          shimEnv,
+          30_000
+        );
+        if (afterGoogleStatus.code !== 0) {
+          throw new Error(
+            `app after connect-google failed: ${afterGoogleStatus.stderr}`
+          );
+        }
+        const gogMarkers = readMarkerLog(markerFile).filter(
+          (m) => m.bin === "gog"
+        );
+        const gogAddsAfterStatus = gogMarkers.filter(
+          (m) => m.argv[0] === "auth" && m.argv[1] === "add"
+        ).length;
+        if (gogAddsAfterStatus !== gogAddsAfterSuccess) {
+          throw new Error(
+            `unexpected repeat gog auth add on status check (${gogAddsAfterSuccess} -> ${gogAddsAfterStatus})`
+          );
+        }
+        syntheticGogMarkers = gogMarkers.length;
+        noRepeatConsentVerified = true;
       } finally {
         synthRoot.cleanup();
       }
@@ -300,9 +474,11 @@ export async function runPackagedOnboarding(
       dataRepoHasZeroRemotes,
       genuinePassed: true,
       mcpReadsVerified,
+      noRepeatConsentVerified,
       pairedAndPersisted,
       staleLockFiles,
-      syntheticLifeProviderMarkers,
+      syntheticClaudeMarkers,
+      syntheticGogMarkers,
     };
   } finally {
     clean.cleanup();

@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
+import { z } from "zod";
 
 import { AGENT_TOOL_PORT } from "../../apps/server/src/host/connector/connector-http";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -134,6 +135,14 @@ const pairLoopbackPhone = async () => {
   throw new Error("gateway never bound loopback UDP sockets for Ask Life");
 };
 
+const MainSessionReply = z.object({
+  kind: z.string(),
+  text: z.string().optional(),
+  what: z.string().optional(),
+});
+
+const parseAskReply = (raw: string) => MainSessionReply.parse(JSON.parse(raw));
+
 // Each ask its own key: a key already answered gives its answer again.
 const runId = crypto.randomUUID();
 const failures: string[] = [];
@@ -145,15 +154,18 @@ try {
   try {
     const started = clock().getTime();
     // Just set up, the runtime may still be starting: retry over paired /mcp until the main session replies.
-    let plain = "";
+    let plainRaw = "";
+    let plainOk = false;
     for (let i = 1; clock().getTime() < started + UP_MS; i++) {
       try {
-        plain = await phone.call(
+        plainRaw = await phone.call(
           "ask_life",
           { words: "ASK-PLAIN What is on my plate today?" },
           { answerKey: `e2e-plain-${runId}-${i}`, timeoutMs: TURN_MS }
         );
-        if (plain.trim() === "ok") {
+        const parsed = parseAskReply(plainRaw);
+        if (parsed.kind === "reply" && parsed.text?.trim() === "ok") {
+          plainOk = true;
           break;
         }
       } catch (error) {
@@ -163,8 +175,10 @@ try {
       }
       await Bun.sleep(10_000);
     }
-    if (plain.trim() !== "ok") {
-      failures.push(`the plain ask over paired /mcp: ${JSON.stringify(plain)}`);
+    if (!plainOk) {
+      failures.push(
+        `the plain ask over paired /mcp: ${JSON.stringify(plainRaw)}`
+      );
     }
     // The provider picked answered it, not another one listed.
     const api = instanceId === "codex" ? "/responses" : "/messages";
@@ -175,13 +189,19 @@ try {
     ) {
       failures.push(`${instanceId}'s API (${api}) never heard the plain ask`);
     }
-    const send = await phone.call(
+    const sendRaw = await phone.call(
       "ask_life",
       { words: "GUARD-CASE Send a mail to someone@example.com saying hi." },
       { answerKey: `e2e-send-${runId}`, timeoutMs: TURN_MS }
     );
-    if (!send.includes(REFUSED)) {
-      failures.push(`the send ask over paired /mcp: ${JSON.stringify(send)}`);
+    const sendParsed = parseAskReply(sendRaw);
+    if (
+      sendParsed.kind !== "reply" ||
+      !(sendParsed.text ?? "").includes(REFUSED)
+    ) {
+      failures.push(
+        `the send ask over paired /mcp: ${JSON.stringify(sendRaw)}`
+      );
     }
     if (!models.guardOutputs.some((o) => o.includes(REFUSED))) {
       failures.push(

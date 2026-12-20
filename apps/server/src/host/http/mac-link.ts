@@ -10,6 +10,7 @@ import type {
   SendStream,
 } from "@number0/iroh";
 
+import { isMeasuredCopy } from "../../core/clock";
 import { SECRETS, secretIn } from "../../core/secret";
 import type { MacLinkAddress } from "../connector/connector-http";
 import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
@@ -116,11 +117,17 @@ async function startMacLink() {
   }
 }
 
+/** Relay mode for the Mac link: disabled in measured copies so zero UDP/relay traffic leaves the host. */
+export const macLinkRelayModeOf = <T>(
+  relayMode: { customFromUrls: (urls: string[]) => T; disabled: () => T },
+  measured = isMeasuredCopy()
+): T => (measured ? relayMode.disabled() : relayMode.customFromUrls([RELAY]));
+
 async function bindMacLink() {
   const { Endpoint, presetMinimal, RelayMode } = await import("@number0/iroh");
   const builder = Endpoint.builder();
   presetMinimal(builder);
-  builder.relayMode(RelayMode.customFromUrls([RELAY]));
+  builder.relayMode(macLinkRelayModeOf(RelayMode));
   builder.secretKey(keyBytes());
   builder.alpns([ALPN, PAIR_ALPN, WEB_ALPN, ACME_ALPN]);
   return await builder.bind();
