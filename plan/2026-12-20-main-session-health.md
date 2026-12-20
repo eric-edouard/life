@@ -1,0 +1,15 @@
+# Main session health context [READY]
+
+Created: 2026-12-20
+Updated: 2026-12-20
+Branch: t3/main-session-host-update
+
+The main session should know when Life needs attention and where to take action, including when asked to update the computer. Give the model fresh evidence and let it choose when to mention it. No change to global instructions, worker context, main-session wakes, turn authority or updater gates. No new polling, account refresh, network, disk or database reads to assemble health on a healthy ask.
+
+## Milestones
+
+- [ ] Observe · Reuse the background T3 choices refresh for enabled installed accounts explicitly unauthenticated. Share the updater's local freshness validation, honor checks off and Later, expose only a newer actionable version and the verified desktop or phone destination. Reuse chat-sync's existing reach pass for enabled messaging networks signed out or down, distinguishing reads that still work. Stamp successful observations in the existing cursors table so stale or disabled rows never count. No migration or live data changes. Refresh compact expiring process-local facts outside asks. An absent, failed or stale source stays silent without blocking others.
+- [ ] Surface · Attach only active issues as bounded data with a conditional brief to the existing main-session ask message including voice and steers. No provider text, account identifiers, release notes, messages, credentials, command, offer ID or decision. Keep this out of owner words. Let the model decide relevance and avoid repeated reminders. Point to existing Settings or Inbox for phone confirmation when eligible, otherwise to the computer. No agent install, claim of success or bypass. The paired app owns approval and recovery. No new phone UI or out-of-turn wake.
+- [ ] Verify · Exercise empty, mixed, stale, deferred, malformed, recovered and disabled observations, partial network reach, both updater platforms and confirmation boundaries. Prove ordinary and steered messages only gain the conditional context on evidence and provider/bridge reads stay off the ask path. Update the agent and privacy docs. Independent strict review before landing.
+
+The main session cannot answer if its own provider cannot start. Existing refusal guidance still applies. Phone offers still require the separately rehearsed recovery proofs. No release cut in this change.
