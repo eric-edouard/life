@@ -8,28 +8,42 @@ struct AIStep: View {
     private static let codexPartIndex: Int = 4
 
     let setup: Setup
+    @State private var moreOptions = false
+    @State private var advanced = false
 
     var body: some View {
         SetupPage(setup: setup, answer: setup.aiAnswer, act: { setup.advance() }) {
-            Part(at: 0) { Question("Which AI should Life think with?") }
+            Part(at: 0) { Question("Which account do you want to use?") }
             Part(at: 1) {
                 Lead(
-                    "Life sends it your words to understand them, on your own account. You can switch later by asking Life."
+                    "Choose the AI that helps Life understand your words. You can switch later."
                 )
             }
             Part(at: 2) { cards }
             if let flow = setup.flows["ai"] {
                 Part(at: 3) {
                     Tile {
-                        FlowLinesView(
-                            flow: flow,
-                            cancel: flow.cancellable ? { setup.cancelFlow("ai") } : nil
-                        ) { runFlow() }
+                        if setup.needsAICommand {
+                            StepLine(number: 1, words: "Set up Life on this Mac", state: flow.failed ? .failed : .now)
+                            if let why = flow.why {
+                                HStack {
+                                    Sentence(why)
+                                    Chip(words: "Try again", small: true) { runFlow() }
+                                }
+                            }
+                        } else {
+                            FlowLinesView(
+                                flow: flow,
+                                cancel: flow.cancellable ? { setup.cancelFlow("ai") } : nil
+                            ) { runFlow() }
+                        }
                     }
                 }
             }
             if setup.showsCodexControls {
-                Part(at: Self.codexPartIndex) { codexTile }
+                Part(at: Self.codexPartIndex) {
+                    DisclosureGroup("Advanced settings", isExpanded: $advanced) { codexTile }
+                }
             }
             if setup.ai == .openrouter || setup.ai == .both {
                 Part(at: 4) {
@@ -45,18 +59,29 @@ struct AIStep: View {
     private var cards: some View {
         let running = setup.isAIRunning || setup.isCodexBusy
         return VStack(spacing: Brand.Spacing.s) {
-            ForEach(setup.catalog?.aiPicks ?? [], id: \.id) { card in
-                OptionCard(
-                    title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
-                    figSmall: card.figSmall, chosen: setup.ai?.rawValue == card.id
-                ) {
-                    guard let choice = AIPick(rawValue: card.id) else { return }
-                    pick(choice)
+            let choices = setup.catalog?.aiPicks ?? []
+            ForEach(choices.prefix(2), id: \.id) { card in provider(card) }
+            if choices.count > 2 {
+                DisclosureGroup("More options", isExpanded: $moreOptions) {
+                    VStack(spacing: Brand.Spacing.s) {
+                        ForEach(choices.dropFirst(2), id: \.id) { card in provider(card) }
+                    }
                 }
             }
         }
         .disabled(running)
         .opacity(running ? Brand.Opacity.running : Brand.Opacity.opaque)
+    }
+
+    private func provider(_ card: SetupCatalog.AIPick) -> some View {
+        OptionCard(
+            title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
+            figSmall: card.figSmall, provider: AIPick(rawValue: card.id), chosen: setup.ai?.rawValue == card.id
+        ) {
+            guard let choice = AIPick(rawValue: card.id) else { return }
+            advanced = false
+            pick(choice)
+        }
     }
 
     private var codexTile: some View {
@@ -82,10 +107,8 @@ struct AIStep: View {
                 Chip(words: "Cancel", small: true) { setup.cancelCodexAction() }
             }
         } else {
-            GroupHeading(words: "Available models")
-            if setup.codexModels.isEmpty {
-                Sentence("No available models loaded yet.")
-            } else {
+            if !setup.codexModels.isEmpty {
+                GroupHeading(words: "Available models")
                 WrapLayout(spacing: Brand.Spacing.s) {
                     ForEach(setup.codexModels, id: \.self) { model in
                         LanguagePill(language: model, on: setup.selectedCodexModel == model) {
@@ -97,7 +120,9 @@ struct AIStep: View {
             HStack(spacing: Brand.Spacing.s) {
                 Chip(words: "Update Codex", small: true) { updateCodex() }
                 Chip(words: "Remove Codex", small: true) { removeCodex() }
-                Chip(words: "Refresh models", small: true) { loadCodexModels() }
+                Chip(words: setup.codexModels.isEmpty ? "Show models" : "Refresh models", small: true) {
+                    loadCodexModels()
+                }
             }
             PrivacyLine("Voice summaries use a separate ChatGPT sign-in.")
             Chip(words: "Sign in for voice summaries", small: true) { signInForVoice() }
@@ -112,7 +137,9 @@ struct AIStep: View {
             HStack(spacing: Brand.Spacing.row) {
                 Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 if setup.lastFailedCodexAction != nil {
-                    Chip(words: "Try again", small: true) { retryCodexAction() }
+                    Chip(words: setup.lastFailedCodexAction == .signingIn ? "Sign in" : "Try again", small: true) {
+                        retryCodexAction()
+                    }
                 }
             }
         }
@@ -129,7 +156,7 @@ struct AIStep: View {
 
     private func busyWords(for action: CodexAction) -> String {
         switch action {
-        case .signingInForVoice: "Waiting for ChatGPT sign-in…"
+        case .signingIn, .signingInForVoice: "Waiting for ChatGPT sign-in…"
         case .updating: "Updating Codex…"
         case .removing: "Removing Codex…"
         case .loadingModels: "Loading available models…"

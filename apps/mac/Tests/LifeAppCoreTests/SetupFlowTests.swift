@@ -568,6 +568,47 @@ internal func refusedSourcesWriteIsShownAndHolds() async throws {
     #expect(setup.step == .langs && setup.languageWhy?.contains("Could not save") == true)
 }
 
+@MainActor @Test("First setup retries local creation before ChatGPT and keeps helper output private")
+internal func retryFirstSetup() async throws {
+    let replay = try Replay(started: false)
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Example"
+    setup.ai = .codexCLI
+    let command = try #require(setup.aiCommand)
+    #expect(command.first == "init")
+    let key = command.joined(separator: " ")
+    replay.replies[key] = (1, "", "492 | function()\nerror: git commit: Enter passphrase for private-key")
+    await setup.pick(.codexCLI)
+    #expect(setup.flows["ai"]?.why?.hasPrefix("Life couldn’t set up its local folder.") == true)
+    #expect(!setup.showsCodexControls && setup.aiAnswer == nil && replay.streamed.isEmpty)
+    replay.replies[key] = (0, "", "")
+    await setup.runFlow("ai")
+    #expect(replay.ran.filter { $0 == command }.count == 2)
+    #expect(replay.streamed == [["sign-in", "codex"]])
+    #expect(setup.aiAnswer == "Continue")
+}
+
+@MainActor @Test("A missing ChatGPT login opens sign-in before retrying models")
+internal func retryModelLogin() async throws {
+    let replay = try Replay()
+    let setup = replay.setup(step: .ai)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.configuredEngine = "codex"
+    replay.replies["sign-in codex models"] = (1, "", "Sign in to Codex to refresh models.\n")
+    await setup.loadCodexModels()
+    #expect(setup.lastFailedCodexAction == .signingIn)
+    replay.replies["sign-in codex models"] = (0, #"["model-a"]"#, "")
+    await setup.retryCodexAction()
+    #expect(replay.streamed == [["sign-in", "codex"]])
+    #expect(setup.codexModels == ["model-a"] && setup.codexWhy == nil)
+    replay.replies["sign-in codex models"] = (1, "", "private-key")
+    await setup.loadCodexModels()
+    #expect(setup.codexWhy == "Couldn’t load models.")
+}
+
 @MainActor @Test("codex-setup-installed: Codex needs only its own sign-in")
 internal func codexSetup() async throws {
     let replay: Replay = try Replay(started: true)
@@ -645,9 +686,12 @@ internal func codexInstallCancelAndRetry() async throws {
     await firstPick.value
     #expect(setup.flows["ai"]?.why == "Cancelled." && setup.aiAnswer == nil)
 
+    #expect(!setup.showsCodexControls)
     await setup.runFlow("ai")
     #expect(seenWaits == ["Installing Codex…", "Installing Codex…", "Waiting for sign-in…"])
     #expect(setup.aiAnswer == "Continue" && setup.showsCodexControls)
+    #expect(!replay.ran.contains(["sign-in", "codex", "models"]))
+    await setup.loadCodexModels()
     #expect(setup.codexModels == ["gpt-6.1-sol", "gpt-6.3-astra"])
 }
 

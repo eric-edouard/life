@@ -15,6 +15,9 @@ Then continue [on your iPhone](#on-your-iphone).
 3. Life appears in the menu bar as an **L**. Its setup window opens. Answer it step by step: it asks only for what
    your computer and your choices need.
 
+Choose **Claude** or **ChatGPT (Codex)** and finish signing in through your browser. For DeepSeek, open
+**More options**. After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
+
 You do not need Terminal, git, Homebrew or any developer tool. Life carries its own git, Google command line and
 messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it in a small window of its own.
 

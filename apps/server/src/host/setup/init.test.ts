@@ -7,8 +7,13 @@ it("life ai initializes the agent service once; later engine choices preserve it
   const install = mkdtempSync(join(tmpdir(), "life-engine-"));
   onTestFinished((): void => rmSync(install, { force: true, recursive: true }));
   const state = join(install, "state");
+  const globalConfig = join(install, ".gitconfig");
+  const signing =
+    "[commit]\n gpgSign = true\n[gpg]\n format = ssh\n[user]\n signingKey = missing-test-key\n";
+  await Bun.write(globalConfig, signing);
   const env = {
     ...process.env,
+    GIT_CONFIG_GLOBAL: globalConfig,
     HOME: install,
     LIFE_MACHINE_DIR: join(install, "machine"),
     LIFE_OWNER_DATA_DIR: join(install, "data"),
@@ -55,6 +60,16 @@ it("life ai initializes the agent service once; later engine choices preserve it
     { cwd: join(import.meta.dir, ".."), env }
   );
   expect(result.exitCode, result.stderr.toString()).toBe(0);
+  // First setup and subsequent silent saves work even with mandatory SSH signing outside Life.
+  const next = Bun.spawnSync(
+    ["git", "commit", "--allow-empty", "-m", "Next save"],
+    {
+      cwd: env.LIFE_OWNER_DATA_DIR,
+      env,
+    }
+  );
+  expect(next.exitCode, next.stderr.toString()).toBe(0);
+  expect(await Bun.file(globalConfig).text()).toBe(signing);
   expect(await Bun.file(join(state, "states.json")).json()).toStrictEqual([
     [0, "claude", "unset"],
     [0, "openrouter", "unset"],

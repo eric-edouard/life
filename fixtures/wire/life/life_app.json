@@ -18,27 +18,27 @@
       {
         "fig": "in your plan",
         "id": "claude",
-        "line": "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.",
+        "line": "Use Claude Pro or Max. Your words go to Anthropic.",
         "name": "Claude"
+      },
+      {
+        "fig": "in your plan",
+        "id": "codex",
+        "line": "Use your ChatGPT plan. Your words go to OpenAI.",
+        "name": "ChatGPT (Codex)"
       },
       {
         "fig": "$5–20",
         "figSmall": "a month, by use",
         "id": "openrouter",
-        "line": "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.",
+        "line": "Your words go through OpenRouter to DeepSeek with zero data retention.",
         "name": "DeepSeek"
       },
       {
         "fig": "",
         "id": "both",
-        "line": "Your memory on DeepSeek via OpenRouter, with Claude signed in too. Configure agents in Agent accounts.",
+        "line": "Use DeepSeek via OpenRouter for memory and sign in to Claude for agents.",
         "name": "Claude and DeepSeek"
-      },
-      {
-        "fig": "in your plan",
-        "id": "codex",
-        "line": "Your words go to OpenAI. Uses your ChatGPT plan for memory and voice; configure agents in Agent accounts.",
-        "name": "Codex"
       }
     ],
     "automationActs": [

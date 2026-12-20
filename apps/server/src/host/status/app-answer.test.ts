@@ -41,9 +41,9 @@ describe("codex parity", () => {
     try {
       expect(setupCatalogOf().aiPicks.map((p) => p.id)).toStrictEqual([
         "claude",
+        "codex",
         "openrouter",
         "both",
-        "codex",
       ]);
       expect(appAnswer().setup.aiPicks.map((p) => p.id)).toContain("codex");
     } finally {

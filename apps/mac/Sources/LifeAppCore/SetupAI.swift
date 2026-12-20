@@ -9,7 +9,8 @@ extension Setup {
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether the AI step should show Codex update, removal and model controls.
     public var showsCodexControls: Bool {
-        (ai == .codexCLI || (ai == nil && configuredEngine == "codex")) && !isAIRunning
+        if let ai { return ai == .codexCLI && flows["ai"]?.done == true && !isAIRunning }
+        return configuredEngine == "codex"
     }
     /// Whether a managed Codex update, removal or model operation is running.
     public var isCodexBusy: Bool { codexAction != nil }
@@ -29,6 +30,7 @@ extension Setup {
         ai = pick
         needsAICommand = true
         if pick == .codexCLI {
+            codexModels = []
             codexStatus = nil
             codexWhy = nil
             lastFailedCodexAction = nil
@@ -57,28 +59,25 @@ extension Setup {
     /// and a first word with DeepSeek. A failed line stops the flow until its fix runs it again.
     private func aiLines(_ pick: AIPick) -> [FlowLine] {
         if pick == .codexCLI {
+            let title = "Sign in with ChatGPT"
             return [
                 FlowLine(
-                    text: "Install and sign in to Codex", wait: "Checking Codex…",
-                    why: "Codex couldn’t finish setup.", fix: "Try again"
+                    text: title, wait: "Checking Codex…",
+                    why: "ChatGPT sign-in didn’t finish.", fix: "Try again"
                 ) { [weak self, host] in
-                    self?.reword("ai", at: 0, text: "Install and sign in to Codex", wait: "Checking Codex…")
-                    let code: Int32 = await host.stream(["sign-in", "codex"]) { line in
-                        if line == "installing" {
-                            self?.reword("ai", at: 0, text: "Install and sign in to Codex", wait: "Installing Codex…")
-                        } else if line == "signing-in" {
-                            self?.reword(
-                                "ai", at: 0, text: "Install and sign in to Codex", wait: "Waiting for sign-in…")
-                        } else if line == "signing-in-again" {
-                            // Life's memory keeps a Codex sign-in of its own, apart from his: one more page opens.
-                            self?.reword(
-                                "ai", at: 0, text: "Install and sign in to Codex",
-                                wait: "One more sign-in, for Life’s memory…")
+                    self?.reword("ai", at: 0, text: title, wait: "Checking Codex…")
+                    let code = await host.stream(["sign-in", "codex"]) { line in
+                        switch line {
+                        case "installing": self?.reword("ai", at: 0, text: title, wait: "Installing Codex…")
+                        case "signing-in": self?.reword("ai", at: 0, text: title, wait: "Waiting for sign-in…")
+                        case "signing-in-again":
+                            self?.reword("ai", at: 0, text: title, wait: "One more sign-in for Life’s memory…")
+                        default: break
                         }
                     }
-                    if Task.isCancelled { return .failed("Cancelled.") }
-                    guard code == 0 else { return .failed(nil) }
-                    await self?.loadCodexModels(quietOnEmpty: true)
+                    guard !Task.isCancelled, code == 0 else { return .failed(nil) }
+                    host.activate()
+                    // Model discovery probes each candidate. Only run it when someone asks for options.
                     return .done
                 }
             ]
@@ -191,7 +190,12 @@ extension Setup {
     internal func executeFlow(_ key: String, flow: Flow) async {
         // The AI's pick is a command of its own, run before the first line and again by that line's fix: what the helper says
         // now decides it, not what it said when he tapped.
-        if key == "ai", needsAICommand, let command = aiCommand {
+        if key == "ai", needsAICommand {
+            guard let command = aiCommand else {
+                flow.why = "Life couldn’t read your setup choices. Choose a provider again."
+                flow.running = false
+                return
+            }
             let started: SetupHost.Ran = await host.run(command)
             // A cancel can't stop `init` once it runs: when it succeeded, "Try again" must not run it a second time.
             if started.code == 0 { needsAICommand = false }
@@ -201,7 +205,10 @@ extension Setup {
                 return
             }
             guard started.code == 0 else {
-                flow.why = started.err.trimmed.isEmpty ? "Life couldn’t start on this Mac." : started.err.trimmed
+                flow.why =
+                    command.first == "init"
+                    ? "Life couldn’t set up its local folder. Check that you have space and permission to save files."
+                    : "Life couldn’t save your provider choice."
                 flow.running = false
                 return
             }

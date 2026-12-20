@@ -33,11 +33,7 @@ extension Setup {
                 codexWhy = nil
                 lastFailedCodexAction = nil
             case .failure:
-                let reason: String = answer.err.trimmed
-                failCodex(
-                    .loadingModels,
-                    why: reason.isEmpty ? "Couldn’t load supported Codex models." : reason
-                )
+                failModelAction(.loadingModels, error: answer.err, fallback: "Couldn’t load models.")
             }
         }
     }
@@ -54,11 +50,7 @@ extension Setup {
                 return
             }
             guard answer.code == 0 else {
-                let reason: String = answer.err.trimmed
-                failCodex(
-                    .selectingModel(picked),
-                    why: reason.isEmpty ? "Couldn’t select \(picked)." : reason
-                )
+                failModelAction(.selectingModel(picked), error: answer.err, fallback: "Model unavailable")
                 return
             }
             selectedCodexModel = picked
@@ -146,6 +138,10 @@ extension Setup {
     public func retryCodexAction() async {
         guard let action = lastFailedCodexAction else { return }
         switch action {
+        case .signingIn:
+            guard showsCodexControls, !isCodexBusy else { return }
+            await pick(.codexCLI)
+            if showsCodexControls { await loadCodexModels() }
         case .signingInForVoice: await signInForVoice()
         case .updating: await updateCodex()
         case .removing: await removeCodex()
@@ -165,6 +161,16 @@ extension Setup {
         await task.value
         codexTask = nil
         codexAction = nil
+    }
+
+    private func failModelAction(_ action: CodexAction, error: String, fallback: String) {
+        if error.trimmed == "Sign in to Codex to refresh models." {
+            codexModels = []
+            codexStatus = nil
+            failCodex(.signingIn, why: "Sign in with ChatGPT to see your models.")
+        } else {
+            failCodex(action, why: fallback)
+        }
     }
 
     private func failCodex(_ action: CodexAction, why: String) {

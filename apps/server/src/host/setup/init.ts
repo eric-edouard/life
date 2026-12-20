@@ -166,6 +166,8 @@ export async function init(owner: Owner, data = OWNER_DATA_DIR, now = clock()) {
     // The nightly commits as Life: a new Mac may have no identity for commits at all.
     gitOut(stage, ["config", "user.name", "Life"]);
     gitOut(stage, ["config", "user.email", "life@localhost"]);
+    // Only Life's private history. Its unattended saves must never ask for a personal signing key.
+    gitOut(stage, ["config", "--local", "commit.gpgSign", "false"]);
     gitOut(stage, ["add", "-A"]);
     gitOut(stage, ["commit", "-q", "-m", "Life: start"]);
     // An empty folder in its place: Windows can't rename onto one.

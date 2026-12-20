@@ -8,6 +8,8 @@ public enum CodexAction: Equatable, Sendable {
     case removing
     /// Selecting one compatible model for Codex.
     case selectingModel(String)
+    /// Signing in again for memory after a model request found no login.
+    case signingIn
     /// Opening the separate ChatGPT login for voice summaries.
     case signingInForVoice
     /// Updating the managed Codex installation.
