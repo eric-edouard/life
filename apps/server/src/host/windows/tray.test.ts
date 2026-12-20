@@ -318,6 +318,12 @@ test("check-windows-update.ps1 preserves full real-UI consent proof and captures
   expect([...script].every((ch) => (ch.codePointAt(0) ?? 0) < 128)).toBe(true);
   for (const token of [
     "read-prompt",
+    "the populated Update Life prompt",
+    "ControlType]::Edit",
+    "$ui.Name -eq 'Later'",
+    "$ui.Name -eq 'Update'",
+    "$ui.Name -like 'Life * is available'",
+    "$state.heading -ne $wantHeading",
     "UpdateLaterButton",
     "open-tray-item",
     "UpdateNowButton",

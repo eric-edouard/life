@@ -38,6 +38,9 @@ const REGISTERED_AGENT_TOOL_FILES = [
   "agent-service/registered-agent-tools/main-session-tools.ts",
   "agent-service/registered-agent-tools/outside-work-tools.ts",
 ];
+// Embedded T3 task tools `send-guard.ts` allows an agent to call (`T3_TASK_TOOL`), parsed without importing `agent-service/`.
+const SEND_GUARD_FILE = "agent-service/runtimes/send-guard.ts";
+const T3_TASK_TOOL_PATTERN = /^__\((?<names>[a-z0-9_|]+)\)\$/u;
 const TOOL_VERB =
   /^(?:read|change|correct|request|answer|write|tell|open|find|follow|hand|ask|continue|end|move|mark|record|add|remove|rename|split|download|set|finish|report|adapt|save|forward|apply|replace|submit|delegate|notify|search|fetch|web|code|stop|cancel|delete|send|wait|list|get|update|create|run)_[a-z][a-z0-9_]*$/;
 // Values of action/move/status fields and borrowed media vocabulary, not callable tools.
@@ -87,6 +90,21 @@ function toolDefinitionsOf(text: string) {
       return name ? [constants.get(name) ?? name] : [];
     });
 }
+const embeddedT3ToolsOf = (text: string): string[] =>
+  nodesOf(text).flatMap((node) => {
+    if (
+      node.type !== "VariableDeclarator" ||
+      nameOf(node.id) !== "T3_TASK_TOOL"
+    ) {
+      return [];
+    }
+    const init = node.init as SyntaxNode | null | undefined;
+    if (init?.type !== "RegExpLiteral" || typeof init.pattern !== "string") {
+      return [];
+    }
+    const names = T3_TASK_TOOL_PATTERN.exec(init.pattern)?.groups?.names;
+    return names ? names.split("|") : [];
+  });
 const proseOf = (text: string) =>
   nodesOf(text).flatMap((node) => {
     if (
@@ -194,6 +212,11 @@ test("gates-ii-ratchets: registered tools and wire ids are read as syntax, never
     )
   ).toEqual(["read_example"]);
   expect(
+    embeddedT3ToolsOf(
+      "const T3_TASK_TOOL = /__(delegate_task|task_status)$/; // const T3_TASK_TOOL = /__(stale_tool)$/"
+    )
+  ).toEqual(["delegate_task", "task_status"]);
+  expect(
     toolReferencesOf(
       '`read_example` `read_stale` `assignment_id` `fetch("ask/x")`',
       new Set(["read_example", "fetch"])
@@ -219,10 +242,13 @@ const registered = new Set([
   ...REGISTERED_AGENT_TOOL_FILES.flatMap((file) =>
     toolDefinitionsOf(readCode(ROOT + file))
   ),
+  ...embeddedT3ToolsOf(readCode(ROOT + SEND_GUARD_FILE)),
 ]);
 
 test("tool names in shipped skills, descriptions, MCP instructions and prompts are registered", () => {
   expect(registered.has("read_agent_turn_context")).toBe(true);
+  expect(registered.has("delegate_task")).toBe(true);
+  expect(registered.has("t3_thread_launch")).toBe(false);
   const prose = new Map<string, string[]>();
   for (const file of repoFiles(
     LIFE_CODE_DIR,

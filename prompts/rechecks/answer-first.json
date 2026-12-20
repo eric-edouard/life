@@ -10,18 +10,18 @@
       "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
       "outputSha256": "123744c88b01928bf0857ec4c0848d94309709dd0e2e22c4b6bc4c1369090513",
       "passed": true,
-      "systemSha256": "3025de690f8f8a226bcd739a2e2a46b2b2c1821491de61c12e0f8461aa26a922"
+      "systemSha256": "5a0bad2047674bf837955d1e978d6d361c1740981cb3556a4a1fbc6d0ce0a3cd"
     },
     {
       "id": "q4-answer-first-action-card",
       "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
       "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
       "passed": true,
-      "systemSha256": "3025de690f8f8a226bcd739a2e2a46b2b2c1821491de61c12e0f8461aa26a922"
+      "systemSha256": "5a0bad2047674bf837955d1e978d6d361c1740981cb3556a4a1fbc6d0ce0a3cd"
     }
   ],
   "outputs": "prompts/rechecks/answer-first.calls.json",
-  "outputsSha256": "670216ef90bc4a365904129859bcec1d1f41fe5f28faaca481e3556bcccf1804",
+  "outputsSha256": "5c9326b29ad7b6aa5661b38f89f0f269647f0ed5835578d9167a87dcc62105ba",
   "promptSha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
   "realCalls": 2
 }
