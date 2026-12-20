@@ -82,10 +82,15 @@ def check_windows(folder, version, shape):
 
 
 if __name__ == "__main__":
-    _, root, version, shape, repo, windows = sys.argv
+    _, root, version, shape, repo, windows, mac = sys.argv
     dist = Path(root)
     if windows == "success":
         check_windows(dist / "windows", version, shape)
     else:
         require(windows == "skipped" and not (dist / "windows").exists(), "Unexpected Windows assets")
-    print(check_mac(dist, version, shape, repo))
+    if mac == "success":
+        print(check_mac(dist, version, shape, repo))
+    else:
+        require(mac == "skipped" and windows == "success"
+                and not (dist / "updates").exists() and not list(dist.glob("Life-*")),
+                "Unexpected Mac assets or no new package")

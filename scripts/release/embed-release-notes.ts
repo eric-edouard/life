@@ -246,7 +246,7 @@ const embedWindowsReleaseNotes = (
 };
 
 interface EmbedFeedsOptions {
-  appcastFile: string;
+  appcastFile?: string;
   notesFile: string;
   version: string;
   windowsFeedFile?: string;
@@ -258,13 +258,15 @@ const embedReleaseNotesInFeeds = async (
   const approvedNotes = await readFile(options.notesFile, "utf8");
   const body = releaseNotesBodyOf(approvedNotes, options.version);
 
-  const appcast = await readFile(options.appcastFile, "utf8");
-  const updatedAppcast = embedAppcastReleaseNotes(
-    appcast,
-    options.version,
-    body
-  );
-  await writeFile(options.appcastFile, updatedAppcast, "utf8");
+  if (options.appcastFile !== undefined) {
+    const appcast = await readFile(options.appcastFile, "utf8");
+    const updatedAppcast = embedAppcastReleaseNotes(
+      appcast,
+      options.version,
+      body
+    );
+    await writeFile(options.appcastFile, updatedAppcast, "utf8");
+  }
 
   if (options.windowsFeedFile !== undefined) {
     const winFeed = await readFile(options.windowsFeedFile, "utf8");
@@ -289,23 +291,27 @@ if (import.meta.main) {
       windows: { type: "string" },
     },
     usage:
-      "Usage: bun scripts/release/embed-release-notes.ts --version <x.y.z> --notes <approved-notes.md> --appcast <appcast.xml> [--windows <releases.win.json>]",
+      "Usage: bun scripts/release/embed-release-notes.ts --version <x.y.z> --notes <approved-notes.md> [--appcast <appcast.xml>] [--windows <releases.win.json>]",
   });
   const version = values.version;
   const notesFile = values.notes;
   const appcastFile = values.appcast;
   const windowsFeedFile = values.windows;
-  if (!(version && notesFile && appcastFile)) {
-    throw new Error("--version, --notes and --appcast are required");
+  if (
+    version === undefined ||
+    notesFile === undefined ||
+    (appcastFile === undefined && windowsFeedFile === undefined)
+  ) {
+    throw new Error("--version, --notes and at least one feed are required");
   }
-  const result = await embedReleaseNotesInFeeds({
+  await embedReleaseNotesInFeeds({
     appcastFile,
     notesFile,
     version,
     windowsFeedFile,
   });
-  console.log(
-    `embedded release notes for v${version} into appcast${result.updatedWindows ? " and releases.win.json" : " (Mac-only)"}`
+  process.stdout.write(
+    `embedded release notes for v${version} into ${[appcastFile, windowsFeedFile].filter(Boolean).join(" and ")}\n`
   );
 }
 

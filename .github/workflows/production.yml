@@ -1,6 +1,6 @@
 # Production's badge (README): green only when production's exact commit has a green promotion run, so it shows what
 # production promises, never main's Swift cache refreshes. A hotfix pushed past the promoter stays red until verified.
-name: Production
+name: Verify the production promotion
 
 on:
   push:

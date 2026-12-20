@@ -881,7 +881,7 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
       expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
       expect(group).not.toContain("github.job");
     }
-    expect(staticLiteralGroups).toHaveLength(4);
+    expect(staticLiteralGroups).toHaveLength(5);
     for (const group of staticLiteralGroups) {
       expect(group).not.toContain("${{");
     }
@@ -891,6 +891,7 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
       "portable.yml:baseline",
       "portable.yml:check",
       "release.yml:release",
+      "release.yml:stage",
       "windows-codex.yml:t3-stage",
       "windows-t3-isolation.yml:stage",
     ]);

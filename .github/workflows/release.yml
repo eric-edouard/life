@@ -1,7 +1,8 @@
 # A release built from a tagged commit on GitHub's runner, with a build provenance attestation: verify a downloaded file
 # with `gh attestation verify <file> --repo eric-edouard/life`. The secrets it reads are listed in docs/releasing.md;
 # scripts/release/release.ts does the building, signing and notarizing, then the approved tag job attests and publishes.
-name: Release Life.app
+name: Release Life for macOS, Windows and TestFlight
+run-name: "${{ github.event_name == 'push' && format('Life {0} · macOS, Windows and internal TestFlight', github.ref_name) || 'Rehearse macOS and Windows packages' }}"
 
 on:
   push:
@@ -16,28 +17,22 @@ on:
         type: string
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
-  release:
-    name: Build, sign & notarize macOS
+  prepare:
+    name: Verify the release and select changed platforms
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/production') ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted)
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
-    concurrency:
-      group: mac-slot-release
-      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
-    # Both arm64 images carry Xcode 26.3. Retry on the other image after a stalled queue.
-    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      GOTOOLCHAIN: local
-    timeout-minutes: 120
+      previous: ${{ steps.platforms.outputs.previous }}
+      mac: ${{ steps.platforms.outputs.mac }}
+      windows: ${{ steps.platforms.outputs.windows }}
     steps:
       - name: Validate release version
         id: version
@@ -59,6 +54,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
       - name: Verify the approved tag before signing
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,11 +62,45 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/production
-          bun scripts/release/release-notes.ts verify > "$RUNNER_TEMP/approved-notes.md"
-      - run: bun install --frozen-lockfile
-      - name: Check rollback compatibility on synthetic stores and release files
-        run: bun test apps/server/src/agent-service/store/rollback-reopen.test.ts scripts/packaging/rollback-shape.test.ts scripts/release/check-rollback-shape.test.ts
+          mkdir -p dist
+          bun scripts/release/release-notes.ts verify > dist/approved-notes.md
+      - name: Select desktop builds since the last published versions
+        id: platforms
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINDOWS_ENABLED: ${{ vars.LIFE_WINDOWS_RELEASE }}
+        run: bun scripts/release/release-platforms.ts
+      - run: bun test apps/server/src/agent-service/store/rollback-reopen.test.ts scripts/packaging/rollback-shape.test.ts scripts/release/check-rollback-shape.test.ts
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: approved-notes
+          path: dist/approved-notes.md
+          if-no-files-found: error
+          retention-days: 1
 
+  release:
+    name: Build, sign and notarize macOS
+    needs: prepare
+    if: needs.prepare.outputs.mac == 'true'
+    environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
+    concurrency:
+      group: mac-slot-release
+      queue: max
+    # Both arm64 images carry Xcode 26.3. Retry on the other image after a stalled queue.
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-26' }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      LIFE_VERSION: ${{ needs.prepare.outputs.version }}
+      GOTOOLCHAIN: local
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version: "1.27.4"
@@ -133,31 +163,15 @@ jobs:
           gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Life-*.zip' --dir "$RUNNER_TEMP/previous"
           bun scripts/release/check-mac-update.ts "dist/Life-$LIFE_VERSION.zip" dist/updates/appcast.xml "$RUNNER_TEMP"/previous/Life-*.zip
 
-      # The Windows job can't build the pinned T3 server: it gets this build's verified Windows copy.
-      - name: Stage the Windows embedded T3
-        if: github.event_name == 'workflow_dispatch' || vars.LIFE_WINDOWS_RELEASE == 'enabled'
-        run: bun scripts/packaging/windows-t3.ts --out "$RUNNER_TEMP/windows-t3"
-      - if: github.event_name == 'workflow_dispatch' || vars.LIFE_WINDOWS_RELEASE == 'enabled'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-t3
-          path: ${{ runner.temp }}/windows-t3
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 1
-
       # Publishing waits for the publish job, after every platform built.
-      - if: github.event_name == 'push'
-        run: cp "$RUNNER_TEMP/approved-notes.md" dist/approved-notes.md
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mac-release
           path: |
-            dist/Life-${{ steps.version.outputs.version }}.zip
-            dist/Life-${{ steps.version.outputs.version }}.dmg
+            dist/Life-${{ needs.prepare.outputs.version }}.zip
+            dist/Life-${{ needs.prepare.outputs.version }}.dmg
             dist/updates/appcast.xml
-            dist/approved-notes.md
           if-no-files-found: error
           retention-days: 1
 
@@ -166,16 +180,43 @@ jobs:
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
 
+  stage:
+    name: Prepare Windows x64 runtime on macOS
+    needs: prepare
+    if: needs.prepare.outputs.windows == 'true'
+    concurrency:
+      group: mac-slot-main
+      queue: max
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build pinned T3 and stage its Windows runtime
+        run: |
+          bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
+          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out "$RUNNER_TEMP/windows-t3"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-t3
+          path: ${{ runner.temp }}/windows-t3
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
   # Public Windows assets require the release opt-in; a manual run builds and checks them as a dry run.
   windows:
-    name: Build & check Windows
-    if: github.event_name == 'workflow_dispatch' || vars.LIFE_WINDOWS_RELEASE == 'enabled'
+    name: Build and verify Windows installer, pairing and speech
+    if: needs.prepare.outputs.windows == 'true'
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
     runs-on: windows-latest
     timeout-minutes: 90
-    needs: release
+    needs: [prepare, stage]
     env:
-      LIFE_VERSION: ${{ needs.release.outputs.version }}
+      LIFE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,56 +274,80 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # One publish after every platform: a Windows failure publishes nothing, so `releases/latest` never loses a feed.
-  # A skipped Windows job (LIFE_WINDOWS_RELEASE off) publishes the Mac alone.
   publish:
-    name: Attest & publish
+    name: Verify packages, attest new builds and publish both desktop feeds
+    needs: [prepare, release, stage, windows]
     if: >-
-      always() && github.event_name == 'push' && needs.release.result == 'success' &&
-      (needs.windows.result == 'success' || needs.windows.result == 'skipped')
-    needs: [ release, windows ]
+      !cancelled() && github.event_name == 'push' && needs.prepare.result == 'success' &&
+      ((needs.prepare.outputs.mac == 'true' && needs.release.result == 'success') ||
+       (needs.prepare.outputs.mac == 'false' && needs.release.result == 'skipped')) &&
+      ((needs.prepare.outputs.windows == 'true' && needs.stage.result == 'success' && needs.windows.result == 'success') ||
+       (needs.prepare.outputs.windows == 'false' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'))
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
-      LIFE_VERSION: ${{ needs.release.outputs.version }}
+      LIFE_VERSION: ${{ needs.prepare.outputs.version }}
+      PREVIOUS_TAG: ${{ needs.prepare.outputs.previous }}
+      MAC_RESULT: ${{ needs.release.result }}
+      WINDOWS_RESULT: ${{ needs.windows.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: approved-notes
+          path: dist
+      - if: needs.release.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: mac-release
           path: dist
       - if: needs.windows.result == 'success'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: windows-release
           path: dist/windows
-      - name: Embed approved release notes and verify packaged rollback shapes
-        env:
-          WINDOWS_RESULT: ${{ needs.windows.result }}
+      - name: Embed approved notes and verify fresh packages
+        if: needs.release.result == 'success' || needs.windows.result == 'success'
         run: |
-          args=(--version "$LIFE_VERSION" --notes dist/approved-notes.md --appcast dist/updates/appcast.xml)
+          args=(--version "$LIFE_VERSION" --notes dist/approved-notes.md)
+          if [ "$MAC_RESULT" = "success" ]; then
+            args+=(--appcast dist/updates/appcast.xml)
+          fi
           if [ "$WINDOWS_RESULT" = "success" ]; then
             args+=(--windows dist/windows/releases.win.json)
           fi
           bun scripts/release/embed-release-notes.ts "${args[@]}"
           bun scripts/release/check-rollback-shape.ts
-      # A failed attestation publishes nothing.
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+          if [ "$WINDOWS_RESULT" = "success" ]; then
+            bun scripts/release/release-assets.ts name-windows
+          fi
+      - if: needs.release.result == 'success' || needs.windows.result == 'success'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             dist/Life-*.zip
             dist/Life-*.dmg
             dist/windows/*.exe
             dist/windows/*.nupkg
-      - name: Publish
+            dist/windows/*-Portable.zip
+      - name: Preserve unchanged desktop versions with their original provenance
+        if: needs.release.result == 'skipped' || needs.windows.result == 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/release/release-assets.ts carry
+      - name: Publish once and hand off internal TestFlight to the signing Mac
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          shopt -s nullglob
           gh release create "v$LIFE_VERSION" --repo "$REPO" --verify-tag \
             --title "Life $LIFE_VERSION" --notes-file dist/approved-notes.md \
-            "dist/Life-$LIFE_VERSION.zip" "dist/Life-$LIFE_VERSION.dmg" dist/updates/appcast.xml dist/windows/*
+            dist/Life-*.zip dist/Life-*.dmg dist/updates/appcast.xml dist/windows/*
+          echo "The signing Mac checks this published tag against the last confirmed internal Pilots delivery. Publication alone does not confirm TestFlight availability." >> "$GITHUB_STEP_SUMMARY"

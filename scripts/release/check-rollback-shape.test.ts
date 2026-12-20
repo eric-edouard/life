@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { rollbackShape } from "../packaging/rollback-shape";
@@ -120,6 +120,9 @@ test("final feeds bind the exact signed ZIP and Full package to the source shape
   await expect(check("success")).rejects.toThrow("Wrong rollback resource");
   writeWindows(shape);
   await check("success");
+  const windowsOnly = () =>
+    checkRollbackShape(dir.path, version, repo, "success", key, "skipped");
+  await expect(windowsOnly()).rejects.toThrow("Unexpected Mac assets");
   const json = embedWindowsReleaseNotes(
     readFileSync(feed, "utf8"),
     version,
@@ -127,6 +130,9 @@ test("final feeds bind the exact signed ZIP and Full package to the source shape
   );
   writeFileSync(feed, json);
   await check("success");
+  rmSync(mac, { recursive: true });
+  rmSync(join(dir.path, `Life-${version}.zip`));
+  await windowsOnly();
   writeFileSync(
     feed,
     json.replace(/"SHA256": "[a-f0-9]+"/u, `"SHA256": "${other}"`)

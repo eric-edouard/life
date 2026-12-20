@@ -1,5 +1,5 @@
-name: Phone build
-run-name: "Phone build ${{ inputs.commit }}"
+name: iOS development archive (unsigned)
+run-name: "iOS development archive ${{ inputs.commit }}"
 # Compiles the iPhone app unsigned. The artifact is public like the repo, and this job holds no secret: the owner's Mac
 # downloads it, signs it and serves it (scripts/release/phone-ci-archive.ts).
 on:
@@ -42,7 +42,7 @@ jobs:
           echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
           unzip -oq "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - name: Stamp builds with the same commit length as the Mac
+      - name: Stamp the iOS archive with its source revision
         run: git config core.abbrev 10
       - name: Archive
         run: bun scripts/release/phone-archive.ts --out "$GITHUB_WORKSPACE/.build/phone-ci"

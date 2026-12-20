@@ -400,6 +400,18 @@ describe("embed-release-notes CLI and Mac-only / failure modes", () => {
         ?.ReleaseNotes
     ).toBe("- Better Mac & Windows updates");
 
+    const winOnly = execSyncResult([
+      process.execPath,
+      SCRIPT_PATH,
+      "--version",
+      "0.10.0",
+      "--notes",
+      notesPath,
+      "--windows",
+      winPath,
+    ]);
+    expect(winOnly.code).toBe(0);
+    expect(await readFile(appcastPath, "utf8")).toBe(appcastAfter);
     // Mac-only release: omitting --windows succeeds even when no Windows feed exists.
     using macOnly = testWorkspace();
     const macNotes = join(macOnly.path, "approved-notes.md");

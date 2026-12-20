@@ -12,7 +12,8 @@ export async function checkRollbackShape(
   version: string,
   repo: string,
   windows: string,
-  key = sparklePublicKey
+  key = sparklePublicKey,
+  mac = "success"
 ) {
   const result = execSyncResult([
     "python3",
@@ -22,10 +23,12 @@ export async function checkRollbackShape(
     rollbackShape(),
     repo,
     windows,
+    mac,
   ]);
   if (result.code !== 0) {
     throw new Error(result.stderr);
   }
+  if (mac === "skipped") return;
   const zip = await readFile(join(dist, `Life-${version}.zip`));
   if (!(await isSignedBy(zip, result.stdout.trim(), key))) {
     throw new Error("Mac ZIP fails Sparkle signature verification");
@@ -33,14 +36,22 @@ export async function checkRollbackShape(
 }
 
 if (import.meta.main) {
-  const { LIFE_VERSION, GITHUB_REPOSITORY, WINDOWS_RESULT } = process.env;
-  if (!(LIFE_VERSION && GITHUB_REPOSITORY && WINDOWS_RESULT)) {
+  const { LIFE_VERSION, GITHUB_REPOSITORY, WINDOWS_RESULT, MAC_RESULT } =
+    process.env;
+  if (
+    LIFE_VERSION === undefined ||
+    GITHUB_REPOSITORY === undefined ||
+    WINDOWS_RESULT === undefined ||
+    MAC_RESULT === undefined
+  ) {
     throw new Error("Missing release context");
   }
   await checkRollbackShape(
     "dist",
     LIFE_VERSION,
     GITHUB_REPOSITORY,
-    WINDOWS_RESULT
+    WINDOWS_RESULT,
+    sparklePublicKey,
+    MAC_RESULT
   );
 }

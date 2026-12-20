@@ -1,0 +1,130 @@
+// Inputs to the public binaries, independent of the development OTA cadence.
+// An unknown build input selects every platform. Keep both names of a rename.
+import { appendFileSync, readFileSync } from "node:fs";
+
+import { execSyncResult } from "../shared/script-cli";
+
+export function platformsOf(paths: string[]) {
+  let mac = false;
+  let windows = false;
+  let ios = false;
+  for (const path of paths) {
+    if (
+      !path ||
+      /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u.test(
+        path
+      ) ||
+      /(?:\.test\.ts|_test\.go|Tests\.swift)$/u.test(path) ||
+      /(?:^|\/)(?:Tests|test-support|test-data)\//u.test(path) ||
+      /^(?:[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u.test(path)
+    )
+      continue;
+    if (
+      path.startsWith("docs/") &&
+      !path.startsWith("docs/plans/2026-12-10-rebuild-data-changes/")
+    )
+      continue;
+    if (path.startsWith("apps/ios/LifeWire/")) {
+      mac = true;
+      ios = true;
+    } else if (
+      /^(?:apps\/ios\/|scripts\/release\/(?:phone-|install-phone|testflight|ota-))/u.test(
+        path
+      )
+    ) {
+      ios = true;
+    } else if (
+      /^(?:apps\/(?:mac|voice-quiet)\/|scripts\/packaging\/app\.ts$|scripts\/release\/release\.ts$)/u.test(
+        path
+      )
+    ) {
+      mac = true;
+    } else if (
+      /^(?:apps\/server\/src\/host\/windows\/|scripts\/packaging\/windows)/u.test(
+        path
+      )
+    ) {
+      windows = true;
+    } else if (
+      /^(?:apps\/(?:server|voice-server|voice-identity|whatsapp-link|push-relay)|prompts|scripts\/(?:packaging|voice)|licenses|docs)\//u.test(
+        path
+      ) ||
+      (path.startsWith("assets/") && !path.startsWith("assets/fonts/"))
+    ) {
+      mac = true;
+      windows = true;
+    } else {
+      return { mac: true, windows: true, ios: true };
+    }
+  }
+  return { mac, windows, ios };
+}
+
+function output(command: string[]) {
+  const result = execSyncResult(command);
+  if (result.code !== 0) throw new Error("Cannot determine release inputs");
+  return result.stdout;
+}
+
+export function changedPlatforms(base: string, head: string) {
+  output(["git", "merge-base", "--is-ancestor", base, head]);
+  return platformsOf(
+    output([
+      "git",
+      "diff",
+      "--name-only",
+      "--no-renames",
+      "-z",
+      base,
+      head,
+      "--",
+    ]).split("\0")
+  );
+}
+
+// A disabled Windows build can leave a Full package older than the most recent public tag.
+export function windowsBaseline(names: string[]) {
+  const versions = names.flatMap(
+    (name) => /^LifeApp-(\d+\.\d+\.0)-full\.nupkg$/u.exec(name)?.[1] ?? []
+  );
+  if (versions.length !== 1)
+    throw new Error("Expected one previous Windows release");
+  return "v" + versions[0];
+}
+
+if (import.meta.main) {
+  const { GITHUB_OUTPUT, GITHUB_SHA, GITHUB_EVENT_NAME, WINDOWS_ENABLED } =
+    process.env;
+  if (GITHUB_OUTPUT === undefined || GITHUB_SHA === undefined)
+    throw new Error("Missing GitHub release context");
+  const rehearsal = GITHUB_EVENT_NAME === "workflow_dispatch";
+  let previous = "";
+  let mac = true;
+  let windows = true;
+  if (!rehearsal) {
+    const notes = readFileSync("dist/approved-notes.md", "utf8");
+    const tag = /^Since: (v\d+\.\d+\.0)$/mu.exec(notes)?.[1];
+    if (tag === undefined || GITHUB_EVENT_NAME !== "push")
+      throw new Error("Missing verified release baseline");
+    previous = tag;
+    mac = changedPlatforms("refs/tags/" + tag, GITHUB_SHA).mac;
+    // GitHub receives the previous public tag only, using the existing release read.
+    const names = output([
+      "gh",
+      "release",
+      "view",
+      tag,
+      "--json",
+      "assets",
+      "--jq",
+      ".assets[].name",
+    ]);
+    const baseline = windowsBaseline(names.split("\n"));
+    windows =
+      WINDOWS_ENABLED === "enabled" &&
+      changedPlatforms("refs/tags/" + baseline, GITHUB_SHA).windows;
+  }
+  const plan = `previous=${previous}\nmac=${mac}\nwindows=${windows}\n`;
+  appendFileSync(GITHUB_OUTPUT, plan);
+  process.stdout.write(plan);
+}
