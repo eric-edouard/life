@@ -64,6 +64,11 @@
       "file": "0008-reasoning-role.patch",
       "purpose": "Codex's, Claude's (its manifest models and those Claude Code reports) and Pi's effort selects carry role: reasoning in T3's catalog, as ACP agents' do, so a client reads the reasoning control from the catalog instead of a list of ids. Remove when upstream T3 marks every driver's reasoning control by role.",
       "sha256": "301548b13a750b603eff7e400ad6c695fa7c5b653207889403160275119953a0"
+    },
+    {
+      "file": "0009-codex-primary-home.patch",
+      "purpose": "When the embedded T3 server environment sets LIFE_CODEX_PRIMARY_HOME to an absolute path, the primary default non-managed Codex instance (with no explicit homePath, shadowHomePath or CODEX_HOME override) uses it as its effective direct home across status, sign-in, sign-out and turn launches, without setting server-wide CODEX_HOME or changing explicit overrides, added accounts' native home sharing, or provider.addAccount; a non-absolute value fails closed. Remove when upstream T3 supports a host-scoped primary Codex home.",
+      "sha256": "5011b207fea5aa9046c165da8857f779a7acd16cf6d6e24209f8986910a2206a"
     }
   ],
   "production": {

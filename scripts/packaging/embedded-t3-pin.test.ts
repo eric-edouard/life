@@ -32,6 +32,7 @@ describe("the pin", () => {
       "0006-personal-config-off.patch",
       "0007-add-provider-account.patch",
       "0008-reasoning-role.patch",
+      "0009-codex-primary-home.patch",
     ]);
   });
 
