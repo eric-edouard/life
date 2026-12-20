@@ -38,8 +38,8 @@ public enum OmiGATT {
 /// Ring commands, written with response to `OmiGATT.storageControl`. CLEAR (0x13) is deliberately not representable.
 public enum OmiCommand: Equatable, Sendable {
     case info
-    /// Streams every record from `seq` to the write number.
-    case read(from: UInt64)
+    /// Streams up to `count` records. Omitting it requests everything through the write number.
+    case read(from: UInt64, count: UInt32? = nil)
     /// Frees every record below `seq`. Destructive.
     case advance(to: UInt64)
     /// Frees every record below `seq` only if the ring is still `ringID`; else ACK status 11 and nothing is freed
@@ -50,7 +50,9 @@ public enum OmiCommand: Equatable, Sendable {
     public var bytes: Data {
         switch self {
         case .info: Data([0x10])
-        case .read(let seq): Data([0x11]) + Self.bigEndian(seq)
+        case .read(let seq, let count):
+            Data([0x11]) + Self.bigEndian(seq)
+                + (count.map { n in withUnsafeBytes(of: n.bigEndian) { Data($0) } } ?? Data())
         case .advance(let seq): Data([0x12]) + Self.bigEndian(seq)
         case .advanceID(let ringID, let seq): Data([0x15]) + Self.bigEndian(ringID) + Self.bigEndian(seq)
         case .stop: Data([0x03])
@@ -67,7 +69,9 @@ public enum OmiCommand: Equatable, Sendable {
         let bytes = [UInt8](data)
         switch (bytes.first, bytes.count) {
         case (0x10, 1): self = .info
-        case (0x11, 9), (0x11, 13): self = .read(from: Self.uint64(bytes, at: 1))
+        case (0x11, 9): self = .read(from: Self.uint64(bytes, at: 1))
+        case (0x11, 13):
+            self = .read(from: Self.uint64(bytes, at: 1), count: bytes[9...12].reduce(0) { $0 << 8 | UInt32($1) })
         case (0x12, 9): self = .advance(to: Self.uint64(bytes, at: 1))
         case (0x15, 17): self = .advanceID(ringID: Self.uint64(bytes, at: 1), to: Self.uint64(bytes, at: 9))
         case (0x03, 1): self = .stop
@@ -286,6 +290,10 @@ public enum OmiFirmware {
     public static func freesOnDelivery(_ revision: String?) -> Bool {
         guard let version = revision.flatMap(version) else { return true }
         return !precedes(version, freesOnDeliveryFrom) && precedes(version, custodyFixedIn)
+    }
+
+    public static func usesLegacyWindows(_ revision: String?) -> Bool {
+        revision.flatMap(version) == [3, 0, 21]
     }
 
     /// Whether `version` is older than `other`; 3.1 is 3.1.0, both padded to one length before comparing.

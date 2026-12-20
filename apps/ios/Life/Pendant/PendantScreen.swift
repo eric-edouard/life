@@ -147,8 +147,13 @@ struct PendantScreen: View {
     /// The state in one line: since when it records, since when it does not.
     private func line(_ reading: PendantReading) -> String? {
         func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+        if case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp),
+            capture.pairedKind == .omi, !reading.isFlag
+        {
+            let percent = min(99, Int(Double(progress.settled) * 100 / Double(progress.expected)))
+            return "Syncing to this phone · \(percent)%"
+        }
         if case .resting = capture.status.connection, reading.state == .notConnected {
-            if case .failed(.incomplete) = capture.status.sync { return "Life retries while sync makes progress" }
             if case .failed = capture.status.sync { return "Sync paused" }
             if case .caughtUp = capture.status.sync { return "Between syncs" }
         }

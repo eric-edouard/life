@@ -60,7 +60,7 @@ private struct OmiHarness {
     }
 
     var reads: [UInt64] {
-        get async { await fake.commands.compactMap { if case .read(let from) = $0 { from } else { nil } } }
+        get async { await fake.commands.compactMap { if case .read(let from, _) = $0 { from } else { nil } } }
     }
 
     /// Store indices of every page held, in the Omi's own ring numbers for the current flash life.
@@ -73,6 +73,43 @@ private struct OmiHarness {
 }
 
 @Suite(.timeLimit(.minutes(1))) struct OmiDrain {
+    @Test func slowStorageNeverStopsOrReconnectsBetweenLegacyWindows() async throws {
+        let harness = OmiHarness()
+        await harness.fake.record(601)
+        await harness.sink.holdPersists()
+        await harness.run {
+            #expect(await eventually { await harness.sink.waitingPersists > 0 })
+            #expect(await eventually { await harness.coordinator.omiWindow?.outcome == .complete })
+            #expect(await harness.reads == [0])
+            #expect(await harness.advances.isEmpty)
+            await harness.sink.releasePersists()
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<601))
+        #expect(await harness.fake.connectionCount == 1)
+        #expect(await harness.reads == Array(stride(from: UInt64(0), to: 601, by: 36)))
+        #expect(await harness.fake.commands.contains(.read(from: 576, count: 25)))
+        #expect(!(await harness.fake.commands.contains(.stop)))
+        #expect(await harness.coordinator.status.omiTransfer.completed == 17)
+        #expect(await harness.coordinator.status.omiTransfer.interrupted == 0)
+    }
+
+    @Test func onlyAWholeMatchingLegacyWindowCompletes() {
+        let begin = OmiNotification.readBegin(start: 10, count: 1)
+        let done = OmiNotification.done(status: 0, next: 11)
+        let data = OmiNotification.data(Data(count: OmiRecord.size))
+        for events in [
+            [begin, done], [begin, data, .done(status: 0, next: 12)], [data, done],
+            [.readBegin(start: 9, count: 1)], [begin, .data(Data(count: OmiRecord.size + 1))],
+            [begin, data, .done(status: 7, next: 11)],
+        ] {
+            var window = OmiWindow(start: 10, limit: 11)
+            for event in events { _ = window.accept(event) }
+            guard case .failed = window.outcome else { Issue.record("Invalid window accepted"); return }
+        }
+        #expect(OmiCommand.read(from: 10, count: 36).bytes == Data([17, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 36]))
+    }
+
     @Test func storageCanRemountBeforeTheFirstAnswer() async {
         let harness = OmiHarness(timing: .init(ackPolicy: .acknowledge))
         await harness.fake.setStorageReady(false)
@@ -108,6 +145,7 @@ private struct OmiHarness {
                     guard case .resting = status.connection else { return false }
                     return status.sync == .failed(.incomplete(missingFrom: 12))
                 })
+            #expect(await harness.coordinator.status.omiTransfer.lastInterruption == .idle)
             // The first live poll sees a partial read. Don't run the new read's idle timer while it starts.
             await harness.clock.advance(by: .seconds(3))
             #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
@@ -267,11 +305,12 @@ private struct OmiHarness {
         for command in await harness.fake.commands {
             switch command {
             case .advance(let to) where reads.count < 2: resumeFrom = to
-            case .read(let from): reads.append(from)
+            case .read(let from, _): reads.append(from)
             default: break
             }
         }
-        #expect(reads == [0, resumeFrom] && resumeFrom <= 35, "\(reads)")
+        #expect(reads.prefix(2) == [0, resumeFrom] && resumeFrom <= 35, "\(reads)")
+        #expect(Array(reads.dropFirst()) == Array(stride(from: resumeFrom, to: 100, by: 36)))
         let advances = await harness.advances
         #expect(advances == advances.sorted() && advances.last == 100)
         #expect(await harness.fake.ring.isEmpty)
@@ -310,6 +349,7 @@ private struct OmiHarness {
             #expect(await harness.rested())
         }
         #expect(await harness.stored == Array(0..<100))
+        #expect(await harness.coordinator.status.omiTransfer.lastInterruption == .linkLost)
         let reads = await harness.reads
         #expect(reads.first == 0 && reads.last.map { $0 >= 35 } == true, "\(reads)")
     }

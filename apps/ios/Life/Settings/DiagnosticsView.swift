@@ -26,6 +26,28 @@ struct DiagnosticsView: View {
                 "Pendant connected",
                 StateMark(glyph: isConnected ? .ok : .off, word: isConnected ? GlanceCopy.yes : GlanceCopy.no)
             ))
+        let transfer = capture.status.omiTransfer
+        if transfer.reads > 0 {
+            func count(_ title: String, _ value: String) {
+                rows.append((title, StateMark(glyph: .off, word: value)))
+            }
+            count("Omi batches completed since launch", "\(transfer.completed) of \(transfer.reads)")
+            count("Omi interruptions", "\(transfer.interrupted)")
+            if let reason = transfer.lastInterruption {
+                let detail =
+                    switch reason {
+                    case .idle: "Timed out"
+                    case .linkLost: "Bluetooth disconnected"
+                    case .unexpectedReply: "Incomplete reply"
+                    case .storage: "Storage error"
+                    case .notSettled: "Unverified audio"
+                    case .device(let code): "Omi error \(code)"
+                    }
+                count("Last interruption", detail)
+            }
+            if let code = transfer.lastRejection { count("Last Omi command error", "\(code)") }
+            count("Unreadable messages", "\(capture.status.droppedMessages)")
+        }
         if let uploads = sync.uploads {
             rows.append(
                 (

@@ -35,6 +35,8 @@ struct DrainBackpressureTests {
     func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool) async throws {
         // Held persistence supplies backpressure without real notification delays.
         let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)
+        // 3.0.22 still uses STOP and fresh INFO. 3.0.21 is covered by the bounded-window slow-sink test.
+        if !custody { await fake.reportFirmware("3.0.22") }
         let clock = TestClock()
         let sink = TestSink()
         let coordinator = DrainCoordinator(

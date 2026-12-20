@@ -217,10 +217,10 @@ import CaptureTypes
             switch command {
             case .info:
                 if storageReady { reportStorage() }
-            case .read(let start):
+            case .read(let start, let count):
                 guard start >= read, start <= write else { notify(.ack(status: 10)); return }
                 streaming?.cancel()
-                streaming = Task { await stream(from: start) }
+                streaming = Task { await stream(from: start, count: count) }
             case .advance(let to):
                 guard to >= read, to <= write else { notify(.ack(status: 10)); return }
                 free(below: to)
@@ -240,8 +240,8 @@ import CaptureTypes
 
         // MARK: Firmware
 
-        private func stream(from start: UInt64) async {
-            let end = write
+        private func stream(from start: UInt64, count: UInt32?) async {
+            let end = count.map { min(write, start + UInt64($0)) } ?? write
             notify(.readBegin(start: start, count: UInt32(end - start)))
             var bytes = Data()
             for seq in start..<end { bytes.append(ring[seq] ?? Data(count: OmiRecord.size)) }

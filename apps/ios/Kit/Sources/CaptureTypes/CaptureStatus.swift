@@ -145,6 +145,8 @@ public struct CaptureStatus: Sendable, Equatable {
     /// Messages dropped since launch: a malformed fragment, or a message that didn't decode. Safe for ACK, since an
     /// unacknowledged page comes back on the next drain, but counted so a hole is never silent.
     public var droppedMessages = 0
+    /// Per-run, on this phone only. No audio, identifiers or peripheral error strings.
+    public var omiTransfer = OmiTransfer()
     /// Which pendant the last connection was. `nil` before the first since launch.
     public var deviceKind: DeviceKind?
     /// The pendant's firmware version last read. An Omi's (`nil` when the firmware gate read none) says whether Life

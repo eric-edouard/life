@@ -30,6 +30,7 @@ extension DrainCoordinator {
         var isPersisting = false
         var downloadPaused = false
         var downloadFinished = false
+        var windowFailed = false
         var finishing = false
         /// End of the unbroken run from `oldest` that this drain itself got back as stored, verified duplicate, or a
         /// gap recorded from the device's own error envelope, or held with its bytes kept. Receipts from an earlier
@@ -195,7 +196,7 @@ extension DrainCoordinator {
                 { drain -> Bool in
                     drain.queue.append(page)
                     drain.progress.received += 1
-                    if page.index >= drain.newest { drain.downloadFinished = true }
+                    if page.index >= drain.newest, omiWindow == nil { drain.downloadFinished = true }
                     if !drain.pushed { status.sync = .downloading(drain.progress) }
                     let start = !drain.isPersisting
                     drain.isPersisting = true
@@ -248,6 +249,7 @@ extension DrainCoordinator {
             } catch {
                 guard updateDrain(generation, id, { _ in () }) != nil else { return }
                 session?.drain = nil
+                if omiWindow != nil { status.omiTransfer.interrupt(.storage) }
                 let detail = String(describing: error)
                 status.incidents.insert(.storageWriteFailed(detail))
                 status.sync = .failed(.storage(detail))
@@ -264,14 +266,18 @@ extension DrainCoordinator {
                 carry(page, into: carriedInto, generation, id)
                 continue
             }
-            if ackDue { await acknowledge(generation, id) }
+            if ackDue, omiWindow == nil { await acknowledge(generation, id) }
             await resumeDownloadIfReady(generation)
         }
         let finished = updateDrain(generation, id) { drain -> Bool in
             drain.isPersisting = false
             return drain.downloadFinished
         }
-        if finished == true { await finish(generation, id) }
+        if finished == true {
+            await finish(generation, id)
+        } else if finished == false, omiWindow?.outcome != nil {
+            await settleWindow(generation, id)
+        }
     }
 
     /// Makes one page durable, records it as an explicit gap with the device's evidence, or holds it.
@@ -498,7 +504,7 @@ extension DrainCoordinator {
         // Download mode stays on (`Session.tailing`): pages sealed from now on arrive by themselves, if the firmware
         // pushes them. A pushed drain ACKs in batches as it settles.
         session?.tailing = true
-        if !drain.pushed { await acknowledge(generation, id) }
+        if !drain.pushed, !drain.windowFailed { await acknowledge(generation, id) }
         let start = drain.base + drain.oldest
         let savedThrough = (try? await sink.savedIndex(deviceID: deviceID, startingAt: start)) ?? nil
         guard
@@ -524,7 +530,9 @@ extension DrainCoordinator {
         if let storage = status.storage {
             updateBacklog(storage.value, savedThrough: savedThrough, base: drain.base, at: storage.at)
         }
-        if let settled, settled >= drain.newest {
+        if drain.windowFailed, let settled, settled >= drain.newest {
+            status.sync = .failed(.noReply)
+        } else if let settled, settled >= drain.newest {
             // A pushed page is caught up only with the Pendant's newest: after a download that ended early, the
             // older pages still streaming arrive this way too.
             if !drain.pushed || streamIsCurrent(through: settled) { status.sync = .caughtUp(at: now()) }
@@ -557,9 +565,10 @@ extension DrainCoordinator {
             var received: UInt64 = 0
             while true {
                 try? await clock.sleep(for: idle)
-                guard let drain = updateDrain(generation, id, { $0 }), !drain.downloadFinished else { return }
+                guard let drain = updateDrain(generation, id, { $0 }) else { return }
+                if drain.downloadFinished, omiWindow == nil { return }
                 // Persistence deliberately paused delivery; restart the idle observation after it resumes.
-                if drain.downloadPaused {
+                if drain.downloadPaused || omiWindow?.outcome != nil {
                     received = drain.progress.received
                     continue
                 }
@@ -567,6 +576,10 @@ extension DrainCoordinator {
                 guard drain.progress.received == received else {
                     received = drain.progress.received
                     continue
+                }
+                if omiWindow != nil {
+                    status.omiTransfer.interrupt(.idle)
+                    session?.drain?.windowFailed = true
                 }
                 _ = updateDrain(generation, id) { $0.downloadFinished = true }
                 if !drain.isPersisting { await finish(generation, id) }

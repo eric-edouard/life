@@ -1,3 +1,4 @@
+import CaptureTypes
 import Foundation
 import PendantProtocol
 
@@ -73,6 +74,10 @@ struct OmiCodec: DeviceCodec {
     /// ADVANCE_IDs not answered yet, oldest first: the firmware runs ring commands in order and ACKs each.
     private var advancesInFlight: [Int64] = []
     private var records = OmiRecordStream()
+    var usesLegacyWindows = false
+    private var legacyInfo = false
+    private(set) var window: OmiWindow?
+    private(set) var rejection: UInt8?
 
     /// Custody firmware (3.0.24) queues ADVANCE_ID and drops it on disconnect: only its ACK says it freed.
     var awaitsAcknowledgeReply: Bool { readRingID != nil }
@@ -88,7 +93,17 @@ struct OmiCodec: DeviceCodec {
         // From the ring's oldest record, by the last INFO: the drain asked for it just before.
         case .setDownloadMode(.download):
             readRingID = ring?.ringID
-            write = (.control, OmiCommand.read(from: ring?.read ?? 0).bytes)
+            if window != nil && !legacyInfo { return nil }
+            if usesLegacyWindows, legacyInfo, let ring {
+                let start = window?.end ?? ring.read
+                let limit = window?.limit ?? ring.write
+                guard start < limit else { return nil }
+                let next = OmiWindow(start: start, limit: limit)
+                window = next
+                write = (.control, OmiCommand.read(from: start, count: next.count).bytes)
+            } else {
+                write = (.control, OmiCommand.read(from: ring?.read ?? 0).bytes)
+            }
         case .setDownloadMode: write = (.control, OmiCommand.stop.bytes)
         // Custody firmware frees only if the ring is still the one INFO named; a cleared ring refuses (status 11).
         case .acknowledge(let index):
@@ -103,8 +118,13 @@ struct OmiCodec: DeviceCodec {
     }
 
     mutating func decode(_ notification: Data) throws -> [PendantMessage] {
-        switch try OmiNotification(decoding: notification) {
+        let event = try OmiNotification(decoding: notification)
+        rejection = nil
+        if case .ack(let status) = event, status != 0 { rejection = status }
+        if window != nil, window?.accept(event) != true { return [] }
+        switch event {
         case .info(let info):
+            legacyInfo = notification.count == 31
             ring = info
             let ask = asked
             asked = nil
@@ -134,7 +154,7 @@ struct OmiCodec: DeviceCodec {
             let failure = status == 0 ? nil : CommandResponse.Failure.otherCategory(UInt64(status), message: "ring ACK")
             let response = CommandResponse(requestID: advancesInFlight.removeFirst(), failure: failure)
             return [PendantMessage(response: response, content: .other)]
-        // A read ends at the ring's write number, which the drain already knows.
+        // The coordinator consumes the window outcome after decoding.
         case .done: return []
         }
     }

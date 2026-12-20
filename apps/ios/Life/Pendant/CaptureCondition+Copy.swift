@@ -52,8 +52,8 @@ extension CaptureCondition {
         case .outOfReach: "The phone can’t reach it. It keeps recording by itself."
         case .staleTelemetry(let lastContact):
             "\(Self.lastContact(lastContact)) What is shown is last known, not current."
-        case .transferIncomplete(let index):
-            "Sync paused at page \(index). Keep Life open near your pendant. If the same page keeps showing, tap Sync now."
+        case .transferIncomplete:
+            "Keep Life open near your pendant. If syncing doesn’t resume, tap Sync now."
         case .noReply: "The Pendant didn’t answer a status request."
         case .storageWriteFailed(let detail):
             "Life couldn’t save this recording. \(detail)"

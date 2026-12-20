@@ -219,7 +219,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// Asks the Pendant for its status and nothing else: no clock set, no download, no control command (`watchLive`).
     /// No-op while disconnected, before the Pendant first answered, or while another query is still open.
     func refreshStatus() async {
-        guard let current = session, current.hasReplied, current.queries.isEmpty else { return }
+        guard let current = session, current.hasReplied, current.queries.isEmpty, omiWindow == nil else { return }
         var meter = BackgroundBudgetMeter(.capturePoll)
         guard meter.admit() else { return }
         defer { event("background.budget", meter.fields) }
@@ -371,7 +371,11 @@ public actor DrainCoordinator: OmiUpdateDrain {
             if let current = session, !current.isFirmwareChecked { await admit(revision, current.generation) }
         case .modelNumber(let model): if !isOffLinkForFirmwareUpdate { status.modelNumber = model }
         case .pairingRequired(let id): await apply(connection.handle(.pairingRequired(id)))
-        case .disconnected(let id, let reason): await apply(connection.handle(.disconnected(id, reason)))
+        case .disconnected(let id, let reason):
+            if session?.peripheral == id, session?.drain != nil, omiWindow != nil {
+                status.omiTransfer.interrupt(.linkLost)
+            }
+            await apply(connection.handle(.disconnected(id, reason)))
         case .batteryLevel(let level):
             guard !isOffLinkForFirmwareUpdate else { return }
             status.lastContact = now()
@@ -468,6 +472,12 @@ public actor DrainCoordinator: OmiUpdateDrain {
         current.hasReplied = true
         session = current
         status.lastReply = now()
+        if let codec = current.codec as? OmiCodec, let window = codec.window {
+            if let code = codec.rejection { status.omiTransfer.lastRejection = code }
+            if window.outcome != nil, let drain = current.drain, !drain.isPersisting {
+                await settleWindow(current.generation, drain.id)
+            }
+        }
         for message in messages { await handle(message, generation: current.generation) }
     }
 
@@ -539,6 +549,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             current.acksInFlight[requestID] = target
         }
         session = current
+        if case .setDownloadMode(.download) = command, omiWindow != nil { status.omiTransfer.reads += 1 }
         writesInFlight += 1
         defer { writesInFlight -= 1 }
         do {
@@ -588,6 +599,11 @@ public actor DrainCoordinator: OmiUpdateDrain {
             return
         }
         session?.isFirmwareChecked = true
+        if OmiFirmware.usesLegacyWindows(revision) {
+            var codec = OmiCodec()
+            codec.usesLegacyWindows = true
+            session?.codec = codec
+        }
         watchHandshake(generation)
         await startCycle(generation)
     }
