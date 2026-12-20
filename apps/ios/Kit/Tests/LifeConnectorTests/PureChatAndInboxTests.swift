@@ -424,6 +424,51 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     #expect(!thread.entries.contains { $0.entry == 8 })
 }
 
+@MainActor @Test func identicalCursorRefreshDuringFirstLoadEarlierPreservesInFlightResponse() async throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let life = FakeLife()
+    let started = AsyncStream<Void>.makeStream()
+    let gate = AsyncStream<Void>.makeStream()
+
+    life.conversationPage = { _, _, _ in
+        started.continuation.yield()
+        for await _ in gate.stream { break }
+        return try await VersionedReadResponse.decoded(
+            """
+            {"items":[\(makeEntryJSON(id: 9, at: base.addingTimeInterval(-300_000), words: "Earlier turn"))],\
+            "earlier":"2026-12-14T00:00:00Z"}
+            """, parse: ThreadRead.parsed)
+    }
+
+    let thread = LifeThread(api: life) { base }
+    let cached = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 10, at: base, words: "Short cached"))],\
+        "earlier":"2026-12-17T00:00:00Z"}
+        """)
+    thread.seedCachedHistoryCursor(from: cached)
+    thread.adopt(cached.entries)
+
+    // First older-page request begins while top sentinel is visible on a short cached conversation.
+    let load = Task { await thread.loadEarlier() }
+    for await _ in started.stream { break }
+
+    // Live launch refresh arrives with the exact same cursor ("2026-12-17T00:00:00Z"):
+    // it must NOT bump the cursor generation or discard the valid in-flight response.
+    let liveSameCursor = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 10, at: base, words: "Short cached"))],\
+        "earlier":"2026-12-17T00:00:00Z"}
+        """)
+    thread.seedHistoryCursor(from: liveSameCursor)
+    thread.adopt(liveSameCursor.entries)
+
+    gate.continuation.yield()
+    await load.value
+    #expect(thread.entries.map(\.entry) == [9, 10])
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-14T00:00:00Z", beforeId: nil))
+}
+
 @MainActor @Test func inboxDraftEditAndMatterHoldSurviveTabSwitchesAndReleaseOnlyOnDismissal() async throws {
     enum TestPage: TabbedPage {
         case ask(UUID, ref: String)

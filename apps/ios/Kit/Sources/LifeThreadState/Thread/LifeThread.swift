@@ -266,11 +266,12 @@ public final class LifeThread {
                 incomingIDs.contains { contiguousHistoryIDs.contains($0) }
             }
         if !hasAdvancedHistoryCursor || !hasContinuity {
+            let cursorChanged = historyCursor != incoming
             historyCursor = incoming
             seededHeadCursor = incoming
             contiguousHistoryIDs = Set(incomingIDs)
             hasAdvancedHistoryCursor = false
-            historyCursorGeneration &+= 1
+            if cursorChanged { historyCursorGeneration &+= 1 }
         } else {
             contiguousHistoryIDs.formUnion(incomingIDs)
         }
