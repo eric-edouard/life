@@ -216,6 +216,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         sync.onHeyLifeSwitch = { [capture] enabled, client in
             capture.heyLifeShadow.setEnabled(enabled, client: client)
         }
+        sync.onHeyLifePairingReset = { [capture] in
+            capture.heyLifeShadow.resetForPairingChange()
+        }
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)
         // Titles in Life's faces: a large title (over 24 pt) in DM Sans, every title in cream, never the system's white.

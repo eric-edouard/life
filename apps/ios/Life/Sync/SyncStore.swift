@@ -47,6 +47,8 @@ final class SyncStore {
     private(set) var feed = ServerClient.FeedState()
     /// Called whenever `feed.switches?.heyLife` changes so the shadow detector loads or releases its model.
     @ObservationIgnored var onHeyLifeSwitch: ((Bool, ServerClient?) -> Void)?
+    /// Called on server forget or pairing change so any cached wake model is cleared.
+    @ObservationIgnored var onHeyLifePairingReset: (() -> Void)?
     /// Live conversations waiting, by the feed's reason.
     private(set) var waiting: [WaitingReason: Int] = [:]
     /// What the pulls say about the server's answer (`PullHealth`): shown only once established.
@@ -355,6 +357,7 @@ final class SyncStore {
             ServerClient.FeedState(), [:], PendingEdits([]), nil, nil
         )
         (pull, tokenRefused) = (PullHealth(), false)
+        onHeyLifePairingReset?()
         generation += 1
     }
 

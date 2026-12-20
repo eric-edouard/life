@@ -45,7 +45,7 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
     private var threshold: Float = 0.98
     private var modelName = "none"
     private var lastPageIndex: UInt64?
-    private var lastCandidateMillis: Int64 = .min
+    private var lastCandidateMillis: Int64?
     private var pagesProcessed = 0
     private var candidatesFound = 0
     private var totalWorkMillis: Double = 0
@@ -97,12 +97,29 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
         }
     }
 
+    /// Disables detection, unloads the model, and removes any cached model files on pairing change or server forget.
+    @MainActor
+    func resetForPairingChange() {
+        syncTask?.cancel()
+        syncTask = nil
+        gate.withLock {
+            $0.isEnabled = false
+            $0.isLoaded = false
+        }
+        workerQueue.async { [weak self] in
+            self?.unloadOnWorker(reason: "pairing_reset")
+            self?.clearCacheOnWorker()
+        }
+    }
+
     @MainActor
     private func apply(wasActive: Bool, nowActive: Bool, reason: String, client: ServerClient?) {
-        if nowActive && !wasActive {
+        let needsLoad = nowActive && (!wasActive || (!gate.withLock { $0.isLoaded } && syncTask == nil))
+        if needsLoad {
             syncTask?.cancel()
             syncTask = Task { [weak self] in
                 await self?.prepareAndLoad(client: client)
+                await MainActor.run { self?.syncTask = nil }
             }
         } else if !nowActive && wasActive {
             syncTask?.cancel()
@@ -156,7 +173,7 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
             threshold = meta.threshold
             modelName = meta.name
             lastPageIndex = nil
-            lastCandidateMillis = .min
+            lastCandidateMillis = nil
             pagesProcessed = 0
             candidatesFound = 0
             totalWorkMillis = 0
@@ -195,14 +212,16 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
 
     private nonisolated func processOnWorker(_ page: StoredAudioPage) {
         defer { gate.withLock { $0.isBusy = false } }
-        guard let model, let decoder else { return }
+        guard let model, decoder != nil else { return }
         let started = ContinuousClock.now
         if let prev = lastPageIndex, page.pageIndex != prev + 1 {
             model.reset()
+            if let fresh = try? LiveOpusDecoder() { self.decoder = fresh }
         }
         lastPageIndex = page.pageIndex
 
-        let pcm = decoder.decodeInt16(page.packets)
+        guard let activeDecoder = self.decoder else { return }
+        let pcm = activeDecoder.decodeInt16(page.packets)
         guard !pcm.isEmpty else { return }
         let score: Float
         do {
@@ -218,7 +237,8 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
         totalWorkMillis += ms
         if ms > maxWorkMillis { maxWorkMillis = ms }
 
-        if score >= threshold, page.deviceTimeMillis - lastCandidateMillis >= Self.refractoryMillis {
+        let refractoryClear = lastCandidateMillis.map { page.deviceTimeMillis - $0 >= Self.refractoryMillis } ?? true
+        if score >= threshold, refractoryClear {
             lastCandidateMillis = page.deviceTimeMillis
             candidatesFound += 1
             appEvent(
@@ -258,6 +278,10 @@ nonisolated final class HeyLifeShadowDetector: @unchecked Sendable {
 
     private nonisolated var modelFileURL: URL { cacheDirectory.appendingPathComponent("model.onnx") }
     private nonisolated var metaFileURL: URL { cacheDirectory.appendingPathComponent("meta.json") }
+
+    private nonisolated func clearCacheOnWorker() {
+        try? FileManager.default.removeItem(at: cacheDirectory)
+    }
 
     private nonisolated func readCachedMeta() -> CachedMeta? {
         guard let data = try? Data(contentsOf: metaFileURL) else { return nil }
