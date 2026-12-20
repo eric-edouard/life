@@ -34,7 +34,11 @@ import {
   bundleGit,
   bundleGog,
 } from "./bundled-tools";
-import { buildEmbeddedT3, dedupeOnnxRuntimeDylibs } from "./embedded-t3-build";
+import {
+  buildEmbeddedT3,
+  dedupeOnnxRuntimeDylibs,
+  verifyOnnxRuntimeLoad,
+} from "./embedded-t3-build";
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
@@ -395,6 +399,7 @@ const bundleEmbeddedT3 = async (): Promise<void> => {
   ).filter(Boolean);
   await Promise.all(machOs.map(sign));
   await signWith(entitlements, node);
+  await verifyOnnxRuntimeLoad(dest);
 };
 
 /** The menu bar's L at full size, in points: the height the bar's other icons are drawn at. */

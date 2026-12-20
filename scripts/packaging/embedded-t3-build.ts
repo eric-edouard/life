@@ -395,6 +395,34 @@ export async function dedupeOnnxRuntimeDylibs(nodeModulesDir: string): Promise<{
   return { bytesSaved, deduped };
 }
 
+/**
+ * Verifies the bundled Node runtime can `dlopen` `onnxruntime-node` (including its deduplicated
+ * `libonnxruntime` symlink) after code signing. Refuses the build if native loading fails.
+ */
+export async function verifyOnnxRuntimeLoad(t3Dir: string): Promise<void> {
+  const onnxDir = join(t3Dir, "node_modules", "onnxruntime-node");
+  if (!existsSync(onnxDir)) {
+    return;
+  }
+  const nodeBin = join(t3Dir, "bin", "node");
+  if (!existsSync(nodeBin)) {
+    throw new Error(`embedded T3 missing Node binary at ${nodeBin}`);
+  }
+  const out = (
+    await execOk(
+      [
+        nodeBin,
+        "-e",
+        'const ort = require("./node_modules/onnxruntime-node"); if (typeof ort.InferenceSession !== "function") { throw new Error("onnxruntime-node missing InferenceSession"); } process.stdout.write("ok");',
+      ],
+      { cwd: t3Dir, timeout: TOOL_TIMEOUT }
+    )
+  ).trim();
+  if (out !== "ok") {
+    throw new Error(`onnxruntime-node native load check returned: ${out}`);
+  }
+}
+
 /** `pin`'s production revision built into `out` (see the file's header); returns the build record. */
 export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
   fail(pinProblems(pin));

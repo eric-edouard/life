@@ -16,11 +16,13 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { execOk } from "@life/server/src/core/proc";
 
+import { detachDmg, parseHdiutilMountPoint } from "../release/check-mac-dmg";
 import {
   applyPatches,
   dedupeOnnxRuntimeDylibs,
   pruneEmbeddedT3BuildWaste,
   refuseChangedPatches,
+  verifyOnnxRuntimeLoad,
 } from "./embedded-t3-build";
 import { EMBEDDED_T3_PATCHES, EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 
@@ -262,6 +264,50 @@ describe("Wave 1 lean bundle pruning and dylib deduplication (M6)", () => {
         dmg,
       ]);
       expect(readFileSync(dmg).byteLength).toBeGreaterThan(0);
+
+      // Actually mount the ULMO DMG read-only, verify codesign inside the mounted app, and detach cleanly.
+      const plist = await execOk([
+        "hdiutil",
+        "attach",
+        "-nobrowse",
+        "-readonly",
+        "-plist",
+        dmg,
+      ]);
+      const mount = parseHdiutilMountPoint(plist);
+      try {
+        await execOk([
+          "codesign",
+          "--verify",
+          "--deep",
+          "--strict",
+          join(mount, "Test.app"),
+        ]);
+      } finally {
+        await detachDmg(mount);
+      }
+      expect(existsSync(mount)).toBe(false);
     }, 30_000);
+
+    test("verifyOnnxRuntimeLoad fails closed on broken native binding and passes when loadable", async () => {
+      const broken = scratch();
+      mkdirSync(join(broken, "node_modules", "onnxruntime-node"), {
+        recursive: true,
+      });
+      mkdirSync(join(broken, "bin"), { recursive: true });
+      writeFileSync(
+        join(broken, "node_modules", "onnxruntime-node", "index.js"),
+        'throw new Error("dlopen failed");\n'
+      );
+      await execOk(["cp", process.execPath, join(broken, "bin", "node")]);
+      await expect(verifyOnnxRuntimeLoad(broken)).rejects.toThrow();
+
+      // Negative -> positive proof: when onnxruntime-node exports InferenceSession cleanly, load passes.
+      writeFileSync(
+        join(broken, "node_modules", "onnxruntime-node", "index.js"),
+        "module.exports = { InferenceSession: function () {} };\n"
+      );
+      await verifyOnnxRuntimeLoad(broken);
+    });
   }
 });
