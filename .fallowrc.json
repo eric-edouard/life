@@ -3930,7 +3930,7 @@
       }
     ]
   },
-  "ignoreBinaries": ["pdfunite", "xcodegen"],
+  "ignoreBinaries": ["pdfunite", "taskpolicy", "xcodegen"],
   "rulePacks": ["rules/fallow/life.json"],
   "typeAware": {
     "enabled": true,
