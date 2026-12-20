@@ -129,12 +129,9 @@ const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
   TRAILING_GREETING.test(t.text) &&
   LEADING_NAME.test(next.text);
 
-/**
- * True when an on-device wake mark overlaps this verified owner turn and it begins with "Life"
- * (handles overlapping speech where diarization swallowed "Hey" into another speaker's turn).
- */
-const isWakeMarkedLeadingName = (t: Turn): boolean => {
-  if (t.who !== "me" || !t.wake || !LEADING_NAME.test(t.text)) {
+/** True when `t`'s capture span overlaps its job's on-device wake interval (within boundary tolerance). */
+const overlapsWakeRange = (t: Turn | undefined): boolean => {
+  if (!t?.wake) {
     return false;
   }
   const turnStart = Date.parse(t.at);
@@ -143,6 +140,13 @@ const isWakeMarkedLeadingName = (t: Turn): boolean => {
   const wakeEnd = Date.parse(t.wake.end) + WAKE_OVERLAP_TOLERANCE_MS;
   return turnStart <= wakeEnd && turnEnd >= wakeStart;
 };
+
+/**
+ * True when an on-device wake mark overlaps this verified owner turn and it begins with "Life"
+ * (handles overlapping speech where diarization swallowed "Hey" into another speaker's turn).
+ */
+const isWakeMarkedLeadingName = (t: Turn): boolean =>
+  t.who === "me" && LEADING_NAME.test(t.text) && overlapsWakeRange(t);
 
 /**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
@@ -428,7 +432,12 @@ export const hear = async (
     );
   }
   for (const a of spans) {
-    const firstTurn = turns[a.turns[0] ?? -1];
+    const firstIdx = a.turns[0] ?? -1;
+    const firstTurn = turns[firstIdx];
+    const secondTurn = turns[firstIdx + 1];
+    const isWakeMarked =
+      overlapsWakeRange(firstTurn) ||
+      (isSplitWake(firstTurn, secondTurn) && overlapsWakeRange(secondTurn));
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
       {
@@ -436,7 +445,7 @@ export const hear = async (
         confidence: a.confidence,
         conversation,
         turns: a.turns,
-        ...(firstTurn?.wake ? { wakeMarked: true } : {}),
+        ...(isWakeMarked ? { wakeMarked: true } : {}),
       },
       "watch",
       "heard its wake",

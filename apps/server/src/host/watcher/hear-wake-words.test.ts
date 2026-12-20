@@ -1204,6 +1204,78 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
       "Life, how's the weather today in Toulouse?",
       "Hey Life, remind me to call the bank",
     ]);
+    // Both overlapping wake-marked asks set wakeMarked: true; a later "Hey Life" 20 s outside wakeRange must NOT.
+    expect(readTasks().map((t) => t.ask.after.wakeMarked)).toStrictEqual([
+      true,
+      true,
+    ]);
+    const lateWakeServer = voiceServer({
+      "/transcription-jobs/job-far-wake/transcript": () => ({
+        turns: [
+          { speakerId: "p-me", text: "talking about something else" },
+          { speakerId: "p-me", text: "Hey Life, check my mail" },
+        ],
+      }),
+    });
+    try {
+      apply(
+        store,
+        pageFixture({
+          conversations: [conversation("c-far", { closed: false })],
+          jobs: [
+            {
+              captureEnd: "2026-10-19T10:03:25.000Z",
+              captureStart: "2026-10-19T10:03:00.000Z",
+              endedOnSilence: true,
+              id: "job-far-wake",
+              wakeRange: {
+                end: "2026-10-19T10:03:02.000Z",
+                start: "2026-10-19T10:03:00.500Z",
+              },
+            },
+          ],
+          turns: [
+            {
+              ...fed(
+                0,
+                "2026-10-19T10:03:00.000Z",
+                "p-me",
+                "Me",
+                "c-far",
+                true
+              ),
+              endAt: "2026-10-19T10:03:05.000Z",
+              jobId: "job-far-wake",
+            },
+            {
+              ...fed(
+                1,
+                "2026-10-19T10:03:20.000Z",
+                "p-me",
+                "Me",
+                "c-far",
+                true
+              ),
+              endAt: "2026-10-19T10:03:25.000Z",
+              jobId: "job-far-wake",
+            },
+          ],
+        }),
+        "2026-10-19T10:03:56.000Z"
+      );
+      await hear(
+        store,
+        "c-far",
+        "2026-10-19T10:03:00.000Z",
+        Date.parse("2026-10-19T10:03:56Z")
+      );
+      expect(readTasks().at(-1)?.ask.instruction.quote).toBe(
+        "Hey Life, check my mail"
+      );
+      expect(readTasks().at(-1)?.ask.after.wakeMarked).toBeUndefined();
+    } finally {
+      lateWakeServer.close();
+    }
 
     // Late attribution names job-late as owner, and job-cont arrives 3 s later.
     apply(
@@ -1242,6 +1314,7 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
     expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
       "Life, how's the weather today in Toulouse?",
       "Hey Life, remind me to call the bank",
+      "Hey Life, check my mail",
       "Life, check my flights for tomorrow morning",
     ]);
 
@@ -1298,7 +1371,7 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
           )
         ).heard
       ).toBe(false);
-      expect(readTasks()).toHaveLength(3);
+      expect(readTasks()).toHaveLength(4);
 
       apply(
         store,
