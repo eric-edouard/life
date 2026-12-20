@@ -68,6 +68,19 @@ const manifestThreshold = (modelPath: string): number | null => {
 const stripQuotes = (value: string | undefined): string =>
   (value ?? "").trim().replace(/^W\//, "").replaceAll(/^"|"$/g, "");
 
+export function effectiveWakeThreshold(
+  config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">
+): number {
+  const modelPath = config.WAKE_MODEL_PATH ?? defaultWakeModelPath();
+  const manifest =
+    modelPath && existsSync(modelPath) ? manifestThreshold(modelPath) : null;
+  return (
+    config.WAKE_MODEL_THRESHOLD ??
+    settingsThreshold() ??
+    Math.min(manifest ?? DEFAULT_THRESHOLD, DEFAULT_THRESHOLD)
+  );
+}
+
 export function wakeModelRoutes(
   config: Pick<Config, "WAKE_MODEL_PATH" | "WAKE_MODEL_THRESHOLD">
 ) {
@@ -99,13 +112,7 @@ export function wakeModelRoutes(
       }
       const bytes = readFileSync(modelPath);
       const sha = sha256Hex(bytes);
-      const threshold =
-        config.WAKE_MODEL_THRESHOLD ??
-        settingsThreshold() ??
-        Math.min(
-          manifestThreshold(modelPath) ?? DEFAULT_THRESHOLD,
-          DEFAULT_THRESHOLD
-        );
+      const threshold = effectiveWakeThreshold(config);
       // Include threshold in the ETag so lowering the threshold updates cached phones without a new .onnx file.
       const etagValue = `${sha}:${threshold}`;
       const etag = `"${etagValue}"`;

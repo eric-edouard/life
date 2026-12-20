@@ -24,6 +24,7 @@ import {
 import { json, router, TimedWords } from "./common";
 import { Person } from "./speakers";
 import { SwitchesView } from "./switches";
+import { effectiveWakeThreshold } from "./wake-model";
 
 // Opened by the Mac helper's own token only (app.ts), at `?protocol=` MAC_PROTOCOL. Its events
 // travel on it.
@@ -225,7 +226,16 @@ const Feed = z
       .describe(
         "Rows that no longer exist (a turn moved off its map, a person merged away, a job's last speaker row, unsent audio withdrawn): drop them"
       ),
-    switches: SwitchesView,
+    switches: SwitchesView.extend({
+      heyLifeThreshold: z
+        .number()
+        .min(0.5)
+        .max(0.99)
+        .optional()
+        .describe(
+          "Effective on-phone Hey Life wake-word threshold (env override, voice.heyLifeThreshold setting, or default 0.94)"
+        ),
+    }),
     turns: z.array(
       z
         .object({
@@ -269,7 +279,11 @@ const Feed = z
   })
   .openapi("Feed");
 
-export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
+export function syncRoutes({
+  config,
+  db,
+  mac,
+}: Pick<Services, "config" | "db" | "mac">) {
   const app = router();
   // The Mac helper's socket (mac-socket.ts), with Bun's own upgrade. A helper speaking another
   // protocol is refused, never misread.
@@ -323,7 +337,10 @@ export function syncRoutes({ db, mac }: Pick<Services, "db" | "mac">) {
               watch,
             },
             pushTokenRegistered: Boolean(latestPushToken(db)),
-            switches: switches(),
+            switches: {
+              ...switches(),
+              heyLifeThreshold: effectiveWakeThreshold(config),
+            },
           },
           200
         );

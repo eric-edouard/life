@@ -2333,7 +2333,22 @@
             "description": "Rows that no longer exist (a turn moved off its map, a person merged away, a job's last speaker row, unsent audio withdrawn): drop them"
           },
           "switches": {
-            "$ref": "#/components/schemas/Switches"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Switches"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "heyLifeThreshold": {
+                    "type": "number",
+                    "minimum": 0.5,
+                    "maximum": 0.99,
+                    "description": "Effective on-phone Hey Life wake-word threshold (env override, voice.heyLifeThreshold setting, or default 0.94)"
+                  }
+                }
+              }
+            ]
           },
           "turns": {
             "type": "array",

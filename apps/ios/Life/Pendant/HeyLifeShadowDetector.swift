@@ -16,6 +16,7 @@ nonisolated private struct GateState: Sendable {
     var isBusy = false
     var droppedPages = 0
     var pairingGeneration: UInt64 = 0
+    var syncedThreshold: Float?
     var onWakeCandidate: (@Sendable (_ start: Date, _ end: Date) -> Void)?
     var active: Bool { isEnabled && isConnected }
 }
@@ -45,12 +46,24 @@ final class HeyLifeShadowDetector {
         worker.gate.withLock { $0.onWakeCandidate = handler }
     }
 
-    /// Updates the `voice.heyLife` switch state and server client. Must be called on MainActor.
-    func setEnabled(_ enabled: Bool, client: ServerClient?) {
-        let transition = worker.gate.withLock { state -> (wasActive: Bool, nowActive: Bool) in
+    /// Updates the `voice.heyLife` switch state, optional synced threshold, and server client. Must be called on MainActor.
+    func setEnabled(_ enabled: Bool, threshold: Float? = nil, client: ServerClient?) {
+        let validThreshold = threshold.flatMap { $0.isFinite && (0.5...0.99).contains($0) ? $0 : nil }
+        let transition = worker.gate.withLock { state -> (wasActive: Bool, nowActive: Bool, isLoaded: Bool) in
             let was = state.active
             state.isEnabled = enabled
-            return (was, state.active)
+            if let validThreshold {
+                state.syncedThreshold = validThreshold
+            }
+            return (was, state.active, state.isLoaded)
+        }
+        if transition.nowActive, transition.wasActive, transition.isLoaded {
+            if let validThreshold {
+                Task(priority: .utility) { [weak worker] in
+                    await worker?.updateThreshold(validThreshold)
+                }
+            }
+            return
         }
         apply(wasActive: transition.wasActive, nowActive: transition.nowActive, reason: "disabled", client: client)
     }
@@ -86,12 +99,28 @@ final class HeyLifeShadowDetector {
     }
 
     /// Disables detection, unloads the model, and removes any cached model files on pairing change or server forget.
+    func updateThreshold(_ next: Float) {
+        guard gate.withLock({ $0.active && $0.isLoaded }) else { return }
+        guard abs(next - threshold) > 0.0005 else { return }
+        threshold = next
+        if var meta = readCachedMeta() {
+            meta.threshold = next
+            if let encoded = try? JSONEncoder().encode(meta) {
+                try? encoded.write(to: metaFileURL, options: .atomic)
+            }
+        }
+        appEvent(
+            "hey_life.shadow.threshold_updated",
+            ["threshold": String(format: "%.3f", next)])
+    }
+
     func resetForPairingChange() {
         syncTask?.cancel()
         syncTask = nil
         worker.gate.withLock {
             $0.isEnabled = false
             $0.isLoaded = false
+            $0.syncedThreshold = nil
             $0.pairingGeneration &+= 1
         }
         Task(priority: .utility) { [weak worker] in
@@ -219,6 +248,21 @@ private actor ShadowWorker {
         }
     }
 
+    func updateThreshold(_ next: Float) {
+        guard gate.withLock({ $0.active && $0.isLoaded }) else { return }
+        guard abs(next - threshold) > 0.0005 else { return }
+        threshold = next
+        if var meta = readCachedMeta() {
+            meta.threshold = next
+            if let encoded = try? JSONEncoder().encode(meta) {
+                try? encoded.write(to: metaFileURL, options: .atomic)
+            }
+        }
+        appEvent(
+            "hey_life.shadow.threshold_updated",
+            ["threshold": String(format: "%.3f", next)])
+    }
+
     func resetForPairingChange() {
         unload(reason: "pairing_reset")
         clearCache()
@@ -296,9 +340,10 @@ private actor ShadowWorker {
                 models: [], sampleRate: UInt32(PendantAudio.sampleRate), executionProvider: .cpu)
             try loaded.loadModel(url: url, name: Self.modelKey)
             let opus = try LiveOpusDecoder()
+            let effectiveThreshold = gate.withLock { $0.syncedThreshold } ?? meta.threshold
             model = loaded
             decoder = opus
-            threshold = meta.threshold
+            threshold = effectiveThreshold
             modelName = meta.name
             lastPageIndex = nil
             lastCandidateMillis = nil
@@ -315,7 +360,7 @@ private actor ShadowWorker {
                 "hey_life.shadow.loaded",
                 [
                     "model": meta.name,
-                    "threshold": String(format: "%.3f", meta.threshold),
+                    "threshold": String(format: "%.3f", effectiveThreshold),
                     "rss_before_mb": String(format: "%.1f", beforeMB),
                     "rss_after_mb": String(format: "%.1f", afterMB),
                 ])

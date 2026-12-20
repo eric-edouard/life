@@ -99,3 +99,24 @@ private func values(_ spec: [String: Any], _ schema: String, _ properties: [Stri
         from: Data(#"{"transcription":true,"ai":true,"engine":"future","openAppAfterMinutes":15}"#.utf8))
     #expect(newer.engine == .unknown)
 }
+
+@Test func heyLifeThresholdDecodesSetResetAndOmitted() throws {
+    let decoder = JSONDecoder()
+    let omitted = try decoder.decode(
+        ServerClient.Switches.self,
+        from: Data(#"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true}"#.utf8))
+    #expect(omitted.heyLife == true)
+    #expect(omitted.heyLifeThreshold == nil)
+
+    let custom = try decoder.decode(
+        ServerClient.Switches.self,
+        from: Data(
+            #"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true,"heyLifeThreshold":0.96}"#.utf8))
+    #expect(custom.heyLifeThreshold == 0.96)
+
+    let reset = try decoder.decode(
+        ServerClient.Switches.self,
+        from: Data(
+            #"{"transcription":true,"ai":false,"openAppAfterMinutes":15,"heyLife":true,"heyLifeThreshold":0.94}"#.utf8))
+    #expect(reset.heyLifeThreshold == 0.94)
+}

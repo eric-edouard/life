@@ -17,9 +17,11 @@ extension ServerClient {
         public var openAppAfterMinutes: Int
         /// On-phone "Hey Life" detector switch, off by default.
         public var heyLife: Bool
+        /// Effective on-phone "Hey Life" wake-word confidence threshold (0.50–0.99), when supplied by `/changes`.
+        public var heyLifeThreshold: Float?
 
         private enum CodingKeys: String, CodingKey {
-            case transcription, ai, engine, openAppAfterMinutes, heyLife
+            case transcription, ai, engine, openAppAfterMinutes, heyLife, heyLifeThreshold
         }
 
         public init(from decoder: any Decoder) throws {
@@ -29,6 +31,7 @@ extension ServerClient {
             engine = try values.decodeIfPresent(Engine.self, forKey: .engine) ?? .claude
             openAppAfterMinutes = try values.decode(Int.self, forKey: .openAppAfterMinutes)
             heyLife = try values.decodeIfPresent(Bool.self, forKey: .heyLife) ?? false
+            heyLifeThreshold = try values.decodeIfPresent(Float.self, forKey: .heyLifeThreshold)
         }
 
     }
