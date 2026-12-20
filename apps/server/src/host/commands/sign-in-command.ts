@@ -303,7 +303,7 @@ const buildCodexSubcommand = (
     .action(setExit(slot, (): Promise<number> => runCodexSignIn(deps, signal)));
   codex.command("scope").action(
     setExit(slot, () => {
-      writeOut(linkedCodexHome() ? "linked" : "separate");
+      writeOut(linkedCodexHome() !== undefined ? "linked" : "separate");
       return EXIT_OK;
     })
   );

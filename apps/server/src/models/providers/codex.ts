@@ -212,7 +212,9 @@ export const codexLoginEnvOf: (
   env?: LoginEnv,
   codexHome?: string
 ) => LoginEnv = (isOwn, env = cliEnv(), codexHome = CODEX_HOME): LoginEnv =>
-  isOwn && !linkedCodexHome() ? env : { ...env, CODEX_HOME: codexHome };
+  isOwn && linkedCodexHome() === undefined
+    ? env
+    : { ...env, CODEX_HOME: codexHome };
 
 const LOGIN_ERROR_CHARS = 200;
 const LOGIN_STATUS_TIMEOUT_MS = 5000;
@@ -621,7 +623,7 @@ const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
     (deps.mode === "setup" && !hasPriorCodexHome(root, deps.mac?.personal));
   await mkdir(codexHome, { mode: PRIVATE_HOME_MODE, recursive: true });
   if (eligible) checkCodexHome(codexHome);
-  if (linked || wantsLink) {
+  if (linked !== undefined || wantsLink) {
     if (codexHome !== join(root, "codex")) return 1;
     if (
       !(await isCodexHomeSignedIn(
@@ -651,7 +653,7 @@ const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
     )
       return 1;
     checkCodexHome(codexHome);
-    if (!linked) linkCodexHome(root);
+    if (linked === undefined) linkCodexHome(root);
     deps.onLinked?.();
     return 0;
   }

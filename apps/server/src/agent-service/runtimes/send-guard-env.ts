@@ -76,7 +76,7 @@ export const readGuardEnv = (): Record<string, string> => ({
 export const agentEnvOf = (): Record<string, string> => {
   const linked = linkedCodexHome();
   return {
-    ...(linked ? { LIFE_CODEX_PRIMARY_HOME: linked } : {}),
+    ...(linked !== undefined ? { LIFE_CODEX_PRIMARY_HOME: linked } : {}),
     ...cliEnv(),
     ...readGuardEnv(),
     ...UNDER_AGENT,

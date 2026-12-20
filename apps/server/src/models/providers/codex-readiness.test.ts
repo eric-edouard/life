@@ -504,23 +504,26 @@ describe("Mac ChatGPT login", () => {
       codexHome: home,
       mode,
       isOwn: true,
-      onLinked: () => calls.push("linked"),
-      resolveBinary: async () => ({
-        ok: true,
-        binary: stagedAt("f", "/verified/codex"),
-      }),
-      runExec: async (args, opts) => {
+      onLinked: () => {
+        calls.push("linked");
+      },
+      resolveBinary: () =>
+        Promise.resolve({
+          ok: true as const,
+          binary: stagedAt("f", "/verified/codex"),
+        }),
+      runExec: (args, opts) => {
         const scope = opts?.env?.CODEX_HOME === home ? "life" : "native";
         if (args[2] === "status") {
-          return {
+          return Promise.resolve({
             code: signedIn ? 0 : 1,
             stderr: signedIn ? authenticated : "Not logged in",
             timedOut: false,
-          };
+          });
         }
         calls.push(scope);
         signedIn = true;
-        return { code: 0, timedOut: false };
+        return Promise.resolve({ code: 0, timedOut: false });
       },
     }).then((code) => ({ code, calls }));
   };
@@ -584,18 +587,19 @@ it("leaves the Mac unlinked if sign-in is cancelled and permits a fresh retry", 
       codexHome: join(root, "codex"),
       mode: "setup" as const,
       isOwn: true,
-      resolveBinary: async () => ({
-        ok: true as const,
-        binary: stagedAt("f", "/verified/codex"),
-      }),
+      resolveBinary: () =>
+        Promise.resolve({
+          ok: true as const,
+          binary: stagedAt("f", "/verified/codex"),
+        }),
     };
     expect(
       await signInCodex({
         ...opts,
         signal: controller.signal,
-        runExec: async (args) => {
+        runExec: (args) => {
           if (args[2] !== "status") controller.abort();
-          return { code: 1, timedOut: false };
+          return Promise.resolve({ code: 1, timedOut: false });
         },
       })
     ).toBe(1);
@@ -603,11 +607,12 @@ it("leaves the Mac unlinked if sign-in is cancelled and permits a fresh retry", 
     expect(
       await signInCodex({
         ...opts,
-        runExec: async () => ({
-          code: 0,
-          stdout: "Logged in using ChatGPT",
-          timedOut: false,
-        }),
+        runExec: () =>
+          Promise.resolve({
+            code: 0,
+            stdout: "Logged in using ChatGPT",
+            timedOut: false,
+          }),
       })
     ).toBe(0);
     expect(linkedCodexHome(root, true)).toBe(opts.codexHome);

@@ -13,9 +13,9 @@ export function linkedCodexHome(
   root = MACHINE_DIR,
   eligible = isMac && isOwnLife()
 ): string | undefined {
-  if (!eligible) return;
+  if (!eligible) return undefined;
   const file = entry(marker(root));
-  if (!file) return;
+  if (!file) return undefined;
   if (!file.isFile() || file.size !== 0)
     throw new Error("Cannot verify Life's ChatGPT sign-in choice.");
   return join(root, "codex");
@@ -33,7 +33,7 @@ export function hasPriorCodexHome(root: string, personal = HOME) {
     join(root, "codex"),
   ].some(
     (home) =>
-      entry(home)?.isSymbolicLink() ||
+      entry(home)?.isSymbolicLink() === true ||
       entry(join(home, "auth.json")) !== undefined ||
       entry(join(home, "config.toml")) !== undefined
   );
@@ -44,7 +44,7 @@ export function hasPriorCodexHome(root: string, personal = HOME) {
 export function checkCodexHome(home: string) {
   const auth = entry(join(home, "auth.json"));
   if (
-    !entry(home)?.isDirectory() ||
+    entry(home)?.isDirectory() !== true ||
     ["AGENTS.md", "AGENTS.override.md"].some((name) =>
       entry(join(home, name))
     ) ||

@@ -65,11 +65,11 @@ describe("sign-in codex install and login", (): void => {
       "reports linking only after the " + mode + " login has been confirmed",
       async () => {
         const result = await runCodexCli(["codex", mode], {
-          ensureManagedCodex: async () => "/verified/codex",
-          signInCodex: async (deps) => {
+          ensureManagedCodex: () => Promise.resolve("/verified/codex"),
+          signInCodex: (deps) => {
             expect(deps?.mode).toBe(mode);
             deps?.onLinked?.();
-            return 0;
+            return Promise.resolve(0);
           },
         });
         expect(result).toEqual({
@@ -82,7 +82,7 @@ describe("sign-in codex install and login", (): void => {
   }
   it("reads account scope without a login or install", async () => {
     const result = await runCodexCli(["codex", "scope"], {
-      signInCodex: async () => 1,
+      signInCodex: () => Promise.resolve(1),
     });
     expect(result).toEqual({ code: 0, err: [], out: ["separate"] });
   });
