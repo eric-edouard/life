@@ -13,6 +13,7 @@ import {
   quietLineRefOf,
   quietLinesOf,
   recentThreadEntryIds,
+  SPOKEN_KEY,
   THREAD_PAGE,
   threadEntriesAskedIn,
   threadEntriesUpTo,
@@ -91,7 +92,6 @@ import { withRequestChatFiles } from "./owner-request-chat-files";
 
 /** How many days of the thread a page holds. */
 const PAGE_DAYS = 3;
-const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
 const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
 
 /** A thread item's state, the only place that names one. The phone alone adds `queued` (answered while offline). */
@@ -441,24 +441,36 @@ export async function readLifeConversation(
   }
   const to = o.before ?? now.toISOString();
   const from = new Date(Date.parse(to) - PAGE_DAYS * DAY).toISOString();
+  const empty = {
+    entries: [],
+    isOlder: false,
+    nextEntryId: undefined,
+    deleted: [],
+  };
   const agentService = readAgentServiceStore(
-    (db) =>
-      entriesOf(db, {
-        from,
-        to,
-        now,
-        beforeId: o.beforeId,
-      }),
-    {
-      entries: [],
-      isOlder: false,
-      nextEntryId: undefined,
-    }
+    (db) => ({
+      ...entriesOf(db, { from, to, now, beforeId: o.beforeId }),
+      deleted: o.before
+        ? []
+        : db
+            .query<{ id: number; key: string | null }, [string]>(
+              `with gone as (select value from json_each(?))
+         select id, ask_key as key from thread_entry
+         where deleted_at is not null or 'thread:' || id in gone
+           or (refs != '[]' and exists (select 1 from json_each(refs) where value in gone))
+         order by id`
+            )
+            .all(JSON.stringify([...gone]))
+            .map(({ id, key }) => ({
+              id,
+              askKey:
+                o.isHisPhone && key && ASK_UUID.test(key) ? key : undefined,
+            })),
+    }),
+    empty
   );
-  const { entries, isOlder, nextEntryId } =
-    agentService.state === "ok"
-      ? agentService.value
-      : { entries: [], isOlder: false, nextEntryId: undefined };
+  const { entries, isOlder, nextEntryId, deleted } =
+    agentService.state === "ok" ? agentService.value : empty;
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
@@ -550,7 +562,7 @@ export async function readLifeConversation(
         (c) => lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks),
         endedMoveItemsOf(readCorrections(), now, gone)
       );
-  const version = answerVersionOf(JSON.stringify({ items, opening }));
+  const version = answerVersionOf(JSON.stringify({ items, opening, deleted }));
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
@@ -566,6 +578,7 @@ export async function readLifeConversation(
       : item;
   const isOlderCard = all.some((d) => d.at < from);
   return {
+    deleted: deleted.length ? deleted : undefined,
     earlier: isOlder || isOlderCard ? from : null,
     ...(nextEntryId === undefined
       ? {}

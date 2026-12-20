@@ -10,6 +10,8 @@ import { clock } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import type {
   AskFile,
   MainSessionAnswer,
@@ -98,11 +100,8 @@ interface ActiveAsk {
 
 interface Heard extends ActiveAsk {
   end: Promise<MainSessionAnswer>;
-  /** Its files' ids in order (`filesKeyOf`): a retry under its key must carry the same. */
-  files: string;
   hearers: Set<(l: MainSessionLine) => void>;
   lines: MainSessionLine[];
-  words?: string;
 }
 const asksOf = new WeakMap<AgentService["db"], Map<string, Heard>>();
 /** The ask currently opening or running on `db`'s main session: what a new ask steers into. */
@@ -619,6 +618,8 @@ export function storedAnswerOf(
   if (!e) {
     return undefined;
   }
+  if (e.deleted_at || isGoneOf(deletionsNow().refs, e))
+    return { kind: "error", what: "This ask was deleted." };
   if (
     e.words !== (ask.words ?? "") ||
     filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
@@ -716,15 +717,13 @@ export function askLife(
 ): Promise<MainSessionAnswer> {
   const byKey = asksOf.get(agentService.db) ?? new Map<string, Heard>();
   asksOf.set(agentService.db, byKey);
-  const known = ask.key ? byKey.get(ask.key) : undefined;
-  if (
-    known &&
-    (known.words !== ask.words || known.files !== filesKeyOf(ask.files))
-  ) {
-    return Promise.resolve({
-      kind: "error",
-      what: "Not done: this key asked other words.",
-    });
+  const { key } = ask;
+  const known = key ? byKey.get(key) : undefined;
+  const stored = key ? storedAnswerOf(agentService.db, key, ask) : undefined;
+  if (stored?.kind === "error" && stored.entry === undefined)
+    return Promise.resolve(stored);
+  if (known && known.entry !== stored?.entry) {
+    return Promise.resolve({ kind: "error", what: "This ask is unavailable." });
   }
   if (known) {
     for (const l of known.lines) {
@@ -743,8 +742,6 @@ export function askLife(
       h(l);
     }
   };
-  const { key } = ask;
-  const stored = key ? storedAnswerOf(agentService.db, key, ask) : undefined;
   if (stored?.kind) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
@@ -789,10 +786,8 @@ export function askLife(
   if (key) {
     const heard: Heard = Object.assign(handle, {
       end,
-      files: filesKeyOf(ask.files),
       hearers,
       lines,
-      words: ask.words,
     });
     byKey.set(key, heard);
     // Only an ask that ended is forgotten: a running one is never asked twice.

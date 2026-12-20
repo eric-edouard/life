@@ -177,6 +177,12 @@ final class LifeStore {
             cache: threadCache,
             generation: parties.generation,
             now: now)
+        thread.evictFile = { file in
+            guard file.id.wholeMatch(of: /file_[a-f0-9]{64}/) != nil,
+                ![".", ".."].contains((file.name as NSString).lastPathComponent)
+            else { return }
+            try? FileManager.default.removeItem(at: LifeStore.keptFile(file))
+        }
         thread.traceAsk = { appEvent("life.ask", $0) }
         self.cache = cache
         cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))
@@ -312,14 +318,16 @@ final class LifeStore {
     /// foreground pass's `loadedAt` if the queued pass failed).
     func refreshItemsChecked(sparingResults: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
-        let outcome = await read(cards.readStore, keep: { self.thread.keep(read: $0, at: $1) }) { [api] in
+        let outcome = await read(
+            cards.readStore, keep: { self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? []) }
+        ) { [api] in
             try await api.readLifeConversation(before: nil, ifNot: $0)
         }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked, scroll: &thread.scroll)
-            thread.adopt(read.entries, asked: asked)
+            thread.adopt(read.entries)
             let open = Set(read.cards.compactMap(\.openPushId))
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)

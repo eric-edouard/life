@@ -12,6 +12,8 @@ import { isAskSqlOf } from "./ask-files";
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
 // callers (`host/owner-requests/life-thread.ts`).
 
+export const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
+
 interface OwnerAskRow {
   id: number;
   screen: string | null;

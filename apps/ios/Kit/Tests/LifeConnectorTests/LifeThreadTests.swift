@@ -429,9 +429,20 @@ func wireEntry(
         let life = FakeLife()
         life.asked = { _ in answer }
         let thread = LifeThread(api: life)
-        thread.ask("Hello", screen: MainSessionScreen())
-        try await until { thread.entries.first?.phase == .failed }
-        #expect(thread.entries.first?.failure == said)
+        let id = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+        if case .error(_, _, .agentServiceUnreachable) = MainSessionResult(answer) {
+            try await until { thread.live[id]?.stage == .reconnecting }
+            var restored = try #require(thread.entries.first)
+            restored.code = .agentServiceUnreachable
+            #expect(restored.failure == said)
+            life.asked = { _ in replyText }
+            try await until { thread.entries.first?.phase == .answered }
+            let keys = life.askedKeys.withLock { $0 }
+            #expect(keys.count == 2 && keys.first == keys.last)
+        } else {
+            try await until { thread.entries.first?.phase == .failed }
+            #expect(thread.entries.first?.failure == said)
+        }
     }
 }
 

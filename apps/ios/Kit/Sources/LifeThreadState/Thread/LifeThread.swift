@@ -94,8 +94,9 @@ public final class LifeThread {
     private static let key = "thread"
     private static let kept = 300
     private static let retryLimitSeconds: Int = 30
-    /// The days one read of the thread holds (`PAGE_DAYS`, `host/life-thread.ts`), as seconds: older entries are the cache's.
-    private static let window: TimeInterval = 3 * 86_400
+    private var deletedIDs: Set<Int> = []
+    private var deletedKeys: Set<String> = []
+    @ObservationIgnored public var evictFile: (ThreadFile) -> Void = { _ in }
 
     public var scroll = ThreadScroll()
     /// Whether a tapped thread notification still awaits reveal, so cold-launch `came()` keeps its scroll target.
@@ -134,7 +135,7 @@ public final class LifeThread {
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
     private var sendingWaitingPairing: (Int, Int)?
     private var pending: [ThreadEntry] { didSet { invalidateTimeline() } }
-    /// Life's record of the thread as last read, and what it held before that window (older entries stay as they were).
+    /// Retained history, reconciled by entry id.
     private var wire: [ThreadWireEntry] { didSet { invalidateTimeline() } }
     /// His reactions given since the last read, by entry: shown until Life's record says them.
     private var reacted: [Int: String] = [:] { didSet { invalidateTimeline() } }
@@ -178,12 +179,15 @@ public final class LifeThread {
         if keptRead == nil, let read = saved.read, let at = saved.readAt { keptRead = (read, at) }
         opening = saved.opening?.acrossLaunch(at: now()) ?? opening
         restored = true
+        forgetDeleted()
     }
 
     /// Forget the previous pairing.
     public func startOver() {
         restored = true
         epoch += 1
+        deletedIDs.removeAll()
+        deletedKeys.removeAll()
         for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
@@ -279,9 +283,30 @@ public final class LifeThread {
         return lateCache?[entry] ?? []
     }
 
-    /// Replace the read window, keep older entries and adopt any answered pending asks.
-    public func adopt(_ read: [ThreadWireEntry], asked: Date? = nil) {
-        let from = (asked ?? now()).addingTimeInterval(-Self.window)
+    private func forgetDeleted() {
+        guard !deletedIDs.isEmpty else { return }
+        var files = wire.filter { deletedIDs.contains($0.id) }.flatMap { $0.files ?? [] }
+        wire.removeAll { deletedIDs.contains($0.id) }
+        for item in pending where deletedKeys.contains(item.key) || item.entry.map(deletedIDs.contains) == true {
+            files += item.files ?? []
+            live[item.id] = nil
+            stopped.remove(item.id)
+            traces[item.key] = nil
+        }
+        pending.removeAll { deletedKeys.contains($0.key) || $0.entry.map(deletedIDs.contains) == true }
+        for file in files where !holdsFile(file) { evictFile(file) }
+    }
+
+    public func holdsFile(_ file: ThreadFile) -> Bool {
+        func matches(_ f: ThreadFile) -> Bool { f.id == file.id && f.name == file.name }
+        return wire.contains { $0.files?.contains(where: matches) == true }
+            || pending.contains { $0.files?.contains(where: matches) == true }
+    }
+
+    /// Absence from a page never proves deletion. Keys also cover sends whose first response was lost.
+    public func adopt(_ page: [ThreadWireEntry]) {
+        restoreIfNeeded()
+        let read = page.filter { !deletedIDs.contains($0.id) }
         // A refresh replaces the answer. Life's stored receipt wins; else carry this phone's across the same ask.
         var receipts: [String: MemoryReceipt] = [:]
         for item in wire { if let key = item.askKey, let receipt = item.memoryReceipt { receipts[key] = receipt } }
@@ -293,7 +318,8 @@ public final class LifeThread {
             item.memoryReceipt = record.memoryReceipt ?? item.askKey.flatMap { receipts[$0] }
             return item
         }
-        wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + refreshed)
+        let numbers = Set(read.map(\.id))
+        wire = (wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
@@ -329,7 +355,6 @@ public final class LifeThread {
             else { continue }
             pending[index].memoryReceipt = receipt
         }
-        let numbers = Set(read.map(\.id))
         for e in pending where e.phase == .answered {
             if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
         }
@@ -340,7 +365,10 @@ public final class LifeThread {
     }
 
     /// Keeps `read_life_conversation`'s text as Life sent it, asked at `at`.
-    public func keep(read text: String, at: Date) {
+    public func keep(read text: String, at: Date, deleted: [ThreadRead.Deleted] = []) {
+        deletedIDs.formUnion(deleted.map(\.id))
+        deletedKeys.formUnion(deleted.compactMap(\.askKey))
+        forgetDeleted()
         keptRead = (text, at)
         save()
     }
@@ -384,12 +412,13 @@ public final class LifeThread {
 
     /// Merges a targeted single-exchange read without discarding the cache, then reveals and scrolls to it.
     public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
+        let incoming = read.entries.filter { !deletedIDs.contains($0.id) }
         let pendingID: Int? = if case .entry(let id) = exchangeReveal { id } else { nil }
-        let targetID: Int? = read.matchedEntryId ?? pendingID ?? read.entries.first { $0.follows == nil }?.id
+        let targetID: Int? = read.matchedEntryId ?? pendingID ?? incoming.first { $0.follows == nil }?.id
         if let targetID { pinnedEntryID = targetID }
-        if !read.entries.isEmpty {
-            let incomingIDs: Set<Int> = Set(read.entries.map(\.id))
-            wire = (wire.filter { !incomingIDs.contains($0.id) } + read.entries).sorted { $0.at < $1.at }
+        if !incoming.isEmpty {
+            let incomingIDs: Set<Int> = Set(incoming.map(\.id))
+            wire = (wire.filter { !incomingIDs.contains($0.id) } + incoming).sorted { $0.at < $1.at }
             save()
         }
         if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }
@@ -587,7 +616,7 @@ public final class LifeThread {
         let drawing = Task {
             var position: Int = 0
             for await data in lines {
-                guard pairing == currentPairing else { break }
+                guard pairing == currentPairing, live[id] === answer else { break }
                 guard let line = MainSessionLine(data) else { continue }
                 // Cold replay can send just the identity and the saved answer, without the original prefix.
                 if case let .thinking(entry?, replyEntry) = line {
@@ -618,7 +647,7 @@ public final class LifeThread {
         feed.finish()
         await drawing.value
         // Another Life paired while this ask ran: apply zero acts, mutate nothing, and never overwrite the new cache.
-        guard pairing == currentPairing else { return }
+        guard pairing == currentPairing, live[id] === answer else { return }
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
         case let .success(.reply(number, text, refs, reaction, acts)):
@@ -637,7 +666,7 @@ public final class LifeThread {
                 item.lifeReaction = reaction ?? item.lifeReaction
             }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
-            .failure(.streamDropped):
+            .failure(.streamDropped), .success(.error(_, _, .agentServiceUnreachable)):
             if wasStopped {
                 update(id) { $0.phase = .stopped }
             } else {

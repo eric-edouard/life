@@ -40,9 +40,11 @@ import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
   closeOpenAssignment,
+  openAgentServiceStore,
   readSpokenAndForwardedOwnerAsksCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import {
   asgOf,
   callAgentToolOf,
@@ -58,7 +60,8 @@ import {
   receiveSpokenAndForwardedOwnerAsks,
   TRANSCRIPT_UNAVAILABLE,
 } from "./spoken-and-told-ask-intake";
-import { threadPushIdOf } from "./thread-pushes";
+import { answerEntry, endEntryWith, openEntry } from "./thread-entries";
+import { startThreadPushRetries, threadPushIdOf } from "./thread-pushes";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -138,6 +141,36 @@ const settle = async () => {
     await flush();
   }
 };
+
+test("a restart immediately after commit delivers both outcomes exactly once", async () => {
+  const { s } = agentServiceOf();
+  const db = s.agentService.db;
+  const answer = openEntry(db, { key: spoken(), words: "One" });
+  const failure = openEntry(db, { key: spoken(), words: "Two" });
+  expect(() =>
+    db.transaction(() => {
+      answerEntry(db, answer, { text: "Rollback", refs: [] });
+      throw new Error("rollback");
+    })()
+  ).toThrow("rollback");
+  expect(readUnsentThreadPushes(db)).toEqual([]);
+  answerEntry(db, answer, { text: "Done", refs: [] });
+  endEntryWith(db, failure, "Interrupted", true);
+  const reopened = openAgentServiceStore(s.path);
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  try {
+    startThreadPushRetries(reopened);
+    await settle();
+    expect(pushes.mock.calls).toEqual([
+      [{ kind: "thread.answered", pushId: threadPushIdOf(answer) }],
+      [{ kind: "thread.failed", pushId: threadPushIdOf(failure) }],
+    ]);
+    expect(readUnsentThreadPushes(reopened)).toEqual([]);
+  } finally {
+    pushes.mockRestore();
+    reopened.close();
+  }
+});
 
 test("a spoken ask is the agent service's, never pulled as a change", () => {
   const id = spoken();
@@ -315,6 +348,9 @@ test("spoken asks received while the first runs are each steered into it once, n
     await settle();
     expect(d.s.fake.said).toHaveLength(1);
     expect(d.s.fake.steered).toHaveLength(ids.length - 1);
+    expect(
+      pushes.mock.calls.filter(([p]) => p.kind === "thread.answered")
+    ).toHaveLength(ids.length);
     await d.receive();
     expect(ids.map((id) => d.entryOf(id)?.error ?? null)).not.toContain(
       CUT_BY_RESTART
@@ -544,7 +580,7 @@ test("plain-failure-line: a launch that throws ends with the plain line; the raw
   }
 });
 
-test("deleted-while-running: a spoken ask he deletes while its turn runs leaves waiting, gets one outcome push and never a second turn", async () => {
+test("deleted-while-running: a spoken ask he deletes while its turn runs leaves waiting, gets no outcome push and never a second turn", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
@@ -567,7 +603,7 @@ test("deleted-while-running: a spoken ask he deletes while its turn runs leaves 
     expect(d.s.fake.said).toHaveLength(1);
     expect(
       pushes.mock.calls.map(([p]) => p.kind).filter((k) => k !== "thread.heard")
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   } finally {
     pushes.mockRestore();
   }
@@ -1011,6 +1047,16 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.feed();
     await c.run();
     await c.finish();
+    await c.receive();
+    expect(c.pushes.mock.calls).toHaveLength(1);
+    const reopened = openAgentServiceStore(c.s.path);
+    try {
+      expect(readUnsentThreadPushes(reopened)).toMatchObject([
+        { entryId: c.entry()?.id, kind: "thread.answered", attempts: 0 },
+      ]);
+    } finally {
+      reopened.close();
+    }
     receipt.resolve(false);
     await settle();
     const entry = c.entry();

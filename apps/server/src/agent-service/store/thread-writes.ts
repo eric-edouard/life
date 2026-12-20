@@ -1,7 +1,9 @@
 import type { Database } from "bun:sqlite";
 
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
+import { oweThreadPush } from "./thread-push-queue";
 
 // Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, and deleted `quiet_line` revisions.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
@@ -95,27 +97,33 @@ export function recordThreadEntryOutcome(
     | { answer: string; answeredAt: string; refs: readonly string[] }
     | { answeredAt: string | null; error: string }
 ) {
-  runWrite(db, "delete from cursor where name = ?", [
-    `thread_progress:${entryId}`,
-  ]);
-  if ("answer" in outcome) {
-    runWrite(
-      db,
-      "update thread_entry set answer = ?, refs = ?, answered_at = ? where id = ? and deleted_at is null",
-      [
-        outcome.answer,
-        JSON.stringify(outcome.refs),
+  writing(db, () => {
+    runWrite(db, "delete from cursor where name = ?", [
+      `thread_progress:${entryId}`,
+    ]);
+    const row = db
+      .query<
+        { key: string | null },
+        [string | null, string, string | null, string | null, number]
+      >(
+        "update thread_entry set answer = ?, refs = ?, error = ?, answered_at = ? where id = ? and deleted_at is null and answered_at is null returning ask_key as key"
+      )
+      .get(
+        "answer" in outcome ? outcome.answer : null,
+        "answer" in outcome ? JSON.stringify(outcome.refs) : "[]",
+        "error" in outcome ? outcome.error : null,
         outcome.answeredAt,
+        entryId
+      );
+    if (outcome.answeredAt && row?.key && SPOKEN_KEY.test(row.key)) {
+      oweThreadPush(
+        db,
+        "answer" in outcome ? "thread.answered" : "thread.failed",
         entryId,
-      ]
-    );
-  } else {
-    runWrite(
-      db,
-      "update thread_entry set error = ?, answered_at = ? where id = ? and deleted_at is null",
-      [outcome.error, outcome.answeredAt, entryId]
-    );
-  }
+        new Date(outcome.answeredAt)
+      );
+    }
+  });
 }
 
 /** Ends each ask linked to ended turn `turn` that got no outcome with `error`, so a turn and its asks never part: their ids. */
@@ -140,13 +148,9 @@ export const endUnansweredEntriesOfTurn = (
 export function recordThreadEntryProgress(
   db: Database,
   entryId: number,
-  progress: { at: string; verb: string; what: string } | null
+  progress: { at: string; verb: string; what: string }
 ) {
   const key = `thread_progress:${entryId}`;
-  if (!progress) {
-    runWrite(db, "delete from cursor where name = ?", [key]);
-    return;
-  }
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
     key,
     JSON.stringify(progress),

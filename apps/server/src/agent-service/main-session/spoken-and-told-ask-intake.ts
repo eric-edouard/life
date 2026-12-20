@@ -22,10 +22,7 @@ import {
 } from "../../memory/time/zone-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import type {
-  MainSessionAnswer,
-  MainSessionLine,
-} from "../../wire/main-session-wire";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -44,7 +41,7 @@ import {
   openEntry,
   screenOf,
 } from "./thread-entries";
-import { sendThreadPush, startThreadPushRetries } from "./thread-pushes";
+import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 
 // The agent service's one intake of his asks of the agent service in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick:
 // his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
@@ -192,38 +189,14 @@ const recordSpokenStepProgress = (
   if (line.kind !== "step") {
     return;
   }
-  const currentId = askEntryOf(db, askKey)?.id;
-  if (currentId !== undefined) {
-    recordThreadEntryProgress(db, currentId, {
+  const entry = askEntryOf(db, askKey);
+  if (entry && !entry.deleted_at && !entry.answered_at) {
+    recordThreadEntryProgress(db, entry.id, {
       at: clock().toISOString(),
       verb: line.verb,
       what: line.what,
     });
   }
-};
-
-/** Clears transient step progress and replaces the receipt notification with the outcome once both end. */
-const settleSpokenOutcome = (
-  db: AgentService["db"],
-  askKey: string,
-  answered: Promise<MainSessionAnswer>,
-  heard: Promise<void>
-): void => {
-  Promise.all([answered, heard])
-    .then(([x]) => {
-      const id = x.entry ?? askEntryOf(db, askKey)?.id;
-      if (id !== undefined) {
-        recordThreadEntryProgress(db, id, null);
-      }
-      return sendThreadPush(
-        db,
-        x.kind === "error" ? "thread.failed" : "thread.answered",
-        id
-      );
-    })
-    .catch((error: unknown) =>
-      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
-    );
 };
 
 /**
@@ -258,13 +231,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     } else {
       endEntryWith(db, id, why, true);
     }
-    sendThreadPush(
-      db,
-      isEmptyPress ? "thread.answered" : "thread.failed",
-      id
-    ).catch((error: unknown) =>
-      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
-    );
+    startThreadPushRetries(db, id);
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.
@@ -281,11 +248,14 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   // Receipt push fires only once the thread entry is durably registered.
   const registeredId = askEntryOf(db, a.id)?.id;
   const heard =
-    before || registeredId === undefined
-      ? Promise.resolve()
-      : sendThreadPush(db, "thread.heard", registeredId);
-  // The outcome push reuses the same pushId/collapse-id after the receipt finishes so it replaces "Heard".
-  settleSpokenOutcome(db, a.id, answered, heard);
+    !before && registeredId !== undefined
+      ? sendThreadReceipt(db, registeredId)
+      : undefined;
+  Promise.all([answered, heard])
+    .then(() => startThreadPushRetries(db, registeredId))
+    .catch((error: unknown) =>
+      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
+    );
 }
 
 /** Receives his new asks of the agent service, each once: a spoken one asked of the main session, a told one queued for its agent. */

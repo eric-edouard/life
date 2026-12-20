@@ -299,10 +299,15 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
     public let earlier: String?
     public let version: String?
     public let opening: Opening?
+    public struct Deleted: Decodable, Equatable, Sendable {
+        public let id: Int
+        public let askKey: String?
+    }
+    public let deleted: [Deleted]
     public let matchedEntryId: Int?
     private let byRef: [String: RequestThreadItem]
 
-    private enum CodingKeys: String, CodingKey { case items, earlier, version, opening, matchedEntryId }
+    private enum CodingKeys: String, CodingKey { case items, earlier, version, opening, matchedEntryId, deleted }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
 
@@ -311,6 +316,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         earlier = try c.decodeIfPresent(String.self, forKey: .earlier)
         version = try c.decodeIfPresent(String.self, forKey: .version)
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
+        deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []

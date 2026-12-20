@@ -6,11 +6,12 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
+import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { deletionsNow } from "../../memory/corrections/corrections";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 import type { AgentService } from "../store/agent-service-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import {
-  noteOutcomePushResult,
   readUnsentThreadPushes,
   replaceUnsentThreadPush,
   retryBackoffMs,
@@ -27,89 +28,87 @@ import {
 export const threadPushIdOf = (entryId: number): string =>
   pushIdOf(`thread:${entryId}`);
 
-type ThreadPush = "thread.answered" | "thread.failed" | "thread.heard";
+type ThreadPush = UnsentThreadPush["kind"] | "thread.heard";
 
 // Apple accepting the push says nothing about whether the phone displayed it.
 async function pushThread(stage: ThreadPush, entryId: number) {
-  const accepted = await notifyPhone({
-    kind: stage,
-    pushId: threadPushIdOf(entryId),
-  });
-  if (accepted) {
-    log("thread.accepted", { entryId, stage });
-  }
+  const pushId = threadPushIdOf(entryId);
+  const accepted = await notifyPhone({ kind: stage, pushId });
+  if (accepted) log("thread.accepted", { entryId, stage });
   return accepted;
 }
 
-/** Sends one due push again: off the list once delivered, else its next try further out. */
-const retryOneThreadPush = async (
-  db: AgentService["db"],
-  item: UnsentThreadPush
-): Promise<void> => {
-  const isDelivered = await pushThread(item.kind, item.entryId);
-  const attempts: number = item.attempts + 1;
-  const nextAt: string = new Date(
-    clock().getTime() + retryBackoffMs(attempts)
-  ).toISOString();
-  replaceUnsentThreadPush(
-    db,
-    item,
-    isDelivered ? undefined : { ...item, attempts, nextAt }
-  );
-};
+type Store = AgentService["db"];
+// One flight per collapse ID, including receipts. Keep retries serial without delaying a fresh outcome.
+const sending = new WeakMap<Store, Set<number | undefined>>();
 
-/** Sends the outcome pushes owed (`thread.answered`, `thread.failed`), bounded by backoff and a day. */
-const retryUnsentThreadPushes = async (
-  db: AgentService["db"]
-): Promise<void> => {
-  // One at a time, in order.
-  await Array.fromAsync(
-    readUnsentThreadPushes(db),
-    async (item): Promise<void> => {
-      const nowMs: number = clock().getTime();
-      const isFresh: boolean =
-        nowMs - Date.parse(item.at) < UNSENT_THREAD_PUSH_FOR_MS;
-      if (!(isFresh && threadEntryOf(db, item.entryId))) {
-        replaceUnsentThreadPush(db, item);
-      } else if (Date.parse(item.nextAt) <= nowMs) {
-        await retryOneThreadPush(db, item);
+async function send(
+  db: Store,
+  id: number | undefined,
+  work: () => Promise<void>
+) {
+  const active = sending.get(db) ?? new Set<number | undefined>();
+  if (active.has(id)) return;
+  sending.set(db, active);
+  active.add(id);
+  try {
+    await work();
+  } catch (error) {
+    log("agent-service.asks", { ...errorOf(error), ok: false, what: "push" });
+  } finally {
+    active.delete(id);
+  }
+}
+
+export function startThreadPushRetries(db: Store, entry?: number) {
+  // A tick holds the batch slot. A fresh answer takes only its own slot, even during a slow retry.
+  if (entry === undefined) {
+    void send(db, undefined, async () => {
+      for (const item of readUnsentThreadPushes(db)) {
+        if (Date.parse(item.nextAt) <= clock().getTime())
+          await sendOutcome(db, item.entryId);
       }
-    }
-  );
-};
-
-/** The stores whose retries are running: a slow phone push never starts a second run over the same list. */
-const retryingThreadPushes = new WeakSet<AgentService["db"]>();
-
-/** Starts the retries beside the tick, never waited for: an unreachable relay must not hold his new asks. */
-export const startThreadPushRetries = (db: AgentService["db"]): void => {
-  if (retryingThreadPushes.has(db)) {
-    return;
-  }
-  retryingThreadPushes.add(db);
-  retryUnsentThreadPushes(db)
-    .catch((error: unknown) =>
-      log("agent-service.asks", { ...errorOf(error), ok: false, what: "push" })
-    )
-    .finally(() => retryingThreadPushes.delete(db));
-};
-
-/** Sends a thread notification push for `entryId`; failed outcome pushes (`answered`/`failed`) queue for bounded retry. */
-export const sendThreadPush = async (
-  db: AgentService["db"],
-  kind: ThreadPush,
-  entryId: number | undefined
-): Promise<void> => {
-  if (entryId === undefined) {
-    return;
-  }
-  const isSent = await pushThread(kind, entryId);
-  if (kind === "thread.heard") {
-    // At most one more attempt, in order before the outcome. Never queue a stale receipt.
-    if (!isSent && isEntryOpen(db, entryId)) {
-      await pushThread(kind, entryId);
-    }
+    });
   } else {
-    noteOutcomePushResult(db, kind, entryId, isSent, clock());
+    void sendOutcome(db, entry);
   }
-};
+}
+
+function sendOutcome(db: Store, id: number) {
+  return send(db, id, async () => {
+    const item = readUnsentThreadPushes(db).find((p) => p.entryId === id);
+    const now = clock().getTime();
+    if (!item || Date.parse(item.nextAt) > now) return;
+    const row = threadEntryOf(db, id);
+    if (
+      !row ||
+      isGoneOf(deletionsNow().refs, row) ||
+      now - Date.parse(item.at) >= UNSENT_THREAD_PUSH_FOR_MS
+    ) {
+      replaceUnsentThreadPush(db, item);
+    } else {
+      const delivered = await pushThread(item.kind, id);
+      const attempts = item.attempts + 1;
+      const nextAt = new Date(
+        clock().getTime() + retryBackoffMs(attempts)
+      ).toISOString();
+      replaceUnsentThreadPush(
+        db,
+        item,
+        delivered ? undefined : { ...item, attempts, nextAt }
+      );
+    }
+  });
+}
+
+export function sendThreadReceipt(db: Store, id: number) {
+  return send(db, id, async () => {
+    if (
+      isEntryOpen(db, id) &&
+      !(await pushThread("thread.heard", id)) &&
+      isEntryOpen(db, id)
+    ) {
+      await pushThread("thread.heard", id);
+    }
+  });
+}

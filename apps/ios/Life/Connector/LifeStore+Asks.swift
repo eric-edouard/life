@@ -42,7 +42,7 @@ extension LifeStore {
         if FileManager.default.fileExists(atPath: url.path) { return url }
         guard
             let data = try? await api.readFile(file.id, for: life.target),
-            life.generation == parties.generation.current
+            life.generation == parties.generation.current, thread.holdsFile(file)
         else { return nil }
         keep(data, as: file)
         return url

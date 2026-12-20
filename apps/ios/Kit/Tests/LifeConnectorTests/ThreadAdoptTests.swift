@@ -9,9 +9,9 @@ import Wire
 
 private let reply = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"acts":[]}"#
 
-private func record(_ id: Int, words: String, answer: String) throws -> ThreadWireEntry {
+private func record(_ id: Int, words: String, answer: String, at: Date = Date()) throws -> ThreadWireEntry {
     let fields: [String: Any] = [
-        "id": id, "at": ISO8601DateFormatter().string(from: Date()), "words": words, "answer": answer, "handed": [],
+        "id": id, "at": ISO8601DateFormatter().string(from: at), "words": words, "answer": answer, "handed": [],
         "reactions": [], "refs": [],
     ]
     return try JSONDecoder.wire.decode(ThreadWireEntry.self, from: JSONSerialization.data(withJSONObject: fields))
@@ -260,4 +260,41 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     let restored = LifeThread(api: life)
     restored.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))])
     #expect(restored.entries.first?.isInterrupted == true)
+}
+
+@MainActor @Test func deletionBeforeIdentityDropsLateReplyAndKeepsUnsentNeighbor() async throws {
+    let life = FakeLife()
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))
+    let thread = LifeThread(api: life, cache: cache)
+    let old = try record(1, words: "Old", answer: "Old reply", at: Date().addingTimeInterval(-7 * 86400))
+    let neighbor = try record(2, words: "Keep", answer: "Kept")
+    thread.adopt([old, neighbor])
+    let (stream, hold) = AsyncStream<Void>.makeStream()
+    defer { hold.finish() }
+    life.asked = { _ in
+        for await _ in stream {}
+        return reply
+    }
+    let file = ThreadFile(id: "file_1", name: "test.txt", type: "text/plain")
+    var evicted: [ThreadFile] = []
+    thread.evictFile = { evicted.append($0) }
+    let id = try #require(thread.ask("Lost", files: [file], screen: MainSessionScreen()))
+    try await until { life.askedKeys.withLock { $0.count } == 1 }
+    let key = try #require(thread.entries.first { $0.id == id }?.key)
+    life.asked = { _ in throw MCPError.offline }
+    let waiting = try #require(thread.ask("Unsent", screen: MainSessionScreen()))
+    try await until { thread.entries.first { $0.id == waiting }?.phase == .waiting }
+    let raw = #"{"items":[],"deleted":[{"id":1},{"id":4,"askKey":"\#(key)"}]}"#
+    let page = try ThreadRead.parsed(raw)
+    thread.keep(read: raw, at: Date(), deleted: page.deleted)
+    thread.adopt(page.entries)
+    thread.adopt([old])
+    #expect(thread.live[id] == nil && evicted == [file])
+    hold.finish()
+    await thread.savesWritten()
+    let restored = LifeThread(api: life, cache: cache)
+    #expect(restored.entries.map(\.words) == ["Keep", "Unsent"])
+    await restored.sendWaiting(screen: MainSessionScreen())
+    #expect(life.askedKeys.withLock { $0.filter { $0 == key }.count } == 1)
+    #expect(thread.latestLandedAnswer == nil)
 }

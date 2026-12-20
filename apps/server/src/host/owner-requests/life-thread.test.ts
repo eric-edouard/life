@@ -845,3 +845,27 @@ it("thread-waiting-hidden: a draft waiting its turn on another asker's card into
   expect(shown).toContain(holder.id);
   expect(shown).not.toContain(waiting.id);
 });
+
+it("a deletion outside the current page changes its version and only the phone gets the original key", async () => {
+  const key = "12345678-1234-1234-1234-123456789abc";
+  db.run(
+    "insert into thread_entry (asked_at, words, ask_key) values (?, ?, ?)",
+    [new Date(clock().getTime() - 7 * DAY).toISOString(), "Old ask", key]
+  );
+  const refs = new Set<string>();
+  spies.push(
+    spyOn(
+      await import("../../memory/corrections/corrections"),
+      "deletionsNow"
+    ).mockReturnValue({ ...NO_DELETIONS, refs })
+  );
+  const first = await readLifeConversation({ isHisPhone: true });
+  refs.add("thread:1");
+  const next = await readLifeConversation({
+    isHisPhone: true,
+    ifNot: first.version,
+  });
+  expect(next).toMatchObject({ items: [], deleted: [{ id: 1, askKey: key }] });
+  expect(next.version).not.toBe(first.version);
+  expect(JSON.stringify(await readLifeConversation())).not.toContain(key);
+});

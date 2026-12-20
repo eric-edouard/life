@@ -72,35 +72,6 @@ const saveUnsentThreadPushes = (
   );
 };
 
-/** Records how entry `entryId`'s outcome push went: off the list once sent, else due again after its backoff. */
-export const noteOutcomePushResult = (
-  db: Database,
-  kind: "thread.answered" | "thread.failed",
-  entryId: number,
-  isSent: boolean,
-  now: Date
-): void => {
-  const before: UnsentThreadPush[] = readUnsentThreadPushes(db);
-  const without: UnsentThreadPush[] = before.filter(
-    (item: UnsentThreadPush): boolean => item.entryId !== entryId
-  );
-  if (isSent) {
-    if (without.length !== before.length) {
-      saveUnsentThreadPushes(db, without);
-    }
-    return;
-  }
-  const nowMs: number = now.getTime();
-  const next: UnsentThreadPush = {
-    at: now.toISOString(),
-    attempts: 1,
-    entryId,
-    kind,
-    nextAt: new Date(nowMs + retryBackoffMs(1)).toISOString(),
-  };
-  saveUnsentThreadPushes(db, [...without, next]);
-};
-
 /** Puts `next` in place of unsent push `item`, or drops it: the list read again here, so one owed meanwhile, on this entry too, is kept. */
 export const replaceUnsentThreadPush = (
   db: Database,

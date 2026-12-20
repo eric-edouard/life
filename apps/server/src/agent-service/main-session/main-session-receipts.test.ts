@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
@@ -9,6 +9,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { setSettings } from "../../core/settings";
 import { isEntryHolding } from "../../host/owner-requests/life-thread";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { TRUTH } from "../../memory/identity/read-truth";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { receiptOfStored } from "../../wire/main-session-wire";
@@ -19,6 +20,7 @@ import {
   callAgentToolOf,
   setup,
 } from "../test-support/test-agent-service";
+import { askLife } from "./main-session";
 import { keepAct } from "./main-session-turn-state";
 
 // Turn 1523 (17 Dec 2026), made up: his words asked to clear matters, the turn wrote a project instead and replied
@@ -59,7 +61,14 @@ const historyReceiptOf = (entry: number) => {
 
 test("a directory write quotes him verbatim, its receipt names what landed, durable in history, and his words never become told-life", async () => {
   const results: string[] = [];
-  const { answer } = await askedOf(t, WORDS, async (r) => {
+  const ask = { key: "one-write", words: WORDS };
+  let joined: ReturnType<typeof askLife> | undefined;
+  const { answer } = await askedOf(t, ask, async (r) => {
+    const left = new AbortController();
+    const dropped = askLife(t.agentService, ask, () => {}, left.signal);
+    left.abort();
+    joined = askLife(t.agentService, ask, () => {});
+    expect(joined).toBe(dropped);
     results.push(
       await call("change_directory_entry", {
         action: "add",
@@ -78,6 +87,9 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
     );
     t.fake.hear(r, { kind: "words", text: "I'm clearing them now." });
   });
+  expect(await joined).toEqual(answer);
+  expect(await askLife(t.agentService, ask, () => {})).toEqual(answer);
+  expect(t.fake.said).toHaveLength(1);
   expect(results[0]).toContain("quote the owner's words");
   expect(results[1]).toContain("Done: add area");
   expect(existsSync(join(TRUTH, "areas.yaml"))).toBe(true);
@@ -94,6 +106,20 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
     words: [],
   });
   expect(readToldLife(new Date(0))).toEqual([]);
+  const gone = spyOn(
+    await import("../../memory/corrections/corrections"),
+    "deletionsNow"
+  ).mockReturnValue({ ...NO_DELETIONS, refs: new Set([`thread:${entry}`]) });
+  try {
+    const lines: unknown[] = [];
+    expect(
+      await askLife(t.agentService, ask, (line) => lines.push(line))
+    ).toEqual({ kind: "error", what: "This ask was deleted." });
+    expect(lines).toEqual([]);
+    expect(t.fake.said).toHaveLength(1);
+  } finally {
+    gone.mockRestore();
+  }
 });
 
 test("a reply that claims work with no write has no acts and no receipt, live or in history", async () => {
