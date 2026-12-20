@@ -538,27 +538,19 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     expect(crashBeforeReady.failure()).toBeUndefined();
     await crashBeforeReady.command("pause");
 
-    // 2. Confirmed sync timeout before readiness on restart stops and reports down without claiming retry.
+    // The previous archive can legitimately hold its lock longer than one minute.
     const freshSync = open();
     const p1 = makePeer();
     freshSync.receive({ type: "ready" }, p1.peer);
     await freshSync.command("sync");
     freshSync.receive({ id: p1.last()!.id, type: "connected" }, p1.peer);
-    const startupTimeout = open();
-    jest.advanceTimersByTime(MIN);
-    expect(startupTimeout.status().state).toBe("failed");
-    expect(startupTimeout.failure()).toBe("down_stopped");
-    publishLinkFailure(startupTimeout.failure(), health, at);
-    expect(readLinkFailure(health)).toEqual({
-      at,
-      state: "down",
-      recovery:
-        "Windows tray > Set up Life > Review setup (if shown) > WhatsApp",
-    });
+    const readyTimeout = open();
+    jest.advanceTimersByTime(2 * MIN);
+    expect(readyTimeout.status().state).toBe("starting");
+    expect(readyTimeout.failure()).toBeUndefined();
     expect(readFileSync(file, "utf8").trim()).toBe('"sync"');
 
-    // 3. Confirmed sync timeout after readiness stops the helper, reports down (not retrying), and clears on recovery.
-    const readyTimeout = open();
+    // Only the sync command sent to a ready archive can time out.
     const hungPeer = makePeer();
     readyTimeout.receive({ type: "ready" }, hungPeer.peer);
     expect(hungPeer.last()?.mode).toBe("sync");
@@ -566,6 +558,13 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
     expect(hungPeer.last()?.mode).toBe("pause");
     expect(readyTimeout.status().state).toBe("failed");
     expect(readyTimeout.failure()).toBe("down_stopped");
+    publishLinkFailure(readyTimeout.failure(), health, at);
+    expect(readLinkFailure(health)).toEqual({
+      at,
+      state: "down",
+      recovery:
+        "Windows tray > Set up Life > Review setup (if shown) > WhatsApp",
+    });
     await readyTimeout.command("sync");
     expect(readyTimeout.failure()).toBeUndefined();
     readyTimeout.receive(

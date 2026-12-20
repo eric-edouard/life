@@ -105,11 +105,9 @@ export function whatsappLive(
     mode = next;
     qr = "";
     state = next === "unlink" ? "unlinking" : "starting";
-    arm(next);
+    // The archive may still be waiting for its lock. Sync times out only after ready.
+    if (next !== "sync" || peer !== undefined) arm(next);
     send();
-  }
-  if (mode === "sync") {
-    arm("sync");
   }
   function receive(value: unknown, child: Peer) {
     const wasSyncing = mode === "sync";
