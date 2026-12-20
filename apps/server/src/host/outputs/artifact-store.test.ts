@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import {
+  defaultSkillRootsOf,
   PUBLIC_ARTIFACT_HOSTING_ENABLED,
   readArtifactCapabilities,
 } from "./artifact-context";
@@ -11,6 +19,7 @@ import {
   listArtifactDrafts,
   readArtifactPreferences,
   readArtifactRevision,
+  recordDesignSkillOffer,
   removeArtifactDraft,
   saveArtifactDraft,
   updateArtifactPreferences,
@@ -309,5 +318,241 @@ describe("artifact-context: optional preferences, design skills and capabilities
     expect(withReplacement.designSkills.preferredAvailable).toBe(
       "design-taste-frontend"
     );
+  });
+
+  test("checks native CODEX_HOME/skills, default .codex/skills, CLAUDE_CONFIG_DIR/skills, .claude/skills and .agents/skills purely while honoring native disable, removal and custom replacements", () => {
+    const baseDir = join(makeTempDir(), "fresh-artifacts");
+    const fakeHome = makeTempDir();
+    const customCodexHome = makeTempDir();
+    const customClaudeDir = makeTempDir();
+
+    const roots = defaultSkillRootsOf(fakeHome, {
+      CLAUDE_CONFIG_DIR: customClaudeDir,
+      CODEX_HOME: customCodexHome,
+    });
+    expect(roots).toEqual([
+      resolve(customCodexHome, "skills"),
+      resolve(fakeHome, ".codex", "skills"),
+      resolve(customClaudeDir, "skills"),
+      resolve(fakeHome, ".claude", "skills"),
+      resolve(fakeHome, ".agents", "skills"),
+    ]);
+    // Deduplicates when CODEX_HOME already points at ~/.codex.
+    expect(
+      defaultSkillRootsOf(fakeHome, { CODEX_HOME: join(fakeHome, ".codex") })
+    ).toEqual([
+      resolve(fakeHome, ".codex", "skills"),
+      resolve(fakeHome, ".claude", "skills"),
+      resolve(fakeHome, ".agents", "skills"),
+    ]);
+
+    // Context read stays strictly pure: creates no directory or preferences file.
+    const fresh = readArtifactCapabilities({
+      baseDir,
+      env: { CLAUDE_CONFIG_DIR: customClaudeDir, CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(existsSync(baseDir)).toBe(false);
+    expect(fresh.designSkills.shouldOfferFrontendDesign).toBe(true);
+
+    // 1. Discovers frontend-design in default ~/.codex/skills.
+    const defaultCodexSkill = join(
+      fakeHome,
+      ".codex",
+      "skills",
+      "frontend-design"
+    );
+    mkdirSync(defaultCodexSkill, { recursive: true });
+    writeFileSync(
+      join(defaultCodexSkill, "SKILL.md"),
+      "---\nname: frontend-design\n---\n# frontend-design\n",
+      "utf8"
+    );
+    const fromDefaultCodex = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(fromDefaultCodex.designSkills.preferredAvailable).toBe(
+      "frontend-design"
+    );
+    expect(fromDefaultCodex.designSkills.shouldOfferFrontendDesign).toBe(false);
+
+    // 2. Codex config.toml [[skills.config]] enabled = false disables it (even when another copy exists in ~/.agents/skills).
+    const agentsSkill = join(fakeHome, ".agents", "skills", "frontend-design");
+    mkdirSync(agentsSkill, { recursive: true });
+    writeFileSync(
+      join(agentsSkill, "SKILL.md"),
+      "---\nname: frontend-design\n---\n# frontend-design\n",
+      "utf8"
+    );
+    writeFileSync(
+      join(fakeHome, ".codex", "config.toml"),
+      `[[skills.config]]\npath = "${defaultCodexSkill.replaceAll("\\", "\\\\")}"\nenabled = false\n`,
+      "utf8"
+    );
+    const codexDisabled = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(codexDisabled.designSkills.preferredAvailable).toBeNull();
+    expect(codexDisabled.designSkills.installed[0]?.disabled).toBe(true);
+    expect(codexDisabled.designSkills.shouldOfferFrontendDesign).toBe(false);
+
+    // 3. Discovers skill in CODEX_HOME/skills and respects Claude settings.json deny and disable-model-invocation.
+    rmSync(defaultCodexSkill, { force: true, recursive: true });
+    rmSync(agentsSkill, { force: true, recursive: true });
+    rmSync(join(fakeHome, ".codex", "config.toml"), { force: true });
+
+    const codexHomeSkill = join(customCodexHome, "skills", "frontend-design");
+    mkdirSync(codexHomeSkill, { recursive: true });
+    writeFileSync(
+      join(codexHomeSkill, "SKILL.md"),
+      "---\nname: frontend-design\n---\n# edited local copy\n",
+      "utf8"
+    );
+    const fromCodexHome = readArtifactCapabilities({
+      baseDir,
+      env: { CLAUDE_CONFIG_DIR: customClaudeDir, CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(fromCodexHome.designSkills.preferredAvailable).toBe(
+      "frontend-design"
+    );
+    expect(fromCodexHome.designSkills.installed[0]?.path).toBe(
+      join(codexHomeSkill, "SKILL.md")
+    );
+
+    // Claude settings.json permissions.deny disables Skill(frontend-design).
+    mkdirSync(join(customClaudeDir, "skills"), { recursive: true });
+    writeFileSync(
+      join(customClaudeDir, "settings.json"),
+      JSON.stringify({ permissions: { deny: ["Skill(frontend-design)"] } }),
+      "utf8"
+    );
+    const claudeDenied = readArtifactCapabilities({
+      baseDir,
+      env: { CLAUDE_CONFIG_DIR: customClaudeDir, CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(claudeDenied.designSkills.preferredAvailable).toBeNull();
+    expect(claudeDenied.designSkills.installed[0]?.disabled).toBe(true);
+    expect(claudeDenied.designSkills.shouldOfferFrontendDesign).toBe(false);
+    rmSync(join(customClaudeDir, "settings.json"), { force: true });
+
+    // Frontmatter disable-model-invocation: true disables it.
+    writeFileSync(
+      join(codexHomeSkill, "SKILL.md"),
+      "---\nname: frontend-design\ndisable-model-invocation: true\n---\n# frontend-design\n",
+      "utf8"
+    );
+    const modelInvocationOff = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(modelInvocationOff.designSkills.preferredAvailable).toBeNull();
+    expect(modelInvocationOff.designSkills.installed[0]?.disabled).toBe(true);
+    expect(modelInvocationOff.designSkills.shouldOfferFrontendDesign).toBe(
+      false
+    );
+
+    // 4. Dangling symlink (removed target) is treated cleanly as removed.
+    const symlinkDir = join(fakeHome, ".claude", "skills", "impeccable");
+    mkdirSync(join(fakeHome, ".claude", "skills"), { recursive: true });
+    symlinkSync(join(fakeHome, "missing-target"), symlinkDir);
+    const withBrokenLink = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(
+      withBrokenLink.designSkills.installed.some((s) => s.name === "impeccable")
+    ).toBe(false);
+
+    // 5. Custom replacement skill chosen in standing preferences is discovered, then respected when disabled/removed.
+    const customReplacementDir = join(
+      customCodexHome,
+      "skills",
+      "studio-design"
+    );
+    mkdirSync(customReplacementDir, { recursive: true });
+    writeFileSync(
+      join(customReplacementDir, "SKILL.md"),
+      "---\nname: studio-design\n---\n# Studio Design\n",
+      "utf8"
+    );
+    updateArtifactPreferences({ designSkill: "studio-design" }, baseDir);
+    const customActive = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(customActive.designSkills.preferredAvailable).toBe("studio-design");
+    expect(customActive.designSkills.shouldOfferFrontendDesign).toBe(false);
+
+    // Removing the custom replacement falls back to built-in styling without re-offering frontend-design.
+    rmSync(customReplacementDir, { force: true, recursive: true });
+    const customRemoved = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(customRemoved.designSkills.preferredAvailable).toBeNull();
+    expect(customRemoved.designSkills.shouldOfferFrontendDesign).toBe(false);
+
+    // Explicit opt-out (`designSkill: null`) disables even an active frontend-design skill.
+    writeFileSync(
+      join(codexHomeSkill, "SKILL.md"),
+      "---\nname: frontend-design\n---\n# active again\n",
+      "utf8"
+    );
+    updateArtifactPreferences({ designSkill: null }, baseDir);
+    const optedOut = readArtifactCapabilities({
+      baseDir,
+      env: { CODEX_HOME: customCodexHome },
+      home: fakeHome,
+    });
+    expect(optedOut.designSkills.preferredAvailable).toBeNull();
+    expect(optedOut.designSkills.shouldOfferFrontendDesign).toBe(false);
+  });
+
+  test("recordDesignSkillOffer transitions unoffered -> offered once atomically and refuses overwrite", () => {
+    const baseDir = makeTempDir();
+    const first = recordDesignSkillOffer(
+      {
+        scope: "user",
+        source: "reviewed-pinned-source",
+        version: "1.0.0",
+      },
+      baseDir
+    );
+    expect(first.ok).toBe(true);
+    expect(first.preferences.designSkillOffer.status).toBe("offered");
+    expect(first.preferences.designSkillOffer.scope).toBe("user");
+    expect(first.preferences.designSkillOffer.decidedAt).toBeTruthy();
+
+    // Repeat call never overwrites or resets the recorded offer.
+    const second = recordDesignSkillOffer(
+      { source: "other-source", version: "2.0.0" },
+      baseDir
+    );
+    expect(second.ok).toBe(false);
+    expect(second.preferences.designSkillOffer.source).toBe(
+      "reviewed-pinned-source"
+    );
+
+    // Declined state can never be overwritten back to offered.
+    updateArtifactPreferences(
+      { designSkillOffer: { status: "declined" } },
+      baseDir
+    );
+    const afterDecline = recordDesignSkillOffer(
+      { source: "third-source", version: "3.0.0" },
+      baseDir
+    );
+    expect(afterDecline.ok).toBe(false);
+    expect(afterDecline.preferences.designSkillOffer.status).toBe("declined");
   });
 });

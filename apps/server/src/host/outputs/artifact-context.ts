@@ -1,12 +1,17 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+
+import { z } from "zod";
 
 import { readJson } from "../../core/files";
 import { isOn } from "../../core/outputs";
-import { ARTIFACTS_DIR } from "../../core/paths";
+import { ARTIFACTS_DIR, real } from "../../core/paths";
 import { HOME, isMac, WINDOWS } from "../../core/platform";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
-import type { ArtifactPreferences } from "../../wire/artifact-wire";
+import {
+  ARTIFACT_DESIGN_SKILL_NAME_PATTERN,
+  type ArtifactPreferences,
+} from "../../wire/artifact-wire";
 import { readOAuthState } from "../connector/oauth-store";
 import {
   type ArtifactDraftSummary,
@@ -19,7 +24,7 @@ import {
 
 export const PUBLIC_ARTIFACT_HOSTING_ENABLED = false;
 export const PUBLIC_ARTIFACT_BLOCKED_REASON =
-  "Public artifact hosting is off until explicit owner exception to 'Life serves no page', dedicated publishing hostname provisioning and host OS boundary proof.";
+  "Public artifact hosting is off. Platform isolation must be proven before provisioning a dedicated hostname for phone-approved snapshots.";
 
 export interface DiscoveredDesignSkill {
   disabled: boolean;
@@ -54,10 +59,32 @@ export interface ArtifactCapabilitiesSnapshot {
   recentDrafts: ArtifactDraftSummary[];
 }
 
-const DEFAULT_SKILL_ROOTS = () => [
-  join(HOME, ".agents", "skills"),
-  join(HOME, ".claude", "skills"),
-];
+const expandHome = (raw: string, home: string): string =>
+  raw.startsWith("~/") || raw.startsWith("~\\")
+    ? join(home, raw.slice(2))
+    : raw;
+
+/** Native skill roots across Codex (`CODEX_HOME/skills`, `~/.codex/skills`), Claude and shared `~/.agents/skills`. */
+export function defaultSkillRootsOf(
+  home = HOME,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string[] {
+  const roots: string[] = [];
+  const codexHome = env.CODEX_HOME?.trim();
+  if (codexHome !== undefined && codexHome !== "") {
+    roots.push(resolve(expandHome(codexHome, home), "skills"));
+  }
+  roots.push(resolve(home, ".codex", "skills"));
+  const claudeConfigDir = env.CLAUDE_CONFIG_DIR?.trim();
+  if (claudeConfigDir !== undefined && claudeConfigDir !== "") {
+    roots.push(resolve(expandHome(claudeConfigDir, home), "skills"));
+  }
+  roots.push(
+    resolve(home, ".claude", "skills"),
+    resolve(home, ".agents", "skills")
+  );
+  return [...new Set(roots)];
+}
 
 const DESIGN_SKILL_NAMES = new Set([
   "frontend-design",
@@ -66,48 +93,169 @@ const DESIGN_SKILL_NAMES = new Set([
   "ui-ux-pro-max",
 ]);
 
-/** Inspects skill directories without modifying or installing anything. Respects disabled and removed skills. */
-export function discoverDesignSkills(
-  skillRoots: readonly string[] = DEFAULT_SKILL_ROOTS()
-): DiscoveredDesignSkill[] {
-  const seen = new Map<string, DiscoveredDesignSkill>();
-  for (const root of skillRoots) {
-    if (!existsSync(root)) {
+const CLAUDE_DENY_SKILL = /^Skill\(([^):]+)(?::\*)?\)$/u;
+
+const CodexSkillsConfig = z.object({
+  skills: z
+    .object({
+      config: z
+        .array(
+          z
+            .object({
+              enabled: z.boolean().optional(),
+              path: z.string().optional(),
+            })
+            .passthrough()
+        )
+        .optional(),
+    })
+    .passthrough()
+    .optional(),
+});
+
+/** Reads native Codex `config.toml` `[[skills.config]]` disabled paths adjacent to each skill root. Pure read. */
+function codexDisabledPathsOf(
+  skillRoots: readonly string[],
+  home: string
+): Set<string> {
+  const disabled = new Set<string>();
+  const parents = new Set(skillRoots.map((root) => dirname(resolve(root))));
+  for (const parent of parents) {
+    const configPath = join(parent, "config.toml");
+    if (!existsSync(configPath)) {
       continue;
     }
-    let entries: {
-      isDirectory: () => boolean;
-      isSymbolicLink: () => boolean;
-      name: string;
-    }[];
     try {
-      entries = readdirSync(root, { withFileTypes: true });
+      const parsed = CodexSkillsConfig.safeParse(
+        Bun.TOML.parse(readFileSync(configPath, "utf8"))
+      );
+      if (!parsed.success) {
+        continue;
+      }
+      for (const entry of parsed.data.skills?.config ?? []) {
+        if (entry.enabled !== false || entry.path === undefined) {
+          continue;
+        }
+        const rawPath = entry.path.trim();
+        if (rawPath === "") {
+          continue;
+        }
+        const resolved = resolve(parent, expandHome(rawPath, home));
+        disabled.add(resolved);
+        disabled.add(real(resolved));
+      }
     } catch {
+      // Unparseable user config must never break read-only skill discovery.
+    }
+  }
+  return disabled;
+}
+
+/** Reads native Claude `settings.json` `permissions.deny` `Skill(<name>)` entries adjacent to each skill root. */
+function claudeDeniedSkillsOf(skillRoots: readonly string[]): Set<string> {
+  const denied = new Set<string>();
+  const parents = new Set(skillRoots.map((root) => dirname(resolve(root))));
+  for (const parent of parents) {
+    const settingsPath = join(parent, "settings.json");
+    if (!existsSync(settingsPath)) {
       continue;
     }
-    for (const entry of entries) {
-      if (!(entry.isDirectory() || entry.isSymbolicLink())) {
+    const parsed = readJson<{ permissions?: { deny?: unknown } }>(settingsPath);
+    const deny = parsed?.permissions?.deny;
+    if (!Array.isArray(deny)) {
+      continue;
+    }
+    for (const rule of deny) {
+      if (typeof rule !== "string") {
         continue;
       }
-      const name = String(entry.name);
-      if (!DESIGN_SKILL_NAMES.has(name)) {
-        continue;
-      }
-      const skillDir = join(root, name);
-      const skillFile = join(skillDir, "SKILL.md");
-      if (!existsSync(skillFile)) {
-        continue;
-      }
-      const disabled =
-        existsSync(join(skillDir, ".disabled")) || isMarkedDisabled(skillFile);
-      const prior = seen.get(name);
-      // Never silently override an explicit disabled state with an enabled copy in another root.
-      if (!prior) {
-        seen.set(name, { disabled, name, path: skillFile });
-      } else if (disabled && !prior.disabled) {
-        seen.set(name, { disabled: true, name, path: skillFile });
+      const skill = CLAUDE_DENY_SKILL.exec(rule.trim())?.[1]?.trim();
+      if (skill !== undefined && skill !== "") {
+        denied.add(skill);
       }
     }
+  }
+  return denied;
+}
+
+const isDisabledByPath = (
+  skillDir: string,
+  skillFile: string,
+  disabledPaths: ReadonlySet<string>
+): boolean => {
+  if (disabledPaths.size === 0) {
+    return false;
+  }
+  return (
+    disabledPaths.has(resolve(skillDir)) ||
+    disabledPaths.has(real(skillDir)) ||
+    disabledPaths.has(resolve(skillFile)) ||
+    disabledPaths.has(real(skillFile))
+  );
+};
+
+const readSkillEntries = (root: string) => {
+  if (!existsSync(root)) {
+    return [];
+  }
+  try {
+    return readdirSync(root, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+};
+
+function scanSkillRoot(
+  root: string,
+  watchedNames: ReadonlySet<string>,
+  disabledPaths: ReadonlySet<string>,
+  deniedSkills: ReadonlySet<string>,
+  seen: Map<string, DiscoveredDesignSkill>
+): void {
+  for (const entry of readSkillEntries(root)) {
+    if (!(entry.isDirectory() || entry.isSymbolicLink())) {
+      continue;
+    }
+    const name = String(entry.name);
+    if (!watchedNames.has(name)) {
+      continue;
+    }
+    const skillDir = join(root, name);
+    const skillFile = join(skillDir, "SKILL.md");
+    if (!existsSync(skillFile)) {
+      continue;
+    }
+    const disabled =
+      deniedSkills.has(name) ||
+      existsSync(join(skillDir, ".disabled")) ||
+      isDisabledByPath(skillDir, skillFile, disabledPaths) ||
+      isMarkedDisabled(skillFile);
+    const prior = seen.get(name);
+    // Never silently override an explicit disabled state with an enabled copy in another root.
+    if (!prior || (disabled && !prior.disabled)) {
+      seen.set(name, { disabled, name, path: skillFile });
+    }
+  }
+}
+
+/** Inspects native skill directories without modifying or installing anything. Respects disabled, removed and replacement skills. */
+export function discoverDesignSkills(
+  skillRoots: readonly string[] = defaultSkillRootsOf(),
+  options: { extraNames?: readonly string[]; home?: string } = {}
+): DiscoveredDesignSkill[] {
+  const home = options.home ?? HOME;
+  const watchedNames = new Set(DESIGN_SKILL_NAMES);
+  for (const extra of options.extraNames ?? []) {
+    if (ARTIFACT_DESIGN_SKILL_NAME_PATTERN.test(extra)) {
+      watchedNames.add(extra);
+    }
+  }
+  const disabledPaths = codexDisabledPathsOf(skillRoots, home);
+  const deniedSkills = claudeDeniedSkillsOf(skillRoots);
+  const seen = new Map<string, DiscoveredDesignSkill>();
+
+  for (const root of skillRoots) {
+    scanSkillRoot(root, watchedNames, disabledPaths, deniedSkills, seen);
   }
   return [...seen.values()].toSorted((a, b) => a.name.localeCompare(b.name));
 }
@@ -119,21 +267,43 @@ function isMarkedDisabled(skillFile: string): boolean {
     const head = readFileSync(skillFile, "utf8").slice(0, 16_384);
     const fm = FRONTMATTER.exec(head)?.[1] ?? head.slice(0, 1024);
     return (
-      /^disabled\s*:\s*true\b/mu.test(fm) || /^enabled\s*:\s*false\b/mu.test(fm)
+      /^disabled\s*:\s*true\b/mu.test(fm) ||
+      /^enabled\s*:\s*false\b/mu.test(fm) ||
+      /^disable-model-invocation\s*:\s*true\b/mu.test(fm)
     );
   } catch {
     return true;
   }
 }
 
+function preferredDesignSkillOf(
+  designSkill: ArtifactPreferences["designSkill"],
+  activeSkills: readonly DiscoveredDesignSkill[]
+): string | null {
+  if (designSkill === null) {
+    return null;
+  }
+  if (typeof designSkill === "string") {
+    return activeSkills.find((s) => s.name === designSkill)?.name ?? null;
+  }
+  return activeSkills.some((s) => s.name === "frontend-design")
+    ? "frontend-design"
+    : (activeSkills[0]?.name ?? null);
+}
+
+const hostPlatformOf = (override?: string): string =>
+  override ?? (WINDOWS ? "windows" : isMac ? "mac" : "other");
+
 /**
  * Returns the effective preferences, installed design skills (with one-time offer tracking so removal or refusal never
- * re-offers), actual host transport/preview readiness and recent private drafts.
+ * re-offers), actual host transport/preview readiness and recent private drafts. Pure read.
  */
 export function readArtifactCapabilities(
   options: {
     baseDir?: string;
     connectorOn?: boolean;
+    env?: Readonly<Record<string, string | undefined>>;
+    home?: string;
     macLinkKeyed?: boolean;
     pairedPhones?: number;
     platform?: string;
@@ -142,21 +312,27 @@ export function readArtifactCapabilities(
   } = {}
 ): ArtifactCapabilitiesSnapshot {
   const baseDir = options.baseDir ?? ARTIFACTS_DIR;
+  const home = options.home ?? HOME;
+  const skillRoots =
+    options.skillRoots ?? defaultSkillRootsOf(home, options.env);
   const preferences = readArtifactPreferences(baseDir);
-  const installed = discoverDesignSkills(options.skillRoots);
-  const activeSkills = installed.filter((s) => !s.disabled);
-  const hasFrontendDesign = activeSkills.some(
-    (s) => s.name === "frontend-design"
+  const extraNames =
+    typeof preferences.designSkill === "string"
+      ? [preferences.designSkill]
+      : [];
+  const installed = discoverDesignSkills(skillRoots, { extraNames, home });
+  const preferredAvailable = preferredDesignSkillOf(
+    preferences.designSkill,
+    installed.filter((s) => !s.disabled)
   );
-  const preferredAvailable = hasFrontendDesign
-    ? "frontend-design"
-    : (activeSkills[0]?.name ?? null);
 
-  // Offer frontend-design at most once when absent (never if already installed-and-disabled or previously decided).
+  // Offer frontend-design at most once when absent (never if already installed-and-disabled, opted out, replaced by
+  // an active or chosen design skill, or previously offered/declined/installed).
   const hasInstalledFrontendDesign = installed.some(
     (s) => s.name === "frontend-design"
   );
   const shouldOfferFrontendDesign =
+    preferences.designSkill === undefined &&
     !hasInstalledFrontendDesign &&
     preferredAvailable === null &&
     preferences.designSkillOffer.status === "unoffered";
@@ -179,8 +355,7 @@ export function readArtifactCapabilities(
       diagramRenderer: "readable-fallback",
       markdownRenderer: "bun-markdown",
       phonePreviewAvailable: connectorOn && pairedPhones > 0,
-      platform:
-        options.platform ?? (WINDOWS ? "windows" : isMac ? "mac" : "other"),
+      platform: hostPlatformOf(options.platform),
       publicActivationBlockedReason: PUBLIC_ARTIFACT_BLOCKED_REASON,
       publicSharingEnabled: PUBLIC_ARTIFACT_HOSTING_ENABLED,
       standaloneHtml: true,

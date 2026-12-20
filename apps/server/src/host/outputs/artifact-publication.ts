@@ -27,8 +27,8 @@ import type { StoredArtifactRevision } from "./artifact-store";
 // Cryptographic publication authority verifier and fail-closed state machine.
 // Every publish, replace, rotate or withdraw requires an Ed25519 signature from a paired phone-held key bound to the
 // exact immutable content digest, dedicated origin, path, expiry, monotonic version and one-use nonce.
-// Public serving stays disabled (PUBLIC_ARTIFACT_HOSTING_ENABLED = false) until explicit owner exception and OS
-// boundary proof.
+// Public serving stays disabled (PUBLIC_ARTIFACT_HOSTING_ENABLED = false) pending platform isolation proof
+// and provisioning of a separate origin for phone-approved snapshots.
 
 const MAX_RETIRED_PATHS = 10_000;
 const MAX_USED_NONCES = 10_000;

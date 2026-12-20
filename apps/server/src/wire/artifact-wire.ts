@@ -110,13 +110,28 @@ export const ArtifactDraftInput = z.strictObject({
 });
 export type ArtifactDraftInput = z.infer<typeof ArtifactDraftInput>;
 
+export const ARTIFACT_DESIGN_SKILL_NAME_PATTERN =
+  /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
+const ArtifactDesignSkillName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(ARTIFACT_DESIGN_SKILL_NAME_PATTERN, "safe skill directory name only");
+
 export const ArtifactDesignSkillOffer = z.strictObject({
   decidedAt: z.iso.datetime().optional(),
+  scope: z.string().trim().min(1).max(120).optional(),
   source: z.string().trim().min(1).max(200).optional(),
   status: z.enum(["unoffered", "offered", "declined", "installed"]),
   version: z.string().trim().min(1).max(80).optional(),
 });
 export type ArtifactDesignSkillOffer = z.infer<typeof ArtifactDesignSkillOffer>;
+
+const ArtifactDesignSkillOfferPatch = ArtifactDesignSkillOffer.extend({
+  status: z.enum(["offered", "declined", "installed"]),
+});
 
 export const ArtifactPreferences = z.strictObject({
   defaultShareDays: z
@@ -126,6 +141,7 @@ export const ArtifactPreferences = z.strictObject({
     .max(3650)
     .nullable()
     .default(DEFAULT_ARTIFACT_SHARE_DAYS),
+  designSkill: ArtifactDesignSkillName.nullable().optional(),
   designSkillOffer: ArtifactDesignSkillOffer.default({ status: "unoffered" }),
   footer: z
     .string()
@@ -141,7 +157,8 @@ export type ArtifactPreferences = z.infer<typeof ArtifactPreferences>;
 
 export const ArtifactPreferencesPatch = z.strictObject({
   defaultShareDays: z.number().int().min(1).max(3650).nullable().optional(),
-  designSkillOffer: ArtifactDesignSkillOffer.optional(),
+  designSkill: ArtifactDesignSkillName.nullable().optional(),
+  designSkillOffer: ArtifactDesignSkillOfferPatch.optional(),
   footer: z
     .string()
     .trim()
