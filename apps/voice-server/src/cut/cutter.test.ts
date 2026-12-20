@@ -336,13 +336,17 @@ test("a live wake hint only accelerates its own source when the switch is on, wi
     ).toEqual([
       { end: job?.preparedDurationSeconds, job: job?.id, start: 1.9 },
     ]);
-    expect(
-      (
-        await (
-          await app.request("/changes?since=0&wait=0", { headers: auth })
-        ).json()
-      ).presses
-    ).toEqual([]);
+    const changes = (await (
+      await app.request("/changes?since=0&wait=0", { headers: auth })
+    ).json()) as {
+      jobs: { id: string; wakeRange: { end: string; start: string } | null }[];
+      presses: unknown[];
+    };
+    expect(changes.presses).toEqual([]);
+    expect(changes.jobs.find((j) => j.id === job?.id)?.wakeRange).toEqual({
+      end: new Date(greeting + 1000).toISOString(),
+      start: new Date(greeting).toISOString(),
+    });
   } finally {
     await app.s.worker.stop();
   }

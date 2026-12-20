@@ -174,6 +174,13 @@ const Feed = z
         pages: z.array(z.tuple([z.int(), z.int()])).nullable(),
         sourceId: z.string().nullable(),
         state: z.enum(jobStates),
+        wakeRange: z
+          .object({ end: Instant, start: Instant })
+          .nullable()
+          .optional()
+          .describe(
+            "Matched on-device wake detector interval when a live wake mark covered this job"
+          ),
       })
     ),
     mac: z.object({

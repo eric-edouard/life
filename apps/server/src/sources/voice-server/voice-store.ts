@@ -34,6 +34,18 @@ export function openStore(dir = WATCH) {
     if (version === STORE_VERSION) {
       db.run(`create table if not exists button_presses (
         id text primary key, source_id text not null, pressed_at text not null, ready_at text, handled_at text)`);
+      const jobCols = new Set(
+        db
+          .query<{ name: string }, []>("pragma table_info(transcription_jobs)")
+          .all()
+          .map((c) => c.name)
+      );
+      if (!jobCols.has("wake_start_at")) {
+        db.run("alter table transcription_jobs add column wake_start_at text");
+      }
+      if (!jobCols.has("wake_end_at")) {
+        db.run("alter table transcription_jobs add column wake_end_at text");
+      }
       return;
     }
     // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.
@@ -65,7 +77,8 @@ export function openStore(dir = WATCH) {
         person_id text, person_name text, is_owner integer not null default 0, end_at text, seen_at text,
         primary key (job_id, turn_index));
       create table transcription_jobs (id text primary key, ended_on_silence integer,
-        state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text);
+        state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text,
+        wake_start_at text, wake_end_at text);
       create table if not exists marks (
         job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
       create table if not exists button_presses (

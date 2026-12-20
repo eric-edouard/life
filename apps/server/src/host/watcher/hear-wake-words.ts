@@ -20,6 +20,7 @@ import {
 import {
   isAcceleratedCut,
   isSettledAfter,
+  wakeRangeOf,
 } from "../../sources/voice-server/voice-server-speech";
 import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
 import type { Store } from "../../sources/voice-server/voice-store";
@@ -82,6 +83,8 @@ export const wakes = () => ({
 const GAP_MS = 15_000;
 /** How long a misheard wake with no speaker waits for the voice server to name him (70% of recordings within 10 s, 5% more by 40 s). */
 const NAMING_MS = 40_000;
+/** Boundary jitter tolerance when matching an on-device wake interval to a turn whose "Hey" was clipped by overlapping speech. */
+const WAKE_OVERLAP_TOLERANCE_MS = 500;
 
 type Confidence = "high" | "low";
 
@@ -111,11 +114,14 @@ export interface Turn {
   ref: string;
   seen: string;
   text: string;
+  /** Matched on-device wake detector interval on this turn's job, when present. */
+  wake?: { end: string; start: string } | null;
   who: "me" | "unknown" | "other";
 }
 
 /** True when a wake clip or diarization split "Hey" (turn `t`) and "Life" (next turn `next`) across adjacent turns. */
-const isSplitWake = (t: Turn, next: Turn | undefined): boolean =>
+const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
+  t !== undefined &&
   t.who !== "other" &&
   next !== undefined &&
   next.who !== "other" &&
@@ -124,23 +130,45 @@ const isSplitWake = (t: Turn, next: Turn | undefined): boolean =>
   LEADING_NAME.test(next.text);
 
 /**
+ * True when an on-device wake mark overlaps this verified owner turn and it begins with "Life"
+ * (handles overlapping speech where diarization swallowed "Hey" into another speaker's turn).
+ */
+const isWakeMarkedLeadingName = (t: Turn): boolean => {
+  if (t.who !== "me" || !t.wake || !LEADING_NAME.test(t.text)) {
+    return false;
+  }
+  const turnStart = Date.parse(t.at);
+  const turnEnd = Date.parse(t.end);
+  const wakeStart = Date.parse(t.wake.start) - WAKE_OVERLAP_TOLERANCE_MS;
+  const wakeEnd = Date.parse(t.wake.end) + WAKE_OVERLAP_TOLERANCE_MS;
+  return turnStart <= wakeEnd && turnEnd >= wakeStart;
+};
+
+/**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
  * after `from`: a wake turn, then the following turns, his or unnamed (one speaker for an ask: a short greeting is often
  * left unnamed while his next turn is named), until someone else's, a 15 s pause or a new wake. Its confidence is `wakeOf`'s.
  */
 export const spansIn = (turns: Turn[], from: string) =>
   turns.flatMap((t, i) => {
+    const splitContinuation = isSplitWake(turns[i - 1], t);
     const confidence =
-      wakeOf(t) ?? (isSplitWake(t, turns[i + 1]) ? "high" : undefined);
+      wakeOf(t) ??
+      (isSplitWake(t, turns[i + 1]) ||
+      (!splitContinuation && isWakeMarkedLeadingName(t))
+        ? "high"
+        : undefined);
     if (t.at < from || !confidence) {
       return [];
     }
+    const isSplitRoot = wakeOf(t) === undefined && isSplitWake(t, turns[i + 1]);
     const rest = turns.slice(i + 1);
     const cut = rest.findIndex(
       (n, k) =>
         n.who === "other" ||
         wakeOf(n) !== undefined ||
         isSplitWake(n, rest[k + 1]) ||
+        (!(isSplitRoot && k === 0) && isWakeMarkedLeadingName(n)) ||
         Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
     );
     const span = turns.slice(i, cut === -1 ? turns.length : i + 1 + cut);
@@ -239,7 +267,8 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
     !first ||
     first.who === "other" ||
     wakeWords(first).length > 0 ||
-    isSplitWake(first, turns[firstAtFrom + 1])
+    isSplitWake(first, turns[firstAtFrom + 1]) ||
+    isWakeMarkedLeadingName(first)
   ) {
     return undefined;
   }
@@ -249,6 +278,7 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
       n.who === "other" ||
       wakeWords(n).length > 0 ||
       isSplitWake(n, rest[k + 1]) ||
+      isWakeMarkedLeadingName(n) ||
       Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) > GAP_MS
   );
   const span = turns.slice(
@@ -330,14 +360,23 @@ export const hear = async (
     all.filter((t): boolean => t.at >= from).map((t) => t.jobId),
     readRequiredTranscript
   );
-  const turns = all.map((t): Turn => ({
-    at: t.at,
-    end: t.end ?? t.at,
-    ref: turnRef(t.jobId, t.turnIndex, t.at),
-    seen: t.seen ?? t.at,
-    text: words.get(t.jobId)?.[t.turnIndex]?.text ?? "",
-    who: whose(t),
-  }));
+  const wakeByJob = new Map<string, { end: string; start: string } | null>();
+  const turns = all.map((t): Turn => {
+    let wake = wakeByJob.get(t.jobId);
+    if (wake === undefined) {
+      wake = wakeRangeOf(store, t.jobId);
+      wakeByJob.set(t.jobId, wake);
+    }
+    return {
+      at: t.at,
+      end: t.end ?? t.at,
+      ref: turnRef(t.jobId, t.turnIndex, t.at),
+      seen: t.seen ?? t.at,
+      text: words.get(t.jobId)?.[t.turnIndex]?.text ?? "",
+      wake,
+      who: whose(t),
+    };
+  });
   const spans = spansIn(turns, from);
   const firstAtFrom = turns.findIndex((t) => t.at >= from);
   const hasPriorWake =
@@ -427,6 +466,7 @@ export const hear = async (
         .filter(
           (t, i): boolean =>
             wakeWords(t).length > 0 ||
+            (LEADING_NAME.test(t.text) && t.wake != null) ||
             (TRAILING_GREETING.test(t.text) &&
               turns[i + 1] !== undefined &&
               LEADING_NAME.test(turns[i + 1]?.text ?? ""))

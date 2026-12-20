@@ -2220,6 +2220,21 @@
                 "state": {
                   "type": "string",
                   "enum": ["queued", "submitted", "completed", "failed"]
+                },
+                "wakeRange": {
+                  "type": ["object", "null"],
+                  "properties": {
+                    "end": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "start": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": ["end", "start"],
+                  "description": "Matched on-device wake detector interval when a live wake mark covered this job"
                 }
               },
               "required": [

@@ -180,6 +180,7 @@ export {
   readJobExcerptAudio,
   readJobObjectKey,
   readJobsByIds,
+  recordJobWake,
   readPendingJobExcerpts,
   releaseCreditWaits,
   type Send,

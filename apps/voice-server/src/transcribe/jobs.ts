@@ -30,6 +30,7 @@ import {
   logChange,
   onSend,
   record,
+  recordJobWake,
   releaseCreditWaits,
   reportError,
   settlePendingPresses,
@@ -514,6 +515,7 @@ export function jobWorker(
       const isWake = coversWake(job, held);
       if (held && isWake) {
         mark = undefined;
+        recordJobWake(db, job.id, { end: held.end, start: held.start });
         // A future MAI send of the wake clip routes exactly this range (route-turns.ts `maiRanges`),
         // nothing else of the block. `start` is also the block's seconds left out before the greeting.
         const clip = wakeClipOf(job, held);

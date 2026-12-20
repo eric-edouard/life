@@ -156,6 +156,12 @@ export function feed(
       pages: j.pages,
       sourceId: j.sourceId,
       state: j.state,
+      wakeRange: j.settings.wake
+        ? {
+            end: new Date(j.settings.wake.end).toISOString(),
+            start: new Date(j.settings.wake.start).toISOString(),
+          }
+        : null,
     })),
     more: log.length === page,
     people: personRows.map(personRow),

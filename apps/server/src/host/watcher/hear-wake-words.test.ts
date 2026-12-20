@@ -1037,6 +1037,219 @@ test("reassigning an unattributed continuation to another speaker via feed poll 
   }
 });
 
+test("a wake-marked verified owner turn starting with 'Life' wakes even when overlapping speech swallowed 'Hey', without false triggers or duplicates", async (): Promise<void> => {
+  const server = voiceServer({
+    "/transcription-jobs/job-overlap/transcript": () => ({
+      turns: [
+        { speakerId: "p-other", text: "Hey voilà ce que je te disais" },
+        {
+          speakerId: "p-me",
+          text: "Life, how's the weather today in Toulouse?",
+        },
+        { speakerId: "p-me", text: "Life is great when the sun is out." },
+      ],
+    }),
+    "/transcription-jobs/job-split/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "Hey" },
+        { speakerId: "p-me", text: "Life, remind me to call the bank" },
+      ],
+    }),
+    "/transcription-jobs/job-late/transcript": () => ({
+      turns: [{ speakerId: NONE, text: "Life, check my flights" }],
+    }),
+    "/transcription-jobs/job-cont/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "for tomorrow morning" }],
+    }),
+  });
+  const store = voiceStore();
+  // 1. Overlapping speaker swallowed "Hey"; owner's turn starts with "Life, ..." overlapping wakeRange.
+  //    A later turn "Life is great..." 10 s after wakeRange must NOT wake.
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c-overlap", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:30.000Z",
+          captureStart: "2026-10-19T10:00:00.000Z",
+          endedOnSilence: true,
+          id: "job-overlap",
+          wakeRange: {
+            end: "2026-10-19T10:00:11.200Z",
+            start: "2026-10-19T10:00:09.800Z",
+          },
+        },
+      ],
+      turns: [
+        {
+          ...fed(
+            0,
+            "2026-10-19T10:00:05.000Z",
+            "p-other",
+            "Other",
+            "c-overlap",
+            false
+          ),
+          endAt: "2026-10-19T10:00:10.000Z",
+          jobId: "job-overlap",
+        },
+        {
+          ...fed(
+            1,
+            "2026-10-19T10:00:10.100Z",
+            "p-me",
+            "Me",
+            "c-overlap",
+            true
+          ),
+          endAt: "2026-10-19T10:00:12.500Z",
+          jobId: "job-overlap",
+        },
+        {
+          ...fed(
+            2,
+            "2026-10-19T10:00:29.000Z",
+            "p-me",
+            "Me",
+            "c-overlap",
+            true
+          ),
+          endAt: "2026-10-19T10:00:31.000Z",
+          jobId: "job-overlap",
+        },
+      ],
+    }),
+    "2026-10-19T10:01:02.000Z"
+  );
+  // 2. Adjacent split greeting ("Hey" + "Life, ...") with wakeRange must still emit exactly ONE ask.
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c-split", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:02:06.000Z",
+          captureStart: "2026-10-19T10:02:00.000Z",
+          endedOnSilence: true,
+          id: "job-split",
+          wakeRange: {
+            end: "2026-10-19T10:02:02.500Z",
+            start: "2026-10-19T10:02:00.500Z",
+          },
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:02:00.000Z", "p-me", "Me", "c-split", true),
+          endAt: "2026-10-19T10:02:01.000Z",
+          jobId: "job-split",
+        },
+        {
+          ...fed(1, "2026-10-19T10:02:01.200Z", "p-me", "Me", "c-split", true),
+          endAt: "2026-10-19T10:02:06.000Z",
+          jobId: "job-split",
+        },
+      ],
+    }),
+    "2026-10-19T10:02:37.000Z"
+  );
+  // 3. Unattributed "Life, ..." does NOT wake until late attribution names the owner, and then supports continuation.
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c-late", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:04:05.000Z",
+          captureStart: "2026-10-19T10:04:00.000Z",
+          endedOnSilence: false,
+          id: "job-late",
+          wakeRange: {
+            end: "2026-10-19T10:04:01.500Z",
+            start: "2026-10-19T10:04:00.000Z",
+          },
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:04:00.000Z", NONE, NONE, "c-late", false),
+          endAt: "2026-10-19T10:04:05.000Z",
+          jobId: "job-late",
+        },
+      ],
+    }),
+    "2026-10-19T10:04:08.000Z"
+  );
+  try {
+    await hear(
+      store,
+      "c-overlap",
+      "2026-10-19T10:00:05.000Z",
+      Date.parse("2026-10-19T10:01:02Z")
+    );
+    await hear(
+      store,
+      "c-split",
+      "2026-10-19T10:02:00.000Z",
+      Date.parse("2026-10-19T10:02:37Z")
+    );
+    await hear(
+      store,
+      "c-late",
+      "2026-10-19T10:04:00.000Z",
+      Date.parse("2026-10-19T10:04:08Z")
+    );
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+      "Life, how's the weather today in Toulouse?",
+      "Hey Life, remind me to call the bank",
+    ]);
+
+    // Late attribution names job-late as owner, and job-cont arrives 3 s later.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-late", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:04:12.000Z",
+            captureStart: "2026-10-19T10:04:08.000Z",
+            endedOnSilence: true,
+            id: "job-cont",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:04:00.000Z", "p-me", "Me", "c-late", true),
+            endAt: "2026-10-19T10:04:05.000Z",
+            jobId: "job-late",
+          },
+          {
+            ...fed(0, "2026-10-19T10:04:08.000Z", "p-me", "Me", "c-late", true),
+            endAt: "2026-10-19T10:04:12.000Z",
+            jobId: "job-cont",
+          },
+        ],
+      }),
+      "2026-10-19T10:04:43.000Z"
+    );
+    await hear(
+      store,
+      "c-late",
+      "2026-10-19T10:04:00.000Z",
+      Date.parse("2026-10-19T10:04:43Z")
+    );
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
+      "Life, how's the weather today in Toulouse?",
+      "Hey Life, remind me to call the bank",
+      "Life, check my flights for tomorrow morning",
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
+
 test("a wake with no speaker is asked at once, high (his ruling of 19 Dec 2026), and his misheard one waits for nothing", async (): Promise<void> => {
   const server = voiceServer({
     "/transcription-jobs/job-1/transcript": () => ({

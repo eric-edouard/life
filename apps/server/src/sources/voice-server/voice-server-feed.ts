@@ -46,6 +46,7 @@ export const Page = z.object({
       pages: z.array(z.array(z.number())).nullish(),
       sourceId: z.string().nullish(),
       state: z.string().nullish(),
+      wakeRange: z.object({ end: z.string(), start: z.string() }).nullish(),
     })
   ),
   more: z.boolean(),
@@ -170,13 +171,15 @@ const jobRowsOf = (page: Page) => [
     j.pages?.at(-1)?.[1] ?? null,
     j.captureStart ?? null,
     j.captureEnd ?? null,
+    j.wakeRange?.start ?? null,
+    j.wakeRange?.end ?? null,
   ]),
   ...page.removed.flatMap((r) => {
     if (r.kind !== "job" || r.firstPage === undefined) {
       return [];
     }
     const row = [r.ref, 0, "withdrawn", r.sourceId ?? null, r.firstPage];
-    return [[...row, null, null, null]];
+    return [[...row, null, null, null, null, null]];
   }),
 ];
 
@@ -254,7 +257,14 @@ const applyPageRows = (
   );
   for (const j of jobRowsOf(page)) {
     db.run(
-      "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end) values (?, ?, ?, ?, ?, ?, ?, ?)",
+      `insert into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end, wake_start_at, wake_end_at)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      on conflict (id) do update set
+      ended_on_silence = excluded.ended_on_silence, state = excluded.state, source_id = excluded.source_id,
+      first_page = excluded.first_page, last_page = excluded.last_page, capture_start = excluded.capture_start,
+      capture_end = excluded.capture_end,
+      wake_start_at = coalesce(excluded.wake_start_at, transcription_jobs.wake_start_at),
+      wake_end_at = coalesce(excluded.wake_end_at, transcription_jobs.wake_end_at)`,
       j
     );
   }

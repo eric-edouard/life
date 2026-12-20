@@ -770,3 +770,26 @@ export const readJobsByIds = (db: Db, ids: string[]) =>
   ids.length > 0
     ? db.select().from(jobs).where(inArray(jobs.id, ids)).all()
     : [];
+
+/** Persists the matched on-device wake interval on a job's settings JSON and emits a feed change. */
+export const recordJobWake = (
+  db: Db,
+  id: string,
+  wake: { end: number; start: number }
+): void => {
+  db.transaction((tx) => {
+    const row = tx
+      .select({ settings: jobs.settings })
+      .from(jobs)
+      .where(eq(jobs.id, id))
+      .get();
+    if (!row) {
+      return;
+    }
+    tx.update(jobs)
+      .set({ settings: { ...row.settings, wake } })
+      .where(eq(jobs.id, id))
+      .run();
+    logChange(tx, "job", id);
+  });
+};

@@ -18,6 +18,22 @@ export const endedOnSilence = (store: Store, jobId: string) =>
     )
     .get(jobId)?.ended_on_silence === 1;
 
+/** Matched on-device wake detector interval persisted on a job, or null when none matched. */
+export const wakeRangeOf = (
+  store: Store,
+  jobId: string
+): { end: string; start: string } | null => {
+  const row = store.db
+    .query<
+      { wake_end_at: string | null; wake_start_at: string | null },
+      [string]
+    >("select wake_start_at, wake_end_at from transcription_jobs where id = ?")
+    .get(jobId);
+  return row?.wake_start_at && row.wake_end_at
+    ? { end: row.wake_end_at, start: row.wake_start_at }
+    : null;
+};
+
 /**
  * Whether the voice server closed a short (< 1 min) recording without waiting for 30 s of silence:
  * in `cutter.ts` that happens only on an accelerated wake-word or button-press cut, never a cap or mid-conversation cut.

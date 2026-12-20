@@ -70,6 +70,8 @@ export interface TranscriptionSettings {
   keyterms: string[];
   languageCode: string | null;
   numSpeakers: number | null;
+  /** Matched on-device wake detector interval (epoch ms), persisted when a wake mark covers this job. */
+  wake?: { end: number; start: number };
 }
 
 export interface Word {
