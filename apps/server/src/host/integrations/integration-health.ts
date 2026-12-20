@@ -31,7 +31,7 @@ export function toneOf(
 
 /** When a source last heard anything, or for one with parts (the bridged networks) its quietest part: one quiet network shows. */
 export const quietestAt = (n: Newest) =>
-  (n.parts?.length ?? 0) > 0
+  n.parts !== undefined && n.parts.length > 0
     ? n.parts.map((p) => p.at).reduce((a, b) => (a < b ? a : b))
     : n.at;
 

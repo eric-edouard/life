@@ -212,16 +212,16 @@ export function startChild(
   whatsapp?: ReturnType<typeof whatsappLive>
 ): Child {
   mkdirSync(LOGS, { recursive: true });
-  const log = openSync(
+  const logFile = openSync(
     join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
     "a"
   );
   const child = Bun.spawn(selfCommandOf(args), {
     env: process.env,
     ...(whatsapp && { ipc: whatsapp.receive }),
-    stderr: log,
+    stderr: logFile,
     stdin: "ignore",
-    stdout: log,
+    stdout: logFile,
     windowsHide: true,
   });
   if (whatsapp) {
@@ -241,10 +241,10 @@ export function startChild(
     clock().toISOString()
   );
   if (line) {
-    writeSync(log, `${line}\n`);
+    writeSync(logFile, `${line}\n`);
   }
   // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
-  closeSync(log);
+  closeSync(logFile);
   return { exited: child.exited, pid: child.pid };
 }
 

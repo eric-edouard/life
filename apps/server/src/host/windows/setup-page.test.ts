@@ -117,7 +117,7 @@ test.skipIf(!browser)(
         if (body === undefined || body.args[0] !== "agent-service") {
           return reply({});
         }
-        const { args, input } = body;
+        const { input } = body;
         const ask = agentAskOf(input);
         if (ask?.op === "list") {
           return reply([
