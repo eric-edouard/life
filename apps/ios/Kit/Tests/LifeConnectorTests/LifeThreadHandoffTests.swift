@@ -72,11 +72,20 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     #expect(thread.hasPendingSpokenWake)
     #expect(clearedCount == 0)
 
-    // A newly arrived spoken ask clears both in-memory wake and triggers persistence cleanup.
+    // A newly arrived spoken ask clears both in-memory wake and triggers persistence cleanup,
+    // and exposes `activityID` immediately so the normal thinking indicator renders while in-flight.
     let newSpoken = try decodeWireEntry(
         #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","handed":[],"reactions":[],"refs":[]}"#
     )
     thread.adopt([oldEntry, newSpoken])
     #expect(!thread.hasPendingSpokenWake)
     #expect(clearedCount == 1)
+    let spokenRow = try #require(thread.entries.first { $0.entry == 2 })
+    #expect(thread.activityID == spokenRow.id)
+
+    let answeredSpoken = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","answer":"Sunny.","answeredAt":787924908,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    thread.adopt([oldEntry, answeredSpoken])
+    #expect(thread.activityID == nil)
 }

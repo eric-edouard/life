@@ -509,13 +509,17 @@ private struct EntryView: View {
                     }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
-                } else if let progress = entry.progress, thread.activityID == entry.id {
-                    StepsLine(verb: progress.verb, what: progress.what).frame(maxWidth: .infinity)
+                } else if thread.activityID == entry.id {
+                    StepsLine(verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
+                        .appears(Motion.fade)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: live != nil, initial: true) { if live != nil { wasLive = true } }
+        .onChange(of: live != nil || thread.activityID == entry.id, initial: true) { _, active in
+            if active { wasLive = true }
+        }
         .onChange(of: live?.words.contains { !$0.isEmpty } == true, initial: true) { _, hasWords in
             if hasWords { wasStreamed = true }
         }

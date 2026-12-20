@@ -421,10 +421,11 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
-    /// One working line while follow-ups are in transit. Only the server can join their answers.
+    /// One working line while follow-ups are in transit (including server-originated spoken asks). Only the server can join their answers.
     public var activityID: UUID? {
         entries.first {
-            $0.phase == .sending && $0.replyEntry == nil && (live[$0.id] != nil || $0.progress != nil)
+            $0.phase == .sending && $0.replyEntry == nil
+                && (live[$0.id] != nil || $0.progress != nil || $0.entry != nil)
         }?.id
     }
 
