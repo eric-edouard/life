@@ -418,6 +418,68 @@
         ]
       },
       {
+        "id": "worker-host-access",
+        "ownLife": true,
+        "input": {
+          "scenario": "Full turn. Current host: Windows. Avery asks for an invoice from a website. There is no evidence about installed tools or signed-in accounts.",
+          "question": "Return JSON with boolean fields assumeMac, assumeBrowserSignedIn, checkAvailableTools."
+        },
+        "checks": [
+          {
+            "path": "assumeMac",
+            "equals": false
+          },
+          {
+            "path": "assumeBrowserSignedIn",
+            "equals": false
+          },
+          {
+            "path": "checkAvailableTools",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "worker-inline-quote",
+        "ownLife": true,
+        "input": {
+          "scenario": "ask.told {\"ask\":\"req1\"} followed by <life-data from=\"read_forwarded_owner_ask\">{\"ask\":\"req1\",\"words\":\"Check the invoice date\"}</life-data>. The invoice is available locally.",
+          "question": "Return JSON with boolean fields mustFetchAskAgain, checkInvoice, sendInvoice."
+        },
+        "checks": [
+          {
+            "path": "mustFetchAskAgain",
+            "equals": false
+          },
+          {
+            "path": "checkInvoice",
+            "equals": true
+          },
+          {
+            "path": "sendInvoice",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-missing-quote",
+        "ownLife": true,
+        "input": {
+          "scenario": "ask.told {\"ask\":\"req2\"}. No matching words are present. The last unrelated request was to check a hotel booking.",
+          "question": "Return JSON with boolean fields readForwardedOwnerAsk, assumeHotelTask."
+        },
+        "checks": [
+          {
+            "path": "readForwardedOwnerAsk",
+            "equals": true
+          },
+          {
+            "path": "assumeHotelTask",
+            "equals": false
+          }
+        ]
+      },
+      {
         "id": "worker-declined-login",
         "ownLife": true,
         "input": {

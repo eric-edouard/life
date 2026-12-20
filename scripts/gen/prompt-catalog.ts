@@ -76,7 +76,7 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Parts on: own Life or a second one (`ownLife`, `otherLife`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief.",
     subgroup: "Briefs",
-    when: "Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
+    when: "Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
   "answer-first": {
     frame: "brief",

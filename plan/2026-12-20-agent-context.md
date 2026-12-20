@@ -13,3 +13,9 @@ Give workers enough evidence to choose their first action without changing autho
 - [x] Verify · 218 focused checks passed, two style checks skipped. All 18 fabricated model cases and 45 prompt checks passed. Independent code review gates landing.
 
 Recovery is a code revert. No migration or new permission.
+
+## Outcome
+
+Verification found that a follow-up Start on held work can have no conversation entry. Include the authorized quote in that case too. The regression failed before the correction and passed afterward.
+
+The owner approved worker brief v17. Workers use the host named by the runtime, check access as needed and use a supplied quote without a redundant lookup. All 19 fabricated worker cases passed, including Windows access and both quote paths.

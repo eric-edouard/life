@@ -372,18 +372,19 @@ test("a stopped agent's open assignment has no current wait", async () => {
   );
 });
 
-test("the contract: his own Life's agent is told the Mac is its own; a second Life's has its registered agent tools only; both keep the gate and the first-turn rule", async () => {
+test("the contract: the local worker checks host access; a second Life's has its registered agent tools only; both keep the gate and the first-turn rule", async () => {
   const id = agent();
   const own = await readAgentTurnContext(service, on(service, id), true);
   const second = await readAgentTurnContext(service, on(service, id), false);
-  expect(own).toContain("this Mac is yours");
+  expect(own).toContain("current host named by the runtime");
   expect(own).toContain("1Password");
+  expect(own).toContain("if the quote is missing");
   expect(own).toContain("Reaching Test");
   // Regression case quote-autonomy-parity-2026-12-09: full local autonomy is the default on his own Life only.
   expect(own).toContain("never the chore");
   for (const text of [second]) {
     expect(text).toContain("You have your registered agent tools only.");
-    expect(text).not.toContain("this Mac is yours");
+    expect(text).not.toContain("current host named by the runtime");
     expect(text).not.toContain("1Password");
     expect(text).not.toContain("Reaching Test");
     expect(text).not.toContain("never the chore");
