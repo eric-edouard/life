@@ -29,6 +29,7 @@ export interface TodoItem {
   completed: boolean;
   createdDate?: string;
   deepLink?: string;
+  deleted?: boolean;
   dueDate?: string;
   flagged?: boolean;
   id: string;
@@ -41,6 +42,8 @@ export interface TodoItem {
   urgent?: boolean;
 }
 
+export class UnconfirmedAdd extends Error {}
+
 /** What a write left: the item's id now (a move can change it), its deepLinkId (finds it again after a move), a partial's words. */
 export interface Written {
   deepLinkId?: string;
@@ -52,8 +55,8 @@ export interface TodoListBackend {
   /** Adds an item (the default list without `list`); its `subtasks` too when it `can`. */
   add: (c: Partial<Change> & { title: string }) => Promise<Written>;
   can: ReadonlySet<Can>;
-  /** His deleted items (Recently Deleted; Google's deleted tasks). */
-  deleted: () => Promise<TodoItem[]>;
+  /** Recently Deleted when separate from the complete list read. */
+  deleted?: () => Promise<TodoItem[]>;
   done: (id: string) => Promise<unknown>;
   /** Writes these fields (a `list` moves it); `before`, the item as `info` read it. */
   edit: (

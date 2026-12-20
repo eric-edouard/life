@@ -1,6 +1,7 @@
 import { gogCall } from "../core/gog";
 import { execOk } from "../core/proc";
 import type { List, TodoItem, TodoListBackend } from "./contract";
+import { UnconfirmedAdd } from "./contract";
 
 // The Google Tasks backend: his tasks through `gog tasks … --json` as `account`. Only `backend.ts` uses it. A task's
 // id in the contract is `<list id>/<task id>`: Google names a task within its list. It has notes, a day (no time),
@@ -24,6 +25,7 @@ export const itemOfTask = (list: List, t: GoogleTask): TodoItem => ({
   allDay: true,
   completed: t.status === "completed",
   dueDate: t.due,
+  ...(t.deleted && { deleted: true }),
   id: `${list.id}/${t.id}`,
   list: list.title,
   notes: t.notes,
@@ -42,9 +44,18 @@ export const taskArgs = (f: {
 ];
 
 /** One Google Tasks id segment (`listId` or `taskId`): non-empty, no `/`, never flag-shaped (`-`-prefixed). */
-const validPart = (part: string, label: string): string => {
-  if (!part || part.includes("/") || part.startsWith("-")) {
-    throw new Error(`Google Tasks: invalid ${label} ${JSON.stringify(part)}`);
+const validPart = (
+  part: string,
+  label: string,
+  Failure: new (message: string) => Error = Error
+) => {
+  if (
+    typeof part !== "string" ||
+    !part ||
+    part.includes("/") ||
+    part.startsWith("-")
+  ) {
+    throw new Failure(`Google Tasks: invalid ${label} ${JSON.stringify(part)}`);
   }
   return part;
 };
@@ -64,7 +75,13 @@ const split = (id: string): [string, string] => {
 /** One `gog tasks` call as `account`, its JSON. */
 const gogAs = (account: string) => async (args: string[]) => {
   const out = await execOk(...gogCall("tasks", account, args));
-  return out.trim() ? (JSON.parse(out) as unknown) : {};
+  try {
+    return out.trim() ? (JSON.parse(out) as unknown) : {};
+  } catch (error) {
+    if (args[0] === "add")
+      throw new UnconfirmedAdd("Unreadable Google Tasks add response");
+    throw error;
+  }
 };
 
 /** The backend for `account`; `run` answers gog's calls (a test passes recorded answers). */
@@ -73,43 +90,33 @@ export function google(
   run: (args: string[]) => Promise<unknown> = gogAs(account)
 ): TodoListBackend {
   const gog = async <T>(args: string[]) => (await run(args)) as T;
-  /**
-   * A list's top-level tasks that `isKept` takes, as items, every page cut to them before the next is asked: only what
-   * is kept is held (a subtask is part of its parent, as in Reminders). A page token Google repeats throws.
-   */
-  const items = async (
-    l: List,
-    flags: string[],
-    isKept: (t: GoogleTask) => boolean = () => true
-  ): Promise<TodoItem[]> => {
-    const listId = validPart(l.id, "list id");
-    const kept: TodoItem[] = [];
+  const pages = async <T>(key: string, args: string[]) => {
+    const rows: T[] = [];
     const seen = new Set<string>();
-    for (let page = ""; !seen.has(page);) {
+    for (let page = ""; !seen.has(page) && seen.size < 1000;) {
       seen.add(page);
-      const r = await gog<{ nextPageToken?: string; tasks?: GoogleTask[] }>([
-        "list",
-        listId,
+      const r = await gog<Record<string, unknown>>([
+        ...args,
         "--max=100",
-        ...flags,
         ...(page ? [`--page=${page}`] : []),
       ]);
-      kept.push(
-        ...(r.tasks ?? [])
-          .filter((t) => !t.parent && isKept(t))
-          .map((t) => itemOfTask(l, t))
-      );
-      page = r.nextPageToken ?? "";
-      if (!page) {
-        return kept;
+      const items = r[key] === null ? [] : r[key];
+      const next = r.nextPageToken ?? "";
+      if (!Array.isArray(items) || typeof next !== "string") {
+        throw new Error(`Incomplete Google Tasks ${key} page`);
       }
+      for (const item of items) {
+        validPart(item.id, key === "tasks" ? "task id" : "list id");
+        rows.push(item);
+      }
+      if (!next) return rows;
+      page = next;
     }
-    throw new Error("Google Tasks repeated a page token");
+    throw new Error(
+      "Google Tasks repeated a page token or exceeded 1000 pages"
+    );
   };
-  const lists = async () =>
-    (await gog<{ tasklists?: List[] }>(["lists", "list"])).tasklists?.map(
-      ({ id, title }) => ({ id, title })
-    ) ?? [];
+  const lists = () => pages<List>("tasklists", ["lists", "list"]);
   /** A list by its title; without one, his first (Google's default). */
   const listNamed = async (title?: string) => {
     const all = await lists();
@@ -119,35 +126,16 @@ export function google(
     }
     throw new Error(`Google Tasks: no list ${title ?? "at all"}`);
   };
-  const listOf = async (id: string) => {
-    const [listId] = split(id);
-    return (
-      (await lists()).find((l) => l.id === listId) ?? {
-        id: listId,
-        title: "",
-      }
-    );
-  };
-  const get = async (id: string) => {
-    const r = await gog<{ task?: GoogleTask }>(["get", ...split(id)]);
-    if (!r.task) {
-      throw new Error(`Google Tasks: no task ${id}`);
-    }
-    return itemOfTask(await listOf(id), r.task);
-  };
   return {
     async add(c) {
       const l = await listNamed(c.list);
-      const listId = validPart(l.id, "list id");
+      const listId = l.id;
       const r = await gog<{ task?: GoogleTask }>([
         "add",
         listId,
         ...taskArgs(c),
       ]);
-      if (!r.task) {
-        throw new Error("gog tasks add: no task in its answer");
-      }
-      const id = validPart(r.task.id, "task id");
+      const id = validPart(r?.task?.id ?? "", "task id", UnconfirmedAdd);
       let error: string | undefined;
       for (const s of c.subtasks ?? []) {
         await gog(["add", listId, ...taskArgs(s), `--parent=${id}`]).catch(
@@ -159,20 +147,7 @@ export function google(
       return { error, id: `${listId}/${id}` };
     },
     can: new Set(["subtasks"]),
-    async deleted() {
-      const all = await lists();
-      const rows = await Promise.all(
-        all.map((l) =>
-          items(
-            l,
-            ["--show-deleted", "--show-hidden", "--show-completed"],
-            (t) => t.deleted === true
-          )
-        )
-      );
-      return rows.flat();
-    },
-    done: (id) => Promise.resolve().then(() => gog(["done", ...split(id)])),
+    done: async (id) => gog(["done", ...split(id)]),
     async edit(id, f) {
       if (f.subtasks?.length) {
         throw new Error("Google Tasks cannot edit subtasks");
@@ -181,18 +156,32 @@ export function google(
       return { id };
     },
     async info(id) {
-      const { completed, dueDate, list, notes, title } = await get(id);
+      const parts = split(id);
+      const { task } = await gog<{ task?: GoogleTask }>(["get", ...parts]);
+      if (!task) throw new Error(`Google Tasks: no task ${id}`);
+      const l = (await lists()).find((x) => x.id === parts[0]) ?? {
+        id: parts[0],
+        title: "",
+      };
+      const { completed, dueDate, list, notes, title } = itemOfTask(l, task);
       return { completed, dueDate, id, list, notes, title };
     },
-    items: (l, completed) =>
-      items(l, completed ? ["--show-completed", "--show-hidden"] : []),
+    async items(l, completed) {
+      const tasks = await pages<GoogleTask>("tasks", [
+        "list",
+        validPart(l.id, "list id"),
+        ...(completed
+          ? ["--show-completed", "--show-hidden", "--show-deleted"]
+          : []),
+      ]);
+      return tasks.filter((t) => !t.parent).map((t) => itemOfTask(l, t));
+    },
     label: "Google Tasks",
     lists,
     prefix: "gtask",
-    remove: (id) =>
-      Promise.resolve().then(() => gog(["delete", ...split(id), "--force"])),
+    remove: async (id) => gog(["delete", ...split(id), "--force"]),
     sections: async () => ({}),
     shared: async () => false,
-    undone: (id) => Promise.resolve().then(() => gog(["undo", ...split(id)])),
+    undone: async (id) => gog(["undo", ...split(id)]),
   };
 }

@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { HOME } from "../core/platform";
 import { allowlistEnv, exec, TimedOut } from "../core/proc";
 import type { Change, TodoItem, TodoListBackend } from "./contract";
+import { UnconfirmedAdd } from "./contract";
 
 // The Reminders backend: his Apple Reminders through remctl (its signed host, `--json`). Only `backend.ts` uses it.
 // Its check (`checks`) is one `lists` read, not `remctl doctor` (its Tailscale probe times out while Reminders are
@@ -144,7 +145,7 @@ export const reminders: TodoListBackend = {
       c.title,
     ]);
     if (typeof r.numericId !== "number") {
-      throw new TypeError("remctl add: no reminder id in its answer");
+      throw new UnconfirmedAdd("remctl add: no reminder id in its answer");
     }
     const id = String(r.numericId);
     let error = partial(r);

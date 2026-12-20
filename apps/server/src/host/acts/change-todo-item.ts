@@ -28,7 +28,7 @@ import { ownerSpoke } from "../../sources/voice-server/voice-server-feed";
 import { withStore } from "../../sources/voice-server/voice-store";
 import type { Done } from "../../todo-list/backend";
 import { backend, intended, lacks, write } from "../../todo-list/backend";
-import { Change } from "../../todo-list/contract";
+import { Change, UnconfirmedAdd } from "../../todo-list/contract";
 import {
   isOpenTodoItem,
   openTodoItemsOf,
@@ -94,10 +94,6 @@ export function unsettledAddOf(
   );
 }
 
-/** The record of an action already done (or asked) with this id: the same words change it once, unless that try failed (or never ended). */
-export const recorded = async (id: string) =>
-  (await readLedger()).find((x) => x.id === id && stands(x));
-
 /** One to-do write at a time across every process (CLI, gateway, watcher): dedupe and write never race. */
 const todoChanging = oneAtATimeAcross(
   join(LIFE_STATE_DIR, "todo-change.lock"),
@@ -133,12 +129,13 @@ export async function changeTodoItem(
   }
   const id = entryId(instruction.ref, c.kind, c.title);
   const action = await todoChanging(async () => {
-    const old = await recorded(id);
+    const actions = readLedger();
+    const old = actions.find((x) => x.id === id && stands(x));
     if (old) {
       return old;
     }
     // Read from the ledger (apps/server/src/todo-list/todo-items-from-ledger.ts), never from Reminders: his hand-made ones are there once sync read them.
-    const ledger = c.kind === "add" ? await readLedger() : [];
+    const ledger = c.kind === "add" ? actions : [];
     const open = openTodoItemsOf(ledger, b.prefix).map((it) => ({
       target: it.target,
       title: String(it.fields.title ?? ""),
@@ -201,7 +198,7 @@ export async function attempt(
     done = { ...intent, ...(await run()), result: "ok" };
   } catch (e) {
     // Unknown, not failed: the intent stays the last line, so the fold keeps its fields unsettled until sync reads them.
-    if (e instanceof TimedOut) {
+    if (e instanceof TimedOut || e instanceof UnconfirmedAdd) {
       return { ...intent, error: (e as Error).message };
     }
     done = { ...intent, error: (e as Error).message, result: "failed" };
@@ -327,28 +324,47 @@ export async function changeMatterTodoItems(
   return changed;
 }
 
-/** A to-do item the auto-add permission added: an add whose instruction is an observation, not his words in a request. */
-const isAutoAdded = (a: LedgerEntry) =>
-  a.kind === "add" && Boolean(a.instruction?.ref.startsWith("obs_"));
-
-/** The auto-add permission's earlier add from this observation, if one stands: the same observation adds once. */
-export const autoAddedFrom = (actions: readonly LedgerEntry[], obs: string) =>
-  actions.find(
-    (a) => isAutoAdded(a) && a.instruction?.ref === obs && stands(a)
-  );
-
-/** Why the auto-add permission is off, from the ledger, or nothing while it is on (`autoAddRefusal`, his `autoAdd` setting). Pure. */
-export function autoAddOffOf(actions: readonly LedgerEntry[]) {
-  const on = actions.findLast((a) => a.kind === "auto_add");
-  if (!on?.after.on) {
-    return "only his own words turn it on";
+// An outcome belongs to its intent's day. A failed attempt can be tried again.
+function automaticAdds(actions: readonly LedgerEntry[]) {
+  const adds = new Map<string, LedgerEntry>();
+  const unanswered: LedgerEntry[] = [];
+  for (const a of actions) {
+    if (a.kind !== "add" || !a.instruction?.ref.startsWith("obs_")) continue;
+    const intent = adds.get(a.id);
+    if (
+      intent?.result === "intent" &&
+      (a.result === "intent" || a.result === "duplicate")
+    )
+      unanswered.push(intent);
+    if (a.result === "failed") adds.delete(a.id);
+    else
+      adds.set(a.id, intent && a.result === "ok" ? { ...a, at: intent.at } : a);
   }
-  // The auto-add permission's to-do items as the ledger follows them (through moves, his removals in Reminders too).
-  const keys = new Set(
-    actions.filter((a) => isAutoAdded(a) && a.result === "ok").map((a) => a.id)
-  );
+  return [...unanswered, ...adds.values()];
+}
+
+export const autoAddedFrom = (actions: readonly LedgerEntry[], obs: string) =>
+  automaticAdds(actions).find((a) => a.instruction?.ref === obs);
+
+export const UNKNOWN_ADD =
+  "Life couldn’t confirm whether a to-do was added. Turn this back on to allow new automatic adds.";
+
+export function autoAddOffOf(
+  actions: readonly LedgerEntry[],
+  adds = automaticAdds(actions)
+) {
+  const grant = actions.findLastIndex((a) => a.kind === "auto_add");
+  const on = actions[grant];
+  if (!on?.after.on) return "only his own words turn it on";
+  const keys = new Set<string>();
+  for (const a of adds) {
+    if (a.result === "intent" && actions.lastIndexOf(a) > grant)
+      return UNKNOWN_ADD;
+    if (a.result === "ok") keys.add(a.id);
+  }
   const undone = [...todoItemsOf(actions).values()].some(
-    (it) => keys.has(it.key) && (it.removedAt ?? "") >= on.at
+    (it) =>
+      keys.has(it.key) && Date.parse(it.removedAt ?? "") >= Date.parse(on.at)
   );
   return undone ? "he undid one of its to-do items" : undefined;
 }
@@ -369,11 +385,11 @@ export function autoAddRefusal(g: {
   o: Pick<Observation, "importance" | "source" | "type">;
   state: string;
 }): string | undefined {
-  const off = autoAddOffOf(g.actions);
+  const made = automaticAdds(g.actions);
+  const off = autoAddOffOf(g.actions, made);
   if (off) {
     return `the auto-add permission is off: ${off}`;
   }
-  const made = g.actions.filter((a) => isAutoAdded(a) && a.result === "ok");
   if (g.state !== "active") {
     return `the observation is ${g.state}, not current`;
   }
@@ -388,7 +404,9 @@ export function autoAddRefusal(g: {
     return "his daily auto-adds are paused (`autoAddDaily` 0)";
   }
   const today = localDate(g.now);
-  return made.filter((a) => localDate(a.at) === today).length >= daily
+  return made.filter(
+    (a) => a.result !== "duplicate" && localDate(a.at) === today
+  ).length >= daily
     ? `already ${daily} today`
     : undefined;
 }
@@ -439,11 +457,13 @@ export function autoAddTodoItem(
   change: AutoAdded
 ) {
   return autoAdding(async () => {
-    const actions = await readLedger();
+    const actions = readLedger();
     const old = autoAddedFrom(actions, o.id);
-    if (old) {
-      return old;
-    }
+    if (old?.result === "intent")
+      throw mayHaveHappened(
+        "This automatic add was never confirmed. It won’t be repeated."
+      );
+    if (old) return old;
     const no = autoAddRefusal({
       actions,
       daily: readPreferences().autoAddDaily,

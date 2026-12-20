@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "bun:test";
 
-import { openOf } from "./backend";
+import { openOf, pull } from "./backend";
 import gog from "./gog.json" with { type: "json" };
 import type { GoogleTask } from "./google";
 import { google, taskArgs, itemOfTask as taskItem } from "./google";
@@ -131,11 +131,9 @@ describe("google-tasks-bounded-paging", (): void => {
     const paged = pagedTasksOf((page: string): unknown =>
       taskPageOf(page ? Number(page.slice(1)) : 0)
     );
-    expect((await paged.b.deleted()).map((i): string => i.id)).toStrictEqual([
-      "L/gone0",
-      "L/gone1",
-      "L/gone2",
-    ]);
+    expect(
+      (await pull(paged.b)).deleted.map((i): string => i.id)
+    ).toStrictEqual(["L/gone0", "L/gone1", "L/gone2"]);
     expect(paged.asked).toStrictEqual(["", "t1", "t2"]);
     expect(
       (await paged.b.items(TASK_LIST, false)).map((i): string => i.id)

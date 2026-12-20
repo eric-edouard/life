@@ -137,18 +137,19 @@ export interface Snapshot {
 }
 
 /** One read for the minute pass (`inbound.ts`): every list but a shared one, ticked items too, then the deleted ones. */
-export async function pull(): Promise<Snapshot> {
-  const b = backend();
+export async function pull(b = backend()): Promise<Snapshot> {
   const mine = await b.lists();
   const shared = await Promise.all(mine.map((l) => b.shared(l.title)));
   const rows = await Promise.all(
     mine.map((l, i) => (shared[i] ? [] : b.items(l, true)))
   );
   // After the lists: an item he removes meanwhile is live or deleted, never neither.
-  const deleted = await b.deleted();
+  const deleted = (await b.deleted?.()) ?? [];
+  const live: TodoItem[] = [];
+  for (const item of rows.flat()) (item.deleted ? deleted : live).push(item);
   return {
     deleted,
-    live: rows.flat(),
+    live,
     prefix: b.prefix,
     shared: mine.filter((_, i) => shared[i]).map((l) => l.title),
   };

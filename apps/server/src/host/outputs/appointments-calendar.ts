@@ -31,7 +31,6 @@ import {
 import type { Draft } from "../../memory/appointments/calendar-events";
 import {
   DESCRIPTION_MAX,
-  heldOf,
   mapLinksOf,
   reconcile,
 } from "../../memory/appointments/calendar-events";
@@ -69,7 +68,6 @@ export const UNSENT_APPOINTMENT_PUSHES = join(
   "watch",
   "unsent-appointment-pushes.json"
 );
-const UNSENT_PUSH_FOR_MS = DAY;
 
 /** Whether he agreed it in new lines, and its meeting link: kept on its event too (`lifeAgreed`, `lifeLink`, `lifeUnit`), past the window the arrival is read in. */
 const agreedOf = (a: Planned) =>
@@ -122,16 +120,7 @@ export function appointmentDraft(
 type AppointmentDraft = ReturnType<typeof appointmentDraft> & Draft;
 
 const occurrenceFrom = (
-  o:
-    | {
-        allDay?: boolean;
-        from: string;
-        localStart?: string;
-        start?: string;
-        to: string;
-        zone?: string;
-      }
-    | undefined
+  o?: PublishedMeeting & { localStart?: string }
 ): AppointmentEvent["occurrence"] =>
   o && {
     ...(o.allDay ? { allDay: true } : {}),
@@ -159,33 +148,17 @@ const fieldsOf = (d: AppointmentDraft) => ({
 /** Appends one line to `appointment-events.jsonl`. */
 const appendEvent = (
   op: AppointmentEvent["op"],
-  e: Pick<
-    AppointmentEvent,
-    | "appointment"
-    | "calendar"
-    | "confirmed"
-    | "event"
-    | "messages"
-    | "observations"
-    | "occurrence"
-  >,
+  e: Omit<AppointmentEvent, "op" | "at" | "schemaVersion">,
   now: Date
 ) => {
   appendJsonl(APPOINTMENT_EVENTS, AppointmentEvent, [
-    AppointmentEvent.parse({
-      appointment: e.appointment,
+    {
+      ...e,
       at: now.toISOString(),
-      calendar: e.calendar,
-      // His confirmation travels only from his Remove to its Undo; a written event holds it itself.
-      ...(e.confirmed && op !== "created" ? { confirmed: true } : {}),
-      event: e.event,
-      ...(e.messages
-        ? { messages: e.messages }
-        : { observations: e.observations }),
-      ...(e.occurrence ? { occurrence: e.occurrence } : {}),
+      confirmed: op === "created" ? undefined : e.confirmed,
       op,
       schemaVersion: 1,
-    }),
+    },
   ]);
   log("calendar.write", { appointment: e.appointment, event: e.event, op });
 };
@@ -284,44 +257,23 @@ const deliverAddedPushes = async (
   newlyAdded: readonly string[],
   now: Date
 ): Promise<void> => {
-  const before: Record<string, string> | undefined = readJson<
-    Record<string, string>
-  >(UNSENT_APPOINTMENT_PUSHES);
-  const nowMs: number = now.getTime();
-  const nowIso: string = now.toISOString();
-  const latest: Map<string, AppointmentEvent> =
-    readAppointmentEvents().byAppointment;
-  const pending: Map<string, string> = new Map();
-  const priorEntries: [string, string][] = Object.entries(before ?? {});
-  for (const [id, at] of priorEntries) {
-    if (
-      nowMs - Date.parse(at) < UNSENT_PUSH_FOR_MS &&
-      latest.get(id)?.op === "created"
-    ) {
-      pending.set(id, at);
-    }
+  const before = readJson<Record<string, string>>(UNSENT_APPOINTMENT_PUSHES);
+  const latest = readAppointmentEvents().byAppointment;
+  const pending = new Map(
+    Object.entries(before ?? {}).filter(
+      ([id, at]) =>
+        now.getTime() - Date.parse(at) < DAY && latest.get(id)?.op === "created"
+    )
+  );
+  for (const id of newlyAdded)
+    pending.set(id, pending.get(id) ?? now.toISOString());
+  if (!pending.size && !Object.keys(before ?? {}).length) return;
+  writeJson(UNSENT_APPOINTMENT_PUSHES, Object.fromEntries(pending));
+  if (!pending.size) return;
+  for (const id of pending.keys()) {
+    if (await isAddedPushSent(id)) pending.delete(id);
   }
-  for (const id of newlyAdded) {
-    if (!pending.has(id)) {
-      pending.set(id, nowIso);
-    }
-  }
-  if (pending.size === 0) {
-    if (before !== undefined && Object.keys(before).length > 0) {
-      writeJson(UNSENT_APPOINTMENT_PUSHES, {});
-    }
-    return;
-  }
-  const preState: Record<string, string> = Object.fromEntries(pending);
-  writeJson(UNSENT_APPOINTMENT_PUSHES, preState);
-  const stillUnsent: Record<string, string> = {};
-  // One at a time, in order.
-  await Array.fromAsync(pending, async ([id, at]): Promise<void> => {
-    if (!(await isAddedPushSent(id))) {
-      stillUnsent[id] = at;
-    }
-  });
-  writeJson(UNSENT_APPOINTMENT_PUSHES, stillUnsent);
+  writeJson(UNSENT_APPOINTMENT_PUSHES, Object.fromEntries(pending));
 };
 
 const recordUpdatedOccurrence = (
@@ -375,14 +327,8 @@ async function sync(now: Date) {
         now
       )
   );
-  const held = heldOf(
-    listed.map((e) => ({
-      allDay: e.allDay,
-      hash: e.props.lifeTiming ? e.props.lifeHash : undefined,
-      id: e.id,
-      of: e.of,
-    }))
-  );
+  const blocked = new Set(listed.filter((e) => !e.owned).map((e) => e.of));
+  const held = Map.groupBy(listed, (e) => e.of);
   // Confirmed: its event says so, or his Undo brings back one he had confirmed.
   const confirmed = new Set([
     ...listed.flatMap((e) => (e.props.lifeConfirmed === "yes" ? [e.of] : [])),
@@ -400,6 +346,7 @@ async function sync(now: Date) {
     published
   ).filter((a) => {
     const last = events.byAppointment.get(a.id);
+    if (blocked.has(a.id)) return false;
     return (
       last?.op !== "refused" &&
       (last?.op !== "created" ||
@@ -412,22 +359,38 @@ async function sync(now: Date) {
   const isKept = (of: string) => {
     const last = events.byAppointment.get(of);
     return (
-      last?.op !== "refused" &&
-      (!file || (last?.op === "created" && last.messages !== undefined))
+      !last ||
+      blocked.has(of) ||
+      (last.op !== "refused" &&
+        (!file || (last.op === "created" && last.messages !== undefined)))
     );
   };
-  const { create, remove, update } = reconcile(
-    list.map((a) =>
-      appointmentDraft(
-        a,
-        confirmed.has(a.id),
-        published.get(a.id),
-        reminderMinutes
-      )
-    ),
-    held,
-    isKept
+  const recovered = new Map<AppointmentDraft, string>();
+  const drafts = list.map((a) =>
+    appointmentDraft(
+      a,
+      confirmed.has(a.id),
+      published.get(a.id),
+      reminderMinutes
+    )
   );
+  // No receipt: leave ambiguous or edited events untouched, even on subsequent syncs.
+  const wanted = drafts.filter((d) => {
+    const matches = held.get(d.of);
+    if (!matches || events.byAppointment.has(d.of)) return true;
+    const [e] = matches;
+    const occurrence = published.get(d.of);
+    if (
+      matches.length === 1 &&
+      e?.hash === d.hash &&
+      occurrence?.timing === d.timing &&
+      occurrence.from === d.from &&
+      occurrence.to === d.to
+    )
+      recovered.set(d, e.id);
+    return false;
+  });
+  const { create, remove, update } = reconcile(wanted, held, isKept);
   const props = (d: AppointmentDraft) => ({
     ...OUTPUT,
     lifeAppointment: d.of,
@@ -462,12 +425,14 @@ async function sync(now: Date) {
   }
   const newlyAdded: string[] = [];
   try {
-    for (const d of create) {
-      const event = await cal.create(fieldsOf(d), props(d));
+    for (const d of [...recovered.keys(), ...create]) {
+      const event =
+        recovered.get(d) ?? (await cal.create(fieldsOf(d), props(d)));
       appendEvent(
         "created",
         {
-          ...d,
+          messages: d.messages,
+          observations: d.observations,
           appointment: d.of,
           calendar: appointments.calendar,
           event,

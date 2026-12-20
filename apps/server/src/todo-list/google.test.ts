@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { gogCall } from "../core/gog";
+import { pull } from "./backend";
 import { google } from "./google";
 
 /** Builds a Google Tasks backend whose runner validates every call through the real `gogCall` builder. */
@@ -60,7 +61,7 @@ test("Google Tasks rejects malformed and flag-shaped standalone list IDs and ret
     expect(cmds).toHaveLength(1);
     expect(cmds[0]?.slice(0, 4)).toEqual(["gog", "tasks", "lists", "list"]);
 
-    await expect(backend.deleted()).rejects.toThrow(
+    await expect(pull(backend)).rejects.toThrow(
       "Google Tasks: invalid list id"
     );
     expect(cmds).toHaveLength(2);
@@ -120,4 +121,70 @@ test("Google Tasks passes valid IDs (including internal hyphens) cleanly through
   for (const cmd of cmds) {
     expect(cmd).not.toContain("--");
   }
+});
+
+test("one complete snapshot reads 250 tasks in four calls including lists", async () => {
+  const { backend, cmds } = harness((args) => {
+    if (args[0] === "lists") return { tasklists: [{ id: "l", title: "Home" }] };
+    expect(args).toContain("--show-deleted");
+    const page = Number(
+      args.find((a) => a.startsWith("--page="))?.split("=")[1] ?? 0
+    );
+    return {
+      nextPageToken: page < 2 ? String(page + 1) : undefined,
+      tasks: Array.from({ length: page === 2 ? 50 : 100 }, (_, i) => ({
+        id: `${page}-${i}`,
+        deleted: i === 0,
+        parent: i === 1 ? "p" : undefined,
+        status: i === 2 ? "completed" : "needsAction",
+      })),
+    };
+  });
+  const { live, deleted } = await pull(backend);
+  expect([
+    live.length,
+    deleted.length,
+    live.filter((x) => x.completed).length,
+    cmds.length,
+  ]).toEqual([244, 3, 3, 4]);
+});
+
+test("101 lists, repeated list token and incomplete snapshots", async () => {
+  const lists = Array.from({ length: 101 }, (_, i) => ({
+    id: String(i),
+    title: String(i),
+  }));
+  const { backend } = harness((args) =>
+    args[0] === "lists"
+      ? args.includes("--page=more")
+        ? { tasklists: lists.slice(100) }
+        : { tasklists: lists.slice(0, 100), nextPageToken: "more" }
+      : args[1] === "100"
+        ? {}
+        : { tasks: [] }
+  );
+  expect(await backend.lists()).toEqual(lists);
+  await expect(pull(backend)).rejects.toThrow("Incomplete");
+  await expect(
+    pull(harness(() => ({ tasklists: [], nextPageToken: "same" })).backend)
+  ).rejects.toThrow("repeated");
+});
+
+test("an add with no provider identity is uncertain even after a successful command", async () => {
+  const { UnconfirmedAdd } = await import("./contract");
+  const { backend } = harness((args) =>
+    args[0] === "lists" ? { tasklists: [{ id: "l", title: "Home" }] } : {}
+  );
+  await expect(backend.add({ title: "Ferns" })).rejects.toBeInstanceOf(
+    UnconfirmedAdd
+  );
+});
+
+test("a failed second page never returns the first as a snapshot", async () => {
+  const { backend } = harness((args) => {
+    if (args[0] === "lists") return { tasklists: [{ id: "l", title: "Home" }] };
+    if (args.includes("--page=next")) throw new Error("offline");
+    return { tasks: [{ id: "a" }], nextPageToken: "next" };
+  });
+  await expect(pull(backend)).rejects.toThrow("offline");
 });

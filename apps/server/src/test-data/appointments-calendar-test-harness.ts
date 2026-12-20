@@ -31,6 +31,7 @@ export let events: Map<
     from?: string;
     to?: string;
     busy?: boolean;
+    recurringEventId?: string;
     props: Record<string, string>;
     summary?: string;
   }
@@ -49,6 +50,7 @@ function fakeEvent(id: string) {
         end: e.allDay ? { date: e.to } : { dateTime: e.to },
         extendedProperties: { private: e.props },
         id,
+        ...(e.recurringEventId ? { recurringEventId: e.recurringEventId } : {}),
         start: e.allDay ? { date: e.from } : { dateTime: e.from },
       }
     : null;

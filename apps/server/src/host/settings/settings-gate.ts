@@ -50,7 +50,11 @@ import {
   settingValueOf,
 } from "../../wire/settings/setting-definitions";
 import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
-import { autoAddOffOf, setAutoAdd } from "../acts/change-todo-item";
+import {
+  autoAddOffOf,
+  setAutoAdd,
+  UNKNOWN_ADD,
+} from "../acts/change-todo-item";
 import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
@@ -120,8 +124,10 @@ function checkedOf({ key, value }: SettingChange) {
 const shownOf = (v: unknown) =>
   v === null || v === undefined ? "not set" : JSON.stringify(v);
 
-/** Whether the auto-add permission is on now, from the ledger. */
-const readIsAutoAddOn = async () => !autoAddOffOf(await readLedger());
+const autoAddReason = (defs: readonly SettingDefinition[]) =>
+  defs.some((d) => d.store === "ledger")
+    ? autoAddOffOf(readLedger())
+    : undefined;
 
 /** The voice server's switch a voice setting is: its key's last part. */
 const switchOf = (key: string) => {
@@ -155,22 +161,17 @@ async function readVoiceSettings(): Promise<
 /** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
 async function valuesNowOf(
   defs: readonly SettingDefinition[],
-  current: Settings = settings()
+  current: Settings = settings(),
+  reason = autoAddReason(defs) ?? null
 ) {
   const voice = defs.some((d) => d.store === "voice")
     ? await readVoiceSettings()
     : undefined;
-  return Promise.all(
-    defs.map((def) => {
-      if (def.store === "ledger") {
-        return readIsAutoAddOn();
-      }
-      if (def.store === "voice") {
-        return voice?.[switchOf(def.key)] ?? null;
-      }
-      return settingValueOf(def, current);
-    })
-  );
+  return defs.map((def) => {
+    if (def.store === "ledger") return !reason;
+    if (def.store === "voice") return voice?.[switchOf(def.key)] ?? null;
+    return settingValueOf(def, current);
+  });
 }
 
 /**
@@ -549,8 +550,9 @@ export async function readSettingsView(
       defs.some((d) => d.macStep === m.id)
   );
   const current = settings();
+  const reason = autoAddReason(defs) ?? null;
   const [values, statuses, openRouterOverlay] = await Promise.all([
-    valuesNowOf(defs, current),
+    valuesNowOf(defs, current, reason),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
     readOpenRouterOverlay(defs, current),
   ]);
@@ -563,9 +565,11 @@ export async function readSettingsView(
     );
     return {
       caption:
-        rawCaption !== undefined && rawCaption.length > 0
-          ? words(rawCaption)
-          : undefined,
+        d.store === "ledger" && reason === UNKNOWN_ADD
+          ? UNKNOWN_ADD
+          : rawCaption !== undefined && rawCaption.length > 0
+            ? words(rawCaption)
+            : undefined,
       choices: rawChoices?.map((choice) => ({
         label: words(choice.label),
         value: choice.value,

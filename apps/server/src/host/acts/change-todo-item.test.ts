@@ -9,10 +9,14 @@ import { TimedOut } from "../../core/proc";
 import { setSettings, settings } from "../../core/settings";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
+import { observationOf, unitOf } from "../../test-data/index-history";
 import { reminders, unshared } from "../../todo-list/remctl";
+import { readSettingsView } from "../settings/settings-gate";
 import {
   AutoAdded,
   autoAddedFrom,
+  autoAddTodoItem,
+  setAutoAdd,
   autoAddRefusal,
   changeAskedTodoItem,
   changeMatterTodoItems,
@@ -549,3 +553,105 @@ test("an unsettled add holds only its own title, only until an outcome line or t
     )
   ).toBeUndefined();
 });
+
+for (const prefix of ["reminder", "gtask"]) {
+  test(`${prefix}: an unanswered automatic add suspends its grant without losing its day or observation`, () => {
+    const ref = "obs_000000000009";
+    const intent = {
+      ...line("add", prefix + ":new", ref),
+      result: "intent" as const,
+      after: { title: "Water" },
+    };
+    const manual = {
+      ...line("add", prefix + ":4", "session:m"),
+      after: intent.after,
+    };
+    const tomorrow = "2026-10-22T12:00:00.000Z";
+    const status = (actions: LedgerEntry[], daily = 1, now = NOW) =>
+      autoAddRefusal({ ...mine, actions, daily, now });
+    for (const actions of [
+      [yes, intent],
+      [yes, intent, manual],
+    ]) {
+      expect(status(actions, 3, tomorrow)).toContain("confirm");
+      const again = [...actions, { ...yes, at: NOW }];
+      expect(status(again)).toContain("1 today");
+      expect(status(again, 2)).toBeUndefined();
+      expect(status(again, 1, tomorrow)).toBeUndefined();
+      expect(autoAddedFrom(again, ref)).toBe(intent);
+      expect(autoAddedFrom(again, "obs_000000000010")).toBeUndefined();
+      const failed = [...actions, { ...intent, result: "failed" as const }];
+      expect(status(failed)).toBeUndefined();
+      expect(autoAddedFrom(failed, ref)).toBeUndefined();
+      const ok = {
+        ...intent,
+        result: "ok" as const,
+        target: prefix + ":8",
+        at: tomorrow,
+      };
+      expect(status([...actions, ok], 1, tomorrow)).toBeUndefined();
+      expect(
+        status(
+          [...actions, ok, line("remove", ok.target, "session:r", tomorrow)],
+          3,
+          tomorrow
+        )
+      ).toContain("undid");
+    }
+  });
+}
+
+for (const landed of [true, false]) {
+  test(`timeout ${landed ? "after" : "before"} creation leaves only automatic adds paused`, async () => {
+    await withLedgerAndReport(async () => {
+      const items: string[] = [];
+      const add = spyOn(reminders, "add").mockImplementation(async (c) => {
+        if (c.title === "Ferns") {
+          if (landed) items.push(c.title);
+          throw new TimedOut("lost response");
+        }
+        items.push(c.title);
+        return { id: String(4000 + items.length) };
+      });
+      const shared = spyOn(reminders, "shared").mockResolvedValue(false);
+      const voice = spyOn(
+        await import("../../sources/voice-server/voice-store"),
+        "withStore"
+      ).mockResolvedValue(true);
+      const auto = (n: number, title: string) =>
+        autoAddTodoItem(
+          {
+            observation: observationOf(unitOf(n, "2026-10-21"), n, mine.o),
+            status: { state: "active" },
+          },
+          { kind: "add", list: "Home", title }
+        );
+      try {
+        await setAutoAdd(true, "allow automatic adds");
+        await expect(auto(451, "Ferns")).rejects.toThrow("may have happened");
+        const status = await readSettingsView({ key: "autoAdd" });
+        expect(status.settings[0]?.value).toBe(false);
+        expect(status.settings[0]?.caption).toContain("confirm");
+        await expect(auto(452, "Flowers")).rejects.toThrow("confirm");
+        await changeAskedTodoItem(
+          { kind: "add", title: "Manual", said: "Add manual", why: "test" },
+          "session"
+        );
+        await setAutoAdd(true, "allow new automatic adds");
+        await expect(auto(451, "Changed title")).rejects.toThrow(
+          "may have happened"
+        );
+        expect((await auto(452, "Flowers")).result).toBe("ok");
+        expect(items).toEqual([
+          ...(landed ? ["Ferns"] : []),
+          "Manual",
+          "Flowers",
+        ]);
+      } finally {
+        add.mockRestore();
+        shared.mockRestore();
+        voice.mockRestore();
+      }
+    });
+  });
+}

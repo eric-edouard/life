@@ -130,8 +130,16 @@ export async function readAppointmentCalendar(
       return [
         {
           allDay: e.start?.date !== undefined,
+          hash: props.lifeTiming ? props.lifeHash : undefined,
           id: e.id,
           of,
+          owned:
+            props.lifeOutput === "appointments" &&
+            !(
+              "recurrence" in e ||
+              "recurringEventId" in e ||
+              "originalStartTime" in e
+            ),
           props,
           published: publishedMeetingOf(
             e,

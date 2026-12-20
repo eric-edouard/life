@@ -752,3 +752,48 @@ describe("appointment push after a refused create", (): void => {
     ]);
   });
 });
+
+for (const scenario of [
+  "exact",
+  "duplicate",
+  "foreign",
+  "edited",
+  "recurring",
+]) {
+  test(`lost create response: ${scenario} occurrence`, async () => {
+    agreed("2031-03-12 10:00", ["whatsapp|m1"]);
+    const { create } = fake;
+    const lost = spyOn(fake, "create").mockImplementationOnce(async (f, p) => {
+      await create(f, p);
+      throw new Error("lost answer");
+    });
+    try {
+      await expect(syncAppointments(NOW)).rejects.toThrow("lost answer");
+    } finally {
+      lost.mockRestore();
+    }
+    const e = events.get("ev1");
+    const id = e?.props.lifeAppointment;
+    if (!e || !id) throw new Error("missing provider event");
+    if (scenario === "duplicate") events.set("copy", e);
+    if (scenario === "foreign") e.props.lifeOutput = "decision";
+    if (scenario === "edited") e.from = "2031-03-12T01:00:00Z";
+    if (scenario === "recurring")
+      Object.assign(e, { recurringEventId: "series" });
+    await syncAppointments(NOW);
+    await syncAppointments(NOW);
+    expect(events.size).toBe(scenario === "duplicate" ? 2 : 1);
+    expect(updates).toHaveLength(0);
+    if (scenario !== "exact") {
+      expect(lastOp(id)).toBeUndefined();
+      expect(pushed).not.toHaveBeenCalled();
+      return;
+    }
+    expect(lastOp(id)).toBe("created");
+    expect(pushed).toHaveBeenCalledTimes(1);
+    expect(await removeAppointment(id, NOW)).toEqual({ result: "removed" });
+    await syncAppointments(NOW);
+    expect(events.size).toBe(0);
+    expect(lastOp(id)).toBe("refused");
+  });
+}
