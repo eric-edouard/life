@@ -379,6 +379,27 @@ describe("installViewOf: after the download", () => {
       title: "Update ready",
     });
 
+    // Even when a concurrent download is untagged (no model), Duo's heartbeat never confirms iPhone 17.
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: downloaded(1),
+          phones: [
+            phoneOn(latest.build, 1, 0, "iPhone19,4"),
+            phoneOn("20261215.0900", 5, 5, "iPhone18,3"),
+          ],
+        }),
+        0,
+        NOW,
+        "iPhone18,3",
+        "iPhone18,3"
+      )
+    ).toMatchObject({
+      isLive: true,
+      step: 1,
+      title: "Installing",
+    });
+
     // Tapping iPhone 17 while viewing on iPhone Duo shows iPhone 17's behind state with no wrong-phone Install button.
     const inspecting = installViewOf(
       statusWith({ phones }),

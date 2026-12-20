@@ -290,12 +290,13 @@ const downloadedViewOf = (
   ) {
     return undefined;
   }
+  const expectedModel = targetModel ?? focusModel;
   const phones = status.phones ?? [];
   const installed = phones.find(
     (p) =>
       p.build === latest.build &&
       instantOf(p.runningSince) >= instantOf(downloaded.at) &&
-      (targetModel === undefined || p.model === targetModel)
+      (expectedModel === undefined || p.model === expectedModel)
   );
   if (installed) {
     const reinstallLabel =
@@ -315,8 +316,8 @@ const downloadedViewOf = (
     };
   }
   // Every relevant phone ran this build before the download: a reinstall, which no report can confirm.
-  const targetPhones = targetModel
-    ? phones.filter((p) => p.model === targetModel)
+  const targetPhones = expectedModel
+    ? phones.filter((p) => p.model === expectedModel)
     : phones;
   if (
     targetPhones.length > 0 &&
