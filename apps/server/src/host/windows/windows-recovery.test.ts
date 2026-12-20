@@ -1,0 +1,194 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { updateLoopOf, type FeedAsset } from "./update";
+import { compatibleFull, mayOffer, takeDecision } from "./windows-recovery";
+
+const shape = "a".repeat(64);
+const full: FeedAsset = {
+  Version: "1.2.3",
+  FileName: "LifeApp-1.2.3-full.nupkg",
+  Type: "Full",
+  PackageId: "LifeApp",
+  SHA256: "B".repeat(64),
+  Size: 90,
+  RollbackShape: shape,
+};
+
+test("only an exact Full with the installed store shape can qualify, release defaults off", () => {
+  expect(compatibleFull(full, shape)).toBe(true);
+  expect(mayOffer(full)).toBe(false);
+  for (const patch of [
+    { RollbackShape: undefined },
+    { RollbackShape: "b".repeat(64) },
+    { Type: "Delta" },
+    { FileName: "LifeApp-1.2.4-full.nupkg" },
+    { FileName: "C:bad" },
+    { SHA256: "bad" },
+    { Size: -1 },
+  ]) {
+    expect(compatibleFull({ ...full, ...patch }, shape)).toBe(false);
+  }
+});
+test("decisions bind to one fresh offer, are bounded and consumed once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "update-"));
+  try {
+    const offerId = crypto.randomUUID();
+    const file = join(dir, `decision-${offerId}.json`);
+    const d = { offerId, action: "update", at: 100 };
+    for (const value of [
+      { ...d, at: 0 },
+      { ...d, at: 60001 },
+      { ...d, offerId: "other" },
+      { ...d, path: "bad" },
+      { ...d, action: "bad" },
+      "x".repeat(5000),
+    ]) {
+      writeFileSync(file, JSON.stringify(value));
+      expect(takeDecision(dir, offerId, 60000)).toBe("invalid");
+      expect(takeDecision(dir, offerId, 60000)).toBeUndefined();
+    }
+    writeFileSync(file, JSON.stringify(d));
+    expect(takeDecision(dir, offerId, 60000)).toBe("update");
+    expect(takeDecision(dir, offerId, 60000)).toBeUndefined();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("phone and desktop use one offer, defer rotates, opt-out cancels and recovery precedes handoff", async () => {
+  let asset = full;
+  let idle = false;
+  let enabled = true;
+  let status: { offerId?: string; phase?: string; deferred?: boolean } = {};
+  let decision: string | undefined;
+  const events: string[] = [];
+  let quit: Promise<void> | undefined;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => idle,
+      quit: (handoff) => {
+        quit = handoff();
+      },
+    },
+    {
+      check: () => Promise.resolve(asset),
+      download: () => {
+        events.push("download");
+        return Promise.resolve("file");
+      },
+      handoffOf: () => () => {
+        events.push("apply");
+        return Promise.resolve();
+      },
+      phone: {
+        enabled: () => enabled,
+        eligible: () => true,
+        result: () => undefined,
+        refused: () => {
+          events.push("refused");
+        },
+        publish: (s) => {
+          status = s;
+        },
+        take: (id) =>
+          id === decision
+            ? "update"
+            : decision === "later"
+              ? "later"
+              : undefined,
+        arm: () => {
+          events.push("arm");
+          return Promise.resolve(() => true);
+        },
+      },
+    }
+  );
+  const poll = () => {
+    loop.heartbeat();
+    return status.offerId;
+  };
+  await loop.look();
+  const initial = poll();
+  expect(initial).toBeDefined();
+  loop.later(asset.Version);
+  const next = poll();
+  expect(next).not.toBe(initial);
+  asset = { ...full, SHA256: "c".repeat(64) };
+  await loop.look();
+  const replaced = poll();
+  expect(replaced).not.toBe(next);
+  decision = initial;
+  poll();
+  expect(events).toEqual([]);
+  decision = replaced;
+  poll();
+  await loop.accept(full.Version);
+  poll();
+  expect(status.phase).toBe("waiting");
+  expect(status.offerId).toBeUndefined();
+  enabled = false;
+  poll();
+  idle = true;
+  loop.tick();
+  expect(events).toEqual(["download"]);
+  enabled = true;
+  await loop.look();
+  decision = poll();
+  poll();
+  await loop.accept(full.Version);
+  await quit;
+  expect(events).toEqual(["download", "download", "arm", "apply"]);
+});
+
+test("failed arming cannot reach Velopack, and recovery suppresses the failed release", async () => {
+  let phase = "";
+  let refused = false;
+  let apply = false;
+  let id: string | undefined;
+  let handoff: Promise<void> | undefined;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: (run) => {
+        handoff = run().catch(() => {
+          phase = "refused";
+        });
+      },
+    },
+    {
+      check: () => Promise.resolve(full),
+      download: () => Promise.resolve("verified"),
+      handoffOf: () => () => {
+        apply = true;
+        return Promise.resolve();
+      },
+      phone: {
+        arm: () => Promise.reject(new Error("No login recovery")),
+        enabled: () => true,
+        eligible: () => true,
+        result: () =>
+          refused ? { phase: "failed", target: full.Version } : undefined,
+        publish: (status) => {
+          if ("offerId" in status && typeof status.offerId === "string")
+            id = status.offerId;
+        },
+        refused: () => {
+          refused = true;
+        },
+        take: (offerId) => (offerId === id ? "update" : undefined),
+      },
+    }
+  );
+  await loop.look();
+  loop.heartbeat();
+  loop.heartbeat();
+  await loop.accept(full.Version);
+  await handoff;
+  expect(phase).toBe("refused");
+  expect(apply).toBe(false);
+  await loop.look();
+  expect(loop.trayUpdate()).toBeUndefined();
+});

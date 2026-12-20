@@ -175,9 +175,12 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   dispatchTrayLine('{"ack":["setup:backup"]}', handlers);
   dispatchTrayLine('{"click":"handoff:setup:backup"}', handlers);
   dispatchTrayLine('{"click":"handoff-dismiss:setup:backup"}', handlers);
-  dispatchTrayLine('{"update":{"action":"later","version":"0.2.0"}}', handlers);
   dispatchTrayLine(
-    '{"update":{"version":"0.2.0","action":"accept"}}',
+    '{"update":{"prompt":1,"deferred":false,"action":"later","version":"0.2.0"}}',
+    handlers
+  );
+  dispatchTrayLine(
+    '{"update":{"prompt":1,"deferred":false,"version":"0.2.0","action":"accept"}}',
     handlers
   );
 
@@ -186,8 +189,8 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   expect(handoffClicks).toEqual(["setup:backup"]);
   expect(handoffDismisses).toEqual(["setup:backup"]);
   expect(updateActions).toEqual([
-    { action: "later", version: "0.2.0" },
-    { action: "accept", version: "0.2.0" },
+    { prompt: 1, deferred: false, action: "later", version: "0.2.0" },
+    { prompt: 1, deferred: false, action: "accept", version: "0.2.0" },
   ]);
 
   const pagesOpened: (string | undefined)[] = [];
@@ -261,19 +264,34 @@ test("Windows tray update offer serializes cleanly and updateActionOf validates 
   });
 
   expect(
-    updateActionOf('{"update":{"action":"accept","version":"0.2.0"}}')
-  ).toEqual({ action: "accept", version: "0.2.0" });
+    updateActionOf(
+      '{"update":{"prompt":1,"deferred":false,"action":"accept","version":"0.2.0"}}'
+    )
+  ).toEqual({ prompt: 1, deferred: false, action: "accept", version: "0.2.0" });
   expect(
-    updateActionOf('{"update":{"version":"0.2.0.1","action":"later"}}')
-  ).toEqual({ action: "later", version: "0.2.0.1" });
+    updateActionOf(
+      '{"update":{"prompt":1,"deferred":false,"version":"0.2.0.1","action":"later"}}'
+    )
+  ).toEqual({
+    prompt: 1,
+    deferred: false,
+    action: "later",
+    version: "0.2.0.1",
+  });
   expect(
-    updateActionOf('{"update":{"action":"install","version":"0.2.0"}}')
+    updateActionOf(
+      '{"update":{"prompt":1,"deferred":false,"action":"install","version":"0.2.0"}}'
+    )
   ).toBeUndefined();
   expect(
-    updateActionOf('{"update":{"action":"accept","version":"0.2.0; calc"}}')
+    updateActionOf(
+      '{"update":{"prompt":1,"deferred":false,"action":"accept","version":"0.2.0; calc"}}'
+    )
   ).toBeUndefined();
   expect(
-    updateActionOf('{"update":{"action":"accept","version":"0.2.0","x":1}}')
+    updateActionOf(
+      '{"update":{"prompt":1,"deferred":false,"action":"accept","version":"0.2.0","x":1}}'
+    )
   ).toBeUndefined();
   expect(updateActionOf('{"click":"quit"}')).toBeUndefined();
   expect(updateActionOf("not json")).toBeUndefined();

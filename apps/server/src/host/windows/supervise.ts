@@ -70,6 +70,7 @@ import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
 import { whatsappLive } from "./whatsapp-live";
+import { outcome, reportHelpers } from "./windows-recovery";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
@@ -318,7 +319,7 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   /** The nightly's due run: one that still runs is left to finish (its own lock would refuse a second). */
   function nightlyNow() {
-    if (!answer.started || nightly) {
+    if (isQuitting || !answer.started || nightly) {
       return;
     }
     const child = machine.start("memory nightly", ["memory", "nightly"]);
@@ -391,6 +392,10 @@ export function supervisorOf(machine: SupervisorMachine) {
 
   return {
     isNightlyRunning,
+    helperPids: () =>
+      Object.fromEntries(
+        [...children].map(([name, child]) => [name, child.pid])
+      ),
     latestAnswer: () => answer,
     menu,
     minute,
@@ -407,6 +412,7 @@ export interface QuitSteps {
   hideTray: () => void;
   /** The page closed and its address removed: what tells a second start this supervisor runs (`isAnotherSupervisorRunning`). */
   release: () => void;
+  restartUnchanged?: () => void;
   /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
   stopChildren: () => Promise<void>;
 }
@@ -431,11 +437,19 @@ export function quitOf(steps: QuitSteps) {
         stopped = true;
       }, failedAt("quit"))
       .then(async () => {
+        let refused = false;
         if (stopped) {
-          await handoff?.().catch(failedAt("quit"));
+          await handoff?.().catch((error: unknown) => {
+            refused = true;
+            failedAt("quit")(error);
+          });
         }
         steps.release();
-        steps.exit();
+        try {
+          if (refused) steps.restartUnchanged?.();
+        } finally {
+          steps.exit();
+        }
       });
   };
 }
@@ -733,6 +747,7 @@ export async function superviseCommand(): Promise<number> {
     tray.stdin.write(`${trayMessageOf(message)}\n`);
   };
 
+  let updateTimer: Timer | undefined;
   let timer: Timer | undefined;
   let handoffTimer: Timer | undefined;
   const quit = quitOf({
@@ -740,12 +755,24 @@ export async function superviseCommand(): Promise<number> {
     hideTray: () => {
       clearInterval(timer);
       clearInterval(handoffTimer);
+      clearInterval(updateTimer);
       trayOpen = false;
       tray.kill();
     },
     release: () => {
       page.close();
       rmSync(SETUP_PAGE_FILE, { force: true });
+    },
+    restartUnchanged: () => {
+      if (outcome()?.phase !== "failed") return;
+      const program = process.execPath;
+      Bun.spawn([program], {
+        detached: true,
+        windowsHide: true,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      }).unref();
     },
     stopChildren: () => supervisor.stop(),
   });
@@ -755,13 +782,37 @@ export async function superviseCommand(): Promise<number> {
   const updates = updateLoopOf({
     isIdle: () =>
       supervisor.latestAnswer().started && !supervisor.isNightlyRunning(),
-    onChange: () => tell(lastMenu),
+    onChange: () => {
+      tell(lastMenu);
+      updates.heartbeat();
+    },
     onError: (error) => {
       log("run.error", { ...errorOf(error), step: "windows-update" });
     },
     quit,
   });
-  readUpdate = updates.trayUpdate;
+  readUpdate = () => {
+    const update = updates.trayUpdate();
+    return update && updates.deferred()
+      ? { ...update, deferred: true }
+      : update;
+  };
+  updates.heartbeat();
+  updateTimer = setInterval(() => {
+    updates.heartbeat();
+    try {
+      const helpers = supervisor.helperPids();
+      reportHelpers(
+        helpers,
+        supervisor.isNightlyRunning(),
+        supervisor
+          .latestAnswer()
+          .supervised.every((args) => helpers[args.join(" ")] !== undefined)
+      );
+    } catch (error) {
+      failedAt("reconcile")(error);
+    }
+  }, 5 * SECOND);
 
   const refreshTrayMenu = () => {
     supervisor.menu().then(tell).catch(failedAt("menu_read"));
@@ -784,6 +835,11 @@ export async function superviseCommand(): Promise<number> {
     },
     onHandoffDismiss: (id) => handoffWrites.dismiss(id),
     onUpdateAction: (action) => {
+      if (
+        action.prompt !== updates.trayUpdate()?.prompt ||
+        action.deferred !== updates.deferred()
+      )
+        return;
       if (action.action === "accept") {
         void updates.accept(action.version);
       } else {

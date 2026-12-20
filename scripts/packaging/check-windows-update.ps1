@@ -474,6 +474,50 @@ if (!$badLog) { throw 'Expected windows-update log proving the bad package hash 
 Write-Host 'Accepted bad package via UI, verified rejection and recovery, and kept N running'
 Stop-Life
 
+# The paired gateway's local decision contract. Only the disposable build has an actionable offer.
+$updateDir = Join-Path $life 'state/host-update'
+function Read-Update([string]$Name = 'status') {
+  $file = Join-Path $updateDir "$Name.json"
+  if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+}
+function Choose-Offer($Offer, [string]$Action) {
+  if ($Offer.phase -ne 'available' -or $Offer.target -ne $offeredVersion -or !$Offer.offerId) { throw 'No actionable offer' }
+  $decision = @{action=$Action;offerId=$Offer.offerId;at=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
+  $temp = Join-Path $updateDir 'proof.tmp'
+  [IO.File]::WriteAllText($temp,($decision | ConvertTo-Json -Compress))
+  [IO.File]::Move($temp,(Join-Path $updateDir "decision-$($Offer.offerId).json"))
+}
+$trayPid = Start-Life $good
+$null = Assert-PromptShown $trayPid
+$offer = Read-Update
+Choose-Offer $offer 'later'
+Wait-Until { $s = Read-Update; $s.deferred -and $s.offerId -and $s.offerId -ne $offer.offerId } 30 'Later to rotate the offer'
+$null = Invoke-Uia -Action 'wait-prompt-closed' -TrayPid $trayPid -Timeout 30
+Choose-Offer (Read-Update) 'update'
+Wait-Until { (Read-Update 'transaction').phase -eq 'validating' -and (Test-Gateway) } 600 'the installed replacement to start under recovery'
+$txn = Read-Update 'transaction'
+$login = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').LifeRecovery
+$scriptPath = Join-Path $updateDir 'recover-update.ps1'
+if (!$login -or !$login.EndsWith('"' + $scriptPath + '"')) { throw 'Recovery missing at login' }
+$watcher = Get-Process -Id $txn.watcher
+if ($watcher.Path -ne $ps5) { throw 'Wrong recovery process' }
+$watcher.Kill()
+if (!$watcher.WaitForExit(15000)) { throw 'Could not interrupt recovery' }
+$resumed = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
+Wait-Until { (Read-Update 'transaction').watcher -eq $resumed.Id -and (Read-Update 'helpers').version -eq $offeredVersion -and (Read-Update 'serving').pid -eq (Read-Update 'helpers').helpers.gateway } 120 'recovery resumed with fresh serving evidence'
+Start-Sleep -Seconds 35
+if ((Read-Update 'transaction').phase -ne 'validating') { throw 'Early success' }
+Stop-Life
+Wait-Until { (Read-Update).phase -eq 'rolledBack' -and (Test-Gateway) } 850 'verified rollback after replacement crash'
+if ((Get-FileHash -LiteralPath $exe).Hash -ne $oldHash -or (Read-Update).offerId) { throw 'Rollback or suppression failed' }
+$refresh = Get-Refreshed $client $refresh
+if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'Data missing after rollback' }
+Write-Host 'Interrupted watcher resumed, rejected a late crash, restored N, verified health and pairing'
+Stop-Life
+# Reset just the disposable proof's failed-release suppression for a separate desktop acceptance of the same N+1.
+Move-Item "$updateDir/transaction.json" "$updateDir/rollback-proof.json"
+Remove-Item -LiteralPath (Join-Path $root "packages/$($newPackage.Name)") -Force -ErrorAction SilentlyContinue
+
 # 2) Valid feed: prompt appears without downloading, Later dismisses, tray menu reopens, Update accepts and triggers
 #    safe idle handoff: N quits, Update.exe installs N+1 and starts it.
 $trayPid = Start-Life $good
@@ -513,6 +557,7 @@ $expected = "$offeredVersion.0"
 if ($version -ne $expected) { throw "life.exe reports $version, not $expected" }
 Write-Host "N+1 runs and reports $version"
 
+Wait-Until { (Read-Update).phase -eq 'updated' -and (Read-Update).current -eq $offeredVersion } 620 '90 seconds of stable replacement health'
 # What N had survives: the paired app's grant, the settings and the data.
 $null = Get-Refreshed $client $refresh
 $settingsAfter = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
@@ -524,5 +569,13 @@ foreach ($name in $settingsBefore.PSObject.Properties.Name) {
 if (!(Test-Path (Join-Path $life 'data/truth/people.yaml'))) { throw 'The data is gone' }
 Write-Host 'The paired app, the settings and the data survived the update from N to N+1'
 Stop-Life
+# Rehearse a failed restore on this disposable machine. A corrupt backup must leave the working install alone.
+$failed = Read-Update 'transaction'
+$failed.phase = 'restoring'
+$backupExe = Join-Path $updateDir "$($failed.id)/previous/life.exe"
+[IO.File]::WriteAllText($backupExe,'corrupt synthetic backup')
+[IO.File]::WriteAllText("$updateDir/transaction.json",($failed | ConvertTo-Json -Compress))
+$refusal = Start-Process -FilePath $ps5 -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$scriptPath`"" -PassThru
+if (!$refusal.WaitForExit(120000) -or (Read-Update 'transaction').phase -ne 'manual' -or (Get-FileHash -LiteralPath $exe).Hash -ne $newHash) { throw 'Failed restore was not contained' }
 # taskkill leaves its own exit code behind for a process already gone: the checks above decide.
 exit 0

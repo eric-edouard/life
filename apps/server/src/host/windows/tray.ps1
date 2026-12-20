@@ -111,7 +111,7 @@ function Click($what) {
 }
 
 function UpdateAction($action, $version) {
-  $json = (@{ update = @{ action = [string]$action; version = [string]$version } } | ConvertTo-Json -Depth 4 -Compress)
+  $json = (@{ update = @{ action = [string]$action; prompt = [int]$script:shownUpdatePrompt; deferred = [bool](Prop $script:currentUpdate 'deferred'); version = [string]$version } } | ConvertTo-Json -Depth 4 -Compress)
   [Console]::Out.WriteLine($json)
   [Console]::Out.Flush()
 }
@@ -367,6 +367,7 @@ function Show($line) {
   ClearMenu
   $state = $line | ConvertFrom-Json
   $update = Prop $state 'update'
+  $script:wasDeferred = $script:currentUpdate -and (Prop $script:currentUpdate 'deferred')
   $script:currentUpdate = $update
   $acked = @()
   foreach ($row in $state.rows) {
@@ -444,7 +445,9 @@ function Show($line) {
     $promptNum = 0
     $rawPrompt = Prop $update 'prompt'
     if ($null -ne $rawPrompt) { $promptNum = [int]$rawPrompt }
-    if ($promptNum -gt $script:shownUpdatePrompt) {
+    if ((Prop $update 'deferred') -and !$script:wasDeferred) {
+      CloseUpdatePromptSilently
+    } elseif ($promptNum -gt $script:shownUpdatePrompt) {
       $script:shownUpdatePrompt = $promptNum
       ShowUpdatePrompt $update $true
     } elseif ($script:updateForm -and -not $script:updateForm.IsDisposed) {

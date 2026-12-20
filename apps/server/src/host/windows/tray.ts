@@ -22,6 +22,7 @@ export interface TrayRow {
 
 /** An available Windows update, as the supervisor tells `tray.ps1` to show in the menu and native prompt. */
 export interface TrayUpdate {
+  deferred?: boolean;
   error?: string;
   notes?: string;
   /** Monotonic prompt counter: a higher value tells `tray.ps1` to show or raise the nonblocking prompt. */
@@ -128,6 +129,8 @@ const HandoffAckLine = z.object({ ack: z.array(z.string().min(1)) }).strict();
 
 /** A decision sent by `tray.ps1`'s update prompt for one offered version. */
 export interface TrayUpdateAction {
+  prompt: number;
+  deferred: boolean;
   action: "accept" | "later";
   version: string;
 }
@@ -137,6 +140,8 @@ const UpdateActionLine = z
     update: z
       .object({
         action: z.enum(["accept", "later"]),
+        prompt: z.number().int().positive(),
+        deferred: z.boolean(),
         version: z
           .string()
           .max(32)
