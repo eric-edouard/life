@@ -242,10 +242,9 @@ function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   }
   const rows = threadEntryWithRepliesOf(db, id);
   const matched = rows.find((r) => r.id === id);
+  const replyEntry = matched?.replyEntry ?? null;
   const shared =
-    matched?.replyEntry == null
-      ? []
-      : threadEntryWithRepliesOf(db, matched.replyEntry);
+    replyEntry === null ? [] : threadEntryWithRepliesOf(db, replyEntry);
   const combined = [
     ...new Map([...shared, ...rows].map((r) => [r.id, r])).values(),
   ];
