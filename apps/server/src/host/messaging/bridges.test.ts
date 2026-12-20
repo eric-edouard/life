@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -41,6 +42,8 @@ import {
   doublePuppetTokenOf,
   ensureBridgeAdded,
   ensureOwnerHomeserverToken,
+  generateHardenedHomeserverConfig,
+  HOMESERVER_YAML,
   homeserverInstallStepsOf,
   isHomeserverInstalled,
   parseAppKeyValues,
@@ -588,6 +591,7 @@ describe("cancellable bridge installation and lock serialization", () => {
           }
         },
         bundledBridge: () => fakeBuilt,
+        ensureRegistration: () => Promise.resolve(),
         isAdded: () => false,
         needsAppKeys: () => Promise.resolve(false),
         readLogins: () => Promise.resolve([]),
@@ -626,6 +630,7 @@ describe("cancellable bridge installation and lock serialization", () => {
       deps: {
         addHomeserver: () => Promise.resolve(),
         bundledBridge: () => fakeBuilt,
+        ensureRegistration: () => Promise.resolve(),
         isAdded: () => true,
         needsAppKeys: () => Promise.resolve(false),
         readLogins: () => {
@@ -648,6 +653,7 @@ describe("cancellable bridge installation and lock serialization", () => {
           return Promise.resolve();
         },
         bundledBridge: () => fakeBuilt,
+        ensureRegistration: () => Promise.resolve(),
         isAdded: () => true,
         needsAppKeys: () => Promise.resolve(false),
         readLogins: () => Promise.resolve([]),
@@ -657,18 +663,27 @@ describe("cancellable bridge installation and lock serialization", () => {
       signal: queuedAc.signal,
     });
 
-    // Cancel the queued caller before the first releases the lock, then cancel the first.
+    // Cancel the queued caller WHILE the first caller is STILL running: it must reject promptly without waiting.
     queuedAc.abort();
-    ac1.abort();
-    await expect(first).rejects.toSatisfy((e: unknown) => isAbortError(e));
-    await expect(queued).rejects.toSatisfy((e: unknown) => isAbortError(e));
+    await Promise.race([
+      expect(queued).rejects.toSatisfy((e: unknown) => isAbortError(e)),
+      Bun.sleep(500).then(() => {
+        throw new Error(
+          "queued cancelled caller waited for the running caller to finish"
+        );
+      }),
+    ]);
     expect(queuedRan).toBe(false);
 
-    // Next retry succeeds immediately.
+    // Now cancel the first caller and verify the lock releases cleanly for a subsequent Retry.
+    ac1.abort();
+    await expect(first).rejects.toSatisfy((e: unknown) => isAbortError(e));
+
     const retried = await ensureBridgeAdded(whatsapp, {
       deps: {
         addHomeserver: () => Promise.resolve(),
         bundledBridge: () => fakeBuilt,
+        ensureRegistration: () => Promise.resolve(),
         isAdded: () => true,
         needsAppKeys: () => Promise.resolve(false),
         readLogins: () => Promise.resolve([]),
@@ -677,5 +692,156 @@ describe("cancellable bridge installation and lock serialization", () => {
       },
     });
     expect(retried).toStrictEqual({ needsKeys: false });
+  });
+
+  it("never leaves an unhardened homeserver.yaml behind when config generation is cancelled", async () => {
+    const saved = existsSync(HOMESERVER_YAML)
+      ? readFileSync(HOMESERVER_YAML)
+      : undefined;
+    rmSync(HOMESERVER_YAML, { force: true });
+    try {
+      const ac = new AbortController();
+      await expect(
+        generateHardenedHomeserverConfig(ac.signal, (stagingPath) => {
+          writeFileSync(
+            stagingPath,
+            "enable_registration: true\nfederation_domain_whitelist: null\n"
+          );
+          ac.abort();
+          return Promise.resolve();
+        })
+      ).rejects.toSatisfy((e: unknown) => isAbortError(e));
+
+      expect(existsSync(HOMESERVER_YAML)).toBe(false);
+      expect(existsSync(`${HOMESERVER_YAML}.generating`)).toBe(false);
+
+      // Retry publishes a fully hardened loopback-only homeserver.yaml.
+      await generateHardenedHomeserverConfig(undefined, (stagingPath) => {
+        writeFileSync(
+          stagingPath,
+          "enable_registration: true\nfederation_domain_whitelist: null\n"
+        );
+        return Promise.resolve();
+      });
+      const published = readYaml(HOMESERVER_YAML);
+      expect(published.enable_registration).toBe(false);
+      expect(published.federation_domain_whitelist).toStrictEqual([]);
+      expect(published.redaction_retention_period).toBeNull();
+      expect(published.trusted_key_servers).toStrictEqual([]);
+      expect(published.listeners).toStrictEqual([
+        expect.objectContaining({ bind_addresses: ["127.0.0.1"], tls: false }),
+      ]);
+    } finally {
+      if (saved) {
+        writeFileSync(HOMESERVER_YAML, saved);
+      } else {
+        rmSync(HOMESERVER_YAML, { force: true });
+      }
+    }
+  });
+
+  it("recovers bridge registration and homeserver app_service_config_files when cancelled after config.yaml is written", async () => {
+    const savedHs = existsSync(HOMESERVER_YAML)
+      ? readFileSync(HOMESERVER_YAML)
+      : undefined;
+    const bridgeDir = join(BRIDGES, whatsapp.name);
+    rmSync(bridgeDir, { force: true, recursive: true });
+    mkdirSync(join(HOMESERVER_YAML, ".."), { recursive: true });
+    writeFileSync(HOMESERVER_YAML, "app_service_config_files: []\n");
+
+    const dir = mkdtempSync(join(tmpdir(), "bridge-reg-recover-"));
+    const marker = join(dir, "gen-started");
+    const fakeBridge = join(dir, "fake-wa-bridge");
+    // Handles `-c <path> -e` (writes example config) and `-g -c <cfg> -r <reg>` (blocks on first attempt, succeeds on retry).
+    writeFileSync(
+      fakeBridge,
+      `#!/bin/sh
+mode=""
+cfg=""
+reg=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -e) mode="e"; shift ;;
+    -g) mode="g"; shift ;;
+    -c) cfg="$2"; shift 2 ;;
+    -r) reg="$2"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [ "$mode" = "e" ]; then
+  cat > "$cfg" <<'YAML'
+appservice:
+  port: 29318
+bridge: {}
+database: {}
+homeserver: {}
+YAML
+  exit 0
+fi
+if [ "$mode" = "g" ]; then
+  if [ ! -f "${marker}" ]; then
+    touch "${marker}"
+    sleep 30
+  fi
+  printf 'id: whatsapp\nas_token: test-token\n' > "$reg"
+  exit 0
+fi
+exit 1
+`
+    );
+    chmodSync(fakeBridge, 0o755);
+
+    try {
+      const ac = new AbortController();
+      const first = ensureBridgeAdded(whatsapp, {
+        deps: {
+          addHomeserver: () => Promise.resolve(),
+          bundledBridge: () => fakeBridge,
+          needsAppKeys: () => Promise.resolve(false),
+          readLogins: () => Promise.resolve([]),
+          restartBridges: () => Promise.resolve(),
+        },
+        signal: ac.signal,
+      });
+
+      const deadline = Date.now() + 3000;
+      while (!existsSync(marker) && Date.now() < deadline) {
+        await Bun.sleep(20);
+      }
+      expect(existsSync(marker)).toBe(true);
+      ac.abort();
+      await expect(first).rejects.toSatisfy((e: unknown) => isAbortError(e));
+
+      // Config was published atomically, but registration was interrupted.
+      expect(existsSync(join(bridgeDir, "config.yaml"))).toBe(true);
+      expect(existsSync(join(bridgeDir, "registration.yaml"))).toBe(false);
+      expect(existsSync(join(bridgeDir, "registration.yaml.generating"))).toBe(
+        false
+      );
+
+      // Retry runs through real ensureBridgeAdded + ensureRegistration and finishes registration cleanly.
+      const retried = await ensureBridgeAdded(whatsapp, {
+        deps: {
+          addHomeserver: () => Promise.resolve(),
+          bundledBridge: () => fakeBridge,
+          needsAppKeys: () => Promise.resolve(false),
+          readLogins: () => Promise.resolve([]),
+          restartBridges: () => Promise.resolve(),
+        },
+      });
+      expect(retried).toStrictEqual({ needsKeys: false });
+      const regPath = join(bridgeDir, "registration.yaml");
+      expect(existsSync(regPath)).toBe(true);
+      const hs = readYaml(HOMESERVER_YAML);
+      expect(hs.app_service_config_files).toContain(regPath);
+    } finally {
+      rmSync(bridgeDir, { force: true, recursive: true });
+      rmSync(dir, { force: true, recursive: true });
+      if (savedHs) {
+        writeFileSync(HOMESERVER_YAML, savedHs);
+      } else {
+        rmSync(HOMESERVER_YAML, { force: true });
+      }
+    }
   });
 });

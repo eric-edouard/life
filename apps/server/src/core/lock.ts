@@ -388,17 +388,58 @@ export function withSyncLock<T>(
 export function oneAtATimeAcross(path: string, every = 100) {
   const inTurn = oneAtATime();
   mkdirSync(dirname(path), { recursive: true });
-  return <T>(run: () => Promise<T>, signal?: AbortSignal) => {
+  return <T>(run: () => Promise<T>, signal?: AbortSignal): Promise<T> => {
     throwIfAborted(signal);
-    return inTurn(async () => {
-      throwIfAborted(signal);
-      const owner = await waitToTake(path, undefined, every, undefined, signal);
-      try {
-        throwIfAborted(signal);
-        return await run();
-      } finally {
-        releasePath(path, owner);
-      }
+    if (!signal) {
+      return inTurn(async () => {
+        const owner = await waitToTake(path, undefined, every);
+        try {
+          return await run();
+        } finally {
+          releasePath(path, owner);
+        }
+      });
+    }
+    return new Promise<T>((resolve, reject) => {
+      let started = false;
+      const onAbortWhileQueued = () => {
+        if (!started) {
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        }
+      };
+      signal.addEventListener("abort", onAbortWhileQueued, { once: true });
+      const queued = async () => {
+        try {
+          await inTurn(async () => {
+            if (signal.aborted) {
+              return;
+            }
+            const owner = await waitToTake(
+              path,
+              undefined,
+              every,
+              undefined,
+              signal
+            );
+            started = true;
+            signal.removeEventListener("abort", onAbortWhileQueued);
+            try {
+              throwIfAborted(signal);
+              resolve(await run());
+            } catch (error: unknown) {
+              reject(error instanceof Error ? error : new Error(String(error)));
+            } finally {
+              releasePath(path, owner);
+            }
+          });
+        } catch (error: unknown) {
+          signal.removeEventListener("abort", onAbortWhileQueued);
+          if (!started) {
+            reject(error instanceof Error ? error : new Error(String(error)));
+          }
+        }
+      };
+      void queued();
     });
   };
 }

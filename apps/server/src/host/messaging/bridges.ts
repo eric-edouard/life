@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -215,6 +216,12 @@ export interface EnsureBridgeOptions {
       signal?: AbortSignal;
     }) => Promise<void>;
     bundledBridge?: (name: string) => string | undefined;
+    ensureRegistration?: (
+      n: Network,
+      bin: string,
+      dir: string,
+      signal?: AbortSignal
+    ) => Promise<void>;
     isAdded?: (n: Network) => boolean;
     needsAppKeys?: (n: Network) => Promise<boolean>;
     readLogins?: (name: string, signal?: AbortSignal) => Promise<unknown>;
@@ -449,6 +456,70 @@ export async function ensureOwnerHomeserverToken(
 }
 
 /**
+ * Generates `homeserver.yaml` into a temporary staging path, applies Life's mandatory loopback/no-federation/retention
+ * hardening, and atomically publishes `HOMESERVER_YAML` only after hardening succeeds. Cancellation before publication
+ * never leaves an unhardened `homeserver.yaml` behind for a later Retry to adopt.
+ */
+export async function generateHardenedHomeserverConfig(
+  signal?: AbortSignal,
+  generate: (stagingPath: string, sig?: AbortSignal) => Promise<unknown> = (
+    stagingPath,
+    sig
+  ) =>
+    execOk(
+      [
+        PYTHON,
+        "-m",
+        "synapse.app.homeserver",
+        "--server-name",
+        SERVER,
+        "--config-path",
+        stagingPath,
+        "--generate-config",
+        "--report-stats=no",
+      ],
+      { cwd: SYNAPSE_DIR, group: true, signal: sig }
+    )
+): Promise<void> {
+  if (signal?.aborted === true) {
+    throw abortError();
+  }
+  mkdirSync(SYNAPSE_DIR, { recursive: true });
+  const stagingPath = `${HOMESERVER_YAML}.generating`;
+  rmSync(stagingPath, { force: true });
+  try {
+    await generate(stagingPath, signal);
+    if (signal?.aborted === true) {
+      throw abortError();
+    }
+    const c = readYaml(stagingPath);
+    writeYaml(HOMESERVER_YAML, {
+      ...c,
+      app_service_config_files: [],
+      enable_registration: false,
+      federation_domain_whitelist: [],
+      listeners: [
+        {
+          bind_addresses: ["127.0.0.1"],
+          port: PORT,
+          resources: [{ compress: false, names: ["client"] }],
+          tls: false,
+          type: "http",
+          x_forwarded: false,
+        },
+      ],
+      presence: { enabled: false },
+      // The buffer before Life's archive: a deleted message's text is never pruned (.claude/rules/sources.md).
+      redaction_retention_period: null,
+      suppress_key_server_warning: true,
+      trusted_key_servers: [],
+    });
+  } finally {
+    rmSync(stagingPath, { force: true });
+  }
+}
+
+/**
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
  * running; his account and its token (`SECRETS.matrix`, with its password, so a token can be had again).
  */
@@ -487,42 +558,7 @@ async function addHomeserver(
   }
   if (!existsSync(HOMESERVER_YAML)) {
     onStage?.("configuring");
-    await execOk(
-      [
-        PYTHON,
-        "-m",
-        "synapse.app.homeserver",
-        "--server-name",
-        SERVER,
-        "--config-path",
-        HOMESERVER_YAML,
-        "--generate-config",
-        "--report-stats=no",
-      ],
-      { cwd: SYNAPSE_DIR, group: true, signal }
-    );
-    const c = readYaml(HOMESERVER_YAML);
-    writeYaml(HOMESERVER_YAML, {
-      ...c,
-      app_service_config_files: [],
-      enable_registration: false,
-      federation_domain_whitelist: [],
-      listeners: [
-        {
-          bind_addresses: ["127.0.0.1"],
-          port: PORT,
-          resources: [{ compress: false, names: ["client"] }],
-          tls: false,
-          type: "http",
-          x_forwarded: false,
-        },
-      ],
-      presence: { enabled: false },
-      // The buffer before Life's archive: a deleted message's text is never pruned (.claude/rules/sources.md).
-      redaction_retention_period: null,
-      suppress_key_server_warning: true,
-      trusted_key_servers: [],
-    });
+    await generateHardenedHomeserverConfig(signal);
   }
   // The password is kept before his account is made, so a try that stops halfway logs in next time.
   const saved = readOwnerAccount();
@@ -548,7 +584,7 @@ export function setRegistration(path: string, on: boolean): void {
   });
 }
 
-/** Its config, the first time: this homeserver, SQLite, him as its admin, kept as `bridgeConfigOf` says. */
+/** Its config, the first time: generated to a staging file, hardened via `bridgeConfigOf`, and published atomically. */
 async function writeConfig(
   n: Network,
   bin: string,
@@ -556,41 +592,85 @@ async function writeConfig(
   signal?: AbortSignal
 ): Promise<void> {
   const config = configPath(n);
-  await execOk([bin, "-c", config, "-e"], { cwd: dir, group: true, signal });
-  const c = readYaml(config) as Partial<
-    Record<string, Record<string, unknown>>
-  >;
-  const appservice = c.appservice ?? {};
-  const gate = readPortalJoins();
-  writeYaml(
-    config,
-    bridgeConfigOf(
-      {
-        ...c,
-        appservice: {
-          ...appservice,
-          address: `http://127.0.0.1:${appservice.port}`,
-          public_address: undefined,
+  const stagingConfig = `${config}.generating`;
+  rmSync(stagingConfig, { force: true });
+  try {
+    await execOk([bin, "-c", stagingConfig, "-e"], {
+      cwd: dir,
+      group: true,
+      signal,
+    });
+    if (signal?.aborted === true) {
+      throw abortError();
+    }
+    const c = readYaml(stagingConfig) as Partial<
+      Record<string, Record<string, unknown>>
+    >;
+    const appservice = c.appservice ?? {};
+    const gate = readPortalJoins();
+    writeYaml(
+      config,
+      bridgeConfigOf(
+        {
+          ...c,
+          appservice: {
+            ...appservice,
+            address: `http://127.0.0.1:${appservice.port}`,
+            public_address: undefined,
+          },
+          bridge: { ...c.bridge, permissions: { [OWNER]: "admin" } },
+          database: {
+            ...c.database,
+            type: "sqlite3-fk-wal",
+            uri: `file:${n.name}.db?_txlock=immediate`,
+          },
+          homeserver: {
+            ...c.homeserver,
+            address: HOMESERVER_URL,
+            domain: SERVER,
+          },
         },
-        bridge: { ...c.bridge, permissions: { [OWNER]: "admin" } },
-        database: {
-          ...c.database,
-          type: "sqlite3-fk-wal",
-          uri: `file:${n.name}.db?_txlock=immediate`,
-        },
-        homeserver: {
-          ...c.homeserver,
-          address: HOMESERVER_URL,
-          domain: SERVER,
-        },
-      },
-      { asToken: doublePuppetTokenOf(gate), gate, network: n.name }
-    )
-  );
-  await execOk(
-    [bin, "-g", "-c", config, "-r", join(dir, "registration.yaml")],
-    { cwd: dir, group: true, signal }
-  );
+        { asToken: doublePuppetTokenOf(gate), gate, network: n.name }
+      )
+    );
+  } finally {
+    rmSync(stagingConfig, { force: true });
+  }
+}
+
+/**
+ * Ensures `registration.yaml` is atomically generated and registered in `homeserver.yaml`. Safe to re-run after an
+ * interrupted setup where `config.yaml` was already published before registration finished.
+ */
+async function ensureRegistration(
+  n: Network,
+  bin: string,
+  dir: string,
+  signal?: AbortSignal
+): Promise<void> {
+  if (signal?.aborted === true) {
+    throw abortError();
+  }
+  const config = configPath(n);
+  const regPath = join(dir, "registration.yaml");
+  if (!existsSync(regPath)) {
+    const stagingReg = `${regPath}.generating`;
+    rmSync(stagingReg, { force: true });
+    try {
+      await execOk([bin, "-g", "-c", config, "-r", stagingReg], {
+        cwd: dir,
+        group: true,
+        signal,
+      });
+      if (signal?.aborted === true) {
+        throw abortError();
+      }
+      chmodSync(stagingReg, 0o600);
+      renameSync(stagingReg, regPath);
+    } finally {
+      rmSync(stagingReg, { force: true });
+    }
+  }
   setRegistration(join(BRIDGES, n.name, "registration.yaml"), true);
 }
 
@@ -623,6 +703,7 @@ export async function ensureBridgeAdded(
   const restart = deps?.restartBridges ?? restartBridges;
   const syncBin = deps?.syncBundledBridge ?? syncBundledBridge;
   const writeBridge = deps?.writeConfig ?? writeConfig;
+  const ensureReg = deps?.ensureRegistration ?? ensureRegistration;
   return await inBridgeTurn(async () => {
     const built = resolveBuilt(n.name);
     if (!(built && existsSync(built))) {
@@ -639,6 +720,7 @@ export async function ensureBridgeAdded(
       onStage?.("configuring");
       await writeBridge(n, bin, dir, signal);
     }
+    await ensureReg(n, bin, dir, signal);
     onStage?.("starting_server");
     await restart(signal);
     const keys = await checkKeys(n);
