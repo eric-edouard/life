@@ -128,7 +128,7 @@ export const HeartbeatUpload = z
         heavyWorkAllowed: z
           .boolean()
           .describe(
-            "False while Low Power Mode or heat holds back analysis and speech uploads"
+            "False while the phone defers speech processing or uploads"
           ),
         lastErrorStatus: z
           .int()

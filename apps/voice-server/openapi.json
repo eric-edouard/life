@@ -383,7 +383,7 @@
               },
               "heavyWorkAllowed": {
                 "type": "boolean",
-                "description": "False while Low Power Mode or heat holds back analysis and speech uploads"
+                "description": "False while the phone defers speech processing or uploads"
               },
               "lastErrorStatus": {
                 "type": "integer",

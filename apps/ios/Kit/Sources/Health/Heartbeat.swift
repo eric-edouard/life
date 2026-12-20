@@ -105,7 +105,7 @@ public struct Heartbeat: Codable, Sendable, Equatable {
         public var storedThrough: Date?
         /// Audio analysis jobs out of tries; each launch gives each one more.
         public var failedJobs: Int
-        /// False while Low Power Mode or heat holds back analysis and every speech upload.
+        /// False while the phone defers speech processing or uploads.
         public var heavyWorkAllowed: Bool
 
         public init(

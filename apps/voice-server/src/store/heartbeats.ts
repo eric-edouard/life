@@ -1,5 +1,6 @@
 import type { z } from "@hono/zod-openapi";
-import { clock, DAY } from "@life/server/src/core/clock";
+import { clock, DAY, MIN, SECOND } from "@life/server/src/core/clock";
+import { reportToDeveloper } from "@life/server/src/core/developer-reporting";
 import type { Db } from "@voice/db";
 import { heartbeats } from "@voice/db/schema";
 import { and, asc, desc, gte, isNotNull, lte, sql } from "drizzle-orm";
@@ -8,7 +9,15 @@ import type { Heartbeat, HeartbeatUpload } from "../shared/index";
 import { pruneDeviceReports } from "./diagnostics";
 import { DEFAULT_TIME_ZONE, setOwnerTimeZone } from "./owner-clock";
 
+// This measures queued audio, not time spent stuck. The queue may already be draining.
+const largeQueue = (h: z.infer<typeof HeartbeatUpload> | null) =>
+  (h?.uploads?.unsentSeconds ?? 0) >= (5 * MIN) / SECOND;
+
 export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
+  const at = Date.parse(h.observedAt);
+  const age = clock().getTime() - at;
+  const check = largeQueue(h) && age >= 0 && age < 5 * MIN;
+  const previous = check ? latestHeartbeat(db) : null;
   const stored = db
     .insert(heartbeats)
     .values({
@@ -23,6 +32,22 @@ export function storeHeartbeat(db: Db, h: z.infer<typeof HeartbeatUpload>) {
   pruneDeviceReports(db);
   if (h.timeZone !== undefined && h.timeZone !== "") {
     refreshOwnerTimeZone(db);
+  }
+  // Share error reports (Settings → General) lets PostHog EU receive a fixed category only.
+  // Never send the heartbeat or its queue length. Use observation time to check consent.
+  if (
+    stored.length > 0 &&
+    check &&
+    h.uploads &&
+    !largeQueue(previous) &&
+    (!previous || at > Date.parse(previous.observedAt))
+  ) {
+    const category = h.uploads.failing
+      ? "speech_upload_failing"
+      : h.uploads.heavyWorkAllowed
+        ? "speech_upload_waiting"
+        : "speech_upload_deferred";
+    reportToDeveloper(Bun.env.LIFE_STATE_DIR, category, at);
   }
   return stored.length > 0;
 }

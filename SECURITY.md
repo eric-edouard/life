@@ -392,7 +392,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - Optional developer reporting to PostHog EU (`eu.i.posthog.com`, `core/developer-reporting.ts`). Settings → General
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
-  disk exception, app, server or host failure. Share feature usage sends an event for an answered phone ask or a
+  disk exception, app, server or host failure. When a phone first reports at least five minutes of unsent speech,
+  it also sends a fixed category (upload failing, deferred or waiting). The heartbeat, queue length and audio stay
+  out of developer reports. Share feature usage sends an event for an answered phone ask or a
   phone message search, and the iPhone's onboarding and pendant pairing steps: his paired phone posts them to its
   Life (`POST /reporting/phone`, his phone's app only, `http/phone-reporting-route.ts`), which forwards only fixed
   event names, enum fields (the step, Omi or Limitless, the connection state, the failure class), the pendant's

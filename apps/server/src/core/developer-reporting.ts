@@ -33,6 +33,9 @@ const Failures = z.enum([
   "server_error",
   "host_crash",
   "run_error",
+  "speech_upload_failing",
+  "speech_upload_deferred",
+  "speech_upload_waiting",
 ]);
 const Features = z.enum(["life_asked", "messages_searched"]);
 // The phone's onboarding and pendant pairing (`POST /reporting/phone`): fixed names and enums, the pendant's firmware

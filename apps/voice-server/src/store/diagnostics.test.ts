@@ -10,6 +10,8 @@ import {
 } from "bun:test";
 import { randomUUID } from "node:crypto";
 
+import { clock, MIN, SECOND } from "@life/server/src/core/clock";
+import * as reporting from "@life/server/src/core/developer-reporting";
 import { diagnostics, heartbeats } from "@voice/db/schema";
 
 import { createApp } from "../app";
@@ -167,6 +169,48 @@ test("each iPhone keeps its own newest build, and since when it runs it", async 
       seenAt: "2026-10-06T11:00:00.000Z",
     },
   ]);
+});
+
+test("only a fresh, newly observed large speech queue reports a fixed diagnostic", async () => {
+  const report = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => {}
+  );
+  const now = clock().getTime();
+  const send = async (
+    ms: number,
+    unsentSeconds: number,
+    failing = false,
+    heavyWorkAllowed = true,
+    id = randomUUID()
+  ) => {
+    const response = await post("/health/heartbeat", {
+      ...heartbeat(id, new Date(now + ms).toISOString()),
+      uploads: { failedJobs: 0, failing, heavyWorkAllowed, unsentSeconds },
+    });
+    expect(response.status).toBe(200);
+  };
+  try {
+    await send(-6 * MIN, 400);
+    await send(-12 * SECOND, 299);
+    await send(-13 * SECOND, 500);
+    const id = randomUUID();
+    await send(-10 * SECOND, 300, false, true, id);
+    await send(-9 * SECOND, 580);
+    await send(-8 * SECOND, 0);
+    await send(-7 * SECOND, 300, false, true, id);
+    await send(-6 * SECOND, 350, false, false);
+    await send(-5 * SECOND, 5);
+    await send(-4 * SECOND, 900, true, false);
+    await send(-3 * SECOND, 0);
+    await send(MIN, 600);
+    expect(report.mock.calls).toEqual([
+      [Bun.env.LIFE_STATE_DIR, "speech_upload_waiting", now - 10 * SECOND],
+      [Bun.env.LIFE_STATE_DIR, "speech_upload_deferred", now - 6 * SECOND],
+      [Bun.env.LIFE_STATE_DIR, "speech_upload_failing", now - 4 * SECOND],
+    ]);
+  } finally {
+    report.mockRestore();
+  }
 });
 
 test("a heartbeat keeps the phone's upload side: why speech may be late", async () => {

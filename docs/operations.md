@@ -522,6 +522,13 @@ first.
 
 ## Setup progress
 
+For a phone with audio waiting, check the last paired heartbeat locally. Five minutes of **queued speech**
+is an amount, not the age of a stall. With Share error reports on, a fresh heartbeat crossing that threshold
+produces one PostHog EU `$exception_fingerprint` per observed backlog. `speech_upload_failing` means the phone
+reported a failure, `speech_upload_deferred` means it was holding work back, and `speech_upload_waiting`
+gives no cause. It may be catching up normally. The version is the computer's. A stable link can go six hours
+between reports. Offline, duplicate and late reports can leave gaps. No event proves that an upload succeeded.
+
 Mac and Windows installs report setup's progress to PostHog EU while setup is unfinished (`reporting.setup`, `host/windows/setup-reporting.ts`;
 what leaves is in `SECURITY.md`). One install is one `distinct_id`. Run these HogQL queries in PostHog's SQL editor or
 through `/api/projects/<id>/query/`.

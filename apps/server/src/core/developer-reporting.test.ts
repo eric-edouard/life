@@ -11,6 +11,22 @@ const errors = Reporting.parse({ diagnostics: [id, start] });
 const usage = Reporting.parse({ analytics: [id, start] });
 
 describe("developer reporting", (): void => {
+  it("speech queue reports use only current diagnostics consent", () => {
+    for (const event of [
+      "speech_upload_waiting",
+      "speech_upload_deferred",
+      "speech_upload_failing",
+    ] as const) {
+      expect(captureOf(undefined, event, start)).toBeUndefined();
+      expect(captureOf(usage, event, start)).toBeUndefined();
+      expect(captureOf(errors, event, start - 1)).toBeUndefined();
+      expect(captureOf(errors, event, start)).toMatchObject({
+        event: "$exception",
+        properties: { distinct_id: id, $exception_fingerprint: event },
+      });
+    }
+  });
+
   it("no consent, wrong channel, old or malformed reports never leave", (): void => {
     expect(captureOf(undefined, "crash", start)).toBeUndefined();
     expect(captureOf(usage, "app_error", start)).toBeUndefined();
