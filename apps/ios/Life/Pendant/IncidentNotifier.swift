@@ -403,7 +403,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
 /// after 25 s so a false alarm never lingers in Notification Center.
 @MainActor
 enum HeyLifeLocalFeedback {
-    nonisolated static let id = "life.hey-life.local"
+    nonisolated static let id = ThreadNotification.localWakeId
     private static var autoClearTask: Task<Void, Never>?
 
     static func notify() {
@@ -415,7 +415,7 @@ enum HeyLifeLocalFeedback {
         content.body = "On it."
         content.sound = .default
         content.interruptionLevel = .timeSensitive
-        content.userInfo = ["route": "thread"]
+        content.userInfo = ThreadNotification.localWakeUserInfo
         let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { _ in }
         autoClearTask?.cancel()

@@ -153,6 +153,9 @@ import Wire
         let userInfo: [AnyHashable: Any] = try #require(payloads[kind])
         #expect(NotificationRoute(userInfo: userInfo) == route, "\(kind)")
     }
+    #expect(
+        NotificationRoute(userInfo: ThreadNotification.localWakeUserInfo)
+            == .thread(pushId: nil, entryId: nil, life: nil, client: nil))
 }
 
 @Test internal func exactAlertNotificationRoutesToMatchingMessage() throws {

@@ -192,6 +192,10 @@ extension UNNotificationContent {
     nonisolated fileprivate func written(
         byThread read: ThreadRead?, kind: String?, life: URL?, client: String?
     ) -> UNNotificationContent {
+        // Clear any instant local "On it." wake alert so the real Mac push replaces it even when locked.
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [
+            ThreadNotification.localWakeId
+        ])
         guard let read,
             let preview: ThreadNotification = .of(kind: kind, read: read),
             let content = mutableCopy() as? UNMutableNotificationContent

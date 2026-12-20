@@ -8,6 +8,10 @@ public struct ThreadNotification: Sendable, Equatable {
     public static let endedCategory = "life.thread.ended"
     public static let reply = "life.thread.reply"
     public static let stop = "life.thread.stop"
+    /// Fixed identifier and routing payload for the instant local "On it." wake notification, shared with
+    /// `NotificationService` so a real `thread.*` APNs push clears it even while the phone is locked.
+    public static let localWakeId = "life.hey-life.local"
+    public static let localWakeUserInfo: [String: String] = ["kind": "thread.heard"]
     public enum Action: Sendable, Equatable {
         case reply(String)
         case stop
