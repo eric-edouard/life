@@ -13,9 +13,12 @@ param([string]$Icon, [string]$BrokenIcon, [int]$SupervisorPid, [string]$Exe, [st
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 
 # The stdin reader runs on its own thread: the menu's clicks must be handled while the host is silent.
+# The supervisor spawns tray.ps1 hidden (STARTF_USESHOWWINDOW + SW_HIDE), so Windows overrides the process's first
+# ShowWindow call with SW_HIDE; LifeWin.EnsureVisible follows up when the HWND is still hidden.
 Add-Type -TypeDefinition @"
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 public static class LifeStdin {
   public static volatile string Line;
@@ -27,6 +30,23 @@ public static class LifeStdin {
     });
     t.IsBackground = true;
     t.Start();
+  }
+}
+public static class LifeWin {
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+  public static bool EnsureVisible(IntPtr hWnd, bool activate) {
+    if (hWnd == IntPtr.Zero) return false;
+    int cmd = activate ? 1 : 4;
+    if (!IsWindowVisible(hWnd)) {
+      ShowWindow(hWnd, cmd);
+      if (!IsWindowVisible(hWnd)) {
+        ShowWindow(hWnd, cmd);
+      }
+    }
+    if (activate) { SetForegroundWindow(hWnd); }
+    return IsWindowVisible(hWnd);
   }
 }
 "@
@@ -104,6 +124,11 @@ function Prop($obj, $name) {
 $notify = New-Object System.Windows.Forms.NotifyIcon
 $notify.Text = "Life"
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
+$menu.add_Opened({
+  if ($menu.IsHandleCreated -and -not [LifeWin]::IsWindowVisible($menu.Handle)) {
+    [void][LifeWin]::EnsureVisible($menu.Handle, $false)
+  }
+})
 $notify.ContextMenuStrip = $menu
 $notify.add_MouseClick({ $notify.ContextMenuStrip.Show([System.Windows.Forms.Cursor]::Position) })
 
@@ -289,8 +314,15 @@ function ShowUpdatePrompt($u, [bool]$activate) {
     $script:updateLaterButton = $later
     ApplyUpdatePromptContent $u
     $form.Show()
-    if ($activate) { $form.Activate() }
-    Note "update-prompt"
+    $shown = $false
+    if (-not $form.IsDisposed) {
+      $shown = [LifeWin]::EnsureVisible($form.Handle, $activate)
+      if ($activate) {
+        $form.BringToFront()
+        $form.Activate()
+      }
+    }
+    if ($shown) { Note "update-prompt" } else { Note "update-prompt-hidden" }
     return
   }
   ApplyUpdatePromptContent $u
@@ -299,7 +331,11 @@ function ShowUpdatePrompt($u, [bool]$activate) {
       $script:updateForm.WindowState = [System.Windows.Forms.FormWindowState]::Normal
     }
     $script:updateForm.Show()
-    $script:updateForm.Activate()
+    if (-not $script:updateForm.IsDisposed) {
+      [void][LifeWin]::EnsureVisible($script:updateForm.Handle, $true)
+      $script:updateForm.BringToFront()
+      $script:updateForm.Activate()
+    }
   }
 }
 

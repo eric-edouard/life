@@ -48,6 +48,7 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text;
 public static class UpdateProbeWin {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -58,10 +59,28 @@ public static class UpdateProbeWin {
   [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow f, IntPtr l);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static List<IntPtr> WindowsOf(int process) {
     var found = new List<IntPtr>();
     EnumWindows((h, l) => { uint pid; GetWindowThreadProcessId(h, out pid); if (pid == process && IsWindowVisible(h)) found.Add(h); return true; }, IntPtr.Zero);
     return found;
+  }
+  public static string[] AllWindowsOf(int process) {
+    var found = new List<string>();
+    EnumWindows((h, l) => {
+      uint pid;
+      GetWindowThreadProcessId(h, out pid);
+      if (pid == process) {
+        var cls = new StringBuilder(128);
+        var txt = new StringBuilder(128);
+        GetClassName(h, cls, cls.Capacity);
+        GetWindowText(h, txt, txt.Capacity);
+        found.Add(string.Format("hwnd=0x{0:X} visible={1} class={2} title={3}", h.ToInt64(), IsWindowVisible(h), cls, txt));
+      }
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
   }
 }
 "@
@@ -96,6 +115,13 @@ $AE = [System.Windows.Automation.AutomationElement]
 $all = [System.Windows.Automation.Condition]::TrueCondition
 $rootEl = $AE::RootElement
 
+function DiagnoseTray {
+  $alive = [bool](Get-Process -Id $TrayPid -ErrorAction SilentlyContinue)
+  $wins = @([UpdateProbeWin]::AllWindowsOf($TrayPid))
+  $winText = if ($wins.Count -gt 0) { $wins -join '; ' } else { '<none>' }
+  return "trayPid=$TrayPid alive=$alive windows=[$winText]"
+}
+
 function WaitFor([string]$what, [int]$seconds, [scriptblock]$done) {
   $until = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $until) {
@@ -103,7 +129,7 @@ function WaitFor([string]$what, [int]$seconds, [scriptblock]$done) {
     if ($r) { return $r }
     Start-Sleep -Milliseconds 250
   }
-  throw "Timed out after ${seconds}s waiting for $what"
+  throw "Timed out after ${seconds}s waiting for $what ($(DiagnoseTray))"
 }
 
 function FindPromptWindow {
@@ -255,7 +281,7 @@ switch ($Action) {
         Start-Sleep -Milliseconds 250
       }
     }
-    if (-not $found) { throw "No way opened the tray menu to '$itemName'" }
+    if (-not $found) { throw "No way opened the tray menu to '$itemName' ($(DiagnoseTray))" }
     if (-not [UpdateProbeAcc]::Do($found.Handle, $found.Name)) { throw "Tray menu lost '$itemName'" }
     Write-Output "opened:$Target"
   }
@@ -305,13 +331,19 @@ function Start-Life([string]$From) {
   Wait-Until { (Test-Gateway) -and (Get-TrayPid) } 120 'the gateway and tray to start'
   return (Get-TrayPid)
 }
+function Read-LogTail([string]$Path, [int]$Lines = 12) {
+  if (!(Test-Path -LiteralPath $Path)) { return '<missing>' }
+  return ((Get-Content -LiteralPath $Path -Tail $Lines -ErrorAction SilentlyContinue) -join ' | ')
+}
 function Invoke-Uia([string]$Action, [int]$TrayPid, [string]$Target = '', [switch]$WithEllipsis, [int]$Timeout = 60) {
   $argsList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $uiaHelper, '-Action', $Action, '-TrayPid', $TrayPid, '-TimeoutSeconds', $Timeout)
   if ($Target) { $argsList += @('-Target', $Target) }
   if ($WithEllipsis) { $argsList += '-WithEllipsis' }
   $output = & $ps5 @argsList 2>&1
   if ($LASTEXITCODE -ne 0) {
-    throw "UI automation '$Action' failed ($LASTEXITCODE): $($output -join "`n")"
+    $trayTail = Read-LogTail (Join-Path $life 'Logs/tray.log')
+    $supTail = Read-LogTail (Join-Path $life 'Logs/life-supervisor.log')
+    throw "UI automation '$Action' failed ($LASTEXITCODE): $($output -join "`n")`ntray.log: $trayTail`nsupervisor.log: $supTail"
   }
   return ($output -join "`n").Trim()
 }
