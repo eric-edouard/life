@@ -6,7 +6,7 @@ import { WINDOWS } from "./platform";
 // Git, run synchronously: one command, the code a checkout holds, the files it scans, a commit of named paths.
 
 const NULL_DEVICE = WINDOWS ? "NUL" : "/dev/null";
-const STRIPPED_DATA_GIT_ENV = new Set([
+const STRIPPED_DATA_GIT_ENV: readonly string[] = [
   "GIT_ALTERNATE_OBJECT_DIRECTORIES",
   "GIT_COMMON_DIR",
   "GIT_CONFIG",
@@ -16,11 +16,11 @@ const STRIPPED_DATA_GIT_ENV = new Set([
   "GIT_INDEX_FILE",
   "GIT_OBJECT_DIRECTORY",
   "GIT_WORK_TREE",
-]);
+];
 const isStrippedDataGitKey = (key: string): boolean => {
   const upper = key.toUpperCase();
   return (
-    STRIPPED_DATA_GIT_ENV.has(upper) ||
+    STRIPPED_DATA_GIT_ENV.includes(upper) ||
     upper.startsWith("GIT_CONFIG_KEY_") ||
     upper.startsWith("GIT_CONFIG_VALUE_")
   );
