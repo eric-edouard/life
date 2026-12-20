@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type {
   AssignmentRow,
   EventRow,
@@ -11,20 +13,26 @@ import { shownEntryOf } from "../../host/owner-requests/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import type { MainSessionScreen } from "../../wire/main-session-wire";
+import { MainSessionScreen } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
+import {
+  forwardedAskReceiptOf,
+  handedEntryOfAsk,
+  threadEntryScreenOf,
+} from "../store/forwarded-ask-reads";
+
+export { forwardedAskReceiptOf } from "../store/forwarded-ask-reads";
+
+const AskEventPayload = z.object({ ask: z.string().optional() }).loose();
 
 /** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
-export const screenOf = (stored: string | null | undefined) =>
-  stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
-
-/** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
-export const forwardedAskReceiptOf = (db: AgentService["db"], ask: string) =>
-  db
-    .query<{ assignment_id: string; rowid: number }, [string, string]>(
-      "select assignment_id, rowid from event where name = ? and event_id = ?"
-    )
-    .get(ASK_TOLD, ask);
+export const screenOf = (stored: string | null | undefined) => {
+  if (stored === null || stored === undefined || stored === "") {
+    return {};
+  }
+  const parsed: unknown = JSON.parse(stored);
+  return { screen: MainSessionScreen.parse(parsed) };
+};
 
 /** His words the main session handed to one agent (`after.to`, an assignment); else a spoken ask. */
 export const toldToOf = (a: LedgerEntry) =>
@@ -48,11 +56,7 @@ export const isSuperseded = (
 const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
   typeof a.after.entry === "number"
     ? a.after.entry
-    : db
-        .query<{ entryId: number }, [string, string]>(
-          "select entry_id as entryId from handed_work where assignment_id = ? and handed_at = ?"
-        )
-        .get(String(a.after.to), a.at)?.entryId;
+    : handedEntryOfAsk(db, String(a.after.to), a.at);
 
 /**
  * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its
@@ -75,7 +79,11 @@ export function readForwardedOwnerAsk(
   }
   const a = readLedgerAskById(ask);
   if (
-    !(a?.instruction && isSpokenOrForwardedOwnerAsk(a) && toldToOf(a)) ||
+    !(
+      a?.instruction &&
+      isSpokenOrForwardedOwnerAsk(a) &&
+      toldToOf(a) !== undefined
+    ) ||
     isSuperseded(db, String(a.after.to), a)
   ) {
     throw notDone(`no told ask ${ask} was received here.`);
@@ -89,13 +97,7 @@ export function readForwardedOwnerAsk(
     entry,
     // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
     ...screenOf(
-      entry === undefined
-        ? undefined
-        : db
-            .query<{ screen: string | null }, [number]>(
-              "select screen from thread_entry where id = ?"
-            )
-            .get(entry)?.screen
+      entry === undefined ? undefined : threadEntryScreenOf(db, entry)
     ),
     // The matter the main session handed it on (`forward_owner_ask_to_agent` `matter`).
     matter: typeof a.after.matter === "string" ? a.after.matter : undefined,
@@ -113,8 +115,9 @@ export function forwardedWordsOf(
     if (e.name !== ASK_TOLD) {
       return [];
     }
-    const { ask } = JSON.parse(e.payload) as { ask?: string };
-    if (typeof ask !== "string") {
+    const parsedPayload: unknown = JSON.parse(e.payload);
+    const { ask } = AskEventPayload.parse(parsedPayload);
+    if (ask === undefined) {
       return [];
     }
     try {
