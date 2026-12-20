@@ -142,9 +142,11 @@ const SHARED_RECEIPT_CODE = [
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
 ] as const;
-// `owner-request-pages.ts` (the owner-request prompts' version pointers and their composition) is in no code digest:
-// what it renders is checked whole against each receipt's recorded systems (`renderedSystemProblemsOf`), so a version
-// bump stales only the stages whose rendered prompt it changes (the owner's yes of 19 Dec 2026).
+// `owner-request-pages.ts` (the owner-request prompts' version pointers and their composition) is in no code digest,
+// and `agent-packet.ts` is omitted from `main-session` and `answer-first` (kept on `agent-service-brief`, whose input
+// packet it builds): what they render is checked whole against each receipt's recorded systems
+// (`renderedSystemProblemsOf`), so an edit stales only the stages whose rendered prompt it changes (the owner's choices
+// of 19 Dec 2026 and 20 Dec 2026).
 const ASK_NEED_PAGE_CODE = ["apps/server/src/memory/asks/needs.ts"] as const;
 const OWNER_REQUEST_RULES_CODE = [
   ...ASK_NEED_PAGE_CODE,
@@ -155,20 +157,14 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/agent-packet.ts",
   ],
-  "answer-first": [
-    "apps/server/src/agent-service/assignments/agent-packet.ts",
-    "apps/server/src/wire/answer-blocks.ts",
-  ],
+  "answer-first": ["apps/server/src/wire/answer-blocks.ts"],
   "ask-pages": [],
   "ask-push-page": [],
   "first-turn": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
   ],
-  "main-session": [
-    "apps/server/src/agent-service/assignments/agent-packet.ts",
-    "apps/server/src/wire/answer-blocks.ts",
-  ],
+  "main-session": ["apps/server/src/wire/answer-blocks.ts"],
   "main-session-carried": [
     "apps/server/src/agent-service/main-session/main-session-fresh.ts",
   ],

@@ -411,6 +411,51 @@ describe("a version pointer edit", (): void => {
   });
 });
 
+describe("an agent-packet edit", (): void => {
+  const AgentPacket =
+    "apps/server/src/agent-service/assignments/agent-packet.ts";
+  const stageEntries = (["main-session", "answer-first"] as const).map(
+    (stage) => ({
+      entry: Object.entries(readPromptVersions()).find(
+        ([f]) => stageOf(f) === stage
+      ) ?? ["", { rechecked: "", sha256: "" }],
+      stage,
+    })
+  );
+
+  it("stales only agent-service-brief's code digest, leaving main-session and answer-first fresh", async (): Promise<void> => {
+    expect(staleStagesFor({ [AgentPacket]: "v2" })).toStrictEqual([
+      "agent-service-brief",
+    ]);
+    const rendered = await Promise.all(
+      stageEntries.map(({ entry: [file, version] }) =>
+        renderedSystemProblemsOf(file, version)
+      )
+    );
+    expect(rendered).toEqual([[], []]);
+  });
+
+  it("still stales main-session and answer-first when their rendered system text changes", async (): Promise<void> => {
+    const results = await Promise.all(
+      stageEntries.map(async ({ entry: [file, version], stage }) => ({
+        problems: await renderedSystemProblemsOf(
+          file,
+          version,
+          async (s, f, item) =>
+            `${await readStageSystem(s, f, item)} A real text change.`
+        ),
+        stage,
+      }))
+    );
+    for (const { problems, stage } of results) {
+      expect(problems.length).toBe(
+        new Map(Object.entries(STAGES)).get(stage)?.cases.length ?? -1
+      );
+      expect(problems[0]).toContain("stale live receipt");
+    }
+  });
+});
+
 describe("receiptCodeDigest fixtures and shared core", (): void => {
   it("isolates per-stage fixtures while keeping shared core global", (): void => {
     const fixtureEdit = readReceiptFixture({
