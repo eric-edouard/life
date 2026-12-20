@@ -80,6 +80,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+private struct LifeMenuBarLabel: View {
+    let broken: Bool
+    @ObservedObject var updates: MacUpdates
+
+    var body: some View {
+        MenuBarIcon(broken: broken, hasUpdate: updates.hasUpdate)
+    }
+}
+
 @main
 struct LifeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -89,7 +98,11 @@ struct LifeApp: App {
         MenuBarExtra {
             MenuBar(supervisor: supervisor, updates: delegate.updates)
         } label: {
-            MenuBarIcon(broken: supervisor.isBroken)
+            if let updates = delegate.updates {
+                LifeMenuBarLabel(broken: supervisor.isBroken, updates: updates)
+            } else {
+                MenuBarIcon(broken: supervisor.isBroken)
+            }
         }
         .menuBarExtraStyle(.window)
     }

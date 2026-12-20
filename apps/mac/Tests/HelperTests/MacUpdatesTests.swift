@@ -19,4 +19,24 @@ import Testing
             #expect((MacUpdates.release(in: bundle) != nil) == expected)
         }
     }
+
+    @Test("mac-updates-menu-discoverability: pending updates mark the menu bar icon and clear on session end")
+    func menuDiscoverability() {
+        #expect(!MenuBarIcon.isMarked(broken: false, hasUpdate: false))
+        #expect(MenuBarIcon.accessibilityLabel(broken: false, hasUpdate: false) == "Life")
+        #expect(MenuBarIcon.isMarked(broken: false, hasUpdate: true))
+        #expect(MenuBarIcon.accessibilityLabel(broken: false, hasUpdate: true) == "Life: update available")
+        #expect(MenuBarIcon.isMarked(broken: true, hasUpdate: false))
+        #expect(MenuBarIcon.accessibilityLabel(broken: true, hasUpdate: false) == "Life: something needs you")
+        #expect(MenuBarIcon.isMarked(broken: true, hasUpdate: true))
+        #expect(MenuBarIcon.accessibilityLabel(broken: true, hasUpdate: true) == "Life: something needs you")
+
+        let updates = MacUpdates()
+        #expect(updates.supportsGentleScheduledUpdateReminders)
+        #expect(!updates.hasUpdate)
+        updates.noteUpdateAvailable()
+        #expect(updates.hasUpdate)
+        updates.standardUserDriverWillFinishUpdateSession()
+        #expect(!updates.hasUpdate)
+    }
 }

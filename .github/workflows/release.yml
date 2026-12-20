@@ -244,6 +244,10 @@ jobs:
     env:
       LIFE_VERSION: ${{ needs.release.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mac-release
@@ -253,6 +257,15 @@ jobs:
         with:
           name: windows-release
           path: dist/windows
+      - name: Embed approved release notes in update feeds
+        env:
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+        run: |
+          args=(--version "$LIFE_VERSION" --notes dist/approved-notes.md --appcast dist/updates/appcast.xml)
+          if [ "$WINDOWS_RESULT" = "success" ]; then
+            args+=(--windows dist/windows/releases.win.json)
+          fi
+          bun scripts/release/embed-release-notes.ts "${args[@]}"
       # A failed attestation publishes nothing.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import Sparkle
@@ -22,6 +23,8 @@ import SwiftUI
 
     func apply(automatic: Bool) {
         let updater = controller.updater
+        // Updates install only when accepted in Sparkle's prompt, never silently in the background or on quit.
+        updater.automaticallyDownloadsUpdates = false
         updater.automaticallyChecksForUpdates = automatic
         guard !started else { return }
         started = true
@@ -33,7 +36,12 @@ import SwiftUI
         // A broken helper must not strand an installation or opt it in to automatic checks.
         if !started { apply(automatic: false) }
         guard controller.updater.canCheckForUpdates else { return }
+        NSApp.activate()
         controller.checkForUpdates(nil)
+    }
+
+    func noteUpdateAvailable() {
+        hasUpdate = true
     }
 
     // Sparkle still owns the prompt. A scheduled alert can sit behind other windows for a menu bar app.
@@ -42,7 +50,7 @@ import SwiftUI
     nonisolated func standardUserDriverWillHandleShowingUpdate(
         _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
     ) {
-        MainActor.assumeIsolated { hasUpdate = true }
+        MainActor.assumeIsolated { noteUpdateAvailable() }
     }
 
     nonisolated func standardUserDriverWillFinishUpdateSession() {
@@ -55,7 +63,12 @@ struct UpdateRow: View {
 
     var body: some View {
         Button(action: updates.check) {
-            HStack {
+            HStack(spacing: Brand.Spacing.s) {
+                if updates.hasUpdate {
+                    Circle()
+                        .fill(Brand.flag)
+                        .frame(width: Brand.Size.statusDot, height: Brand.Size.statusDot)
+                }
                 Text(updates.hasUpdate ? "Update available…" : "Check for Updates…")
                 Spacer()
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
