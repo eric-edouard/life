@@ -66,6 +66,7 @@ extension Setup {
             return
         }
         paired = true
+        pairCheckNote = nil
         hideCode()
         Task {
             do { try await host.sleep(.seconds(3)) } catch { return }

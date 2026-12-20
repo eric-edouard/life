@@ -155,12 +155,14 @@ internal struct SetupRenderedUITests {
         try? await Task.sleep(for: .milliseconds(50))
         #expect(appliedPolicies == [.regular, .accessory])
 
-        let firstSetup: Setup = .init(supervisor: supervisor, host: host, pageID: "sources")
+        let firstSetup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "sources")
         await firstSetup.refresh()
         firstSetup.openFullDiskAccess()
         firstSetup.pause()
 
-        let relaunchedSetup: Setup = .init(supervisor: supervisor, host: host)
+        let relaunchedSetup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } })
         defer { relaunchedSetup.pause() }
         await relaunchedSetup.refresh()
         #expect(relaunchedSetup.step == .sources)
@@ -298,20 +300,12 @@ internal struct SetupRenderedUITests {
                 // no real child process spawned
             })
         defer { supervisor.stop() }
-        let host: SetupHost = RenderedSetupHarness.makeHost(
-            defaults: defaults,
-            sleep: { duration in
-                if duration >= .seconds(60) {
-                    try await Task.sleep(for: duration)
-                } else {
-                    try await Task.sleep(for: .milliseconds(5))
-                }
-            }
-        ) { args, _ in
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
             if args == ["pair", "--link"] { return (0, "life://pair?code=ABC123", "") }
             return (0, "{}", "")
         }
-        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "pair")
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "pair")
         defer { setup.pause() }
         await setup.refresh()
 
@@ -331,6 +325,7 @@ internal struct SetupRenderedUITests {
         #expect(checkAgain.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         #expect(!setup.paired)
+        #expect(setup.pairCheckNote?.contains("hasn’t confirmed pairing") == true)
 
         isPaired.withLock { $0 = true }
         let secondCheck: AnyObject = try #require(
@@ -338,8 +333,11 @@ internal struct SetupRenderedUITests {
         #expect(secondCheck.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
         #expect(setup.paired)
+        #expect(setup.pairCheckNote == nil)
         let pairedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(pairedText.contains("Paired"))
+        #expect(!pairedText.contains("hasn’t confirmed pairing"))
+        #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
     }
 
     @Test("rendered-pair-address-failure-recovers-via-try-again")

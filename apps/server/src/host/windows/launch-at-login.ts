@@ -10,13 +10,14 @@ export interface RunKeyResult {
   code: number;
   ok: boolean;
   stderr: string;
+  stdout?: string;
 }
 
 /** `reg` with `args`: the one way Life edits the registry, quietly and without a window. */
 const reg = (...args: string[]): RunKeyResult => {
   const result = Bun.spawnSync(["reg", ...args], {
     stderr: "pipe",
-    stdout: "ignore",
+    stdout: "pipe",
     timeout: 10_000,
     windowsHide: true,
   });
@@ -25,10 +26,12 @@ const reg = (...args: string[]): RunKeyResult => {
     code,
     ok: code === 0,
     stderr: result.stderr.toString().trim(),
+    stdout: result.stdout.toString(),
   };
 };
 
-const MISSING_VALUE = /unable to find|cannot find/iu;
+// `reg query <RUN_KEY>` lists each value as `<indent><VALUE><spaces>REG_<TYPE>...`, invariant across Windows locales.
+const VALUE_PRESENT = new RegExp(`^\\s+${VALUE}\\s+REG_`, "im");
 
 /** Life starts at login as `exe` (the supervisor's own path by default). */
 export const writeRunKey = (
@@ -45,8 +48,8 @@ export const removeRunKey = (
   if (deleted.ok) {
     return deleted;
   }
-  const checked = run("query", RUN_KEY, "/v", VALUE);
-  if (!checked.ok && MISSING_VALUE.test(checked.stderr)) {
+  const listed = run("query", RUN_KEY);
+  if (listed.ok && !VALUE_PRESENT.test(listed.stdout ?? "")) {
     return { code: 0, ok: true, stderr: "" };
   }
   return deleted;
