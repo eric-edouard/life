@@ -1,7 +1,7 @@
 import Foundation
 
 /// Protocol generations describe breaking changes. TestFlight builds move independently.
-public struct PhoneCompatibility: Sendable, Equatable {
+public struct PhoneVersionFit: Sendable, Equatable {
     public enum Advice: Sendable, Equatable {
         case updateComputer, updatePhone, newerBuild(String)
     }

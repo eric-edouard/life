@@ -31,7 +31,7 @@ const fixture = () => {
     dir,
     enabled: () => true,
     now: () => at,
-    pilot: () => "20261218.1422",
+    pilot: (): string | undefined => "20261218.1422",
     paired: (id: string) => id === "phone",
   };
   const app = admittedPort(hostUpdateRoutes(host), verify);
@@ -180,11 +180,18 @@ test("recovery gets fresh process evidence only through a serving connector", as
   }
 });
 
-test("the paired phone learns compatibility even without a desktop offer", async () => {
+test("the paired phone learns version support even without a desktop offer or pilot build", async () => {
   using f = fixture();
   f.publish({ at: f.status.at - MIN });
   const reply = await f.request("phone");
   expect(reply.status).toBe(204);
   expect(reply.headers.get("Life-Protocol")).toBe("1-1");
   expect(reply.headers.get("Life-Pilot-Build")).toBe("20261218.1422");
+  for (const absent of [undefined, ""]) {
+    f.host.pilot = () => absent;
+    const noPilot = await f.request("phone");
+    expect(noPilot.status).toBe(204);
+    expect(noPilot.headers.get("Life-Protocol")).toBe("1-1");
+    expect(noPilot.headers.has("Life-Pilot-Build")).toBe(false);
+  }
 });

@@ -155,8 +155,8 @@ struct SettingsScreen: View {
         SettingsScroll(spacing: Metrics.Spacing.l) {
             VStack(spacing: Metrics.Spacing.l) {
                 if search.isEmpty
-                    || "Computer updates iPhone updates TestFlight compatibility".localizedCaseInsensitiveContains(
-                        search)
+                    || "Computer updates iPhone updates TestFlight version support"
+                        .localizedCaseInsensitiveContains(search)
                 {
                     HostUpdateRow(inSettings: true)
                 }

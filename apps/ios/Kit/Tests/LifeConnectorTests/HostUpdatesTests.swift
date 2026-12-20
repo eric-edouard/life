@@ -117,9 +117,9 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
 
 @Test func phoneProtocolOverlapAndPilotBuildAreIndependent() {
     func check(_ range: String?, _ pilot: String? = "20261218.1422", installed: String = "20261218.0922")
-        -> PhoneCompatibility
+        -> PhoneVersionFit
     {
-        PhoneCompatibility(range: range, pilot: pilot, installed: installed, supported: 2...3)
+        PhoneVersionFit(range: range, pilot: pilot, installed: installed, supported: 2...3)
     }
     #expect(check("1-1").advice == .updateComputer)
     #expect(check("4-5", nil).advice == .updatePhone)
@@ -136,7 +136,7 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
 @MainActor @Test func phoneNoticeSurvivesIdleUpdaterButClearsOnDisconnect() async throws {
     let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
     let updates = HostUpdates()
-    let check = PhoneCompatibility(range: "2-2", pilot: nil, installed: nil)
+    let check = PhoneVersionFit(range: "2-2", pilot: nil, installed: nil)
     _ = await updates.refresh(paired) { _, _ in .inactive(check) }
     #expect(updates.showsInInbox && !updates.showsComputerInInbox)
     _ = await updates.refresh(paired) { _, _ in .status(try snapshot("available"), check) }
@@ -150,9 +150,9 @@ private func snapshot(_ phase: String, _ current: String = "1.0.0", deferred: Bo
 @MainActor @Test func inboxBadgeCountsEachDeviceOnce() async throws {
     let paired = PairedLife(origin: testURL("https://example.invalid"), generation: 1)
     let updates = HostUpdates()
-    let newer = PhoneCompatibility(range: "1-1", pilot: "20260102.1200", installed: "20260101.1200")
-    let computer = PhoneCompatibility(range: "1-1", pilot: nil, installed: nil, supported: 2...2)
-    let phone = PhoneCompatibility(range: "2-2", pilot: nil, installed: nil)
+    let newer = PhoneVersionFit(range: "1-1", pilot: "20260102.1200", installed: "20260101.1200")
+    let computer = PhoneVersionFit(range: "1-1", pilot: nil, installed: nil, supported: 2...2)
+    let phone = PhoneVersionFit(range: "2-2", pilot: nil, installed: nil)
     let offer = try snapshot("available")
     _ = await updates.refresh(paired) { _, _ in .status(offer) }
     #expect(updates.inboxWaitingCount == 1)

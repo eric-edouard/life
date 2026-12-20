@@ -372,7 +372,7 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
   `bun scripts/release/pilot-feed.ts` for a read-only comparison. Paired computers check the
   feed at most hourly while the phone is active. TestFlight decides access.
 - Keep paired GET /host-update readable across breaking changes. Its Life-Protocol header and iPhone
-  PhoneCompatibility each start at generation 1 through 1. Keep the range for additive changes.
+  PhoneVersionFit each start at generation 1 through 1. Keep the range for additive changes.
   For a break, expand support first where possible, ship both sides, then raise the minimum when
   old support is removed. Test both disjoint directions and overlap. Never infer support from build dates.
 

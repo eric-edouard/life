@@ -66,7 +66,7 @@ struct HostUpdateRow: View {
         }
     }
 
-    private func phoneRow(_ check: PhoneCompatibility?) -> some View {
+    private func phoneRow(_ check: PhoneVersionFit?) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             switch check?.advice {
             case .updateComputer:
@@ -76,7 +76,7 @@ struct HostUpdateRow: View {
             case .newerBuild(let build):
                 Text("A newer iPhone build is on TestFlight (\(build)).").font(.threadBody)
             case nil:
-                Text(check?.isKnown == true ? "This iPhone and computer are compatible." : "Compatibility unknown.")
+                Text(check?.isKnown == true ? "This iPhone and computer work together." : "Version support unknown.")
                     .font(.threadBody)
             }
             if inSettings, let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
