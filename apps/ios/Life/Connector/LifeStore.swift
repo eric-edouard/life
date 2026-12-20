@@ -181,7 +181,11 @@ final class LifeStore {
             guard file.id.wholeMatch(of: /file_[a-f0-9]{64}/) != nil,
                 ![".", ".."].contains((file.name as NSString).lastPathComponent)
             else { return }
-            try? FileManager.default.removeItem(at: LifeStore.keptFile(file))
+            do {
+                try FileManager.default.removeItem(at: LifeStore.keptFile(file))
+            } catch {
+                appEvent("life.evict_file_failed", ["error": "\(error)"])
+            }
         }
         thread.traceAsk = { appEvent("life.ask", $0) }
         self.cache = cache

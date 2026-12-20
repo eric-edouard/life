@@ -145,7 +145,11 @@ final class SyncStore {
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(8.0))
         if let client {
             Task {
-                try? await client.postWake(source: DeviceKind.limitless.deviceID, start: start, end: end)
+                do {
+                    try await client.postWake(source: DeviceKind.limitless.deviceID, start: start, end: end)
+                } catch {
+                    appEvent("wake.post_failed", ["error": "\(error)"])
+                }
                 run(audio: false)
             }
         } else {
