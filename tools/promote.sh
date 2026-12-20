@@ -1,7 +1,7 @@
 #!/bin/zsh
 # promote.sh [step|now|status|pause <promotion|admissions>|resume <promotion|admissions>|approve <sha> <reviewer> <token> [note]|
 #             claim <batch> <thread>|report <batch> <thread> repaired|unrepaired <causes json>|
-#             release [vX.Y.0]|release-notes <version> <file> --audit safe --token <token>|install|mail <subject> <text>]
+#             release [vX.Y.0]|release-notes <version> <file> --audit safe --token <token>|testflight|install|mail <subject> <text>]
 # Verifies main snapshots and moves production, which releases ship (scripts/doors/promotion.ts). Its LaunchAgent runs
 # every 5 min (one step); a new batch starts at most every 30 min (LIFE_PROMOTION_INTERVAL_MIN) when main has unverified work.
 # Each step runs production's own promoter from a clean production checkout, never the code it verifies. The live
@@ -50,6 +50,36 @@ kick_next_step() {
   return 0
 }
 
+release_tf_lock() {
+  trap - EXIT
+  [[ $(<"$ST/testflight.lock/pid") == $$ ]] 2>/dev/null && rm -rf "$ST/testflight.lock"
+  return 0
+}
+
+take_tf_lock() {
+  repeat 2; do
+    mkdir "$ST/testflight.lock" 2>/dev/null && { print $$ >"$ST/testflight.lock/pid"; trap 'release_tf_lock' EXIT; return 0 }
+    kill -0 $(cat "$ST/testflight.lock/pid" 2>/dev/null) 2>/dev/null || { rm -rf "$ST/testflight.lock"; continue }
+    return 1
+  done
+  return 1
+}
+
+# Start TestFlight delivery detached on its own lock so signing never blocks promotion or uses a moving checkout.
+kick_testflight() {
+  local runner=$ST/promote.sh
+  [[ -f "$runner" ]] || return 0
+  local log=$ST/testflight.log
+  { : >>"$log"; } 2>/dev/null || log=/dev/null
+  (
+    cd "$ST" 2>/dev/null || true
+    unset LIFE_PROMOTION_ROOT
+    trap '' HUP
+    /bin/zsh "$runner" testflight </dev/null >>"$log" 2>&1 &!
+  ) </dev/null >/dev/null 2>&1 || true
+  return 0
+}
+
 trusted() {
   git -C $REPO fetch -q origin +refs/heads/production:refs/remotes/origin/production || return 1
   [[ -d $TRUSTED ]] || git -C $REPO worktree add -q --detach $TRUSTED origin/production || return 1
@@ -64,11 +94,31 @@ case ${1:-step} in
 step|now)
   take_lock || exit 0
   trusted || { print "could not refresh the production checkout" >&2; exit 1 }
-  [[ -f $COMMON/life-release/paused-promotion && -f $COMMON/life-promotion-paused ]] &&
+  if [[ -f $COMMON/life-release/paused-promotion ]] || grep -q '"awaitingTestFlight"[[:space:]]*:[[:space:]]*true' "$COMMON/life-release/pending.json" 2>/dev/null; then
+    git -C $TRUSTED fetch -q origin --tags || true
     (cd $TRUSTED && bun scripts/release/release-cut.ts resume-if-published) || true
+  fi
+  if [[ -f $COMMON/life-release/testflight.json ]] &&
+    (cd $TRUSTED && bun scripts/release/testflight-delivery.ts needs-worker >/dev/null 2>&1); then
+    kick_testflight
+  fi
   cd $TRUSTED && bun scripts/doors/promotion.ts step ${${1:#step}:+--now} ;;
+testflight)
+  take_tf_lock || exit 0
+  if [[ -n $LIFE_PROMOTION_ROOT ]]; then
+    W=$REPO
+    R=$LIFE_PROMOTION_ROOT
+  else
+    ready || { print "could not prepare the production checkout" >&2; exit 1 }
+    W=$TRUSTED
+    R=$TRUSTED
+  fi
+  git -C "$REPO" fetch -q origin +refs/heads/production:refs/remotes/origin/production --tags || true
+  cd "$W" && bun "$R/scripts/release/testflight-delivery.ts" run ;;
 status)
   ready && cd $TRUSTED && bun scripts/doors/promotion.ts status
+  [[ -f $COMMON/life-release/testflight.json ]] &&
+    (cd $TRUSTED && bun scripts/release/testflight-delivery.ts status) || true
   tail -5 $COMMON/life-promotion.log 2>/dev/null ;;
 pause|resume)
   [[ $2 == (promotion|admissions) ]] || { print "usage: promote.sh $1 promotion|admissions"; exit 1 }
@@ -140,5 +190,5 @@ install)
 </dict></plist>
 EOF
   launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL" ;;
-*) print "usage: promote.sh [step|now|status|pause|resume|approve|claim|report|release|release-notes|install]"; exit 1 ;;
+*) print "usage: promote.sh [step|now|status|pause|resume|approve|claim|report|release|release-notes|testflight|install]"; exit 1 ;;
 esac

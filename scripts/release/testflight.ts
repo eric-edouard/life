@@ -1,132 +1,400 @@
+// The iPhone app on TestFlight: archived, dSYM-verified, exported, and delivered to the app's internal Pilots group
+// via `asc` with a durable attempted receipt pinned before upload and ASC confirmation/reconciliation.
+// Manual usage:
+//   bun scripts/release/testflight.ts [--notes "what to test"] [--force]
+// It adds no testers and targets only the internal group "Pilots" (no external beta or beta app review).
 import { join } from "node:path";
 
-import { buildNumber, HOUR } from "@life/server/src/core/clock";
+import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 
-import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
+import { maskCredentials } from "../gates/scrub-check";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import { archive, verifyAppSymbols } from "./dsyms";
-
-// The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
-//   bun scripts/release/testflight.ts [--notes "what to test"]
-// It adds no one. A pilot becomes a tester when the owner makes them an App Store Connect user with the least role
-// (docs/plans/2026-11-28-packaging/spec.md); an internal group holds those users, and a build added to it needs no
-// beta review. The app's record must exist in App Store Connect (the bundle id in `project.yml`); `asc auth` is set up.
-
-const {
-  values: { notes },
-} = parseScriptArgs({
-  options: {
-    notes: { type: "string" },
-  },
-  usage: 'usage: bun scripts/release/testflight.ts [--notes "what to test"]',
-});
-
-// An owner-facing build: the release lane.
-await inHeavyLane("release");
+import type {
+  AscRunner,
+  ConfirmedDelivery,
+  ManualAttempt,
+  PilotsTarget,
+  TestFlightState,
+} from "./testflight-state";
+import {
+  appendConfirmedDelivery,
+  defaultAscRunner,
+  knownBuildNumbersOf,
+  listAscBuilds,
+  PILOTS_GROUP_NAME,
+  pickPinnedBuildNumber,
+  readIosProjectConfig,
+  readTestFlightState,
+  reconcileBuildOnAsc,
+  RELEASE_DIR_NAME,
+  RELEASE_TIMEOUT,
+  resolvePilotsTarget,
+  upsertManualAttempt,
+  writeTestFlightState,
+} from "./testflight-state";
 
 const ROOT = join(import.meta.dir, "../..");
-const IOS = join(ROOT, "apps", "ios");
-const bundleId: string = project.settings.base.PHONE_BUNDLE_ID;
 
-const asc = async (...args: string[]) =>
-  JSON.parse(await execOk(["asc", ...args, "--output", "json"])) as {
-    data: { id: string; attributes: { name: string } }[];
-  };
-const [app] = (await asc("apps", "list", "--bundle-id", bundleId)).data;
-if (!app) {
-  throw new Error(
-    `no app ${bundleId} in App Store Connect: the owner creates its record once`
-  );
-}
-const [group] = (
-  await asc("testflight", "groups", "list", "--app", app.id, "--internal")
-).data;
-if (!group) {
-  throw new Error(`${app.attributes.name} has no internal TestFlight group`);
+interface BuildAndPublishOptions {
+  beforeUpload: () => Promise<void>;
+  buildNumber: string;
+  commit: string;
+  developmentTeam: string;
+  notes?: string;
+  runAsc?: AscRunner;
+  scriptRoot?: string;
+  sourceDir: string;
+  target: PilotsTarget;
 }
 
-// The build number is the UTC build time (`buildNumber`, as install-phone.ts makes it): it only grows.
-const build = buildNumber();
-const RELEASE_TIMEOUT: number = HOUR / 2;
-const createArchive = async (archivePath: string): Promise<void> => {
+/**
+ * Unlocks distribution signing, generates the Xcode project, archives from `sourceDir`, retains & verifies dSYMs
+ * against `commit`, exports an IPA, invokes `beforeUpload` for the durable attempted receipt, then publishes to Pilots.
+ */
+const archiveExportAndPublish = async (
+  options: BuildAndPublishOptions
+): Promise<void> => {
+  const runAsc = options.runAsc ?? defaultAscRunner;
+  const scriptRoot = options.scriptRoot ?? ROOT;
+  const iosDir = join(options.sourceDir, "apps", "ios");
+
+  // Unlocked here, before the export signs: a locked signing keychain makes codesign ask the owner for its password.
   await execOk(
     [
-      "asc",
-      "xcode",
-      "archive",
-      "--project",
-      join(IOS, "Life.xcodeproj"),
-      "--scheme",
-      "Life",
-      "--archive-path",
-      archivePath,
-      "--xcodebuild-flag=-allowProvisioningUpdates",
-      "--xcodebuild-flag=-skipPackagePluginValidation",
-      `--xcodebuild-flag=CURRENT_PROJECT_VERSION=${build}`,
+      "bun",
+      join(scriptRoot, "scripts/release/ota-signing.ts"),
+      options.developmentTeam,
     ],
-    { timeout: RELEASE_TIMEOUT }
+    { cwd: scriptRoot, timeout: RELEASE_TIMEOUT }
+  );
+  await execOk(["bun", "run", "ios:project"], {
+    cwd: options.sourceDir,
+    timeout: RELEASE_TIMEOUT,
+  });
+
+  await withScratchDir("life-testflight-", async (tmp) => {
+    const archivePath = join(tmp, "Life.xcarchive");
+    const ipaPath = join(tmp, "Life.ipa");
+
+    await runAsc(
+      [
+        "xcode",
+        "archive",
+        "--project",
+        join(iosDir, "Life.xcodeproj"),
+        "--scheme",
+        "Life",
+        "--archive-path",
+        archivePath,
+        "--xcodebuild-flag=-allowProvisioningUpdates",
+        "--xcodebuild-flag=-skipPackagePluginValidation",
+        `--xcodebuild-flag=CURRENT_PROJECT_VERSION=${options.buildNumber}`,
+      ],
+      RELEASE_TIMEOUT
+    );
+    // Retain symbols before anything can leave this machine, even if publication later times out.
+    const kept = await archive(
+      join(archivePath, "dSYMs"),
+      "*.dSYM",
+      options.commit
+    );
+    await verifyAppSymbols(
+      join(archivePath, "Products/Applications/Life.app/Life"),
+      kept.binaries
+    );
+    await runAsc(
+      [
+        "xcode",
+        "export",
+        "--archive-path",
+        archivePath,
+        "--ipa-path",
+        ipaPath,
+        "--xcodebuild-flag=-allowProvisioningUpdates",
+      ],
+      RELEASE_TIMEOUT
+    );
+
+    // Durable attempted receipt with pinned build number is written strictly before any bytes upload to ASC.
+    await options.beforeUpload();
+
+    await runAsc(
+      [
+        "publish",
+        "testflight",
+        "--app",
+        options.target.appId,
+        "--group",
+        options.target.groupId,
+        "--wait",
+        "--ipa",
+        ipaPath,
+        "--build-number",
+        options.buildNumber,
+        ...(options.notes !== undefined && options.notes !== ""
+          ? ["--test-notes", options.notes, "--locale", "en-US"]
+          : []),
+      ],
+      RELEASE_TIMEOUT
+    );
+  });
+};
+
+const manualStateDirOf = (): string => {
+  const override = Bun.env.LIFE_TESTFLIGHT_STATE_DIR?.trim();
+  if (override !== undefined && override !== "") {
+    return override;
+  }
+  const common = gitOut(ROOT, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]);
+  return join(common, RELEASE_DIR_NAME);
+};
+
+const checkManualDuplicateGuard = async (
+  stateDir: string,
+  state: TestFlightState,
+  commit: string,
+  isClean: boolean,
+  force: boolean
+): Promise<TestFlightState> => {
+  if (!isClean || force) {
+    return state;
+  }
+  const existingConfirmed = state.confirmed.find(
+    (entry) => entry.commit === commit
+  );
+  if (existingConfirmed !== undefined) {
+    throw new Error(
+      `Commit ${commit.slice(0, 7)} was already delivered to ${PILOTS_GROUP_NAME} (build ${existingConfirmed.buildNumber}); pass --force to upload another build`
+    );
+  }
+  const activeAuto =
+    state.attempt?.commit === commit &&
+    (state.attempt.status === "uploading" ||
+      state.attempt.status === "uncertain")
+      ? state.attempt
+      : undefined;
+  if (activeAuto !== undefined) {
+    throw new Error(
+      `Commit ${commit.slice(0, 7)} already has an unsettled automated TestFlight upload (build ${activeAuto.buildNumber ?? "pending"}); wait for reconciliation first`
+    );
+  }
+  const activeManual = state.manualAttempts.find(
+    (entry) =>
+      entry.commit === commit &&
+      !entry.dirty &&
+      (entry.status === "uploading" || entry.status === "uncertain")
+  );
+  if (activeManual === undefined) {
+    return state;
+  }
+  const reconciled = await reconcileBuildOnAsc(defaultAscRunner, {
+    appId: activeManual.appId,
+    buildNumber: activeManual.buildNumber,
+    groupId: activeManual.groupId,
+  });
+  const now = clock().toISOString();
+  if (reconciled.outcome === "confirmed") {
+    const confirmedEntry: ConfirmedDelivery = {
+      appId: activeManual.appId,
+      buildId: reconciled.buildId,
+      buildNumber: activeManual.buildNumber,
+      commit,
+      confirmedAt: now,
+      groupId: activeManual.groupId,
+      groupName: PILOTS_GROUP_NAME,
+      source: "manual",
+    };
+    await writeTestFlightState(stateDir, {
+      ...state,
+      confirmed: appendConfirmedDelivery(state.confirmed, confirmedEntry),
+      manualAttempts: upsertManualAttempt(state.manualAttempts, {
+        ...activeManual,
+        buildId: reconciled.buildId,
+        status: "confirmed",
+        updatedAt: now,
+      }),
+    });
+    throw new Error(
+      `Commit ${commit.slice(0, 7)} was already delivered to ${PILOTS_GROUP_NAME} (reconciled build ${activeManual.buildNumber}); pass --force to upload another build`
+    );
+  }
+  if (
+    reconciled.outcome === "processing" ||
+    reconciled.outcome === "valid-not-in-group"
+  ) {
+    throw new Error(
+      `Manual TestFlight build ${activeManual.buildNumber} for ${commit.slice(0, 7)} is already on ASC (${reconciled.outcome}); refusing blind duplicate upload`
+    );
+  }
+  await writeTestFlightState(stateDir, {
+    ...state,
+    manualAttempts: upsertManualAttempt(state.manualAttempts, {
+      ...activeManual,
+      error: maskCredentials(reconciled.detail),
+      status: "failed",
+      updatedAt: now,
+    }),
+  });
+  throw new Error(
+    `Previous manual TestFlight upload ${activeManual.buildNumber} for ${commit.slice(0, 7)} did not complete (${reconciled.detail}); pass --force to upload a fresh build`
   );
 };
-// Unlocked here, before the export signs: a locked signing keychain makes codesign ask the owner for its password.
-await execOk(
-  [
-    "bun",
-    "scripts/release/ota-signing.ts",
-    project.settings.base.DEVELOPMENT_TEAM,
-  ],
-  { cwd: ROOT, timeout: RELEASE_TIMEOUT }
-);
-await execOk(["bun", "run", "ios:project"], { cwd: ROOT });
-await withScratchDir("life-testflight-", async (tmp) => {
-  const archivePath = join(tmp, "Life.xcarchive");
-  const ipaPath = join(tmp, "Life.ipa");
 
-  await createArchive(archivePath);
-  // Retain symbols before anything can leave this machine, even if publication later times out.
-  const kept = await archive(
-    join(archivePath, "dSYMs"),
-    "*.dSYM",
-    gitOut(ROOT, ["rev-parse", "HEAD"])
+const runManualCli = async (): Promise<void> => {
+  const {
+    values: { force, notes },
+  } = parseScriptArgs({
+    options: {
+      force: { type: "boolean" },
+      notes: { type: "string" },
+    },
+    usage:
+      'usage: bun scripts/release/testflight.ts [--notes "what to test"] [--force]',
+  });
+
+  // An owner-facing build: the release lane.
+  await inHeavyLane("release");
+
+  const commit = gitOut(ROOT, ["rev-parse", "HEAD"]);
+  const isClean = gitOut(ROOT, ["status", "--porcelain"]) === "";
+  const stateDir = manualStateDirOf();
+  let state = await checkManualDuplicateGuard(
+    stateDir,
+    await readTestFlightState(stateDir),
+    commit,
+    isClean,
+    force === true
   );
-  await verifyAppSymbols(
-    join(archivePath, "Products/Applications/Life.app/Life"),
-    kept.binaries
+
+  const projectConfig = await readIosProjectConfig(ROOT);
+  const target = await resolvePilotsTarget(
+    defaultAscRunner,
+    projectConfig.bundleId
   );
-  await execOk(
-    [
-      "asc",
-      "xcode",
-      "export",
-      "--archive-path",
-      archivePath,
-      "--ipa-path",
-      ipaPath,
-      "--xcodebuild-flag=-allowProvisioningUpdates",
-    ],
-    { timeout: RELEASE_TIMEOUT }
+  const existingBuilds = await listAscBuilds(defaultAscRunner, target.appId);
+  const usedNumbers = knownBuildNumbersOf(state);
+  for (const existing of existingBuilds) {
+    usedNumbers.add(existing.version);
+  }
+  const build = pickPinnedBuildNumber(clock(), usedNumbers);
+  const startedAt = clock().toISOString();
+
+  const manualReceipt: ManualAttempt = {
+    appId: target.appId,
+    buildNumber: build,
+    commit,
+    dirty: !isClean,
+    groupId: target.groupId,
+    groupName: PILOTS_GROUP_NAME,
+    startedAt,
+    status: "uploading",
+    updatedAt: startedAt,
+  };
+
+  const uploadState = { started: false };
+  try {
+    await archiveExportAndPublish({
+      beforeUpload: async (): Promise<void> => {
+        uploadState.started = true;
+        state = {
+          ...state,
+          manualAttempts: upsertManualAttempt(
+            state.manualAttempts,
+            manualReceipt
+          ),
+        };
+        await writeTestFlightState(stateDir, state);
+      },
+      buildNumber: build,
+      commit,
+      developmentTeam: projectConfig.developmentTeam,
+      notes,
+      sourceDir: ROOT,
+      target,
+    });
+  } catch (error: unknown) {
+    if (uploadState.started) {
+      const updatedAt = clock().toISOString();
+      const masked = maskCredentials(
+        error instanceof Error ? error.message : String(error)
+      );
+      await writeTestFlightState(stateDir, {
+        ...state,
+        manualAttempts: upsertManualAttempt(state.manualAttempts, {
+          ...manualReceipt,
+          error: masked,
+          status: "uncertain",
+          updatedAt,
+        }),
+      });
+    }
+    throw error;
+  }
+
+  const confirmedAt = clock().toISOString();
+  const verification = await reconcileBuildOnAsc(defaultAscRunner, {
+    appId: target.appId,
+    buildNumber: build,
+    groupId: target.groupId,
+  });
+  if (verification.outcome !== "confirmed") {
+    const detail =
+      verification.outcome === "valid-not-in-group"
+        ? `ASC build ${build} (${verification.buildId}) is VALID but not in ${PILOTS_GROUP_NAME}`
+        : verification.detail;
+    await writeTestFlightState(stateDir, {
+      ...state,
+      manualAttempts: upsertManualAttempt(state.manualAttempts, {
+        ...manualReceipt,
+        buildId: "buildId" in verification ? verification.buildId : undefined,
+        error: maskCredentials(detail),
+        status: "uncertain",
+        updatedAt: confirmedAt,
+      }),
+    });
+    throw new Error(
+      `TestFlight upload ${build} could not be confirmed in ${PILOTS_GROUP_NAME}: ${detail}`
+    );
+  }
+
+  const confirmedEntry: ConfirmedDelivery = {
+    appId: target.appId,
+    buildId: verification.buildId,
+    buildNumber: build,
+    commit,
+    confirmedAt,
+    groupId: target.groupId,
+    groupName: PILOTS_GROUP_NAME,
+    source: "manual",
+  };
+  await writeTestFlightState(stateDir, {
+    ...state,
+    confirmed: isClean
+      ? appendConfirmedDelivery(state.confirmed, confirmedEntry)
+      : state.confirmed,
+    manualAttempts: upsertManualAttempt(state.manualAttempts, {
+      ...manualReceipt,
+      buildId: verification.buildId,
+      status: "confirmed",
+      updatedAt: confirmedAt,
+    }),
+  });
+  process.stdout.write(
+    `${target.appName} ${build} is on TestFlight, group ${target.groupName}.\n`
   );
-  await execOk(
-    [
-      "asc",
-      "publish",
-      "testflight",
-      "--app",
-      app.id,
-      "--group",
-      group.id,
-      "--wait",
-      "--ipa",
-      ipaPath,
-      "--build-number",
-      build,
-      ...(notes ? ["--test-notes", notes, "--locale", "en-US"] : []),
-    ],
-    { timeout: RELEASE_TIMEOUT }
-  );
-});
-console.log(
-  `${app.attributes.name} ${build} is on TestFlight, group ${group.attributes.name}.`
-);
+};
+
+if (import.meta.main) {
+  await runManualCli();
+}
+
+export type { BuildAndPublishOptions };
+export { archiveExportAndPublish };
