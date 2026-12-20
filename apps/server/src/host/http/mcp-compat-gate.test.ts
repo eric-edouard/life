@@ -560,6 +560,75 @@ function parseSwiftEncodableStructs(
   return map;
 }
 
+/**
+ * Parses `func readPages(...)` and its `ReadPageRequest(...)` call directly from `ReadPages.swift`
+ * so changes to default parameter values (e.g. `history: Bool? = false`) or new fields are never missed.
+ */
+function parseReadPagesHelper(readPagesSwift: string): {
+  alwaysKeys: string[];
+  nilDefaultParams: Set<string>;
+  paramToWireKey: Map<string, string>;
+} {
+  const sigMatch = /\bfunc\s+readPages\(/u.exec(readPagesSwift);
+  if (sigMatch === null) {
+    throw new Error("ReadPages.swift: missing func readPages(...)");
+  }
+  const sigBody = balancedBodyAfter(
+    readPagesSwift,
+    sigMatch.index + sigMatch[0].length,
+    "(",
+    ")"
+  );
+  const nilDefaultParams = new Set<string>();
+  const nonNilDefaultParams = new Set<string>();
+  for (const param of splitTopLevelArgs(sigBody)) {
+    const m =
+      /^(?:_\s+)?(?<name>[A-Za-z_]\w*)\s*:\s*[^=]+(?:[=]\s*(?<def>.+))?$/u.exec(
+        param
+      );
+    const name = m?.groups?.name;
+    if (name === undefined) {
+      continue;
+    }
+    const def = m?.groups?.def?.trim();
+    if (def === "nil") {
+      nilDefaultParams.add(name);
+    } else if (def !== undefined) {
+      nonNilDefaultParams.add(name);
+    }
+  }
+
+  const reqMatch = /ReadPageRequest\(/u.exec(readPagesSwift);
+  if (reqMatch === null) {
+    throw new Error("ReadPages.swift: missing ReadPageRequest(...) call");
+  }
+  const reqBody = balancedBodyAfter(
+    readPagesSwift,
+    reqMatch.index + reqMatch[0].length,
+    "(",
+    ")"
+  );
+  const alwaysKeys: string[] = [];
+  const paramToWireKey = new Map<string, string>();
+  for (const arg of splitTopLevelArgs(reqBody)) {
+    const kv = /^(?<key>[A-Za-z_]\w*)\s*:\s*(?<val>.+)$/u.exec(arg);
+    const key = kv?.groups?.key;
+    const val = kv?.groups?.val?.trim();
+    if (key === undefined || val === undefined) {
+      continue;
+    }
+    if (nilDefaultParams.has(val)) {
+      paramToWireKey.set(val, key);
+    } else if (nonNilDefaultParams.has(val) || val !== "nil") {
+      alwaysKeys.push(key);
+      if (/^[A-Za-z_]\w*$/u.test(val)) {
+        paramToWireKey.set(val, key);
+      }
+    }
+  }
+  return { alwaysKeys, nilDefaultParams, paramToWireKey };
+}
+
 /** Extracts `(toolName, argKeys)` for EVERY `readPages` and `client.call` site in `LifeAPI.swift`. */
 function extractLifeApiCallArgs(
   lifeApi: string,
@@ -571,6 +640,13 @@ function extractLifeApiCallArgs(
   uncovered: string[];
 }[] {
   const structs = parseSwiftEncodableStructs(swiftSources);
+  const readPagesEntry = [...swiftSources.entries()].find(([p]) =>
+    p.endsWith("/ReadPages.swift")
+  );
+  if (readPagesEntry === undefined) {
+    throw new Error("ReadPages.swift missing from Swift sources");
+  }
+  const readPagesHelper = parseReadPagesHelper(readPagesEntry[1]);
   const extracted: {
     argKeys: string[];
     source: string;
@@ -578,17 +654,36 @@ function extractLifeApiCallArgs(
     uncovered: string[];
   }[] = [];
 
-  // 1. Paged calls: `readPages("<tool>", ...)` send `limit`, `cursor`, `ifNot`, plus optional `history`.
-  for (const match of lifeApi.matchAll(
-    /readPages\(\s*"(?<tool>[a-z_]+)"(?<rest>[^)]*)\)/gu
-  )) {
-    const tool = match.groups?.tool ?? "";
-    const rest = match.groups?.rest ?? "";
-    const argKeys = ["limit", "cursor", "ifNot"];
-    if (/\bhistory\s*:/u.test(rest)) {
-      argKeys.push("history");
+  // 1. Paged calls: derive keys dynamically from `ReadPages.swift` (`readPages` signature + `ReadPageRequest` call).
+  for (const match of lifeApi.matchAll(/readPages\(/gu)) {
+    const callBody = balancedBodyAfter(
+      lifeApi,
+      match.index + match[0].length,
+      "(",
+      ")"
+    );
+    const args = splitTopLevelArgs(callBody);
+    const toolMatch = /^"(?<tool>[a-z_]+)"$/u.exec(args[0] ?? "");
+    if (toolMatch?.groups?.tool === undefined) {
+      continue;
     }
-    extracted.push({ argKeys, source: "readPages", tool, uncovered: [] });
+    const tool = toolMatch.groups.tool;
+    const argKeys = new Set(readPagesHelper.alwaysKeys);
+    for (const arg of args.slice(1)) {
+      const label = /^(?<lbl>[A-Za-z_]\w*)\s*:/u.exec(arg)?.groups?.lbl;
+      if (label !== undefined) {
+        const wireKey = readPagesHelper.paramToWireKey.get(label);
+        if (wireKey !== undefined) {
+          argKeys.add(wireKey);
+        }
+      }
+    }
+    extracted.push({
+      argKeys: [...argKeys],
+      source: "readPages",
+      tool,
+      uncovered: [],
+    });
   }
 
   // 2. Every `client.call("<tool>", <payloadExpr>, ...)` site in LifeAPI.swift (single-line or multi-line) — zero skips.
@@ -926,7 +1021,34 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
       )
     ).toStrictEqual(["unsupportedFutureFlag"]);
 
-    // 3. Truthful v0.14.0 contract rejects `{ limit, cursor }` on `read_registered_agents` when not in gaps.
+    // 3. Mutating ReadPages.swift `history: Bool? = nil` -> `history: Bool? = false` is caught on `read_people_and_organizations`!
+    const readPagesPath = join(
+      LIFE_CODE_DIR,
+      "apps/ios/Kit/Sources/LifeTransport/ReadPages.swift"
+    );
+    const mutatedReadPages = new Map(swiftSources);
+    const originalReadPages = swiftSources.get(readPagesPath) ?? "";
+    const brokenReadPages = originalReadPages.replace(
+      "history: Bool? = nil",
+      "history: Bool? = false"
+    );
+    expect(brokenReadPages).not.toBe(originalReadPages);
+    mutatedReadPages.set(readPagesPath, brokenReadPages);
+    const mutatedPeoplePayload = extractLifeApiCallArgs(
+      lifeApi,
+      mutatedReadPages
+    ).find((p) => p.tool === "read_people_and_organizations");
+    expect(mutatedPeoplePayload?.argKeys).toContain("history");
+    expect(
+      findUnsupportedArgs(
+        "read_people_and_organizations",
+        mutatedPeoplePayload?.argKeys ?? [],
+        V0_14_0_HOST_CONTRACT.read_people_and_organizations?.args ?? [],
+        KNOWN_V0_14_0_ARG_GAPS
+      )
+    ).toStrictEqual(["history"]);
+
+    // 4. Truthful v0.14.0 contract rejects `{ limit, cursor }` on `read_registered_agents` when not in gaps.
     expect(V0_14_0_HOST_CONTRACT.read_registered_agents?.paged).toBe(false);
     expect(
       findUnsupportedArgs(
