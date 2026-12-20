@@ -6,6 +6,7 @@
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   mkdtempSync,
   realpathSync,
   rmSync,
@@ -14,6 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { classOf } from "./finding-classes";
 import type { GateFinding } from "./findings-baseline";
@@ -21,6 +24,7 @@ import { readSwiftLintFindings } from "./swift-lint";
 import { LINT_COMMAND, lintReportOf } from "./ts-static";
 
 const TIMEOUT_MS = 120_000;
+const SwiftLintConfig = z.object({ included: z.array(z.string()) });
 const TS_FILE = /\.(?:[cm]?[jt]sx?)$/u;
 const SWIFT_VERSION = "0.65.1";
 
@@ -139,8 +143,17 @@ if (import.meta.main) {
   const isTsClear = checkTypeScript(
     changed.filter((file) => TS_FILE.test(file) && existsSync(file))
   );
+  // Only what the repo-wide run lints: `.swiftlint.yml`'s included folders (its excluded ones via `--force-exclude`).
+  const config: unknown = Bun.YAML.parse(
+    readFileSync(".swiftlint.yml", "utf8")
+  );
+  const included = SwiftLintConfig.parse(config).included;
   const isSwiftClear = checkSwift(
-    changed.filter((file) => file.endsWith(".swift")),
+    changed.filter(
+      (file) =>
+        file.endsWith(".swift") &&
+        included.some((folder) => file.startsWith(`${folder}/`))
+    ),
     base
   );
   process.exitCode = isTsClear && isSwiftClear ? 0 : 1;
