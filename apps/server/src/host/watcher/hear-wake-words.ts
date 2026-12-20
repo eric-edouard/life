@@ -17,7 +17,10 @@ import {
   markPressHandled,
   previousHandledPressAt,
 } from "../../sources/voice-server/voice-server-feed";
-import { isSettledAfter } from "../../sources/voice-server/voice-server-speech";
+import {
+  isAcceleratedCut,
+  isSettledAfter,
+} from "../../sources/voice-server/voice-server-speech";
 import type { TranscriptTurn } from "../../sources/voice-server/voice-server-transcript";
 import type { Store } from "../../sources/voice-server/voice-store";
 import {
@@ -121,7 +124,7 @@ export const spansIn = (turns: Turn[], from: string) =>
         wakeOf(n) !== undefined ||
         Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
     );
-    const span = turns.slice(i, cut < 0 ? turns.length : i + 1 + cut);
+    const span = turns.slice(i, cut === -1 ? turns.length : i + 1 + cut);
     return [
       {
         at: t.at,
@@ -139,17 +142,19 @@ export const spansIn = (turns: Turn[], from: string) =>
 
 /**
  * Where a conversation's speech from `from` on stands for hearing: `complete` once its last turn is someone else's,
- * ends a recording nobody spoke after (`endedOnSilence`), or the voice server has settled the conversation (`closed`), as `isSettledAfter` has it:
- * the voice server's own signals, never a timing rule of Life's. Else `open` (the next recording may go on with it).
+ * ends a recording nobody spoke after (`endedOnSilence`), or the voice server has settled the conversation (`closed`), as `isSettledAfter` has it;
+ * `accelerated` when the voice server cut a short recording on a wake mark or press without waiting for 30 s of silence;
+ * else `open` (the next recording may go on with it).
  */
 export const speechIn = (store: Store, conversation: string, from: string) => {
   const last = turnsBetween(store, conversation, from).at(-1);
   if (!last || whose(last) === "other") {
     return "complete";
   }
-  return isSettledAfter(store, { conversation, jobId: last.jobId })
-    ? "complete"
-    : "open";
+  if (isSettledAfter(store, { conversation, jobId: last.jobId })) {
+    return "complete";
+  }
+  return isAcceleratedCut(store, last.jobId) ? "accelerated" : "open";
 };
 
 /**
@@ -758,7 +763,7 @@ export const hearPress = async (
     pressSpanOf(bounded, endIdx, prevPressMs)
   );
   // His press over a voice not named yet is his (the owner's ruling of 19 Dec 2026); only someone else's speech is refused.
-  return tail.who !== "other"
-    ? submitOwnerPress(store, press, conversation, span, tail, now)
-    : submitBystanderPress(store, press, conversation, now);
+  return tail.who === "other"
+    ? submitBystanderPress(store, press, conversation, now)
+    : submitOwnerPress(store, press, conversation, span, tail, now);
 };

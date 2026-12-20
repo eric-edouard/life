@@ -179,17 +179,28 @@ const firstBlock = (
 ) => blockFrom(open, 0, sent, heardAt, now);
 
 test("a wake needs a proven pause after the greeting, even when the phone stops reporting", () => {
-  const close = (sent: number, at: number, open = [span(0, 4)]) =>
-    blockFrom(open, 0, sent, sent, 8000, [], at);
-  expect(close(4000, 1000).last).toBeNull();
-  expect(close(5999, 1000).last).toBeNull();
-  expect(close(6000, 1000)).toEqual({
+  const close = (
+    sent: number,
+    greeting: { end: number; start: number },
+    open = [span(0, 4)]
+  ) => blockFrom(open, 0, sent, sent, 8000, [], greeting);
+  expect(close(4000, { end: 1500, start: 1000 }).last).toBeNull();
+  expect(close(5999, { end: 1500, start: 1000 }).last).toBeNull();
+  expect(close(6000, { end: 1500, start: 1000 })).toEqual({
     last: 0,
     onSilence: false,
     wakeAt: null,
   });
-  expect(close(6000, 4500).last).toBeNull();
-  expect(close(8000, 1000, [span(0, 4), span(5, 1)]).last).toBe(1);
+  expect(close(6000, { end: 5000, start: 4500 }).last).toBeNull();
+  expect(
+    close(8000, { end: 1500, start: 1000 }, [span(0, 4), span(5, 1)]).last
+  ).toBe(1);
+  // Regression: detector start 19ms before VAD opens the fragment still matches when [start, end] overlaps.
+  expect(close(6000, { end: 600, start: -19 })).toEqual({
+    last: 0,
+    onSilence: false,
+    wakeAt: null,
+  });
 });
 
 const postWake = (app: App, source: string, start: number, end: number) =>

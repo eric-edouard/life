@@ -110,7 +110,7 @@ export const blockFrom = (
   heard: number | null,
   now: number,
   presses: readonly number[] = [],
-  greetingAt?: number
+  greeting?: { end: number; start: number }
 ): { last: number | null; onSilence: boolean; wakeAt: number | null } => {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
@@ -131,10 +131,10 @@ export const blockFrom = (
     const seen = Math.min(next, said) - end;
     const start = open[k]?.start;
     if (
-      greetingAt !== undefined &&
+      greeting !== undefined &&
       start !== undefined &&
-      start <= greetingAt &&
-      greetingAt <= end
+      start <= greeting.end &&
+      greeting.start <= end
     ) {
       marked = true;
     }
@@ -231,7 +231,7 @@ const decidedBlocks = function* decidedBlocks(
   now: number,
   isComplete: boolean,
   presses: readonly number[],
-  greetingAt?: number
+  greeting?: { end: number; start: number }
 ): Generator<FragmentBlock> {
   while (group.length > 0) {
     const decision = blockFrom(
@@ -241,7 +241,7 @@ const decidedBlocks = function* decidedBlocks(
       group[0]?.heard?.getTime() ?? null,
       now,
       presses,
-      greetingAt
+      greeting
     );
     if (
       !isComplete &&
@@ -265,23 +265,25 @@ const fragmentBlocks = function* fragmentBlocks(
 ): Generator<FragmentBlock> {
   const group: FragmentRow[] = [];
   let presses: number[] = [];
-  let greetingAt: number | undefined;
+  let greeting: { end: number; start: number } | undefined;
   for (const row of openFragments(db)) {
     if (
       group[0] !== undefined &&
       group[0].fragment.sourceId !== row.fragment.sourceId
     ) {
-      yield* decidedBlocks(group, now, true, presses, greetingAt);
+      yield* decidedBlocks(group, now, true, presses, greeting);
     }
     if (group.length === 0) {
-      greetingAt =
-        wake?.sourceId === row.fragment.sourceId ? wake.start : undefined;
+      greeting =
+        wake?.sourceId === row.fragment.sourceId
+          ? { end: wake.end, start: wake.start }
+          : undefined;
       presses = pendingPressesForSource(db, row.fragment.sourceId);
     }
     group.push(row);
-    yield* decidedBlocks(group, now, false, presses, greetingAt);
+    yield* decidedBlocks(group, now, false, presses, greeting);
   }
-  yield* decidedBlocks(group, now, true, presses, greetingAt);
+  yield* decidedBlocks(group, now, true, presses, greeting);
 };
 
 const cutSource = async (

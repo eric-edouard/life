@@ -11,7 +11,7 @@ import type { Db } from "@voice/db";
 import type { Fields } from "../store/index";
 import {
   deletePushToken,
-  latestPushToken,
+  listPushTokens,
   record,
   tokenPrefix,
 } from "../store/index";
@@ -52,14 +52,14 @@ export function pusherFor(config: PushConfig, transport?: Transport): Pusher {
   );
 }
 
-// Sends one push to the phone's latest token and records it: `apns.sent` with what it was for,
+// Sends one push to every registered phone token and records each answer: `apns.sent` with what it was for,
 // the push's own kind and Life's push id when it has one (a card's: so a push Life accepted is
 // traced to Apple's answer; null for a nudge or `requestsForOwner.removed`), APNs' status, id and reason, the host that
 // answered and its number of requests, and the token's first characters;
 // `apns.failed` when no answer came; `apns.skipped` without a token, so it sends nothing. A
-// token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped, unless a fresh
-// one already replaced it: pushes wait for the phone's next token instead of failing on the old
-// one. Never throws. What reached Apple's yes: `sent`, else the reason it didn't (`no_token`, Apple's, or `failed`).
+// token APNs calls dead (410: the app was removed; or BadDeviceToken) is dropped independently,
+// without disturbing the owner's other paired devices. Never throws. What reached Apple's yes on
+// at least one device: `sent`, else the reason it didn't (`no_token`, Apple's, or `failed`).
 export async function sendPush(
   db: Db,
   pusher: Pusher,
@@ -67,18 +67,36 @@ export async function sendPush(
   push: Push,
   fields: Fields = {}
 ): Promise<{ reason?: string; sent: boolean }> {
-  let logged: Fields = { about, kind: push.kind, ...fields };
+  const baseLogged: Fields = { about, kind: push.kind, ...fields };
+  const tokens = listPushTokens(db);
+  if (tokens.length === 0) {
+    record(db, "apns.skipped", {
+      ...baseLogged,
+      reason: "no_token",
+    });
+    return { reason: "no_token", sent: false };
+  }
+  const results = await Promise.all(
+    tokens.map((pushToken) =>
+      sendPushToToken(db, pusher, pushToken, push, baseLogged)
+    )
+  );
+  if (results.some((r) => r.sent)) {
+    return { sent: true };
+  }
+  return { reason: results[0]?.reason ?? "failed", sent: false };
+}
+
+async function sendPushToToken(
+  db: Db,
+  pusher: Pusher,
+  pushToken: string,
+  push: Push,
+  baseLogged: Fields
+): Promise<{ reason?: string; sent: boolean }> {
+  const logged: Fields = { ...baseLogged, token: tokenPrefix(pushToken) };
   const started = performance.now();
   try {
-    const pushToken = latestPushToken(db);
-    if (!pushToken) {
-      record(db, "apns.skipped", {
-        ...logged,
-        reason: "no_token",
-      });
-      return { reason: "no_token", sent: false };
-    }
-    logged = { ...logged, token: tokenPrefix(pushToken) };
     const response = await pusher(pushToken, push);
     const reason = response.status === 200 ? null : reasonOf(response.body);
     if (response.status === 410 || reason === "BadDeviceToken") {

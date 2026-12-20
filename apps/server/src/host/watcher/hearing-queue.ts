@@ -6,7 +6,7 @@ import type { Store } from "../../sources/voice-server/voice-store";
 
 export const WAIT_S = 60;
 
-const SPEECH_WAIT_MS = { complete: 5000, open: MIN };
+const SPEECH_WAIT_MS = { accelerated: 0, complete: 5000, open: MIN };
 
 const RECENT_MS = 7 * DAY;
 

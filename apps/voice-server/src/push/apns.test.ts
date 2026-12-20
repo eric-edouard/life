@@ -23,7 +23,11 @@ import { sha256Hex } from "@life/server/src/core/hash";
 
 import { createApp } from "../app";
 import { services } from "../services";
-import { latestPushToken, storePushToken } from "../store/push-tokens";
+import {
+  latestPushToken,
+  listPushTokens,
+  storePushToken,
+} from "../store/push-tokens";
 import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import { phoneNotice, phoneNudger, pusherFor } from "./apns";
 
@@ -733,5 +737,33 @@ describe("background nudge coalescing", (): void => {
       { kind: "voice.waiting" },
       { kind: "voice.ready" },
     ]);
+  });
+
+  it("fans out pushes to multiple paired phones and drops only a dead token", async (): Promise<void> => {
+    const phoneA = "aa".repeat(32);
+    const phoneB = "bb".repeat(32);
+    storePushToken(env.db, phoneA);
+    storePushToken(env.db, phoneB);
+    storePushToken(env.db, phoneA);
+    expect(listPushTokens(env.db).sort()).toStrictEqual([phoneA, phoneB]);
+
+    const targets: string[] = [];
+    const multiPusher: Pusher = (token) => {
+      targets.push(token);
+      if (token === phoneB) {
+        return Promise.resolve({
+          body: JSON.stringify({ reason: "Unregistered" }),
+          status: 410,
+        });
+      }
+      return Promise.resolve({ body: "", status: HTTP_OK });
+    };
+    const result = await phoneNotice(
+      env.db,
+      multiPusher
+    )({ kind: "thread.heard", level: "active", pushId: PUSH_ID });
+    expect(result).toStrictEqual({ sent: true });
+    expect(targets.sort()).toStrictEqual([phoneA, phoneB]);
+    expect(listPushTokens(env.db)).toStrictEqual([phoneA]);
   });
 });

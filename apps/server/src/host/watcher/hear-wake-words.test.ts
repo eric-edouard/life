@@ -183,7 +183,8 @@ test("speech is complete once its last turn is someone else's, ends a recording 
   const state = (
     silence: boolean | null,
     turns: ReturnType<typeof fed>[],
-    closed = false
+    closed = false,
+    capture?: { captureEnd: string; captureStart: string }
   ) => {
     store.db.run("delete from turns");
     store.db.run("delete from transcription_jobs");
@@ -192,7 +193,7 @@ test("speech is complete once its last turn is someone else's, ends a recording 
       store,
       pageFixture({
         conversations: [conversation("c1", { closed })],
-        jobs: [{ endedOnSilence: silence, id: "job-1" }],
+        jobs: [{ ...capture, endedOnSilence: silence, id: "job-1" }],
         turns,
       })
     );
@@ -203,6 +204,20 @@ test("speech is complete once its last turn is someone else's, ends a recording 
   const nobody = fed(1, "2026-10-19T10:00:09.000Z", NONE, NONE);
   expect(state(true, [his])).toBe("complete");
   expect(state(false, [his])).toBe("open");
+  // Regression: a short (< 1 min) wake-cut job has endedOnSilence=false but must fire immediately.
+  expect(
+    state(false, [his], false, {
+      captureEnd: "2026-10-19T10:00:06.000Z",
+      captureStart: "2026-10-19T10:00:00.000Z",
+    })
+  ).toBe("accelerated");
+  // A long (>= 1 min) cap or mid-conversation cut still waits as open.
+  expect(
+    state(false, [his], false, {
+      captureEnd: "2026-10-19T10:01:05.000Z",
+      captureStart: "2026-10-19T10:00:00.000Z",
+    })
+  ).toBe("open");
   // The voice server could not tell (an older recording): unknown, so wait.
   expect(state(NONE, [his])).toBe("open");
   // Settled: nothing more will join it.

@@ -36,7 +36,7 @@ export function captureMillis(map: JobMap, preparedSeconds: number) {
     ([from, to], k) => position < (starts[k] ?? 0) + to - from
   );
   const [start = 0] = map.segments[i] ?? [];
-  return i < 0
+  return i === -1
     ? null
     : Math.round(start + Math.max(0, position - (starts[i] ?? 0)));
 }
@@ -46,11 +46,14 @@ export function captureMillis(map: JobMap, preparedSeconds: number) {
 export function keptAt(map: JobMap, at: number) {
   const i = map.segments.findIndex(([from, to]) => from <= at && at < to);
   const [start = 0, end = 0] = map.segments[i] ?? [];
-  return i < 0 ? null : { end, prepared: (startsOf(map)[i] ?? 0) + at - start };
+  return i === -1
+    ? null
+    : { end, prepared: (startsOf(map)[i] ?? 0) + at - start };
 }
 
-// The marked job's wake clip in its own block seconds: from the greeting's start to the block's
-// end, so speech before the greeting stays outside it. Null when the mark isn't in its kept audio.
+// The marked job's wake clip in its own block seconds: from the greeting's start (clamped to the
+// first overlapping kept segment if detector start leads VAD by a few ms) to the block's end, so
+// speech before the greeting stays outside it. Null when the mark doesn't overlap its kept audio.
 export function wakeClipOf(
   job: Pick<
     typeof transcriptionJobs.$inferSelect,
@@ -58,10 +61,16 @@ export function wakeClipOf(
   >,
   mark: WakeMark
 ) {
-  const kept =
-    job.sourceId === mark.sourceId && job.map
-      ? keptAt(job.map, mark.start)
-      : null;
+  if (job.sourceId !== mark.sourceId || !job.map) {
+    return null;
+  }
+  const seg = job.map.segments.find(
+    ([from, to]) => from <= mark.end && mark.start < to
+  );
+  if (!seg) {
+    return null;
+  }
+  const kept = keptAt(job.map, Math.max(mark.start, seg[0]));
   return kept
     ? { end: job.preparedDurationSeconds, start: kept.prepared / 1000 }
     : null;

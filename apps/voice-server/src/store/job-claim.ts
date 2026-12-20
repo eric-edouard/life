@@ -40,6 +40,7 @@ const pendingPressWindows = (db: Db): ClaimWindow[] =>
     }));
 
 // A mark inside trimmed silence does not identify a job. Priority never changes authorization.
+// Overlap with [start, end] handles detector start jitter a few ms before VAD opens a fragment.
 export const coversWake = (
   job: typeof jobs.$inferSelect,
   mark: WakeMark | undefined
@@ -47,7 +48,7 @@ export const coversWake = (
   mark !== undefined &&
   job.sourceId === mark.sourceId &&
   job.map?.segments.some(
-    ([start, end]) => start <= mark.start && mark.start <= end
+    ([start, end]) => start <= mark.end && mark.start <= end
   ) === true;
 
 /** The bounded eligible claim, ordered by attempts before age. */
@@ -92,7 +93,7 @@ export const claimDueJobs = (
     ? claimDueJobsQuery(db, at, vouched, 1, {
         from: mark.start,
         sourceId: mark.sourceId,
-        to: mark.start,
+        to: mark.end,
       }).get()
     : undefined;
   const boosted = [

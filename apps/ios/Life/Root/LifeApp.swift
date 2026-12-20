@@ -219,8 +219,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         sync.onHeyLifePairingReset = { [capture] in
             capture.heyLifeShadow.resetForPairingChange()
         }
-        capture.heyLifeShadow.setOnWakeCandidate { [sync] start, end in
-            Task { @MainActor in sync.wakeTriggered(start: start, end: end) }
+        capture.heyLifeShadow.setOnWakeCandidate { [weak self, sync] start, end in
+            Task { @MainActor in
+                sync.wakeTriggered(start: start, end: end)
+                if sync.feed.switches?.heyLife == true, let life = self?.life, life.isPaired {
+                    await life.thread.keepWarm()
+                }
+            }
         }
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)

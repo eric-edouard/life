@@ -18,6 +18,35 @@ export const endedOnSilence = (store: Store, jobId: string) =>
     )
     .get(jobId)?.ended_on_silence === 1;
 
+/**
+ * Whether the voice server closed a short (< 1 min) recording without waiting for 30 s of silence:
+ * in `cutter.ts` that happens only on an accelerated wake-word or button-press cut, never a cap or mid-conversation cut.
+ */
+export const isAcceleratedCut = (store: Store, jobId: string) => {
+  const row = store.db
+    .query<
+      {
+        capture_end: string | null;
+        capture_start: string | null;
+        ended_on_silence: number | null;
+      },
+      [string]
+    >(
+      "select ended_on_silence, capture_start, capture_end from transcription_jobs where id = ?"
+    )
+    .get(jobId);
+  if (
+    !row ||
+    row.ended_on_silence !== 0 ||
+    !row.capture_start ||
+    !row.capture_end
+  ) {
+    return false;
+  }
+  const spanMs = Date.parse(row.capture_end) - Date.parse(row.capture_start);
+  return Number.isFinite(spanMs) && spanMs >= 0 && spanMs < MIN;
+};
+
 /** Whether the voice server has settled a conversation (the contract's `closed`). */
 export const isConversationClosed = (store: Store, conversation: string) =>
   store.db
