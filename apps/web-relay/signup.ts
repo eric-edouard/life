@@ -127,7 +127,7 @@ export function signupDesk(deps: SignupDeps) {
     if (!row) {
       return { status: "free" };
     }
-    return row.retired_at
+    return row.retired_at !== null && row.retired_at !== ""
       ? { status: "retired" }
       : {
           status: "taken",
@@ -185,27 +185,28 @@ export function signupDesk(deps: SignupDeps) {
       return { error: "not a Let's Encrypt account" };
     }
     const held = store.byMac(macId);
-    if (held?.retired_at) {
+    if (held?.retired_at != null && held?.retired_at !== "") {
       return { error: "this Mac's address was retired" };
     }
-    if (held && held.account_uri === accountUri) {
+    if (held !== null && held.account_uri === accountUri) {
       return addressOf(held.name);
     }
     if (held === null && store.isSignupsPaused()) {
       return { error: "signups paused" };
     }
     const refused = refusalOf(request, macId);
-    if (refused) {
+    if (refused != null && refused !== "") {
       return { error: refused };
     }
-    if (held) {
+    if (held !== null) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
       await dns.setNameRecords(held.name, caaOf(accountUri));
       const alias = store.aliasOf(macId);
-      if (alias) {
+      if (alias != null && alias !== "") {
         await dns.setNameRecords(alias, caaOf(accountUri));
       }
-      if (store.byMac(macId)?.retired_at) {
+      const current = store.byMac(macId);
+      if (current?.retired_at != null && current?.retired_at !== "") {
         await Promise.all(
           store
             .retire(held.name)
@@ -226,15 +227,15 @@ export function signupDesk(deps: SignupDeps) {
   ): Promise<RelayAnswer> {
     const held = store.byMac(macId);
     if (
-      !held ||
-      held.retired_at ||
+      held === null ||
+      (held.retired_at !== null && held.retired_at !== "") ||
       held.name !== original ||
       !/^[a-z2-7]{10}$/.test(original)
     ) {
       return { error: "no eligible address" };
     }
     const alias = store.aliasOf(macId);
-    if (alias) {
+    if (alias != null && alias !== "") {
       return alias === name ? addressOf(name) : { error: "already changed" };
     }
     if (store.isSignupsPaused()) {
@@ -262,7 +263,11 @@ export function signupDesk(deps: SignupDeps) {
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
     await dns.setNameRecords(picked, caaOf(accountUri));
     if (isAlias) {
-      if (store.byMac(macId)?.retired_at || store.isSignupsPaused()) {
+      const heldAgain = store.byMac(macId);
+      if (
+        (heldAgain?.retired_at != null && heldAgain?.retired_at !== "") ||
+        store.isSignupsPaused()
+      ) {
         await dns.setNameRecords(picked, CAA_NONE);
         return { error: "address retired or signups paused" };
       }
@@ -294,7 +299,7 @@ export function signupDesk(deps: SignupDeps) {
     macId: string
   ): Promise<RelayAnswer> {
     const held = store.byMac(macId);
-    if (!held || held.retired_at) {
+    if (held === null || (held.retired_at !== null && held.retired_at !== "")) {
       return { error: "no address yet" };
     }
     const host = domain.toLowerCase();
@@ -311,7 +316,7 @@ export function signupDesk(deps: SignupDeps) {
     // The TXT record is the proof: whichever Mac it names now holds the domain. Only the lookup waits, outside the
     // sign-ups' turn; the store's writes below are synchronous.
     const before = store.macOfHost(null, host);
-    if (before && before !== macId) {
+    if (before != null && before !== "" && before !== macId) {
       store.setOwnDomain(before, null);
     }
     store.setOwnDomain(macId, host);

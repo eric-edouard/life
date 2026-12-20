@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { isObject } from "../../core/settings";
 import { archiveDb } from "../../sources/archive/archived";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
 import { appendLinkedWhatsapp } from "../../sources/whatsapp/whatsapp-linked";
@@ -62,7 +63,11 @@ test("linked messages reach the archive reader once per chat and key, without an
       whatsapp: join(archive, "missing"),
       bridges: join(archive, "absent"),
     });
-    expect(rows.map((m) => [m.text, m.fromMe]).sort()).toEqual([
+    expect(
+      rows
+        .map((m) => [m.text, m.fromMe] as const)
+        .sort((a, b) => a[0].localeCompare(b[0]))
+    ).toEqual([
       ["Coffee?", false],
       ["Tea", true],
     ]);
@@ -84,8 +89,9 @@ test("setup keeps QR codes private, ignores stale events and reconnects only a l
   const live = whatsappLive(
     file,
     () => enabled,
-    async () => {
+    (): Promise<void> => {
       enabled = true;
+      return Promise.resolve();
     }
   );
   let id = 0;
@@ -167,25 +173,30 @@ test("the archive serializes device access, filters stale data and never forward
   let arrivals = 0;
   let stopCount = 0;
   const ready = Promise.withResolvers<void>();
+  let unlinkStopCount: number | undefined;
   const agent = whatsappReader(
-    (msg) => replies.push(msg),
+    (msg) => {
+      replies.push(msg);
+    },
     () => {
       arrivals++;
     },
     async (mode, signal, emit) => {
       if (mode === "unlink") {
-        expect(stopCount).toBe(1);
-        emit({ type: "unlinked" });
+        unlinkStopCount = stopCount;
+        void emit({ type: "unlinked" });
         return;
       }
-      emit({ type: "connected" });
-      emit(fixture);
+      void emit({ type: "connected" });
+      void emit(fixture);
       enabled = false;
-      emit(fixture);
+      void emit(fixture);
       ready.resolve();
-      await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      await new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
       stopCount++;
-      emit(fixture);
+      void emit(fixture);
     },
     () => enabled,
     () => true
@@ -195,6 +206,7 @@ test("the archive serializes device access, filters stale data and never forward
   agent.request({ mode: "unlink", id: 3 });
   await Bun.sleep(5);
   await agent.close();
+  expect(unlinkStopCount).toBe(1);
   expect(arrivals).toBe(1);
   expect(replies).toEqual([
     { type: "connected", id: 2 },
@@ -247,14 +259,16 @@ test("drain after stop, retry a busy archive, and confirm only durable text", as
     },
     async (_mode, signal, emit) => {
       ready.resolve();
-      await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      await new Promise<void>((resolve) => {
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
       for (const id of ["A", "B", "C", "C"]) {
         receipts.push(await emit({ ...fixture, id, text: id }));
       }
     },
     () => true,
     (record) => {
-      if ((record as typeof fixture).id === "B") {
+      if (isObject(record) && record.id === "B") {
         throw new Error("storage unavailable");
       }
       if (busy) {

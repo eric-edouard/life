@@ -56,7 +56,8 @@ export function speechPaths(
 type Paths = ReturnType<typeof speechPaths>;
 
 export const hasSpeechBundle = (at = speechPaths()) =>
-  !!at.build &&
+  at.build !== undefined &&
+  at.build !== "" &&
   [
     at.uv,
     at.app,
@@ -140,7 +141,7 @@ export function speechEnvironment(at: Paths, model: Model, offline: boolean) {
     "WINDIR",
   ]) {
     const value = process.env[key];
-    if (value) {
+    if (value !== undefined && value !== "") {
       env[key] = value;
     }
   }
@@ -278,13 +279,14 @@ export async function installSpeech(
       try {
         writeFileSync(
           join(at.home, "check.log"),
-          `${iso(realTime())} exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
+          `${iso(realTime())} exit ${r.code}${r.timedOut === true ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
         );
       } catch {
         // A log that cannot be written never changes the test's answer.
       }
-      checkProblem = r.timedOut ? `The speech file check took too long.` : "";
-      return !r.timedOut && r.code === 0;
+      checkProblem =
+        r.timedOut === true ? `The speech file check took too long.` : "";
+      return r.timedOut !== true && r.code === 0;
     };
     const env = speechEnvironment(at, model, false);
     const root = env.MODEL_DIR;

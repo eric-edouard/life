@@ -3,10 +3,55 @@ import { afterAll, expect, test } from "bun:test";
 import type { Browser } from "playwright-core";
 import { chromium } from "playwright-core";
 
+import { isObject } from "../../core/settings";
 import { setupPageUrlOf } from "./children";
 import { createSetupReporter } from "./setup-reporting";
 import { serveSetup } from "./setup-server";
 import { trayStepOf } from "./supervise";
+
+type RunBody = { args: string[]; input?: string };
+type AgentAsk = {
+  callback?: string;
+  flowId?: string;
+  op?: string;
+};
+
+const runBodyOf = (value: unknown): RunBody | undefined => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("args" in value) ||
+    !Array.isArray(value.args)
+  ) {
+    return undefined;
+  }
+  const input = "input" in value ? value.input : undefined;
+  return {
+    args: value.args.filter((arg): arg is string => typeof arg === "string"),
+    ...(typeof input === "string" ? { input } : {}),
+  };
+};
+
+const agentAskOf = (input: string | undefined): AgentAsk | undefined => {
+  if (input === undefined) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(input);
+    if (!isObject(parsed)) {
+      return undefined;
+    }
+    return {
+      ...(typeof parsed.op === "string" ? { op: parsed.op } : {}),
+      ...(typeof parsed.flowId === "string" ? { flowId: parsed.flowId } : {}),
+      ...(typeof parsed.callback === "string"
+        ? { callback: parsed.callback }
+        : {}),
+    };
+  } catch {
+    return undefined;
+  }
+};
 
 // Setup's page in headless Chrome over a fake helper: its first step draws, mark and answer, with no page error. A
 // field read before the state ever set it (`S.busy`) once threw in every draw. Skipped where no Chrome is installed.
@@ -65,15 +110,16 @@ test.skipIf(!browser)(
       await page.route("**/app", (route) =>
         route.fulfill({ json: { started: true } })
       );
-      await page.route("**/run", async (route) => {
-        const { args, input } = route.request().postDataJSON();
+      await page.route("**/run", (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
         const reply = (data: unknown) =>
           route.fulfill({ body: `${JSON.stringify(data)}\nexit: 0` });
-        if (args[0] !== "agent-service") {
+        if (body === undefined || body.args[0] !== "agent-service") {
           return reply({});
         }
-        const ask = JSON.parse(input);
-        if (ask.op === "list") {
+        const { args, input } = body;
+        const ask = agentAskOf(input);
+        if (ask?.op === "list") {
           return reply([
             {
               instanceId: "claudeAgent",
@@ -85,15 +131,15 @@ test.skipIf(!browser)(
             },
           ]);
         }
-        if (ask.op === "sign-in") {
+        if (ask?.op === "sign-in") {
           starts++;
           return reply({ phase: "starting", flowId: "one" });
         }
-        if (ask.op === "sign-in-state") {
+        if (ask?.op === "sign-in-state") {
           return reply({ phase: "waiting", flowId: "one", pasteBack: "code" });
         }
         if (
-          ask.op === "finish-sign-in" &&
+          ask?.op === "finish-sign-in" &&
           ask.flowId === "one" &&
           ask.callback === "synthetic#example"
         ) {
@@ -147,7 +193,8 @@ test.skipIf(!browser)(
         route.fulfill({ json: [] })
       );
       await page.route("**/run", async (route) => {
-        const { args } = route.request().postDataJSON();
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
         if (args[0] === "computer" && stall) {
           await computer.promise;
         }
@@ -238,7 +285,8 @@ test.skipIf(!browser)(
         })
       );
       await page.route("**/run", async (route) => {
-        const { args } = route.request().postDataJSON();
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
         if (args[0] === "connect-google") {
           attempts++;
           if (attempts === 1) {
@@ -308,13 +356,15 @@ test.skipIf(!browser)(
           json: { state, image: state === "qr" ? "<svg/>" : "" },
         })
       );
+      let importFileName: string | undefined;
+      let importBody: string | null | undefined;
       await page.route("**/whatsapp/*", async (route) => {
         const req = route.request();
         const action = req.url().split("/").at(-1) ?? "";
         actions.push(action);
         if (action === "import") {
-          expect(req.headers()["x-file-name"]).toBe("chat.txt");
-          expect(req.postData()).toBe("example");
+          importFileName = req.headers()["x-file-name"];
+          importBody = req.postData();
           await route.fulfill({ json: { imported: 1 } });
           return;
         }
@@ -333,6 +383,8 @@ test.skipIf(!browser)(
       });
       await page.getByText(/Chat saved/).waitFor();
       expect(actions).toEqual(["link", "cancel", "import"]);
+      expect(importFileName).toBe("chat.txt");
+      expect(importBody).toBe("example");
       await page.locator("#back").click();
       await page.locator("#whatsapp").waitFor({ state: "detached" });
     } finally {
@@ -361,7 +413,8 @@ test.skipIf(!browser)(
         route.fulfill({ json: [] })
       );
       await page.route("**/run", async (route) => {
-        const { args } = route.request().postDataJSON();
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
         let result: object = {};
         if (args[0] === "web-address") {
           if (args[1] === "status") {

@@ -197,7 +197,10 @@ const scanExport = (
     if (month < 1 || month > 12 || day < 1 || day > 31) {
       return;
     }
-    const hour = s.ampm ? (s.hh % 12) + (PM.test(s.ampm) ? 12 : 0) : s.hh;
+    const hour =
+      s.ampm !== undefined && s.ampm !== ""
+        ? (s.hh % 12) + (PM.test(s.ampm) ? 12 : 0)
+        : s.hh;
     const year = s.year < 100 ? (s.year < 70 ? 2000 : 1900) + s.year : s.year;
     const start = Date.parse(
       o.atWall(`${year}-${two(month)}-${two(day)}`, `${two(hour)}:${two(s.mm)}`)
@@ -207,7 +210,7 @@ const scanExport = (
   const count = new Map<string, number>();
   scanStamps(scan, (s) => {
     const spoken = SPOKEN.exec(s.rest);
-    if (at(s) && spoken) {
+    if (at(s) !== undefined && spoken !== null) {
       const name = (spoken[1] as string).trim();
       count.set(name, (count.get(name) ?? 0) + 1);
     }
@@ -222,7 +225,7 @@ const scanExport = (
   scanStamps(scan, (s) => {
     const when = at(s);
     const spoken = SPOKEN.exec(s.rest);
-    if (!(when && spoken)) {
+    if (when === undefined || spoken === null) {
       return;
     }
     const name = (spoken[1] as string).trim();
@@ -411,8 +414,8 @@ const appendExportCopy = (
   scanExport(scanFile(copy.path), o, (m, chatName, n) => {
     const ms = Date.parse(m.at);
     if (
-      (o.cut && ms >= Date.parse(o.cut)) ||
-      (!o.windows &&
+      (o.cut !== undefined && o.cut !== "" && ms >= Date.parse(o.cut)) ||
+      (o.windows !== true &&
         db.hasExportSaying(
           { ...m, chat, chatName, fromMe: m.fromMe ? 1 : 0 },
           SAME_WITHIN

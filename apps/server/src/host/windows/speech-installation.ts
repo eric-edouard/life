@@ -58,7 +58,10 @@ export function speechInstallation(
       reconcile?.();
     } else {
       job.state = "failed";
-      job.line = result.error || "Life couldn’t install local speech.";
+      job.line =
+        result.error !== undefined && result.error !== ""
+          ? result.error
+          : "Life couldn’t install local speech.";
     }
   }
   return {

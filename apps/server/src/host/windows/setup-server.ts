@@ -24,11 +24,17 @@ import { hasPhoneLink } from "./phone-link";
 import type { SetupReporter } from "./setup-reporting";
 import { createSetupReporter } from "./setup-reporting";
 import setupHtml from "./setup/index.html" with { type: "file" };
-import setupRunJs from "./setup/setup-run.js" with { type: "file" };
-import setupStateJs from "./setup/setup-state.js" with { type: "file" };
-import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
-import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
-import setupJs from "./setup/setup.js" with { type: "file" };
+import * as setupRunJsRef from "./setup/setup-run.js" with { type: "file" };
+import * as setupStateJsRef from "./setup/setup-state.js" with { type: "file" };
+import * as setupStepsJsRef from "./setup/setup-steps.js" with { type: "file" };
+import * as setupWhatsappJsRef from "./setup/setup-whatsapp.js" with { type: "file" };
+import * as setupJsRef from "./setup/setup.js" with { type: "file" };
+
+const setupRunJs = setupRunJsRef.default as string;
+const setupStateJs = setupStateJsRef.default as string;
+const setupStepsJs = setupStepsJsRef.default as string;
+const setupWhatsappJs = setupWhatsappJsRef.default as string;
+const setupJs = setupJsRef.default as string;
 import { speechInstallation } from "./speech-installation";
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
 import { importWhatsappUpload } from "./whatsapp-import";
@@ -163,7 +169,8 @@ const isSetupSetting = ([
   command === "settings" &&
   verb === "set" &&
   SETUP_SETTINGS.has(key) &&
-  !!value &&
+  value !== undefined &&
+  value !== "" &&
   flag === "--setup";
 
 /**
@@ -318,7 +325,7 @@ async function runStreamedCommand(opts: {
   if (code === 0 && !isReadOnly) {
     opts.onMutate?.();
   }
-  if (error) {
+  if (error !== undefined && error !== "") {
     opts.send(`error: ${error}`);
   }
   opts.send(`exit: ${code}`);
@@ -387,7 +394,12 @@ async function runSetupCommand(
     args[0] === "retry-speech"
   ) {
     const error = speech.command(args[0], args[1]!);
-    return text(error ? `error: ${error}\nexit: 1\n` : "exit: 0\n", 200);
+    return text(
+      error !== undefined && error !== ""
+        ? `error: ${error}\nexit: 1\n`
+        : "exit: 0\n",
+      200
+    );
   }
   if (args[0] === "setup-languages" && args[2] === "mai") {
     speech.cancel();

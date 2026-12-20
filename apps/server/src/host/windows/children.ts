@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS, WINDOWS } from "../../core/platform";
 import type { Containment } from "./job-object";
@@ -69,7 +71,10 @@ export async function openInBrowser(
     try {
       await Bun.spawn(["explorer.exe", url], { windowsHide: true }).exited;
     } catch {
-      console.error("Life couldn't open the default browser.");
+      log("run.error", {
+        ...errorOf("Life couldn't open the default browser."),
+        step: "windows.open-browser",
+      });
     }
   }
 }
@@ -134,7 +139,7 @@ const finishHelperChild = async (
   wasAborted: () => boolean
 ): Promise<{ code: number; error?: string }> => {
   if (input !== undefined && child.stdin) {
-    child.stdin.write(input);
+    void child.stdin.write(input);
     await child.stdin.end();
   }
   const errors = readLastErrorLine(child.stderr);
@@ -224,7 +229,11 @@ export function startChild(
     windowsHide: true,
   });
   if (whatsapp) {
-    child.exited.then(() => whatsapp.detached(child));
+    void child.exited
+      .then(() => {
+        whatsapp.detached(child);
+      })
+      .catch(() => undefined);
   }
   const line = containmentLineOf(
     containOrEnd(child.pid),

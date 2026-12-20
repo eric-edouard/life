@@ -70,14 +70,17 @@ export function openStore(path: string) {
       db.query("SELECT 1 FROM signups_paused").all().length > 0,
     /** The Mac a visitor's host reaches: a live name, or a live name's own domain. */
     macOfHost(name: string | null, host: string): string | null {
-      const row = name
-        ? byName(name)
-        : db
-            .query<NameRow, [string]>(
-              "SELECT * FROM names WHERE own_domain = ? AND retired_at IS NULL"
-            )
-            .get(host);
-      return row?.retired_at ? null : (row?.mac_id ?? null);
+      const row =
+        name != null && name !== ""
+          ? byName(name)
+          : db
+              .query<NameRow, [string]>(
+                "SELECT * FROM names WHERE own_domain = ? AND retired_at IS NULL"
+              )
+              .get(host);
+      return row?.retired_at != null && row?.retired_at !== ""
+        ? null
+        : (row?.mac_id ?? null);
     },
     retire(name: string): string[] {
       const row = byName(name);
@@ -88,7 +91,7 @@ export function openStore(path: string) {
         "UPDATE names SET retired_at = COALESCE(retired_at, ?), own_domain = NULL WHERE name = ?"
       ).run(now(), row.name);
       const alias = aliasOf(row.mac_id);
-      return alias ? [row.name, alias] : [row.name];
+      return alias != null && alias !== "" ? [row.name, alias] : [row.name];
     },
     setAccount(macId: string, accountUri: string): void {
       db.query("UPDATE names SET account_uri = ? WHERE mac_id = ?").run(

@@ -19,7 +19,7 @@ function uploadName(req: Request) {
       ? name
       : undefined;
   } catch {
-    return;
+    return undefined;
   }
 }
 
@@ -35,7 +35,7 @@ const unreadable = () =>
 /** Setup checks origin and key. Only the archiver reads the kept copy into the archive. */
 export async function importWhatsappUpload(req: Request): Promise<Response> {
   const name = uploadName(req);
-  if (!name || !req.body) {
+  if (name === undefined || name === "" || req.body === null) {
     return unreadable();
   }
   if (Number(req.headers.get("content-length")) > LIMIT) {
@@ -77,7 +77,7 @@ export async function importWhatsappUpload(req: Request): Promise<Response> {
       ? unreadable()
       : refusal("Life couldn't save this chat. Try again.", 500);
   }
-  if (!imported) {
+  if (imported === undefined || imported === 0) {
     return unreadable();
   }
   try {

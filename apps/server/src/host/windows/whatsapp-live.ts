@@ -28,6 +28,7 @@ interface Request {
   mode: Mode;
   id: number;
 }
+
 interface Peer {
   send: (msg: Request) => void;
 }
@@ -201,7 +202,7 @@ const readDevice: Reader = async (mode, signal, emit) => {
       return;
     }
     stopped = true;
-    child.stdin.end();
+    void child.stdin.end();
   };
   signal.addEventListener("abort", stop, { once: true });
   try {
@@ -212,9 +213,9 @@ const readDevice: Reader = async (mode, signal, emit) => {
       }
       const saved = await emit(JSON.parse(line));
       if (!stopped && saved !== undefined) {
-        child.stdin.write(saved ? "1" : "0");
+        void child.stdin.write(saved ? "1" : "0");
         await child.stdin.flush();
-        if (!saved) {
+        if (saved === false) {
           stop();
         }
       }
@@ -255,9 +256,11 @@ export function whatsappReader(
       let connected = mode === "sync";
       let loggedOut = false;
       try {
-        await read(mode, signal, async (value) => {
+        const onEvent = async (
+          value: unknown
+        ): Promise<boolean | undefined> => {
           if (!isObject(value)) {
-            return;
+            return undefined;
           }
           if (value.type === "message") {
             if (mode === "unlink" || !on()) {
@@ -279,7 +282,7 @@ export function whatsappReader(
             return false;
           }
           if (signal.aborted) {
-            return;
+            return undefined;
           }
           if (value.type === "unlinked") {
             loggedOut = true;
@@ -297,7 +300,8 @@ export function whatsappReader(
             reason = "already-linked";
           }
           return undefined;
-        });
+        };
+        await read(mode, signal, onEvent);
       } catch {
         // Never forward helper output, device details or private text as an error.
       }
@@ -336,15 +340,23 @@ export function whatsappReader(
   };
 }
 
-export function listenForWhatsapp(arrived: () => void) {
-  if (!process.send) {
-    return;
+export function listenForWhatsapp(
+  arrived: () => void
+): (() => Promise<void>) | undefined {
+  const send = process.send;
+  if (send === undefined) {
+    return undefined;
   }
-  const reader = whatsappReader((msg) => process.send?.(msg), arrived);
-  process.on("message", reader.request);
-  process.send({ type: "ready" });
+  const reader = whatsappReader((msg) => {
+    send(msg);
+  }, arrived);
+  const onMessage = (message: unknown): void => {
+    reader.request(message);
+  };
+  process.on("message", onMessage);
+  send({ type: "ready" });
   return () => {
-    process.off("message", reader.request);
+    process.off("message", onMessage);
     return reader.close();
   };
 }
