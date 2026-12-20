@@ -77,6 +77,8 @@ const RELEASE_FILES = new Set([
   "scripts/gates/hosted-check.ts",
   "scripts/gates/hosted-failures.ts",
   "scripts/gates/findings-baseline.ts",
+  "scripts/gates/finding-classes.ts",
+  "scripts/gates/ts-static.ts",
   "scripts/gates/check-interruption.ts",
   "scripts/gates/check-runner.ts",
   "scripts/gates/scrub-check.ts",

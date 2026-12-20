@@ -1,3 +1,5 @@
+import { statSync } from "node:fs";
+import path from "node:path";
 import process from "node:process";
 
 import { git as runGitProc } from "@life/server/src/core/git";
@@ -13,6 +15,7 @@ import {
   readRetiringAt,
   runGitGrep,
 } from "../gates/retiring";
+import { LINT_COMMAND, lintReportOf } from "../gates/ts-static";
 import { execSyncResult } from "../shared/script-cli";
 import {
   baseFetchOf,
@@ -590,6 +593,189 @@ const admissionOf = (o: {
   };
 };
 
+const TOUCHED_LINT_FILE = /\.(?:[cm]?[jt]sx?)$/u;
+const TOUCHED_LINT_MAX_FILES = 40;
+const TOUCHED_LINT_TIMEOUT_MS = 90_000;
+const MS_PER_SECOND = 1000;
+const STALE_SUPPRESSIONS = /do not occur anymore/iu;
+const PROBLEM_SUMMARY = /^\d+ problems?$/u;
+const ERROR_PREFIX = /^error:/iu;
+const SAFE_SHELL_ARG = /^[\w./:@=-]+$/u;
+
+const shellArgOf = (value: string): string =>
+  SAFE_SHELL_ARG.test(value) ? value : JSON.stringify(value);
+
+const pruneLintCommandOf = (files: string[]): string =>
+  [
+    ...LINT_COMMAND,
+    "--prune-suppressions",
+    ...(files.some((file) => file.startsWith("-")) ? ["--"] : []),
+    ...files.map(shellArgOf),
+  ].join(" ");
+
+const checkCleanPrHead = (cwd: string, headOid: string): string | undefined => {
+  const head = runGitProc(cwd, ["rev-parse", "HEAD"]);
+  const current =
+    head.exitCode === 0 ? head.stdout.toString().trim().toLowerCase() : "";
+  if (current !== headOid.toLowerCase()) {
+    return `working tree is not PR head ${shortSha(headOid)}`;
+  }
+  const dirty = runGitProc(cwd, [
+    "status",
+    "--porcelain",
+    "--untracked-files=no",
+  ]);
+  return dirty.exitCode === 0 && dirty.stdout.toString().trim() === ""
+    ? undefined
+    : "working tree has uncommitted changes";
+};
+
+interface LintExecResult {
+  code: number;
+  killed?: NodeJS.Signals | number;
+  stderr: string;
+  stdout: string;
+}
+
+const parseTouchedLint = (
+  res: LintExecResult,
+  targets: string[],
+  timeoutMs: number
+): string[] => {
+  if (res.killed !== undefined) {
+    const secs = String(Math.round(timeoutMs / MS_PER_SECOND));
+    const why =
+      res.killed === "SIGTERM" || res.killed === "SIGKILL"
+        ? `exceeded ${secs}s`
+        : `killed by ${String(res.killed)}`;
+    return [`touched-file lint skipped (${why})`];
+  }
+  if (res.code === 0) {
+    return [];
+  }
+  if (
+    res.code === 1 &&
+    res.stdout.includes("No files found to lint") &&
+    res.stderr.trim() === ""
+  ) {
+    return [];
+  }
+  const stdoutBlocking = lintReportOf(res.stdout)
+    .blocking.map((line) => line.trimEnd())
+    .filter((line) => !PROBLEM_SUMMARY.test(line));
+  const stderrStale = res.stderr
+    .split(LINE_BREAK)
+    .map((line) => line.trimEnd())
+    .filter((line) => STALE_SUPPRESSIONS.test(line));
+  const findings = [...stdoutBlocking, ...stderrStale];
+  if (findings.length > 0) {
+    return [
+      ...findings,
+      ...(findings.some((line) => STALE_SUPPRESSIONS.test(line))
+        ? [`prune stale suppressions: ${pruneLintCommandOf(targets)}`]
+        : []),
+    ];
+  }
+  const stderrLines = res.stderr
+    .split(LINE_BREAK)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const [firstStdout = ""] = res.stdout.trim().split(LINE_BREAK);
+  const detail =
+    stderrLines.find((line) => ERROR_PREFIX.test(line)) ??
+    stderrLines[0] ??
+    firstStdout;
+  return [
+    `touched-file lint skipped (lint exited ${String(res.code)}${detail === "" ? "" : `: ${detail}`})`,
+  ];
+};
+
+export interface TouchedLintDeps {
+  checkCheckout?: () => string | undefined;
+  cwd?: string;
+  fileExists?: (file: string) => boolean;
+  headOid?: string;
+  maxFiles?: number;
+  runLint?: (
+    cmd: string[],
+    opts: { cwd: string; timeout: number }
+  ) => LintExecResult;
+  timeoutMs?: number;
+}
+
+/**
+ * Advisory blocking-lint and stale-suppression summary on the PR's touched JS/TS files.
+ * Returns `listed:` line bodies only; never throws and never blocks a merge.
+ */
+export const touchedLintLinesOf = (
+  files: string[],
+  deps: TouchedLintDeps = {}
+): string[] => {
+  try {
+    const candidates = [...new Set(files)].filter((file) =>
+      TOUCHED_LINT_FILE.test(file)
+    );
+    if (candidates.length === 0) {
+      return [];
+    }
+    const cwd = deps.cwd ?? ".";
+    let checkoutSkip: string | undefined;
+    if (deps.checkCheckout !== undefined) {
+      checkoutSkip = deps.checkCheckout();
+    } else if (deps.headOid !== undefined) {
+      checkoutSkip = checkCleanPrHead(cwd, deps.headOid);
+    }
+    if (checkoutSkip !== undefined) {
+      return [`touched-file lint skipped (${checkoutSkip})`];
+    }
+    const fileExists =
+      deps.fileExists ??
+      ((file: string): boolean =>
+        statSync(path.resolve(cwd, file), {
+          throwIfNoEntry: false,
+        })?.isFile() === true);
+    const targets = candidates.filter(fileExists);
+    if (targets.length === 0) {
+      return [];
+    }
+    const maxFiles = deps.maxFiles ?? TOUCHED_LINT_MAX_FILES;
+    if (targets.length > maxFiles) {
+      return [
+        `touched-file lint skipped (${String(targets.length)} files, limit ${String(maxFiles)})`,
+      ];
+    }
+    const timeoutMs = deps.timeoutMs ?? TOUCHED_LINT_TIMEOUT_MS;
+    const res = (deps.runLint ?? execSyncResult)(
+      [...LINT_COMMAND, "--", ...targets],
+      { cwd, timeout: timeoutMs }
+    );
+    return parseTouchedLint(res, targets, timeoutMs);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const [firstLine = ""] = message.split(LINE_BREAK);
+    return [
+      `touched-file lint skipped (${firstLine === "" ? "lint failed" : firstLine})`,
+    ];
+  }
+};
+
+export const reportTouchedLint = (
+  files: string[],
+  headOid: string,
+  deps: TouchedLintDeps = {},
+  write: (chunk: string) => void = (chunk) => {
+    process.stdout.write(chunk);
+  }
+): void => {
+  // Run once outside the publication lock (prepare / --check-only), never a second time while holding it.
+  if (process.env.LIFE_PUBLICATION_RECORD !== undefined) {
+    return;
+  }
+  for (const item of touchedLintLinesOf(files, { headOid, ...deps })) {
+    write(`listed: ${item}\n`);
+  }
+};
+
 const main = (): void => {
   const { checkOnly, ignoreBase, pr } = parseMergeArgs();
   const prFields =
@@ -724,6 +910,7 @@ const main = (): void => {
       title: data.title,
     })
   );
+  reportTouchedLint(files, headRefOid);
   if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
     if (
       baseRefName === "main" &&

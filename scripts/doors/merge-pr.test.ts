@@ -1,6 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
 
 import { checkRetiringMerge } from "../gates/retiring";
+import { LINT_COMMAND } from "../gates/ts-static";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import type { PrMergeInput } from "./merge-pr";
 import {
@@ -8,7 +9,9 @@ import {
   isOpenIssueJson,
   isStrictPath,
   mergeArgs,
+  reportTouchedLint,
   reviewEvidenceOf,
+  touchedLintLinesOf,
 } from "./merge-pr";
 
 const BASE = "1111111111111111111111111111111111111111";
@@ -492,5 +495,217 @@ describe("strict work refuses a missing or self reviewer", () => {
         "apps/server/src/core/clip-words.ts",
       ]).problems
     ).toStrictEqual([]);
+  });
+});
+
+const MAX_TOUCHED_LINT_FILES = 40;
+const OVER_MAX_TOUCHED_LINT_FILES = 41;
+const TOUCHED_LINT_TIMEOUT_MS = 90_000;
+const REAL_STALE_STDERR_LINE =
+  "error: There are suppressions left that do not occur anymore. To resolve this, re-run the command with `--prune-suppressions` to remove unused suppressions. To ignore unused suppressions, use `--pass-on-unpruned-suppressions`.";
+
+describe("touched-file lint advisory", () => {
+  it("lists real stderr stale suppressions (exit 2) and prune command without blocking", () => {
+    let receivedCmd: string[] = [];
+    let receivedTimeout = 0;
+    const chunks: string[] = [];
+    const existing = new Set([
+      "apps/server/src/a.ts",
+      "apps/design/src/b.tsx",
+      "scripts/c.mjs",
+      "scripts/d.jsx",
+    ]);
+    reportTouchedLint(
+      [
+        "README.md",
+        "apps/ios/App.swift",
+        "apps/server/src/deleted.ts",
+        "apps/server/src/a.ts",
+        "apps/server/src/a.ts",
+        "apps/design/src/b.tsx",
+        "scripts/c.mjs",
+        "scripts/d.jsx",
+      ],
+      HEAD,
+      {
+        checkCheckout: () => {
+          // Synthetic clean PR head.
+        },
+        fileExists: (file) => existing.has(file),
+        runLint: (cmd, opts) => {
+          receivedCmd = cmd;
+          receivedTimeout = opts.timeout;
+          return {
+            code: 2,
+            stderr: `✓ No problems in 4 files [12ms]\n${REAL_STALE_STDERR_LINE}\n`,
+            stdout: "",
+          };
+        },
+      },
+      (chunk) => {
+        chunks.push(chunk);
+      }
+    );
+    expect(receivedCmd).toStrictEqual([
+      ...LINT_COMMAND,
+      "--",
+      "apps/server/src/a.ts",
+      "apps/design/src/b.tsx",
+      "scripts/c.mjs",
+      "scripts/d.jsx",
+    ]);
+    expect(receivedTimeout).toBe(TOUCHED_LINT_TIMEOUT_MS);
+    expect(chunks).toStrictEqual([
+      `listed: ${REAL_STALE_STDERR_LINE}\n`,
+      `listed: prune stale suppressions: ${[...LINT_COMMAND, "--prune-suppressions", "apps/server/src/a.ts", "apps/design/src/b.tsx", "scripts/c.mjs", "scripts/d.jsx"].join(" ")}\n`,
+    ]);
+    expect(check("")).toStrictEqual([]);
+  });
+
+  it("lists blocking Error/ findings and stdout stale suppressions, omits prune when none are stale, and stays quiet on clean or ignored-only runs", () => {
+    const blockingOnly = touchedLintLinesOf(["apps/server/src/a.ts"], {
+      fileExists: () => true,
+      runLint: () => ({
+        code: 1,
+        stderr: "",
+        stdout: [
+          "apps/server/src/a.ts:1:1: Warning ignored [Warning/eslint(complexity)]",
+          "apps/server/src/a.ts:2:1: Expected === and instead saw == [Error/eslint(eqeqeq)]",
+          "",
+          "2 problems",
+        ].join("\n"),
+      }),
+    });
+    expect(blockingOnly).toStrictEqual([
+      "apps/server/src/a.ts:2:1: Expected === and instead saw == [Error/eslint(eqeqeq)]",
+    ]);
+    const stdoutStale = touchedLintLinesOf(["apps/server/src/a.ts"], {
+      fileExists: () => true,
+      runLint: () => ({
+        code: 1,
+        stderr: "",
+        stdout: [
+          "apps/server/src/a.ts:1:1: Warning ignored [Warning/eslint(complexity)]",
+          ":0:0: There are suppressions that do not occur anymore. [Error]",
+          "",
+          "2 problems",
+        ].join("\n"),
+      }),
+    });
+    expect(stdoutStale).toStrictEqual([
+      ":0:0: There are suppressions that do not occur anymore. [Error]",
+      `prune stale suppressions: ${[...LINT_COMMAND, "--prune-suppressions", "apps/server/src/a.ts"].join(" ")}`,
+    ]);
+    expect(
+      touchedLintLinesOf(["apps/server/src/a.ts"], {
+        fileExists: () => true,
+        runLint: () => ({ code: 0, stderr: "", stdout: "0 problems" }),
+      })
+    ).toStrictEqual([]);
+    expect(
+      touchedLintLinesOf(["apps/voice-server/src/voices/plotly-4.0.0.min.js"], {
+        fileExists: () => true,
+        runLint: () => ({
+          code: 1,
+          stderr: "",
+          stdout:
+            "No files found to lint. Please check your paths and ignore patterns.\n",
+        }),
+      })
+    ).toStrictEqual([]);
+  });
+
+  it("skips cleanly on too many files, timeout, crash (picking stderr error: line), wrong checkout or no JS/TS files", () => {
+    let calls = 0;
+    const countCall = () => {
+      calls += 1;
+      return { code: 0, stderr: "", stdout: "" };
+    };
+    const many = Array.from(
+      { length: OVER_MAX_TOUCHED_LINT_FILES },
+      (_, i) => `apps/server/src/f${String(i)}.ts`
+    );
+    expect(
+      touchedLintLinesOf(many, { fileExists: () => true, runLint: countCall })
+    ).toStrictEqual([
+      `touched-file lint skipped (${String(OVER_MAX_TOUCHED_LINT_FILES)} files, limit ${String(MAX_TOUCHED_LINT_FILES)})`,
+    ]);
+    expect(
+      touchedLintLinesOf(["apps/server/src/a.ts"], {
+        checkCheckout: () => `working tree is not PR head ${SHORT_HEAD}`,
+        fileExists: () => true,
+        runLint: countCall,
+      })
+    ).toStrictEqual([
+      `touched-file lint skipped (working tree is not PR head ${SHORT_HEAD})`,
+    ]);
+    expect(
+      touchedLintLinesOf(["README.md", "apps/ios/App.swift"], {
+        fileExists: () => true,
+        runLint: countCall,
+      })
+    ).toStrictEqual([]);
+    expect(calls).toBe(0);
+
+    expect(
+      touchedLintLinesOf(["apps/server/src/a.ts"], {
+        fileExists: () => true,
+        runLint: () => ({
+          code: 128,
+          killed: "SIGTERM",
+          stderr: "",
+          stdout: "",
+        }),
+      })
+    ).toStrictEqual(["touched-file lint skipped (exceeded 90s)"]);
+    expect(
+      touchedLintLinesOf(["apps/server/src/a.ts"], {
+        fileExists: () => true,
+        runLint: () => ({
+          code: 2,
+          stderr:
+            "✓ No problems in 1 file [2ms]\nerror: The suppressions file does not exist.\n",
+          stdout: "",
+        }),
+      })
+    ).toStrictEqual([
+      "touched-file lint skipped (lint exited 2: error: The suppressions file does not exist.)",
+    ]);
+    expect(
+      touchedLintLinesOf(["apps/server/src/a.ts"], {
+        fileExists: () => true,
+        runLint: () => {
+          throw new Error("bun ENOENT");
+        },
+      })
+    ).toStrictEqual(["touched-file lint skipped (bun ENOENT)"]);
+
+    const prevRecord = process.env.LIFE_PUBLICATION_RECORD;
+    process.env.LIFE_PUBLICATION_RECORD = "/tmp/synthetic-record.json";
+    try {
+      const lockedChunks: string[] = [];
+      reportTouchedLint(
+        ["apps/server/src/a.ts"],
+        HEAD,
+        {
+          checkCheckout: () => {
+            // Synthetic clean PR head.
+          },
+          fileExists: () => true,
+          runLint: countCall,
+        },
+        (chunk) => {
+          lockedChunks.push(chunk);
+        }
+      );
+      expect(lockedChunks).toStrictEqual([]);
+      expect(calls).toBe(0);
+    } finally {
+      if (prevRecord === undefined) {
+        delete process.env.LIFE_PUBLICATION_RECORD;
+      } else {
+        process.env.LIFE_PUBLICATION_RECORD = prevRecord;
+      }
+    }
   });
 });
