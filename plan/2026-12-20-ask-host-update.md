@@ -1,0 +1,9 @@
+# Ask Life to start a host update [READY]
+
+Branch: t3/ask-for-host-update
+
+The main session can explain a fresh offer but an explicit ask cannot start the updater. Start the same native flow as a desktop check on this computer. The owner confirms installation in the existing updater, or on the paired phone only for independently eligible releases. Keep the existing recovery switches off. This work is for the next update, independent of the current release.
+
+- [ ] Add a main-session-only write tool for an active turn of the owner's words with a verified quote. The model decides intent. With update checks on and fresh installed status, queue only a short-lived check in the existing host-update directory. No supplied commands, credentials, version, offer ID, URL, decision or private text in the signal. Return queued and confirmation destination when known, never installation success. Reject missing, stale, disabled and busy updaters. No changes to the global brief, health injection or healthy ask path.
+- [ ] Consume the check once in existing updater heartbeats, expire it after a minute, ignore it while busy or disabled and keep phone and local approval paths separate. Mac invokes the menu's Sparkle check or brings forward the existing dialog. Windows reuses the feed check and brings back an existing offer without accepting it. No shell, download, install, new endpoint, automatic retry or rollback bypass. Keep Later unless explicitly requested and respect failed-release suppression.
+- [ ] Document ownership and privacy. Test the actual registered tool and rejection paths, freshness, stale and duplicate requests, busy and disabled updates, desktop reentry and no approval or download. Verify Swift and Windows code with synthetic checks, record native proof gaps, independent Strict review, land and recheck the owner request on main.
