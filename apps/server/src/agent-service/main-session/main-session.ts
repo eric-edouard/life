@@ -255,11 +255,11 @@ async function answer(
 /** What he sees on words that may never have reached the model: only he sends them again. */
 const UNSURE = "Life may not have got this. Send it again if it still matters.";
 
-/** How an ask steered into a running turn ends with that turn (`ran`): its words answered there (a spoken notification points there), or the same failure. */
+/** How an ask steered into a running turn ends with that turn (`ran`): its words answered in the root's shared reply (empty answer so `replyEntry` groups both bubbles together), or the same failure. */
 const steeredEnd = (
   entry: number,
   ran: MainSessionAnswer,
-  { isUnsure, isSpoken }: FollowUp
+  { isUnsure }: FollowUp
 ): MainSessionAnswer => {
   if (ran.kind === "reply" && isUnsure) {
     return errorAnswerOf(entry, UNSURE);
@@ -270,9 +270,7 @@ const steeredEnd = (
         entry,
         kind: "reply",
         refs: [],
-        text: isSpoken
-          ? "No separate reply. See the answer in this conversation."
-          : "",
+        text: "",
       }
     : errorAnswerOf(entry, ran.what);
 };

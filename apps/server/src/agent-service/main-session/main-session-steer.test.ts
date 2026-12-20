@@ -113,7 +113,7 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
   expect(await first).toMatchObject({ kind: "reply", text: "Booked." });
   expect(await spoken).toMatchObject({
     kind: "reply",
-    text: "No separate reply. See the answer in this conversation.",
+    text: "",
   });
   for (const steered of await Promise.all([opening, third])) {
     expect(steered).toMatchObject({ kind: "reply", text: "" });

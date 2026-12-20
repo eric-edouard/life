@@ -232,7 +232,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
   });
 }
 
-/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`). */
+/** Finds the exact thread entry matching an opaque thread notification `pushId` (`thread:<id>`), including its shared `replyEntry` when steered. */
 function entryByPushIdOf(db: Database, pushId: string, now: Date) {
   const id = recentThreadEntryIds(db).find(
     (entryId) => pushIdOf(`thread:${entryId}`) === pushId
@@ -241,7 +241,15 @@ function entryByPushIdOf(db: Database, pushId: string, now: Date) {
     return null;
   }
   const rows = threadEntryWithRepliesOf(db, id);
-  return { entries: shapeEntries(db, rows, now), matchedEntryId: id };
+  const matched = rows.find((r) => r.id === id);
+  const shared =
+    matched?.replyEntry != null
+      ? threadEntryWithRepliesOf(db, matched.replyEntry)
+      : [];
+  const combined = [
+    ...new Map([...shared, ...rows].map((r) => [r.id, r])).values(),
+  ];
+  return { entries: shapeEntries(db, combined, now), matchedEntryId: id };
 }
 
 /** The entries asked in [`from`, `to`) with their handed work (its kind, since when, whether it runs, its quiet line, its estimate and its assignment's matter), and whether any is older. */
