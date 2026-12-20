@@ -922,7 +922,7 @@ describe("release publication TestFlight handoff", () => {
       expect(triggered).toHaveLength(2);
       expect(triggered[1]).toStrictEqual({ commit: head, version: "v0.11.0" });
 
-      // Failed unpublished release clears awaitingTestFlight and never triggers.
+      // A failed run resumes promotion. A successful rerun of the same tag still delivers once.
       await rm(pausedPath);
       run("tag", "v0.11.1");
       await startRelease(io);
@@ -943,6 +943,17 @@ describe("release publication TestFlight handoff", () => {
         version: "v0.12.0",
       });
       expect(triggered).toHaveLength(2);
+
+      published.push("v0.12.0");
+      const onPublished = io.onPublished;
+      io.onPublished = () => Promise.resolve("pending" as const);
+      await resumePromotionIfPublished(io);
+      expect(triggered).toHaveLength(2);
+      io.onPublished = onPublished;
+      await resumePromotionIfPublished(io);
+      await resumePromotionIfPublished(io);
+      expect(triggered).toHaveLength(3);
+      expect(triggered[2]).toStrictEqual({ commit: head, version: "v0.12.0" });
 
       // Unexpected onPublished throw does NOT prevent promotion from resuming and alerts owner.
       io.readReleaseRun = () => undefined;

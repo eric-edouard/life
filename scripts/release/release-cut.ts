@@ -37,6 +37,7 @@ import {
   enqueueTestFlightOnPublication,
   realDeliveryIo,
 } from "./testflight-delivery";
+import { claimTestFlight } from "./testflight-state";
 
 const JSON_INDENT = 2;
 const INLINE_CHANGES_LIMIT = 40_000;
@@ -92,7 +93,7 @@ interface ReleaseIo {
     previous: string | undefined;
     published: string[];
     version: string;
-  }) => Promise<void>;
+  }) => Promise<void | "pending">;
   pushTag: (version: string) => {
     code: number;
     stderr: string;
@@ -204,12 +205,13 @@ const triggerPublishedTestFlight = async (
 ): Promise<void> => {
   try {
     if (io.onPublished !== undefined) {
-      await io.onPublished({
+      const outcome = await io.onPublished({
         commit: pending.commit,
         previous: pending.previous,
         published,
         version: pending.version,
       });
+      if (outcome === "pending") return;
     }
   } catch (error: unknown) {
     const detail = maskCredentials(
@@ -297,12 +299,11 @@ const handleUnpublishedRun = async (
   io: Pick<ReleaseIo, "common" | "mail" | "now">,
   args: {
     activeMarker: z.infer<typeof ReleasePauseMarkerSchema> | undefined;
-    awaitingTf: PendingRelease | undefined;
     run: ReleaseWorkflowRun;
     version: string;
   }
 ): Promise<ResumeResult | undefined> => {
-  const { activeMarker, awaitingTf, run, version } = args;
+  const { activeMarker, run, version } = args;
   if (!run.isFailed) {
     if (
       activeMarker !== undefined &&
@@ -320,9 +321,7 @@ const handleUnpublishedRun = async (
     }
     return undefined;
   }
-  if (awaitingTf?.version === version) {
-    await clearAwaitingTestFlight(io.common, awaitingTf);
-  }
+  // A failed job can be rerun on this exact tag. Keep watching for publication.
   if (activeMarker === undefined) {
     return undefined;
   }
@@ -403,7 +402,7 @@ const resumePromotionIfPublished = async (
   }
   return run === undefined
     ? undefined
-    : handleUnpublishedRun(io, { activeMarker, awaitingTf, run, version });
+    : handleUnpublishedRun(io, { activeMarker, run, version });
 };
 
 const scrubReleaseText = async (
@@ -821,8 +820,12 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
         { cwd }
       ).code === 0,
     now: (): string => clock().toISOString(),
-    onPublished: async (published): Promise<void> => {
-      await enqueueTestFlightOnPublication(realDeliveryIo(cwd), published);
+    onPublished: async (published) => {
+      const io = realDeliveryIo(cwd);
+      using claim = await claimTestFlight(releaseDirOf(io.common));
+      if (claim === null) return "pending";
+      const result = await enqueueTestFlightOnPublication(io, published);
+      return result.outcome === "blocked-by-unsettled" ? "pending" : undefined;
     },
     pushTag: (
       version: string

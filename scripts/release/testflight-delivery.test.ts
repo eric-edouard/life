@@ -16,6 +16,7 @@ import {
 } from "./testflight-delivery";
 import type { AscRunner } from "./testflight-state";
 import {
+  claimTestFlight,
   readTestFlightState,
   RELEASE_DIR_NAME,
   writeTestFlightState,
@@ -1001,3 +1002,67 @@ describe("TestFlight duplicate manual delivery detection", () => {
     TEST_TIMEOUT_MS
   );
 });
+
+it("serializes the publisher, the manual command and the signing worker", async () => {
+  using ws = testWorkspace();
+  {
+    using first = await claimTestFlight(ws.path);
+    expect(first).not.toBeNull();
+    expect(await claimTestFlight(ws.path)).toBeNull();
+  }
+  using next = await claimTestFlight(ws.path);
+  expect(next).not.toBeNull();
+});
+
+it(
+  "reconciles an interrupted manual upload even after the signing job was queued",
+  async () => {
+    using ws = testWorkspace();
+    const repo = await createSyntheticRepo(ws.path);
+    const commit = repo.commit("iOS change");
+    const stateDir = join(repo.common, RELEASE_DIR_NAME);
+    const now = "2026-12-20T18:00:00Z";
+    const buildNumber = "20261220.1755";
+    await writeTestFlightState(stateDir, {
+      attempt: {
+        commit,
+        status: "queued",
+        version: "v0.10.0",
+        updatedAt: now,
+        enqueuedAt: now,
+      },
+      confirmed: [],
+      manualAttempts: [
+        {
+          commit,
+          dirty: false,
+          startedAt: now,
+          updatedAt: now,
+          status: "uncertain",
+          appId: "app-1",
+          groupId: "grp-pilots",
+          groupName: "Pilots",
+          buildNumber,
+        },
+      ],
+    });
+    const fx = makeDeliveryFixture(repo, {
+      ascState: {
+        builds: [
+          {
+            id: "build-manual",
+            version: buildNumber,
+            processingState: "VALID",
+          },
+        ],
+        groupBuilds: ["build-manual"],
+      },
+    });
+    expect((await runTestFlightDelivery(fx.io)).outcome).toBe("confirmed");
+    expect(fx.publishCalls).toHaveLength(0);
+    const state = await readTestFlightState(stateDir);
+    expect(state.lastConfirmed?.source).toBe("manual");
+    expect(state.manualAttempts[0]?.status).toBe("confirmed");
+  },
+  TEST_TIMEOUT_MS
+);

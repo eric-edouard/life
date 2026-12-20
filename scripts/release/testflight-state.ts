@@ -4,6 +4,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { HOUR, MIN } from "@life/server/src/core/clock";
+import { takeOwned, releasePath } from "@life/server/src/core/lock";
 import { execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
 
@@ -172,6 +173,20 @@ type AscReconcileResult =
   | { buildId?: string; detail: string; outcome: "processing" }
   | { buildId?: string; detail: string; outcome: "failed" }
   | { detail: string; outcome: "absent" };
+
+// Enqueueing, manual uploads and reconciliation all update the same receipt.
+// A busy signer leaves the publication pending for the next promoter tick.
+export async function claimTestFlight(stateDir: string) {
+  await mkdir(stateDir, { recursive: true });
+  const path = join(stateDir, "testflight.lock");
+  const owner = takeOwned(path);
+  if (owner === null) return null;
+  return {
+    [Symbol.dispose]() {
+      releasePath(path, owner);
+    },
+  };
+}
 
 const readTestFlightState = async (
   stateDir: string
@@ -342,7 +357,7 @@ const resolvePilotsTarget = async (
     );
   }
   const [group] = pilotsGroups;
-  if (group === undefined || group.attributes.isInternalGroup === false) {
+  if (group === undefined || group.attributes.isInternalGroup !== true) {
     throw new Error(
       `TestFlight group "${PILOTS_GROUP_NAME}" is not an internal group; refusing external delivery`
     );

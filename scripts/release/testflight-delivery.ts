@@ -10,7 +10,6 @@ import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
-import { z } from "zod";
 
 import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
@@ -22,6 +21,7 @@ import {
   readRemoteTagDetailsIn,
   verifiedNotes,
 } from "./release-notes";
+import { changedPlatforms } from "./release-platforms";
 import type { BuildAndPublishOptions } from "./testflight";
 import { archiveExportAndPublish } from "./testflight";
 import type {
@@ -33,6 +33,7 @@ import type {
 } from "./testflight-state";
 import {
   appendConfirmedDelivery,
+  claimTestFlight,
   COMMIT_SHA_RE,
   defaultAscRunner,
   knownBuildNumbersOf,
@@ -44,6 +45,7 @@ import {
   reconcileBuildOnAsc,
   RELEASE_DIR_NAME,
   resolvePilotsTarget,
+  upsertManualAttempt,
   writeTestFlightState,
 } from "./testflight-state";
 
@@ -55,13 +57,7 @@ const TESTFLIGHT_NOTES_MAX_CHARS = 4000;
 const JSON_INDENT = 2;
 const SHORT_SHA = 7;
 
-const ChangedPlatformsSchema = z.object({
-  ios: z.boolean(),
-  mac: z.boolean(),
-  windows: z.boolean(),
-});
-
-type ChangedPlatformsResult = z.infer<typeof ChangedPlatformsSchema>;
+type ChangedPlatformsResult = ReturnType<typeof changedPlatforms>;
 
 interface DeliveryIo {
   archiveAndPublish: (options: BuildAndPublishOptions) => Promise<void>;
@@ -499,11 +495,7 @@ const existingEnqueueDecision = async (
       version: input.version,
     };
   }
-  if (
-    state.attempt !== undefined &&
-    (state.attempt.status === "uploading" ||
-      state.attempt.status === "uncertain")
-  ) {
+  if (state.attempt !== undefined && state.attempt.status !== "failed") {
     const alerted = alertFailureOnce(
       io,
       state.attempt,
@@ -602,9 +594,7 @@ const enqueueTestFlightOnPublication = async (
       iosChanged =
         baselineCommit === verified.commit
           ? false
-          : ChangedPlatformsSchema.parse(
-              await io.changedPlatforms(baselineCommit, verified.commit)
-            ).ios;
+          : (await io.changedPlatforms(baselineCommit, verified.commit)).ios;
     }
   } catch (error: unknown) {
     const failed = await recordFailedAttempt(
@@ -711,6 +701,12 @@ const reconcileActiveAttempt = async (
   }
 
   if (reconciled.outcome === "confirmed") {
+    const manual = state.manualAttempts.find(
+      (entry) =>
+        entry.buildNumber === attempt.buildNumber &&
+        entry.commit === attempt.commit &&
+        !entry.dirty
+    );
     const confirmedEntry: ConfirmedDelivery = {
       appId: attempt.appId,
       buildId: reconciled.buildId,
@@ -719,7 +715,7 @@ const reconcileActiveAttempt = async (
       confirmedAt: nowIso,
       groupId: attempt.groupId,
       groupName: PILOTS_GROUP_NAME,
-      source: "auto",
+      source: manual === undefined ? "auto" : "manual",
       version: attempt.version,
     };
     await writeTestFlightState(stateDir, {
@@ -727,6 +723,15 @@ const reconcileActiveAttempt = async (
       attempt: undefined,
       confirmed: appendConfirmedDelivery(state.confirmed, confirmedEntry),
       lastConfirmed: confirmedEntry,
+      manualAttempts:
+        manual === undefined
+          ? state.manualAttempts
+          : upsertManualAttempt(state.manualAttempts, {
+              ...manual,
+              updatedAt: nowIso,
+              status: "confirmed",
+              buildId: reconciled.buildId,
+            }),
     });
     return {
       buildId: reconciled.buildId,
@@ -853,6 +858,24 @@ const deliverQueuedAttempt = async (
       outcome: "already-confirmed",
       version: attempt.version,
     };
+  }
+
+  // A manual command may have exited after sending the IPA. Resolve that
+  // exact build before considering another upload from the same commit.
+  const interrupted = state.manualAttempts.find(
+    (entry) =>
+      entry.commit === attempt.commit &&
+      !entry.dirty &&
+      (entry.status === "uncertain" || entry.status === "uploading")
+  );
+  if (interrupted !== undefined) {
+    return reconcileActiveAttempt(io, state, {
+      ...attempt,
+      appId: interrupted.appId,
+      groupId: interrupted.groupId,
+      buildNumber: interrupted.buildNumber,
+      status: "uncertain",
+    });
   }
 
   let currentState = state;
@@ -990,27 +1013,6 @@ const needsTestFlightWorker = async (common: string): Promise<boolean> => {
   return attempt.status === "failed" ? attempt.alertedAt === undefined : true;
 };
 
-const loadChangedPlatforms = async (
-  base: string,
-  head: string
-): Promise<ChangedPlatformsResult> => {
-  // Loaded dynamically so parent integration supplies scripts/release/release-platforms.ts.
-  const modulePath = join(import.meta.dir, "release-platforms.ts");
-  const mod: unknown = await import(modulePath);
-  const fn: unknown =
-    typeof mod === "object" && mod !== null
-      ? Reflect.get(mod, "changedPlatforms")
-      : undefined;
-  if (typeof fn !== "function") {
-    throw new TypeError(
-      "release-platforms.ts does not export changedPlatforms"
-    );
-  }
-  return ChangedPlatformsSchema.parse(
-    Reflect.apply(fn, undefined, [base, head])
-  );
-};
-
 const withDetachedWorktree =
   (common: string, cwd: string) =>
   async <T>(
@@ -1038,7 +1040,8 @@ const realDeliveryIo = (cwd = "."): DeliveryIo => {
   ]);
   return {
     archiveAndPublish: archiveExportAndPublish,
-    changedPlatforms: loadChangedPlatforms,
+    changedPlatforms: (base, head) =>
+      Promise.resolve(changedPlatforms(base, head)),
     common,
     cwd,
     enterReleaseLane: (): Promise<void> => inHeavyLane("release"),
@@ -1107,9 +1110,21 @@ if (import.meta.main) {
       )}\n`
     );
   } else if (action === "run") {
-    process.stdout.write(
-      `${JSON.stringify(await runTestFlightDelivery(io))}\n`
-    );
+    // The scheduler may re-exec this script. Claim the receipt only in its child.
+    await io.enterReleaseLane();
+    using claim = await claimTestFlight(stateDirOf(io.common));
+    if (claim !== null) {
+      const result = await runTestFlightDelivery(io);
+      if (result.outcome === "confirmed") {
+        io.mail(
+          "Life " + result.version + " is on TestFlight",
+          "Build " +
+            result.buildNumber +
+            " is valid and in Pilots. Open TestFlight on the iPhone, select Life and tap Update."
+        );
+      }
+      process.stdout.write(JSON.stringify(result) + "\n");
+    }
   } else {
     throw new Error(
       `Unknown action ${action}: expected run, needs-worker or status`

@@ -13193,26 +13193,6 @@
       "count": 1
     }
   },
-  "scripts/release/testflight.ts": {
-    "no-console": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 1
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 2
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "scripts/shared/script-cli.test.ts": {
     "require-await": {
       "count": 1

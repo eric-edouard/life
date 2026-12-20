@@ -353,11 +353,15 @@ voice server only through that contract, and an older installed server refuses t
 
 ## Phone builds
 
+After a public minor release appears on GitHub, the production promoter on the signing Mac checks for iOS changes on its next five-minute tick. It compares with the last confirmed Pilots commit, starting with the previous audited public tag. A failed delivery preserves that comparison point. It also checks for publication after a failed workflow is rerun. A release cut before this automation was installed does not trigger an upload.
+
+The worker verifies the published tag, audit and production commit, archives a clean detached checkout in the release lane, and targets only the internal Pilots group. The Mac must be awake with signing and App Store Connect access. The worker shares a lock and receipt with manual delivery in the Git common directory under `life-release/`. It records the build number before uploading. On interruption it checks that build with Apple before any further action. A valid build linked to Pilots confirms delivery. Check `tools/promote.sh status` for the receipt. An unresolved upload or missing group needs investigation before retrying. Delivery failures and confirmed automatic uploads notify the owner. Desktop publication and promotion can proceed independently.
+
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
 - `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails or takes over 35 minutes (its queue behind Life CI on the shared Mac runner counts). During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
-- `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`): locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
+- `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`) remains available for a deliberate manual build. Locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 
 ## A release that migrates stored data
 

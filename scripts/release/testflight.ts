@@ -22,6 +22,7 @@ import type {
 } from "./testflight-state";
 import {
   appendConfirmedDelivery,
+  claimTestFlight,
   defaultAscRunner,
   knownBuildNumbersOf,
   listAscBuilds,
@@ -266,6 +267,8 @@ const runManualCli = async (): Promise<void> => {
   const commit = gitOut(ROOT, ["rev-parse", "HEAD"]);
   const isClean = gitOut(ROOT, ["status", "--porcelain"]) === "";
   const stateDir = manualStateDirOf();
+  using claim = await claimTestFlight(stateDir);
+  if (claim === null) throw new Error("Another TestFlight delivery is active");
   let state = await checkManualDuplicateGuard(
     stateDir,
     await readTestFlightState(stateDir),
