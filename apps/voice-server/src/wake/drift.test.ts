@@ -161,10 +161,21 @@ describe("assessWakeDrift", () => {
     const { ownerId } = seedOwnerAndOther(db);
     const base = Date.now() - 3 * 3_600_000;
 
-    // Zero-drop coverage only covers [base, base + 60_000].
+    // Zero-drop coverage covers [base, base + 60_000] and [base + 63_000, base + 90_000] (a 3 s outage gap).
     addCoverage(db, base, base + 60_000, 0);
+    addCoverage(db, base + 63_000, base + 90_000, 0);
     // Dropped-page window [base + 120_000, base + 180_000] must NOT count as coverage.
     addCoverage(db, base + 120_000, base + 180_000, 2);
+
+    // Owner greeting inside the 3 s outage gap -> uncovered, NOT fn.
+    addSettledJobWithTurn(db, {
+      captureEndMs: base + 65_000,
+      captureStartMs: base + 58_000,
+      personId: ownerId,
+      text: "Hey Life are you there",
+      turnEndMs: base + 62_500,
+      turnStartMs: base + 61_000,
+    });
 
     // Owner greeting inside dropped window -> uncovered, NOT fn.
     addSettledJobWithTurn(db, {
@@ -179,7 +190,7 @@ describe("assessWakeDrift", () => {
     const result = assessWakeDrift(db, config);
     expect(result.status.status).toBe("collecting");
     expect(result.status.window.fn).toBe(0);
-    expect(result.status.window.uncovered).toBe(1);
+    expect(result.status.window.uncovered).toBe(2);
     expect(result.status.phoneModelSha).toBe(modelSha);
   });
 

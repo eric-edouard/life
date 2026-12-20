@@ -28,7 +28,7 @@ import { personOf, shownWords } from "../transcribe/index";
 
 const SETTLE_MS = 2 * 60_000;
 const MATCH_TOLERANCE_MS = 2_000;
-const MERGE_GAP_MS = 5_000;
+const MERGE_GAP_MS = 0;
 const WINDOW_POSITIVES = 40;
 const WINDOW_HOURS = 40;
 const MIN_POSITIVES = 12;
