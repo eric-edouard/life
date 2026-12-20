@@ -40,13 +40,16 @@ async function runBuildAndSwap(
   );
   stub(bin, "bun", `case "$*" in *--mask*) cat ;; *) ${bunStub} ;; esac`);
   stub(bin, "codesign", "exit 0");
-  const prior = join(home, "Library/Application Support/Life/state/desk");
-  await mkdir(prior, { recursive: true });
-  await writeFile(join(prior, "desk.sqlite"), "fixture");
+  const store = join(
+    home,
+    "Library/Application Support/Life/state/agent-service"
+  );
+  await mkdir(store, { recursive: true });
+  await writeFile(join(store, "agent-service.sqlite"), "fixture");
   stub(
     bin,
     "sqlite3",
-    `[ "$1" = -readonly ] && [ "$2" = '${prior}/desk.sqlite' ] || exit 2; ${drain}`
+    `[ "$1" = -readonly ] && [ "$2" = '${store}/agent-service.sqlite' ] || exit 2; ${drain}`
   );
   stub(bin, "sleep", `echo "$*" >> '${sleeps}'; exit 0`);
   stub(bin, "pgrep", `exit ${isServiceRunning ? 0 : 1}`);
