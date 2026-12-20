@@ -4,7 +4,7 @@ import Testing
 
 @testable import ServerAPI
 
-// Regression case report-client-on-task-stack. Both Keychain and Mac link parsing faulted during this lookup.
+// Regression case report-client-on-task-stack: both Keychain and Mac link parsing faulted during this lookup.
 @Test func reportDeliveryBuildsTheCurrentClientOffTheTaskStack() async throws {
     let fence = PairingFence()
     let server = try #require(URL(string: "https://server.test"))
