@@ -22,6 +22,26 @@ interface CapturedRun {
   out: string[];
 }
 
+const isPidAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const waitPidExit = async (pid: number, attempts = 80): Promise<boolean> => {
+  if (!isPidAlive(pid)) {
+    return false;
+  }
+  if (attempts <= 0) {
+    return true;
+  }
+  await Bun.sleep(25);
+  return await waitPidExit(pid, attempts - 1);
+};
+
 const splitLines = (chunks: string[]): string[] =>
   chunks
     .join("")
@@ -304,15 +324,10 @@ await child.exited;
     expect(cancelled.code).toBe(1);
     expect(cancelled.out).toStrictEqual(["installing", "signing-in"]);
 
-    // Both the fake codex leader and its background descendant must be gone.
-    for (const pid of pids) {
-      let alive = false;
-      try {
-        process.kill(pid, 0);
-        alive = true;
-      } catch {
-        alive = false;
-      }
+    // Both the fake codex leader and its background descendant must be gone
+    // (poll briefly so a terminated Linux descendant finishes reaping after pipe EOF).
+    const stillAlive = await Promise.all(pids.map((pid) => waitPidExit(pid)));
+    for (const alive of stillAlive) {
       expect(alive).toBe(false);
     }
   });
