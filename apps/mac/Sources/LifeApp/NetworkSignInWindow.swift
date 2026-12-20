@@ -40,13 +40,17 @@ enum NetworkSignInWindow {
         progress: SetupProgress? = nil, onDone: (@MainActor () -> Void)? = nil
     ) {
         close()
-        let signIn = NetworkSignIn(network: network, isDownloadingServer: isDownloadingServer, progress: progress) {
-            request in
-            guard let status = await MainActor.run(body: { supervisor.info?.status }) else {
-                throw NetworkSignInError.unreachable
+        let signIn = NetworkSignIn(
+            network: network,
+            isDownloadingServer: isDownloadingServer,
+            progress: progress,
+            streamingCall: { request, onStage in
+                guard let status = await MainActor.run(body: { supervisor.info?.status }) else {
+                    throw NetworkSignInError.unreachable
+                }
+                return try await status.signInToNetwork(request, onStage: onStage)
             }
-            return try await status.signInToNetwork(request)
-        }
+        )
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.signInCompactWidth, height: Brand.Size.signInStandard),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)

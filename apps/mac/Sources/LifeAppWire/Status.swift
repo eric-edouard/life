@@ -102,8 +102,15 @@ public struct Status: Decodable, Sendable {
     /// bridge's; `bridges.test.ts` checks it stays above.
     public static let signInTimeout: TimeInterval = 1_800
 
+    /// Callback receiving live setup stage tokens from `/network/sign-in`.
+    public typealias SignInStageHandler = @Sendable (String) -> Void
+
     /// One local messaging sign-in step (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`).
-    public func signInToNetwork(_ request: SignInRequest) async throws -> SignInReply {
+    /// Streams NDJSON stage lines when the host supports them, cancelling the request cleanly when the calling Task is cancelled.
+    public func signInToNetwork(
+        _ request: SignInRequest,
+        onStage: SignInStageHandler? = nil
+    ) async throws -> SignInReply {
         guard let endpoint = URL(string: url + "network/sign-in") else {
             throw NetworkSignInError.unreachable
         }
@@ -112,16 +119,65 @@ public struct Status: Decodable, Sendable {
         req.timeoutInterval = Self.signInTimeout
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/x-ndjson, application/json", forHTTPHeaderField: "Accept")
         req.httpBody = try JSONEncoder().encode(request)
-        let data: Data
+        let bytes: URLSession.AsyncBytes
         let res: URLResponse
         do {
-            (data, res) = try await URLSession.shared.data(for: req)
+            (bytes, res) = try await URLSession.shared.bytes(for: req)
         } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
             HelperRead.log(error)
             throw NetworkSignInError.unreachable
         }
-        let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+        let http = res as? HTTPURLResponse
+        let status = http?.statusCode ?? 0
+        let contentType = http?.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+        if status == 200, contentType.contains("application/x-ndjson") {
+            struct StreamLine: Decodable {
+                let stage: String?
+                let error: String?
+            }
+            do {
+                for try await line in bytes.lines {
+                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty { continue }
+                    let lineData = Data(trimmed.utf8)
+                    if let meta = try? JSONDecoder().decode(StreamLine.self, from: lineData) {
+                        if let stage = meta.stage, !stage.isEmpty {
+                            onStage?(stage)
+                            continue
+                        }
+                        if let message = meta.error, !message.isEmpty {
+                            throw NetworkSignInError.refused(message)
+                        }
+                    }
+                    return try SignInReply.parsed(lineData)
+                }
+            } catch let error as NetworkSignInError {
+                throw error
+            } catch {
+                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                    throw CancellationError()
+                }
+                HelperRead.log(error)
+                throw NetworkSignInError.unreachable
+            }
+            if Task.isCancelled { throw CancellationError() }
+            throw NetworkSignInError.unreachable
+        }
+        var data = Data()
+        do {
+            for try await byte in bytes { data.append(byte) }
+        } catch {
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
+            HelperRead.log(error)
+            throw NetworkSignInError.unreachable
+        }
         if status == 200 {
             return try SignInReply.parsed(data)
         }

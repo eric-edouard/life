@@ -108,8 +108,11 @@ export const hasStates = (logins: Login[]) =>
   logins.every((l) => l.state?.state_event);
 
 /** His logins, as the bridge itself says; throws when it isn't answering or answers with no list (never "never linked"). 3 s: the status snapshot waits for it; 30 s for a test's fake bridge, as a loaded Mac's check is no outage. */
-export async function readLogins(bridge: string) {
-  const signal = AbortSignal.timeout(TEST ? 30_000 : 3000);
+export async function readLogins(bridge: string, callerSignal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(TEST ? 30_000 : 3000);
+  const signal = callerSignal
+    ? AbortSignal.any([timeout, callerSignal])
+    : timeout;
   const { logins } = await provision(bridge, "whoami", { signal });
   if (!Array.isArray(logins)) {
     throw new TypeError(`${bridge}: whoami answered 200 with no logins list`);
@@ -184,18 +187,25 @@ export function cookieValues(
 }
 
 /** A login step's call to the bridge may wait minutes: a display-and-wait step blocks until he did it in the other app. */
-const loginCall = (body: unknown) => ({
-  body: JSON.stringify(body),
-  method: "POST",
-  signal: AbortSignal.timeout(10 * MIN),
-});
+const loginCall = (body: unknown, callerSignal?: AbortSignal) => {
+  const timeout = AbortSignal.timeout(10 * MIN);
+  return {
+    body: JSON.stringify(body),
+    method: "POST",
+    signal: callerSignal ? AbortSignal.any([timeout, callerSignal]) : timeout,
+  };
+};
 
 /** Starts a login on the bridge by `flow` (its network's `loginFlow`): its first step. */
-export const startLogin = async (bridge: string, flow: string) =>
+export const startLogin = async (
+  bridge: string,
+  flow: string,
+  signal?: AbortSignal
+) =>
   await provision<LoginStep>(
     bridge,
     `login/start/${encodeURIComponent(flow)}`,
-    loginCall({})
+    loginCall({}, signal)
   );
 
 /**
@@ -205,12 +215,13 @@ export const startLogin = async (bridge: string, flow: string) =>
 export const submitLoginStep = async (
   bridge: string,
   step: Pick<LoginStep, "login_id" | "step_id" | "type">,
-  answers: Record<string, string>
+  answers: Record<string, string>,
+  signal?: AbortSignal
 ) =>
   await provision<LoginStep>(
     bridge,
     `login/step/${[step.login_id, step.step_id, step.type].map(encodeURIComponent).join("/")}`,
-    loginCall(answers)
+    loginCall(answers, signal)
   );
 
 /** Logs every login of his on the bridge out. */

@@ -338,3 +338,113 @@ test("S6 /status/handoffs routes require local key, loopback Host, no Origin, an
   );
   expect(pub.status).toBe(404);
 });
+
+test("POST /network/sign-in streams live stages as NDJSON and aborts server work when the HTTP client disconnects", async () => {
+  const key = localKey();
+  let abortedOnServer = false;
+  const serverStarted = Promise.withResolvers<void>();
+  const serverAborted = Promise.withResolvers<void>();
+
+  // Use a real loopback Bun.serve socket so client TCP disconnect triggers Hono/Bun abort end-to-end.
+  const srv = Bun.serve({
+    fetch: (request) => {
+      const boundApp = createStatusReads(
+        keyRefusal(),
+        srv.port,
+        async (input, _report, _deps, opts) => {
+          if (input.network === "whatsapp") {
+            opts?.onStage?.("installing_python");
+            serverStarted.resolve();
+            await new Promise<void>((_resolve, reject) => {
+              opts?.signal?.addEventListener(
+                "abort",
+                () => {
+                  abortedOnServer = true;
+                  serverAborted.resolve();
+                  reject(
+                    Object.assign(new Error("aborted"), { name: "AbortError" })
+                  );
+                },
+                { once: true }
+              );
+            });
+          }
+          opts?.onStage?.("starting_server");
+          opts?.onStage?.("starting_login");
+          return { network: input.network, status: "done" as const };
+        }
+      );
+      return boundApp.fetch(request);
+    },
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+
+  try {
+    // 1. Streaming happy path delivers ordered stage lines followed by the final reply.
+    const okRes = await fetch(`http://127.0.0.1:${srv.port}/network/sign-in`, {
+      body: JSON.stringify({ network: "line" }),
+      headers: {
+        accept: "application/x-ndjson",
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("content-type")).toContain("application/x-ndjson");
+    const lines: unknown[] = (await okRes.text())
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as unknown);
+    expect(lines).toStrictEqual([
+      { stage: "starting_server" },
+      { stage: "starting_login" },
+      { network: "line", status: "done" },
+    ]);
+
+    // 2. Client disconnect mid-NDJSON-stream cancels the underlying server AbortSignal immediately.
+    const clientAc = new AbortController();
+    const cancelRes = await fetch(
+      `http://127.0.0.1:${srv.port}/network/sign-in`,
+      {
+        body: JSON.stringify({ network: "whatsapp" }),
+        headers: {
+          accept: "application/x-ndjson",
+          authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+        signal: clientAc.signal,
+      }
+    );
+    await serverStarted.promise;
+    const reader = cancelRes.body?.getReader();
+    const firstChunk = await reader?.read();
+    expect(new TextDecoder().decode(firstChunk?.value)).toContain(
+      '"installing_python"'
+    );
+    await reader?.cancel();
+    clientAc.abort();
+    await Promise.race([
+      serverAborted.promise,
+      Bun.sleep(2000).then(() => {
+        throw new Error("server sign-in signal did not abort on disconnect");
+      }),
+    ]);
+    expect(abortedOnServer).toBe(true);
+
+    // 3. NDJSON requests remain gated by local key + no Origin.
+    const unauth = await fetch(`http://127.0.0.1:${srv.port}/network/sign-in`, {
+      body: JSON.stringify({ network: "line" }),
+      headers: {
+        accept: "application/x-ndjson",
+        "content-type": "application/json",
+      },
+      method: "POST",
+    });
+    expect(unauth.status).toBe(401);
+  } finally {
+    await srv.stop(true);
+  }
+});

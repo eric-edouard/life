@@ -142,15 +142,50 @@ export function killGroup(group: number, signal: NodeJS.Signals) {
   }
 }
 
+/** Builds an AbortError representing caller cancellation. */
+export const abortError = (): Error =>
+  Object.assign(new Error("aborted"), { name: "AbortError" });
+
+/** Whether `error` represents an explicit caller abort. */
+export const isAbortError = (error: unknown): boolean =>
+  error instanceof Error && error.name === "AbortError";
+
+/** Sleeps `ms` milliseconds, rejecting immediately with AbortError if `signal` aborts. */
+export function sleepAbortable(
+  ms: number,
+  signal?: AbortSignal
+): Promise<void> {
+  if (signal?.aborted === true) {
+    return Promise.reject(abortError());
+  }
+  if (!signal) {
+    return Bun.sleep(ms);
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /** A program killed at its timeout: what it was doing may still have happened (a write it had sent on). */
 export class TimedOut extends Error {}
 
-/** `exec` for a step that must work: its output, or an error with what it said, named by its first two words (`TimedOut` at its timeout). */
+/** `exec` for a step that must work: its output, or an error with what it said, named by its first two words (`TimedOut` at its timeout, `AbortError` when cancelled). */
 export async function execOk(
   cmd: string[],
   o: Parameters<typeof exec>[1] = {}
 ) {
   const r = await exec(cmd, o);
+  if (o.signal?.aborted === true && r.code !== 0) {
+    throw abortError();
+  }
   if (r.code !== 0) {
     throw new (r.timedOut ? TimedOut : Error)(
       `${cmd.slice(0, 2).join(" ")}: ${(r.stderr || r.stdout).trim().slice(-800)}`
@@ -219,24 +254,32 @@ export async function firstLine(
 
 /**
  * What `probe` gives once it gives anything, tried every `every` ms until `ms` have passed by the clock (a loaded Mac's
- * tries take longer than their wait); else throws `what` isn't answering.
+ * tries take longer than their wait); else throws `what` isn't answering. Rejects immediately with AbortError if
+ * `signal` aborts.
  */
 export async function untilAnswers<T>(
   probe: () => Promise<T | undefined>,
   what: string,
   ms = 30_000,
-  every = 1000
+  every = 1000,
+  signal?: AbortSignal
 ): Promise<T> {
   const end = performance.now() + ms;
   while (true) {
+    if (signal?.aborted === true) {
+      throw abortError();
+    }
     const answer = await probe().catch(() => undefined);
+    if (signal?.aborted === true) {
+      throw abortError();
+    }
     if (answer !== undefined) {
       return answer;
     }
     if (performance.now() >= end) {
       throw new Error(`${what} isn't answering`);
     }
-    await Bun.sleep(every);
+    await sleepAbortable(every, signal);
   }
 }
 

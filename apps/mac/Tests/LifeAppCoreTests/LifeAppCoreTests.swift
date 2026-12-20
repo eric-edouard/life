@@ -1,6 +1,7 @@
 import Foundation
 import JavaScriptCore
 import LifeAppWire
+import os
 import Testing
 
 @testable import LifeAppCore
@@ -236,6 +237,58 @@ private actor Gateway {
         #expect(try said("telegram", qr)?.hasPrefix("Open Telegram") == true)
         #expect(try said("signal", qr) == "Scan it.")
         #expect(try said("whatsapp", code) == "Type it.")
+    }
+
+    @Test func liveStagesUpdateAndCancelStopsActiveWorkBeforeRetry() async throws {
+        let firstCancelled = OSAllocatedUnfairLock(initialState: false)
+        let attemptCount = OSAllocatedUnfairLock(initialState: 0)
+        let (firstStarted, markStarted) = AsyncStream<Void>.makeStream()
+        let flow = NetworkSignIn(
+            network: "whatsapp",
+            isDownloadingServer: true,
+            streamingCall: { _, onStage in
+                let attempt = attemptCount.withLock { count -> Int in
+                    count += 1
+                    return count
+                }
+                if attempt == 1 {
+                    onStage("installing_server")
+                    markStarted.yield()
+                    markStarted.finish()
+                    do {
+                        try await Task.sleep(for: .seconds(30))
+                    } catch {
+                        firstCancelled.withLock { $0 = true }
+                        throw CancellationError()
+                    }
+                    return .done
+                }
+                onStage("starting_login")
+                return .done
+            }
+        )
+        flow.start()
+        for await _ in firstStarted { break }
+        for _ in 0..<20 where flow.stageProgress == nil {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(flow.stageProgress?.label == "Downloading private messaging server…")
+        #expect(flow.stageProgress?.completed == 2)
+
+        flow.cancel()
+        #expect(flow.phase == .cancelled)
+        #expect(flow.stageProgress == nil)
+        for _ in 0..<50 where !firstCancelled.withLock({ $0 }) {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(firstCancelled.withLock { $0 })
+
+        flow.start()
+        for _ in 0..<50 where flow.phase != .done {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(flow.phase == .done)
+        #expect(attemptCount.withLock { $0 } == 2)
     }
 }
 

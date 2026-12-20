@@ -423,6 +423,91 @@ internal struct SetupRenderedUITests {
         #expect(setup.step == .address)
         #expect(setup.pairCheckNote == nil)
     }
+
+    @Test("rendered-whatsapp-signin-live-stage-cancel-and-retry")
+    internal func renderedNetworkSignInShowsStageCancelsAndRetries() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+
+        let cancelled: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
+        let attempts: OSAllocatedUnfairLock<Int> = .init(initialState: 0)
+        let flow: NetworkSignIn = .init(
+            network: "whatsapp",
+            isDownloadingServer: true,
+            streamingCall: { _, onStage in
+                let attempt: Int = attempts.withLock { count in
+                    count += 1
+                    return count
+                }
+                if attempt == 1 {
+                    onStage("installing_server")
+                    do {
+                        try await Task.sleep(for: .seconds(30))
+                    } catch {
+                        cancelled.withLock { $0 = true }
+                        throw CancellationError()
+                    }
+                    return .done
+                }
+                onStage("starting_login")
+                return .done
+            }
+        )
+        defer { flow.stop() }
+        flow.start()
+
+        let view: NetworkSignInView = .init(
+            title: "WhatsApp",
+            flow: flow,
+            supervisor: supervisor,
+            onWebMode: { _ in
+                // layout callback unused in this test
+            },
+            onClose: {
+                // close callback unused in this test
+            }
+        )
+        let hosting: NSHostingView<NetworkSignInView> = .init(rootView: view)
+        let window: NSWindow = .init(
+            contentRect: NSRect(
+                x: 0, y: 0, width: Brand.Size.signInCompactWidth, height: Brand.Size.signInStandard),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        for _ in 0..<20 {
+            await RenderedSetupHarness.pump(hosting)
+            if flow.stageProgress != nil { break }
+        }
+
+        let liveText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(liveText.contains("Downloading private messaging server"))
+
+        let cancelButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Cancel", in: hosting))
+        #expect(cancelButton.accessibilityPerformPress?() == true)
+        for _ in 0..<20 {
+            await RenderedSetupHarness.pump(hosting)
+            if cancelled.withLock({ $0 }) { break }
+        }
+        #expect(cancelled.withLock { $0 })
+        #expect(flow.phase == .cancelled)
+        let cancelledText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(cancelledText.contains("Setup cancelled"))
+
+        let tryAgain: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Try again", in: hosting))
+        #expect(tryAgain.accessibilityPerformPress?() == true)
+        for _ in 0..<20 {
+            await RenderedSetupHarness.pump(hosting)
+            if flow.phase == .done { break }
+        }
+        #expect(flow.phase == .done)
+        let doneText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(doneText.contains("WhatsApp connected"))
+    }
 }
 
 private struct RenderedAddressGateway: WebAddressGateway {

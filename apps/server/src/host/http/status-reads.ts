@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { HEADERS, LOCAL_PORT, text } from "../connector/connector-http";
 import { localAdmission } from "../connector/local-key";
@@ -174,11 +175,25 @@ export function createStatusReads(
           { headers: HEADERS, status: 400 }
         );
       }
+      const wantsStream = (c.req.header("accept") ?? "").includes(
+        "application/x-ndjson"
+      );
+      if (wantsStream) {
+        return signInLines(parsed.data, signIn, c.req.raw.signal);
+      }
       try {
-        return Response.json(await signIn(parsed.data), {
-          headers: HEADERS,
-        });
+        return Response.json(
+          await signIn(parsed.data, undefined, undefined, {
+            signal: c.req.raw.signal,
+          }),
+          {
+            headers: HEADERS,
+          }
+        );
       } catch (e) {
+        if (isAbortError(e)) {
+          return new Response(null, { headers: HEADERS, status: 499 });
+        }
         const message =
           e instanceof Refused
             ? e.message
@@ -189,6 +204,72 @@ export function createStatusReads(
         );
       }
     });
+}
+
+/**
+ * Streams a local messaging sign-in step as NDJSON (`{"stage":…}` lines followed by the final reply or `{"error":…}`).
+ * Aborts the underlying bridge operation immediately when the client disconnects or cancels the response stream.
+ */
+function signInLines(
+  input: z.infer<typeof NetworkSignIn>,
+  signIn: typeof signInToNetwork,
+  requestSignal: AbortSignal
+): Response {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (requestSignal.aborted) {
+    controller.abort();
+  } else {
+    requestSignal.addEventListener("abort", abort, { once: true });
+  }
+  const stream = new ReadableStream<Uint8Array>({
+    cancel() {
+      controller.abort();
+    },
+    start(streamController) {
+      const encoder = new TextEncoder();
+      const send = (value: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        try {
+          streamController.enqueue(
+            encoder.encode(`${JSON.stringify(value)}\n`)
+          );
+        } catch {
+          controller.abort();
+        }
+      };
+      const run = async () => {
+        try {
+          const reply = await signIn(input, undefined, undefined, {
+            onStage: (stage) => send({ stage }),
+            signal: controller.signal,
+          });
+          send(reply);
+        } catch (e: unknown) {
+          if (!isAbortError(e)) {
+            const message =
+              e instanceof Refused
+                ? e.message
+                : notDone("Life couldn't sign in right now.").message;
+            send({ error: message });
+          }
+        } finally {
+          requestSignal.removeEventListener("abort", abort);
+          try {
+            streamController.close();
+          } catch {
+            // Client already closed or cancelled the stream.
+          }
+        }
+      };
+      void run();
+    },
+  });
+  return new Response(stream, {
+    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
+  });
 }
 
 /**

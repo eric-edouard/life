@@ -11,19 +11,32 @@ public final class NetworkSignIn {
         case sending(SignInStep)
         case waiting(SignInStep)
         case done
+        case cancelled
         case failed(String)
+    }
+
+    public struct StageProgress: Equatable, Sendable {
+        public let label: String
+        public let completed: Double
+        public let total: Double
     }
 
     public let network: String
     public private(set) var phase = Phase.starting
+    /// Live server-reported setup stage token while `.starting`, cleared once setup finishes or restarts.
+    public private(set) var stage: String?
     /// Whether this start downloads the messaging server first (the integration's `isHomeserverMissing`): true until
     /// Life's first answer, so a later start (another way) never claims it again.
     public private(set) var isDownloadingServer: Bool
     private var activeFlow: String?
     private let progress: SetupProgress?
-    private let call: @Sendable (SignInRequest) async throws -> SignInReply
+    public typealias StreamingCall =
+        @Sendable (SignInRequest, @escaping Status.SignInStageHandler) async throws -> SignInReply
+
+    private let call: StreamingCall
     private var task: Task<Void, Never>?
     private var isStopped = false
+    private var runGeneration = 0
 
     public init(
         network: String, isDownloadingServer: Bool = false,
@@ -32,36 +45,66 @@ public final class NetworkSignIn {
         self.progress = progress
         self.network = network
         self.isDownloadingServer = isDownloadingServer
-        self.call = call
+        self.call = { req, _ in try await call(req) }
+    }
+
+    public init(
+        network: String, isDownloadingServer: Bool = false,
+        progress: SetupProgress? = nil,
+        streamingCall: @escaping StreamingCall
+    ) {
+        self.progress = progress
+        self.network = network
+        self.isDownloadingServer = isDownloadingServer
+        self.call = streamingCall
     }
 
     public func start(flow: String? = nil) {
         task?.cancel()
+        runGeneration += 1
+        let generation = runGeneration
         isStopped = false
         activeFlow = flow
+        stage = nil
         phase = .starting
-        task = Task { await run(.start(network, flow: flow)) }
+        task = Task { await run(.start(network, flow: flow), generation: generation) }
     }
 
     public func submit(_ answers: [String: String]) {
         guard case .step(let step) = phase else { return }
         task?.cancel()
+        runGeneration += 1
+        let generation = runGeneration
+        stage = nil
         phase = .sending(step)
         let flow = step.type == .appKeys ? activeFlow : nil
-        task = Task { await run(.answering(step, of: network, flow: flow, with: answers)) }
+        task = Task { await run(.answering(step, of: network, flow: flow, with: answers), generation: generation) }
     }
 
-    public func stop() {
+    /// Cancels active setup or sign-in immediately (aborting the local server request) and lets him retry in place.
+    public func cancel() {
+        runGeneration += 1
         isStopped = true
         task?.cancel()
         task = nil
+        stage = nil
+        phase = .cancelled
+    }
+
+    public func stop() {
+        runGeneration += 1
+        isStopped = true
+        task?.cancel()
+        task = nil
+        stage = nil
     }
 
     /// Internal, not private, so the tests drive one exchange to its end with `await`.
-    func run(_ first: SignInRequest) async {
+    func run(_ first: SignInRequest, generation: Int? = nil) async {
+        let ownGeneration = generation ?? runGeneration
         let end = network == "whatsapp" ? progress?.start(.qr, at: .messaging) : nil
         defer {
-            if isStopped || Task.isCancelled {
+            if isStopped || Task.isCancelled || ownGeneration != runGeneration {
                 end?(.cancelled)
             } else if case .failed = phase {
                 end?(.failed)
@@ -70,18 +113,27 @@ public final class NetworkSignIn {
             }
         }
         var request = first
-        while !isStopped, !Task.isCancelled {
+        while !isStopped, !Task.isCancelled, ownGeneration == runGeneration {
             let reply: SignInReply
             do {
-                reply = try await call(request)
+                reply = try await call(request) { [weak self] reported in
+                    Task { @MainActor [weak self] in
+                        guard let self, !self.isStopped, self.runGeneration == ownGeneration else { return }
+                        self.stage = reported
+                    }
+                }
+                guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration else { return }
                 isDownloadingServer = false
+                stage = nil
             } catch {
+                guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration, !(error is CancellationError)
+                else { return }
                 isDownloadingServer = false
-                if isStopped || Task.isCancelled { return }
+                stage = nil
                 phase = Self.ending(error)
                 return
             }
-            if isStopped || Task.isCancelled { return }
+            guard !isStopped, !Task.isCancelled, ownGeneration == runGeneration else { return }
             switch reply {
             case .done:
                 phase = .done
@@ -102,6 +154,26 @@ public final class NetworkSignIn {
                 }
                 request = .answering(step, of: network, with: nil)
             }
+        }
+    }
+
+    /// Live human-readable stage label and deterministic progress for the current server-reported setup stage.
+    public var stageProgress: StageProgress? {
+        switch stage {
+        case "installing_python":
+            return StageProgress(label: "Installing private Python runtime…", completed: 1, total: 6)
+        case "installing_server":
+            return StageProgress(label: "Downloading private messaging server…", completed: 2, total: 6)
+        case "configuring":
+            return StageProgress(label: "Configuring messaging bridge…", completed: 3, total: 6)
+        case "starting_server":
+            return StageProgress(label: "Starting local messaging server…", completed: 4, total: 6)
+        case "waiting_bridge":
+            return StageProgress(label: "Waiting for the bridge to answer…", completed: 5, total: 6)
+        case "starting_login":
+            return StageProgress(label: "Requesting sign-in instructions…", completed: 6, total: 6)
+        default:
+            return nil
         }
     }
 

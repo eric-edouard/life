@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { clock, MIN } from "../../core/clock";
+import { abortError, isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
@@ -21,6 +22,7 @@ const {
 } = matrixService;
 
 import { pendingAppKeys } from "./app-keys";
+import type { BridgeStage } from "./bridges";
 import {
   afterLinked,
   ensureBridgeAdded,
@@ -182,9 +184,9 @@ const waits = new Map<
   { at: number; next: Promise<LoginStep>; stepId: string }
 >();
 
-/** What the bridge said, in his words: a refusal, a wait past its time, or a bridge that can't be reached. */
+/** What the bridge said, in his words: a refusal, a wait past its time, or a bridge that can't be reached. Caller aborts pass through untouched. */
 function refusalOf(e: unknown, n: Network) {
-  if (e instanceof Refused) {
+  if (isAbortError(e) || e instanceof Refused) {
     return e;
   }
   const { message, name } = e instanceof Error ? e : { message: "", name: "" };
@@ -215,11 +217,11 @@ const fallbackFor = (n: Network, chosen: string) =>
     : undefined;
 
 /** Whether an added network must be signed in (signed out, or never linked); one not added is refused. */
-async function needsSignIn(n: Network) {
+async function needsSignIn(n: Network, signal?: AbortSignal) {
   if (!isBridgeAdded(n.name)) {
     throw notDone(`${n.label} isn't added to Life on your Mac.`);
   }
-  const logins = await readLogins(n.name).catch((error: unknown) => {
+  const logins = await readLogins(n.name, signal).catch((error: unknown) => {
     throw refusalOf(error, n);
   });
   return Boolean(signInOf(logins));
@@ -256,8 +258,12 @@ async function heldWait<A>(
   n: Network,
   step: Pick<LoginStep, "login_id" | "step_id">,
   report: (step: { step: "waiting" }) => void,
-  format: (n: Network, next: LoginStep, fallbackFlow?: string) => A
+  format: (n: Network, next: LoginStep, fallbackFlow?: string) => A,
+  signal?: AbortSignal
 ): Promise<A | { loginId: string; status: "waiting"; stepId: string }> {
+  if (signal?.aborted === true) {
+    throw abortError();
+  }
   const now = clock().getTime();
   for (const [k, w] of waits) {
     if (now - w.at > WAIT_KEPT) {
@@ -269,7 +275,10 @@ async function heldWait<A>(
   // Back after the wait was dropped: linked meanwhile (its step answered while he was away) is done.
   const logins = w
     ? undefined
-    : await readLogins(n.name).catch(() => undefined);
+    : await readLogins(n.name, signal).catch(() => undefined);
+  if (signal?.aborted === true) {
+    throw abortError();
+  }
   if (logins && !signInOf(logins)) {
     afterLinked(n);
     return format(n, { ...step, type: "complete" });
@@ -285,6 +294,7 @@ async function heldWait<A>(
   }
   const pings = setInterval(() => report({ step: "waiting" }), HOLD.pingMs);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
     const settled = await Promise.race([
       w.next.then(
@@ -294,7 +304,18 @@ async function heldWait<A>(
       new Promise<undefined>((done) => {
         timer = setTimeout(() => done(undefined), HOLD.ms);
       }),
+      ...(signal
+        ? [
+            new Promise<{ aborted: true }>((done) => {
+              onAbort = () => done({ aborted: true });
+              signal.addEventListener("abort", onAbort, { once: true });
+            }),
+          ]
+        : []),
     ]);
+    if (settled && "aborted" in settled) {
+      throw abortError();
+    }
     if (!settled) {
       return {
         loginId: step.login_id,
@@ -316,6 +337,9 @@ async function heldWait<A>(
   } finally {
     clearInterval(pings);
     clearTimeout(timer);
+    if (signal && onAbort) {
+      signal.removeEventListener("abort", onAbort);
+    }
   }
 }
 
@@ -357,6 +381,15 @@ function appKeysStepOf(
   };
 }
 
+/** Live progress stage tokens emitted during local messaging sign-in. */
+export type SignInStage = BridgeStage | "starting_login";
+
+/** Cancellation signal and stage callback for `signInToNetwork`. */
+export interface SignInOptions {
+  onStage?: (stage: SignInStage) => void;
+  signal?: AbortSignal;
+}
+
 /** Optional dependency hooks for tests; production uses the real bridge helpers. */
 export interface SignInDeps {
   ensureBridgeAdded?: typeof ensureBridgeAdded;
@@ -374,17 +407,23 @@ const loginStepKey = (
 });
 
 /**
- * Local host sign-in (`POST /network/sign-in`): `{network, flow?}` adds the bridge if needed, asks for `app_keys` if
- * pending, then starts its `loginFlow` (only while he must sign it in, else `done`); with `loginId`, `stepId`, `type` and `answers`,
- * one step answered. The answer is the next step, `waiting` (ask again with the same step), or `done`.
+ * Local host sign-in (`POST /network/sign-in`): `{network, flow?}` adds the bridge if needed (or finishes starting it
+ * when a previous attempt wrote config before readiness completed), asks for `app_keys` if pending, then starts its
+ * `loginFlow` (only while he must sign it in, else `done`); with `loginId`, `stepId`, `type` and `answers`, one step
+ * answered. The answer is the next step, `waiting` (ask again with the same step), or `done`.
  */
 export async function signInToNetwork(
   a: NetworkSignIn,
   report: (step: Record<string, unknown>) => void = noop,
-  deps: SignInDeps = {}
+  deps: SignInDeps = {},
+  options: SignInOptions = {}
 ) {
   // Before any bridge is asked: on Windows none can be, so every call is refused in one clear line.
   refuseBridges();
+  const { onStage, signal } = options;
+  if (signal?.aborted === true) {
+    throw abortError();
+  }
   const n = networkNamed(a.network);
   const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
   const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
@@ -396,8 +435,9 @@ export async function signInToNetwork(
     a.answers === undefined
   ) {
     const chosen = flowOf(n, a.flow);
-    if (!isBridgeAdded(n.name)) {
-      await ensure(n).catch((error: unknown) => {
+    const wasAdded = isBridgeAdded(n.name);
+    if (!wasAdded) {
+      await ensure(n, { onStage, signal }).catch((error: unknown) => {
         throw refusalOf(error, n);
       });
     }
@@ -408,12 +448,26 @@ export async function signInToNetwork(
         return step;
       }
     }
-    if (!(await needsSignIn(n))) {
+    let signInNeeded: boolean;
+    try {
+      signInNeeded = await needsSignIn(n, signal);
+    } catch (error) {
+      if (isAbortError(error) || !wasAdded) {
+        throw error;
+      }
+      // Config already existed from an interrupted setup before readiness completed: finish starting under bridges.lock.
+      await ensure(n, { onStage, signal }).catch((ensureError: unknown) => {
+        throw refusalOf(ensureError, n);
+      });
+      signInNeeded = await needsSignIn(n, signal);
+    }
+    if (!signInNeeded) {
       return ALREADY_LINKED(n);
     }
+    onStage?.("starting_login");
     return answerOf(
       n,
-      await linkedOf(n, startLogin(n.name, chosen)),
+      await linkedOf(n, startLogin(n.name, chosen, signal)),
       fallbackFor(n, chosen)
     );
   }
@@ -426,25 +480,28 @@ export async function signInToNetwork(
   }
   if (a.type === "app_keys") {
     const chosen = flowOf(n, a.flow);
-    await saveKeys(n, a.answers ?? {}).catch((error: unknown) => {
-      throw refusalOf(error, n);
-    });
-    if (!(await needsSignIn(n))) {
+    await saveKeys(n, a.answers ?? {}, { onStage, signal }).catch(
+      (error: unknown) => {
+        throw refusalOf(error, n);
+      }
+    );
+    if (!(await needsSignIn(n, signal))) {
       return ALREADY_LINKED(n);
     }
+    onStage?.("starting_login");
     return answerOf(
       n,
-      await linkedOf(n, startLogin(n.name, chosen)),
+      await linkedOf(n, startLogin(n.name, chosen, signal)),
       fallbackFor(n, chosen)
     );
   }
   const step = loginStepKey(a.loginId, a.stepId);
   if (a.type === "display_and_wait") {
-    return heldWait(n, step, report, answerOf);
+    return heldWait(n, step, report, answerOf, signal);
   }
   const next = await linkedOf(
     n,
-    submitLoginStep(n.name, { ...step, type: a.type }, a.answers ?? {})
+    submitLoginStep(n.name, { ...step, type: a.type }, a.answers ?? {}, signal)
   );
   // Taken (the bridge moved on): the form LINE remembers is kept, so Life signs it back in itself next time.
   rememberForm(n, a.stepId, a.answers ?? {}, next);

@@ -65,7 +65,12 @@ struct NetworkSignInView: View {
             let installed = supervisor.integrations.contains {
                 $0.network == flow.network && $0.isHomeserverMissing != true
             }
-            if let note = flow.startingNote {
+            if let live = flow.stageProgress {
+                Sentence(live.label)
+                ProgressView(value: live.completed, total: live.total)
+                    .tint(Brand.fg)
+                    .accessibilityLabel("Messaging setup steps completed")
+            } else if let note = flow.startingNote {
                 Sentence(installed ? "Server installed. Waiting for the sign-in instructions…" : note)
                 ProgressView(value: installed ? 1 : 0, total: 2)
                     .tint(Brand.fg)
@@ -73,7 +78,7 @@ struct NetworkSignInView: View {
             }
             TimelineView(.periodic(from: started, by: 1)) { context in
                 let seconds = max(0, Int(context.date.timeIntervalSince(started)))
-                Sentence("Elapsed \(seconds / 60)m \(seconds % 60)s. You can close this window and return later.")
+                Sentence("Elapsed \(seconds / 60)m \(seconds % 60)s. Cancelling stops setup cleanly.")
             }
             if flow.network == "whatsapp" {
                 Sentence("The QR link is for sending. It isn’t needed to read WhatsApp on this Mac.")
@@ -160,6 +165,8 @@ struct NetworkSignInView: View {
                 Text("\(title) connected.").font(Brand.sans(Brand.TextSize.body, Brand.Weight.semibold))
             }
             .padding(.top, Brand.Spacing.m)
+        case .cancelled:
+            Sentence("Setup cancelled. You can try again whenever you’re ready.")
         case .failed(let why):
             Text(why).font(Brand.sans(Brand.FontSize.body)).foregroundStyle(Brand.flag).lineSpacing(
                 Brand.Spacing.tight)
@@ -181,12 +188,16 @@ struct NetworkSignInView: View {
                 .disabled(!isFilled)
                 .opacity(isFilled ? Brand.Opacity.opaque : Brand.Opacity.disabled)
             case .starting:
+                Chip(words: "Cancel") { flow.cancel() }
                 Chip(words: "Finish later") { onClose() }
             case .sending:
                 HStack(spacing: Brand.Spacing.s) {
                     Spinner()
                     Text("Signing in…").font(Brand.sans(Brand.FontSize.body)).foregroundStyle(Brand.muted)
                 }
+            case .cancelled:
+                Chip(words: "Close") { onClose() }
+                Button("Try again") { flow.start() }.buttonStyle(CreamButton())
             case .failed:
                 Button("Try again") { flow.start() }.buttonStyle(CreamButton())
             default:

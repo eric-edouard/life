@@ -241,20 +241,49 @@ export async function hold(name: Service, note = LIFE_STATE_DIR, every = MIN) {
   process.on("exit", () => releasePath(path, owner));
 }
 
+/** Throws an AbortError when `signal` is already aborted. */
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted === true) {
+    throw Object.assign(new Error("aborted"), { name: "AbortError" });
+  }
+}
+
+/** Sleeps `ms` milliseconds, rejecting immediately with AbortError if `signal` aborts. */
+function sleepLock(ms: number, signal?: AbortSignal): Promise<void> {
+  throwIfAborted(signal);
+  if (!signal) {
+    return Bun.sleep(ms);
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /** Takes the lock file `path` once it is free, trying each `every` ms; `waiting` runs once, on the first wait. */
 async function waitToTake(
   path: string,
   note: string | undefined,
   every: number,
-  waiting?: () => void
+  waiting?: () => void,
+  signal?: AbortSignal
 ): Promise<string> {
+  throwIfAborted(signal);
   let owner = takeOwned(path, note);
   if (owner) {
     return owner;
   }
   waiting?.();
   do {
-    await Bun.sleep(every);
+    await sleepLock(every, signal);
+    throwIfAborted(signal);
     owner = takeOwned(path, note);
   } while (!owner);
   return owner;
@@ -352,18 +381,24 @@ export function withSyncLock<T>(
 
 /**
  * `oneAtATime` across processes too: each call also holds the lock file `path` (waited for, never refused; a dead
- * holder's cleared by `take`), so calls from every process sharing `path` never overlap.
+ * holder's cleared by `take`), so calls from every process sharing `path` never overlap. When `signal` aborts before
+ * the lock is acquired, the queued caller rejects immediately without running `run` or holding the lock; once `run`
+ * starts, `path` is released only after `run` settles (including subprocess cleanup on abort).
  */
 export function oneAtATimeAcross(path: string, every = 100) {
   const inTurn = oneAtATime();
   mkdirSync(dirname(path), { recursive: true });
-  return <T>(run: () => Promise<T>) =>
-    inTurn(async () => {
-      const owner = await waitToTake(path, undefined, every);
+  return <T>(run: () => Promise<T>, signal?: AbortSignal) => {
+    throwIfAborted(signal);
+    return inTurn(async () => {
+      throwIfAborted(signal);
+      const owner = await waitToTake(path, undefined, every, undefined, signal);
       try {
+        throwIfAborted(signal);
         return await run();
       } finally {
         releasePath(path, owner);
       }
     });
+  };
 }

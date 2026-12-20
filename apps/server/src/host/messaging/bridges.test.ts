@@ -15,7 +15,7 @@ import { join } from "node:path";
 
 import { rowsOf } from "../../core/jsonl";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { untilAnswers } from "../../core/proc";
+import { execOk, isAbortError, untilAnswers } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import {
   readSettings,
@@ -30,14 +30,16 @@ import {
   readYaml,
 } from "../../sources/matrix/matrix-homeserver";
 import type { Network } from "../../sources/shared/networks";
-import { NETWORKS } from "../../sources/shared/networks";
+import { networkNamed, NETWORKS } from "../../sources/shared/networks";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { pendingKeysOf } from "./app-keys";
 import {
   BRIDGES_JOB,
+  type BridgeStage,
   bridgeConfigOf,
   changeBridgeSource,
   doublePuppetTokenOf,
+  ensureBridgeAdded,
   ensureOwnerHomeserverToken,
   homeserverInstallStepsOf,
   isHomeserverInstalled,
@@ -506,5 +508,174 @@ describe("ensureOwnerHomeserverToken recovery", () => {
       )
     ).rejects.toThrow("the homeserver refused his login: homeserver starting");
     expect(registers).toBe(0);
+  });
+});
+
+describe("cancellable bridge installation and lock serialization", () => {
+  const whatsapp = networkNamed("whatsapp");
+
+  it("terminates install subprocesses before releasing bridges.lock so an immediate Retry cannot overlap", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bridge-cancel-"));
+    const fakeBuilt = join(dir, "fake-bridge");
+    writeFileSync(fakeBuilt, "#!/bin/sh\nexit 0\n");
+    chmodSync(fakeBuilt, 0o755);
+    const pidFile = join(dir, "child.pid");
+
+    let active = 0;
+    let maxActive = 0;
+    let firstChildDeadBeforeRetry = false;
+    const childStarted = Promise.withResolvers<number>();
+    const retryStages: BridgeStage[] = [];
+
+    const ac1 = new AbortController();
+    const first = ensureBridgeAdded(whatsapp, {
+      deps: {
+        addHomeserver: async ({ onStage, signal }) => {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          onStage?.("installing_python");
+          try {
+            // Spawn a real subprocess with a TERM-resistant descendant holding stdout open.
+            await execOk(
+              [
+                "/bin/sh",
+                "-c",
+                `trap '' TERM; (trap '' TERM; sleep 30) & echo $! > "${pidFile}"; wait`,
+              ],
+              { group: true, signal, timeout: 10_000 }
+            );
+          } finally {
+            active -= 1;
+          }
+        },
+        bundledBridge: () => fakeBuilt,
+        isAdded: () => true,
+        needsAppKeys: () => Promise.resolve(false),
+        readLogins: () => Promise.resolve([]),
+        restartBridges: () => Promise.resolve(),
+        syncBundledBridge: () => false,
+      },
+      signal: ac1.signal,
+    });
+
+    // Wait until the real descendant PID is written to disk.
+    const deadline = Date.now() + 3000;
+    while (!existsSync(pidFile) && Date.now() < deadline) {
+      await Bun.sleep(20);
+    }
+    const childPid = Number(readFileSync(pidFile, "utf8").trim());
+    expect(Number.isInteger(childPid) && childPid > 1).toBe(true);
+    childStarted.resolve(childPid);
+
+    // Queue an immediate Retry while the first call is still running, then cancel the first call.
+    const retry = ensureBridgeAdded(whatsapp, {
+      deps: {
+        addHomeserver: async ({ onStage }) => {
+          active += 1;
+          maxActive = Math.max(maxActive, active);
+          try {
+            let alive = true;
+            try {
+              process.kill(childPid, 0);
+            } catch {
+              alive = false;
+            }
+            firstChildDeadBeforeRetry = !alive;
+            onStage?.("installing_server");
+            await Bun.sleep(10);
+          } finally {
+            active -= 1;
+          }
+        },
+        bundledBridge: () => fakeBuilt,
+        isAdded: () => false,
+        needsAppKeys: () => Promise.resolve(false),
+        readLogins: () => Promise.resolve([]),
+        restartBridges: () => Promise.resolve(),
+        syncBundledBridge: () => false,
+        writeConfig: () => Promise.resolve(),
+      },
+      onStage: (s) => {
+        retryStages.push(s);
+      },
+    });
+
+    ac1.abort();
+    await expect(first).rejects.toSatisfy((e: unknown) => isAbortError(e));
+    await expect(retry).resolves.toStrictEqual({ needsKeys: false });
+
+    expect(maxActive).toBe(1);
+    expect(firstChildDeadBeforeRetry).toBe(true);
+    expect(retryStages).toStrictEqual([
+      "installing_server",
+      "configuring",
+      "starting_server",
+      "waiting_bridge",
+    ]);
+  });
+
+  it("cancels during readiness wait and releases the lock for a clean retry, and rejects a queued cancelled caller", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bridge-ready-cancel-"));
+    const fakeBuilt = join(dir, "fake-bridge");
+    writeFileSync(fakeBuilt, "#!/bin/sh\nexit 0\n");
+    chmodSync(fakeBuilt, 0o755);
+
+    const waitingReady = Promise.withResolvers<void>();
+    const ac1 = new AbortController();
+    const first = ensureBridgeAdded(whatsapp, {
+      deps: {
+        addHomeserver: () => Promise.resolve(),
+        bundledBridge: () => fakeBuilt,
+        isAdded: () => true,
+        needsAppKeys: () => Promise.resolve(false),
+        readLogins: () => {
+          waitingReady.resolve();
+          return Promise.reject(new Error("bridge still starting"));
+        },
+        restartBridges: () => Promise.resolve(),
+        syncBundledBridge: () => false,
+      },
+      signal: ac1.signal,
+    });
+
+    await waitingReady.promise;
+    const queuedAc = new AbortController();
+    let queuedRan = false;
+    const queued = ensureBridgeAdded(whatsapp, {
+      deps: {
+        addHomeserver: () => {
+          queuedRan = true;
+          return Promise.resolve();
+        },
+        bundledBridge: () => fakeBuilt,
+        isAdded: () => true,
+        needsAppKeys: () => Promise.resolve(false),
+        readLogins: () => Promise.resolve([]),
+        restartBridges: () => Promise.resolve(),
+        syncBundledBridge: () => false,
+      },
+      signal: queuedAc.signal,
+    });
+
+    // Cancel the queued caller before the first releases the lock, then cancel the first.
+    queuedAc.abort();
+    ac1.abort();
+    await expect(first).rejects.toSatisfy((e: unknown) => isAbortError(e));
+    await expect(queued).rejects.toSatisfy((e: unknown) => isAbortError(e));
+    expect(queuedRan).toBe(false);
+
+    // Next retry succeeds immediately.
+    const retried = await ensureBridgeAdded(whatsapp, {
+      deps: {
+        addHomeserver: () => Promise.resolve(),
+        bundledBridge: () => fakeBuilt,
+        isAdded: () => true,
+        needsAppKeys: () => Promise.resolve(false),
+        readLogins: () => Promise.resolve([]),
+        restartBridges: () => Promise.resolve(),
+        syncBundledBridge: () => false,
+      },
+    });
+    expect(retried).toStrictEqual({ needsKeys: false });
   });
 });

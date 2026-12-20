@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
@@ -453,4 +454,52 @@ test("on Windows a sign-in is refused in one clear line, before any bridge is as
     "Not done: messaging bridges don't run on Windows yet."
   );
   expect(() => refuseBridges(hostPlatformFor(false))).not.toThrow();
+});
+
+test("Retry recovers when config already exists from an interrupted install before readiness finished", async (): Promise<void> => {
+  // Simulate config.yaml already written (`isBridgeAdded("line") === true`), while whoami fails until ensureBridgeAdded runs.
+  unreadableWhoami = true;
+  let ensured = 0;
+  const stages: string[] = [];
+  try {
+    const reply = await signInToNetwork(
+      { network: "line" },
+      noop,
+      {
+        ensureBridgeAdded: (_n, opts) => {
+          ensured += 1;
+          opts?.onStage?.("starting_server");
+          opts?.onStage?.("waiting_bridge");
+          unreadableWhoami = false;
+          return Promise.resolve({ needsKeys: false });
+        },
+        pendingAppKeys: () => Promise.resolve([]),
+      },
+      {
+        onStage: (s) => {
+          stages.push(s);
+        },
+      }
+    );
+    expect(ensured).toBe(1);
+    expect(stages).toStrictEqual([
+      "starting_server",
+      "waiting_bridge",
+      "starting_login",
+    ]);
+    expect(reply).toMatchObject({
+      status: "step",
+      step: { loginId: "L1", stepId: "s1", type: "user_input" },
+    });
+  } finally {
+    unreadableWhoami = false;
+  }
+});
+
+test("caller AbortSignal propagates cleanly without being rewritten into a reachability refusal", async (): Promise<void> => {
+  const ac = new AbortController();
+  ac.abort();
+  await expect(
+    signInToNetwork({ network: "line" }, noop, {}, { signal: ac.signal })
+  ).rejects.toSatisfy((e: unknown) => isAbortError(e));
 });
