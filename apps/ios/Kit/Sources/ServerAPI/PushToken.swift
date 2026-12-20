@@ -37,7 +37,13 @@ public enum PushToken {
         let lastSentAt = defaults.double(forKey: sentAtKey)
         let fresh = lastSentAt > 0 && now.timeIntervalSince1970 - lastSentAt < refreshInterval
         guard defaults.string(forKey: sentKey) != sent || !fresh else { return nil }
-        let ok = (try? await client.setNotificationPushToken(token)) != nil
+        let ok: Bool
+        do {
+            try await client.setNotificationPushToken(token)
+            ok = true
+        } catch {
+            ok = false
+        }
         if ok {
             defaults.set(sent, forKey: sentKey)
             defaults.set(now.timeIntervalSince1970, forKey: sentAtKey)

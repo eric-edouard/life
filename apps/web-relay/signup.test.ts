@@ -394,7 +394,9 @@ test("relay-signup-dns-outside-turn: a slow TXT lookup for one Mac's domain neve
 
 test("relay-alias: only the authenticated host adds one alias, charged and notified once, including retries after pause", async () => {
   const alerts: NewName[] = [];
-  const { desk, store, caa } = deskWith({}, (event) => alerts.push(event));
+  const { desk, store, caa } = deskWith({}, (event) => {
+    alerts.push(event);
+  });
   const original = "abcdef2345";
   const request = { op: "alias", original, name: "garden-path" };
   const ask = (id = mac) => desk.answer(request, id);

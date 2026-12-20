@@ -2,14 +2,17 @@ import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, win32 } from "node:path";
 
+import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { settings } from "../../core/settings";
+import type { TrayUpdate } from "./tray";
 
-// Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), downloads the
-// package the newest Full asset names into Velopack's own `packages`, checks its sha256 and size, and, once every child
-// of the supervisor has stopped, hands it to `Update.exe`, which waits for the supervisor to exit and starts the new
-// `life.exe` (the Mac's Sparkle, in Life.app).
+// Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), offers any
+// newer Full release through the native tray prompt with optional plain-text `ReleaseNotes` (Update or Later), and only
+// after the user accepts that exact version downloads the package into Velopack's `packages`, checks its sha256 and
+// size, and, once every child of the supervisor has stopped, hands it to `Update.exe`, which waits for the supervisor
+// to exit and starts the new `life.exe` (the Mac's Sparkle, in Life.app).
 
 /** Velopack's package id: never `Life`, whose uninstall deletes `%LOCALAPPDATA%\Life`, which holds his data. */
 export const PACKAGE_ID = "LifeApp";
@@ -17,6 +20,25 @@ export const PACKAGE_ID = "LifeApp";
 export const FEED_FILE = "releases.win.json";
 const FEED_TIMEOUT_MS = 30 * SECOND;
 const DOWNLOAD_TIMEOUT_MS = 5 * MIN;
+const MAX_VERSION_LEN = 32;
+const MAX_NOTES_CHARS = 2000;
+const MAX_NOTES_LINES = 40;
+const SAFE_VERSION = /^\d+(?:\.\d+){1,3}$/;
+
+const isStrippedControlCode = (code: number): boolean =>
+  (code < 0x20 && code !== 0x0a && code !== 0x09) ||
+  (code >= 0x7f && code <= 0x9f);
+
+const stripControlChars = (text: string): string => {
+  let out = "";
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (!isStrippedControlCode(code)) {
+      out += text[i];
+    }
+  }
+  return out;
+};
 
 /** Only a single safe package basename (non-empty, no `..`, no `/` or `\`, matching basename on POSIX and Windows). */
 const isSafePackageFileName = (name: string): boolean =>
@@ -29,10 +51,44 @@ const isSafePackageFileName = (name: string): boolean =>
   basename(name) === name &&
   win32.basename(name) === name;
 
+/** A Velopack release version: 2 to 4 dotted integer parts, bounded so untrusted feed text never reaches the UI. */
+export const isSafeVersion = (version: unknown): version is string =>
+  typeof version === "string" &&
+  version.length <= MAX_VERSION_LEN &&
+  SAFE_VERSION.test(version);
+
+/** Untrusted feed `ReleaseNotes` turned into bounded plain text, or undefined when missing, non-string or blank. */
+export function releaseNotesOf(raw: unknown): string | undefined {
+  if (typeof raw !== "string") {
+    return undefined;
+  }
+  const cleaned = stripControlChars(
+    raw.toWellFormed().replaceAll(/\r\n?/gu, "\n")
+  )
+    .replaceAll("\t", "  ")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .replaceAll(/\n{3,}/gu, "\n\n")
+    .trim();
+  if (cleaned.length === 0) {
+    return undefined;
+  }
+  const lines = cleaned.split("\n");
+  const cappedLines = lines.slice(0, MAX_NOTES_LINES).join("\n");
+  const lineBounded =
+    lines.length > MAX_NOTES_LINES ? `${cappedLines}…` : cleaned;
+  if (lineBounded.length <= MAX_NOTES_CHARS) {
+    return lineBounded;
+  }
+  return `${sliceWellFormedOf(lineBounded, MAX_NOTES_CHARS - 1).trimEnd()}…`;
+}
+
 /** One asset of the feed, Velopack's own shape: a Full package, or a Delta against one already on this PC. */
 export interface FeedAsset {
   FileName: string;
   PackageId: string;
+  ReleaseNotes?: string;
   SHA256: string;
   Size: number;
   Type: string;
@@ -55,7 +111,12 @@ export function isNewerVersion(a: string, b: string) {
 /** The newest Full package of `assets` above `current`, or none: a Delta needs the package it patches already here. */
 export const newestUpdateOf = (current: string, assets: FeedAsset[]) =>
   assets
-    .filter((a) => a.Type === "Full" && isNewerVersion(a.Version, current))
+    .filter(
+      (a) =>
+        a.Type === "Full" &&
+        isSafeVersion(a.Version) &&
+        isNewerVersion(a.Version, current)
+    )
     .reduce<FeedAsset | undefined>(
       (best, a) =>
         best && !isNewerVersion(a.Version, best.Version) ? best : a,
@@ -73,6 +134,21 @@ export const updateFeed = () =>
 const inFeed = (source: string, name: string) =>
   source.includes("://") ? new URL(name, source).href : join(source, name);
 
+const isFeedAsset = (value: unknown): value is FeedAsset => {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.FileName === "string" &&
+    typeof v.PackageId === "string" &&
+    typeof v.SHA256 === "string" &&
+    typeof v.Size === "number" &&
+    typeof v.Type === "string" &&
+    typeof v.Version === "string"
+  );
+};
+
 /** The feed's assets, read from that folder or over the network. */
 export async function readFeed(source: string) {
   const at = inFeed(source, FEED_FILE);
@@ -88,9 +164,16 @@ export async function readFeed(source: string) {
   } else {
     text = await readFile(at, "utf-8");
   }
-  return ((JSON.parse(text) as { Assets?: FeedAsset[] }).Assets ?? []).filter(
-    (a) => a.PackageId === PACKAGE_ID
-  );
+  const parsed: unknown = JSON.parse(text);
+  const rawAssets =
+    typeof parsed === "object" && parsed !== null && "Assets" in parsed
+      ? parsed.Assets
+      : undefined;
+  return Array.isArray(rawAssets)
+    ? rawAssets.filter(
+        (a): a is FeedAsset => isFeedAsset(a) && a.PackageId === PACKAGE_ID
+      )
+    : [];
 }
 
 /**
@@ -177,96 +260,304 @@ export const HANDOFF_GRACE_MS = 3 * SECOND;
 /** The version Life reports when the build names none (`LIFE_VERSION`): one place, for the update's look and the build. */
 export const DEFAULT_VERSION = "0.1.0";
 
+/** User-facing verification failure shown in the tray prompt when SHA256, size or package name fails. */
+export const UPDATE_VERIFY_ERROR =
+  "The update package failed verification. Nothing was installed.";
+/** User-facing download failure shown in the tray prompt when fetching or copying the package fails. */
+export const UPDATE_DOWNLOAD_ERROR =
+  "Couldn't download the update. Try again later.";
+
+const updateErrorMessageOf = (error: unknown): string => {
+  const text = error instanceof Error ? error.message : String(error);
+  return text.includes("is not the file the feed names") ||
+    text.includes("unsafe package file name")
+    ? UPDATE_VERIFY_ERROR
+    : UPDATE_DOWNLOAD_ERROR;
+};
+
 /** What the update loop does to this PC: a test gives its own, so a tick installs nothing and reaches no feed. */
 export interface UpdateMachine {
+  /**
+   * The newest Full asset above the installed version, or none: no feed, `updateChecks` off, or Velopack did not
+   * install Life. Does not download any package; throws on feed/network errors so existing offers stay intact.
+   */
+  check: () => Promise<FeedAsset | undefined>;
+  /** Downloads and verifies `asset` into Velopack's `packages` folder; called only after acceptance for that version. */
+  download: (asset: FeedAsset) => Promise<string>;
   /**
    * The hand-off of `file` to `Update.exe`, run by Quit once every child has stopped; none where Velopack did not install
    * Life, so the package is kept.
    */
   handoffOf: (file: string) => (() => Promise<void>) | undefined;
-  /** The newest package downloaded, or none: no feed, no network, `updateChecks` off, or Velopack did not install Life. */
-  look: () => Promise<string | undefined>;
 }
 
-/** The newest release's Full package, downloaded and checked, or none: a look that failed changes nothing. */
-const lookForUpdate = async (): Promise<string | undefined> => {
-  let file: string | undefined;
-  try {
-    const root = velopackRoot();
-    const source = updateFeed();
-    if (!(root && source) || settings().updateChecks === false) {
-      return file;
-    }
-    const asset = newestUpdateOf(
-      process.env.LIFE_VERSION ?? DEFAULT_VERSION,
-      await readFeed(source)
-    );
-    if (asset) {
-      file = await downloadUpdate(asset, source, join(root, "packages"));
-    }
-  } catch {
-    // No feed, no network, or a package that is not the one the feed names: nothing is installed.
+/** Checks the release feed without downloading any package: none if not Velopack-installed, no feed, or `updateChecks` is off. */
+export async function checkForUpdate({
+  current = process.env.LIFE_VERSION ?? DEFAULT_VERSION,
+  read = readFeed,
+  root = velopackRoot(),
+  source = updateFeed(),
+  updateChecks = settings().updateChecks,
+}: {
+  current?: string;
+  read?: typeof readFeed;
+  root?: string;
+  source?: string;
+  updateChecks?: boolean;
+} = {}): Promise<FeedAsset | undefined> {
+  if (root === undefined || source === undefined || updateChecks === false) {
+    return undefined;
   }
-  return file;
+  return newestUpdateOf(current, await read(source));
+}
+
+/** Downloads and verifies an accepted asset into Velopack's `packages` folder. */
+const downloadAcceptedUpdate = async (asset: FeedAsset): Promise<string> => {
+  const root = velopackRoot();
+  const source = updateFeed();
+  if (root === undefined || source === undefined) {
+    throw new Error("Windows update feed or Velopack install is unavailable");
+  }
+  return await downloadUpdate(asset, source, join(root, "packages"));
 };
 
-/** `lookForUpdate`'s package handed to `Update.exe`, where Velopack installed Life, the supervisor still there for it to wait on. */
+/** `downloadAcceptedUpdate`'s package handed to `Update.exe`, where Velopack installed Life, the supervisor still there for it to wait on. */
 const handoffToVelopack = (file: string) => {
   const root = velopackRoot();
-  return root
-    ? async () => {
+  return root === undefined
+    ? undefined
+    : async () => {
         applyUpdate(file, root);
         await Bun.sleep(HANDOFF_GRACE_MS);
-      }
-    : undefined;
+      };
 };
 
 /** How often the supervisor looks for a Velopack update: six hours. */
-const UPDATE_MINUTES = (6 * HOUR) / MIN;
+export const UPDATE_MINUTES = (6 * HOUR) / MIN;
+
+interface ActiveOffer {
+  asset: FeedAsset;
+  deferred: boolean;
+  error?: string;
+  notes?: string;
+  prompt: number;
+  readyFile?: string;
+  state: TrayUpdate["state"];
+}
 
 /**
- * The update loop: at start and every six hours the newest release's Full package, downloaded and checked, then applied
- * at the first minute an update may land (`isIdle`: setup done, no nightly running): Quit stops every child, then runs
- * the hand-off, so `Update.exe` never replaces the files of a Life still running.
+ * The update loop: at start and every six hours checks `releases.win.json` for a newer Full release and offers it via
+ * the tray prompt (Update or Later) without downloading. Only when the user accepts that exact version does it download
+ * and verify the package, then hand it to Quit at the first idle minute (`isIdle`: setup done, no nightly running).
+ * Choosing Later dismisses the prompt until the user reopens it from the tray or the next scheduled check reminds them;
+ * a newer published release supersedes any unaccepted or errored offer.
  */
 export function updateLoopOf(
   {
     isIdle,
+    onChange,
+    onError,
     quit,
-  }: { isIdle: () => boolean; quit: (handoff: () => Promise<void>) => void },
-  machine: UpdateMachine = { handoffOf: handoffToVelopack, look: lookForUpdate }
+  }: {
+    isIdle: () => boolean;
+    onChange?: () => void;
+    onError?: (error: unknown) => void;
+    quit: (handoff: () => Promise<void>) => void;
+  },
+  machine: UpdateMachine = {
+    check: () => checkForUpdate(),
+    download: downloadAcceptedUpdate,
+    handoffOf: handoffToVelopack,
+  }
 ) {
-  let pending: string | undefined;
-  let looking: Promise<void> | undefined;
+  let offer: ActiveOffer | undefined;
+  let promptSeq = 0;
+  let checking: Promise<void> | undefined;
+  let downloading: Promise<void> | undefined;
   let minutes = 0;
-  /** The six-hourly look: one package at a time, deduplicated while in flight and kept until it lands. */
+
+  const trayUpdate = (): TrayUpdate | undefined =>
+    offer === undefined
+      ? undefined
+      : {
+          ...(offer.error === undefined ? {} : { error: offer.error }),
+          ...(offer.notes === undefined ? {} : { notes: offer.notes }),
+          prompt: offer.prompt,
+          state: offer.state,
+          version: offer.asset.Version,
+        };
+
+  const tryApply = (): boolean => {
+    if (
+      offer?.state !== "waiting_idle" ||
+      offer.readyFile === undefined ||
+      !isIdle()
+    ) {
+      return false;
+    }
+    const handoff = machine.handoffOf(offer.readyFile);
+    if (handoff === undefined) {
+      return false;
+    }
+    offer = undefined;
+    quit(handoff);
+    return true;
+  };
+
+  const isCurrentOffer = (version: string): boolean =>
+    offer?.asset.Version === version;
+
+  const isBusyOffer = (): boolean =>
+    offer !== undefined &&
+    (offer.state === "downloading" || offer.state === "waiting_idle");
+
+  /** Checks the feed: deduplicated while in flight; reminds deferred/errored offers or supersedes with a newer release. */
   const look = (): Promise<void> => {
-    if (pending !== undefined) {
+    if (isBusyOffer()) {
       return Promise.resolve();
     }
-    looking ??= machine
-      .look()
-      .then((file) => {
-        pending ??= file;
-      })
-      .finally(() => {
-        looking = undefined;
-      });
-    return looking;
+    checking ??= (async () => {
+      try {
+        const asset = await machine.check();
+        if (isBusyOffer()) {
+          return;
+        }
+        if (asset === undefined) {
+          if (offer !== undefined) {
+            offer = undefined;
+            onChange?.();
+          }
+          return;
+        }
+        const notes = releaseNotesOf(asset.ReleaseNotes);
+        if (
+          offer === undefined ||
+          isNewerVersion(asset.Version, offer.asset.Version)
+        ) {
+          promptSeq += 1;
+          offer = {
+            asset,
+            deferred: false,
+            notes,
+            prompt: promptSeq,
+            state: "available",
+          };
+          onChange?.();
+          return;
+        }
+        if (asset.Version === offer.asset.Version) {
+          const shouldRemind = offer.deferred || offer.state === "error";
+          if (shouldRemind) {
+            promptSeq += 1;
+          }
+          const changed =
+            shouldRemind ||
+            offer.notes !== notes ||
+            offer.asset.SHA256 !== asset.SHA256 ||
+            offer.asset.Size !== asset.Size ||
+            offer.asset.FileName !== asset.FileName;
+          offer = {
+            ...offer,
+            asset,
+            deferred: false,
+            error: shouldRemind ? undefined : offer.error,
+            notes,
+            prompt: shouldRemind ? promptSeq : offer.prompt,
+            state: "available",
+          };
+          if (changed) {
+            onChange?.();
+          }
+        }
+      } catch (error) {
+        onError?.(error);
+      } finally {
+        checking = undefined;
+      }
+    })();
+    return checking;
   };
-  /** The supervisor's minute: the six-hourly look, and the pending package applied once an update may land. */
+
+  /** Records Later for `version`: keeps tray menu reentry and reminds on a later scheduled check. */
+  const later = (version: string): void => {
+    if (
+      offer === undefined ||
+      offer.asset.Version !== version ||
+      isBusyOffer()
+    ) {
+      return;
+    }
+    const changed = !offer.deferred || offer.state === "error";
+    offer = {
+      ...offer,
+      deferred: true,
+      error: undefined,
+      state: "available",
+    };
+    if (changed) {
+      onChange?.();
+    }
+  };
+
+  /** Accepts `version`, downloading and verifying it only if it matches the currently offered version. */
+  const accept = (version: string): Promise<void> => {
+    if (offer === undefined || offer.asset.Version !== version) {
+      return Promise.resolve();
+    }
+    if (isBusyOffer()) {
+      return downloading ?? Promise.resolve();
+    }
+    const acceptedAsset = offer.asset;
+    offer = {
+      ...offer,
+      deferred: false,
+      error: undefined,
+      state: "downloading",
+    };
+    onChange?.();
+    downloading = (async () => {
+      try {
+        const file = await machine.download(acceptedAsset);
+        if (!isCurrentOffer(acceptedAsset.Version)) {
+          return;
+        }
+        offer = {
+          ...offer,
+          readyFile: file,
+          state: "waiting_idle",
+        };
+        if (!tryApply()) {
+          onChange?.();
+        }
+      } catch (error) {
+        onError?.(error);
+        if (!isCurrentOffer(acceptedAsset.Version)) {
+          return;
+        }
+        promptSeq += 1;
+        offer = {
+          ...offer,
+          deferred: false,
+          error: updateErrorMessageOf(error),
+          prompt: promptSeq,
+          state: "error",
+        };
+        onChange?.();
+      } finally {
+        downloading = undefined;
+      }
+    })();
+    return downloading;
+  };
+
+  /** The supervisor's minute: the six-hourly look, and an accepted, verified package applied once idle. */
   const tick = () => {
     minutes += 1;
     if (minutes % UPDATE_MINUTES === 0) {
-      look();
+      void look();
     }
-    const handoff =
-      pending && isIdle() ? machine.handoffOf(pending) : undefined;
-    if (!handoff) {
-      return;
-    }
-    pending = undefined;
-    quit(handoff);
+    tryApply();
   };
-  return { look, tick };
+
+  return { accept, later, look, tick, trayUpdate };
 }

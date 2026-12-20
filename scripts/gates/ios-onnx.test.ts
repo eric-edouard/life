@@ -2,14 +2,26 @@ import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import project from "../../apps/ios/project.yml";
+import { z } from "zod";
+
+import projectImport from "../../apps/ios/project.yml";
 import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 
+const xcodeGenProjectZ = z.object({
+  targetTemplates: z.object({
+    LifeApp: z.object({
+      postBuildScripts: z.array(
+        z.object({ name: z.string(), script: z.string() })
+      ),
+    }),
+  }),
+});
+
 test("the iPhone build removes only the ONNX stub, only for a static product", () => {
   using ws = testWorkspace();
-  const phases: { name: string; script: string }[] =
-    project.targetTemplates.LifeApp.postBuildScripts;
+  const project = xcodeGenProjectZ.parse(projectImport);
+  const phases = project.targetTemplates.LifeApp.postBuildScripts;
   const phase = phases.find(
     (step) => step.name === "Omit the static ONNX runtime stub"
   );

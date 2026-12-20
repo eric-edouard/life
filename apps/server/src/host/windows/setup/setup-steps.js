@@ -1,7 +1,7 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
 /** The page's one clock, in ms: every elapsed time and wait on the page reads it (the browser can't import `core/clock`). */
-export const pageNow = () => Date.now();
+export const pageNow = () => new Date().getTime();
 
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>
@@ -158,7 +158,14 @@ export function stepAnswerOf(id, ctx) {
   }
   switch (id) {
     case "address": {
-      return S.web && !S.web.address && !S.web.customPick
+      const { web } =
+        /** @type {{ web?: { address?: string | null, customPick?: string | boolean | null } | null }} */ (
+          /** @type {unknown} */ (S)
+        );
+      return web !== null &&
+        web !== undefined &&
+        !Boolean(web.address) &&
+        !Boolean(web.customPick)
         ? "Keep random address"
         : "Continue";
     }
@@ -199,8 +206,12 @@ export function stepAnswerOf(id, ctx) {
     }
     case "sources": {
       const label = sourcesAnswerOf(sources(), S.picked);
+      const { settings } =
+        /** @type {{ settings?: { sources?: string[] } }} */ (
+          /** @type {unknown} */ (S)
+        );
       return label === "Skip for now" &&
-        S.settings?.sources?.includes("whatsapp")
+        settings?.sources?.includes("whatsapp") === true
         ? "Continue"
         : label;
     }
@@ -258,14 +269,17 @@ export const clock = (since) =>
 export const progressBlock = (since) =>
   `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${clock(since)}</div></div>`;
 
+/**
+ * @param {{ state?: string, line?: string, since?: number } | null | undefined} job
+ */
 export function speechStatusOf(job) {
-  if (!job) {
+  if (job === null || job === undefined) {
     return "";
   }
   if (job.state === "running") {
     return `${progressBlock(job.since)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel speech setup</button></div>`;
   }
-  return `<div class="say">${esc(job.line)}</div>${job.state === "installed" ? "" : '<button type="button" class="chip" data-cancel="retry-speech">Retry speech setup</button>'}`;
+  return `<div class="say">${esc(job.line ?? "")}</div>${job.state === "installed" ? "" : '<button type="button" class="chip" data-cancel="retry-speech">Retry speech setup</button>'}`;
 }
 
 /** A step's failure, in the helper's own words. */
@@ -977,36 +991,49 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
     address() {
-      const { web } = S;
+      /** @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb */
+      const state =
+        /** @type {{ web?: SetupWeb | null, webMessage?: string, webName?: string, checkedName?: string, app?: { phonePaired?: boolean } | null }} */ (
+          /** @type {unknown} */ (S)
+        );
+      const { web } = state;
       const title = `${mark()}<h2 class="q">Your web address</h2>`;
-      if (!web) {
+      if (web === null || web === undefined) {
         return (
           title +
           '<p class="lead">You can continue and choose an address later from setup.</p>' +
-          whyLine(S.webMessage)
+          whyLine(state.webMessage)
         );
       }
-      const current = web.address || web.name || "A random name";
-      const details = web.address
-        ? web.canChange
+      /** @param {...(string | null | undefined)} values */
+      const firstNonEmpty = (...values) =>
+        values.find(
+          (value) => value !== null && value !== undefined && value !== ""
+        ) ?? "";
+      const hasAddress = Boolean(web.address);
+      const hasPending = Boolean(web.pendingName);
+      const current = firstNonEmpty(web.address, web.name, "A random name");
+      const details = hasAddress
+        ? web.canChange === true
           ? "You can change this random address once. The old address stays active. Changing the sign-in address may require connected apps to sign in again."
           : "This address is reserved for this PC."
         : "Life checks availability and reserves your choice after your iPhone proves this installation. If the name is taken, return to Web address in setup.";
-      const notice = web.pendingName
+      const notice = hasPending
         ? `Finishing ${
-            web.pendingName
+            web.pendingName ?? ""
           }.hostedbyme.app. Life will retry automatically.`
         : web.refused;
-      const checked = S.checkedName && S.checkedName === S.webName;
-      const choose = (!web.address || web.canChange) && !web.pendingName;
+      const checked =
+        (state.checkedName ?? "") !== "" && state.checkedName === state.webName;
+      const choose = (!hasAddress || web.canChange === true) && !hasPending;
       const action =
-        !web.address && !S.app?.phonePaired
+        !hasAddress && state.app?.phonePaired !== true
           ? '<button type="button" class="chip" data-web="save">Save for pairing</button>'
           : '<button type="button" class="chip" data-web="check">Check availability</button>';
       const field = choose
-        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" autocomplete="off" spellcheck="false" value="${esc(S.webName)}"></div><div class="chips">${action}${checked ? `<button type="button" class="chip" data-web="use">${web.address ? "Change address once" : "Use this name"}</button>` : ""}${web.customPick ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
+        ? `<div class="field"><label for="web-name">Choose a name before .hostedbyme.app</label><input id="web-name" maxlength="30" autocomplete="off" spellcheck="false" value="${esc(state.webName ?? "")}"></div><div class="chips">${action}${checked ? `<button type="button" class="chip" data-web="use">${hasAddress ? "Change address once" : "Use this name"}</button>` : ""}${Boolean(web.customPick) ? '<button type="button" class="chip" data-web="random">Use a random name</button>' : ""}</div>`
         : "";
-      return `${title}<p class="lead">${esc(current)}</p><div class="tile"><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(S.webMessage || notice || web.renewFailed || "")}</div></div>`;
+      return `${title}<p class="lead">${esc(current)}</p><div class="tile"><div class="say">${details}</div><div class="priv">Names appear in public certificate logs. Checking sends the name to Life’s relay. A separate connector address stays unchanged.</div>${field}<div role="status" class="say">${esc(firstNonEmpty(state.webMessage, notice, web.renewFailed))}</div></div>`;
     },
     pair() {
       if (S.app?.started !== true) {

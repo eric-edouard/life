@@ -47,7 +47,7 @@ import {
 //   bun run install:phone --delivery ota [--notes "what changed"] [--port 8445] [--debug] [--refresh-profile] [--no-serve]
 //     [--compile-on github]
 // Builds the full Life app (Bluetooth, Watch, Widgets, notification extensions) in Release by default.
-// `--compile-on github` compiles there and signs here, or compiles here when GitHub fails or takes over 15 minutes.
+// `--compile-on github` compiles there and signs here, or compiles here when GitHub fails or takes over 35 minutes.
 // Signs with ota-signing.ts and serves the page, manifest.plist and .ipa from a standing folder outside any worktree.
 
 const ROOT = join(import.meta.dir, "../..");

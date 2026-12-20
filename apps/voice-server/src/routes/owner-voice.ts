@@ -63,7 +63,7 @@ export function ownerVoiceRoutes({ config, db }: Services) {
         const seconds = shortOggSecondsOf(bytes);
         if (
           c.req.header("content-type")?.split(";")[0] !== "audio/ogg" ||
-          !seconds ||
+          seconds === null ||
           seconds < 8 ||
           seconds > 20
         ) {
@@ -114,7 +114,7 @@ export function ownerVoiceRoutes({ config, db }: Services) {
         const seconds = shortOggSecondsOf(bytes);
         if (
           c.req.header("content-type")?.split(";")[0] !== "audio/ogg" ||
-          !seconds ||
+          seconds === null ||
           seconds < 3 ||
           seconds > 20
         ) {

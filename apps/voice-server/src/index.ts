@@ -47,8 +47,12 @@ const crashed = async (error: unknown): Promise<never> => {
   await drainReporting();
   process.exit(1);
 };
-process.on("uncaughtException", crashed);
-process.on("unhandledRejection", crashed);
+process.on("uncaughtException", (error: unknown) => {
+  void crashed(error);
+});
+process.on("unhandledRejection", (error: unknown) => {
+  void crashed(error);
+});
 migrateDb(db);
 refreshOwnerTimeZone(db);
 loadSwitches(db);
@@ -101,7 +105,9 @@ setInterval(() => {
   worker
     .tick()
     .catch((error: unknown) => reportError(db, "reconcile loop", error))
-    .finally(() => search?.index());
+    .finally(() => {
+      void search?.index();
+    });
   // Stagger secondary background work across the 5-minute window so live HTTP/dictation/search requests never hit a synchronized spike.
   stagger(15_000, () => {
     // The Pendant records and the phone's heard-through lags: it sends what is ready.
@@ -119,7 +125,9 @@ setInterval(() => {
     s.pages.poke();
     // Sources a regroup failed to cover, then the summaries due, if the Mac is there (they also
     // start the moment the Mac wakes).
-    logged(db, "regroup", () => regroupDirty(db));
+    logged(db, "regroup", () => {
+      regroupDirty(db);
+    });
     rolling.drain();
     // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
     excerpts
@@ -128,8 +136,12 @@ setInterval(() => {
   });
   stagger(45_000, () => {
     // Where each conversation stands and why it waits (the Mac, credits, a switch), in the feed.
-    logged(db, "conversation states", () => s.states.refresh());
-    logged(db, "wake drift", () => s.wakeDrift.refresh());
+    logged(db, "conversation states", () => {
+      s.states.refresh();
+    });
+    logged(db, "wake drift", () => {
+      s.wakeDrift.refresh();
+    });
     s.wakeFlywheel
       .tick()
       .catch((error: unknown) => reportError(db, "wake flywheel", error));

@@ -470,7 +470,9 @@ extension CatalogView {
             silence.frameLength = silence.frameCapacity
             try? file.write(from: silence)
         }
-        return (try? Data(contentsOf: url)) ?? Data()
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch { data = Data() }
+        return data
     }()
 
     /// A made-up animated GIF: a heart that beats, for ImageIO's frames.

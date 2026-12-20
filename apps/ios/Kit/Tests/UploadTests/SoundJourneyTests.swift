@@ -17,6 +17,21 @@ private let now = Date(timeIntervalSince1970: 1_750_000_000)
             wordless: wordless, isPaired: isPaired, isComputerAway: isComputerAway, now: now)
     }
 
+    @Test func successfulReleaseKeepsTheNextStageVisible() {
+        func after(_ phone: Duration, unknown: Bool = false, failed: Bool = false) -> SoundJourney.Standing {
+            SoundJourney(
+                held: NotOnTheMac(
+                    pendantPages: nil, pendantDuration: nil, phoneDuration: phone, isPhoneUnknown: unknown),
+                wordless: .init(), isPaired: true, isComputerAway: false, now: now,
+                isPendantWaiting: true, betweenSyncs: true, uploadFailed: failed
+            ).standing
+        }
+        #expect(after(.zero) == .betweenSyncs)
+        #expect(after(.zero, unknown: true) == .preparingUpload)
+        #expect(after(.seconds(2)) == .leavingPhone)
+        #expect(after(.seconds(8), failed: true) == .uploadFailed)
+    }
+
     @Test func interruptedSyncHasABacklogWithoutMotion() {
         let paused = SoundJourney(
             held: NotOnTheMac(

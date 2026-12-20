@@ -124,7 +124,11 @@ public final class LifeThread {
         }
     }
     public static let pendingSpokenWakeTTL: TimeInterval = 30
-    public private(set) var pendingSpokenWake: PendingSpokenWake?
+    public private(set) var pendingSpokenWake: PendingSpokenWake? {
+        didSet {
+            if pendingSpokenWake?.id != oldValue?.id { invalidateTimeline() }
+        }
+    }
     public var hasPendingSpokenWake: Bool { pendingSpokenWake != nil }
     @ObservationIgnored public var onPendingSpokenWakeCleared: (() -> Void)?
     @ObservationIgnored private var pendingSpokenWakeExpiry: Task<Void, Never>?
@@ -345,7 +349,8 @@ public final class LifeThread {
         _ = threadRevision
         if let (heldCalendar, timeline) = timelineCache, heldCalendar == calendar { return timeline }
         let timeline = ThreadTimeline(
-            entries: entries, lateReplies: lateReplies(to:), calendar: calendar)
+            entries: entries, lateReplies: lateReplies(to:), calendar: calendar,
+            pendingSpokenWakeID: pendingSpokenWake?.id)
         timelineCache = (calendar, timeline)
         return timeline
     }
@@ -504,7 +509,7 @@ public final class LifeThread {
     /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
     public var activityID: UUID? {
         let current = now()
-        return entries.last {
+        return entries.first {
             $0.phase == .sending && $0.replyEntry == nil
                 && (live[$0.id] != nil || $0.progress != nil
                     || ($0.entry != nil && current.timeIntervalSince($0.at) < 600))

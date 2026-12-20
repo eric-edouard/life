@@ -208,9 +208,8 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
   ).toEqual([
     "if thread.hasEarlier {",
     "if thread.isLoadingEarlier {",
-    "if timeline.lines.isEmpty, thread.pendingSpokenWake == nil { empty }",
+    "if timeline.lines.isEmpty { empty }",
     "ForEach(Array(timeline.lines.enumerated()), id: \\.element.id) { index, item in",
-    "if let wake = thread.pendingSpokenWake {",
     "Notices()",
   ]);
   expect(code(thread).join("\n")).not.toContain("openingRows");

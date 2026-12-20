@@ -88,13 +88,20 @@ listen back, confirm it’s just you and save. Life keeps a voice reference on t
 
 You can then say **Hey Life** five times. Saving this second recording keeps the clip on the PC for
 future training. You can skip it or return to **Your voice** later. Saving a clip doesn’t switch models.
-Training needs a configured local trainer and enough independent recordings to test the result.
+Voice enrollment works independently. No install provisions the offline training inputs today (the
+cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
+background speech). An unprovisioned PC runs no training and downloads no training assets; training
+needs those local inputs, a configured local trainer and enough independent recordings to test the
+result.
 
 ## Updates
 
-Life updates itself: it checks for a new version at startup and every six hours, then installs it and restarts
-the first minute nothing is running. A pilot installer handed to you outside a release updates by hand: finish setup
-and save your backup key, quit Life, then run the next installer.
+Life checks for a new version at startup and every six hours while **Update checks** is on. When a release is
+available, Life shows what’s new and asks whether to **Update** or choose **Later**. Nothing downloads or installs
+until you choose **Update**; after verification, Life installs the update and restarts once its current work finishes.
+If you choose **Later**, you can reopen the prompt from the **L** tray menu or wait for the next check. A pilot
+installer handed to you outside a release updates by hand: finish setup and save your backup key, quit Life, then run
+the next installer.
 
 ## When something does not work
 

@@ -312,6 +312,25 @@ func makeUploader(
 
 // MARK: Uploader
 
+@Test func freshSourceUploadsSpeechWithoutAHistoricalHandover() async throws {
+    let host = "fresh-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<70)
+    try await dictation(at(20)..<at(30), into: fixture.library)
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].held = #"{"blocks":[],"handedOver":false,"sentThrough":null}"#
+    }
+    let uploader = try makeUploader(fixture, host: host, rendersAudio: true)
+    try await uploader.run(savedThrough: at(400).date)
+    #expect(try await uploader.status()?.sentThrough != nil)
+    let speech = "/sources/pendant-1/speech/"
+    let first = try #require(RebuildServer.requests(host, "PUT", speech).first)
+    #expect(try metadata(first.body)["pages"] as? [[Int]] == [[0, 19], [30, 69]])
+    let reopened = try makeUploader(fixture, host: host)
+    try await reopened.run(savedThrough: at(400).date)
+    #expect(RebuildServer.requests(host, "PUT", speech).count == 1)
+}
+
 @Test func speechGoesUpOnceAsAFragmentAroundTheDictationAndNeverAgainAfterACrashARestartOrAReinstall()
     async throws
 {
@@ -354,7 +373,7 @@ func makeUploader(
     try FileManager.default.removeItem(at: upload)
     let fragment = RebuildServer.fragment(0)
     RebuildServer.hosts.withLock {
-        $0[host]?.held = #"{"handedOver":true,"blocks":[{"jobId":"\#(fragment)","pages":[[0,19],[30,69]]}]}"#
+        $0[host]?.held = #"{"handedOver":false,"blocks":[{"jobId":"\#(fragment)","pages":[[0,19],[30,69]]}]}"#
     }
     let reinstalled = try makeUploader(fixture, host: host)
     try await reinstalled.run(savedThrough: at(400).date)

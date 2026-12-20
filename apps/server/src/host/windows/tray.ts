@@ -20,10 +20,21 @@ export interface TrayRow {
   text: string;
 }
 
-/** What the tray shows: the rows, and whether its icon carries the flag's dot (any integration broken). */
+/** An available Windows update, as the supervisor tells `tray.ps1` to show in the menu and native prompt. */
+export interface TrayUpdate {
+  error?: string;
+  notes?: string;
+  /** Monotonic prompt counter: a higher value tells `tray.ps1` to show or raise the nonblocking prompt. */
+  prompt: number;
+  state: "available" | "downloading" | "error" | "waiting_idle";
+  version: string;
+}
+
+/** What the tray shows: the rows, whether its icon carries the flag's dot, and any pending Windows update. */
 export interface TrayMenu {
   broken: boolean;
   rows: TrayRow[];
+  update?: TrayUpdate;
 }
 
 /** The dots that are not the quiet one, as the Mac's menu colours them: connecting the AI's, broken and waiting on him the flag's. */
@@ -74,15 +85,17 @@ export function trayRowsOf(
   return [...handoffRows, ...integrationRows];
 }
 
-/** The menu the tray draws: its rows, and whether its icon carries the flag's dot. */
+/** The menu the tray draws: its rows, whether its icon carries the flag's dot, and any pending update offer. */
 export function trayMenuOf(
   integrations: readonly Integration[],
-  handoffs: readonly ComputerHandoff[] = []
+  handoffs: readonly ComputerHandoff[] = [],
+  update?: TrayUpdate
 ): TrayMenu {
   return {
     broken:
       handoffs.length > 0 || integrations.some((i) => i.state === "broken"),
     rows: trayRowsOf(integrations, handoffs),
+    ...(update === undefined ? {} : { update }),
   };
 }
 
@@ -112,6 +125,26 @@ const HandoffDismissLine = z
   .strict();
 
 const HandoffAckLine = z.object({ ack: z.array(z.string().min(1)) }).strict();
+
+/** A decision sent by `tray.ps1`'s update prompt for one offered version. */
+export interface TrayUpdateAction {
+  action: "accept" | "later";
+  version: string;
+}
+
+const UpdateActionLine = z
+  .object({
+    update: z
+      .object({
+        action: z.enum(["accept", "later"]),
+        version: z
+          .string()
+          .max(32)
+          .regex(/^\d+(?:\.\d+){1,3}$/),
+      })
+      .strict(),
+  })
+  .strict();
 
 /** A tray click on a handed-off step (`{"click":"handoff:<id>"}`), or undefined for any other line. */
 export function handoffClickOf(line: string): string | undefined {
@@ -148,6 +181,16 @@ export function handoffAckOf(line: string): string[] | undefined {
     return parsed.success && parsed.data.ack.length > 0
       ? parsed.data.ack
       : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A tray update prompt action (`{"update":{"action":"accept"|"later","version":"..."}}`), or undefined. */
+export function updateActionOf(line: string): TrayUpdateAction | undefined {
+  try {
+    const parsed = UpdateActionLine.safeParse(JSON.parse(line.trim()));
+    return parsed.success ? parsed.data.update : undefined;
   } catch {
     return undefined;
   }

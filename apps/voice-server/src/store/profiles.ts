@@ -149,7 +149,7 @@ export function readOwnerEvidence(
     return null;
   }
   const personId = owners[0]?.id;
-  if (!personId) {
+  if (personId === undefined || personId === "") {
     return { personId, reference: undefined };
   }
   const reference =

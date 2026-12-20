@@ -18,9 +18,10 @@ import Timeline
         let source = try await settle(pendant, id: id, kind: CaptureStore.pairedKind)
         let sample = try await PendantVoiceSample.begin(store: store, deviceID: source.kind.deviceID)
         // Let the peripheral finish dropping the Bluetooth link before the first word.
-        if source.kind == .omi { try await Task.sleep(for: .seconds(1)) }
+        if case .batches = source.kind.traits.listening { try await Task.sleep(for: .seconds(1)) }
         try Task.checkCancellation()
-        guard source.canSpeak(pendant.status, paired: pendant.knownPeripheral), sync.macDictatingSince == nil
+        guard await pendant.beginExercise(source), !Task.isCancelled,
+            source.canSpeak(pendant.status, paired: pendant.knownPeripheral), sync.macDictatingSince == nil
         else { throw Failure.unavailable }
         return Self(source: source, sample: sample, start: .now)
     }

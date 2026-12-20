@@ -247,6 +247,10 @@ final class CaptureStore {
         return true
     }
     func syncNow() async { await coordinator?.syncNow() }
+
+    func beginExercise(_ exercise: VoiceExercise) async -> Bool {
+        await coordinator?.beginExercise(exercise) == true
+    }
     /// While the app is in the foreground: a fallback cycle every few minutes. Returns when the calling task is
     /// cancelled. Background sync never relies on it: it follows the Pendant's own events.
     func resyncWhileActive() async { await coordinator?.resyncWhileActive() }
@@ -347,7 +351,7 @@ final class CaptureStore {
         health.flush()
         // The Watch drops a glance sent before its session was up: send the current one again.
         snapshots.publish(status)
-        await syncNow()
+        await coordinator?.syncIfDue()
     }
 
     func freshness(of observedAt: Date?, now: Date = .now) -> EvidenceFreshness {

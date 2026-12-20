@@ -10,13 +10,14 @@ import {
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
+import type { PageRanges } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { applyMacEvent } from "../mac/mac-transitions";
 import { services } from "../services";
 import { memoryAudioStore } from "../store/audio-store";
-import type { Job } from "../store/jobs";
 import { admit, QUIET_RANGES_FROM } from "../store/jobs";
 import { quietIn, touchesQuiet } from "../store/quiet-ranges";
 import { setSwitches } from "../store/switches";
@@ -71,16 +72,30 @@ const appWith = () => {
 };
 
 const dir = new URL("../../../../fixtures/fragments/", import.meta.url);
-const fixture = await Bun.file(new URL("fragments.json", dir)).json();
+const fixture = z
+  .object({
+    fragments: z.array(
+      z.object({
+        file: z.string(),
+        segments: z.array(z.tuple([z.number(), z.number()])),
+      })
+    ),
+    joined: z.object({ seconds: z.number(), starts: z.array(z.number()) }),
+    separatorMs: z.number(),
+  })
+  .parse(await Bun.file(new URL("fragments.json", dir)).json());
 const SHIFT = [0, -30_000, -30_000];
 interface Piece {
   audio: Uint8Array<ArrayBuffer>;
   map: { segments: [number, number][]; separatorMs: number };
   pages: [number, number][];
 }
-const [a, b, c] = (await Promise.all(
+const pieces: Piece[] = await Promise.all(
   fixture.fragments.map(
-    async (f: { file: string; segments: [number, number][] }, i: number) => ({
+    async (
+      f: { file: string; segments: [number, number][] },
+      i: number
+    ): Promise<Piece> => ({
       audio: await Bun.file(new URL(f.file, dir)).bytes(),
       map: {
         segments: f.segments.map(([from, to]) => [
@@ -92,7 +107,15 @@ const [a, b, c] = (await Promise.all(
       pages: [[1 + 10 * i, 10 + 10 * i]],
     })
   )
-)) as [Piece, Piece, Piece];
+);
+const pieceAt = (i: number): Piece => {
+  const piece = pieces[i];
+  if (piece === undefined) {
+    throw new Error(`fragments.json has no fragment ${i}`);
+  }
+  return piece;
+};
+const [a, b, c] = [pieceAt(0), pieceAt(1), pieceAt(2)];
 const lastEnd = (p: Piece) => p.map.segments.at(-1)?.[1] ?? 0;
 
 function putFragment(
@@ -261,19 +284,17 @@ test("a wake on a later fragment splits pre-wake fragments into their own job", 
     const wakeJob = jobs().find(
       (j) => JSON.stringify(j.pages) === JSON.stringify(b.pages)
     );
-    expect(
-      env.db
-        .select()
-        .from(events)
-        .where(eq(events.name, "mai.completed"))
-        .all()
-        .map((e) => e.fields)
-    ).toEqual([
-      expect.objectContaining({ job: wakeJob?.id }),
-      expect.objectContaining({
-        job: jobs().find((j) => j.id !== wakeJob?.id)?.id,
-      }),
-    ]);
+    // Both jobs run at once, so which finishes first is a race: compare the set.
+    const completed = env.db
+      .select()
+      .from(events)
+      .where(eq(events.name, "mai.completed"))
+      .all()
+      .map((e) => z.object({ job: z.string() }).parse(e.fields).job);
+    expect(completed).toHaveLength(2);
+    for (const job of jobs()) {
+      expect(completed.filter((id) => id === job.id)).toHaveLength(1);
+    }
     expect(
       env.db
         .select()
@@ -341,12 +362,23 @@ test("a live wake hint only accelerates its own source when the switch is on, wi
     ).toEqual([
       { end: job?.preparedDurationSeconds, job: job?.id, start: 1.9 },
     ]);
-    const changes = (await (
-      await app.request("/changes?since=0&wait=0", { headers: auth })
-    ).json()) as {
-      jobs: { id: string; wakeRange: { end: string; start: string } | null }[];
-      presses: unknown[];
-    };
+    const changes = z
+      .object({
+        jobs: z.array(
+          z.object({
+            id: z.string(),
+            wakeRange: z
+              .object({ end: z.string(), start: z.string() })
+              .nullable(),
+          })
+        ),
+        presses: z.array(z.unknown()),
+      })
+      .parse(
+        await (
+          await app.request("/changes?since=0&wait=0", { headers: auth })
+        ).json()
+      );
     expect(changes.presses).toEqual([]);
     expect(changes.jobs.find((j) => j.id === job?.id)?.wakeRange).toEqual({
       end: new Date(greeting + 1000).toISOString(),
@@ -427,17 +459,19 @@ test("fragments close into one job: joined exactly, the map's starts from packet
   await app.s.worker.work();
   const made = jobs();
   expect(made).toHaveLength(1);
-  const [
-    {
-      endedOnSilence,
-      id,
-      map,
-      objectKey,
-      pages,
-      preparedDurationSeconds,
-      state,
-    },
-  ] = made as [Job];
+  const job = made[0];
+  if (job === undefined) {
+    throw new Error("expected one job");
+  }
+  const {
+    endedOnSilence,
+    id,
+    map,
+    objectKey,
+    pages,
+    preparedDurationSeconds,
+    state,
+  } = job;
   expect({
     endedOnSilence,
     map,
@@ -551,26 +585,32 @@ test("concurrent admissions never double-book a page", async () => {
   // Jobs over overlapping pages, admitted at once, and one over a kept fragment's pages: at most
   // one holds each page, the others are refused.
   const admitted = await Promise.allSettled(
-    [[[50, 60]], [[55, 65]], [[60, 70]], [[71, 80]], [[35, 36]]].map(
-      async (pages) => {
-        await Bun.sleep(0);
-        return admit(
-          env.db,
-          {
-            audioSha256: randomUUID(),
-            endedOnSilence: true,
-            map: a.map,
-            objectKey: "k",
-            pages: pages as [number, number][],
-            preparedDurationSeconds: 1,
-            settings: { keyterms: [], languageCode: null, numSpeakers: null },
-            sourceId: SOURCE,
-          },
-          [],
-          priceAdmission
-        );
-      }
-    )
+    (
+      [
+        [[50, 60]],
+        [[55, 65]],
+        [[60, 70]],
+        [[71, 80]],
+        [[35, 36]],
+      ] satisfies PageRanges[]
+    ).map(async (pages: PageRanges) => {
+      await Bun.sleep(0);
+      return admit(
+        env.db,
+        {
+          audioSha256: randomUUID(),
+          endedOnSilence: true,
+          map: a.map,
+          objectKey: "k",
+          pages,
+          preparedDurationSeconds: 1,
+          settings: { keyterms: [], languageCode: null, numSpeakers: null },
+          sourceId: SOURCE,
+        },
+        [],
+        priceAdmission
+      );
+    })
   );
   const refused = admitted.filter((r) => r.status === "rejected");
   expect(refused.length).toBeGreaterThanOrEqual(2);

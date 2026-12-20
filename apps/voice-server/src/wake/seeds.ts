@@ -18,8 +18,8 @@ import { isAbsolute, join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 
-import { wakeStateDirOf } from "../routes/wake-model";
-import { decodeSeed } from "./seed-audio";
+import { decodeWakeWav } from "./wake-audio";
+import { wakeStateDirOf } from "./wake-model-files";
 
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
 export const WAKE_SEED_CONSENT_VALUE = "local-retain";
@@ -86,21 +86,22 @@ function seedStorage(opts: SeedOptions) {
     return null;
   }
   const root = opts.stateDir ?? wakeStateDirOf(platform);
-  if (!root || !isAbsolute(root)) {
+  if (root === null || !isAbsolute(root)) {
     return null;
   }
   return { dir: seedsDirOf(root) };
 }
 
 function statusOf(dir?: string): WakeSeedStatus {
-  const count = dir ? countSeedWavs(dir) : 0;
+  const count = dir !== undefined && dir !== "" ? countSeedWavs(dir) : 0;
   return {
     count,
-    state: dir
-      ? count >= WAKE_SEED_TARGET
-        ? "ready"
-        : "needed"
-      : "unavailable",
+    state:
+      dir !== undefined && dir !== ""
+        ? count >= WAKE_SEED_TARGET
+          ? "ready"
+          : "needed"
+        : "unavailable",
     target: WAKE_SEED_TARGET,
   };
 }
@@ -124,8 +125,8 @@ export async function saveWakeSeed(
   const retry = (): WakeSeedStatus => ({ ...statusOf(dir), state: "retry" });
   try {
     mkdirSync(dir, { recursive: true });
-    const wav = await decodeSeed(oggBytes);
-    if (!wav) {
+    const wav = await decodeWakeWav(oggBytes);
+    if (wav === null) {
       return retry();
     }
     writeFileSync(tempWav, wav);

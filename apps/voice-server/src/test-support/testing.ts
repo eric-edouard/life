@@ -533,6 +533,8 @@ export const testConfig = (
     DEVICE_TOKEN_HASH: sha256Hex(OWNER_TOKEN),
     OPENROUTER_API_KEY: "test-key",
     PUBLIC_BASE_URL: "http://localhost",
+    // No wake model by default: the repo's bundled one is found on macOS and Windows only, so answers match on every host.
+    WAKE_MODEL_PATH: "/nonexistent/wake-model.onnx",
     ...overrides,
   }),
   mai: {

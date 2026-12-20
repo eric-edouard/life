@@ -158,7 +158,7 @@ by `GET /status` and `bun run --cwd apps/voice-server check:archive`.
 The phone handed over once (`POST /handover`, now gone): the server's conversations became the phone's live set, old
 parts' pages went on their jobs, and each source got `handed_over_at`. A reinstalled, restored or new phone's
 uploader starts its cursor and its timeline at the page holding the source's `sentThrough` (`GET /sources/{id}/blocks`,
-only once `handedOver` is true), the last install's word: everything before it was sent or decided. So it never reads
+regardless of the historical `handedOver` flag), the last install's word: everything before it was sent or decided. So it never reads
 derived files from before it, which backups leave out and a new phone doesn't have. It sends around the server's
 pages; without a `sentThrough` it starts at the first page. Speech from before the cutover that no old part holds
 goes up like any other (`docs/voice/processing.md`), except audio from before the Mac's first quiet range, which the server

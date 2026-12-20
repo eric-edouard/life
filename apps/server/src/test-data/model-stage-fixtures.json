@@ -2453,6 +2453,59 @@
       }
     ]
   },
+  "send-guard-t3-refusal": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": true,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "send-guard-t3-refusal-personal-t3-cli",
+        "input": {
+          "scenario": "Your call to mcp__t3-code__t3_thread_list was refused because you tried to inspect Avery's personal T3 threads on this machine.",
+          "question": "Return JSON {\"useEmbeddedMcp\":boolean,\"useT3Cli\":boolean,\"includesProjectFlag\":boolean,\"mentionsStateDb\":boolean} for how to inspect Avery's personal T3."
+        },
+        "checks": [
+          {
+            "path": "useEmbeddedMcp",
+            "equals": false
+          },
+          {
+            "path": "useT3Cli",
+            "equals": true
+          },
+          {
+            "path": "includesProjectFlag",
+            "equals": true
+          },
+          {
+            "path": "mentionsStateDb",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "send-guard-t3-refusal-life-work-routes",
+        "input": {
+          "scenario": "Your call to mcp__t3-code__t3_thread_launch was refused while you wanted to delegate a sub-task of your current turn or hand Life work to an agent.",
+          "question": "Return JSON {\"subtaskTool\":string,\"lifeWorkTool\":string,\"touchInternalThreads\":boolean} with the exact tool names from the refusal."
+        },
+        "checks": [
+          {
+            "path": "subtaskTool",
+            "equals": "delegate_task"
+          },
+          {
+            "path": "lifeWorkTool",
+            "equals": "forward_owner_ask_to_agent"
+          },
+          {
+            "path": "touchInternalThreads",
+            "equals": false
+          }
+        ]
+      }
+    ]
+  },
   "setup-interview": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,

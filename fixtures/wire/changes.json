@@ -97,7 +97,8 @@
       "id": "00000000-0000-4000-8000-000000000003",
       "pages": [[1200, 1290]],
       "sourceId": "dev1",
-      "state": "completed"
+      "state": "completed",
+      "wakeRange": null
     }
   ],
   "more": false,
@@ -197,6 +198,8 @@
     "heyLifeTranscriber": "local",
     "openAppAfterMinutes": 15,
     "transcriber": "local",
-    "transcription": true
+    "transcription": true,
+    "heyLifeModelSha": null,
+    "heyLifeThreshold": 0.94
   }
 }

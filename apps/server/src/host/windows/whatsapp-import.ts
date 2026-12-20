@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { exportContextNow } from "../../memory/intake/imports";
-import { whatsappExportDoor } from "../../sources/whatsapp/whatsapp-export";
+import { SOURCES } from "../../memory/units/sources";
 import { enableWhatsapp } from "../setup/connect-whatsapp";
 
 const LIMIT = 8 * 1024 * 1024;
@@ -19,7 +19,7 @@ function uploadName(req: Request) {
       ? name
       : undefined;
   } catch {
-    return;
+    return undefined;
   }
 }
 
@@ -35,7 +35,7 @@ const unreadable = () =>
 /** Setup checks origin and key. Only the archiver reads the kept copy into the archive. */
 export async function importWhatsappUpload(req: Request): Promise<Response> {
   const name = uploadName(req);
-  if (!name || !req.body) {
+  if (name === undefined || name === "" || req.body === null) {
     return unreadable();
   }
   if (Number(req.headers.get("content-length")) > LIMIT) {
@@ -67,8 +67,11 @@ export async function importWhatsappUpload(req: Request): Promise<Response> {
     try {
       const file = join(dir, name);
       writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
-      imported = whatsappExportDoor.keep(file, ctx, { requireMessages: true })
-        .counts?.messages;
+      const count = SOURCES.find((s) => Boolean(s.linked))?.linked?.keepExport(
+        file,
+        ctx
+      ).counts?.messages;
+      imported = typeof count === "number" ? count : undefined;
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -77,7 +80,7 @@ export async function importWhatsappUpload(req: Request): Promise<Response> {
       ? unreadable()
       : refusal("Life couldn't save this chat. Try again.", 500);
   }
-  if (!imported) {
+  if (imported === undefined || imported === 0) {
     return unreadable();
   }
   try {

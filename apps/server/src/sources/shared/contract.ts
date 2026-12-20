@@ -448,6 +448,11 @@ export type Descriptor = {
     idOfMessage: (message: string) => string | undefined;
     readSkipped: (ids: readonly string[]) => ReadonlySet<string>;
   };
+  /** Single implementer (WhatsApp): linked-device archive appender and text-upload import door (`host/windows/whatsapp-live.ts`, `host/windows/whatsapp-import.ts`, `host/setup/connect-whatsapp.ts`). */
+  linked?: {
+    append: (value: unknown, archive?: string) => boolean;
+    keepExport: (path: string, ctx: ExportContext) => KeptExport;
+  };
   /** Mail accounts owned by this source (`mail`, `gmail`), composed by `memory/units/sources.ts` for event filters and the send guard. */
   ownAccounts?: () => {
     accounts: { address?: string; addresses: string[] }[];

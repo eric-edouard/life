@@ -13,6 +13,7 @@ import {
   evaluateStage,
   jsonDigest,
   planStageCalls,
+  portableSystemOf,
   primaryRouteProblemOf,
   readPromptVersions,
   readStageSystem,
@@ -516,6 +517,46 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
   expect(receipt.mode).toBe("replay");
   expect(receipt.realCalls).toBe(0);
   expect(receipt.outcomes.every((outcome) => outcome.passed)).toBe(true);
+});
+
+test("receipt writer neutralizes machine paths and validator rejects receipts carrying them", async () => {
+  const sample =
+    '{"argv":["/Users/alice/.bun/bin/bun","/home/alice/life/entry.ts"],"env":{"LIFE_OWNER_DATA_DIR":"/private/tmp/life-prompt-cases-abc","WIN":"C:\\\\Users\\\\alice\\\\life"},"url":"https://example.com","ref":"life:note:1"}';
+  const portable = portableSystemOf(sample);
+  expect(portable).not.toContain("/Users/");
+  expect(portable).not.toContain("/home/");
+  expect(portable).not.toContain("/private/tmp/");
+  expect(portable).not.toContain("C:\\\\Users");
+  expect(portable).toContain("https://example.com");
+  expect(portable).toContain("life:note:1");
+
+  // Receipt validator rejects a receipt whose recorded system still carries a machine path.
+  const dirty = receiptFixture();
+  dirty.call.system = "helper at /Users/alice/.bun/bin/bun";
+  dirty.outcome.systemSha256 = sha256Hex(dirty.call.system);
+  dirty.receipt.outputsSha256 = jsonDigest(dirty.calls);
+  expect(dirty.problems()).toContain("live receipt contains machine path");
+
+  // Writer (`evaluateStage`) hashes the portable system rather than raw machine paths from readMainBrief().
+  writeFileSync(join(OWNER_DATA_DIR, "fabricated-prompt-cases.json"), "{}");
+  const seenSystems: string[] = [];
+  const receipt = await evaluateStage("answer-first", (_input, system, id) => {
+    seenSystems.push(system);
+    return Promise.resolve(
+      id === "q4-answer-first-direct-answer"
+        ? { answer: "# 11:00\n\nCheckout at 11:00 (note:checkout)." }
+        : { sendNow: false, tool: "submit_request_for_owner" }
+    );
+  });
+  expect(seenSystems.length).toBe(2);
+  const [firstRaw] = seenSystems;
+  if (!firstRaw) {
+    throw new Error("expected captured system");
+  }
+  expect(firstRaw).not.toBe(portableSystemOf(firstRaw));
+  expect(receipt.outcomes[0]?.systemSha256).toBe(
+    sha256Hex(portableSystemOf(firstRaw))
+  );
 });
 
 describe("registered worker composition", () => {

@@ -223,8 +223,18 @@ unattended (owner's ruling of 20 Dec 2026). Once the owner explicitly says yes t
 `gh api repos/eric-edouard/life/actions/runs/<run_id>/pending_deployments -X POST -f state=approved -F 'environment_ids[]=<env_id>' -f comment="Owner approved in chat"`.
 Before signing, the job verifies the exact annotated tag and release record against the checked-out promoted commit.
 A rerun can build that commit after `production` advances if it remains in production history. Later production patch
-tags do not supersede the cut. A newer minor release still blocks it. After attestation the job publishes the approved
-notes and files to the existing tag.
+tags do not supersede the cut. A newer minor release still blocks it. Before attestation and publication, the `publish`
+job runs `scripts/release/embed-release-notes.ts` to embed only the human-approved release notes body (without the
+generated commit, range, contract or privacy audit header, as inert bounded plain text) into `appcast.xml`
+(`<description sparkle:format="plain-text">`, preserving the EdDSA signature) and, when Windows built, into the
+matching `Full` asset's `ReleaseNotes` field in `releases.win.json` (preserving its SHA-256 and size). A Mac-only
+release omits the Windows feed; manual dry runs skip `publish` and require no tag notes. After attestation the job
+publishes the full verified annotation (`dist/approved-notes.md`) to the GitHub release alongside the signed files and
+updated feeds.
+
+Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on, never silently downloads or installs
+updates (`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`), marks the menu bar icon and the update
+row while Sparkle offers the update, and installs only when the user accepts. Remind Me Later clears the mark until the next reminder.
 
 For a local build only, run
 `LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.
@@ -309,7 +319,7 @@ voice server only through that contract, and an older installed server refuses t
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
-- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails or takes over 15 minutes. During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
+- `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails or takes over 35 minutes (its queue behind Life CI on the shared Mac runner counts). During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
 - `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`): locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 
 ## A release that migrates stored data

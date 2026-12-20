@@ -392,6 +392,52 @@ private struct OmiHarness {
         #expect(await harness.fake.ring.isEmpty)
     }
 
+    @Test func exerciseGetsItsFullIntervalEvenIfPreparationWasSlow() async throws {
+        let harness = OmiHarness()
+        await harness.fake.record(3)
+        try await harness.run {
+            #expect(await harness.rested())
+            let status = await harness.coordinator.status
+            let exercise = try #require(
+                VoiceExercise(
+                    status: status, paired: status.connection.peripheral, kind: .omi, syncedSince: .distantPast))
+            await harness.clock.advance(by: .seconds(25))
+            #expect(await harness.coordinator.beginExercise(exercise))
+            await harness.clock.advance(by: .seconds(23))
+            await harness.coordinator.syncIfDue()
+            #expect(await harness.coordinator.status.connection == status.connection)
+            #expect(await harness.coordinator.status.linksUp == status.linksUp)
+        }
+    }
+
+    @Test func automaticSyncProtectsRecordingAfterTheLastAdvance() async {
+        let harness = OmiHarness(custody: true)
+        await harness.fake.holdAdvances()
+        await harness.fake.record(30)
+        await harness.run {
+            #expect(await eventually { await harness.fake.waitingAdvances > 0 })
+            await harness.clock.advance(by: .seconds(32))
+            await harness.fake.releaseAdvances()
+            #expect(await harness.rested())
+            let links = await harness.coordinator.status.linksUp
+            await harness.fake.record(5)
+            let watching = Task { await harness.coordinator.watchLive() }
+            defer { watching.cancel() }
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            await harness.clock.advance(by: .seconds(25))
+            await harness.coordinator.syncIfDue()
+            #expect(await harness.coordinator.status.linksUp == links)
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            await harness.clock.advance(by: .seconds(5))
+            #expect(await eventually { await harness.stored.count == 35 })
+            #expect(await harness.rested())
+            #expect(await harness.coordinator.status.linksUp == links + 1)
+            await harness.fake.record(3)
+            await harness.coordinator.syncNow()
+            #expect(await eventually { await harness.stored.count == 38 })
+        }
+    }
+
     @Test func onCustodyFirmwareTheLinkWaitsForTheAdvancesAnswer() async throws {
         // 3.0.24 queues ADVANCE_ID and drops it on disconnect: a phone letting go once the write returned would free
         // nothing. It waits for the ACK.

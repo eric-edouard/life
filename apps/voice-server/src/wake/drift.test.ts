@@ -142,7 +142,7 @@ function addSettledJobWithTurn(
     })
     .run();
 
-  if (opts.personId) {
+  if (opts.personId !== "") {
     db.insert(speakerAssignments)
       .values({
         jobId,

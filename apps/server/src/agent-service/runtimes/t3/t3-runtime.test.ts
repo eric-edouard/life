@@ -321,10 +321,23 @@ const on = (model: string) =>
     },
   });
 
-const dispatched = (f: ReturnType<typeof fakeT3>, type: string) =>
+const dispatched = (
+  f: ReturnType<typeof fakeT3>,
+  type: string
+): Record<string, unknown>[] =>
   f.calls
     .filter((c) => c.kind === "dispatch" && c.value.type === type)
     .map((c) => c.value);
+
+const expectOneDispatch = (
+  f: ReturnType<typeof fakeT3>,
+  type: string,
+  match: Record<string, unknown>
+) => {
+  const rows = dispatched(f, type);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject(match);
+};
 
 test("a new session launches a thread at his model and effort, arms the turn's credential, and maps the run to the contract", async () => {
   const f = fakeT3();
@@ -395,12 +408,10 @@ test("a new session launches a thread at his model and effort, arms the turn's c
   // The run's end disarms the thread and unloads its Codex, so the next turn's load starts a fresh bridge.
   expect(await claimT3Tools("id_1", "reads", t3BridgeSecret())).toBeUndefined();
   await rt.stop("id_1");
-  expect(dispatched(f, "provider-session.detach")).toEqual([
-    expect.objectContaining({
-      providerSessionId: "provider-session:shared",
-      threadId: "id_1",
-    }),
-  ]);
+  expectOneDispatch(f, "provider-session.detach", {
+    providerSessionId: "provider-session:shared",
+    threadId: "id_1",
+  });
 });
 
 test("a thread the turn delegated claims its own key of the turn through T3's lineage, and none once the turn is over", async () => {
@@ -435,9 +446,10 @@ test("a thread the turn delegated claims its own key of the turn through T3's li
   f.run("id_1", "id_2", "completed");
   await r.ended;
   await rt.stop("id_1");
-  expect(dispatched(f, "thread.stop")).toEqual([
-    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
-  ]);
+  expectOneDispatch(f, "thread.stop", {
+    stopDelegatedTasks: true,
+    threadId: "id_1",
+  });
   // Its turn over, the child claims nothing more.
   expect(
     await claimT3Tools("child", "reads", t3BridgeSecret(), () => "trn_child")
@@ -526,9 +538,14 @@ test("a turn whose task still runs at its run's end waits for the result; his St
   expect(dispatched(f, "thread.stop")).toEqual([]);
   await rt.stop("id_1");
   expect((await r.ended).why).toBe("cancelled");
-  expect(dispatched(f, "thread.stop")).toContainEqual(
-    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" })
-  );
+  expect(
+    dispatched(f, "thread.stop").some(
+      (row) =>
+        row.threadId === "id_1" &&
+        row.stopDelegatedTasks === true &&
+        row.reason === "Life stopped the turn"
+    )
+  ).toBe(true);
 });
 
 /** Task `child` of thread `id_1`'s first run, as T3's stream tells it. */
@@ -659,13 +676,14 @@ test("waiting-turn-spends-unbounded: a child past the line while the turn waits 
     });
   }
   await Bun.sleep(1);
-  expect(dispatched(f, "thread.stop")).toContainEqual(
-    expect.objectContaining({
-      reason: "Life stopped the turn",
-      stopDelegatedTasks: true,
-      threadId: "id_1",
-    })
-  );
+  expect(
+    dispatched(f, "thread.stop").some(
+      (row) =>
+        row.threadId === "id_1" &&
+        row.stopDelegatedTasks === true &&
+        row.reason === "Life stopped the turn"
+    )
+  ).toBe(true);
   expect((await r.ended).ok).toBe(false);
 });
 
@@ -717,14 +735,13 @@ test("acts-keep-their-turn: a launch whose reply is lost still leaves the turn o
   ).rejects.toThrow("the connection closed");
   // T3 took it and ran it: its hook recorded an act under T3's thread, the one the turn names.
   db.run("update turn set ended_at = '2026-12-03T09:10:00.000Z'");
-  expect(
-    actTurnsOf(db, [{ at: "2026-12-03T09:02:00.000Z", session: "id_1" }])
-  ).toEqual([
-    expect.objectContaining({
-      assignment: "asg_lost",
-      said: "renew the boiler contract",
-    }),
-  ]);
+  const acts = [{ at: "2026-12-03T09:02:00.000Z", session: "id_1" }] as const;
+  const turns = actTurnsOf(db, [...acts]);
+  expect(turns).toHaveLength(1);
+  expect(turns[0]).toMatchObject({
+    assignment: "asg_lost",
+    said: "renew the boiler contract",
+  });
   expect(
     actTurnsOf(db, [{ at: "2026-12-03T09:02:00.000Z", session: "other" }])
   ).toEqual([null]);
@@ -840,9 +857,10 @@ test("Stop and a cancelled signal stop the thread's run; a run Life stopped ends
   );
   f.run("id_1", "id_2", "running");
   await rt.cancel("id_1");
-  expect(dispatched(f, "thread.stop")).toEqual([
-    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
-  ]);
+  expectOneDispatch(f, "thread.stop", {
+    stopDelegatedTasks: true,
+    threadId: "id_1",
+  });
   signal.abort();
   await Bun.sleep(1);
   expect(dispatched(f, "thread.stop")).toHaveLength(2);
@@ -910,12 +928,10 @@ test("the spending stop tells the agent its line once, then stops a turn that ke
   expect(dispatched(f, "message.dispatch")).toHaveLength(0);
   f.usage("id_1", 2000);
   await Bun.sleep(1);
-  expect(dispatched(f, "message.dispatch")).toEqual([
-    expect.objectContaining({
-      dispatchMode: { targetRunId: "run_1", type: "steer_active" },
-      text: "Stop: this turn passed its spending limit.",
-    }),
-  ]);
+  expectOneDispatch(f, "message.dispatch", {
+    dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+    text: "Stop: this turn passed its spending limit.",
+  });
   try {
     for (let i = 0; i <= callsPast; i += 1) {
       expect(dispatched(f, "thread.stop")).toHaveLength(0);
@@ -989,12 +1005,10 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
   expect(dispatched(f, "message.dispatch")).toHaveLength(0);
   f.usage("child", 2500);
   await Bun.sleep(1);
-  expect(dispatched(f, "message.dispatch")).toEqual([
-    expect.objectContaining({
-      dispatchMode: { targetRunId: "run_1", type: "steer_active" },
-      text: "Stop: this turn passed its spending limit.",
-    }),
-  ]);
+  expectOneDispatch(f, "message.dispatch", {
+    dispatchMode: { targetRunId: "run_1", type: "steer_active" },
+    text: "Stop: this turn passed its spending limit.",
+  });
   // The root waits on its task; the child's own calls past the line stop the turn (and its tasks with it).
   for (let i = 0; i <= PREFERENCE_DEFAULTS.callsPastSpendingStop; i += 1) {
     expect(dispatched(f, "thread.stop")).toHaveLength(0);
@@ -1005,9 +1019,10 @@ test("delegated-task-spend-counts: a task's child usage, at its own provider's p
     });
   }
   await Bun.sleep(1);
-  expect(dispatched(f, "thread.stop")).toEqual([
-    expect.objectContaining({ stopDelegatedTasks: true, threadId: "id_1" }),
-  ]);
+  expectOneDispatch(f, "thread.stop", {
+    stopDelegatedTasks: true,
+    threadId: "id_1",
+  });
   f.run("id_1", "id_2", "cancelled");
   const end = await r.ended;
   expect(end.ok).toBe(false);
@@ -1156,11 +1171,9 @@ test("t3-cached-input-counted-twice: a cache-heavy turn is priced at its list pr
   expect(listed).toBeGreaterThan(0.5);
   expect(asked).toHaveLength(1);
   expect(asked[0]).toBeCloseTo(listed ?? 0, 9);
-  expect(dispatched(f, "message.dispatch")).toEqual([
-    expect.objectContaining({
-      text: "Stop: this turn passed its spending limit.",
-    }),
-  ]);
+  expectOneDispatch(f, "message.dispatch", {
+    text: "Stop: this turn passed its spending limit.",
+  });
 });
 
 // Regression case: t3-live-usage-per-response. T3 reports a running turn's tokens one model response at a time (Codex's
@@ -1213,11 +1226,9 @@ test(`t3-live-usage-per-response: a turn's responses add up to its spending stop
   f.live(r.ref, { ...second, at: "t3" });
   await Bun.sleep(1);
   expect(usd.at(-1)).toBeCloseTo(priced(first) + priced(second), 9);
-  expect(dispatched(f, "message.dispatch")).toEqual([
-    expect.objectContaining({
-      text: "Stop: this turn passed its spending limit.",
-    }),
-  ]);
+  expectOneDispatch(f, "message.dispatch", {
+    text: "Stop: this turn passed its spending limit.",
+  });
   // The settled count is the turn's own: it replaces the live sum.
   f.usage(r.ref, 90_000, undefined, 30_000);
   f.run(r.ref, "id_2", "completed");
@@ -1250,11 +1261,9 @@ test("spending-reports-heard-together: two responses' reports in one frame cross
   await Bun.sleep(5);
   expect(asked).toHaveLength(2);
   expect(asked.at(-1)).toBeGreaterThan(0.5);
-  expect(dispatched(f, "message.dispatch")).toEqual([
-    expect.objectContaining({
-      text: "Stop: this turn passed its spending limit.",
-    }),
-  ]);
+  expectOneDispatch(f, "message.dispatch", {
+    text: "Stop: this turn passed its spending limit.",
+  });
 });
 
 test("Send can launch while the presence check still waits for T3", async () => {
@@ -1319,9 +1328,10 @@ test("presence checks only the selected provider and never authorizes the next t
     "codex"
   );
   expect(await rt.block("interactive")).toContain("codex");
-  expect(f.calls).toEqual(
-    Array(2).fill({ kind: "refresh", value: { instanceId: "codex" } })
-  );
+  expect(f.calls).toEqual([
+    { kind: "refresh", value: { instanceId: "codex" } },
+    { kind: "refresh", value: { instanceId: "codex" } },
+  ]);
   expect(f.instructionsSet).toEqual([]);
 });
 
@@ -1375,13 +1385,11 @@ test("a worker's first turn launches its own thread in its folder; its next turn
   f.run("id_1", "id_2", "completed");
   expect(await first.ended).toMatchObject({ ok: true });
   const next = await rt.send(worker, first.ref, "Test wake.");
-  expect(dispatched(f, "message.dispatch")).toEqual([
-    expect.objectContaining({
-      dispatchMode: { type: "start_immediately" },
-      text: "Test wake.",
-      threadId: "id_1",
-    }),
-  ]);
+  expectOneDispatch(f, "message.dispatch", {
+    dispatchMode: { type: "start_immediately" },
+    text: "Test wake.",
+    threadId: "id_1",
+  });
   // A busy worker's thread refuses another prompt; the runtime's steer is the way in.
   await expect(rt.send(worker, first.ref, "again")).rejects.toBeInstanceOf(
     SessionLive
@@ -1757,7 +1765,8 @@ test("instructions-per-thread: a turn whose instructions T3 refuses never starts
 
 test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
   const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
-  expect(tasks).toEqual([expect.stringContaining("delegate_task")]);
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]).toContain("delegate_task");
   expect(
     instructionsOf(
       { inForce: " Voice. ", power: "full", rules: " Rules. " },

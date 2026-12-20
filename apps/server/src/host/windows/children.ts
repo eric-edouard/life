@@ -1,12 +1,21 @@
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS, WINDOWS } from "../../core/platform";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
+import openPageScript from "./open-page.ps1" with { type: "file" };
 import type { whatsappLive } from "./whatsapp-live";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
@@ -27,18 +36,7 @@ export type SetupRunner = (
 ) => Promise<{ code: number; error?: string }>;
 
 // Use the registered URL handler. Keep the fragment key out of PowerShell source, argv and diagnostics.
-const OPEN_PAGE = `
-$ErrorActionPreference = 'Stop'
-try {
-  $info = New-Object System.Diagnostics.ProcessStartInfo
-  $info.FileName = [Console]::In.ReadToEnd()
-  $info.UseShellExecute = $true
-  [void][System.Diagnostics.Process]::Start($info)
-} catch {
-  Add-Type -AssemblyName System.Windows.Forms
-  [void][System.Windows.Forms.MessageBox]::Show("Life couldn't open your browser. Choose a default browser in Windows Settings, then try again.", "Life")
-  exit 1
-}`;
+const OPEN_PAGE = readFileSync(openPageScript, "utf8");
 
 export async function openInBrowser(
   url: string,
@@ -69,7 +67,10 @@ export async function openInBrowser(
     try {
       await Bun.spawn(["explorer.exe", url], { windowsHide: true }).exited;
     } catch {
-      console.error("Life couldn't open the default browser.");
+      log("run.error", {
+        ...errorOf("Life couldn't open the default browser."),
+        step: "windows.open-browser",
+      });
     }
   }
 }
@@ -134,7 +135,7 @@ const finishHelperChild = async (
   wasAborted: () => boolean
 ): Promise<{ code: number; error?: string }> => {
   if (input !== undefined && child.stdin) {
-    child.stdin.write(input);
+    void child.stdin.write(input);
     await child.stdin.end();
   }
   const errors = readLastErrorLine(child.stderr);
@@ -211,30 +212,39 @@ export function startChild(
   whatsapp?: ReturnType<typeof whatsappLive>
 ): Child {
   mkdirSync(LOGS, { recursive: true });
-  const log = openSync(
+  const logFile = openSync(
     join(LOGS, `life-${name.replaceAll(" ", "-")}.log`),
     "a"
   );
   const child = Bun.spawn(selfCommandOf(args), {
     env: process.env,
     ...(whatsapp && { ipc: whatsapp.receive }),
-    stderr: log,
+    stderr: logFile,
     stdin: "ignore",
-    stdout: log,
+    stdout: logFile,
     windowsHide: true,
   });
   if (whatsapp) {
-    child.exited.then(() => whatsapp.detached(child));
+    void child.exited
+      .then(() => {
+        whatsapp.detached(child);
+      })
+      .catch((error) => {
+        log("run.error", {
+          ...errorOf(error),
+          step: "windows.child-exit",
+        });
+      });
   }
   const line = containmentLineOf(
     containOrEnd(child.pid),
     clock().toISOString()
   );
   if (line) {
-    writeSync(log, `${line}\n`);
+    writeSync(logFile, `${line}\n`);
   }
   // `Bun.spawn` keeps its own copy of the descriptor: this one would stay open, one per restart.
-  closeSync(log);
+  closeSync(logFile);
   return { exited: child.exited, pid: child.pid };
 }
 

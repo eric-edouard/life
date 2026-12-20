@@ -100,6 +100,20 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     }
 }
 
+@MainActor @Test func pendingSpokenWakeAppearsAsTimelineLine() throws {
+    let t0 = Date(timeIntervalSince1970: 1_797_800_000)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    let calendar = Calendar(identifier: .gregorian)
+    #expect(thread.timeline(calendar: calendar).lines.isEmpty)
+
+    thread.noteSpokenWake(at: t0)
+    let wakeID = try #require(thread.pendingSpokenWake?.id)
+    #expect(thread.timeline(calendar: calendar).lines == [.spokenWake(wakeID)])
+
+    thread.clearPendingSpokenWake()
+    #expect(thread.timeline(calendar: calendar).lines.isEmpty)
+}
+
 @Test func inboxStateRetainsSettledRowsForUndoAndClearsOnExplicitRefresh() throws {
     let openJSON = """
         {"items":[\(makeAskJSON(ref: "dec_1", state: "needs_you", isOpen: true)),\

@@ -57,7 +57,7 @@ const HERE: Install = {
   state: LIFE_STATE_DIR,
 };
 type Part = "archive" | "data" | "state";
-const PARTS: Part[] = new Set(["state", "archive", "data"]);
+const PARTS = new Set<Part>(["state", "archive", "data"]);
 
 const short = (
   have: Record<string, number>,
@@ -102,7 +102,7 @@ export async function putRestoredFiles(
         }
         if ((await sha256Of(n.to)) !== n.sha256) {
           throw new Error(
-            `${n.to} holds ${n.isProject ? "another file" : "other notes"}: nothing was changed`,
+            `${n.to} holds ${n.isProject === true ? "another file" : "other notes"}: nothing was changed`,
             {
               cause: error,
             }

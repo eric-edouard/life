@@ -1,7 +1,6 @@
 import type { Db } from "@voice/db";
 import { z } from "zod";
 
-import type { Config } from "../services";
 import {
   readOwnerEvidence,
   inTransaction,
@@ -21,7 +20,15 @@ const Sample = Model.extend({
   durationSeconds: z.number().min(8).max(20),
   embedding: Embedding,
 });
+const PostResult = z.union([Sample, z.object({ retry: z.literal(true) })]);
 type State = "needed" | "ready" | "busy" | "unavailable" | "retry";
+
+/** Identity fields read from the voice server environment (Config at wiring). */
+export interface OwnerVoiceIdentityConfig {
+  IDENTITY_RECOGNITION?: "off" | "on";
+  IDENTITY_SECRET?: string;
+  IDENTITY_URL?: string;
+}
 
 function status(
   db: Db,
@@ -45,14 +52,20 @@ function status(
   return "ready";
 }
 
-export function ownerVoiceSetup(db: Db, config: Config) {
+export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
   let saving = false;
   return async (
     caller: AbortSignal,
     audio?: Uint8Array<ArrayBuffer>
   ): Promise<State> => {
     const { IDENTITY_SECRET: secret, IDENTITY_URL: base } = config;
-    if (!base || !secret || config.IDENTITY_RECOGNITION === "off") {
+    if (
+      base === undefined ||
+      base === "" ||
+      secret === undefined ||
+      secret === "" ||
+      config.IDENTITY_RECOGNITION === "off"
+    ) {
       return "unavailable";
     }
     const url = new URL("/owner-voice", base);
@@ -101,11 +114,14 @@ export function ownerVoiceSetup(db: Db, config: Config) {
       if (!response.ok) {
         return response.status >= 500 ? "busy" : "unavailable";
       }
-      const result = await response.json();
-      if (result?.retry === true) {
+      const result = PostResult.safeParse(await response.json());
+      if (!result.success) {
+        return "unavailable";
+      }
+      if ("retry" in result.data) {
         return "retry";
       }
-      const sample = Sample.safeParse(result);
+      const sample = Sample.safeParse(result.data);
       if (
         !sample.success ||
         sample.data.modelId !== model.modelId ||

@@ -9,6 +9,7 @@ import { FILE_TOOLS } from "../../core/agent-tool-wire";
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
+import { briefText } from "../../models/prompt-parts";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
 
 /** A tool call as the guard reads it (`send-guard-hook.ts` maps T3's call to it): a shell's is `Bash`. */
@@ -19,9 +20,10 @@ export interface GuardedCall {
   tool_name: string;
 }
 
-/** What the row knows at spawn and the hook can't read itself: his own addresses. */
+/** What the row knows at spawn and the hook can't read itself: his own addresses and name. */
 export interface SendFacts {
   ownAddresses: string[];
+  owner?: string;
 }
 
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook). */
@@ -196,9 +198,11 @@ export function delegationRefusalOf(
 }
 
 /** Why an embedded T3 tool call `c` is refused: any but a task tool, or a task in another environment. */
-function t3RefusalOf(c: GuardedCall) {
+function t3RefusalOf(c: GuardedCall, f: SendFacts) {
   if (!T3_TASK_TOOL.test(c.tool_name)) {
-    return "This `t3-code` MCP server is Life's own embedded runtime, not the owner's personal T3: don't start, steer or read Life's internal threads here (Life work goes through `forward_owner_ask_to_agent` or your assignment, and sub-tasks through `delegate_task`). For the owner's personal T3 on this machine, use the `t3` CLI (`t3 thread list --project <path>`, `t3 thread show`, `t3 thread start`, `t3 thread send`) or inspect `~/.t3/userdata/statev2.sqlite` directly.";
+    return briefText("send-guard-t3-refusal.v1", [], {
+      owner: f.owner ?? "the owner",
+    });
   }
   if (c.tool_name.endsWith("delegate_task")) {
     return isElsewhere(c.tool_input)
@@ -226,7 +230,8 @@ const SEND_RULES: {
   },
   {
     name: "T3's own tools",
-    why: (c) => (T3_OWN_TOOL.test(c.tool_name) ? t3RefusalOf(c) : undefined),
+    why: (c, _text, f) =>
+      T3_OWN_TOOL.test(c.tool_name) ? t3RefusalOf(c, f) : undefined,
   },
   {
     name: "a messaging site",

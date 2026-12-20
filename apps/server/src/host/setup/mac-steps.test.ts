@@ -128,7 +128,7 @@ test("native WhatsApp history does not count as installing the optional sending 
     steps,
     undefined,
     undefined,
-    async () => [{ id: "network:whatsapp", state: "working" }],
+    () => Promise.resolve([{ id: "network:whatsapp", state: "working" }]),
     () => false
   );
   expect(statuses.get("network:whatsapp")).toBe("needed");

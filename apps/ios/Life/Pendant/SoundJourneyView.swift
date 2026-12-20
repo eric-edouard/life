@@ -114,7 +114,7 @@ extension SoundJourney.Standing {
     fileprivate var words: String {
         switch self {
         case .caughtUp: "All caught up"
-        case .gaveUp(let duration): "All caught up, but \(duration.heldWords) couldn’t be turned into words"
+        case .gaveUp(let duration): "\(duration.heldWords) couldn’t be turned into words"
         case .leavingPendant: "Bringing audio over from your pendant"
         case .leavingPhone: "Sending audio to your computer"
         case .gettingWords: "Turning audio into words"
@@ -125,6 +125,9 @@ extension SoundJourney.Standing {
         case .transcriptionOff: "Transcription is off. Your audio is kept."
         case .computerAway: "Your computer isn’t answering. Audio is safe on this phone."
         case .notPaired: "Not connected to a computer. Audio stays on this phone."
+        case .betweenSyncs: "Life checks for new audio automatically while this screen is open."
+        case .preparingUpload: "Waiting for speech to send to your computer."
+        case .uploadFailed: "This phone couldn’t send audio. Life will try again."
         case .waitingForSync: "Waiting for the next sync"
         case .pendantAway: "Your pendant keeps its audio until it’s near"
         case .checking: "Checking"

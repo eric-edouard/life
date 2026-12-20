@@ -431,7 +431,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       );
       const sessions = new Set(
         threads.flatMap((t) =>
-          t.providerSessionId ? [t.providerSessionId] : []
+          t.providerSessionId !== null ? [t.providerSessionId] : []
         )
       );
       await Promise.all(
@@ -496,22 +496,22 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     signal,
     isNew
   ) => {
-    if (ref && active.has(ref)) {
+    if (ref !== null && active.has(ref)) {
       throw new SessionLive(`session ${ref} runs a turn`);
     }
     const r = await up();
     const modelSelection = await checkedSelectionOf(r.client, agent);
-    if (ref) {
+    if (ref !== null) {
       await unloading.get(ref);
     }
-    if (signal?.aborted) {
+    if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
     // A thread resumes only at its own kind: a read-only turn's (`READS_THREAD`), which the send guard holds to Life's
     // tools alone (`readsRefusalOf`), never by a full turn; a new one of a read-only turn's is named so.
     const isReads = agent.power === "reads";
     const threadId =
-      ref && !isNew && isReads === ref.startsWith(READS_THREAD)
+      ref !== null && isNew !== true && isReads === ref.startsWith(READS_THREAD)
         ? ref
         : `${isReads ? READS_THREAD : ""}${deps.newId()}`;
     if (active.has(threadId)) {
@@ -791,7 +791,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           }
         };
       },
-      runIds: () => followers.flatMap((f) => (f.runId ? [f.runId] : [])),
+      runIds: () =>
+        followers.flatMap((f) => (f.runId !== undefined ? [f.runId] : [])),
       stopping: () => {
         isStopping = true;
         if (waiting && runId() === undefined) {
@@ -954,7 +955,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         const { client } = await up();
         const why = await unlistedWhy(client, instanceId);
         // T3 may still be checking a cold provider. Only an interactive request can ask it to refresh.
-        if (why && mode === "interactive") {
+        if (why !== undefined && mode === "interactive") {
           await client.refreshProvider(instanceId);
           return await unlistedWhy(client, instanceId);
         }
@@ -975,7 +976,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       const r = await up();
       try {
         // A deleted thread keeps a tombstone T3 still answers for: never resumed.
-        return (await r.client.projection(ref)).thread?.deletedAt
+        return typeof (await r.client.projection(ref)).thread?.deletedAt ===
+          "string"
           ? "gone"
           : "idle";
       } catch (error) {

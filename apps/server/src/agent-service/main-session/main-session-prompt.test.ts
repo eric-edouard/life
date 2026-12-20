@@ -296,9 +296,9 @@ test("a pendant press reaches the main session as a press: his words just before
     'He pressed the button on his pendant at 10:42. His words just before the press, his ask unless his standing instructions say what a press does: "Book the usual table"'
   );
   expect(lineOf("continuation")).toContain(
-    'He kept speaking right after his "hey Life" ask (said 10:42): "Book the usual table"'
+    'Speech captured from his always-on pendant right after his "hey Life" ask (said 10:42): "Book the usual table"'
   );
   expect(lineOf("wake")).toContain(
-    'His words, spoken to Life ("hey Life", said 10:42): "Book the usual table"'
+    'His words, spoken to Life via always-on pendant ("hey Life", said 10:42): "Book the usual table"'
   );
 });

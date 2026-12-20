@@ -16,6 +16,7 @@ export interface HostPlatform {
   isClaudePageCaught: boolean;
   keepAppsOpen: () => Promise<void>;
   launchd: typeof import("./launchd-mac").MAC_JOBS;
+  listenForWhatsapp: (arrived: () => void) => (() => Promise<void>) | undefined;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
   pairAddress: <T>(read: () => Promise<T>) => Promise<T | undefined>;

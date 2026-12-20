@@ -10,7 +10,10 @@ import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { requestedWorkSince } from "../../core/settings";
-import { EVENT_CHANNELS } from "../../events/event-channels";
+import {
+  CONVERSATION_RECORDED,
+  EVENT_CHANNELS,
+} from "../../events/event-channels";
 import {
   ANY_TURN,
   ENDS_WORK,
@@ -71,18 +74,18 @@ export function workToolsOf(
   id: string
 ): RegisteredAgentTool<z.ZodObject>[] {
   const channels = agentService.channels ?? EVENT_CHANNELS;
-  const voice = channels.find((c) => c.name === "voice");
+  const voice = channels.find((c) => c.event === CONVERSATION_RECORDED);
   const recordingWait =
-    voice && !voice.block()
+    voice !== undefined && !voice.block()
       ? 'For a call or conversation transcript, `channels: ["voice"]` with `after` and `before` wakes on a closed recording overlapping that window.'
       : "Voice waits are off. A deadline can still wake you.";
   // Validate at submission, before writing the wait or notes.
   const quietLineAt = (line: QuietLine) => {
-    if (line.eta && !line.doing) {
+    if (line.eta !== undefined && line.doing === undefined) {
       throw notDone("give `doing` with `eta`, a new line replaces both.");
     }
     const at = clock();
-    if (line.eta && Date.parse(line.eta) < at.getTime()) {
+    if (line.eta !== undefined && Date.parse(line.eta) < at.getTime()) {
       throw notDone("`eta` cannot be in the past.");
     }
     return at;
@@ -261,9 +264,10 @@ export function workToolsOf(
             kind: "done",
             matter: opened.id,
             ref: opened.id,
-            what: o.name
-              ? `Opened matter "${o.name.trim()}"`
-              : "Opened a matter",
+            what:
+              o.name !== undefined && o.name !== ""
+                ? `Opened matter "${o.name.trim()}"`
+                : "Opened a matter",
           });
         }
         return opened;

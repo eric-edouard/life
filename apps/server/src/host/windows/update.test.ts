@@ -13,10 +13,16 @@ import { sha256Of } from "../../core/hash";
 import type { FeedAsset } from "./update";
 import {
   applyUpdate,
+  checkForUpdate,
   downloadUpdate,
   isNewerVersion,
+  isSafeVersion,
   newestUpdateOf,
   readFeed,
+  releaseNotesOf,
+  UPDATE_DOWNLOAD_ERROR,
+  UPDATE_MINUTES,
+  UPDATE_VERIFY_ERROR,
   updateLoopOf,
   velopackRoot,
 } from "./update";
@@ -42,7 +48,7 @@ test("a version is higher part by part, never the same one", () => {
   expect(isNewerVersion("0.2.0.1", "0.2.0")).toBe(true);
 });
 
-test("the update is the newest Full package above this one, a Delta never", () => {
+test("the update is the newest safe Full package above this one, a Delta or unsafe version never", () => {
   const assets = [
     asset({ Version: "0.1.0" }),
     asset({
@@ -50,16 +56,53 @@ test("the update is the newest Full package above this one, a Delta never", () =
       Type: "Delta",
       Version: "0.3.0",
     }),
+    asset({
+      FileName: "LifeApp-9.9.9-full.nupkg",
+      Version: "9.9.9; calc",
+    }),
     asset({ FileName: "LifeApp-0.2.0-full.nupkg", Version: "0.2.0" }),
     asset({ FileName: "LifeApp-0.2.5-full.nupkg", Version: "0.2.5" }),
   ];
   expect(newestUpdateOf("0.1.0", assets)?.Version).toBe("0.2.5");
+  expect(isSafeVersion("0.2.5")).toBe(true);
+  expect(isSafeVersion("0.2.5.1")).toBe(true);
+  expect(isSafeVersion("9.9.9; calc")).toBe(false);
+  expect(isSafeVersion("v0.2.5")).toBe(false);
+  expect(isSafeVersion("1.2.3.4.5")).toBe(false);
+  expect(isSafeVersion("")).toBe(false);
   // Nothing newer: no update.
   expect(newestUpdateOf("0.3.0", assets)).toBeUndefined();
   expect(newestUpdateOf("0.1.0", [])).toBeUndefined();
 });
 
-test("the feed and its package are read from a local folder, the sha256 and size checked", async () => {
+test("releaseNotesOf bounds and cleans untrusted plain text without interpreting shell characters", () => {
+  expect(releaseNotesOf(undefined)).toBeUndefined();
+  expect(releaseNotesOf(null)).toBeUndefined();
+  expect(releaseNotesOf(42)).toBeUndefined();
+  expect(releaseNotesOf({ text: "nope" })).toBeUndefined();
+  expect(releaseNotesOf("   \r\n\t  ")).toBeUndefined();
+
+  const dirty =
+    '  First\u0000 line\r\n\u001b[31mSecond\tline  \r\n\r\n\r\nThird $(calc) `whoami` "quoted"  ';
+  expect(releaseNotesOf(dirty)).toBe(
+    'First line\n[31mSecond  line\n\nThird $(calc) `whoami` "quoted"'
+  );
+
+  const manyLines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join(
+    "\n"
+  );
+  const cappedLines = releaseNotesOf(manyLines);
+  expect(cappedLines?.split("\n")).toHaveLength(40);
+  expect(cappedLines?.endsWith("…")).toBe(true);
+
+  const longEmoji = "😀".repeat(1500);
+  const cappedChars = releaseNotesOf(longEmoji);
+  expect(cappedChars?.length).toBeLessThanOrEqual(2000);
+  expect(cappedChars?.endsWith("…")).toBe(true);
+  expect(cappedChars?.isWellFormed()).toBe(true);
+});
+
+test("the feed and its package are read from a local folder, preserving ReleaseNotes and checking sha256 and size", async () => {
   const feed = mkdtempSync(join(tmpdir(), "life-feed-"));
   const packages = join(feed, "packages");
   const bytes = "a package, made up";
@@ -67,16 +110,20 @@ test("the feed and its package are read from a local folder, the sha256 and size
   try {
     writeFileSync(file, bytes);
     const sum = await sha256Of(file);
-    const good = asset({ SHA256: sum, Size: statSync(file).size });
+    const good = asset({
+      ReleaseNotes: "Faster startup\nSafer prompts",
+      SHA256: sum,
+      Size: statSync(file).size,
+    });
     writeFileSync(
       join(feed, "releases.win.json"),
       JSON.stringify({ Assets: [good, asset({ PackageId: "Other" })] })
     );
     // Another package id is not Life's.
     expect(await readFeed(feed)).toEqual([good]);
-    expect(newestUpdateOf("0.1.0", await readFeed(feed))?.FileName).toBe(
-      good.FileName
-    );
+    const offered = newestUpdateOf("0.1.0", await readFeed(feed));
+    expect(offered?.FileName).toBe(good.FileName);
+    expect(offered?.ReleaseNotes).toBe("Faster startup\nSafer prompts");
     // Copied from the folder, into Velopack's own packages.
     expect(await downloadUpdate(good, feed, packages)).toBe(
       join(packages, good.FileName)
@@ -113,40 +160,303 @@ test("Velopack installed Life only where its Update.exe sits two folders above t
   }
 });
 
-test("an update lands only at an idle minute, handed to Quit to run once the children stop", async () => {
+test("checkForUpdate respects opt-out and installed-only gates without reading the feed", async () => {
+  let readCalls = 0;
+  const read = () => {
+    readCalls += 1;
+    return Promise.resolve([asset({ Version: "0.2.0" })]);
+  };
+  expect(
+    await checkForUpdate({
+      current: "0.1.0",
+      read,
+      root: "C:\\LifeApp",
+      source: "C:\\feed",
+      updateChecks: false,
+    })
+  ).toBeUndefined();
+  expect(
+    await checkForUpdate({
+      current: "0.1.0",
+      read,
+      root: undefined,
+      source: "C:\\feed",
+      updateChecks: true,
+    })
+  ).toBeUndefined();
+  expect(
+    await checkForUpdate({
+      current: "0.1.0",
+      read,
+      root: "C:\\LifeApp",
+      source: undefined,
+      updateChecks: true,
+    })
+  ).toBeUndefined();
+  expect(readCalls).toBe(0);
+
+  const found = await checkForUpdate({
+    current: "0.1.0",
+    read,
+    root: "C:\\LifeApp",
+    source: "C:\\feed",
+    updateChecks: true,
+  });
+  expect(found?.Version).toBe("0.2.0");
+  expect(readCalls).toBe(1);
+});
+
+test("no package downloads or installs until accepted for that exact version, then lands only at an idle minute", async () => {
   let isIdle = false;
   const handoffs: (() => Promise<void>)[] = [];
   const applied: string[] = [];
+  const downloaded: string[] = [];
+  const changes: (string | undefined)[] = [];
   const packageFile = "C:\\packages\\LifeApp-0.2.0-full.nupkg";
+  const offered = asset({
+    ReleaseNotes: "What's new\nBetter updates",
+    Version: "0.2.0",
+  });
   const loop = updateLoopOf(
     {
       isIdle: () => isIdle,
+      onChange: () => {
+        const u = loop.trayUpdate();
+        changes.push(u ? `${u.version}:${u.state}:${u.prompt}` : undefined);
+      },
       quit: (handoff) => {
         handoffs.push(handoff);
       },
     },
     {
+      check: () => Promise.resolve(offered),
+      download: (a) => {
+        downloaded.push(a.Version);
+        return Promise.resolve(packageFile);
+      },
       handoffOf: (file) => () => {
         applied.push(file);
         return Promise.resolve();
       },
-      look: () => Promise.resolve(packageFile),
     }
   );
-  // The start's own look: a package waits.
+  // Start check: offers 0.2.0 with release notes, downloads nothing.
   await loop.look();
-  // Setup not done or a nightly running: a tick neither hands off nor quits.
+  expect(downloaded).toEqual([]);
+  expect(loop.trayUpdate()).toEqual({
+    notes: "What's new\nBetter updates",
+    prompt: 1,
+    state: "available",
+    version: "0.2.0",
+  });
+  // Even when idle, ticks never download or quit without acceptance.
+  isIdle = true;
   loop.tick();
+  loop.tick();
+  expect(downloaded).toEqual([]);
+  expect(handoffs).toHaveLength(0);
+  // Accepting the wrong version is ignored.
+  await loop.accept("0.1.9");
+  expect(downloaded).toEqual([]);
+  expect(handoffs).toHaveLength(0);
+  // Accepting while busy downloads and verifies, then waits for idle.
+  isIdle = false;
+  await loop.accept("0.2.0");
+  expect(downloaded).toEqual(["0.2.0"]);
+  expect(handoffs).toHaveLength(0);
+  expect(loop.trayUpdate()?.state).toBe("waiting_idle");
   loop.tick();
   expect(handoffs).toHaveLength(0);
   // Idle: the supervisor quits, and Update.exe gets the package only when Quit runs the hand-off.
   isIdle = true;
   loop.tick();
   expect([handoffs.length, applied]).toEqual([1, []]);
+  expect(loop.trayUpdate()).toBeUndefined();
   await handoffs[0]?.();
   expect(applied).toEqual([packageFile]);
   // Handed off once: nothing left to land.
   loop.tick();
+  expect(handoffs).toHaveLength(1);
+  expect(changes).toEqual([
+    "0.2.0:available:1",
+    "0.2.0:downloading:1",
+    "0.2.0:waiting_idle:1",
+  ]);
+});
+
+test("accepting while already idle applies immediately once download and verification succeed", async () => {
+  const handoffs: (() => Promise<void>)[] = [];
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: (handoff) => {
+        handoffs.push(handoff);
+      },
+    },
+    {
+      check: () => Promise.resolve(asset({ Version: "0.2.0" })),
+      download: () => Promise.resolve("C:\\packages\\LifeApp-0.2.0-full.nupkg"),
+      handoffOf: () => () => Promise.resolve(),
+    }
+  );
+  await loop.look();
+  await loop.accept("0.2.0");
+  expect(handoffs).toHaveLength(1);
+  expect(loop.trayUpdate()).toBeUndefined();
+});
+
+test("Later keeps tray reentry without prompting every minute, reminds on the next scheduled check, and a newer release supersedes stale offers", async () => {
+  let feedAsset: FeedAsset | undefined = asset({
+    ReleaseNotes: "First notes",
+    Version: "0.2.0",
+  });
+  let downloaded = 0;
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      quit: () => undefined,
+    },
+    {
+      check: () => Promise.resolve(feedAsset),
+      download: () => {
+        downloaded += 1;
+        return Promise.resolve("C:\\packages\\pkg.nupkg");
+      },
+      handoffOf: () => () => Promise.resolve(),
+    }
+  );
+
+  await loop.look();
+  expect(loop.trayUpdate()).toEqual({
+    notes: "First notes",
+    prompt: 1,
+    state: "available",
+    version: "0.2.0",
+  });
+
+  // Wrong version Later does not change anything; matching Later defers without bumping prompt.
+  loop.later("0.1.9");
+  loop.later("0.2.0");
+  expect(loop.trayUpdate()?.prompt).toBe(1);
+  expect(loop.trayUpdate()?.version).toBe("0.2.0");
+
+  // Regular minute ticks before the 6-hour check do not re-prompt or download.
+  for (let i = 0; i < UPDATE_MINUTES - 1; i += 1) {
+    loop.tick();
+  }
+  expect(loop.trayUpdate()?.prompt).toBe(1);
+  expect(downloaded).toBe(0);
+
+  // At the 6-hour scheduled tick, same deferred release triggers a later reminder.
+  loop.tick();
+  await Bun.sleep(0);
+  expect(loop.trayUpdate()?.prompt).toBe(2);
+  expect(loop.trayUpdate()?.version).toBe("0.2.0");
+
+  // Defer again, then a newer release publishes and supersedes the stale 0.2.0 offer immediately on look().
+  loop.later("0.2.0");
+  feedAsset = asset({
+    FileName: "LifeApp-0.3.0-full.nupkg",
+    ReleaseNotes: "Newer release notes",
+    Version: "0.3.0",
+  });
+  await loop.look();
+  expect(loop.trayUpdate()).toEqual({
+    notes: "Newer release notes",
+    prompt: 3,
+    state: "available",
+    version: "0.3.0",
+  });
+  // A stale accept for 0.2.0 after 0.3.0 superseded it is refused.
+  await loop.accept("0.2.0");
+  expect(downloaded).toBe(0);
+});
+
+test("feed errors preserve existing offers, verification and download errors surface cleanly and recover on retry or newer release", async () => {
+  let checkShouldFail = false;
+  let feedAsset: FeedAsset | undefined = asset({ Version: "0.2.0" });
+  let downloadMode: "verify_fail" | "net_fail" | "ok" = "verify_fail";
+  const errors: unknown[] = [];
+  const handoffs: (() => Promise<void>)[] = [];
+  const loop = updateLoopOf(
+    {
+      isIdle: () => true,
+      onError: (err) => {
+        errors.push(err);
+      },
+      quit: (handoff) => {
+        handoffs.push(handoff);
+      },
+    },
+    {
+      check: () =>
+        checkShouldFail
+          ? Promise.reject(new Error("feed offline"))
+          : Promise.resolve(feedAsset),
+      download: () => {
+        if (downloadMode === "verify_fail") {
+          return Promise.reject(
+            new Error("LifeApp-0.2.0-full.nupkg is not the file the feed names")
+          );
+        }
+        if (downloadMode === "net_fail") {
+          return Promise.reject(new Error("503"));
+        }
+        return Promise.resolve("C:\\packages\\LifeApp-0.2.0-full.nupkg");
+      },
+      handoffOf: () => () => Promise.resolve(),
+    }
+  );
+
+  await loop.look();
+  expect(loop.trayUpdate()?.version).toBe("0.2.0");
+
+  // Transient feed check failure keeps existing offer intact and logs error.
+  checkShouldFail = true;
+  await loop.look();
+  expect(loop.trayUpdate()?.version).toBe("0.2.0");
+  expect(errors).toHaveLength(1);
+  checkShouldFail = false;
+
+  // Accept with bad hash/size -> verification error shown, nothing installed.
+  await loop.accept("0.2.0");
+  expect(handoffs).toHaveLength(0);
+  expect(loop.trayUpdate()).toEqual({
+    error: UPDATE_VERIFY_ERROR,
+    prompt: 2,
+    state: "error",
+    version: "0.2.0",
+  });
+
+  // Accept with transient network failure -> download error shown.
+  downloadMode = "net_fail";
+  await loop.accept("0.2.0");
+  expect(handoffs).toHaveLength(0);
+  expect(loop.trayUpdate()).toEqual({
+    error: UPDATE_DOWNLOAD_ERROR,
+    prompt: 3,
+    state: "error",
+    version: "0.2.0",
+  });
+
+  // Later clears the error back to available while keeping tray reentry.
+  loop.later("0.2.0");
+  expect(loop.trayUpdate()).toEqual({
+    prompt: 3,
+    state: "available",
+    version: "0.2.0",
+  });
+
+  // Opt-out / no newer release clears an unaccepted offer.
+  feedAsset = undefined;
+  await loop.look();
+  expect(loop.trayUpdate()).toBeUndefined();
+
+  // Recovery when feed offers 0.2.0 again and download succeeds.
+  feedAsset = asset({ Version: "0.2.0" });
+  downloadMode = "ok";
+  await loop.look();
+  await loop.accept("0.2.0");
   expect(handoffs).toHaveLength(1);
 });
 
@@ -188,11 +498,13 @@ test("where Velopack did not install Life, an idle minute keeps the package and 
       },
     },
     {
+      check: () => Promise.resolve(asset({ Version: "0.2.0" })),
+      download: () => Promise.resolve("C:\\packages\\LifeApp-0.2.0-full.nupkg"),
       handoffOf: () => undefined,
-      look: () => Promise.resolve("C:\\packages\\LifeApp-0.2.0-full.nupkg"),
     }
   );
   await loop.look();
+  await loop.accept("0.2.0");
   loop.tick();
   expect(quits).toBe(0);
 });
@@ -271,7 +583,7 @@ test("downloadUpdate refuses unsafe package file names before reading or writing
 });
 
 test("updateLoopOf deduplicates overlapping look() calls while a check is in flight", async () => {
-  let lookCalls = 0;
+  let checkCalls = 0;
   let release = () => undefined;
   const loop = updateLoopOf(
     {
@@ -279,26 +591,27 @@ test("updateLoopOf deduplicates overlapping look() calls while a check is in fli
       quit: () => undefined,
     },
     {
-      handoffOf: () => undefined,
-      look: () => {
-        lookCalls += 1;
-        return new Promise<string | undefined>((resolve) => {
+      check: () => {
+        checkCalls += 1;
+        return new Promise<FeedAsset | undefined>((resolve) => {
           release = () => {
             resolve(undefined);
             return undefined;
           };
         });
       },
+      download: () => Promise.resolve("C:\\packages\\unused.nupkg"),
+      handoffOf: () => undefined,
     }
   );
   const first = loop.look();
   const second = loop.look();
-  expect(lookCalls).toBe(1);
+  expect(checkCalls).toBe(1);
   release();
   await Promise.all([first, second]);
   // After an empty check completes, a later look runs again.
   const third = loop.look();
-  expect(lookCalls).toBe(2);
+  expect(checkCalls).toBe(2);
   release();
   await third;
 });

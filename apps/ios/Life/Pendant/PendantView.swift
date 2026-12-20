@@ -25,7 +25,8 @@ struct PendantView: View {
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
             latest: latest, journey: journey,
-            actions: PendantActions(capture: capture), offersVoiceSetup: capture.hasKnownPendant
+            actions: PendantActions(capture: capture), offersVoiceSetup: capture.hasKnownPendant,
+            firmwareBusy: capture.omiUpdate.holdsPairing
         )
         // Refresh live evidence and resume interrupted Omi transfers only while this screen is active.
         .task(id: scenePhase == .active && capture.availability == .running) {
@@ -43,7 +44,8 @@ struct PendantView: View {
         SoundJourney(
             held: whatIsNotOnTheMac(backlog: capture.shown.backlog, uploads: sync.uploads, now: readAt),
             wordless: latest?.wordless, isPaired: sync.isPaired, isComputerAway: health.isEstablished, now: readAt,
-            isPendantWaiting: isPendantWaiting)
+            isPendantWaiting: isPendantWaiting, betweenSyncs: capture.shown.completedBatchAt != nil,
+            uploadFailed: sync.uploads?.lastError != nil)
     }
 
     private var isPendantWaiting: Bool {
@@ -57,7 +59,9 @@ struct PendantView: View {
         if sync.server == nil { latest = nil }
         while !Task.isCancelled, let client = sync.client {
             do {
-                latest = try await client.latestTurns()
+                let result = try await client.latestTurns()
+                guard !Task.isCancelled else { return }
+                latest = result
                 health.succeeded()
             } catch {
                 guard !Task.isCancelled else { return }

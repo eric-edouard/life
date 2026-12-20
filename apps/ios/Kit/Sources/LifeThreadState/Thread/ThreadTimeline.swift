@@ -31,16 +31,20 @@ public struct ThreadTimeline {
         /// A turn, after `day` when it starts one (`isDayApart`: a turn stands above it, so the day mark keeps a gap);
         /// `isApart`: a turn stands above it, so it keeps the turns' gap.
         case turn(Turn, day: Mark?, isDayApart: Bool, isApart: Bool)
+        /// Optimistic spoken wake shown in the turn list until the server-originated spoken ask lands.
+        case spokenWake(UUID)
 
         public var id: String {
             switch self {
             case .turn(let turn, _, _, _): turn.id.uuidString
+            case .spokenWake(let id): "wake \(id.uuidString)"
             }
         }
 
         public var turnID: UUID {
             switch self {
             case .turn(let turn, _, _, _): turn.id
+            case .spokenWake(let id): id
             }
         }
     }
@@ -50,7 +54,8 @@ public struct ThreadTimeline {
     public let latest: UUID?
 
     public init(
-        entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar
+        entries: [ThreadEntry], lateReplies: (Int) -> [ThreadEntry], calendar: Calendar,
+        pendingSpokenWakeID: UUID? = nil
     ) {
         let late = entries.flatMap { origin in
             (origin.entry.map(lateReplies) ?? []).map { Turn(entry: $0, origin: origin) }
@@ -79,6 +84,7 @@ public struct ThreadTimeline {
             let dayMark: Mark? = previousDay == dayOf(turn.entry) ? nil : .day(turn.entry.at, zone: turn.entry.timeZone)
             lines.append(.turn(turn, day: dayMark, isDayApart: previousDay != nil, isApart: index > 0))
         }
+        if let pendingSpokenWakeID { lines.append(.spokenWake(pendingSpokenWakeID)) }
         self.lines = lines
         latest = turns.last?.id
     }

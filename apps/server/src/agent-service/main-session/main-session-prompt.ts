@@ -209,9 +209,9 @@ function wordsLineOf(ask: Ask) {
       return `He pressed the button on his pendant${ask.spoken.at !== undefined && ask.spoken.at !== "" ? ` at ${ask.spoken.at}` : ""}${where}. His words just before the press, his ask unless his standing instructions say what a press does: ${JSON.stringify(ask.words)}`;
     }
     if (ask.spoken.trigger === "continuation") {
-      return `He kept speaking right after his "hey Life" ask (${ask.spoken.at !== undefined && ask.spoken.at !== "" ? `said ${ask.spoken.at}` : "just now"}${where}): ${JSON.stringify(ask.words)}`;
+      return `Speech captured from his always-on pendant right after his "hey Life" ask (${ask.spoken.at !== undefined && ask.spoken.at !== "" ? `said ${ask.spoken.at}` : "just now"}${where}): ${JSON.stringify(ask.words)}`;
     }
-    return `His words, spoken to Life ("hey Life"${ask.spoken.at !== undefined && ask.spoken.at !== "" ? `, said ${ask.spoken.at}` : ""}${where}): ${JSON.stringify(ask.words)}`;
+    return `His words, spoken to Life via always-on pendant ("hey Life"${ask.spoken.at !== undefined && ask.spoken.at !== "" ? `, said ${ask.spoken.at}` : ""}${where}): ${JSON.stringify(ask.words)}`;
   }
   if (ask.siri) {
     return `His ask, through Siri on his iPhone (words Siri's model composed from what it heard, ${localTime(clock().toISOString())}; Siri reads your answer aloud): ${JSON.stringify(ask.words)}`;

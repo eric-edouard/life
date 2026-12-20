@@ -166,3 +166,10 @@ public struct CaptureStatus: Sendable, Equatable {
     /// The revision read on the link now up, `nil` until it is.
     public var currentLinkRevision: String? { firmwareReadOnLink == linksUp ? firmwareRevision : nil }
 }
+
+extension CaptureStatus {
+    public var completedBatchAt: Date? {
+        guard case .resting = connection, case .caughtUp(let at) = sync else { return nil }
+        return at
+    }
+}

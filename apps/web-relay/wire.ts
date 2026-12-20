@@ -6,9 +6,12 @@ import { z } from "zod";
 export const BlockedReason = z.enum(["sign-in", "company", "reserved"]);
 export type BlockedReason = z.infer<typeof BlockedReason>;
 
+/** 3 to 30 of a-z, 0-9 and hyphen, no hyphen at either end. */
+const SHAPE = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
+
 export const AddressLabel = z
   .string()
-  .regex(/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/)
+  .regex(SHAPE)
   .refine((name) => !name.includes("--"));
 
 export const SignupRequest = z.object({

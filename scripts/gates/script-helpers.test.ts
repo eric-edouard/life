@@ -373,6 +373,21 @@ describe("release-ref-boundary", () => {
     const create = publish.steps.findIndex((s) =>
       s.run?.includes("gh release create")
     );
+    const checkout = publish.steps.find((s) =>
+      s.uses?.startsWith("actions/checkout@")
+    );
+    const embedIndex = publish.steps.findIndex((s) =>
+      s.run?.includes("scripts/release/embed-release-notes.ts")
+    );
+    const embed = publish.steps[embedIndex];
+    expect(checkout?.with?.["persist-credentials"]).toBe(false);
+    expect(embedIndex).toBeGreaterThan(0);
+    expect(embedIndex).toBeLessThan(attest);
+    expect(embed?.run).toContain(
+      '--version "$LIFE_VERSION" --notes dist/approved-notes.md --appcast dist/updates/appcast.xml'
+    );
+    expect(embed?.run).toContain('if [ "$WINDOWS_RESULT" = "success" ]; then');
+    expect(embed?.run).toContain("--windows dist/windows/releases.win.json");
     expect(attest).toBeGreaterThanOrEqual(0);
     expect(attest).toBeLessThan(create);
   });

@@ -63,8 +63,9 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string }} SetupComputer
  * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
  * @typedef {{ sources?: string[], backup?: unknown, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
+ * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | boolean | null, renewFailed?: string | null }} SetupWeb
  * @typedef {Object} SetupPageState
- * @property {any} web
+ * @property {SetupWeb | null} web
  * @property {string} webName
  * @property {string} checkedName
  * @property {string} webMessage
@@ -181,9 +182,17 @@ function takeApp(app) {
   S.lost = app === null;
   if (app) {
     S.app = app;
-    const job = app.speechJob;
+    const { speechJob: job } = /** @type {SetupApp} */ (
+      /** @type {unknown} */ (app)
+    );
     S.speechProgress = job?.state === "running" ? job.line : "";
-    if (job?.state === "installed" && S.computer?.speech) {
+    if (
+      job?.state === "installed" &&
+      S.computer !== null &&
+      S.computer !== false &&
+      Boolean(S.computer.speech) &&
+      typeof S.computer.speech === "object"
+    ) {
       Object.assign(S.computer.speech, {
         model: job.model,
         recheck: undefined,
@@ -267,10 +276,10 @@ function draw() {
       });
   }
   if (entering && step === "agents") {
-    loadAccounts();
+    void loadAccounts();
   }
   if (entering && step === "sources") {
-    whatsapp.poll();
+    void whatsapp.poll();
   }
   const chat = step === "sources" ? whatsappPanel(whatsapp.view) : "";
   patch(
@@ -512,9 +521,16 @@ function wire() {
 }
 
 async function readWebStatus() {
-  const result = await command(["web-address", "status"]);
-  S.web = result.code === 0 ? json(result.out) : null;
-  if (!S.web) {
+  const result = /** @type {{ code: number, out: string }} */ (
+    /** @type {unknown} */ (await command(["web-address", "status"]))
+  );
+  S.web =
+    result.code === 0
+      ? /** @type {SetupWeb | null} */ (
+          /** @type {unknown} */ (json(result.out))
+        )
+      : null;
+  if (S.web === null) {
     S.webMessage = "Life couldn’t read the address. Reopen setup to try again.";
   }
 }
@@ -526,6 +542,7 @@ function leaveAddress() {
     go(1);
   }
 }
+/** @param {string} action */
 async function webAction(action) {
   const name = S.webName;
   const random = action === "random";
@@ -540,27 +557,37 @@ async function webAction(action) {
   if (action === "use" && S.checkedName !== name) {
     return;
   }
-  if (action === "save" && S.web?.address) {
+  const hasAddress = (S.web?.address ?? "") !== "";
+  if (action === "save" && hasAddress) {
     return;
   }
   const checking = action === "check";
-  const op = checking ? "check" : S.web?.address ? "change" : "pick";
-  const result = await command(["web-address", op, ...(random ? [] : [name])]);
-  const reply = json(result.out.trim().split("\n").at(-1) ?? "");
+  const op = checking ? "check" : hasAddress ? "change" : "pick";
+  const result = /** @type {{ code: number, out: string }} */ (
+    /** @type {unknown} */ (
+      await command(["web-address", op, ...(random ? [] : [name])])
+    )
+  );
+  const reply =
+    /** @type {{ status?: string, suggestions?: string[], done?: string | boolean, waiting?: string | boolean, refused?: string, error?: string } | null} */ (
+      /** @type {unknown} */ (json(result.out.trim().split("\n").at(-1) ?? ""))
+    );
   S.checkedName = "";
-  if (checking && reply?.status) {
-    if (reply.status === "free" && S.webName === name) {
+  if (checking && (reply?.status ?? "") !== "") {
+    const status = reply?.status ?? "";
+    if (status === "free" && S.webName === name) {
       S.checkedName = name;
     }
-    S.webMessage = S.checkedName
-      ? "Available. Confirm to use this name."
-      : `Name unavailable (${reply.status}). ${reply.suggestions?.join(", ") ?? ""}`;
+    S.webMessage =
+      S.checkedName !== ""
+        ? "Available. Confirm to use this name."
+        : `Name unavailable (${status}). ${reply?.suggestions?.join(", ") ?? ""}`;
     return;
   }
   if (!checking) {
     await readWebStatus();
   }
-  if (reply?.done || reply?.waiting) {
+  if (Boolean(reply?.done) || Boolean(reply?.waiting)) {
     S.webMessage = "";
     if (stepNow() === "address") {
       leaveAddress();
@@ -568,17 +595,18 @@ async function webAction(action) {
     return;
   }
   S.webMessage =
-    reply?.refused ||
-    reply?.error ||
-    "Life couldn’t confirm this name. Try again later.";
+    [reply?.refused, reply?.error].find(
+      (value) => typeof value === "string" && value !== ""
+    ) ?? "Life couldn’t confirm this name. Try again later.";
 }
 
 function tap(el) {
   if (canLeaveSources()) {
     return;
   }
-  if (el.dataset.web === "open" || el.dataset.accounts !== undefined) {
-    const step = el.dataset.web === "open" ? "address" : "agents";
+  const data = /** @type {HTMLElement} */ (/** @type {unknown} */ (el)).dataset;
+  if (data.web === "open" || data.accounts !== undefined) {
+    const step = data.web === "open" ? "address" : "agents";
     S.done = false;
     reportStep(step);
     sessionStorage.removeItem("done");
@@ -588,19 +616,21 @@ function tap(el) {
     draw();
     return;
   }
-  if (el.dataset.web) {
-    busy("Checking the address…", () => webAction(el.dataset.web));
+  if (data.web !== undefined && data.web !== "") {
+    const webAct = data.web;
+    void busy("Checking the address…", () => webAction(webAct));
     return;
   }
   if (agentTap(/** @type {HTMLElement} */ (el))) {
     return;
   }
-  if (el.dataset.cancel === "speech" || el.dataset.cancel === "retry-speech") {
+  if (data.cancel === "speech" || data.cancel === "retry-speech") {
+    const cancelAction = data.cancel;
     const job = S.app?.speechJob;
-    if (job) {
-      busy("Updating speech…", async () => {
+    if (job !== undefined) {
+      void busy("Updating speech…", async () => {
         await command(
-          el.dataset.cancel === "speech"
+          cancelAction === "speech"
             ? ["cancel-speech", job.id]
             : ["retry-speech", job.id]
         );
@@ -697,8 +727,8 @@ function cancelAnswer() {
 
 document.addEventListener("click", (event) => {
   const button =
-    event.target instanceof Element && event.target.closest("button");
-  if (!button || button.hidden || button.disabled) {
+    event.target instanceof Element ? event.target.closest("button") : null;
+  if (button === null || button.hidden || button.disabled) {
     return;
   }
   if (button.id === "go") {
@@ -724,9 +754,15 @@ async function answered() {
   const id = stepNow();
   switch (id) {
     case "address": {
-      if (S.web && !S.web.address && !S.web.customPick) {
+      if (
+        S.web !== null &&
+        !Boolean(S.web.address) &&
+        !Boolean(S.web.customPick)
+      ) {
         await busy("Saving the address…", () => webAction("random"));
-      } else leaveAddress();
+      } else {
+        leaveAddress();
+      }
       return;
     }
     case "agents": {
@@ -800,7 +836,7 @@ function toggleSource(id) {
   if (x?.state !== "off") {
     return;
   }
-  S.rowWhy[id] = undefined;
+  S.rowWhy[String(id)] = undefined;
   S.picked[id] = !S.picked[id];
   draw();
 }
@@ -821,7 +857,10 @@ async function connectAll(signal) {
         undefined,
         signal
       );
-      if (signal.aborted) {
+      if (
+        /** @type {AbortSignal | undefined} */ (/** @type {unknown} */ (signal))
+          ?.aborted === true
+      ) {
         return;
       }
       S.picked.google = false;
@@ -843,7 +882,9 @@ async function connectAll(signal) {
       ...added.filter((a) => !(S.settings.sources ?? []).includes(a)),
     ]);
   }
-  readState().then(draw);
+  void readState()
+    .then(draw)
+    .catch(() => undefined);
 }
 /** Signs in one more Google account after the first is connected. */
 async function connectAnotherGoogle(signal) {
@@ -859,7 +900,10 @@ async function connectAnotherGoogle(signal) {
     undefined,
     signal
   );
-  if (signal.aborted) {
+  if (
+    /** @type {AbortSignal | undefined} */ (/** @type {unknown} */ (signal))
+      ?.aborted === true
+  ) {
     return;
   }
   if (signedIn.code !== 0) {
@@ -869,7 +913,9 @@ async function connectAnotherGoogle(signal) {
   }
   S.rowWhy.google = undefined;
   S.extraGoogle = "";
-  readState().then(draw);
+  void readState()
+    .then(draw)
+    .catch(() => undefined);
 }
 /** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked. */
 async function writeSetting(key, value) {
@@ -905,7 +951,11 @@ async function readFrom() {
 
 async function startVoice() {
   S.saveWhy = "";
-  const local = S.computer?.speech && S.speechChoice !== "mai";
+  const local =
+    S.computer !== null &&
+    S.computer !== false &&
+    Boolean(S.computer.speech) &&
+    S.speechChoice !== "mai";
   const model = String(S.speechChoice) || "ultra";
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
@@ -981,7 +1031,7 @@ function setSignIn(flow) {
 
 async function loadAccounts() {
   const instanceId = sessionStorage.getItem("signingIn");
-  if (instanceId && !AGENTS.signIn) {
+  if (instanceId !== null && instanceId !== "" && AGENTS.signIn === undefined) {
     AGENTS.signIn = { instanceId, step: { phase: "starting" } };
     await readAgentSignIn();
   }
@@ -1035,7 +1085,9 @@ function showSignIn(instanceId, step) {
   );
   if (step.phase === "failed" || step.phase === "idle") {
     AGENTS.why =
-      step.message || "Sign-in ended. Choose Sign in again to get a new code.";
+      step.message !== undefined && step.message !== ""
+        ? step.message
+        : "Sign-in ended. Choose Sign in again to get a new code.";
   }
   if (!isOver && step.url !== undefined && signInTab !== null) {
     signInTab.location.href = step.url;
@@ -1100,7 +1152,7 @@ function agentRunOf(d) {
     const pasted = paste === null ? "" : paste.value.trim();
     if (fields.length === 0 && pasted === "") {
       paste?.focus();
-      return;
+      return undefined;
     }
     return async () => {
       const step = await providersAsk({
@@ -1132,7 +1184,7 @@ function agentRunOf(d) {
   }
   const plain = PLAIN_AGENT_TAPS.find(([key]) => d[key] !== undefined);
   if (plain === undefined) {
-    return;
+    return undefined;
   }
   const [key, op] = plain;
   AGENTS.signingOut = undefined;
@@ -1484,7 +1536,10 @@ async function start() {
     draw();
     reportStep("agents");
     setTimeout(poll, 3000);
-    readJson("/app").then(takeApp).then(draw);
+    void readJson("/app")
+      .then(takeApp)
+      .then(draw)
+      .catch(() => undefined);
   }
   // Pairing from the tray needs only the local app and settings. The other checks can take a minute.
   const pairing = S.explicitStep === "pair";
@@ -1512,9 +1567,17 @@ async function start() {
   if (!pairing && !accounts) {
     await Promise.all([readState(), readVoiceKey()]);
   } else {
-    readVoiceKey().then(draw);
+    void readVoiceKey()
+      .then(draw)
+      .catch(() => undefined);
   }
-  if (S.computer?.speech && !S.speechChoice) {
+  if (
+    S.computer !== null &&
+    S.computer !== false &&
+    Boolean(S.computer.speech) &&
+    typeof S.computer.speech === "object" &&
+    S.speechChoice === ""
+  ) {
     S.speechChoice =
       S.settings.voice?.transcriber === "mai"
         ? "mai"
@@ -1533,7 +1596,7 @@ async function start() {
   if (
     !pairing &&
     !accounts &&
-    !sessionStorage.getItem("explicitStep") &&
+    (sessionStorage.getItem("explicitStep") ?? "") === "" &&
     isFinished(S.app)
   ) {
     S.done = true;
@@ -1542,7 +1605,7 @@ async function start() {
   draw();
   setInterval(tick, 1000);
   if (!accounts) {
-    poll();
+    void poll();
   }
 }
 /** The state again, one read after another, so a slow read never stacks up behind another. */

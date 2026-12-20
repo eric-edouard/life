@@ -242,17 +242,19 @@ it("only messages before the archive's earliest copied message are written", asy
 
 it("a file of no known shape is a shape report, and no copy of it is kept", async () => {
   const garbage = "hello there\nthis is not a chat\n";
-  expect(() => read(garbage)).toThrow(ShapeReport);
+  let shapeError: unknown;
   try {
     read(garbage);
   } catch (error) {
-    expect((error as ShapeReport).fields).toStrictEqual({
-      counts: { lines: 2 },
-      files: [],
-      format: "whatsapp-txt",
-      keys: [],
-    });
+    shapeError = error;
   }
+  expect(shapeError).toBeInstanceOf(ShapeReport);
+  expect((shapeError as ShapeReport).fields).toStrictEqual({
+    counts: { lines: 2 },
+    files: [],
+    format: "whatsapp-txt",
+    keys: [],
+  });
   const dir = tmp("wa-garbage-");
   const copies = join(dir, "imports", "whatsapp");
   await mkdir(copies, { recursive: true });
@@ -530,13 +532,10 @@ for (const liveFirst of [true, false]) {
             true
           )
         );
-      if (liveFirst) {
-        expect(live()).toBe(3);
-      }
+      const queuedLive = liveFirst ? live() : 0;
+      expect(queuedLive).toBe(liveFirst ? 3 : 0);
       expect(drain().added).toBe(3);
-      if (!liveFirst) {
-        expect(live()).toBe(3);
-      }
+      expect(live()).toBe(liveFirst ? 0 : 3);
       expect(live()).toBe(0);
       // A shared display name and nearby words cannot identify a group or a message.
       await writeFile(

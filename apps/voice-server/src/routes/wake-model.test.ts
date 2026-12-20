@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -107,9 +108,14 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
       headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
     });
     expect(changesCustom.status).toBe(200);
-    const customFeed = (await changesCustom.json()) as {
-      switches: { heyLifeModelSha?: string | null; heyLifeThreshold?: number };
-    };
+    const customFeed = z
+      .object({
+        switches: z.object({
+          heyLifeModelSha: z.string().nullable().optional(),
+          heyLifeThreshold: z.number().optional(),
+        }),
+      })
+      .parse(await changesCustom.json());
     expect(customFeed.switches.heyLifeThreshold).toBe(0.96);
     expect(customFeed.switches.heyLifeModelSha).toBe(expectedSha);
 
@@ -119,9 +125,11 @@ test("GET /wake-model serves bytes with ETag, threshold, and 304 on match", asyn
       headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
     });
     expect(changesReset.status).toBe(200);
-    const resetFeed = (await changesReset.json()) as {
-      switches: { heyLifeThreshold?: number };
-    };
+    const resetFeed = z
+      .object({
+        switches: z.object({ heyLifeThreshold: z.number().optional() }),
+      })
+      .parse(await changesReset.json());
     expect(resetFeed.switches.heyLifeThreshold).toBe(0.94);
   } finally {
     rmSync(join(dir, "settings.json"), { force: true });

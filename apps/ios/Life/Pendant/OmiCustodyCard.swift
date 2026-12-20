@@ -7,24 +7,27 @@ import SwiftUI
 struct OmiCustodyCard: View {
     let revision: String?
 
+    var model: String? = nil
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text("This Omi deletes audio once it’s sent").font(.bodyStrong).foregroundStyle(Palette.fg)
-                .accessibilityIdentifier("pendant.card.omiCustody")
+        DisclosureGroup {
             Text(detail).font(.line).foregroundStyle(Palette.muted)
             if let revision { Text("Omi firmware \(revision)").font(.line).foregroundStyle(Palette.faint) }
+        } label: {
+            Text("Keep Life open during sync to avoid losing audio.")
+                .font(.line).foregroundStyle(Palette.muted)
         }
-        .box()
+        .accessibilityIdentifier("pendant.card.omiCustody")
     }
 
     private var detail: String {
+        guard let revision else { return "This Omi may erase audio before the phone finishes saving it." }
         let risk =
-            "Its firmware deletes audio from the Omi as soon as the phone receives it, before Life has saved it. If the phone dies or quits mid-transfer, that audio is lost."
+            "This Omi erases audio as soon as it sends it. Closing Life before it finishes saving can lose that audio."
         guard
             OmiFirmwareUpdate.isOffered(
-                kind: .omi, model: nil, revision: revision, imageVersion: OmiFirmware.custodyFixedIn)
-        else { return risk + " Life can’t safely update this version. Keep Life open during sync." }
-        let version = OmiFirmware.custodyFixedIn.map(String.init).joined(separator: ".")
-        return risk + " Firmware \(version) fixes it."
+                kind: .omi, model: model, revision: revision, imageVersion: OmiFirmware.custodyFixedIn)
+        else { return risk + " Life can’t safely update this version." }
+        return risk + " A firmware update can prevent this."
     }
 }

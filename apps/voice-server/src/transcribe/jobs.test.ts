@@ -431,6 +431,20 @@ test("dictation the Mac hasn't reported yet reaches the audio store, never MAI: 
   }
 });
 
+test("a fresh pendant has no cutover and can submit its first speech", async () => {
+  const app = appWith(withMai);
+  const blocks = await app.request(`/sources/${SOURCE}/blocks`, {
+    headers: auth,
+  });
+  expect(await blocks.json()).toEqual({
+    blocks: [],
+    handedOver: false,
+    sentThrough: null,
+  });
+  setSwitches(env.db, { transcriber: "mai" });
+  expect(await admitFragment(app, audio(60), 1)).toBeTruthy();
+});
+
 test("handed over: old parts' pages and bought audio are never bought again", async () => {
   const app = appWith(withMai);
   setSwitches(env.db, { transcriber: "mai" });

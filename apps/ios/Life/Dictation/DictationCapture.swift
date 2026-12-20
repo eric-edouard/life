@@ -87,11 +87,11 @@ final class DictationCapture {
             capture.lease = try AudioSessionOwner.shared.take(.recording) { [weak capture] in capture?.stopOnItsOwn() }
             try capture.mic.start { [weak capture] in capture?.stopOnItsOwn() }
         } catch {
-            _ = try? await capture.finish()
+            do { _ = try await capture.finish() } catch {}
             throw error
         }
         capture.deadline = Task { [weak capture] in
-            try? await Task.sleep(until: opened + cap, clock: .continuous)
+            do { try await Task.sleep(until: opened + cap, clock: .continuous) } catch { return }
             if !Task.isCancelled { capture?.stopOnItsOwn(notify: atLimit) }
         }
         appEvent("dictation.opened", ["ms": "\(Self.ms(from: tapped))"])

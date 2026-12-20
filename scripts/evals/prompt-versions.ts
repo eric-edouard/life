@@ -176,6 +176,9 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/memory/owner-requests/owner-request-preview.ts",
     ...OWNER_REQUEST_RULES_CODE,
   ],
+  "send-guard-t3-refusal": [
+    "apps/server/src/agent-service/runtimes/send-guard.ts",
+  ],
   "setup-interview": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",
   ],
@@ -357,6 +360,9 @@ export function receiptProblemsOf(
     if (new Set(calls.map((call) => call.run)).size !== calls.length) {
       return ["duplicate live call"];
     }
+    if (calls.some((call) => portableSystemOf(call.system) !== call.system)) {
+      return ["live receipt contains machine path"];
+    }
     return [];
   } catch {
     return ["invalid or failed live receipt"];
@@ -410,11 +416,15 @@ export const versionProblemsOf = (
 const MD_END = /\.md$/;
 /** The owner every live case is asked for (`bootstrapFabricatedPromptDir`, refused otherwise in `evaluateStage`). */
 const CASE_OWNER = "Avery";
-/** A temp or home path a rendered prompt names: the run's machine's, never the prompt's. */
-const MACHINE_PATH = /\/(?:private\/)?(?:tmp|var|Users|home)\/[^\s`'")\]]+/g;
+/** A temp, home or install path a rendered prompt names: the run's machine's, never the prompt's. */
+const MACHINE_PATH =
+  /\/(?:private\/)?(?:tmp|var|Users|home|opt|usr|root)\/[^\s`'")\]]+|(?<![\w/])[A-Za-z]:[\\/][^\s`'")\]]+/gu;
+/** A rendered system with this machine's local paths made neutral, so a committed receipt carries none. */
+export const portableSystemOf = (system: string) =>
+  system.replace(MACHINE_PATH, "<path>");
 /** A rendered system as comparable across machines: the owner's name and its machine's paths made neutral. */
 const comparableSystemOf = (system: string, owner: string) =>
-  system.replaceAll(owner, "{{owner}}").replace(MACHINE_PATH, "<path>");
+  portableSystemOf(system).replaceAll(owner, "{{owner}}");
 
 /**
  * The cases of a frozen version's live receipt whose recorded system today's code renders differently: the guard on what
@@ -473,6 +483,18 @@ const readAgentStageSystem = async (
   stage: string,
   item: StageCase
 ): Promise<string | undefined> => {
+  if (stage === "send-guard-t3-refusal") {
+    const { sendRefusalOf } =
+      await import("@life/server/src/agent-service/runtimes/send-guard");
+    const { readOwnerName } =
+      await import("@life/server/src/models/prompt-parts");
+    return (
+      sendRefusalOf(
+        { tool_input: {}, tool_name: "mcp__t3-code__t3_thread_launch" },
+        { ownAddresses: [], owner: readOwnerName() }
+      ) ?? ""
+    );
+  }
   if (stage === "spending-stop-waiting") {
     const { spendingStopWaitingMessage } =
       await import("@life/server/src/agent-service/owner-requests/spending-stop");
@@ -690,7 +712,14 @@ async function evaluateCase(
     prompt: file.replace(MD_END, ""),
     run,
   };
-  const call = { id: item.id, input: item.input, log, output, run, system };
+  const call = {
+    id: item.id,
+    input: item.input,
+    log,
+    output,
+    run,
+    system: portableSystemOf(system),
+  };
   if (!casePasses(item, output)) {
     throw new Error(`failed case: ${item.id}; output kept in ${dir}`);
   }

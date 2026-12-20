@@ -174,9 +174,15 @@ export function sources() {
   ];
 }
 
-export const hasEnabledSources = () =>
-  S.settings.sources?.includes("whatsapp") ||
-  sources().some((x) => x.state !== "off");
+export const hasEnabledSources = () => {
+  const { settings } = /** @type {{ settings?: { sources?: string[] } }} */ (
+    /** @type {unknown} */ (S)
+  );
+  return (
+    (settings?.sources?.includes("whatsapp") ?? false) ||
+    sources().some((x) => x.state !== "off")
+  );
+};
 
 /** The cloud a copy would go to, by the folder's first name: what may never read his key. */
 export const provider = () => S.folder?.name?.split(" ")[0] ?? "Life";

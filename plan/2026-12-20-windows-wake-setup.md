@@ -21,3 +21,20 @@ Give an iPhone paired to Windows the same optional second step as a Mac after vo
 ## Delivery
 
 Land after independent review. Verify Windows packaging on a native runner, internal TestFlight through Pilots and the approved public release through normal production checks. No external beta.
+
+## Follow-up · Windows and Mac training clips
+
+After #3983, setup saves its sample using bundled Opus but later training still requires an external FFmpeg to slice the same audio format. Remove that requirement for wake training only.
+
+- Keep the existing eligibility, quiet-range and single continuous segment checks. For an eligible prepared mono Ogg Opus recording, reuse the seed decoder to return only the requested two seconds of 16 kHz PCM in a WAV, accounting for pre-skip and final trimming. Bound the allocation, yield during longer recordings and reject malformed, chained, truncated or out-of-range audio. Never stage a copy of the input on disk. Keep cleanup for temporary clips.
+- Prove exact offset against a known decoded signal, exercise real decoding through extraction, rejection and quiet exclusions, plus Mac and Windows trainer handoff without FFmpeg. Preserve separate consent, unavailable training prerequisites, holdout and promotion checks. No new downloads, dependencies, storage or changes to speech setup, authorization, firmware or the backup transcoder.
+
+## Follow-up · Offline trainer prerequisites
+
+Branch: t3/wake-offline-inputs
+
+The stock LiveKit 2.2 trainer can fetch uncached encoders via GitHub despite HF_HUB_OFFLINE, build noise and room pools from downloads and stream training and calibration background speech. Keep this optional background job offline. No new download sources, setup waits or changes to speaker or wake eligibility.
+
+- [x] Require the cached standard encoder config and weights (pin local root even without micro), cached room and noise pools, a finished packed public Hey Life phrase set, and local public background speech (16 kHz mono int16, at least 125 minutes). Split off the final 120 minutes for calibration only. Reject missing, invalid, short or silent inputs with fixed unavailable labels. Never fill gaps from personal audio.
+- [x] Use a single trainer process (workers=0, drop LiveKit’s worker-only prefetch argument). Supply local speech crops and listings to LiveKit train and calibration. Read the packed set directly under a fixed basename and join the existing local examples in memory. Never pass a path to the loader that deletes and rebuilds caches. Do not fetch, generate or publish any assets. Preserve evidence and promotion requirements.
+- [x] Test absent and configured inputs, non-overlap, short inputs, no downloader or remote resolver, no writes through a Windows path, live library loader without workers and synthetic handoff. Document that no install provisions these inputs today. Enrollment works independently. No training on an unprovisioned computer.

@@ -65,6 +65,16 @@ struct ThreadView: View {
             .onAppear {
                 if index < Self.earlierAt, thread.hasEarlier { Task { await thread.loadEarlier() } }
             }
+        case .spokenWake(let id):
+            VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
+                ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
+                HStack(spacing: Metrics.Spacing.xs) {
+                    ProgressView().controlSize(.mini).tint(Palette.muted)
+                    Text("Listening…").font(.threadCaption).foregroundStyle(Palette.muted)
+                }
+            }
+            .id(id)
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
@@ -140,20 +150,9 @@ struct ThreadView: View {
                 if thread.isLoadingEarlier {
                     Spinner(size: .small).frame(maxWidth: .infinity).padding(.vertical, Metrics.Spacing.m)
                 }
-                if timeline.lines.isEmpty, thread.pendingSpokenWake == nil { empty }
+                if timeline.lines.isEmpty { empty }
                 ForEach(Array(timeline.lines.enumerated()), id: \.element.id) { index, item in
                     line(item, index: index, of: timeline)
-                }
-                if let wake = thread.pendingSpokenWake {
-                    VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
-                        ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
-                        HStack(spacing: Metrics.Spacing.xs) {
-                            ProgressView().controlSize(.mini).tint(Palette.muted)
-                            Text("On it…").font(.threadCaption).foregroundStyle(Palette.muted)
-                        }
-                    }
-                    .id(wake.id)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
                 Notices()
             }
@@ -207,7 +206,7 @@ struct ThreadView: View {
                 }
             }
         }
-        .onChange(of: thread.pendingSpokenWake) { _, wake in
+        .onChange(of: thread.pendingSpokenWake, initial: true) { _, wake in
             guard wake != nil else { return }
             thread.keepsBottomOnGrowth = true
             position.scrollTo(edge: .bottom)

@@ -27,6 +27,7 @@ import {
   readWhatsappLidPhones,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
+import { appendLinkedWhatsapp } from "./whatsapp-linked";
 import { readWhatsappPictures } from "./whatsapp-pictures";
 
 // WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
@@ -48,6 +49,11 @@ export const linkedWhatsappSource: Descriptor = {
   incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
   kind: "chat",
   label: "WhatsApp",
+  linked: {
+    append: (value, archive) => appendLinkedWhatsapp(value, archive),
+    keepExport: (path, ctx) =>
+      whatsappExportDoor.keep(path, ctx, { requireMessages: true }),
+  },
   messageAt: readWhatsappMessageAt,
   name: "whatsapp",
   newest: newestWhatsapp,

@@ -342,6 +342,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Files and photos",
     when: "Every 10 minutes by the watcher, while `describePhotos.from` is set (`describeNew`).",
   },
+  "send-guard-t3-refusal": {
+    frame: "brief",
+    subgroup: "Briefs",
+    when: "When the send guard refuses a non-task call on Life's embedded `t3-code` MCP server (`t3RefusalOf`, `agent-service/runtimes/send-guard.ts`).",
+  },
   "setup-interview": {
     frame: "brief",
     subgroup: "Briefs",

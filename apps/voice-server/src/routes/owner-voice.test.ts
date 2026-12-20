@@ -2,6 +2,7 @@ import { afterAll, expect, test } from "bun:test";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { ownerVoice, people, transcripts } from "@voice/db/schema";
+import { z } from "zod";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -68,7 +69,10 @@ function client(extra: Record<string, string> = {}) {
       headers: { ...headers, "Content-Type": "audio/ogg" },
       signal,
     });
-    return res.ok ? (await res.json()).state : res.status;
+    if (!res.ok) {
+      return res.status;
+    }
+    return z.object({ state: z.string() }).parse(await res.json()).state;
   };
 }
 const audio = pendantOgg(12);

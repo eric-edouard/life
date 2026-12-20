@@ -292,7 +292,7 @@ public enum OmiFirmware {
         return !precedes(version, freesOnDeliveryFrom) && precedes(version, custodyFixedIn)
     }
 
-    public static func usesLegacyWindows(_ revision: String?) -> Bool {
+    public static func is3021Firmware(_ revision: String?) -> Bool {
         revision.flatMap(version) == [3, 0, 21]
     }
 

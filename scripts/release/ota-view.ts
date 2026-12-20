@@ -207,12 +207,12 @@ const downloadingViewOf = (
   model?: string
 ): InstallView => {
   const share = total > 0 ? sent / total : 0;
-  const who = model ? `${phoneNameOf(model)} · ` : "";
+  const who = model !== undefined ? `${phoneNameOf(model)} · ` : "";
   return busyViewOf(
     `Downloading ${Math.floor(share * PERCENT)}%`,
     total > 0
       ? `${who}${megabytesOf(sent)} of ${megabytesOf(total)} MB`
-      : model
+      : model !== undefined
         ? `${phoneNameOf(model)} is fetching the app`
         : "Your iPhone is fetching the app",
     0,
@@ -242,7 +242,9 @@ const eventViewOf = (
   }
   if (event.kind === "asked") {
     return busyViewOf(
-      model ? `Starting on ${phoneNameOf(model)}` : "Starting the download",
+      model !== undefined
+        ? `Starting on ${phoneNameOf(model)}`
+        : "Starting the download",
       ASKING_DETAIL,
       0,
       0
@@ -316,9 +318,10 @@ const downloadedViewOf = (
     };
   }
   // Every relevant phone ran this build before the download: a reinstall, which no report can confirm.
-  const targetPhones = expectedModel
-    ? phones.filter((p) => p.model === expectedModel)
-    : phones;
+  const targetPhones =
+    expectedModel !== undefined
+      ? phones.filter((p) => p.model === expectedModel)
+      : phones;
   if (
     targetPhones.length > 0 &&
     targetPhones.every((p) => p.build === latest.build)
@@ -327,16 +330,21 @@ const downloadedViewOf = (
   }
   // iOS reports nothing while it installs: say what is known (the download, how long ago) and where to look.
   const since = now - instantOf(downloaded.at);
-  const targetName = targetModel ? phoneNameOf(targetModel) : "that iPhone";
+  const targetName =
+    targetModel !== undefined ? phoneNameOf(targetModel) : "that iPhone";
   const got = `Downloaded ${megabytesOf(latest.bytes)} MB ${agoOf(downloaded.at, now)}.`;
   return since > OPEN_NUDGE_MS
     ? busyViewOf(
-        targetModel ? `Open Life on ${targetName}` : "Open Life to finish",
+        targetModel !== undefined
+          ? `Open Life on ${targetName}`
+          : "Open Life to finish",
         `${got} When Life's icon is ready, open it once on ${targetName} so this page sees the new build.`,
         2
       )
     : busyViewOf(
-        targetModel ? `Installing on ${targetName}` : "Installing",
+        targetModel !== undefined
+          ? `Installing on ${targetName}`
+          : "Installing",
         `${got} iOS shows its progress on Life's Home Screen icon.`,
         1
       );
@@ -613,7 +621,7 @@ const installViewOf = (
     downloadedViewOf(status, latest, now, currentModel, focusModel) ??
     (isAsking
       ? busyViewOf(
-          currentModel
+          currentModel !== undefined
             ? `Asking ${phoneNameOf(currentModel)}`
             : "Asking your iPhone",
           ASKING_DETAIL,
