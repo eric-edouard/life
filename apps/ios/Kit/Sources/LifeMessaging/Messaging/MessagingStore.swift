@@ -16,7 +16,7 @@ extension NetworkReach {
     {
         guard state == .signedOut,
             integrations?.integration("network:\(source)")?.canReconnectFromPhone == true,
-            !(card?.signInNetwork == source && card?.phoneSignInNetwork == nil)
+            card?.signInPINRef(for: source) == nil
         else { return nil }
         return .reconnectNetwork(source)
     }

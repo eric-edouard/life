@@ -36,7 +36,7 @@ internal struct NetworkReconnectPage: View {
                 }
             }
         }
-        .navigationTitle("Reconnect \(label)")
+        .navigationTitle("Sign in to \(label)")
         .navigationBarTitleDisplayMode(.inline)
         .task {
             let reconnect: NetworkReconnectStore = .init(

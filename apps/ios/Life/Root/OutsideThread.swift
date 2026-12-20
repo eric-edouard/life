@@ -164,6 +164,12 @@ extension OutsideThread: TabbedPage {
         animate(animated) { pages.open(what, zoomFrom: zoomFrom, closed: closed) }
     }
 
+    /// Leave Settings or chat info, keeping the current tab and its conversation underneath the PIN card.
+    func openSignInCard(_ ref: String) {
+        pages.closeModal(from: 0)
+        open(.ask(.ref(ref)))
+    }
+
     /// External deep links and pushes: opens `what` in place of what its tab shows, with zero animation.
     func replace(with what: OutsideThread) {
         animate(false) { pages.replace(with: what) }

@@ -246,5 +246,32 @@ private func decodeFixCard(
     let pin = try decodeFixCard(
         ref: "fix:signed-out/line", options: "[]", doneSeenBy: nil,
         needs: #"[{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}]"#)
+    #expect(pin.signInPINRef(for: "line") == "fix:signed-out/line")
+    #expect(pin.signInPINRef(for: "messenger") == nil)
     #expect(signedOut.reconnectPage(for: "line", integrations: integrations, card: pin) == nil)
+    #expect(
+        signedOut.reconnectPage(for: "messenger", integrations: integrations, card: pin)
+            == .reconnectNetwork("messenger"))
+}
+
+@Test func whatsappCanLinkForSendingWhileNativeReadsStayHealthy() throws {
+    let listed = try JSONDecoder.wire.decode(
+        ListedReach.self,
+        from: Data(
+            """
+            {"source":"whatsapp","label":"WhatsApp","unread":0,"state":"ready",
+             "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}
+            """.utf8))
+    for linked in [false, true] {
+        let integrations = try JSONDecoder.wire.decode(
+            IntegrationList.self,
+            from: Data(
+                """
+                [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"","requirements":[],"state":"working","bridgeLinked":\(linked),"canReconnectFromPhone":\(!linked)}]
+                """.utf8))
+        #expect(
+            listed.availability(in: integrations.integration("network:whatsapp")) == (linked ? "Ready" : "Read only"))
+        #expect(integrations.phoneSignIns.isEmpty == linked)
+        #expect(listed.notice == nil)
+    }
 }

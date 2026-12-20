@@ -38,7 +38,15 @@ export async function readBridgeCheck(
   }
   const check = await readLiveBridgeCheck(n);
   if (n.readByItsApp && check.neverLinked) {
-    return;
+    // Offer optional sending in Settings without marking the native reader as broken.
+    return {
+      canReconnectFromPhone: true,
+      isAdded: true,
+      neverLinked: true,
+      ok: true,
+      signedIn: false,
+      text: "read only",
+    };
   }
   return check;
 }

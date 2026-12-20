@@ -235,7 +235,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
 - The chat list, conversation and chat info offer Reconnect for each signed-out network the phone can sign in to.
   The notices stay above scrolling messages, including for a merged chat’s other networks and WhatsApp’s sending bridge.
-  Reconnect opens that network directly. Done returns to the chat or list. A pending PIN keeps its sign-in in progress.
+  Reconnect opens that network directly. Done returns to the chat or list. If a sign-in is waiting for a PIN, **Show PIN** opens its existing card from Chats or Settings.
 - Settings → Messaging shows sign-in for each added network that needs it, even before its first chat
   (`canReconnectFromPhone`; disabled while out of reach). Tapping Reconnect walks through the bridge's own step on the
   phone (`reconnect_messaging_network`, phone token only): a pairing code or QR (WhatsApp, Telegram), Telegram's 2FA

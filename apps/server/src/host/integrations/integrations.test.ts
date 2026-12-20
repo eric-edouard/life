@@ -522,7 +522,32 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
   );
   const loginsSpy = spyOn(matrixService, "readLogins").mockResolvedValue([]);
   try {
+    addedSpy.mockReturnValue(false);
     expect(await readBridgeCheck(wa)).toBeUndefined();
+    addedSpy.mockReturnValue(true);
+    const optional = await readBridgeCheck(wa);
+    expect(optional).toMatchObject({
+      ok: true,
+      signedIn: false,
+      canReconnectFromPhone: true,
+    });
+    if (!optional) {
+      throw new Error("missing optional sending check");
+    }
+    const firstLink = networkIntegrationsOf(
+      reads({
+        bridges: new Map([["whatsapp", optional]]),
+        fullDiskAccess: "done",
+        newest: new Map([["whatsapp", { ok: true, value: { at: null } }]]),
+        on: new Set(["whatsapp"]),
+      })
+    ).find((i) => i.id === "network:whatsapp");
+    expect(firstLink).toMatchObject({
+      bridgeLinked: false,
+      canReconnectFromPhone: true,
+      state: "connecting",
+    });
+    expect(firstLink?.needsSignIn).toBeUndefined();
     // Once a login exists, a sign-out offers phone recovery.
     loginsSpy.mockResolvedValue([
       { state: { message: "logged out", state_event: "LOGGED_OUT" } },

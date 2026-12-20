@@ -575,10 +575,16 @@ final class LifeStore {
         try await api.reconnectMessagingNetwork(request)
     }
 
+    func signInCard(for source: String) -> RequestForOwner? {
+        let ask = cards.ask("fix:signed-out/\(source)")
+        return ask?.isAnswerable == true ? ask?.requestForOwner : nil
+    }
+
     internal func refreshAfterNetworkReconnect() async {
+        async let refreshedCards: Void = refreshItems()
         async let refreshedIntegrations: Void = refreshIntegrations()
         async let refreshedSettings: Void = refreshSettings()
         async let refreshedChats: Void = messaging.list.refresh()
-        _ = await (refreshedIntegrations, refreshedSettings, refreshedChats)
+        _ = await (refreshedIntegrations, refreshedSettings, refreshedChats, refreshedCards)
     }
 }

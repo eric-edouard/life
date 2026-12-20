@@ -1,7 +1,6 @@
 import LifeMessaging
 import LifeNavigation
 import LifeReadState
-import LifeThreadState
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -157,9 +156,13 @@ struct ChatNetworkNotice: View {
         HStack(spacing: Metrics.Spacing.s) {
             NoticeBlock(title: title, message: message, mark: .alert)
             if let candidate, let reach {
-                let ask = life.cards.ask("fix:signed-out/\(candidate)")
-                let card = ask?.isAnswerable == true ? ask?.requestForOwner : nil
-                if let destination = reach.reconnectPage(
+                let card = life.signInCard(for: candidate)
+                if let ref = card?.signInPINRef(for: candidate) {
+                    Button(PhoneCopy.showSignInPIN) { door.openSignInCard(ref) }
+                        .buttonStyle(.pill(.filled, size: .compact))
+                        .fixedSize()
+                        .accessibilityLabel("Show \(NetworkName.name(candidate)) PIN")
+                } else if let destination = reach.reconnectPage(
                     for: candidate, integrations: life.integrations.value, card: card)
                 {
                     Button(PhoneCopy.reconnect) { door.open(.settings(destination)) }

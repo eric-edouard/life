@@ -74,6 +74,12 @@ extension RequestForOwner {
         needs?.isEmpty == false ? nil : signInNetwork
     }
 
+    /// Continue the existing sign-in on its card. Never pass the PIN through navigation.
+    public func signInPINRef(for source: String) -> String? {
+        guard signInNetwork == source, needs?.isEmpty == false else { return nil }
+        return ref
+    }
+
     /// Who an ask of his list is about, under its title (the prototype's `sub`): the chat or network it comes
     /// through, else "A voice, Sat 14 Nov", else the matter it serves when the title is not already that matter.
     public func rowWho(locale: Locale = .current, timeZone: TimeZone = .current) -> String? {

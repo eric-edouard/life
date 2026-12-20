@@ -1,11 +1,13 @@
 import LifeMessaging
 import LifeNavigation
+import LifeReadState
 import LifeWire
 import LifeUI
 import SwiftUI
 
 /// Available before the chat list loads, including networks with no chats yet.
 struct MessagingSignIns: View {
+    @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
 
     var body: some View {
@@ -14,7 +16,21 @@ struct MessagingSignIns: View {
             SettingsBlock {
                 ForEach(signIns) { integration in
                     if let source = integration.network {
-                        reconnectRow(source: source, label: integration.name)
+                        if let ref = life.signInCard(for: source)?.signInPINRef(for: source) {
+                            Button {
+                                door.openSignInCard(ref)
+                            } label: {
+                                Row(
+                                    title: "Sign in to \(integration.name)", detail: "Waiting for confirmation",
+                                    isInList: true
+                                ) {
+                                    RowValue(text: PhoneCopy.showSignInPIN)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        } else {
+                            reconnectRow(source: source, integration: integration)
+                        }
                     }
                 }
             }
@@ -22,13 +38,14 @@ struct MessagingSignIns: View {
         }
     }
 
-    private func reconnectRow(source: String, label: String) -> some View {
-        NavigationLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
+    private func reconnectRow(source: String, integration: Integration) -> some View {
+        let label = integration.name
+        return NavigationLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
             Row(
                 title: "Sign in to \(label)", detail: source == "whatsapp" ? "To send from Life" : "On this phone",
                 isInList: true
             ) {
-                RowValue(text: PhoneCopy.reconnect)
+                RowValue(text: integration.needsSignIn == true ? PhoneCopy.reconnect : "Connect")
             }
         }
         .buttonStyle(.plain)
@@ -128,10 +145,9 @@ struct MessagingSettings: View {
         let notify: ChatNotify = list.notify(of: .source(network.source), read: network.notify) ?? .on
         let notifyKey = ChatMarkKey.notify(.source(network.source))
         let signals: [ChatSignal] = ChatSignal.allCases.filter { network.takes[$0] }
-        let canReconnect: Bool =
-            life.integrations.value?.integration("network:\(network.source)")?.canReconnectFromPhone == true
+        let integration = life.integrations.value?.integration("network:\(network.source)")
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            networkHeader(network, isFlagged: network.reach.state == .signedOut || canReconnect)
+            networkHeader(network, integration: integration)
             if network.source == "whatsapp" {
                 SettingsNote(
                     text:
@@ -156,11 +172,13 @@ struct MessagingSettings: View {
         }
     }
 
-    private func networkHeader(_ network: ListedReach, isFlagged: Bool) -> some View {
-        HStack(spacing: Metrics.Spacing.xs) {
+    private func networkHeader(_ network: ListedReach, integration: Integration?) -> some View {
+        let isFlagged = network.reach.state == .signedOut || integration?.needsSignIn == true
+        return HStack(spacing: Metrics.Spacing.xs) {
             NetworkMark(network: network.source)
             Caps(network.label)
-            Text(network.reach.availability).font(.line).foregroundStyle(isFlagged ? Palette.flag : Palette.muted)
+            Text(network.availability(in: integration)).font(.line).foregroundStyle(
+                isFlagged ? Palette.flag : Palette.muted)
         }
         .padding(.horizontal, Metrics.Spacing.l)
         .accessibilityElement(children: .combine)
