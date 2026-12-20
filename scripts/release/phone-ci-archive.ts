@@ -15,7 +15,8 @@ import type { OtaTargetSpec } from "./ota-signing";
 
 const WORKFLOW = "phone-build.yml";
 const ARTIFACT = "phone-archive";
-const RUN_MINUTES = 15;
+// The job waits behind Life CI for the shared Mac runner (mac-slot-main), so waiting counts; 35 min still leaves a local fallback room inside release-main.sh's 60 min bound.
+const RUN_MINUTES = 35;
 const RUN_LIMIT: number = RUN_MINUTES * MIN;
 const RUN_ID = /\/actions\/runs\/(?<id>\d+)\s*$/u;
 const IOS = join(import.meta.dir, "../../apps/ios");
