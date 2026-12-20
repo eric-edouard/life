@@ -81,6 +81,7 @@ export interface FlywheelDeps {
   runTrainer?: (args: {
     activeModelPath: string;
     clipsManifestPath: string;
+    deployedAt: string | null;
     stateDir: string;
     threshold: number;
   }) => Promise<TrainerResult>;
@@ -172,36 +173,37 @@ function spawnTrainer(
   args: {
     activeModelPath: string;
     clipsManifestPath: string;
+    deployedAt: string | null;
     stateDir: string;
     threshold: number;
   }
 ): Promise<TrainerResult> {
   return new Promise((resolvePromise) => {
-    const child = spawn(
-      pythonBin,
-      [
-        scriptPath,
-        "--state-dir",
-        args.stateDir,
-        "--active-model",
-        args.activeModelPath,
-        "--clips-manifest",
-        args.clipsManifestPath,
-        "--threshold",
-        String(args.threshold),
-      ],
-      {
-        env: {
-          ...process.env,
-          DO_NOT_TRACK: "1",
-          HF_HUB_OFFLINE: "1",
-          OMP_NUM_THREADS: "4",
-          TORCH_NUM_THREADS: "4",
-          TRANSFORMERS_OFFLINE: "1",
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    );
+    const cliArgs = [
+      scriptPath,
+      "--state-dir",
+      args.stateDir,
+      "--active-model",
+      args.activeModelPath,
+      "--clips-manifest",
+      args.clipsManifestPath,
+      "--threshold",
+      String(args.threshold),
+    ];
+    if (args.deployedAt) {
+      cliArgs.push("--deployed-at", args.deployedAt);
+    }
+    const child = spawn(pythonBin, cliArgs, {
+      env: {
+        ...process.env,
+        DO_NOT_TRACK: "1",
+        HF_HUB_OFFLINE: "1",
+        OMP_NUM_THREADS: "4",
+        TORCH_NUM_THREADS: "4",
+        TRANSFORMERS_OFFLINE: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
 
     let stdout = "";
     let stderr = "";
@@ -319,10 +321,10 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
         }
       }
       if (missing.length > 0) {
+        // Recoverable prerequisite failure: do NOT consume lastWatermark so repairing retries after cooldown.
         current = {
           ...current,
           lastAttemptAt: now.toISOString(),
-          lastWatermark: watermark,
           missingPrerequisites: missing,
           outcome: "unavailable",
           rejectionReason: null,
@@ -364,20 +366,28 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
           ? await deps.runTrainer({
               activeModelPath: activeModelPath!,
               clipsManifestPath,
+              deployedAt: assessment.status.baseline.deployedAt,
               stateDir,
               threshold: assessment.status.threshold,
             })
           : await spawnTrainer(pythonBin!, scriptPath!, {
               activeModelPath: activeModelPath!,
               clipsManifestPath,
+              deployedAt: assessment.status.baseline.deployedAt,
               stateDir,
               threshold: assessment.status.threshold,
             });
 
+        // Only consume the watermark on terminal outcomes; recoverable failures retry after cooldown.
+        const isTerminal =
+          result.ok &&
+          (result.status === "promoted" ||
+            result.status === "rejected" ||
+            result.status === "holdout_collecting");
         current = {
           holdoutPositives: result.holdoutPositives ?? current.holdoutPositives,
           lastAttemptAt: now.toISOString(),
-          lastWatermark: watermark,
+          lastWatermark: isTerminal ? watermark : current.lastWatermark,
           missingPrerequisites: result.missing ?? [],
           outcome: result.status,
           promotedSha: result.promotedSha ?? current.promotedSha,

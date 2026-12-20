@@ -23,9 +23,8 @@ import { keptAt } from "../transcribe/index";
 import type { ClassifiedExample } from "./drift";
 
 const CLIP_DURATION_S = 2.0;
+const CLIP_DURATION_MS = CLIP_DURATION_S * 1000;
 const QUIET_PAD_MS = 500;
-const MIN_SPAN_MS = 200;
-const MAX_DISCONTINUITY_MS = 250;
 
 export interface ExtractedClip {
   captureEndMs: number;
@@ -100,26 +99,24 @@ function runFfmpegSlice(
 }
 
 /**
- * Maps a capture interval [captureStartMs, captureEndMs] into prepared audio seconds using `keptAt`,
- * rejecting unmapped or discontinuous ranges that cross a VAD cut.
+ * Maps the ENTIRE extracted interval `[captureStartMs, captureStartMs + durationMs)` into prepared
+ * audio seconds using `keptAt`. Returns `null` if the full extraction window does not sit inside
+ * a single continuous kept segment (preventing any leak across a VAD cut into unrelated audio).
  */
 export function mapContinuousAudioOffset(
   map: NonNullable<(typeof transcriptionJobs.$inferSelect)["map"]>,
   captureStartMs: number,
-  captureEndMs: number
+  durationMs = CLIP_DURATION_MS
 ): number | null {
-  const spanMs = Math.max(MIN_SPAN_MS, captureEndMs - captureStartMs);
-  const startHit = keptAt(map, captureStartMs);
-  const endHit = keptAt(map, captureStartMs + Math.min(spanMs, 1_500) - 1);
-  if (!startHit || !endHit) {
+  if (durationMs <= 0) {
     return null;
   }
-  const captureDelta = Math.min(spanMs, 1_500) - 1;
-  const preparedDelta = endHit.prepared - startHit.prepared;
-  if (
-    preparedDelta < 0 ||
-    Math.abs(preparedDelta - captureDelta) > MAX_DISCONTINUITY_MS
-  ) {
+  const startHit = keptAt(map, captureStartMs);
+  if (!startHit) {
+    return null;
+  }
+  const extractEndMs = captureStartMs + durationMs;
+  if (startHit.end < extractEndMs) {
     return null;
   }
   return Math.max(0, startHit.prepared / 1000);
@@ -173,7 +170,11 @@ export async function extractWakeClips(
   let maxMs = Number.NEGATIVE_INFINITY;
   for (const e of examples) {
     minMs = Math.min(minMs, e.captureStartMs - QUIET_PAD_MS);
-    maxMs = Math.max(maxMs, e.captureEndMs + QUIET_PAD_MS);
+    maxMs = Math.max(
+      maxMs,
+      Math.max(e.captureEndMs, e.captureStartMs + CLIP_DURATION_MS) +
+        QUIET_PAD_MS
+    );
   }
   const quiet = quietIn(db, [minMs, maxMs]);
   const overlapsQuiet = (startMs: number, endMs: number) =>
@@ -198,16 +199,22 @@ export async function extractWakeClips(
       skipped += 1;
       continue;
     }
-    if (overlapsQuiet(ex.captureStartMs, ex.captureEndMs)) {
+    const extractEndMs = ex.captureStartMs + CLIP_DURATION_MS;
+    if (
+      overlapsQuiet(ex.captureStartMs, Math.max(ex.captureEndMs, extractEndMs))
+    ) {
       skipped += 1;
       continue;
     }
     const offsetSec = mapContinuousAudioOffset(
       job.map,
       ex.captureStartMs,
-      ex.captureEndMs
+      CLIP_DURATION_MS
     );
-    if (offsetSec === null || offsetSec >= job.preparedDurationSeconds) {
+    if (
+      offsetSec === null ||
+      offsetSec + CLIP_DURATION_S > job.preparedDurationSeconds
+    ) {
       skipped += 1;
       continue;
     }

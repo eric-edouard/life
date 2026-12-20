@@ -71,18 +71,18 @@ function driftedAssessment(
 }
 
 describe("wake clips", () => {
-  test("mapContinuousAudioOffset rejects discontinuous spans across VAD cuts", () => {
+  test("mapContinuousAudioOffset requires the full 2 s extraction interval to fit in one kept segment", () => {
     const map = {
       segments: [
-        [1000, 1500],
-        [5000, 8000],
+        [1000, 2600],
+        [9000, 12_000],
       ] as [number, number][],
       separatorMs: 0,
     };
-    // Crosses gap [1500, 5000] -> rejected.
-    expect(mapContinuousAudioOffset(map, 1200, 5200)).toBeNull();
-    // Continuous inside second segment -> prepared offset is 500ms (seg 0) + 200ms = 700ms = 0.7s.
-    expect(mapContinuousAudioOffset(map, 5200, 6500)).toBeCloseTo(0.7, 3);
+    // Only 1.6 s available in segment 0; extracting 2.0 s would spill 400 ms into segment 1 -> rejected.
+    expect(mapContinuousAudioOffset(map, 1000, 2000)).toBeNull();
+    // Full 2.0 s fits inside segment 1 [9000, 12000] -> prepared offset is 1600ms (seg 0) + 200ms = 1.8s.
+    expect(mapContinuousAudioOffset(map, 9200, 2000)).toBeCloseTo(1.8, 3);
   });
 
   test("extractWakeClips enforces quiet ranges and cleans up temp input files", async () => {
@@ -234,7 +234,55 @@ describe("createWakeFlywheel", () => {
     );
   });
 
-  test("python trainer archives clips by jobId and reports holdout_collecting before 15 holdout positives", () => {
+  test("recoverable unavailable failure does not consume watermark so repair retries cleanly", async () => {
+    const { db } = testDb();
+    const stateDir = join(root, "retry-state");
+    let available = false;
+    let calls = 0;
+    const fw = createWakeFlywheel({
+      audio: memoryAudioStore(),
+      config: {
+        FFMPEG_BINARY: "/bin/sh",
+        WAKE_MODEL_PATH: modelPath,
+        WAKE_MODEL_THRESHOLD: undefined,
+      },
+      db,
+      getLoadAvg1m: () => 1,
+      platform: "darwin",
+      runTrainer: async () => {
+        calls += 1;
+        if (!available) {
+          return {
+            missing: ["python:livekit.wakeword_train"],
+            ok: false,
+            status: "unavailable",
+          };
+        }
+        return {
+          holdoutPositives: 16,
+          ok: true,
+          promotedSha: "d".repeat(64),
+          requiredHoldoutPositives: 15,
+          status: "promoted",
+        };
+      },
+      stateDir,
+    });
+
+    const drifted = driftedAssessment();
+    const first = await fw.tick(drifted);
+    expect(first.outcome).toBe("unavailable");
+    expect(first.lastWatermark).toBeNull();
+
+    // Once repaired, the exact same drifted watermark retries and promotes.
+    available = true;
+    const second = await fw.tick(drifted);
+    expect(calls).toBe(2);
+    expect(second.outcome).toBe("promoted");
+    expect(second.lastWatermark).not.toBeNull();
+  });
+
+  test("python trainer counts distinct independent recordings, not raw WAV count", () => {
     const script = resolve(
       import.meta.dir,
       "../../../../scripts/voice/retrain-wake-model.py"
@@ -242,13 +290,20 @@ describe("createWakeFlywheel", () => {
     const pyState = join(root, "py-state");
     const wavDir = join(pyState, "in");
     mkdirSync(wavDir, { recursive: true });
-    const wavPath = join(wavDir, "job-abc_1000.wav");
-    writeFileSync(wavPath, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
+    // 16 clips from ONE recording jobId must count as at most 1 distinct holdout recording, never 16.
+    const manifest = [];
+    for (let i = 0; i < 16; i++) {
+      const wavPath = join(wavDir, `single-job_${1000 + i * 3000}.wav`);
+      writeFileSync(wavPath, new Uint8Array([0x52, 0x49, 0x46, 0x46]));
+      manifest.push({
+        captureStartMs: 2_000_000_000_000 + i * 3000,
+        jobId: "single-job",
+        kind: "fn",
+        wavPath,
+      });
+    }
     const manifestPath = join(wavDir, "clips.json");
-    writeFileSync(
-      manifestPath,
-      JSON.stringify([{ jobId: "job-abc", kind: "fn", wavPath }])
-    );
+    writeFileSync(manifestPath, JSON.stringify(manifest));
 
     const res = spawnSync(
       "python3",
@@ -269,12 +324,14 @@ describe("createWakeFlywheel", () => {
     );
     expect(res.status).toBe(0);
     const out = JSON.parse(res.stdout.trim()) as {
+      holdoutPositives: number;
       ok: boolean;
       requiredHoldoutPositives: number;
       status: string;
     };
     expect(out.ok).toBe(true);
     expect(out.status).toBe("holdout_collecting");
+    expect(out.holdoutPositives).toBeLessThanOrEqual(1);
     expect(out.requiredHoldoutPositives).toBe(15);
     expect(existsSync(join(pyState, "wake-eval", "flywheel-split.json"))).toBe(
       true
