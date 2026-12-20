@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { basename, delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 
 import { z } from "zod";
 
@@ -135,6 +135,75 @@ export async function pickFreePortBlock(): Promise<number> {
 }
 
 /**
+ * When invoking a packaged macOS `Life.app/Contents/Helpers/life`, matches `apps/mac/Sources/LifeApp/Helper.swift`
+ * (`LIFE_CODE_DIR=Contents/Resources/life`, `Contents/Helpers/tools/bin` + `Contents/Helpers` prepended to `PATH`,
+ * `GIT_TEMPLATE_DIR=""`, and bundle helper paths) and verifies bundled `git` actually executes so `/usr/bin/git`
+ * on the CI runner cannot mask a broken bundled Git installation.
+ */
+export function macBundleEnvOf(
+  cmd: string[],
+  basePath: string,
+  requestedCodeDir?: string
+): Record<string, string> {
+  const exe = cmd[0];
+  if (exe === undefined || exe === "") {
+    return {};
+  }
+  const absExe = resolve(exe);
+  const helpersDir = dirname(absExe);
+  const contentsDir = dirname(helpersDir);
+  if (
+    basename(absExe) !== "life" ||
+    basename(helpersDir) !== "Helpers" ||
+    basename(contentsDir) !== "Contents"
+  ) {
+    return {};
+  }
+  const resourcesLife = join(contentsDir, "Resources", "life");
+  if (
+    requestedCodeDir !== undefined &&
+    resolve(requestedCodeDir) !== resourcesLife
+  ) {
+    throw new Error(
+      `packaged Mac helper requires LIFE_CODE_DIR=${resourcesLife}, got ${requestedCodeDir}`
+    );
+  }
+  const toolsBin = join(helpersDir, "tools", "bin");
+  const bundledGit = join(toolsBin, "git");
+  for (const required of [
+    resourcesLife,
+    bundledGit,
+    join(toolsBin, "gog"),
+    join(helpersDir, "uv"),
+    join(helpersDir, "restic"),
+  ]) {
+    if (!existsSync(required)) {
+      throw new Error(`packaged Mac app missing required entry: ${required}`);
+    }
+  }
+  const probe = Bun.spawnSync([bundledGit, "--version"], {
+    env: { GIT_TEMPLATE_DIR: "", PATH: toolsBin },
+    stderr: "pipe",
+    stdout: "pipe",
+    timeout: 15_000,
+  });
+  if (probe.exitCode !== 0) {
+    throw new Error(
+      `bundled git at ${bundledGit} failed (${probe.exitCode}): ${probe.stderr.toString("utf-8")}`
+    );
+  }
+  return {
+    GIT_TEMPLATE_DIR: "",
+    LIFE_BRIDGES_DIR: join(helpersDir, "bridges"),
+    LIFE_CODE_DIR: resourcesLife,
+    LIFE_EMBEDDED_T3_DIR: join(contentsDir, "Resources", "t3"),
+    LIFE_EVENTKIT: join(helpersDir, "life-eventkit"),
+    LIFE_LLAMA_SERVER: join(helpersDir, "llama", "llama-server"),
+    PATH: [toolsBin, helpersDir, basePath].filter(Boolean).join(delimiter),
+  };
+}
+
+/**
  * Runs the genuine packaged-tool onboarding suite (zero fakes, hostile git clean-env, real loopback pairing,
  * real `/mcp` reads, clean stop, zero stale locks, persisted restart) and optionally the marker-verified
  * synthetic provider suite driven through Life's own sign-in command. Never touches live user data or real accounts.
@@ -146,9 +215,15 @@ export async function runPackagedOnboarding(
     hostileGit: true,
     lifeCodeDir: options.lifeCodeDir,
   });
+  const macBundleEnv = macBundleEnvOf(
+    options.cmd,
+    clean.env.PATH ?? "",
+    options.lifeCodeDir
+  );
   const gatewayPort = await pickFreePortBlock();
   const runEnv: Record<string, string> = {
     ...clean.env,
+    ...macBundleEnv,
     LIFE_PORT: String(gatewayPort),
   };
   try {

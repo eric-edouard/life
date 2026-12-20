@@ -265,10 +265,10 @@ jobs:
           $gitBackup = Join-Path $env:RUNNER_TEMP 'gitconfig.backup'
           $hadGitConfig = Test-Path $gitConfig
           if ($hadGitConfig) { Copy-Item -LiteralPath $gitConfig -Destination $gitBackup -Force }
-          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
-          New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
-          bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
           try {
+            Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
+            New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
+            bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
             $setup = @(Get-ChildItem dist/windows/releases -File -Filter '*Setup.exe')
             if ($setup.Count -ne 1) { throw 'Expected one Setup.exe' }
             $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
@@ -285,7 +285,7 @@ jobs:
             } else {
               Remove-Item -LiteralPath $gitConfig -Force -ErrorAction SilentlyContinue
             }
-            Remove-Item -LiteralPath (Join-Path $env:USERPROFILE 'hostile-hooks') -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath (Join-Path $env:USERPROFILE '.hostile-git-hooks') -Recurse -Force -ErrorAction SilentlyContinue
           }
 
       # Local speech gates a Windows tag: the weekly job's own check, its model restored from main's cache.

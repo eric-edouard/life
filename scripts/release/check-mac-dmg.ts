@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readlinkSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 import { MIN } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
@@ -111,27 +111,78 @@ async function drainBounded(
   return sliced.toString("utf-8");
 }
 
-/** Launches `Contents/MacOS/Life` under an isolated clean-env and verifies it stays alive for `seconds` without crashing. */
-async function checkAppLaunchAlive(
+function killProcessGroup(pid: number, signal: NodeJS.Signals): void {
+  try {
+    process.kill(-pid, signal);
+  } catch {
+    // ESRCH: process group already exited.
+  }
+}
+
+function isProcessGroupAlive(pid: number): boolean {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch (error) {
+    return (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "EPERM"
+    );
+  }
+}
+
+/** Terminates `pid`'s entire detached process group (SIGTERM -> bounded wait -> SIGKILL) so no descendants survive. */
+async function terminateProcessGroup(
+  proc: Bun.Subprocess<"ignore", "ignore", "pipe">
+): Promise<void> {
+  const pid = proc.pid;
+  killProcessGroup(pid, "SIGTERM");
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    if (proc.exitCode !== null && !isProcessGroupAlive(pid)) {
+      return;
+    }
+    await Promise.race([proc.exited, Bun.sleep(100)]);
+  }
+  killProcessGroup(pid, "SIGKILL");
+  await Promise.race([proc.exited, Bun.sleep(2000)]);
+  const killDeadline = Date.now() + 2000;
+  while (Date.now() < killDeadline && isProcessGroupAlive(pid)) {
+    killProcessGroup(pid, "SIGKILL");
+    await Bun.sleep(50);
+  }
+}
+
+/** Launches `Contents/MacOS/Life` in its own detached process group under clean-env and verifies it stays alive for `seconds`. */
+export async function checkAppLaunchAlive(
   appPath: string,
   seconds: number
 ): Promise<void> {
   const bin = join(appPath, "Contents", "MacOS", "Life");
-  const helper = join(appPath, "Contents", "Helpers", "life");
   if (!existsSync(bin)) {
     throw new Error(`copied app has no executable at ${bin}`);
   }
+  const resourcesLife = join(appPath, "Contents", "Resources", "life");
   const clean = createCleanEnv({
     hostileGit: true,
-    lifeCodeDir: join(appPath, "Contents", "Resources"),
+    lifeCodeDir: resourcesLife,
   });
   const port = await pickFreePortBlock();
+  const helpers = join(appPath, "Contents", "Helpers");
+  const toolsBin = join(helpers, "tools", "bin");
   const launchEnv: Record<string, string> = {
     ...clean.env,
+    GIT_TEMPLATE_DIR: "",
     LIFE_PORT: String(port),
+    PATH: [toolsBin, helpers, clean.env.PATH ?? ""]
+      .filter(Boolean)
+      .join(delimiter),
   };
   try {
     const proc = Bun.spawn([bin], {
+      detached: true,
       env: launchEnv,
       stderr: "pipe",
       stdin: "ignore",
@@ -144,25 +195,19 @@ async function checkAppLaunchAlive(
         Bun.sleep(seconds * 1000).then(() => ({ kind: "alive" as const })),
       ]);
       if (outcome.kind === "exited") {
-        const err = await stderrPromise;
+        // Kill any surviving descendant before reading stderr so an inherited stderr fd cannot hang early-exit reporting.
+        await terminateProcessGroup(proc);
+        const err = await Promise.race([
+          stderrPromise,
+          Bun.sleep(2000).then(() => "<stderr timed out>"),
+        ]);
         throw new Error(
           `Life.app exited early within ${seconds}s (code ${outcome.code}): ${err.slice(0, 400)}`
         );
       }
     } finally {
-      proc.kill("SIGTERM");
-      await Promise.race([proc.exited, Bun.sleep(5000)]);
-      if (proc.exitCode === null) {
-        proc.kill("SIGKILL");
-        await proc.exited;
-      }
+      await terminateProcessGroup(proc);
       await Promise.race([stderrPromise, Bun.sleep(2000)]);
-      if (existsSync(helper)) {
-        await execOk([helper, "stop"], {
-          env: launchEnv,
-          timeout: 15_000,
-        }).catch(() => {});
-      }
     }
   } finally {
     clean.cleanup();
@@ -182,9 +227,19 @@ export async function checkMacDmg(
   }
   if (!skipSignature) {
     await run(["codesign", "--verify", "--strict", dmgPath]);
+    await run([
+      "spctl",
+      "--assess",
+      "--type",
+      "open",
+      "--context",
+      "context:primary-signature",
+      "-vv",
+      dmgPath,
+    ]);
     await run(["xcrun", "stapler", "validate", dmgPath]);
     process.stdout.write(
-      `dmg: ${dmgPath} signature and stapled notarization valid\n`
+      `dmg: ${dmgPath} signature, Gatekeeper assessment, and stapled notarization valid\n`
     );
   }
 
@@ -217,10 +272,10 @@ export async function checkMacDmg(
       }
 
       const helper = join(copiedApp, "Contents", "Helpers", "life");
-      const resources = join(copiedApp, "Contents", "Resources");
+      const resourcesLife = join(copiedApp, "Contents", "Resources", "life");
       const report = await runPackagedOnboarding({
         cmd: [helper],
-        lifeCodeDir: resources,
+        lifeCodeDir: resourcesLife,
         syntheticProviders: false,
       });
       if (

@@ -873,6 +873,16 @@ describe("hosted CI Mac packaged onboarding proof planning (M5)", () => {
       true,
     ],
     [
+      "scoped branch touching Mac helper packaging",
+      { ...dispatch, changedFiles: ["scripts/packaging/helper.ts"] },
+      true,
+    ],
+    [
+      "scoped branch touching bundled tools packaging",
+      { ...dispatch, changedFiles: ["scripts/packaging/bundled-tools.ts"] },
+      true,
+    ],
+    [
       "scoped branch touching unrelated docs",
       { ...dispatch, changedFiles: ["docs/glossary.md"] },
       false,
