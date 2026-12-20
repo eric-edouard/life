@@ -210,27 +210,13 @@ const isBareGreeting = (quote: string) =>
     .replace(LEADING_NAME, "")
     .replaceAll(/[\s.,!?;:'"()-]+/g, "").length === 0;
 
-/** True when `turn` was already covered by `prior`'s recorded end timestamp (index-shift safe). */
-const isCoveredByPrior = (
-  prior: NonNullable<ReturnType<typeof readAskForRef>>,
-  turn: Turn
-): boolean =>
-  prior.timing?.ended !== undefined &&
-  Date.parse(turn.end) <= Date.parse(prior.timing.ended);
-
-/**
- * True when the unbroken owner chain (gaps <= GAP_MS) right before `firstAtFrom` reaches a
- * high-confidence spoken wake ask (or its continuation) that has not already covered `firstAtFrom`.
- */
-const hasPriorWakeBefore = (
+/** Replay can start inside a multi-turn ask. Skip only its already heard owner
+ * turns, respecting the same speaker, press and pause boundaries in both directions. */
+const continuationStart = (
   turns: readonly Turn[],
   conversation: string,
   firstAtFrom: number
-): boolean => {
-  const firstTurn = turns[firstAtFrom];
-  if (firstAtFrom <= 0 || !firstTurn) {
-    return false;
-  }
+): number | undefined => {
   for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
     const prev = turns[i];
     const next = turns[i + 1];
@@ -240,19 +226,30 @@ const hasPriorWakeBefore = (
       prev.who !== "me" ||
       Date.parse(next.at) - Date.parse(prev.end) > GAP_MS
     ) {
-      return false;
+      return undefined;
     }
     const prior = readAskForRef(prev.ref);
-    if (prior) {
-      return (
-        !isCoveredByPrior(prior, firstTurn) &&
-        prior.after.confidence === "high" &&
-        prior.after.trigger !== "press" &&
-        prior.after.conversation === conversation
-      );
+    if (!prior) continue;
+    if (
+      prior.after.confidence !== "high" ||
+      prior.after.trigger === "press" ||
+      prior.after.conversation !== conversation
+    ) {
+      return undefined;
     }
+    if (!prior.timing?.ended) return firstAtFrom;
+    const end = Date.parse(prior.timing.ended);
+    for (let j = firstAtFrom; j < turns.length; j += 1) {
+      const t = turns[j];
+      const before = turns[j - 1];
+      if (!t || !before || Date.parse(t.at) - Date.parse(before.end) > GAP_MS)
+        return undefined;
+      if (Date.parse(t.end) > end) return j;
+      if (t.who !== "me" || readAskForRef(t.ref)) return undefined;
+    }
+    return undefined;
   }
-  return false;
+  return undefined;
 };
 
 /**
@@ -384,11 +381,9 @@ export const hear = async (
   });
   const candidates = spansIn(turns, from);
   const firstAtFrom = turns.findIndex((t) => t.at >= from);
-  const hasPriorWake =
-    firstAtFrom > 0 && hasPriorWakeBefore(turns, conversation, firstAtFrom);
-  const leadingContinuation = hasPriorWake
-    ? continuationSpanAt(turns, firstAtFrom)
-    : undefined;
+  const start = continuationStart(turns, conversation, firstAtFrom);
+  const leadingContinuation =
+    start === undefined ? undefined : continuationSpanAt(turns, start);
   // Restart replay can begin at a continuation whose original wake predates the replay window.
   const tailRoots = leadingContinuation
     ? [leadingContinuation, ...candidates]
@@ -498,7 +493,7 @@ export const hear = async (
   }
   const allSpans = [...continuations, ...spans];
   const continuationCandidateRefs = [
-    ...(hasPriorWake && turns[firstAtFrom] ? [turns[firstAtFrom].ref] : []),
+    ...(start !== undefined && turns[start] ? [turns[start].ref] : []),
     ...tailContinuations.map((c) => c.ref),
     ...turns
       .filter(

@@ -2070,49 +2070,77 @@ for (const separate of [false, true]) {
   });
 }
 
-test("restart at an already heard continuation still checks its new tail", async () => {
-  const server = voiceServer({
-    "/transcription-jobs/job-1/transcript": () => ({
-      turns: [
-        { text: "Hey Life, check the list" },
-        { text: "for today" },
-        { text: "send it" },
-      ],
-    }),
+for (const [bundled, speaker] of [
+  [false, "unknown"],
+  [true, "unknown"],
+  [true, "owner"],
+  [true, "guest"],
+] as const) {
+  test(`restart at an already heard continuation still checks its new tail (bundled: ${bundled}, ${speaker})`, async () => {
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          { text: "Hey Life, check the list" },
+          { text: "for today" },
+          { text: "send it" },
+        ],
+      }),
+    });
+    const store = voiceStore();
+    try {
+      apply(
+        store,
+        pageFixture({ turns: [fed(0, iso(0), "p-me", "Me", "c1", true)] }),
+        iso(1)
+      );
+      if (!bundled) await hear(store, "c1", "", AT + 1000);
+      apply(
+        store,
+        pageFixture({ turns: [fed(1, iso(4), "p-me", "Me", "c1", true)] }),
+        iso(6)
+      );
+      await hear(store, "c1", bundled ? "" : iso(4), AT + 6000);
+      apply(
+        store,
+        pageFixture({ turns: [fed(2, iso(8), NONE, NONE)] }),
+        iso(602)
+      );
+      const from = resumed(store, AT + 603000).get("c1")?.from ?? "";
+      expect(from).toBe(iso(4));
+      expect((await hear(store, "c1", from, AT + 603000)).heard).toBe(false);
+      if (speaker !== "unknown") {
+        apply(
+          store,
+          pageFixture({
+            turns: [
+              fed(2, iso(8), speaker, speaker, "c1", speaker === "owner"),
+            ],
+          }),
+          iso(605)
+        );
+        await hear(store, "c1", from, AT + 606000);
+      }
+      await hear(store, "c1", from, AT + 642000);
+      await hear(store, "c1", from, AT + 643000);
+      expect(
+        readTasks().map((t) => [
+          t.ask.instruction.quote,
+          t.ask.after.confidence,
+        ])
+      ).toEqual([
+        ...(bundled
+          ? [["Hey Life, check the list for today", "high"]]
+          : [
+              ["Hey Life, check the list", "high"],
+              ["for today", "high"],
+            ]),
+        ...(speaker === "guest"
+          ? []
+          : [speaker === "owner" ? ["send it", "high"] : ["", "low"]]),
+      ]);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
   });
-  const store = voiceStore();
-  try {
-    apply(
-      store,
-      pageFixture({ turns: [fed(0, iso(0), "p-me", "Me", "c1", true)] }),
-      iso(1)
-    );
-    await hear(store, "c1", "", AT + 1000);
-    apply(
-      store,
-      pageFixture({ turns: [fed(1, iso(4), "p-me", "Me", "c1", true)] }),
-      iso(605)
-    );
-    await hear(store, "c1", iso(4), AT + 605000);
-    apply(
-      store,
-      pageFixture({ turns: [fed(2, iso(8), NONE, NONE)] }),
-      iso(610)
-    );
-    const from = resumed(store, AT + 611000).get("c1")?.from ?? "";
-    expect(from).toBe(iso(4));
-    expect((await hear(store, "c1", from, AT + 611000)).heard).toBe(false);
-    await hear(store, "c1", from, AT + 650000);
-    await hear(store, "c1", from, AT + 651000);
-    expect(
-      readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
-    ).toEqual([
-      ["Hey Life, check the list", "high"],
-      ["for today", "high"],
-      ["", "low"],
-    ]);
-  } finally {
-    server.close();
-    await rm(LEDGER, { force: true });
-  }
-});
+}
