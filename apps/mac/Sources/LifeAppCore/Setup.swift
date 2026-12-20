@@ -122,7 +122,7 @@ public final class Setup {
         self.host = host
         explicit = step
         pendingPageID = pageID
-        address = WebAddressPicker(supervisor: supervisor, gateway: gateway)
+        address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
         current = step ?? (saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:)) ?? .computer)
         seedLanguages()

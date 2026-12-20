@@ -406,21 +406,24 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
   With no project token configured in the build no switch transmits anything.
   A third switch, Share setup progress (`reporting.setup`, `host/setup/setup-reporting.ts`), is on by default while
-  setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper. Pairing stops it
-  without a final event. Windows reports through the setup page server. Both show the switch on the first screen and in
+  setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper; post-pair web-address
+  reads and the Address step keep reporting until setup closes (`setup_finished`), while any other event after pairing
+  retires the switch silently. Windows reports through the setup page server. Both show the switch on the first screen and in
   Settings → General. It sends, under its own random ID drawn at its first event: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
   page id. On Mac these are fixed operations (source save, Google, Claude, Codex, OpenRouter and voice sign-ins,
-  WhatsApp Enable and QR sign-in, backup folder lookup). Mac measures elapsed wait even during output, without exit
-  codes. Windows also sends `setup_finished` (seconds since the first event); and, from the Windows supervisor
+  WhatsApp Enable and QR sign-in, backup folder lookup, web address read and pick). Mac measures elapsed wait even during output, without exit
+  codes. Both Mac and Windows send `setup_finished` (seconds since the first event); and, from the Windows supervisor
   (`host/windows/supervise.ts`), `supervisor_stage` (a stage it reached, such as `started`, `page_served`,
   `tray_started`, `first_reconcile`, `menu_told` or `gateway_started`) and `supervisor_error` (the fixed name of the
   step that failed, such as `minute` or `menu_read`, never its error), each once per start. Once setup is finished it turns itself
   off. A restore keeps his no. Each carries the release and the
   platform. No names, answers, accounts, paths, command output or error text. Turning it off stops new events at once
-  and forgets the ID; on again, a new ID.
+  and forgets the ID; on again, a new ID. Local "Copy diagnostics…" in the Mac menu bar and setup error screen writes
+  only an allowlisted non-PII summary archive (`setup-summary.json` and enum `setup-events.json`, never raw logs) to
+  `~/Downloads` and uploads nothing.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
 - Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.

@@ -4,9 +4,11 @@ import Testing
 @testable import LifeAppCore
 
 @MainActor @Suite struct SetupProgressTests {
-    @Test("Start precedes the next step, waits stall, and late results stay silent after Off or pairing")
+    @Test(
+        "Start precedes the next step, waits stall, post-pair address stays active until finish, and opt-out stops immediately"
+    )
     func captures() async throws {
-        for paired in [false, true] {
+        for finished in [false, true] {
             var events: [[String]] = []
             let progress = SetupProgress(firstStall: .milliseconds(1)) { args in
                 if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
@@ -21,19 +23,29 @@ import Testing
             let end = progress.start(.google, at: .sources)
             for _ in 0..<100 where events.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
             end(.failed)
+            progress.reached(.address)
+            let endPick = progress.start(.webAddressPick, at: .address)
+            endPick(.failed)
             await progress.pending?.value
             #expect(
                 events.map { Array($0.prefix(3)) } == [
                     ["computer"], ["sources"], ["sources", "connect-google", "stalled"],
-                    ["sources", "connect-google", "failed"],
+                    ["sources", "connect-google", "failed"], ["address"],
+                    ["address", "web-address-pick", "failed"],
                 ])
-            #expect(events.suffix(2).allSatisfy { $0.count == 4 && Int($0[3]) != nil })
+            #expect(events[2].count == 4 && Int(events[2][3]) != nil)
+            #expect(events[3].count == 4 && Int(events[3][3]) != nil)
+            #expect(events[5].count == 4 && Int(events[5][3]) != nil)
             let late = progress.start(.qr, at: .messaging)
-            if paired { await progress.stopAtPairing() } else { progress.set(false) }
+            if finished { await progress.finish() } else { progress.set(false) }
             late(.ok)
             progress.reached(.backup)
             await progress.pending?.value
-            #expect(events.count == 4)
+            if finished {
+                #expect(events.count == 7 && events.last == ["finish"])
+            } else {
+                #expect(events.count == 6)
+            }
         }
     }
 
@@ -81,5 +93,64 @@ import Testing
             #expect(progress.isOn == expectedOn)
             #expect(progress.paired == expectedPaired)
         }
+    }
+
+    @Test("finish drains already-queued address events behind a delayed helper, while opt-out drops queued events")
+    func finishDrainsQueuedEventsWhileOptOutStopsImmediately() async throws {
+        // 1. finish() drains an already-queued web-address-pick completion behind a delayed prior helper.
+        var drained: [[String]] = []
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        defer { release.finish() }
+        let progress = SetupProgress(firstStall: .seconds(60)) { args in
+            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "address"] {
+                for await _ in gate { break }
+            }
+            if args.count >= 2 && args[1] == "setup-report" {
+                drained.append(Array(args.dropFirst(2)))
+            }
+            return (0, "", "")
+        }
+        await progress.read()
+        progress.reached(.address)
+        let endPick = progress.start(.webAddressPick, at: .address)
+        endPick(.ok)
+        let finishing = Task { await progress.finish() }
+        await Task.yield()
+        // New events after finish() starts must not enqueue.
+        progress.reached(.backup)
+        try await Task.sleep(for: .milliseconds(20))
+        release.finish()
+        await finishing.value
+        #expect(
+            drained.map { Array($0.prefix(3)) } == [
+                ["address"],
+                ["address", "web-address-pick", "ok"],
+                ["finish"],
+            ])
+
+        // 2. Immediate opt-out drops queued events still waiting behind a delayed helper.
+        var afterOptOut: [[String]] = []
+        let (gate2, release2) = AsyncStream<Void>.makeStream()
+        defer { release2.finish() }
+        let optedOut = SetupProgress(firstStall: .seconds(60)) { args in
+            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "address"] {
+                for await _ in gate2 { break }
+            }
+            if args.count >= 2 && args[1] == "setup-report" {
+                afterOptOut.append(Array(args.dropFirst(2)))
+            }
+            return (0, "", "")
+        }
+        await optedOut.read()
+        optedOut.reached(.address)
+        let endPick2 = optedOut.start(.webAddressPick, at: .address)
+        endPick2(.ok)
+        try await Task.sleep(for: .milliseconds(20))
+        optedOut.set(false)
+        release2.finish()
+        await optedOut.pending?.value
+        #expect(afterOptOut == [["address"]])
     }
 }

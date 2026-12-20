@@ -99,6 +99,17 @@ enum SetupWindow {
         window?.close()
     }
 
+    /// Recent enum-only setup timeline from the active setup window (used by MenuBar's `"Copy diagnostics…"`).
+    @MainActor
+    static var recentDiagnosticsEvents: [DiagnosticsExport.EventRecord] {
+        setup?.host.progress.recentEvents ?? []
+    }
+
+    @MainActor
+    static var currentStep: SetupStep? {
+        setup?.step
+    }
+
     /// Test-only reset to discard the cached singleton window between isolated rendered UI tests.
     @MainActor
     internal static func resetForTesting() {

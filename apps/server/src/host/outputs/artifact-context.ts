@@ -4,15 +4,17 @@ import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 
 import { readJson } from "../../core/files";
+import { FRONTMATTER } from "../../core/markdown-frontmatter";
 import { isOn } from "../../core/outputs";
 import { ARTIFACTS_DIR, real } from "../../core/paths";
-import { HOME, isMac, WINDOWS } from "../../core/platform";
+import { HOME } from "../../core/platform";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
 import {
   ARTIFACT_DESIGN_SKILL_NAME_PATTERN,
   type ArtifactPreferences,
 } from "../../wire/artifact-wire";
 import { readOAuthState } from "../connector/oauth-store";
+import { hostPlatform } from "../platform/host-platform";
 import {
   type ArtifactDraftSummary,
   listArtifactDrafts,
@@ -307,11 +309,11 @@ export function discoverDesignSkills(
   return [...seen.values()].toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
-const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---/u;
-
 function isMarkedDisabled(skillFile: string): boolean {
   try {
-    const head = readFileSync(skillFile, "utf8").slice(0, 16_384);
+    const head = readFileSync(skillFile, "utf8")
+      .slice(0, 16_384)
+      .replaceAll("\r\n", "\n");
     const fm = FRONTMATTER.exec(head)?.[1] ?? head.slice(0, 1024);
     return (
       /^disabled\s*:\s*true\b/mu.test(fm) ||
@@ -339,7 +341,7 @@ function preferredDesignSkillOf(
 }
 
 const hostPlatformOf = (override?: string): string =>
-  override ?? (WINDOWS ? "windows" : isMac ? "mac" : "other");
+  override ?? (hostPlatform.windows ? "windows" : "mac");
 
 /**
  * Returns the effective preferences, installed design skills (with one-time offer tracking so removal or refusal never

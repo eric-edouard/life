@@ -357,7 +357,7 @@ function sanitizeStandaloneHtml(
           if (UNSAFE_CSS.test(styleBuf)) {
             fail(
               "unsafe_css",
-              "Standalone HTML CSS may not use @import, remote url(), or legacy script bindings."
+              "Standalone HTML CSS may not use @import, remote url(), or CSS script bindings."
             );
           }
           styleBuf = "";

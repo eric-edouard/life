@@ -29,6 +29,7 @@ public final class WebAddressPicker {
     }
 
     private let supervisor: Supervisor
+    private let progress: SetupProgress?
     /// The name the gateway keeps for this Mac (the random one, or a pick waiting on the phone), without its domain; nil
     /// once this Mac has its address, or while the gateway doesn't say: then there is nothing to pick and the step is skipped.
     public var shown: String?
@@ -43,8 +44,13 @@ public final class WebAddressPicker {
     public var refused: String?
     private var checking: Task<Void, Never>?
 
-    public init(supervisor: Supervisor, gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil) {
+    public init(
+        supervisor: Supervisor,
+        progress: SetupProgress? = nil,
+        gateway: (@MainActor () -> (any WebAddressGateway)?)? = nil
+    ) {
         self.supervisor = supervisor
+        self.progress = progress
         self.gateway = gateway ?? { supervisor.info?.status }
     }
 
@@ -157,8 +163,10 @@ public final class WebAddressPicker {
         stop()
         passed = []
         phase = .making
+        let end = progress?.start(.webAddressPick, at: .address)
         guard let status else {
             phase = .later
+            end?(.failed)
             return
         }
         await status.pickWebAddress(isOwn && !name.isEmpty ? name : nil) { [self] line in
@@ -176,6 +184,10 @@ public final class WebAddressPicker {
         if phase == .making { phase = .later }
         // The gateway may have made it anyway (a sign-up the phone's proof started): its status says.
         if phase == .later { await read() }
+        switch phase {
+        case .ready, .waiting: end?(.ok)
+        case .later, .picking, .making: end?(.failed)
+        }
     }
 }
 

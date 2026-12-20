@@ -13,23 +13,49 @@ public final class SetupProgress {
         case openRouter = "sign-in-openrouter"
         case sources = "sources-save"
         case voice = "voice-sign-in-chatgpt"
+        case webAddressPick = "web-address-pick"
+        case webAddressRead = "web-address-read"
         case enable = "whatsapp-enable"
         case qr = "whatsapp-qr"
     }
 
+    private static let maxRecentEvents = 100
     private let run: @MainActor ([String]) async -> SetupHost.Ran
     private let firstStall: Duration
     private(set) var pending: Task<Void, Never>?
     private var generation = 0
+    private var isFinishing = false
     public private(set) var isReady = false
     public private(set) var isOn = false
     public private(set) var isSaving = false
     public private(set) var failed = false
     public private(set) var paired = false
+    /// In-memory enum-only timeline for local `"Copy diagnostics…"`, recorded even when remote setup reporting is off.
+    public private(set) var recentEvents: [DiagnosticsExport.EventRecord] = []
 
     public init(firstStall: Duration = .seconds(120), run: @escaping @MainActor ([String]) async -> SetupHost.Ran) {
         self.run = run
         self.firstStall = firstStall
+    }
+
+    private func recordLocal(
+        step: String,
+        operation: String? = nil,
+        outcome: String? = nil,
+        seconds: Int? = nil
+    ) {
+        recentEvents.append(
+            DiagnosticsExport.EventRecord(
+                at: Date().ISO8601Format(),
+                step: step,
+                operation: operation,
+                outcome: outcome,
+                seconds: seconds
+            )
+        )
+        if recentEvents.count > Self.maxRecentEvents {
+            recentEvents.removeFirst(recentEvents.count - Self.maxRecentEvents)
+        }
     }
 
     public func read() async {
@@ -51,6 +77,7 @@ public final class SetupProgress {
     public func set(_ on: Bool) {
         guard !isSaving else { return }
         generation += 1
+        isFinishing = false
         isOn = false
         isSaving = true
         failed = false
@@ -68,48 +95,70 @@ public final class SetupProgress {
         let version = generation
         pending = Task { [pending] in
             await pending?.value
-            guard version == generation, isOn else { return }
+            guard version == generation, isOn || isFinishing else { return }
             _ = await run(["settings", "setup-report"] + fields)
         }
     }
 
     public func reached(_ step: SetupStep) {
+        recordLocal(step: step.rawValue)
         // Start remains available if the optional status read hangs. A late read cannot turn sharing on.
         if step == .computer && !isReady { generation += 1 }
         enqueue([step.rawValue])
     }
 
-    public func stopAtPairing() async {
-        generation += 1
+    /// Marks setup truly finished (past pairing and any post-pair Address step), drains accepted queued events,
+    /// emits `setup_finished`, and turns off reporting. Immediate opt-out (`set(false)`) still cancels draining.
+    public func finish() async {
+        recordLocal(step: "finish", outcome: "ok")
+        let wasOn = isOn
+        let finishVersion = generation
+        let queued = pending
         isOn = false
         isReady = true
         paired = true
-        _ = await run(["settings", "setup-report", "status"])
+        guard wasOn else {
+            generation += 1
+            return
+        }
+        isFinishing = true
+        await queued?.value
+        guard generation == finishVersion, isFinishing else { return }
+        isFinishing = false
+        generation += 1
+        _ = await run(["settings", "setup-report", "finish"])
     }
 
     enum Outcome: String { case ok, failed, cancelled }
 
     /// The caller holds the completion until the operation ends, including any wait for its first answer.
     func start(_ operation: Operation, at step: SetupStep) -> @MainActor (Outcome) -> Void {
-        guard isOn else { return { _ in } }
         let version = generation
         let start = ContinuousClock.now
         func report(_ outcome: String) {
-            guard generation == version else { return }
+            let elapsed = Int((ContinuousClock.now - start).components.seconds)
+            recordLocal(step: step.rawValue, operation: operation.rawValue, outcome: outcome, seconds: elapsed)
+            guard isOn, generation == version else { return }
             enqueue([
-                step.rawValue, operation.rawValue, outcome, String((ContinuousClock.now - start).components.seconds),
+                step.rawValue, operation.rawValue, outcome, String(elapsed),
             ])
         }
-        let timer = Task {
-            try await Task.sleep(for: firstStall)
-            while !Task.isCancelled {
-                guard version == generation else { return }
-                report("stalled")
-                try await Task.sleep(for: .seconds(600))
-            }
-        }
+        let timer: Task<Void, Never>? =
+            isOn
+            ? Task {
+                do {
+                    try await Task.sleep(for: firstStall)
+                    while !Task.isCancelled {
+                        guard version == generation else { return }
+                        report("stalled")
+                        try await Task.sleep(for: .seconds(600))
+                    }
+                } catch {
+                    return
+                }
+            } : nil
         return { outcome in
-            timer.cancel()
+            timer?.cancel()
             report(Task.isCancelled ? "cancelled" : outcome.rawValue)
         }
     }
