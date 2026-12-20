@@ -21,3 +21,10 @@ Give an iPhone paired to Windows the same optional second step as a Mac after vo
 ## Delivery
 
 Land after independent review. Verify Windows packaging on a native runner, internal TestFlight through Pilots and the approved public release through normal production checks. No external beta.
+
+## Follow-up · Windows and Mac training clips
+
+After #3983, setup saves its sample using bundled Opus but later training still requires an external FFmpeg to slice the same audio format. Remove that requirement for wake training only.
+
+- Keep the existing eligibility, quiet-range and single continuous segment checks. For an eligible prepared mono Ogg Opus recording, reuse the seed decoder to return only the requested two seconds of 16 kHz PCM in a WAV, accounting for pre-skip and final trimming. Bound the allocation, yield during longer recordings and reject malformed, chained, truncated or out-of-range audio. Never stage a copy of the input on disk. Keep cleanup for temporary clips.
+- Prove exact offset against a known decoded signal, exercise real decoding through extraction, rejection and quiet exclusions, plus Mac and Windows trainer handoff without FFmpeg. Preserve separate consent, unavailable training prerequisites, holdout and promotion checks. No new downloads, dependencies, storage or changes to speech setup, authorization, firmware or the backup transcoder.
