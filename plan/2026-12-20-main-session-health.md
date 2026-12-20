@@ -17,3 +17,10 @@ The main session cannot answer if its own provider cannot start. Existing refusa
 ## Proof
 
 169 tests passed, with four optional checks skipped. Running the optional checks passed both prompt checks and flagged two existing repository-wide file and line length limits. The evaluation runner shrank from 906 to 858 lines. TypeScript and changed-file lint passed. Six live model cases passed with fabricated data across health, steers and setup. No installed host or physical phone was used.
+
+## Windows linked-device correction
+
+Windows uses the read-only WhatsApp helper instead of chat-sync. Its supervisor already observes the link and its failures. A text import can also enable the source, so source settings alone are insufficient evidence of a lost link.
+
+- [ ] Windows link · Publish only a fixed failure state and observation time from the supervisor's existing five-second tick while an active linked sync is retrying, or the helper explicitly reported a lost link during sync. Forget failures on success, user pause, cancel, relink, intentional unlink or disable. Do not equate failed setup, unknown errors, import-only use or no peer yet with being signed out. No QR, account ID, private reason, new timer, action or network call. Keep the ephemeral file in Life state, separate from the update and WhatsApp stores. A failed publication must not affect supervision. Reuse the background health refresh, enabled-source check and one-minute expiry on Windows, without a chat-sync database. Keep asks memory-only. Give the model the existing Windows setup destination, no new authority.
+- [ ] Windows proof · Exercise the real supervisor state machine, a synthetic publication and the main-session reader with no Mac reach store. Check stale, invalid, future, disabled, disconnected, deliberate pause and recovery paths, no QR content, and no effect on Mac or healthy asks. Document the two sources and verify the scoped tests and model cases. No installed Windows or personal accounts needed for this proof.
