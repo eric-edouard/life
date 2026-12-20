@@ -147,6 +147,7 @@ export interface Runtime {
     message: string,
     onUpdate: (u: Update) => void,
     signal?: AbortSignal,
-    isNew?: boolean
+    isNew?: boolean,
+    onPromptSuggestion?: (text: string) => void
   ) => Promise<Run & { link: string; ref: string }>;
 }

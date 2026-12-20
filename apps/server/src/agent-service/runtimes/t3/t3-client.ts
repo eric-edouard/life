@@ -5,7 +5,7 @@ import { z } from "zod";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { bootstrapTokenOf } from "./t3-server";
-import type { T3StreamItem } from "./t3-wire";
+import type { T3PromptSuggestion, T3StreamItem } from "./t3-wire";
 import {
   streamItemOf,
   T3_METHODS,
@@ -13,6 +13,7 @@ import {
   T3Frame,
   T3LaunchResult,
   T3Projection,
+  T3PromptSuggestion as T3PromptSuggestionSchema,
 } from "./t3-wire";
 
 // Life's one client of the embedded T3 server:
@@ -107,6 +108,17 @@ interface Following {
   threadId: string;
 }
 
+/** One prompt-suggestion watcher: no reconnect on socket loss (the caller gives up and detaches). */
+interface PromptWatcher {
+  hear: (
+    item:
+      | { kind: "ended"; why: string }
+      | { kind: "suggestion"; suggestion: T3PromptSuggestion }
+  ) => void;
+  requestId: string;
+  threadId: string;
+}
+
 export interface T3Client {
   /** Closes the socket for good: calls in flight fail, followed threads stop. */
   close: () => void;
@@ -153,6 +165,18 @@ export interface T3Client {
    * holds a later one.
    */
   setInstructions: (instructions: T3Instructions) => Promise<void>;
+  /**
+   * Watches `threadId`'s ephemeral prompt suggestion (`orchestration.subscribePromptSuggestion`). Does not reconnect on
+   * socket loss: notifies `{ kind: "ended" }` instead so a post-turn wait gives up and detaches cleanly.
+   */
+  watchPromptSuggestion: (
+    threadId: string,
+    hear: (
+      item:
+        | { kind: "ended"; why: string }
+        | { kind: "suggestion"; suggestion: T3PromptSuggestion }
+    ) => void
+  ) => () => void;
 }
 
 /** One revision of a thread's own instructions: immutable once set, superseded only by a later revision. */
@@ -187,6 +211,7 @@ export function t3ClientOf(
     }
   >();
   const following = new Map<string, Following>();
+  const promptWatchers = new Map<string, PromptWatcher>();
 
   const headersOf = (access: string) => ({
     authorization: `Bearer ${access}`,
@@ -262,6 +287,10 @@ export function t3ClientOf(
       call.reject(new T3CallFailed(why));
       calls.delete(id);
     }
+    for (const [id, watcher] of promptWatchers) {
+      promptWatchers.delete(id);
+      watcher.hear({ kind: "ended", why });
+    }
     // Followed threads go on, on the next socket, after what they heard.
     if (!isClosed && following.size > 0) {
       setTimeout(() => {
@@ -320,6 +349,16 @@ export function t3ClientOf(
         first.resolve(frame.values[0]);
         return;
       }
+      const watcher = promptWatchers.get(frame.requestId);
+      if (watcher) {
+        for (const v of frame.values) {
+          const parsed = T3PromptSuggestionSchema.safeParse(v);
+          if (parsed.success) {
+            watcher.hear({ kind: "suggestion", suggestion: parsed.data });
+          }
+        }
+        return;
+      }
       const follow = following.get(frame.requestId);
       for (const v of frame.values) {
         const item = streamItemOf(v);
@@ -339,6 +378,15 @@ export function t3ClientOf(
       return;
     }
     if (frame._tag === "Exit") {
+      const endedWatcher = promptWatchers.get(frame.requestId);
+      if (endedWatcher) {
+        promptWatchers.delete(frame.requestId);
+        endedWatcher.hear({
+          kind: "ended",
+          why: JSON.stringify(frame.exit).slice(0, 600),
+        });
+        return;
+      }
       const ended = following.get(frame.requestId);
       if (ended) {
         // The server ended the stream (a thread it doesn't know, a refusal): it is not followed again.
@@ -515,6 +563,50 @@ export function t3ClientOf(
       return T3Projection.parse(
         await call(T3_METHODS.getThreadProjection, { threadId })
       );
+    },
+    watchPromptSuggestion(threadId, hear) {
+      const w: PromptWatcher = {
+        hear,
+        requestId: `p${++next}`,
+        threadId,
+      };
+      promptWatchers.set(w.requestId, w);
+      connect()
+        .then((s) => {
+          if (promptWatchers.has(w.requestId) && s.readyState === OPEN) {
+            s.send(
+              JSON.stringify({
+                _tag: "Request",
+                headers: [],
+                id: w.requestId,
+                payload: { threadId },
+                tag: T3_METHODS.subscribePromptSuggestion,
+              })
+            );
+          }
+        })
+        .catch(() => {
+          if (promptWatchers.delete(w.requestId)) {
+            w.hear({
+              kind: "ended",
+              why: "the embedded T3 server is unreachable",
+            });
+          }
+        });
+      return () => {
+        if (!promptWatchers.delete(w.requestId)) {
+          return;
+        }
+        socket
+          ?.then((s) => {
+            if (s.readyState === OPEN) {
+              s.send(
+                JSON.stringify({ _tag: "Interrupt", requestId: w.requestId })
+              );
+            }
+          })
+          .catch(observed("unwatchPromptSuggestion"));
+      };
     },
   };
 }

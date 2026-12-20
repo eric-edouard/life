@@ -42,6 +42,9 @@ import { READS_THREAD } from "../send-guard";
 // catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
 // (`t3-provider-setup.ts`), through T3's own calls.
 
+/** Thread id prefix of Life's main-session threads: the only threads T3 predicts prompt suggestions for (patch 0010). */
+export const MAIN_THREAD = "life-main-";
+
 /** Each key Life sets, and why. */
 export const T3_SETTINGS_LIFE_HOLDS = {
   // Usage-limit recovery never restarts a thread on its own (line 1586).
@@ -58,8 +61,13 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // No guest sharing or MCP gateway (lines 1603, 1622).
   guestSharingEnabled: false,
   mcpGatewayEnabled: false,
-  // No extra model calls after a turn (line 1616, on by default upstream).
-  promptSuggestionsEnabled: false,
+  // Prevent Claude's resume_return AskUserQuestion dialog (which Life does not answer) while leaving native auto-compaction intact.
+  idleCompaction: "off",
+  // Hold an OS sleep inhibitor while any run is active (upstream default; explicitly held).
+  keepAwakeWhileAgentsWork: true,
+  // Predict the owner's next prompt on main-session threads only (line 1616; scoped by Life's T3 patch 0010).
+  promptSuggestionsEnabled: true,
+  promptSuggestionsOnThreads: [MAIN_THREAD],
   // No workflow runs (line 1610).
   workflowsEnabled: false,
   // Life's T3 patch 0006: no hook or plugin of his own Claude Code, Codex or Pi home runs in an agent's session; his
@@ -78,7 +86,9 @@ const storedSettings = z.record(z.string(), z.unknown());
  * gets (T3's `McpServers`) and the send guard as T3's tool hooks (`settings.toolHooks`, Life's T3 patch 0004).
  */
 export interface T3LifeSettings {
+  keepAwake?: boolean;
   mcpServers: Record<string, unknown>;
+  promptSuggestions?: boolean;
   toolHooks: unknown[];
 }
 
@@ -136,6 +146,10 @@ export function t3SettingsOf(
         }
       : {}),
     ...T3_SETTINGS_LIFE_HOLDS,
+    keepAwakeWhileAgentsWork:
+      life.keepAwake ?? T3_SETTINGS_LIFE_HOLDS.keepAwakeWhileAgentsWork,
+    promptSuggestionsEnabled:
+      life.promptSuggestions ?? T3_SETTINGS_LIFE_HOLDS.promptSuggestionsEnabled,
     mcpServers: life.mcpServers,
     toolHooks: life.toolHooks,
   };

@@ -76,6 +76,8 @@ struct AskField: View {
     var isFocused: FocusState<Bool>.Binding
     /// Context-aware placeholder when an Ask, Matter, or Profile overlay is open.
     var contextPrompt: String?
+    /// Predicted follow-up prompt offered when the main Life thread composer is empty and idle.
+    var promptSuggestion: String?
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: DraftEdit?
     /// A hand edit's bubbles before the field's own text (`ThreadRequests.draftEditRows`), one row each above it.
@@ -108,6 +110,10 @@ struct AskField: View {
             ?? (dynamicTypeSize.isAccessibilitySize ? PhoneCopy.askLifeShort : "Ask Life or hold to talk")
     }
 
+    private var canOfferPromptSuggestion: Bool {
+        owner == .thread && draftEdit == nil && contextPrompt == nil && !isWorking
+    }
+
     private var isDraftEditBusy: Bool {
         guard let ref = draftEdit?.ref else { return false }
         return life.state(of: .answer(ref: ref)).isRunning
@@ -133,7 +139,8 @@ struct AskField: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             AskComposer(
-                prompt: prompt, text: $text, focused: isFocused,
+                prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
+                text: $text, focused: isFocused,
                 keys: Composer.keys(
                     isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,

@@ -26,6 +26,7 @@ struct RootView: View {
     }
 
     private static let shortMatterPromptLimit: Int = 18
+    private static let promptSuggestionRecheckDelays: [Duration] = [.seconds(2), .seconds(4)]
 
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
@@ -52,6 +53,8 @@ struct RootView: View {
     @State private var isFocusedWithoutKeyboard = false
     /// Whether the setup interview is asking for his words in the thread.
     @State private var isInterviewShown = false
+    /// Bounded post-answer refresh task waiting for T3's ephemeral prompt suggestion (2 s and 6 s).
+    @State private var suggestionFollowUpTask: Task<Void, Never>?
 
     /// Read before building either tab. A tab that has not appeared cannot override the current rail.
     @Environment(\.systemRailEdge) private var sideBar
@@ -446,6 +449,7 @@ struct RootView: View {
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
+            promptSuggestion: thread.offeredPromptSuggestion,
             draftEdit: activeDraftEdit,
             draftRows: Binding(
                 get: { life.cards.draftEditRows() },
@@ -750,10 +754,22 @@ struct RootView: View {
     }
 
     private func answerLanded() {
-        Task {
+        suggestionFollowUpTask?.cancel()
+        suggestionFollowUpTask = Task {
             async let design: Void = life.refreshDesignCatalog()
             async let asks: Void = life.refreshItems()
             _ = await (design, asks)
+            // T3 samples prompt suggestions asynchronously after turn completion (5 s server bound).
+            for delay in Self.promptSuggestionRecheckDelays {
+                guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, text.isEmpty else {
+                    return
+                }
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, text.isEmpty else {
+                    return
+                }
+                await life.refreshItems()
+            }
         }
     }
 

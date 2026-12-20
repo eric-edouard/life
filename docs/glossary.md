@@ -761,3 +761,4 @@ Next: the [architecture](architecture.md) and [every record](SCHEMA.md).
 | read store | One read kind’s state, flights and bounded keyed pages. App data cache and loading state. | `ReadStore` |
 | background budget | Admission limits and measured wall time, process CPU, wake count and work for one run. | `BackgroundBudget` |
 | delivery mode | Whether a captured answer must go live or may wait for the captured pairing. Answer delivery policy. | `DeliveryMode` |
+| prompt suggestion | Ephemeral predicted next ask from the embedded T3 server for the latest settled Ask Life reply (`AGENT_SERVICE_PROMPT_SUGGESTION`, served on `read_life_conversation`). | `PromptSuggestion` |

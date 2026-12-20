@@ -12,10 +12,12 @@ import {
   ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
+import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import * as lifeLog from "../../core/log";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/owner-requests/asks";
@@ -782,4 +784,37 @@ describe("main brief", () => {
     expect(brief).toContain("Recording a matter or project starts no work");
     expect(brief).toContain("A handoff receipt proves assignment only");
   });
+});
+
+test("a completed main-session turn writes its ephemeral prompt suggestion for the reply entry and a new ask clears it", async () => {
+  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
+  let deliverSuggestion: ((text: string) => void) | undefined;
+  t.agentService.runtimes = Object.fromEntries(
+    Object.entries(t.agentService.runtimes).map(([k, rt]) => [
+      k,
+      {
+        ...rt,
+        talk: (a, ref, msg, onUpdate, signal, isNew, onPromptSuggestion) => {
+          deliverSuggestion = onPromptSuggestion;
+          return rt.talk(a, ref, msg, onUpdate, signal, isNew);
+        },
+      },
+    ])
+  );
+  const { answer } = await asked("Check my flights.", (r) => {
+    t.fake.hear(r, { kind: "words", text: "Found two flights." });
+  });
+  expect(answer.kind).toBe("reply");
+  const entryId = answer.kind === "reply" ? answer.entry : -1;
+  deliverSuggestion?.("Book the morning flight");
+  expect(readPromptSuggestion()).toEqual({
+    entry: entryId,
+    text: "Book the morning flight",
+  });
+  // Starting a new ask immediately clears the previous turn's ephemeral suggestion.
+  await asked("Actually check hotels.", (r) => {
+    expect(readPromptSuggestion()).toBeNull();
+    t.fake.hear(r, { kind: "words", text: "Checking hotels." });
+  });
+  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
 });

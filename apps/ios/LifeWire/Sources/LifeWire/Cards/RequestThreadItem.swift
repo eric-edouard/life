@@ -310,12 +310,24 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         public let id: Int
         public let askKey: String?
     }
+    /// Ephemeral predicted follow-up for the latest completed main-session reply (`read_life_conversation`).
+    public struct PromptSuggestion: Decodable, Equatable, Sendable {
+        public let entry: Int
+        public let text: String
+
+        public init(entry: Int, text: String) {
+            self.entry = entry
+            self.text = text
+        }
+    }
+
     public let deleted: [Deleted]
     public let matchedEntryId: Int?
+    public let promptSuggestion: PromptSuggestion?
     private let byRef: [String: RequestThreadItem]
 
     private enum CodingKeys: String, CodingKey {
-        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted
+        case items, earlier, nextEntries, version, opening, matchedEntryId, deleted, promptSuggestion
     }
     private enum OpeningKeys: String, CodingKey { case cards = "asks" }
     private struct Kind: Decodable { let kind: String }
@@ -328,6 +340,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         opening = try? c.decodeIfPresent(Opening.self, forKey: .opening)
         deleted = try c.decodeIfPresent([Deleted].self, forKey: .deleted) ?? []
         matchedEntryId = try c.decodeIfPresent(Int.self, forKey: .matchedEntryId)
+        promptSuggestion = try c.decodeIfPresent(PromptSuggestion.self, forKey: .promptSuggestion)
         var cards: [RequestThreadItem] = []
         var entries: [ThreadWireEntry] = []
         var items = try c.nestedUnkeyedContainer(forKey: .items)

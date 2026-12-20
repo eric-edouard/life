@@ -151,7 +151,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   how many to-do items are added a day, and how important a matter must be to interrupt. Ask Life says the new value
   and its default; "put it back" restores it. Safety never changes this way.
 - One field sits at the bottom everywhere but the Pendant and Settings. It is one line (+, words, keys); once he is in
-  it or it holds words, the words take their own full-width row above +, microphone and Send. While Life answers, an
+  it or it holds words, the words take their own full-width row above +, microphone and Send. After a settled Ask Life
+  reply, an empty main-thread field shows the provider's predicted follow-up with a `"Space to use"` pill (one line
+  unfocused, up to 4 lines stacked); typing a leading space fills the input with it. While Life answers, an
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
   bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.

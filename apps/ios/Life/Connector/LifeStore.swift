@@ -218,6 +218,7 @@ final class LifeStore {
             cards.read.apply(.succeeded(value, kept.at))
             cards.syncInbox(value)
             thread.seedCachedHistoryCursor(from: value)
+            thread.setPromptSuggestion(value.promptSuggestion)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onPendingSpokenWakeCleared = {
@@ -386,6 +387,7 @@ final class LifeStore {
             cards.reconcile(read, asked: asked)
             thread.seedHistoryCursor(from: read)
             thread.adopt(read.entries)
+            thread.setPromptSuggestion(read.promptSuggestion)
             let open = Set(read.cards.compactMap(\.openPushId))
             await Self.removeNotifications(deliveredBefore: asked, sparingResults: sparingResults) {
                 !open.contains($0)
