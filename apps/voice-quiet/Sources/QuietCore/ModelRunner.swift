@@ -27,20 +27,20 @@ extension Helper {
     private final class CallState: Sendable {
         private let state: Mutex<CallSnapshot> = .init(.init())
 
-        internal func markFinished() {
+        func markFinished() {
             state.withLock { snapshot in
                 snapshot.finished = true
                 snapshot.process = nil
             }
         }
 
-        internal func setProcess(_ process: Process) {
+        func setProcess(_ process: Process) {
             state.withLock { snapshot in
                 snapshot.process = process
             }
         }
 
-        internal func activeProcess() -> (finished: Bool, process: Process?) {
+        func activeProcess() -> (finished: Bool, process: Process?) {
             state.withLock { snapshot in
                 (snapshot.finished, snapshot.process)
             }
