@@ -641,13 +641,16 @@ import XCTest
         ).firstMatch
         appears(tryAgain, "Try again inside PairPendantSheet", within: 5)
         tryAgain.tap()
-        // Retry retains the same device (never drops back to Looking nearby) and transitions cleanly to Paired + Done.
-        XCTAssertFalse(
-            app.staticTexts["Looking nearby"].exists, "Try again must retry the same device without rescanning")
+        // Retry retains the same device (never drops back to Looking nearby on any poll tick) until Paired + Done.
         let done = app.buttons.matching(
             NSPredicate(format: "identifier == %@ AND label == %@", "pendant.pairSheet", "Done")
         ).firstMatch
-        appears(done, "Done after replacement retry recovers", within: 15)
+        poll("Done after replacement retry recovers without rescanning", within: 15) {
+            XCTAssertFalse(
+                self.app.staticTexts["Looking nearby"].exists,
+                "Try again must retry the same device without rescanning")
+            return done.exists
+        }
         done.tap()
     }
 }

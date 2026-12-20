@@ -86,6 +86,7 @@ import XCTest
         let updateNow = element("pendant.omiUpdate.start")
         appears(updateNow, "explicit Update now consent button")
         updateNow.tap()
+        appears(element("pendant.omiUpdate.progress"), "Omi firmware upload progress bar", within: 15)
         appears(text("Updated to"), "verified post-restart firmware update completion", within: 30)
     }
 
@@ -100,16 +101,21 @@ import XCTest
         let readiness = element("ownerVoice.pendantReadiness")
         appears(readiness, "live pendant readiness on prompt")
         poll("pending backlog surfaces live sync count on prompt") {
-            let label = readiness.label
-            return label.contains("Syncing earlier audio") || label.contains("Your pendant is ready")
+            readiness.label.contains("Syncing earlier audio")
         }
         let startWithPendant = app.buttons["Start with pendant"]
         appears(startWithPendant, "Start with pendant button")
         startWithPendant.tap()
+        let starting = element("ownerVoice.pendantStarting")
+        appears(starting, "pendant starting sync progress while draining backlog")
+        poll("pendant starting state shows active backlog sync") {
+            starting.label.contains("Syncing earlier audio") || self.text("Syncing earlier audio").exists
+        }
         let usePhone = element("ownerVoice.usePhoneInstead")
         appears(usePhone, "Record on iPhone instead escape while pendant prepares")
         usePhone.tap()
-        vanishes(element("ownerVoice.pendantStarting"), "escaped pending pendant backlog into iPhone mic")
+        vanishes(starting, "escaped pending pendant backlog into iPhone mic")
+        appears(text("Speak now into your iPhone"), "positive iPhone recording state after escaping backlog")
         app.terminate()
 
         launch("OV2", open: "life://open?screen=settings", extraArguments: ["-fakePendant", "healthyRecording"])

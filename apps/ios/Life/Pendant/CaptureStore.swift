@@ -101,6 +101,14 @@ final class CaptureStore {
     /// The paired pendant's kind, kept with it: known before it connects.
     /// The storage slot defaults to Limitless. Guidance must never infer a device from that default.
     var guidanceKind: DeviceKind? {
+        #if DEBUG
+            if scenario != nil {
+                if hasKnownPendant { return Self.fakePairedKind }
+                if case .ready = shown.connection { return shown.deviceKind }
+                if case .busyElsewhere = shown.connection { return shown.deviceKind }
+                return nil
+            }
+        #endif
         guard hasKnownPendant else {
             if case .ready = shown.connection { return shown.deviceKind }
             if case .busyElsewhere = shown.connection { return shown.deviceKind }
@@ -110,7 +118,10 @@ final class CaptureStore {
     }
 
     static var pairedKind: DeviceKind {
-        UserDefaults.standard.string(forKey: knownKindKey).flatMap(DeviceKind.init(rawValue:)) ?? .limitless
+        #if DEBUG
+            if FakeScenario.selected != nil, let fakePairedKind { return fakePairedKind }
+        #endif
+        return UserDefaults.standard.string(forKey: knownKindKey).flatMap(DeviceKind.init(rawValue:)) ?? .limitless
     }
     /// The paired pendant's slot in the source store, by its kind: a Limitless Pendant or an Omi. Receipts inside it
     /// are scoped to a flash life keyed by the Pendant's serial and flash generation (`SourceStore.flashLife`), so
@@ -271,7 +282,12 @@ final class CaptureStore {
     func reconnect() async { await coordinator?.reconnect() }
 
     /// The paired pendant's Bluetooth identifier, kept from before this launch.
-    var knownPeripheral: UUID? { UserDefaults.standard.string(forKey: Self.knownDeviceKey).flatMap(UUID.init) }
+    var knownPeripheral: UUID? {
+        #if DEBUG
+            if scenario != nil { return fakeKnownPeripheral }
+        #endif
+        return UserDefaults.standard.string(forKey: Self.knownDeviceKey).flatMap(UUID.init)
+    }
 
     /// Starts Bluetooth discovery to pair a pendant: asks iOS for Bluetooth if skipped earlier, then scans.
     /// Shared by onboarding and the later "Pair a pendant" sheet so both take the exact same Bluetooth path.
@@ -618,6 +634,8 @@ final class CaptureStore {
     #if DEBUG
         private(set) var scenario: FakeScenario?
         @ObservationIgnored private(set) var fake: FakePendantTransport?
+        @ObservationIgnored private var fakeKnownPeripheral: UUID?
+        private static var fakePairedKind: DeviceKind?
 
         /// Previews: nothing live. `scenario` boots a simulated Pendant with a throwaway source store.
         static func preview(_ scenario: FakeScenario? = nil) -> CaptureStore {
@@ -632,6 +650,8 @@ final class CaptureStore {
             self.scenario = scenario
             status = CaptureStatus()
             hasKnownPendant = scenario.isSetUp
+            fakeKnownPeripheral = nil
+            Self.fakePairedKind = nil
             Task {
                 let (transport, id) = await scenario.makeTransport()
                 fake = transport as? FakePendantTransport
@@ -642,12 +662,8 @@ final class CaptureStore {
                 }
                 let directory = URL.temporaryDirectory.appending(path: "fake-\(UUID())", directoryHint: .isDirectory)
                 if scenario.isSetUp {
-                    UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
-                    let kind: DeviceKind = transport is FakeOmiTransport ? .omi : .limitless
-                    UserDefaults.standard.set(kind.rawValue, forKey: Self.knownKindKey)
-                } else {
-                    UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
-                    UserDefaults.standard.removeObject(forKey: Self.knownKindKey)
+                    fakeKnownPeripheral = id
+                    Self.fakePairedKind = transport is FakeOmiTransport ? .omi : .limitless
                 }
                 // Like a relaunch with a paired Pendant: a pending connect to it, not a scan.
                 boot(transport, directory: directory, knownDevice: scenario.isSetUp ? id : nil)
