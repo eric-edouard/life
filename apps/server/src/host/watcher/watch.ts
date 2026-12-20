@@ -25,6 +25,7 @@ import {
   shownClipsForQueueOf,
   shownClipsOf,
 } from "../../memory/owner-requests/voice-owner-requests";
+import { convertHandlesAtStart } from "../../memory/people/convert-inferred-handles";
 import type { readPeople } from "../../memory/people/read-people";
 import { isLocked } from "../../memory/store/memory-lock";
 import { dayNow } from "../../memory/time/zone-store";
@@ -249,6 +250,7 @@ export async function watch(
   await hold("watch");
   // One-time (17 Dec 2026): a failure crashes the watcher, shown on the Crashes card, before it reads any message.
   await convertInstructionsAtStart();
+  await convertHandlesAtStart();
   mintReportingConsents();
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
