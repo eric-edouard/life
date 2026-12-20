@@ -64,8 +64,8 @@ check runs on the clip before Life acts. A voice named as someone else is refuse
   recall decides how often it is instant. False candidates decide the cost and whether I07 is possible at all.
   Below the bar, try the next candidate in the research table or stop.
   I01 and I02 applied to the dropped detector: rerun both, with the same rules, for the trained model.
-- [ ] Shadow on the phone · I03. Waits for the trained model. The detector runs on live pages and only logs: candidates, CPU per page, memory,
-  thermal state, recording gaps. No ask, no notification. One week, Low Power Mode included.
+- [ ] Shadow on the phone · I03. The trained detector runs on live pages and only logs: candidates, CPU per page, memory,
+  thermal state, recording gaps. No ask, no notification. Three days (owner's pick of 19 Dec), Low Power Mode included.
 - [ ] Gate two · I04. Go on only with no iOS kill, no recording gap and no battery change beyond noise against the
   week before.
 - [x] Server cut · I05a. Accept a device hint in synthetic tests only. A proven two-second pause
@@ -200,9 +200,12 @@ no audio left the Mac, temporary scratch deleted after the run):
     peak footprint including Python + NumPy + ONNX Runtime.
   - `livekit-wakeword` ships an Apache 2.0 Swift package (`LiveKitWakeWord`) for iOS 16+ / macOS 14+
     backed by ONNX Runtime with the CoreML execution provider, taking 16 kHz Int16 PCM chunks directly.
-- **Final private model (`lk_priv_all51.onnx`):** after freezing the bake-off winner, retrained the
-  same `standard` recipe on all 51 owner greetings (plus the same 15 h no-wake Pendant audio and
-  synthetic data) and calibrated on unseen no-wake hours (`9.96 h` val, `19.84 h` test, excluding 14
+- **Final private model (`lk_priv_all51.onnx`):** after freezing the bake-off winner on the split above,
+  the owner explicitly asked on 19 Dec night to train the deployable private model on all 51 owner
+  greetings (superseding the "exclude frozen test recordings on retrain" rule for this final deployable
+  model). Because it includes all 51 greetings, it has no independent positive recall check; recall is
+  inferred from `lk_priv_std`'s `25/26` (`96.2%`) and verified live during the 3-day shadow run.
+  False alarms were still measured on unseen no-wake hours (`9.96 h` val, `19.84 h` test, excluding 14
   pruned files): at `thr=0.98`, `0.40/h` val FA and `0.30/h` unseen test FA (`6` FAs in `19.84 h`);
   at `thr=0.992`, `0.20/h` val FA and `0.10/h` unseen test FA (`2` FAs in `19.84 h`). Saved in
   private state only (`models/manifest.json`), never committed.
@@ -256,7 +259,7 @@ no audio left the Mac, temporary scratch deleted after the run):
 
 With `lk_priv_std` clearing `96.2%` (`25/26`) at `0.15/h` test FA and `lk_priv_all51.onnx` ready in
 private state, the next step is **I03 (3-day silent shadow run on the phone)**: wire the Apache 2.0
-`LiveKitWakeWord` Swift package (ONNX Runtime / CoreML) behind `phone.heyLife` (off by default),
+`LiveKitWakeWord` Swift package (ONNX Runtime) behind `voice.heyLife` (off by default),
 load the private model from device state (never bundled in the repo or release), and log candidates,
 CPU per page, background resident memory, thermal state and recording gaps for 3 days before enabling
 wake marks (I05b). Before I06b sends any wake clip to MAI on the user's preference, keep isolating
