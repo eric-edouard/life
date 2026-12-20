@@ -132,7 +132,11 @@ struct OnboardingView: View {
                 Motion.animate { pillStates[.pendant] = .idle }
             }
         }
-        .givesUpPairing(since: pairingSince, phase: { pendantPairing }, hasGivenUp: $hasGivenUp)
+        .givesUpPairing(
+            since: capture.omiUpdate.holdsPairing ? nil : pairingSince, phase: { pendantPairing },
+            hasGivenUp: $hasGivenUp
+        )
+        .onDisappear { capture.omiUpdate.leaveSetup() }
     }
 
     /// Quiet single row for returning users with unfinished setup; same title as the expanded card.
@@ -525,9 +529,9 @@ struct OnboardingView: View {
     private var pendantName: String { PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant" }
 
     private var pendantPairing: PendantPairing {
-        let caughtUp = pairingSince.map { since in capture.lastCaughtUp.map { !($0 < since) } ?? false } ?? false
+        if capture.omiUpdate.holdsPairing { return .pairing }
         return .of(
-            connection: capture.shown.connection, hasCaughtUp: caughtUp, hasGivenUp: hasGivenUp,
+            connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
             modelNumber: capture.shown.modelNumber)
     }

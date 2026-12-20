@@ -93,6 +93,20 @@ private let pendant = UUID()
     #expect(ConnectionState.pairingPending(pendant).caseName == "pairing_pending")
 }
 
+@Test func bluetoothBlockersFailImmediatelyInsteadOfSpinning() {
+    for (connection, expected, needsSettings) in [
+        (ConnectionState.bluetoothOff, PendantPairing.Failure.bluetoothOff, true),
+        (.unauthorized, .bluetoothUnauthorized, true),
+        (.unsupported, .bluetoothUnsupported, false),
+    ] {
+        let failure = PendantPairing.Failure.of(connection: connection, hasCaughtUp: true, hasGivenUp: false)
+        #expect(failure == expected)
+        #expect(failure?.needsBluetoothSettings == needsSettings)
+        #expect(
+            PendantPairing.of(connection: connection, hasCaughtUp: true, hasGivenUp: false) == .failed(expected.words))
+    }
+}
+
 @Test func severalNearbyIsChoosingAndNeverGivenUp() {
     let heard = [DiscoveredPendant(id: UUID(), name: "Omi", rssi: -40), DiscoveredPendant(id: UUID(), name: "Omi")]
     for givenUp in [false, true] {

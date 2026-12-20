@@ -280,25 +280,29 @@ struct OnboardingFlowView: View {
     @ViewBuilder private func accessCenterContent(_ access: PhoneAccess, isExpanded: Bool) -> some View {
         VStack(alignment: .center, spacing: Metrics.Spacing.l) {
             if access == .pendant {
+                let hasActiveUpdate = capture.omiUpdate.holdsPairing || capture.omiUpdate.state != .idle
                 pendantOptionsList
-                if pairingSince != nil || hasGivenUp,
+                if pairingSince != nil || hasGivenUp || pairingFailure != nil || hasActiveUpdate,
                     onboarding.status(.pendant) != .allowed
                 {
-                    let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
-                    PendantPairingBox(
-                        name: "Your \(name)", pairing: pendantPairing, battery: nil,
-                        waitsForApproval: {
-                            if case .pairingPending = capture.shown.connection { true } else { false }
-                        }(),
-                        kind: pendantKind,
-                        choose: choosePendant,
-                        rescan: { Task { await pairPendant(skippingTried: false) } },
-                        notThisOne: capture.hasKnownPendant ? nil : { Task { await pairPendant(skippingTried: true) } }
-                    )
-                    .appears(Motion.arrives)
+                    if !capture.omiUpdate.holdsPairing {
+                        let name = PhoneAccess.pendant.choices?.options[pick(.pendant)].title ?? "pendant"
+                        PendantPairingBox(
+                            name: "Your \(name)", pairing: pendantPairing, battery: nil,
+                            waitsForApproval: {
+                                if case .pairingPending = capture.shown.connection { true } else { false }
+                            }(),
+                            kind: pendantKind,
+                            choose: choosePendant,
+                            rescan: { Task { await pairPendant(skippingTried: false) } },
+                            notThisOne: capture.hasKnownPendant
+                                ? nil : { Task { await pairPendant(skippingTried: true) } }
+                        )
+                        .appears(Motion.arrives)
+                    }
                     OmiUpdateSection(isPairing: true).appears(Motion.arrives)
                 }
-                if pendantKind == .omi, pendantPairing != .paired {
+                if pick(.pendant) != PhoneAccess.noPendantIndex, pendantPairing != .paired {
                     QuietChip(title: isExpanded ? "Hide light guide" : "Show light guide") {
                         Motion.animate(Motion.onboardingStep) {
                             if isExpanded { detailsOpen.remove(access) } else { detailsOpen.insert(access) }
@@ -306,7 +310,7 @@ struct OnboardingFlowView: View {
                     }
                     .id(PhoneAccess.pendant)
                     .accessibilityIdentifier("pendant.lightGuide.open")
-                    if isExpanded { LightGuideRows(kind: .omi) }
+                    if isExpanded { LightGuideRows(kind: pendantKind) }
                 }
             } else {
                 PermissionPreviewCard(access: access)
@@ -385,6 +389,9 @@ struct OnboardingFlowView: View {
             if isNoPendantSelected {
                 // Always a way out, even with Bluetooth refused or a scan under way.
                 ActionPill(isCompact: false, title: "Continue without pendant", state: .idle) { skipAccess(access) }
+            } else if access == .pendant && capture.omiUpdate.holdsPairing {
+                // The OmiUpdateCard above owns the primary action ("Update now" / "Check again" / "Not now").
+                EmptyView()
             } else if needsSettings, state == .idle {
                 ActionPill(isCompact: false, title: GlanceCopy.openSettings, action: openAppSettings)
             } else {
@@ -562,6 +569,12 @@ struct OnboardingFlowView: View {
                     // After a failed try, the pendant it took is skipped: with several nearby (someone else's Omi), the
                     // next try takes another one.
                     await pairPendant(skippingTried: hasGivenUp)
+                    // If Bluetooth is off/unsupported, `pendantPairing` was already `.failed` so `.onChange` won't
+                    // fire; release the loading pill immediately so the user can retry or open Settings.
+                    if case .failed = pendantPairing {
+                        inFlightAccesses.remove(access)
+                        Motion.animate(Motion.standard) { stepStates[access] = .idle }
+                    }
                 } else {
                     inFlightAccesses.remove(access)
                     Motion.animate(Motion.standard) { stepStates[access] = .idle }
