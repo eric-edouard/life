@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -389,63 +389,197 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
 };
 
-/** Extracts field names from local `struct <Name>: Encodable` declarations in `LifeAPI.swift`. */
-function parseLocalEncodableStructs(swift: string): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  const declRe =
-    /(?:private\s+)?struct\s+(?<name>[A-Za-z_]\w*)\s*:\s*[^\{]*Encodable[^\{]*\{/gu;
-  for (const match of swift.matchAll(declRe)) {
-    const name = match.groups?.name;
-    if (name === undefined) {
-      continue;
+/** Recursively reads all `.swift` files under `dirs`. */
+function readSwiftSources(dirs: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) {
+        walk(full);
+      } else if (entry.endsWith(".swift")) {
+        out.set(full, readFileSync(full, "utf8"));
+      }
     }
-    // Extract balanced brace body, skipping nested structs.
-    let depth = 1;
-    let i = match.index + match[0].length;
-    const start = i;
-    while (i < swift.length && depth > 0) {
-      if (swift[i] === "{") {
+  };
+  for (const dir of dirs) {
+    walk(dir);
+  }
+  return out;
+}
+
+/** Extracts balanced delimiter body (`{...}` or `(...)`) starting right after the opening delimiter. */
+function balancedBodyAfter(
+  source: string,
+  openIdx: number,
+  openCh: "{" | "(",
+  closeCh: "}" | ")"
+): string {
+  let depth = 1;
+  let i = openIdx;
+  let inString = false;
+  while (i < source.length && depth > 0) {
+    const ch = source[i];
+    if (ch === '"' && source[i - 1] !== "\\") {
+      inString = !inString;
+    } else if (!inString) {
+      if (ch === openCh) {
         depth += 1;
-      } else if (swift[i] === "}") {
+      } else if (ch === closeCh) {
         depth -= 1;
       }
-      i += 1;
     }
-    const body = swift.slice(start, i - 1);
-    const fields: string[] = [];
-    let nested = 0;
-    for (const line of body.split("\n")) {
-      if (nested === 0) {
-        const field = /^\s*(?:let|var)\s+(?<prop>[A-Za-z_]\w*)\b/u.exec(line);
-        if (field?.groups?.prop !== undefined) {
-          fields.push(field.groups.prop);
+    i += 1;
+  }
+  return source.slice(openIdx, i - 1);
+}
+
+/** Splits comma-separated arguments at nesting depth 0 (ignoring nested `()`, `[]`, `{}` and strings). */
+function splitTopLevelArgs(argList: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inString = false;
+  let start = 0;
+  for (let i = 0; i < argList.length; i += 1) {
+    const ch = argList[i];
+    if (ch === '"' && argList[i - 1] !== "\\") {
+      inString = !inString;
+    } else if (!inString) {
+      if (ch === "(" || ch === "[" || ch === "{") {
+        depth += 1;
+      } else if (ch === ")" || ch === "]" || ch === "}") {
+        depth -= 1;
+      } else if (ch === "," && depth === 0) {
+        parts.push(argList.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+  }
+  const tail = argList.slice(start).trim();
+  if (tail !== "") {
+    parts.push(tail);
+  }
+  return parts;
+}
+
+const braceBodyAfter = (source: string, openIdx: number) =>
+  balancedBodyAfter(source, openIdx, "{", "}");
+
+interface SwiftStructFields {
+  all: string[];
+  alwaysEncoded: string[];
+}
+
+/**
+ * Parses every `struct <Name>: ... Encodable|Codable` across Swift sources into its encoded JSON keys.
+ * Honors `CodingKey` enums (`CodingKeys` / `Key`) when present (custom `encode(to:)`), otherwise reads
+ * top-level stored `let`/`var` properties (skipping `static` and computed properties) and tracks which
+ * fields are always encoded (non-optional or defaulted to non-nil, vs `nil`-defaulted optionals omitted by JSONEncoder).
+ */
+function parseSwiftEncodableStructs(
+  swiftSources: ReadonlyMap<string, string>
+): Map<string, SwiftStructFields> {
+  const map = new Map<string, SwiftStructFields>();
+  const declRe =
+    /\bstruct\s+(?<name>[A-Za-z_]\w*)\s*:\s*[^\{]*\b(?:Encodable|Codable)\b[^\{]*\{/gu;
+  for (const swift of swiftSources.values()) {
+    for (const match of swift.matchAll(declRe)) {
+      const name = match.groups?.name;
+      if (name === undefined) {
+        continue;
+      }
+      const body = braceBodyAfter(swift, match.index + match[0].length);
+
+      // Prefer explicit top-level `enum CodingKeys` / `enum Key: ... CodingKey` when declared.
+      const codingKeyRe =
+        /\benum\s+(?:CodingKeys|Key)\s*:\s*[^\{]*CodingKey[^\{]*\{/u;
+      const ckMatch = codingKeyRe.exec(body);
+      if (ckMatch !== null) {
+        const ckBody = braceBodyAfter(body, ckMatch.index + ckMatch[0].length);
+        const keys: string[] = [];
+        for (const line of ckBody.split("\n")) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith("case ")) {
+            continue;
+          }
+          for (const part of trimmed.slice(5).split(",")) {
+            const rawVal = /[=]\s*"(?<wire>[^"]+)"/u.exec(part)?.groups?.wire;
+            const ident = /^\s*(?<id>[A-Za-z_]\w*)/u.exec(part)?.groups?.id;
+            const wire = rawVal ?? ident;
+            if (wire !== undefined) {
+              keys.push(wire);
+            }
+          }
+        }
+        map.set(name, { all: keys, alwaysEncoded: keys });
+        continue;
+      }
+
+      // Otherwise parse top-level stored `let`/`var` fields (skipping `static` and computed `{` properties).
+      const all: string[] = [];
+      const alwaysEncoded: string[] = [];
+      let nested = 0;
+      for (const line of body.split("\n")) {
+        const trimmed = line.trim();
+        if (
+          nested === 0 &&
+          !trimmed.startsWith("//") &&
+          !/\bstatic\b/u.test(trimmed)
+        ) {
+          const field =
+            /^(?:(?:public|internal|private|fileprivate)\s+)?(?:let|var)\s+(?<prop>[A-Za-z_]\w*)\b(?<rest>.*)$/u.exec(
+              trimmed
+            );
+          if (field?.groups?.prop !== undefined) {
+            const rest = field.groups.rest ?? "";
+            // Skip computed properties (`var foo: Bar { ... }` where `{` precedes any `=`), keep stored defaults (`= [:]`).
+            const braceIdx = rest.indexOf("{");
+            const eqIdx = rest.indexOf("=");
+            const isComputed =
+              braceIdx !== -1 && (eqIdx === -1 || braceIdx < eqIdx);
+            if (!isComputed) {
+              all.push(field.groups.prop);
+              const isOptional = /:\s*[^=]*\?\s*(?:=\s*nil)?\s*$/u.test(rest);
+              if (!isOptional) {
+                alwaysEncoded.push(field.groups.prop);
+              }
+            }
+          }
+        }
+        for (const ch of line) {
+          if (ch === "{") {
+            nested += 1;
+          } else if (ch === "}") {
+            nested -= 1;
+          }
         }
       }
-      for (const ch of line) {
-        if (ch === "{") {
-          nested += 1;
-        } else if (ch === "}") {
-          nested -= 1;
-        }
-      }
+      map.set(name, { all, alwaysEncoded });
     }
-    map.set(name, fields);
   }
   return map;
 }
 
-/** Extracts `(toolName, argKeys)` payloads sent by `LifeAPI.swift` across `readPages` and `client.call`. */
-function extractLifeApiCallArgs(swift: string): {
+/** Extracts `(toolName, argKeys)` for EVERY `readPages` and `client.call` site in `LifeAPI.swift`. */
+function extractLifeApiCallArgs(
+  lifeApi: string,
+  swiftSources: ReadonlyMap<string, string>
+): {
   argKeys: string[];
   source: string;
   tool: string;
+  uncovered: string[];
 }[] {
-  const structs = parseLocalEncodableStructs(swift);
-  structs.set("ReadPageRequest", ["ifNot"]);
-  const extracted: { argKeys: string[]; source: string; tool: string }[] = [];
+  const structs = parseSwiftEncodableStructs(swiftSources);
+  const extracted: {
+    argKeys: string[];
+    source: string;
+    tool: string;
+    uncovered: string[];
+  }[] = [];
 
   // 1. Paged calls: `readPages("<tool>", ...)` send `limit`, `cursor`, `ifNot`, plus optional `history`.
-  for (const match of swift.matchAll(
+  for (const match of lifeApi.matchAll(
     /readPages\(\s*"(?<tool>[a-z_]+)"(?<rest>[^)]*)\)/gu
   )) {
     const tool = match.groups?.tool ?? "";
@@ -454,53 +588,162 @@ function extractLifeApiCallArgs(swift: string): {
     if (/\bhistory\s*:/u.test(rest)) {
       argKeys.push("history");
     }
-    extracted.push({ argKeys, source: "readPages", tool });
+    extracted.push({ argKeys, source: "readPages", tool, uncovered: [] });
   }
 
-  // 2. Inline dict calls: `client.call("<tool>", ["k1": ..., "k2": ...])`
-  for (const match of swift.matchAll(
-    /client\.call\(\s*"(?<tool>[a-z_]+)"\s*,\s*\[(?<dict>[^\]]+)\]/gu
-  )) {
-    const tool = match.groups?.tool ?? "";
-    const dict = match.groups?.dict ?? "";
-    const argKeys = [...dict.matchAll(/(?:^|,)\s*"(?<k>[A-Za-z_]\w*)"\s*:/gu)]
-      .map((m) => m.groups?.k ?? "")
-      .filter((k) => k !== "");
-    if (argKeys.length > 0) {
-      extracted.push({ argKeys, source: "inline-dict", tool });
+  // 2. Every `client.call("<tool>", <payloadExpr>, ...)` site in LifeAPI.swift (single-line or multi-line) — zero skips.
+  for (const match of lifeApi.matchAll(/client\.call\(/gu)) {
+    const body = balancedBodyAfter(
+      lifeApi,
+      match.index + match[0].length,
+      "(",
+      ")"
+    );
+    const args = splitTopLevelArgs(body);
+    const toolMatch = /^"(?<tool>[a-z_]+)"$/u.exec(args[0] ?? "");
+    if (toolMatch?.groups?.tool === undefined) {
+      continue;
     }
-  }
+    const tool = toolMatch.groups.tool;
+    const expr = (args[1] ?? "").trim();
 
-  // 3. Struct constructor calls: `client.call("<tool>", StructName(...))`
-  for (const match of swift.matchAll(
-    /client\.call\(\s*"(?<tool>[a-z_]+)"\s*,\s*(?<struct>[A-Z][A-Za-z_]\w*)\(/gu
-  )) {
-    const tool = match.groups?.tool ?? "";
-    const structName = match.groups?.struct ?? "";
-    const fields = structs.get(structName);
-    if (fields !== undefined) {
+    // Locate enclosing `func ... { ... }` context for variable & switch-dict resolution.
+    const beforeCall = lifeApi.slice(0, match.index);
+    const lastFuncIdx = beforeCall.lastIndexOf("func ");
+    const funcContext =
+      lastFuncIdx >= 0 ? lifeApi.slice(lastFuncIdx, match.index + 200) : "";
+
+    // Case A: Explicit empty payload `[String: String]()`.
+    if (expr === "[String: String]()" || expr === "[:]") {
       extracted.push({
-        argKeys: fields,
-        source: `struct:${structName}`,
+        argKeys: [],
+        source: "empty-dict",
         tool,
+        uncovered: [],
       });
+      continue;
     }
-  }
 
-  // 4. Local variable struct calls (e.g. `var deletion = Deletion(...)` -> `client.call("delete_from_memory", deletion)`,
-  //    `var arguments = ChatPageArguments(...)` -> `client.call("read_messaging_chat_page", arguments)`).
-  for (const [tool, structName] of [
-    ["delete_from_memory", "Deletion"],
-    ["read_messaging_chat_page", "ChatPageArguments"],
-  ] as const) {
-    const fields = structs.get(structName);
-    if (fields !== undefined) {
+    // Case B: Struct constructor `TypeName(label: ...)` or static factory `TypeName.stop`.
+    const ctorMatch = /^(?<type>[A-Z][A-Za-z_]\w*)(?<sep>\(|\.)/u.exec(expr);
+    if (ctorMatch?.groups?.type !== undefined) {
+      const typeName = ctorMatch.groups.type;
+      const info = structs.get(typeName);
+      if (info === undefined) {
+        extracted.push({
+          argKeys: [],
+          source: `struct:${typeName}`,
+          tool,
+          uncovered: [`unknown struct ${typeName}`],
+        });
+        continue;
+      }
+      let argKeys: string[];
+      if (ctorMatch.groups.sep === "(") {
+        // Explicit initializer call: combine always-encoded fields + any passed initializer labels (omitting unpassed nil optionals).
+        const ctorBody = balancedBodyAfter(expr, ctorMatch[0].length, "(", ")");
+        const passedLabels = splitTopLevelArgs(ctorBody)
+          .map((arg) => /^(?<lbl>[A-Za-z_]\w*)\s*:/u.exec(arg)?.groups?.lbl)
+          .filter((lbl): lbl is string => lbl !== undefined);
+        argKeys = [...new Set([...info.alwaysEncoded, ...passedLabels])];
+      } else {
+        argKeys = info.all;
+      }
       extracted.push({
-        argKeys: fields,
-        source: `local-struct:${structName}`,
+        argKeys,
+        source: `struct:${typeName}`,
         tool,
+        uncovered: [],
       });
+      continue;
     }
+
+    // Case C: Inline dictionary literal (including `ifNot.map { ["ifNot": $0] } ?? [:]`).
+    const dictMatch = /\[(?<dict>[^\]]+)\]/u.exec(expr);
+    if (dictMatch?.groups?.dict !== undefined) {
+      const argKeys = [
+        ...dictMatch.groups.dict.matchAll(
+          /(?:^|,)\s*"(?<k>[A-Za-z_]\w*)"\s*:/gu
+        ),
+      ]
+        .map((m) => m.groups?.k ?? "")
+        .filter((k) => k !== "");
+      extracted.push({
+        argKeys,
+        source: "inline-dict",
+        tool,
+        uncovered: argKeys.length === 0 ? [expr] : [],
+      });
+      continue;
+    }
+
+    // Case D: Identifier passed from local `let/var` or enclosing function parameter.
+    const varMatch = /^(?<var>[a-z_]\w*)$/u.exec(expr);
+    if (varMatch?.groups?.var !== undefined) {
+      const varName = varMatch.groups.var;
+      // D1: Local constructor `var/let <varName> = TypeName(`.
+      const localCtor = new RegExp(
+        `(?:let|var)\\s+${varName}\\s*=\\s*(?<type>[A-Z][A-Za-z_]\\w*)\\(`,
+        "u"
+      ).exec(funcContext);
+      if (localCtor?.groups?.type !== undefined) {
+        const typeName = localCtor.groups.type;
+        const info = structs.get(typeName);
+        extracted.push({
+          argKeys: info?.all ?? [],
+          source: `local-struct:${typeName}`,
+          tool,
+          uncovered: info === undefined ? [`unknown struct ${typeName}`] : [],
+        });
+        continue;
+      }
+
+      // D2: Function parameter `<varName>: TypeName`.
+      const paramType = new RegExp(
+        `\\b${varName}\\s*:\\s*(?<type>[A-Z][A-Za-z_]\\w*)`,
+        "u"
+      ).exec(funcContext);
+      if (paramType?.groups?.type !== undefined) {
+        const typeName = paramType.groups.type;
+        const info = structs.get(typeName);
+        extracted.push({
+          argKeys: info?.all ?? [],
+          source: `param-struct:${typeName}`,
+          tool,
+          uncovered: info === undefined ? [`unknown struct ${typeName}`] : [],
+        });
+        continue;
+      }
+
+      // D3: Switch returning inline dictionaries (`let arguments = switch ... { case ...: ["k": v] }`).
+      const switchDictKeys = [
+        ...funcContext.matchAll(/case\s+[^:]+:\s*\[(?<dict>[^\]]+)\]/gu),
+      ].flatMap((m) =>
+        [
+          ...(m.groups?.dict ?? "").matchAll(
+            /(?:^|,)\s*"(?<k>[A-Za-z_]\w*)"\s*:/gu
+          ),
+        ]
+          .map((k) => k.groups?.k ?? "")
+          .filter((k) => k !== "")
+      );
+      if (switchDictKeys.length > 0) {
+        extracted.push({
+          argKeys: [...new Set(switchDictKeys)],
+          source: `switch-dict:${varName}`,
+          tool,
+          uncovered: [],
+        });
+        continue;
+      }
+    }
+
+    extracted.push({
+      argKeys: [],
+      source: "unresolved",
+      tool,
+      uncovered: [`unresolved client.call("${tool}", ${expr})`],
+    });
   }
 
   return extracted;
@@ -558,10 +801,16 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
   });
 
   test("Direction B & C: every iPhone LifeAPI.swift tool and argument key matches current host schema and truthful v0.14.0 contract", async () => {
-    const lifeApi = readFileSync(
-      join(LIFE_CODE_DIR, "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"),
-      "utf8"
+    const swiftSources = readSwiftSources([
+      join(LIFE_CODE_DIR, "apps/ios/Kit/Sources"),
+      join(LIFE_CODE_DIR, "apps/ios/LifeWire/Sources"),
+    ]);
+    const lifeApiPath = join(
+      LIFE_CODE_DIR,
+      "apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift"
     );
+    const lifeApi =
+      swiftSources.get(lifeApiPath) ?? readFileSync(lifeApiPath, "utf8");
     const directCalls = [
       ...new Set(
         [...lifeApi.matchAll(/client\.call\(\s*"(?<tool>[a-z_]+)"/gu)].map(
@@ -569,10 +818,24 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         )
       ),
     ].filter((name) => name !== "");
-    const callPayloads = extractLifeApiCallArgs(lifeApi);
+    const callPayloads = extractLifeApiCallArgs(lifeApi, swiftSources);
 
-    expect(directCalls.length).toBeGreaterThanOrEqual(10);
-    expect(callPayloads.length).toBeGreaterThanOrEqual(15);
+    expect(directCalls.length).toBeGreaterThanOrEqual(25);
+    expect(callPayloads.length).toBeGreaterThanOrEqual(30);
+
+    // Every single `client.call` site in LifeAPI.swift must be extracted with zero unresolved sites.
+    const uncovered = callPayloads.flatMap((p) => p.uncovered);
+    expect(
+      uncovered,
+      "every LifeAPI.swift client.call site must resolve its payload keys"
+    ).toStrictEqual([]);
+    const extractedTools = new Set(callPayloads.map((p) => p.tool));
+    for (const toolName of directCalls) {
+      expect(
+        extractedTools.has(toolName),
+        `client.call("${toolName}") must be covered by payload extractor`
+      ).toBe(true);
+    }
 
     const auth = await token();
     const reply = await rpc(auth, "tools/list", {});
@@ -592,7 +855,7 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
       ).toBe(true);
     }
 
-    // Every extracted argument key sent by LifeAPI.swift (inline dict, local Encodable struct, or readPages)
+    // Every extracted argument key sent by LifeAPI.swift (inline dict, Encodable struct across Kit/LifeWire, switch dict, or readPages)
     // must be accepted by (1) live current host `tools/list`, AND (2) pinned `V0_14_0_HOST_CONTRACT` (or KNOWN_V0_14_0_ARG_GAPS).
     for (const payload of callPayloads) {
       const liveProps = Object.keys(
@@ -615,8 +878,55 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
       ).toStrictEqual([]);
     }
 
-    // Negative proofs:
-    // 1. Truthful v0.14.0 contract rejects `{ limit: 100 }` on `read_registered_agents` when not in gaps.
+    // Mutation self-tests proving the extractor genuinely catches real Swift payload regressions:
+    // 1. Mutating LifeAPI.swift `read_settings` call to pass `limit: 100` on `ReadPageRequest` is caught immediately!
+    const mutatedLifeApi = lifeApi.replace(
+      'client.call("read_settings", ReadPageRequest(ifNot: ifNot))',
+      'client.call("read_settings", ReadPageRequest(ifNot: ifNot, limit: 100))'
+    );
+    expect(mutatedLifeApi).not.toBe(lifeApi);
+    const mutatedSettingsPayload = extractLifeApiCallArgs(
+      mutatedLifeApi,
+      swiftSources
+    ).find((p) => p.tool === "read_settings");
+    expect(mutatedSettingsPayload?.argKeys).toContain("limit");
+    expect(
+      findUnsupportedArgs(
+        "read_settings",
+        mutatedSettingsPayload?.argKeys ?? [],
+        V0_14_0_HOST_CONTRACT.read_settings?.args ?? [],
+        KNOWN_V0_14_0_ARG_GAPS
+      )
+    ).toStrictEqual(["limit"]);
+
+    // 2. Mutating MainSessionRequest in MainSessionWire.swift to add an unsupported field is caught on `ask_life`!
+    const mainWirePath = join(
+      LIFE_CODE_DIR,
+      "apps/ios/LifeWire/Sources/LifeWire/Thread/MainSessionWire.swift"
+    );
+    const mutatedMainWire = new Map(swiftSources);
+    mutatedMainWire.set(
+      mainWirePath,
+      (swiftSources.get(mainWirePath) ?? "").replace(
+        "public struct MainSessionRequest: Encodable, Sendable, Equatable {",
+        "public struct MainSessionRequest: Encodable, Sendable, Equatable {\n    public var unsupportedFutureFlag: Bool?"
+      )
+    );
+    const mutatedAskPayload = extractLifeApiCallArgs(
+      lifeApi,
+      mutatedMainWire
+    ).find((p) => p.tool === "ask_life");
+    expect(mutatedAskPayload?.argKeys).toContain("unsupportedFutureFlag");
+    expect(
+      findUnsupportedArgs(
+        "ask_life",
+        mutatedAskPayload?.argKeys ?? [],
+        V0_14_0_HOST_CONTRACT.ask_life?.args ?? [],
+        KNOWN_V0_14_0_ARG_GAPS
+      )
+    ).toStrictEqual(["unsupportedFutureFlag"]);
+
+    // 3. Truthful v0.14.0 contract rejects `{ limit, cursor }` on `read_registered_agents` when not in gaps.
     expect(V0_14_0_HOST_CONTRACT.read_registered_agents?.paged).toBe(false);
     expect(
       findUnsupportedArgs(
@@ -626,14 +936,5 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
         {}
       )
     ).toStrictEqual(["limit", "cursor"]);
-    // 2. Adding a new unsupported argument to an existing direct call (e.g. `read_settings`) is caught immediately.
-    expect(
-      findUnsupportedArgs(
-        "read_settings",
-        ["ifNot", "newUnsupportedFlag"],
-        V0_14_0_HOST_CONTRACT.read_settings?.args ?? [],
-        KNOWN_V0_14_0_ARG_GAPS
-      )
-    ).toStrictEqual(["newUnsupportedFlag"]);
   });
 });

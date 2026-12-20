@@ -296,9 +296,8 @@ test("parseLsofUdpAddresses extracts direct loopback IPv4 and IPv6 addresses on 
   ]);
 });
 
-test("onboarding harness runs genuine init, loopback pairing, /mcp reads, clean stop, persisted restart, and Claude+Google synthetic cancel/retry/no-repeat-consent", async () => {
-  // Uses packaged binary when LIFE_PACKAGED_HELPER is provided (release/promotion gates); otherwise exercises
-  // the checkout entry so unit tests remain fast without compiling a 150 MB binary per run.
+test("genuine onboarding suite runs zero-fake init, loopback pairing, /mcp reads, clean stop, and persisted restart (packaged helper when LIFE_PACKAGED_HELPER is set)", async () => {
+  // Packaged helpers run the genuine zero-fake suite only (never combined with synthetic provider shims).
   const packaged = process.env.LIFE_PACKAGED_HELPER;
   const cmd =
     packaged !== undefined && packaged !== ""
@@ -310,13 +309,25 @@ test("onboarding harness runs genuine init, loopback pairing, /mcp reads, clean 
   const report = await runPackagedOnboarding({
     cmd,
     lifeCodeDir: LIFE_CODE_DIR,
-    syntheticProviders: true,
+    syntheticProviders: false,
   });
   expect(report.genuinePassed).toBe(true);
   expect(report.dataRepoHasZeroRemotes).toBe(true);
   expect(report.mcpReadsVerified).toBe(5);
   expect(report.pairedAndPersisted).toBe(true);
   expect(report.staleLockFiles).toStrictEqual([]);
+}, 90_000);
+
+test("synthetic provider onboarding drives checkout Life CLI through Claude + Google cancel/retry/no-repeat-consent", async () => {
+  const report = await runPackagedOnboarding({
+    cmd: [
+      process.execPath,
+      join(LIFE_CODE_DIR, "apps/server/src/agent-service/life-entry.ts"),
+    ],
+    lifeCodeDir: LIFE_CODE_DIR,
+    syntheticProviders: true,
+  });
+  expect(report.genuinePassed).toBe(true);
   expect(report.syntheticClaudeMarkers).toBeGreaterThanOrEqual(3);
   expect(report.syntheticGogMarkers).toBeGreaterThanOrEqual(6);
   expect(report.noRepeatConsentVerified).toBe(true);
