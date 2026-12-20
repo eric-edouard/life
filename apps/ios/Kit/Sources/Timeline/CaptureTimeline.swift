@@ -128,7 +128,7 @@ public enum CaptureTimeline {
     /// Builds continuous spans from pages, in page-index order. Every packet run plays at its page's capture time
     /// plus its chunk offset (`ClockModel.captureInstant(of:)`).
     ///
-    /// Page indices only grow, so audio is never placed before audio of a lower index: a run whose clock says
+    /// Within a recording, audio is never placed before audio of a lower index: a run whose clock says
     /// otherwise starts right where that audio ends (`overlap`). Each packet plays exactly once and none is dropped.
     /// A coarse clock (`AudioPage.clockStepMillis`) widens what counts as continuing: an Omi's records, about 100 ms
     /// each, carry whole seconds, so a run's frames play 20 ms apart from its first stamp and a stamp that jumps
@@ -138,7 +138,8 @@ public enum CaptureTimeline {
     /// `after` continues a timeline already built: the span the pages follow, so only pages after its last one are
     /// read. It must end where a break did (the next span started anew), and is not returned.
     public static func spans(
-        pages: [AudioPage], clock: ClockModel, knownGaps: Set<UInt64> = [], after seed: CaptureSpan? = nil
+        pages: [AudioPage], clock: ClockModel, knownGaps: Set<UInt64> = [], after seed: CaptureSpan? = nil,
+        independentBandWidth: UInt64? = nil
     ) -> [CaptureSpan] {
         var spans = seed.map { [$0] } ?? []
         var pending: Set<BreakReason> = []
@@ -160,12 +161,22 @@ public enum CaptureTimeline {
             for run in page.runs {
                 defer { first += run.count }
                 var start = opened.advanced(by: run.offsetMillis)
-                if let end = spans.last?.interval.upperBound {
+                if let prior = spans.last {
+                    let end = prior.interval.upperBound
                     let jump = end.distance(to: start)
                     if jump > silenceFillMillis + step { pending.insert(.timeGap) }
-                    if jump < -(continuityToleranceMillis + step) { pending.insert(.overlap) }
-                    // Jitter and overlaps start back to back; a short silence stays where the clock put it.
-                    if jump <= continuityToleranceMillis + step { start = end }
+                    // A late ring page can sort before an earlier Omi live recording. Do not carry its
+                    // end into that independent clock. Jitter still joins packets back to back.
+                    if jump < -(continuityToleranceMillis + step) {
+                        pending.insert(.overlap)
+                        let independent =
+                            independentBandWidth.map { width in
+                                prior.pages.upperBound / width != page.index / width
+                            } ?? false
+                        if !independent { start = end }
+                    } else if jump <= continuityToleranceMillis + step {
+                        start = end
+                    }
                 }
                 let placed = PlacedRun(page: page.index, packets: first..<first + run.count, start: start)
                 if let last = spans.indices.last, pending.isEmpty {

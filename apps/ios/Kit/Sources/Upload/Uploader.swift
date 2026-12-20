@@ -2,6 +2,7 @@ import BackgroundWork
 import AudioPipeline
 import CryptoKit
 import Foundation
+import PendantProtocol
 import ServerAPI
 import SourceStore
 import Timeline
@@ -172,14 +173,18 @@ public actor Uploader {
         let pressInstants: [CaptureInstant] = pendingPresses.map(\.at)
         let unsent: CaptureInstant? = try await sendSpeech(
             timeline, heardThrough: heard, state: &state, pressInstants: pressInstants)
-        let sentThrough: CaptureInstant? = unsent ?? heard
+        let pending = try await scanner.pendingStart(from: state.nextPage)
+        var sentThrough: CaptureInstant? = unsent ?? heard
+        if let pending, deviceID == DeviceKind.omi.deviceID {
+            sentThrough = sentThrough.map { min($0, pending) }
+        }
         try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)
         var provenCoverage: CaptureInstant? = analyzed
         if let unsent {
             let beforeUnsent: CaptureInstant = unsent.advanced(by: -1)
             provenCoverage = provenCoverage.map { min($0, beforeUnsent) }
         }
-        if let nextStart: CaptureInstant = try await timeline.start(ofPage: state.nextPage) {
+        if let nextStart = pending {
             let beforeNextPage: CaptureInstant = nextStart.advanced(by: -1)
             provenCoverage = provenCoverage.map { min($0, beforeNextPage) }
         }
@@ -299,7 +304,9 @@ public actor Uploader {
         let deadline = ContinuousClock.now + configuration.budget
         var span = Self.windowMillis
         var refused: UInt64?
-        while let from = try await timeline.start(ofPage: state.nextPage), from < end {
+        while let run = try await scanner.firstRun(from: state.nextPage), run.start < end {
+            let from = run.start
+            let timeline = timeline.recording(at: run.page)
             try Task.checkCancellation()
             let cursor = state.nextPage
             let held = try await heldPages(from: cursor)
@@ -478,26 +485,37 @@ public actor Uploader {
 
     // MARK: Timeline
 
-    /// Sends the spans owed (`factsFrom` on) in batches, with how far the phone has heard and sent. Each batch sent
-    /// moves `factsFrom` past it.
+    /// Page by (start, first page). Overlapping recordings can share a start or end in reverse order.
+    /// Keep facts owed until the last batch succeeds. Retried facts upsert by first page.
     private func sendTimeline(
         _ timeline: TimelineSnapshot, heard: CaptureInstant?, sentThrough: CaptureInstant?, state: inout State
     ) async throws {
         guard let heard else { return }
         var from = timeline.factsFrom
+        var previous: CaptureSpan?
         var moved = heard != state.heardThrough || sentThrough != saidSentThrough
         let pauses = TimelineScanner.pauses(try await source.recordingChanges(deviceID: deviceID))
         while moved || from != nil {
             var spans: [CaptureSpan] = []
             if let from {
                 spans = try await timeline.spans(
-                    overlapping: from..<CaptureInstant(millis: .max), limit: configuration.spansPerRequest)
+                    overlapping: from..<CaptureInstant(millis: .max), limit: configuration.spansPerRequest,
+                    after: previous)
             }
-            var after: CaptureInstant?
-            if let first = spans.first { after = try await timeline.audioEnd(atOrBefore: first.interval.lowerBound) }
-            let facts = FactsBuilder.spans(
-                spans, windows: try await timeline.windows(overlapping: spans.map(\.interval)), pauses: pauses,
-                after: after)
+            var facts: [TimelineFacts.Span] = []
+            var remaining = spans[...]
+            var after = previous?.interval.upperBound
+            if after == nil, let first = spans.first {
+                after = try await timeline.audioEnd(atOrBefore: first.interval.lowerBound)
+            }
+            while let first = remaining.first {
+                let recording = timeline.recording(at: first.pages.lowerBound)
+                let group = remaining.prefix { recording.band?.contains($0.pages.lowerBound) ?? true }
+                let windows = try await recording.windows(overlapping: group.map(\.interval))
+                facts += FactsBuilder.spans(Array(group), windows: windows, pauses: pauses, after: after)
+                after = group.last?.interval.upperBound
+                remaining = remaining.dropFirst(group.count)
+            }
             try await client.putTimeline(
                 source: deviceID, TimelineFacts(heardThrough: heard.date, sentThrough: sentThrough?.date, spans: facts))
             state.heardThrough = heard
@@ -505,9 +523,12 @@ public actor Uploader {
             saidSentThrough = sentThrough
             moved = false
             if let start = from {
-                let through = spans.count == configuration.spansPerRequest ? spans.last?.interval.upperBound : nil
-                try await scanner.factsSent(from: start, through: through)
-                from = through
+                if spans.count == configuration.spansPerRequest, let last = spans.last {
+                    previous = last
+                } else {
+                    try await scanner.factsSent(from: start, through: nil)
+                    from = nil
+                }
             }
         }
     }
@@ -523,7 +544,7 @@ public actor Uploader {
         let timeline = try await scanner.scan()
         let sent = server.sentThrough.map(CaptureInstant.init) ?? CaptureInstant(millis: .min)
         let spans = try await timeline.spans(overlapping: sent..<CaptureInstant(millis: .max))
-        let first = spans.lazy.flatMap(\.runs).first { $0.end > sent }
+        let first = spans.compactMap { $0.runs.first { $0.end > sent } }.min { $0.page < $1.page }
         // Nothing stored here reaches it yet: wait, rather than start below it.
         if first == nil, server.sentThrough != nil { return nil }
         // A page stored late below it was the last install's to send: the marker would rewind the cursor to it.

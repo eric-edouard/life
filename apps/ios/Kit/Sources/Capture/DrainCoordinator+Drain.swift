@@ -137,13 +137,13 @@ extension DrainCoordinator {
             if let explicit = info?.flashLifeEvidence {
                 explicit
             } else if session?.kind == .omi {
-                "omi-ring-unnamed"
+                FlashLife.unnamedOmiEvidence
             } else {
                 nil
             }
         let life: FlashLife
         do {
-            if evidence == "omi-ring-unnamed", let ring = (session?.codec as? OmiCodec)?.ring {
+            if evidence == FlashLife.unnamedOmiEvidence, let ring = (session?.codec as? OmiCodec)?.ring {
                 life = try await sink.unnamedOmiRing(deviceID: deviceID, read: ring.read, write: ring.write)
             } else {
                 life = try await sink.flashLife(deviceID: deviceID, evidence: evidence)

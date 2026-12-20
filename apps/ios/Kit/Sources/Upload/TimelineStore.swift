@@ -123,6 +123,27 @@ final class TimelineStore {
                 [device, high])
     }
 
+    /// Check only the first stamp of each Omi band. A prior placement may have carried a later ring
+    /// timestamp into this band. Rebuild derived spans only, leaving the page and upload journals alone.
+    func displacedBand(deviceID: String) throws -> UInt64? {
+        var lower: UInt64 = 0
+        while lower <= UInt64(Int64.max),
+            let (first, start) = try db.query(
+                "SELECT first_page, start_ms FROM spans WHERE device_id = ?1 AND first_page >= ?2 ORDER BY first_page LIMIT 1",
+                [.text(deviceID), .int(Int64(lower))], row: { (UInt64($0.int(0)), $0.int(1)) }
+            ).first
+        {
+            if lower > 0, let cached = try page(deviceID: deviceID, index: first), let page = cached,
+                let step = page.clockStepMillis,
+                start - page.deviceMillis > step + CaptureTimeline.continuityToleranceMillis
+            {
+                return first
+            }
+            lower = FlashLife.band(containing: first).upperBound
+        }
+        return nil
+    }
+
     /// The last two spans starting below page `index`, latest first.
     func spans(deviceID: String, startingBelow index: UInt64) throws -> [CaptureSpan] {
         try decode(
@@ -131,10 +152,21 @@ final class TimelineStore {
     }
 
     /// Spans overlapping `range`, in order: the first `limit`.
-    func spans(deviceID: String, overlapping range: Range<CaptureInstant>, limit: Int = .max) throws -> [CaptureSpan] {
-        try decode(
-            "SELECT json FROM spans WHERE device_id = ?1 AND end_ms > ?2 AND start_ms < ?3 ORDER BY first_page LIMIT ?4",
-            [.text(deviceID), .int(range.lowerBound.millis), .int(range.upperBound.millis), .int(Int64(limit))])
+    func spans(
+        deviceID: String, overlapping range: Range<CaptureInstant>, limit: Int = .max,
+        after: CaptureSpan? = nil
+    ) throws -> [CaptureSpan] {
+        var parameters: [SQLValue] = [
+            .text(deviceID), .int(range.lowerBound.millis), .int(range.upperBound.millis), .int(Int64(limit)),
+        ]
+        var next = ""
+        if let after {
+            next = " AND (start_ms, first_page) > (?5, ?6)"
+            parameters += [.int(after.interval.lowerBound.millis), .int(Int64(after.pages.lowerBound))]
+        }
+        return try decode(
+            "SELECT json FROM spans WHERE device_id = ?1 AND end_ms > ?2 AND start_ms < ?3" + next
+                + " ORDER BY start_ms, first_page LIMIT ?4", parameters)
     }
 
     /// The first span starting above page `index`.
@@ -142,6 +174,14 @@ final class TimelineStore {
         try decode(
             "SELECT json FROM spans WHERE device_id = ?1 AND first_page > ?2 ORDER BY first_page LIMIT 1",
             [.text(deviceID), .int(Int64(index))])
+    }
+
+    /// Upcoming Omi recordings may begin before the first unsent page in the current one.
+    func earliestStart(deviceID: String, above page: UInt64) throws -> CaptureInstant? {
+        try db.query(
+            "SELECT MIN(start_ms) FROM spans WHERE device_id = ?1 AND first_page > ?2",
+            [.text(deviceID), .int(Int64(page))]
+        ) { $0.isNull(0) ? nil : CaptureInstant(millis: $0.int(0)) }.first ?? nil
     }
 
     /// The latest end of a span ending at or before `instant`.

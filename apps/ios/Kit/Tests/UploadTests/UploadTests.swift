@@ -832,7 +832,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(body["pressedAt"] as? String != nil)
 }
 
-@Test(arguments: ["omi-live-test", "omi-ring-unnamed"], [nil, false, true] as [Bool?])
+@Test(arguments: ["omi-live-test", "omi-ring-legacy"], [nil, false, true] as [Bool?])
 func legacyLivePackedOmiRecordsUploadThroughTimelineAndClearNotOnTheMac(evidence: String, restored: Bool?) async throws
 {
     let host = "omi-legacy-live-\(UUID().uuidString).test"
