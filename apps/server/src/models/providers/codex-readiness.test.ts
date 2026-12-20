@@ -511,6 +511,7 @@ describe("Mac ChatGPT login", () => {
         Promise.resolve({
           ok: true as const,
           binary: stagedAt("f", "/verified/codex"),
+          rejections: [],
         }),
       runExec: (args, opts) => {
         const scope = opts?.env?.CODEX_HOME === home ? "life" : "native";
@@ -591,6 +592,7 @@ it("leaves the Mac unlinked if sign-in is cancelled and permits a fresh retry", 
         Promise.resolve({
           ok: true as const,
           binary: stagedAt("f", "/verified/codex"),
+          rejections: [],
         }),
     };
     expect(
