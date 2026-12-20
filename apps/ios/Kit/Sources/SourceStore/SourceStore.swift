@@ -62,7 +62,9 @@ public actor SourceStore: PageSink {
     /// Test seam: `false` skips the disk flushes that make a write durable, for tests of logic rather than crashes.
     private let flushes: Bool
     /// Test seam: stands in for an error SQLite reports after the receipt's COMMIT is already durable.
-    var afterReceiptCommit: () throws -> Void = {}
+    var afterReceiptCommit: () throws -> Void = {
+        // No-op in production; tests override this to simulate a post-commit error.
+    }
 
     /// Package-only crash rendezvous; nil in the app and never changes durability ordering.
     package enum DurabilityCheckpoint: Sendable { case packSynced, receiptCommitted }

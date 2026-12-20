@@ -49,7 +49,9 @@ public struct VoiceProfileChecks: Sendable {
     private var applied = 0
     public private(set) var hasProfile: Bool?
 
-    public init() {}
+    public init() {
+        // All check counters start at zero with no profile result yet.
+    }
 
     public mutating func begin() -> Int {
         issued += 1

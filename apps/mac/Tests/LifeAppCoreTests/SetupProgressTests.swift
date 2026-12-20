@@ -62,13 +62,19 @@ import Testing
                 line("private URL"); return 0
             },
             computer: { fatalError() }, languageMode: { _, _ in fatalError() },
-            icloudAccounts: { "" }, open: { _ in }, activate: {}, closeWindow: {},
-            signIn: { _, _, _, _ in }, qrImage: { _ in nil },
+            icloudAccounts: { "" },
+            open: { _ in /* Stubbed UI action unused in progress reporting tests. */ },
+            activate: { /* Stubbed UI action unused in progress reporting tests. */  },
+            closeWindow: { /* Stubbed UI action unused in progress reporting tests. */  },
+            signIn: { _, _, _, _ in /* Stubbed UI action unused in progress reporting tests. */ },
+            qrImage: { _ in nil },
             defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
         await host.progress.read()
         _ = await host.run(["connect-google", "example@example.test"])
         for provider in ["claude", "codex", "openrouter", "unknown"] {
-            _ = await host.stream(["sign-in", provider]) { _ in }
+            _ = await host.stream(["sign-in", provider]) { _ in
+                // Stream output is ignored for sign-in provider mapping checks.
+            }
         }
         _ = await host.stream(["sign-in", "codex", "setup"]) { line in
             #expect(line == "private URL")

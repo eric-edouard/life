@@ -3,7 +3,7 @@ import LifeAppWire
 import Observation
 
 /// Only fixed setup events reach the helper. It checks the stored switch and phone again before every capture.
-@MainActor @Observable
+@preconcurrency @MainActor @Observable
 public final class SetupProgress {
     enum Operation: String {
         case folders = "backup-folders"
@@ -33,6 +33,7 @@ public final class SetupProgress {
     /// In-memory enum-only timeline for local `"Copy diagnostics…"`, recorded even when remote setup reporting is off.
     public private(set) var recentEvents: [DiagnosticsExport.EventRecord] = []
 
+    @preconcurrency
     public init(firstStall: Duration = .seconds(120), run: @escaping @MainActor ([String]) async -> SetupHost.Ran) {
         self.run = run
         self.firstStall = firstStall

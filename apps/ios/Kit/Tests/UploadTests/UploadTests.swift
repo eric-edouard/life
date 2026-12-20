@@ -153,7 +153,9 @@ final class RebuildServer: URLProtocol {
 
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    override func stopLoading() {}
+    override func stopLoading() {
+        // Fake URLProtocol completes synchronously; nothing to cancel.
+    }
 
     override func startLoading() {
         let host = request.url?.host() ?? ""
@@ -256,14 +258,18 @@ private func dictationPage(_ range: Range<CaptureInstant>, withdrawn: [Int] = []
 
 /// The feed bringing the Mac's dictation over `range` into the library.
 private func dictation(_ range: Range<CaptureInstant>, into library: LibraryStore) async throws {
-    try await library.apply(feed: Data(dictationPage(range).utf8)) { _ in }
+    try await library.apply(feed: Data(dictationPage(range).utf8)) { _ in
+        // Progress callbacks are unneeded in this test fixture.
+    }
 }
 
 /// The uploader over a scanner fixture, against `RebuildServer` at `host`.
 func makeUploader(
     _ fixture: ScannerFixture, host: String, rendersAudio: Bool = false,
     configuration: Uploader.Configuration = .init(),
-    event: @escaping AppEvent = { _, _ in }
+    event: @escaping AppEvent = { _, _ in
+        // Default fixture ignores analytics events.
+    }
 ) throws -> Uploader {
     try Uploader(
         source: fixture.source, scanner: try fixture.scanner(), client: RebuildServer.client(host),
@@ -829,7 +835,7 @@ private func lose(_ fixture: ScannerFixture, where isLost: (UInt64) -> Bool) thr
     #expect(posted.count == 1)
     let body = try #require(JSONSerialization.jsonObject(with: posted[0].body) as? [String: Any])
     #expect(body["id"] as? String == "omi-press-1")
-    #expect(body["pressedAt"] as? String != nil)
+    #expect(body["pressedAt"] is String)
 }
 
 @Test(arguments: ["omi-live-test", "omi-ring-legacy"], [nil, false, true] as [Bool?])
