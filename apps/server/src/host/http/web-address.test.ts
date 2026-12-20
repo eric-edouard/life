@@ -587,10 +587,11 @@ describe("web-address-simultaneous-failure-regressions", () => {
         cert.mock.calls.length,
         fetchSpy.mock.calls.length,
         logSpy.mock.calls.some(
-          ([event, fields]: [string, { error: unknown; step: string }]) =>
+          ([event, fields]) =>
             event === "run.error" &&
-            fields.step === "web-address.transparency" &&
-            String(fields.error).includes("cert spotter offline")
+            fields?.step === "web-address.transparency" &&
+            typeof fields.error === "string" &&
+            fields.error.includes("cert spotter offline")
         ),
       ]).toStrictEqual([true, 1, 1, true]);
     } finally {

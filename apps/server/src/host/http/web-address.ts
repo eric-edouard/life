@@ -569,7 +569,12 @@ function changeAddress(name: string) {
     writeState({ ...state, pendingName: name });
     const answer = await askRelay({ op: "alias", original, name });
     const address = `${name}.hostedbyme.app`;
-    if (answer.address !== address || answer.name !== name) {
+    if (
+      !("address" in answer) ||
+      !("name" in answer) ||
+      answer.address !== address ||
+      answer.name !== name
+    ) {
       const refused = relayErrorTextOf(
         "error" in answer ? answer.error : undefined,
         "Unexpected relay response"
