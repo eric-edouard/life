@@ -130,6 +130,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
   Record<RouteAdmission, readonly string[]>
 > = {
   "his-app": [
+    "/artifacts/*",
     "/files/*",
     "/chat-files/*",
     "/web-address/proof",

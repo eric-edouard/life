@@ -18,6 +18,7 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal } from "../connector/local-key";
 import { isPairedClient } from "../connector/oauth-store";
+import { artifactRoutes } from "./artifact-routes";
 import { askFileRoutes } from "./ask-files-routes";
 import type { Admitted } from "./auth";
 import { admittedPort, ownerTokens } from "./auth";
@@ -225,6 +226,7 @@ export function publicPortRoutes(
   }
   // Ask Life's files keep their own cap, so they come before Life's own.
   routes
+    .route("/", artifactRoutes())
     .route("/", askFileRoutes())
     .route("/", chatFileRoutes())
     .route("/", webAddressRoutes())

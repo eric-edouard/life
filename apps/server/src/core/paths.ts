@@ -124,6 +124,8 @@ export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 /** A worker's files saved from a signed-in site, one folder per card, deleted with its browser (`sign-in-by-his-word.ts`); never exported. */
 export const SIGN_IN_FILES = join(LIFE_STATE_DIR, "sign-in-files");
+/** Private artifact drafts, preferences and local publication state (`host/outputs/artifact-store.ts`), outside memory and imports. */
+export const ARTIFACTS_DIR = join(LIFE_STATE_DIR, "artifacts");
 // ponytail: each run leaves its ~24 KB copy for the OS to clear (an exit hook doesn't fire under bun test); delete
 // old ones here if the temp folder ever matters.
 function copied(from: string) {

@@ -74,6 +74,8 @@ public protocol LifeAPI: Sendable {
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
     func readFile(_ id: String, for target: PairingTarget) async throws -> Data
+    /// Fetches and verifies one private artifact preview over the paired channel (`GET /artifacts/<id>/revisions/<rev>/...`).
+    func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws -> ArtifactPreviewPayload
     /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`; with
     /// `thumb`, a picture of it for a tile (`?form=thumb`: a photo as it is, a video's poster frame).
     func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> Data
@@ -321,6 +323,12 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func readFile(_ id: String, for target: PairingTarget) async throws -> Data {
         try await client.readFile(id, for: target)
+    }
+
+    public func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws
+        -> ArtifactPreviewPayload
+    {
+        try await client.readArtifactPreview(ref, for: target)
     }
 
     public func readCardFile(_ card: String, index: Int, thumb: Bool, for target: PairingTarget) async throws -> Data {

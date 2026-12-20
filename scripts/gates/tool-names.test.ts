@@ -37,6 +37,7 @@ const SWIFT_TOOL_CALL = /\b(?:call|readPages)\(\s*"(?<tool>[a-z][a-z0-9_]*)"/gu;
 const REGISTERED_AGENT_TOOL_FILES = [
   "agent-service/registered-agent-tools/work-tools.ts",
   "agent-service/registered-agent-tools/main-session-tools.ts",
+  "agent-service/registered-agent-tools/artifact-tools.ts",
   "agent-service/registered-agent-tools/outside-work-tools.ts",
 ];
 // Embedded T3 task tools `send-guard.ts` allows an agent to call (`T3_TASK_TOOL`), parsed without importing `agent-service/`.

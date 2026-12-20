@@ -21,6 +21,7 @@ import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCallerOf } from "./agent-tool-caller";
+import { artifactToolsOf } from "./artifact-tools";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
@@ -101,6 +102,7 @@ const wholeTextOf = (line: string, page: string | undefined) =>
 const registeredAgentToolsOf = (agentService: AgentService, id: string) => [
   ...workToolsOf(agentService, id),
   ...mainSessionToolsOf(agentService),
+  ...artifactToolsOf(agentService),
   ...outsideWorkToolsOf(agentService, id),
 ];
 

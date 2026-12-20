@@ -129,6 +129,8 @@ test("boundary-inventory rejects a route added without the admission", async () 
 // start without one, a path with no route stays 404, and no row opens a route that serves his data.
 const HIS_DATA = [
   "/mcp",
+  "/artifacts/x/revisions/y/manifest",
+  "/artifacts/x/revisions/y/preview",
   "/files",
   "/files/x",
   "/chat-files/x",

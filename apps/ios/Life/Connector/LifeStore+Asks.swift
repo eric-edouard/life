@@ -48,6 +48,17 @@ extension LifeStore {
         return url
     }
 
+    /// Fetches and independently verifies one private artifact preview over the paired channel, bound to the current
+    /// pairing generation so a re-pair mid-download never shows a stale computer's artifact.
+    func artifactPreview(_ ref: ArtifactRef) async -> ArtifactPreviewPayload? {
+        guard let life = pairedLife else { return nil }
+        guard
+            let payload = try? await api.readArtifactPreview(ref, for: life.target),
+            life.generation == parties.generation.current
+        else { return nil }
+        return payload
+    }
+
     /// A file opened full page, on the phone: his ask's as `fileOnPhone(_:)` keeps it; a card's or a chat's read from Life
     /// once into its page's own files (`PageTempFiles`, deleted when the page closes), so nothing of a card or a chat outlives its page. Nil
     /// when Life has no file to give or the pairing changed mid-download.

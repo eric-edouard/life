@@ -407,8 +407,11 @@ struct RootView: View {
     /// 17 Dec 2026).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
-            // A file fills its page: nothing to ask there.
-            if case .file? = page {} else { askField }
+            // A file or artifact preview fills its page: nothing to ask there.
+            switch page {
+            case .file?, .artifact?: EmptyView()
+            default: askField
+            }
             CompactTabsSlot()
         }
     }
@@ -516,6 +519,14 @@ struct RootView: View {
         dismissKeyboard()
         let destination: OutsideThread
         switch LifeRefPage.forLink(ref, kind: kind, hasHeldAsk: life.cards.ask(ref) != nil) {
+        case .artifact:
+            guard let parsed = ArtifactRef(parsing: ref) else { return }
+            if replaceAll {
+                door.replace(with: .artifact(ArtifactPresentation(ref: parsed, title: name)))
+            } else {
+                door.open(.artifact(ArtifactPresentation(ref: parsed, title: name)))
+            }
+            return
         case .matter:
             destination = .matter(
                 MatterPresentation(

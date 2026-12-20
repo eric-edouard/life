@@ -215,3 +215,21 @@ func aQuoteKeepsItsSourceLineWhereverItIsWritten(markdown: String) throws {
     #expect(QuoteSource([Inline("an episode, 2 Dec")]).channel == .heard)
     #expect(QuoteSource([Inline("7 Dec")]).link == nil && QuoteSource([Inline("7 Dec")]).channel == nil)
 }
+
+@Test func artifactPreviewLinksParseAsReachableLifeRefs() throws {
+    let ref = "artifact:art_0123456789abcdef/rev_fedcba9876543210"
+    let blocks = ContextMarkdown.blocks(
+        "Open [Lisbon Weekend](life:\(ref)) or [Split \\[Draft\\]](life:\(ref))."
+    )
+    guard case .paragraph(let runs) = try #require(blocks.first) else {
+        Issue.record("expected paragraph")
+        return
+    }
+    let links = runs.compactMap(\.link)
+    #expect(
+        links == [
+            .life(ref: ref, words: "Lisbon Weekend"),
+            .life(ref: ref, words: "Split [Draft]"),
+        ]
+    )
+}

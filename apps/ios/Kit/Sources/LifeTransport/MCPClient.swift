@@ -482,4 +482,47 @@ extension MCPClient {
         default: throw URLError(.badServerResponse)
         }
     }
+
+    /// Fetches a private artifact manifest and wrapper HTML over the authenticated paired channel and independently
+    /// verifies the SHA-256 wrapper digest and manifest digest header before returning bytes.
+    func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws -> ArtifactPreviewPayload {
+        let pairing = try await session.pairing(for: target)
+        let bearer = try await session.bearer(of: pairing)
+
+        func get(_ path: String, maxBytes: Int) async throws -> (Data, HTTPURLResponse) {
+            var request = URLRequest(url: pairing.origin.appending(path: path))
+            request.macLink = pairing.macLink
+            request.timeoutInterval = 30
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+            try Task.checkCancellation()
+            let (data, response) = try await http.data(for: request, followingRedirects: false)
+            guard response.statusCode == 200, data.count <= maxBytes else {
+                throw URLError(.badServerResponse)
+            }
+            return (data, response)
+        }
+
+        let basePath = "artifacts/\(ref.artifactId)/revisions/\(ref.revisionId)"
+        let (manifestData, _) = try await get("\(basePath)/manifest", maxBytes: 65_536)
+        let envelope = try JSONDecoder.json().decode(ArtifactPreviewManifestEnvelope.self, from: manifestData)
+        let manifest = envelope.manifest
+        guard manifest.artifactId == ref.artifactId, manifest.revisionId == ref.revisionId else {
+            throw URLError(.cannotParseResponse)
+        }
+
+        let (previewData, previewResponse) = try await get("\(basePath)/preview", maxBytes: 2 * 1024 * 1024)
+        let computedWrapperDigest = sha256Hex(previewData)
+        let headerDigest = previewResponse.value(forHTTPHeaderField: "X-Life-Artifact-Digest")
+        let contentType = previewResponse.value(forHTTPHeaderField: "Content-Type")?.lowercased() ?? ""
+        guard contentType.hasPrefix("application/octet-stream"),
+            computedWrapperDigest == manifest.wrapperDigest,
+            headerDigest == manifest.digest,
+            let html = String(data: previewData, encoding: .utf8)
+        else {
+            throw URLError(.cannotParseResponse)
+        }
+        return ArtifactPreviewPayload(manifest: manifest, wrapperHTML: html, verifiedDigest: manifest.digest)
+    }
 }

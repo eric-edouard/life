@@ -1,0 +1,104 @@
+#if canImport(WebKit)
+    import Foundation
+    import LifeWire
+    import WebKit
+
+    /// Private in-memory `WKURLSchemeHandler` serving only the verified inner artifact document at
+    /// `life-preview://local/content`. Zero disk reads, zero network access and zero local servers.
+    public final class ArtifactPreviewSchemeHandler: NSObject, WKURLSchemeHandler {
+        private let documentData: Data
+
+        public init(documentData: Data) {
+            self.documentData = documentData
+            super.init()
+        }
+
+        public func webView(_: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+            let method = (urlSchemeTask.request.httpMethod ?? "GET").uppercased()
+            guard method == "GET",
+                let url = urlSchemeTask.request.url,
+                url.absoluteString == ArtifactPreviewScheme.contentURLString
+            else {
+                urlSchemeTask.didFailWithError(URLError(.unsupportedURL))
+                return
+            }
+            let response = URLResponse(
+                url: url,
+                mimeType: "text/html",
+                expectedContentLength: documentData.count,
+                textEncodingName: "utf-8"
+            )
+            urlSchemeTask.didReceive(response)
+            urlSchemeTask.didReceive(documentData)
+            urlSchemeTask.didFinish()
+        }
+
+        public func webView(_: WKWebView, stop _: any WKURLSchemeTask) {
+            // Responses complete synchronously from in-memory bytes.
+        }
+
+        deinit {
+            // Explicit deinitializer for SwiftLint `required_deinit`.
+        }
+    }
+
+    /// Shared WebKit configuration, rule compilation and navigation policy for isolated offline artifact previews
+    /// (used by both the iOS app preview and macOS Kit regression tests).
+    @preconcurrency @MainActor
+    public enum ArtifactPreviewWebKit {
+        /// Compiles the fail-closed content blocking rule list for artifact preview WebViews.
+        public static func compileBlockingRules(
+            identifier: String = ArtifactContentBlocking.identifier
+        ) async -> WKContentRuleList? {
+            guard let store = WKContentRuleListStore.default() else { return nil }
+            return try? await store.compileContentRuleList(
+                forIdentifier: identifier,
+                encodedContentRuleList: ArtifactContentBlocking.rulesJSON
+            )
+        }
+
+        /// Builds a non-persistent `WKWebViewConfiguration` with content JS disabled, the private in-memory scheme
+        /// handler registered for `life-preview`, fail-closed network blocking rules installed, and (for interactive HTML
+        /// only) the reviewed declarative runtime injected in `.defaultClient`.
+        public static func makeConfiguration(
+            documentData: Data,
+            contentRuleList: WKContentRuleList,
+            enablesReviewedInteractiveRuntime: Bool
+        ) -> WKWebViewConfiguration {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+            configuration.setURLSchemeHandler(
+                ArtifactPreviewSchemeHandler(documentData: documentData),
+                forURLScheme: ArtifactPreviewScheme.scheme
+            )
+            configuration.userContentController.add(contentRuleList)
+            if enablesReviewedInteractiveRuntime {
+                let userScript = WKUserScript(
+                    source: ArtifactInteractiveRuntime.source,
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: false,
+                    in: .defaultClient
+                )
+                configuration.userContentController.addUserScript(userScript)
+            }
+            return configuration
+        }
+
+        /// Enforces `allowsContentJavaScript = false` on every navigation and permits only `about:blank` in the main frame
+        /// and `life-preview://local/content` in the sandboxed subframe.
+        public static func decidePolicy(
+            for navigationAction: WKNavigationAction,
+            preferences: WKWebpagePreferences
+        ) -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+            preferences.allowsContentJavaScript = false
+            guard let targetFrame = navigationAction.targetFrame,
+                let url = navigationAction.request.url,
+                ArtifactNavigationPolicy.isAllowed(url, isMainFrame: targetFrame.isMainFrame)
+            else {
+                return (.cancel, preferences)
+            }
+            return (.allow, preferences)
+        }
+    }
+#endif

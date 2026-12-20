@@ -127,6 +127,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
 
     func uploadFile(_: Data, type _: String, for _: PairingTarget) -> String { "file_1" }
     func readFile(_: String, for _: PairingTarget) -> Data { Data() }
+    func readArtifactPreview(_: ArtifactRef, for _: PairingTarget) async throws -> ArtifactPreviewPayload {
+        throw MCPError.failed("unused")
+    }
     func readCardFile(_: String, index _: Int, thumb _: Bool, for _: PairingTarget) -> Data { Data() }
     let chatFileReads = Mutex(0)
     /// Each chat file asked, as "token form".

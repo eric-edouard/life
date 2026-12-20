@@ -3,6 +3,7 @@
 import Foundation
 import Synchronization
 import Testing
+import Wire
 
 private func client(
     host: String, access: String = "access-1",
@@ -477,4 +478,69 @@ private func header(_ seen: Seen, _ name: String) -> String? {
         #expect(phone?.advice == .updatePhone)
         #expect(phone?.pilotBuild == "20261218.1422")
     }
+}
+
+@Test func artifactPreviewVerifiesWrapperDigestAndRejectsTampering() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let ref = try #require(ArtifactRef(parsing: "artifact:art_0123456789abcdef/rev_fedcba9876543210"))
+    let wrapper = "<!doctype html><html><body><iframe sandbox=\"\" srcdoc=\"hi\"></iframe></body></html>"
+    let wrapperDigest = sha256Hex(Data(wrapper.utf8))
+    let manifestDigest = sha256Hex(Data("manifest".utf8))
+    let manifestJSON = """
+        {"manifest":{"artifactId":"\(ref.artifactId)","revisionId":"\(ref.revisionId)","title":"Kyoto Guide","format":"markdown","digest":"\(manifestDigest)","wrapperDigest":"\(wrapperDigest)","documentDigest":"\(wrapperDigest)","bytes":\(wrapper.utf8.count),"warnings":[]}}
+        """
+
+    let goodClient = client(host: host) { request in
+        if request.url.path.hasSuffix("/manifest") {
+            return .json(manifestJSON)
+        }
+        return Reply(
+            status: 200,
+            headers: [
+                "Cache-Control": "no-store",
+                "Content-Disposition": "attachment; filename=\"artifact-preview.bin\"",
+                "Content-Type": "application/octet-stream",
+                "X-Content-Type-Options": "nosniff",
+                "X-Life-Artifact-Digest": manifestDigest,
+            ],
+            chunks: [Data(wrapper.utf8)]
+        )
+    }
+    let loaded = try await goodClient.readArtifactPreview(ref, for: target)
+    #expect(loaded.manifest.title == "Kyoto Guide")
+    #expect(loaded.wrapperHTML == wrapper)
+    #expect(loaded.verifiedDigest == manifestDigest)
+
+    // Preview served as text/html instead of application/octet-stream must be rejected.
+    let htmlContentTypeClient = client(host: host) { request in
+        if request.url.path.hasSuffix("/manifest") {
+            return .json(manifestJSON)
+        }
+        return Reply(
+            status: 200,
+            headers: [
+                "Content-Type": "text/html; charset=utf-8",
+                "X-Life-Artifact-Digest": manifestDigest,
+            ],
+            chunks: [Data(wrapper.utf8)]
+        )
+    }
+    await #expect(throws: URLError.self) { _ = try await htmlContentTypeClient.readArtifactPreview(ref, for: target) }
+
+    // Tampered bytes must fail closed even if header digest and content type match.
+    let tamperedClient = client(host: host) { request in
+        if request.url.path.hasSuffix("/manifest") {
+            return .json(manifestJSON)
+        }
+        return Reply(
+            status: 200,
+            headers: [
+                "Content-Type": "application/octet-stream",
+                "X-Life-Artifact-Digest": manifestDigest,
+            ],
+            chunks: [Data((wrapper + "<script>evil()</script>").utf8)]
+        )
+    }
+    await #expect(throws: URLError.self) { _ = try await tamperedClient.readArtifactPreview(ref, for: target) }
 }

@@ -41,6 +41,8 @@ enum OutsideThread {
     case camera(picked: (UIImage) -> Void)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
+    /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
+    case artifact(ArtifactPresentation)
     /// His archived chats, pushed on Messaging from "Archived (N)" (`ArchivedChats`).
     case archivedChats
     /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
@@ -91,14 +93,19 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding: true
+        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding: true
         default: false
         }
     }
 
-    /// Every page but a file's, which only shows the file over the page below it, so opening one keeps the field's
-    /// words, attachments and draft edit.
-    var isFieldPage: Bool { if case .file = self { false } else { true } }
+    /// Every page but a file or artifact preview, which only shows the preview over the page below it, so opening one
+    /// keeps the field's words, attachments and draft edit.
+    var isFieldPage: Bool {
+        switch self {
+        case .file, .artifact: false
+        default: true
+        }
+    }
 
     /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
     var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
@@ -236,6 +243,7 @@ struct OverlayPage: View {
             case .matter(let presentation): MatterFullScreenView(presentation: presentation)
             case .profile(let presentation): ProfileFullScreenView(presentation: presentation)
             case .file(let presentation): FilePage(presentation: presentation)
+            case .artifact(let presentation): ArtifactPreviewPage(presentation: presentation)
             case .archivedChats: ArchivedChats()
             case .chatPage(let presentation): ChatPage(presentation: presentation)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
@@ -354,7 +362,8 @@ private struct ModalLevel: ViewModifier {
             MessageVersionsSheet(message: message).fittedSheet()
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .ask, .matter, .profile, .file, .archivedChats, .chatPage, .draftLanding, .confirm, .filesPicker, .photos:
+        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .confirm,
+            .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }
