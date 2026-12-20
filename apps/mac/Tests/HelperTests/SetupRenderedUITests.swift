@@ -422,14 +422,15 @@ internal struct SetupRenderedUITests {
             refreshVoice: { 0 },
             readIntegrations: { _ in .success([notesFDA]) },
             readEmbedderModel: { _ in .success(embedderState.withLock { $0 }) },
-            setSemanticModelAction: { enabled in
-                if !enabled {
-                    pausedCalls.withLock { $0 += 1 }
-                    embedderState.withLock {
-                        $0 = EmbedderModelStatus(state: .disabled, downloadedBytes: 0, totalBytes: 333_590_944)
-                    }
-                }
-                return 0
+            setSemanticModelAction: { _, enabled in
+                let next = EmbedderModelStatus(
+                    state: enabled ? .pending : .disabled,
+                    downloadedBytes: 0,
+                    totalBytes: 333_590_944
+                )
+                if !enabled { pausedCalls.withLock { $0 += 1 } }
+                embedderState.withLock { $0 = next }
+                return .success(next)
             },
             readHandoffs: { _, _, waitMs in
                 if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }

@@ -223,6 +223,7 @@ public final class Setup {
         codexTask?.cancel()
         codexTask = nil
         codexUsesInitialSetup = false
+        addressLoadedForStarted = false
         address.stop()
         supervisor.clearSetupFailures()
     }

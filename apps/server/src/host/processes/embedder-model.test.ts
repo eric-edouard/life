@@ -641,12 +641,27 @@ describe("on-demand embedder download lifecycle (M7)", () => {
       totalBytes: payload.length,
     });
 
+    // Leftover .part without a live owner lock is resumable (`pending`), never falsely `downloading`.
     writeFileSync(embedderPartPath(dir, file), payload.subarray(0, 16_384));
     expect(readEmbedderModelStatus(dir, file, true)).toEqual({
       downloadedBytes: 16_384,
-      state: "downloading",
+      state: "pending",
       totalBytes: payload.length,
     });
+
+    // Only an active held lockfile counts as live `downloading`.
+    const lockPath = `${embedderModelPath(dir, file)}.lock`;
+    const owner = takeOwned(lockPath, "test-download");
+    expect(owner).not.toBeNull();
+    try {
+      expect(readEmbedderModelStatus(dir, file, true)).toEqual({
+        downloadedBytes: 16_384,
+        state: "downloading",
+        totalBytes: payload.length,
+      });
+    } finally {
+      releasePath(lockPath, owner ?? undefined);
+    }
 
     cancelEmbedderModelDownload(dir, file);
     expect(readEmbedderModelStatus(dir, file, true)).toEqual({

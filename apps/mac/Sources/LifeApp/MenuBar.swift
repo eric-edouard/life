@@ -19,7 +19,9 @@ struct MenuBar: View {
                 handoffRow(handoff)
             }
             if let model = supervisor.embedderModel,
-                model.state == .downloading || (supervisor.embedderPausedInMenu && model.state == .disabled)
+                model.state == .downloading
+                    || (supervisor.embedderPausedInMenu && model.state == .disabled)
+                    || (supervisor.embedderResumedInMenu && model.state == .pending)
             {
                 embedderRow(model)
             }
@@ -85,7 +87,10 @@ struct MenuBar: View {
             guard !Task.isCancelled else { return }
             checked = true
             await supervisor.refreshHandoffs()
-            while !Task.isCancelled && supervisor.embedderModel?.state == .downloading {
+            while !Task.isCancelled
+                && (supervisor.embedderModel?.state == .downloading
+                    || (supervisor.embedderResumedInMenu && supervisor.embedderModel?.state == .pending))
+            {
                 do { try await Task.sleep(for: .seconds(2)) } catch { break }
                 await supervisor.refreshEmbedderModel()
             }
@@ -119,6 +124,15 @@ struct MenuBar: View {
                     QuietChip(words: "Pause") { Task { await supervisor.setSemanticModel(enabled: false) } }
                         .disabled(supervisor.embedderActionBusy)
                 }
+            } else if model.state == .pending {
+                HStack(spacing: Brand.Spacing.row) {
+                    Spinner()
+                    Text("Resuming semantic search download…")
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                }
+                Text("Keyword search works now.")
+                    .font(Brand.sans(Brand.FontSize.caption))
+                    .foregroundStyle(Brand.muted)
             } else {
                 Text("Semantic search download paused")
                     .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))

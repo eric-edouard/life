@@ -10,6 +10,7 @@ import { NetworkSignIn, signInToNetwork } from "../messaging/network-sign-in";
 import { readSignedInSite } from "../owner-requests/sign-in-by-his-word";
 import { SiteUse } from "../owner-requests/signed-in-site-call";
 import { readEmbedderModelStatus } from "../processes/embedder-model";
+import { changeSetting } from "../settings/settings-gate";
 import {
   acknowledgeComputerHandoffs,
   clearComputerHandoff,
@@ -22,10 +23,11 @@ const HandoffAckBody = z
   .object({ ids: z.array(z.string().min(1)).max(100) })
   .strict();
 const HandoffIdBody = z.object({ id: z.string().min(1).max(200) }).strict();
+const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 
 // The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
 // - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
-// - `GET /status/embedder`: disk-derived on-demand semantic search model download status (`host/processes/embedder-model.ts`).
+// - `GET /status/embedder`, `POST /status/embedder`: disk-derived on-demand semantic search model download status and tap-initiated Pause/Resume via `settings-gate.ts`.
 // - `POST /network/sign-in`: one local bridge sign-in step (`host/messaging/network-sign-in.ts`), never on `/mcp`.
 // - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
 //   gateway holds the Mac link the relay is asked through.
@@ -46,7 +48,15 @@ export function createStatusReads(
     open?: typeof openComputerHandoffAction;
     read?: typeof readComputerHandoffsReply;
   } = {},
-  readEmbedder = readEmbedderModelStatus
+  readEmbedder = readEmbedderModelStatus,
+  toggleEmbedder = async (enabled: boolean) => {
+    await changeSetting(
+      [{ key: "search.semanticModel", value: enabled }],
+      "menu: semantic search model",
+      "tap",
+      { by: "tap" }
+    );
+  }
 ) {
   const admit = localAdmission(port, refusal);
   const readHandoffs = handoffOps.read ?? readComputerHandoffsReply;
@@ -61,6 +71,30 @@ export function createStatusReads(
     .get("/status/embedder", () =>
       Response.json(readEmbedder(), { headers: HEADERS })
     )
+    .post("/status/embedder", async (c) => {
+      const parsed = EmbedderToggleBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: notDone("invalid semantic model request.").message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      try {
+        await toggleEmbedder(parsed.data.enabled);
+        return Response.json(readEmbedder(), { headers: HEADERS });
+      } catch (e) {
+        const message =
+          e instanceof Refused
+            ? e.message
+            : notDone("Life couldn't update semantic search download.").message;
+        return Response.json(
+          { error: message },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+    })
     .get("/status/handoffs", async (c) => {
       const after = c.req.query("after");
       const rawWait = c.req.query("wait");

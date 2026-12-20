@@ -267,10 +267,10 @@ extension Setup {
     /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
     /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
     internal static func googleSignInWhy(_ err: String) -> String {
-        if err.localizedCaseInsensitiveContains("Google Workspace")
+        if err.contains("Your Google Workspace admin blocked Life")
             || err.localizedCaseInsensitiveContains("admin_policy_enforced")
             || err.localizedCaseInsensitiveContains("org_internal")
-            || err.localizedCaseInsensitiveContains("not authorized")
+            || err.localizedCaseInsensitiveContains("not authorized to access Google Workspace")
         {
             return
                 "Your Google Workspace admin blocked Life. Ask your admin to allow it, or connect a personal Google account."

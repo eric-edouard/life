@@ -308,6 +308,8 @@ export interface Integration {
   privacy: string;
   requirements: MetRequirement[];
   state: IntegrationState;
+  /** True when the underlying local store path itself is absent (`ENOENT`), distinct from missing Full Disk Access. */
+  storeAbsent?: true;
   value: { answer: string; ask: string };
   why?: string;
 }
@@ -321,6 +323,7 @@ export function integrationOf(
     | "privacy"
     | "requirements"
     | "state"
+    | "storeAbsent"
     | "value"
     | "why"
   > & {
@@ -348,6 +351,9 @@ export function integrationOf(
     privacy: o.terms.privacy,
     requirements: [...o.facts.requirements],
     state: h.state,
+    ...(o.facts.kind === "source" && o.facts.storeAbsent === true
+      ? { storeAbsent: true as const }
+      : {}),
     value: o.terms.value,
     ...(h.why ? { why: h.why } : {}),
   };

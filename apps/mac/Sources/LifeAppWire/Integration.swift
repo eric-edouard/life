@@ -1,4 +1,3 @@
-import Foundation
 import LifeWire
 
 /// The Mac's setup and menu projections of Life's shared integration shape.
@@ -26,9 +25,7 @@ extension Integration.HowFarBack {
 extension Integration {
     /// Only an unmet Full Disk Access permission on a blocked row warrants opening System Settings (never an absent local library).
     public var menuOpensDiskAccess: Bool {
-        guard isMissingFullDiskAccess && state == .waitingOnUser else { return false }
-        guard let why, !why.isEmpty else { return true }
-        return why.localizedCaseInsensitiveContains("Full Disk Access")
+        isMissingFullDiskAccess && state == .waitingOnUser && storeAbsent != true
     }
 
     public var menuStatus: String {

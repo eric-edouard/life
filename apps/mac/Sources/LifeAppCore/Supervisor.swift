@@ -54,6 +54,7 @@ public final class Supervisor {
     public private(set) var embedderModel: EmbedderModelStatus?
     public private(set) var embedderActionBusy = false
     public private(set) var embedderPausedInMenu = false
+    public private(set) var embedderResumedInMenu = false
     /// Active steps sent from the phone ("Show on my computer") to Life's menu bar; acknowledged as soon as loaded.
     public private(set) var handoffs: [ComputerHandoff] = []
     public private(set) var helperFailure: HelperReadFailure?
@@ -75,7 +76,7 @@ public final class Supervisor {
     private let makeTimer: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Timer
     private let readIntegrations: @MainActor (Info) async -> Result<[Integration], HelperReadFailure>
     private let readEmbedderModel: @MainActor (Info) async -> Result<EmbedderModelStatus, HelperReadFailure>
-    private let setSemanticModelAction: @MainActor (Bool) async -> Int32
+    private let setSemanticModelAction: @MainActor (Info, Bool) async -> Result<EmbedderModelStatus, HelperReadFailure>
     private let readHandoffs: @MainActor (Info, String?, Int) async -> Result<ComputerHandoffsReply, HelperReadFailure>
     private let ackHandoffs: @MainActor (Info, [String]) async -> Bool
     private let openHandoffAction: @MainActor (Info, String) async -> Bool
@@ -146,7 +147,10 @@ public final class Supervisor {
         readEmbedderModel: @escaping @MainActor (Info) async -> Result<EmbedderModelStatus, HelperReadFailure> = { _ in
             .failure(.unreachable)
         },
-        setSemanticModelAction: @escaping @MainActor (Bool) async -> Int32 = { _ in 1 },
+        setSemanticModelAction:
+            @escaping @MainActor (Info, Bool) async -> Result<EmbedderModelStatus, HelperReadFailure> = { _, _ in
+                .failure(.unreachable)
+            },
         readHandoffs:
             @escaping @MainActor (Info, String?, Int) async -> Result<ComputerHandoffsReply, HelperReadFailure> = {
                 await $0.status.handoffs(after: $1, waitMs: $2)
@@ -280,19 +284,20 @@ public final class Supervisor {
             embedderModel = status
             if status.state == .ready || status.state == .downloading {
                 embedderPausedInMenu = false
+                embedderResumedInMenu = false
             }
         }
     }
 
-    /// Toggles the on-demand semantic search model strictly through `settings-gate.ts` (`search.semanticModel`).
+    /// Toggles the on-demand semantic search model strictly through `POST /status/embedder` -> `settings-gate.ts` (`by: "tap"`).
     public func setSemanticModel(enabled: Bool) async {
-        guard !embedderActionBusy else { return }
+        guard !embedderActionBusy, let info else { return }
         embedderActionBusy = true
         defer { embedderActionBusy = false }
-        let code = await setSemanticModelAction(enabled)
-        if code == 0 {
-            embedderPausedInMenu = !enabled
-            await refreshEmbedderModel()
+        if case .success(let updated) = await setSemanticModelAction(info, enabled) {
+            embedderModel = updated
+            embedderPausedInMenu = !enabled && updated.state == .disabled
+            embedderResumedInMenu = enabled && updated.state == .pending
         }
     }
 

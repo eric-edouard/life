@@ -75,20 +75,31 @@ import Testing
         #expect(setup.sourceFeedback?.contains("verify Google") == true && r.activations == 1)
         #expect(!setup.ticked.contains("google") && setup.googleEmail == "a@example.test")
 
-        // Workspace admin block produces explicit actionable copy without trapping Connect.
+        // Exact server SIGN_IN_NOT_FINISHED string stays soft ("may have blocked"), never hard "admin blocked Life".
+        setup.toggle(r.integrations[0])
+        r.replies["connect-google a@example.test"] = (
+            1, "",
+            "Sign-in wasn't finished. If you use Google Workspace, your admin may have blocked Life. Try again or skip for now."
+        )
+        await setup.connectOrAdvance()
+        #expect(setup.rowWhy["google"]?.contains("may have blocked") == true)
+        #expect(setup.rowWhy["google"]?.contains("admin blocked Life") == false)
+        #expect(!setup.ticked.contains("google"))
+
+        // Explicit Workspace admin block produces the hard actionable copy without trapping Connect.
         setup.toggle(r.integrations[0])
         r.replies["connect-google a@example.test"] = (1, "", "oauth error: admin_policy_enforced")
         await setup.connectOrAdvance()
-        #expect(setup.rowWhy["google"]?.contains("Google Workspace admin") == true)
+        #expect(setup.rowWhy["google"]?.contains("Google Workspace admin blocked Life") == true)
         #expect(!setup.ticked.contains("google"))
 
         // Re-ticking retries cleanly and advances on success without reopening a stale prompt.
         setup.toggle(r.integrations[0])
         r.replies["connect-google a@example.test"] = (0, "", "")
         await setup.connectOrAdvance()
-        #expect(r.activations == 3 && !setup.hasFreshTickedSources && !setup.isGoogleConnected)
+        #expect(r.activations == 4 && !setup.hasFreshTickedSources && !setup.isGoogleConnected)
         await setup.connectOrAdvance()
-        #expect(r.ran.filter { $0.first == "connect-google" }.count == 3 && setup.step == .messaging)
+        #expect(r.ran.filter { $0.first == "connect-google" }.count == 4 && setup.step == .messaging)
     }
 
     @Test("Unsaved ticked sources survive Quit & Reopen after opening Full Disk Access")
@@ -237,6 +248,11 @@ import Testing
         await setup.refresh()
         #expect(reads.withLock { $0 } == 1)
 
+        // Reopening after pause re-reads web address cleanly.
+        setup.pause()
+        await setup.refresh()
+        #expect(reads.withLock { $0 } == 2)
+
         // Leaving Backup lands on Address before Pair, and Back works from Address.
         await setup.advanceFromBackup()
         #expect(setup.step == .address && setup.canGoBack)
@@ -317,7 +333,7 @@ func menuIntegrationStatus() throws {
     let photos = try fixtureIntegration(
         "source:notes",
         [
-            "state": "waiting_on_user", "id": "source:photos",
+            "state": "waiting_on_user", "id": "source:photos", "storeAbsent": true,
             "why": "Life couldn’t find Photos Library.photoslibrary in Pictures.",
         ])
     #expect(!photos.menuOpensDiskAccess)

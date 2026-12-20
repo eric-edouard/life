@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { MIN } from "../../core/clock";
 import { EMBEDDER_FILE, isAllowedEmbedderUrl } from "../../core/embedder";
 import { sha256Of } from "../../core/hash";
-import { releasePath, takeOwned } from "../../core/lock";
+import { held, releasePath, takeOwned } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { MACHINE_DIR } from "../../core/platform";
@@ -213,7 +213,7 @@ export function readEmbedderModelStatus(
       partBytes = 0;
     }
   }
-  if (partBytes > 0 || existsSync(embedderLockPath(modelsDir, file))) {
+  if (held(embedderLockPath(modelsDir, file)) !== null) {
     return {
       downloadedBytes: partBytes,
       state: "downloading",
@@ -221,7 +221,7 @@ export function readEmbedderModelStatus(
     };
   }
   return {
-    downloadedBytes: 0,
+    downloadedBytes: partBytes,
     state: "pending",
     totalBytes: file.bytes,
   };

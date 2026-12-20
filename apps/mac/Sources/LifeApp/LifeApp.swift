@@ -19,9 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             readInfo: { await Helper.info() }, process: Helper.supervisedProcess,
             refreshVoice: { await Helper.run(["voice", "start", "--refresh"]).code },
             readEmbedderModel: { await $0.status.embedderModel() },
-            setSemanticModelAction: { enabled in
-                await Helper.run(["settings", "set", "search.semanticModel", enabled ? "true" : "false"]).code
-            })
+            setSemanticModelAction: { info, enabled in await info.status.setSemanticModel(enabled: enabled) })
         super.init()
     }
 

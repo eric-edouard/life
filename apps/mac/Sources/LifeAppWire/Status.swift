@@ -61,6 +61,39 @@ public struct Status: Decodable, Sendable {
         await readResult("status/embedder")
     }
 
+    /// Toggles on-demand semantic search download (`POST /status/embedder`, routed through `settings-gate.ts` with `by: "tap"`).
+    public func setSemanticModel(enabled: Bool) async -> Result<EmbedderModelStatus, HelperReadFailure> {
+        guard let endpoint = URL(string: url + "status/embedder") else {
+            HelperRead.log(URLError(.badURL))
+            return .failure(.unreachable)
+        }
+        var req = URLRequest(url: endpoint)
+        req.httpMethod = "POST"
+        req.timeoutInterval = Self.localTimeout
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            req.httpBody = try JSONEncoder().encode(["enabled": enabled])
+        } catch {
+            HelperRead.log(error)
+            return .failure(.decode)
+        }
+        let data: Data
+        let response: URLResponse
+        do { (data, response) = try await URLSession.shared.data(for: req) } catch {
+            HelperRead.log(error)
+            return .failure(.unreachable)
+        }
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            HelperRead.log(URLError(.badServerResponse))
+            return .failure(.unreachable)
+        }
+        guard status == 200 else { HelperRead.log(HelperReadFailure.http(status)); return .failure(.http(status)) }
+        do { return .success(try HelperRead.decode(EmbedderModelStatus.self, from: data)) } catch {
+            return .failure(.decode)
+        }
+    }
+
     /// Reads active menu-bar handoffs (`GET /status/handoffs`). Pass `after` and `waitMs` to long-poll for changes.
     public func handoffs(after: String? = nil, waitMs: Int = 0) async -> Result<
         ComputerHandoffsReply, HelperReadFailure
