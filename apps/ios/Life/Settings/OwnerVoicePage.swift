@@ -52,16 +52,22 @@ private struct VoiceOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if !skipped && !isOpen && status == .offer && sync.voiceChecks.hasProfile == false {
-                Text("Help Life recognize your voice").font(.heading)
+            let offersSetup = !skipped && !isOpen && status == .offer && sync.voiceChecks.hasProfile == false
+            if offer.hasPendant && (isOnboarding || offersSetup) {
+                Text("Ask with “Hey Life”").font(.heading)
                 Text(
-                    offer.hasPendant
-                        ? "Read a short phrase with your pendant or iPhone so Life can recognize you."
-                        : "Read one short phrase. You can also do this later in Settings."
+                    "Say “Hey Life” and ask your question. Life can reply after your recording syncs. With instant feedback, your iPhone can show “On it.” right away."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
+            }
+            if offersSetup {
+                if !offer.hasPendant {
+                    Text("Help Life recognize your voice").font(.heading)
+                    Text("Read one short phrase. You can also do this later in Settings.")
+                        .font(.line).foregroundStyle(Palette.muted)
+                }
                 HStack {
-                    Button("Set up") {
+                    Button(offer.hasPendant ? "Set up instant feedback" : "Set up") {
                         status = nil
                         door.open(.settings(.ownerVoice))
                     }.buttonStyle(.pill(.filled, size: .row))
@@ -141,13 +147,16 @@ private struct OwnerVoiceSetup: View {
     @State private var confirmed = false
     @State private var note: String?
     @State private var mode = Mode.voice
+    @State private var feedbackEnabled = false
+    @State private var checkingPractice = true
     @State private var wakeSeeds: WakeSeedStatus?
     @State private var stage = Stage.checking
 
     private enum Mode { case voice, wake }
 
     private enum Stage {
-        case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, wakeIntro, wakeReady,
+        case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, enablingFeedback,
+            wakeReady,
             denied, failed
     }
 
@@ -157,39 +166,35 @@ private struct OwnerVoiceSetup: View {
                 if case .ready = stage {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
-                    Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
-                    if wakeSeeds == nil {
-                        Text("Couldn’t check “Hey Life” setup.").font(.line).foregroundStyle(Palette.muted)
-                        Button("Check again") { check() }.buttonStyle(.pill(.quiet))
-                    } else if let wakeSeeds, wakeSeeds.state == .needed || wakeSeeds.state == .ready {
-                        Button(wakeSeeds.state == .ready ? "Add “Hey Life” sample" : "Teach “Hey Life”") {
-                            enterWakeMode()
-                        }.buttonStyle(.pill(.quiet))
+                    if pendant.hasKnownPendant {
+                        Text(
+                            "Say “Hey Life” and ask your pendant a question. Even with feedback off, Life can reply after it transcribes your recording."
+                        )
+                        .font(.onboardingLead).foregroundStyle(Palette.muted)
+                        Text(
+                            "With instant feedback, your iPhone can show “On it.” when it hears you through your connected pendant. The answer comes later."
+                        )
+                        .font(.line).foregroundStyle(Palette.muted)
+                        if feedbackEnabled {
+                            Text("Instant feedback is on").font(.heading)
+                            practice
+                        } else {
+                            if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
+                            Button("Enable instant feedback") {
+                                work = Task { await enableFeedback() }
+                            }.buttonStyle(.pill(.filled))
+                        }
+                    } else {
+                        practice
                     }
-                } else if case .wakeIntro = stage {
-                    Glyph(.tick).foregroundStyle(Palette.ok)
-                    Text("Your voice is set up").font(.onboardingTitle)
-                    Text(
-                        "Say “Hey Life” three times so your computer can learn how you say it. You can skip this step."
-                    )
-                    .font(.onboardingLead).foregroundStyle(Palette.muted)
-                    Button("Teach “Hey Life”") { enterWakeMode() }.buttonStyle(.pill(.filled))
-                    Button("Skip for now") { dismiss() }.buttonStyle(.pill(.quiet))
+                    Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
+                } else if case .enablingFeedback = stage {
+                    ProgressView("Turning on instant feedback…")
                 } else if case .wakeReady = stage {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("“Hey Life” sample saved").font(.onboardingTitle)
                     Text("Your computer saved these examples for future training.")
                         .font(.onboardingLead).foregroundStyle(Palette.muted)
-                    if pendant.hasKnownPendant {
-                        if let view = life.settings.value, let setting = view.setting("voice.heyLife"),
-                            isVisibleSetting(setting, view: view)
-                        {
-                            SettingsBlock { LiveSettingRow(setting: setting) }
-                        } else {
-                            Text("For faster replies, check Hear “Hey Life” on your phone in Settings › Pendant.")
-                                .font(.line).foregroundStyle(Palette.muted)
-                        }
-                    }
                     Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                 } else {
                     Glyph(.mic).foregroundStyle(Palette.ai)
@@ -229,11 +234,32 @@ private struct OwnerVoiceSetup: View {
         }
     }
 
+    @ViewBuilder private var practice: some View {
+        if checkingPractice {
+            ProgressView("Checking practice…")
+        } else if wakeSeeds == nil {
+            Text("Couldn’t check “Hey Life” practice.").font(.line).foregroundStyle(Palette.muted)
+            Button("Check again") { check() }.buttonStyle(.pill(.quiet))
+        } else if let wakeSeeds, wakeSeeds.state == .needed || wakeSeeds.state == .ready {
+            Text("You can also say “Hey Life” three times to save a sample for future training.")
+                .font(.line).foregroundStyle(Palette.muted)
+            Button(wakeSeeds.state == .ready ? "Add “Hey Life” sample" : "Practice “Hey Life”") {
+                enterWakeMode()
+            }.buttonStyle(.pill(.quiet))
+        }
+    }
+
     @ViewBuilder private var controls: some View {
         switch stage {
         case .checking: ProgressView("Checking your voice setup…")
         case .prompt, .starting, .recording:
             if mode == .voice {
+                if case .prompt = stage, pendant.hasKnownPendant {
+                    Text(
+                        "You can ask with “Hey Life” and get a reply after sync. Save your voice for instant feedback when your iPhone hears you."
+                    )
+                    .font(.line).foregroundStyle(Palette.muted)
+                }
                 if case .recording = stage {
                     Text(usingPendant ? "Speak now with your pendant on" : "Speak now into your iPhone")
                         .font(.heading)
@@ -304,8 +330,14 @@ private struct OwnerVoiceSetup: View {
                 isOn: $confirmed
             )
             .font(.line)
-            Button(mode == .wake ? "Save “Hey Life” sample" : "Save voice") { save(sample) }
-                .buttonStyle(.pill(.filled)).disabled(!confirmed)
+            let enableOnSave = mode == .voice && pendant.hasKnownPendant
+            if enableOnSave {
+                Text("Saving also turns on instant “Hey Life” feedback for your pendant.")
+                    .font(.line).foregroundStyle(Palette.muted)
+            }
+            Button(mode == .wake ? "Save “Hey Life” sample" : "Save voice") {
+                save(sample, enableOnSave: enableOnSave)
+            }.buttonStyle(.pill(.filled)).disabled(!confirmed)
             Button("Record again") {
                 discard(); note = nil; prompt()
             }.buttonStyle(.pill(.quiet))
@@ -315,7 +347,7 @@ private struct OwnerVoiceSetup: View {
             Button("Try again") { record() }.buttonStyle(.pill(.quiet))
         case .failed:
             Button("Check again") { check() }.buttonStyle(.pill(.filled))
-        case .ready, .wakeIntro, .wakeReady: EmptyView()
+        case .ready, .enablingFeedback, .wakeReady: EmptyView()
         }
     }
 
@@ -486,7 +518,7 @@ private struct OwnerVoiceSetup: View {
         if playback.playingID == playbackID { playback.stop() }
     }
 
-    private func save(_ sample: Data) {
+    private func save(_ sample: Data, enableOnSave: Bool) {
         guard confirmed, let client, sync.pairedServerID == server else { return }
         stopPlayback()
         stage = .saving
@@ -508,12 +540,23 @@ private struct OwnerVoiceSetup: View {
                 } else {
                     let state = try await client.saveOwnerVoice(sample)
                     guard !Task.isCancelled else { return }
-                    await apply(state, ticket: sync.voiceChecks.begin(), sample: sample)
+                    await apply(state, ticket: sync.voiceChecks.begin(), sample: sample, enableOnSave: enableOnSave)
                 }
             } catch {
                 if !Task.isCancelled { fail("Couldn’t confirm the save. Check again before recording another sample.") }
             }
         }
+    }
+
+    private func enableFeedback() async {
+        guard !Task.isCancelled, sync.pairedServerID == server else { return }
+        stage = .enablingFeedback
+        let failure = await life.enableHeyLife()
+        guard !Task.isCancelled, sync.pairedServerID == server else { return }
+        note = failure
+        feedbackEnabled = failure == nil
+        if feedbackEnabled { sync.run() }
+        stage = .ready
     }
 
     private func enterWakeMode() {
@@ -538,23 +581,28 @@ private struct OwnerVoiceSetup: View {
         }
     }
 
-    private func apply(_ state: OwnerVoiceState, ticket: Int, sample: Data? = nil) async {
+    private func apply(
+        _ state: OwnerVoiceState, ticket: Int, sample: Data? = nil, enableOnSave: Bool = false
+    ) async {
         guard sync.pairedServerID == server else { return }
         if state == .ready || state == .needed {
             sync.voiceChecks.resolve(ticket, hasProfile: state == .ready)
         }
         switch state {
         case .ready:
+            checkingPractice = true
+            if enableOnSave {
+                await enableFeedback()
+            } else {
+                feedbackEnabled = sync.feed.switches?.heyLife == true
+                stage = .ready
+            }
+            guard !Task.isCancelled, sync.pairedServerID == server else { return }
             let seeds: WakeSeedStatus?
             do { seeds = try await client?.readWakeSeeds() } catch { seeds = nil }
             guard !Task.isCancelled else { return }
             wakeSeeds = seeds
-            // Returning owners can resume at the optional second step without repeating the first.
-            if seeds?.state == .needed {
-                stage = .wakeIntro
-            } else {
-                stage = .ready
-            }
+            checkingPractice = false
         case .needed, .retry:
             discard()
             mode = .voice

@@ -373,6 +373,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
 /// `change_setting`'s arguments: his tap, `confirmed` after "Are you sure?".
 public struct SettingChangeRequest: Encodable, Sendable {
+    /// Choosing instant feedback changes only phone detection, independent of sample retention.
+    public static let enableHeyLife = SettingChangeRequest(key: "voice.heyLife", value: .bool(true), confirmed: false)
+
     public struct Change: Encodable, Sendable, Equatable {
         public let key: String
         public let value: SettingValue

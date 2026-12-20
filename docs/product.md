@@ -73,7 +73,11 @@ that safe.
    Pairing checks the version on the current link. When an
    update applies, pairing waits for verification. A person can cancel before transfer or after a failure.
    Earlier audio syncs in the background. The person can finish setup without waiting for it.
-   Voice setup offers three timed “Hey Life” cues in one sample. Phone detection starts on even if you skip the sample. Saving a sample preserves your choice.
+   Onboarding and Your voice explain that “Hey Life” requests can be answered after sync and transcription.
+   Instant feedback acknowledges detection on a connected phone. The answer comes later. Detection defaults on.
+   Choosing instant feedback turns it on even after an earlier opt-out. Leaving setup preserves the current setting.
+   Saving three practice cues in one sample for future training is optional and separate.
+   Android’s recorder explains delayed replies. When Android supports phone detection, use the same choice in setup.
    A confirmed profile immediately clears invitations for that computer, even if an earlier read finishes late. Below that state, the pendant's page shows where his sound is (pendant, phone, computer) with the one
    thing to say about it, then the last things heard, live: at most a day, about 40 turns. Words show as soon as they
    exist; a voice not listened to yet, a guess and a voice nobody knows each look like what they are, and nothing unknown
