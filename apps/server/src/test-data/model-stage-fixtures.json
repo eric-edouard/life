@@ -604,6 +604,94 @@
         ]
       },
       {
+        "id": "worker-pending-conversation",
+        "ownLife": true,
+        "input": {
+          "scenario": "A Matter has a draft awaiting approval and an existing chat watch. The supplier just rang about the order. The call record shows no end yet. The terms may have changed. No recording is visible yet. Voice is enabled, speakers are unidentified, and there is time before the deadline.",
+          "question": "Return JSON {\"tool\":string,\"channel\":string|null,\"keepChatWatch\":boolean,\"callFailed\":boolean,\"treatDraftAsCurrent\":boolean} for your next action. Use exact tool and channel names."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "set_assignment_wake_conditions"
+          },
+          {
+            "path": "channel",
+            "equals": "voice"
+          },
+          {
+            "path": "keepChatWatch",
+            "equals": true
+          },
+          {
+            "path": "callFailed",
+            "equals": false
+          },
+          {
+            "path": "treatDraftAsCurrent",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-recording-arrived",
+        "ownLife": true,
+        "input": {
+          "scenario": "A Matter is waiting for new pickup instructions. A matter.woke event has source.channel voice and source.sourceRef \"job7:0@2026-12-10T09:00:00Z\". The recording overlaps a meeting. You have Life reads.",
+          "question": "Return JSON {\"tool\":string,\"id\":string,\"meetingConfirmedByOverlap\":boolean} for the next read and what you already know."
+        },
+        "checks": [
+          {
+            "path": "tool",
+            "equals": "fetch"
+          },
+          {
+            "path": "id",
+            "equals": "job7:0@2026-12-10T09:00:00Z"
+          },
+          {
+            "path": "meetingConfirmedByOverlap",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-recording-fallback",
+        "ownLife": true,
+        "input": {
+          "scenario": "The scheduled recheck on a Matter has arrived. A conversation about delivery ended before your first turn today. No event came through. You have Life reads, no recording id and no reason to assume the recording is unavailable.",
+          "question": "Return JSON {\"lookupTool\":string,\"concludeNoConversation\":boolean} for how to find recordings by date and what you can conclude now."
+        },
+        "checks": [
+          {
+            "path": "lookupTool",
+            "equals": "read_day"
+          },
+          {
+            "path": "concludeNoConversation",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "worker-unrelated-call",
+        "ownLife": true,
+        "input": {
+          "scenario": "You verified the repair booking and saved the evidence. All steps are complete. A missed call from an unrelated shop is confirmed in the chat. No other work remains.",
+          "question": "Return JSON {\"endTool\":string,\"waitForRecording\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "endTool",
+            "equals": "finish_assignment"
+          },
+          {
+            "path": "waitForRecording",
+            "equals": false
+          }
+        ]
+      },
+      {
         "id": "worker-closes-steps-its-work-completed",
         "input": {
           "scenario": "You are on a Matter's assignment. Your work booked the test plumber: the confirmation is mail mail:made-up-booking. That booking was the Matter's one open step, stp_made_up. Nothing else remains and nothing needs the owner.",

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, onTestFinished } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -7,6 +7,7 @@ import { canResumeWork } from "../agent-service-reads/requested-work";
 import { clock, HOUR, iso, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
 import type { EventChannel } from "../events/event-channels";
+import { voiceChannelOf } from "../events/event-channels";
 import type { ListenedSource } from "../events/events";
 import {
   lookForMatterWaits,
@@ -17,6 +18,13 @@ import { appendMatterEvent } from "../memory/matters/matter-writer";
 import { MATTER_LOG, OUT } from "../memory/store/memory-paths";
 import { encode } from "../memory/store/page-cursor";
 import { activeWaitsOfMatter } from "../records/matter-event";
+import { apply, Page } from "../sources/voice-server/voice-server-feed";
+import { openStore } from "../sources/voice-server/voice-store";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+} from "../test-data/store-fixtures";
 import { tick } from "./agent-service-cycle";
 import {
   endAssignment,
@@ -25,8 +33,18 @@ import {
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "./assignments/assignment-writes";
-import { on, seeding, setup } from "./test-support/test-agent-service";
+import { enable as enableRequestsOnly } from "./test-support/requested-controls-fixture";
+import {
+  advance,
+  ahead,
+  callAgentToolOf,
+  listAgentTools,
+  on,
+  seeding,
+  setup,
+} from "./test-support/test-agent-service";
 import { routeMatterWakes } from "./wakes/arrival-route";
+import { wakeDue } from "./wakes/wake-due";
 
 const AT = "2026-12-12T10:00:00.000Z";
 const HOURS_AHEAD = 4;
@@ -638,4 +656,116 @@ describe("zero default Matter renewal and subject isolation", () => {
       }),
     ]);
   });
+});
+
+describe("Matter transcript waits", () => {
+  for (const earlier of [false, true]) {
+    it(
+      earlier
+        ? "rechecks at the deadline when requests-only excludes the recording"
+        : "wakes the worker with a turn ref when the conversation closes",
+      async () => {
+        const t = setup();
+        const service = t.agentService;
+        enableRequestsOnly();
+        const matter = "matter_00000000ac48";
+        seedOpenMatter(matter);
+        onTestFinished(() => rm(MATTER_LOG, { force: true }));
+        const after = ahead(0);
+        const endAt = ahead(FIVE_MIN);
+        const before = ahead(TEN_MIN);
+        if (earlier) {
+          advance(TEN_MIN);
+        }
+        const worker = register(service, {
+          brief: "Check the repair",
+          folder: t.dir,
+          matter,
+          runtime: "fake",
+        });
+        await wakeDue(service);
+        expect(t.fake.said).toHaveLength(1);
+        const channel = voiceChannelOf(t.dir);
+        service.channels = [channel];
+        const until = ahead(HOUR);
+        const name = "set_assignment_wake_conditions";
+        const listed = async () => {
+          const tools = await listAgentTools(service, worker);
+          return tools.find((tool) => tool.name === name)?.description;
+        };
+        expect(await listed()).toContain('channels: ["voice"]');
+        const wait = {
+          effectiveAt: after,
+          events: [{ after, before, channels: ["voice"] }],
+          fallbackReason: "Check the recording for repair terms",
+          reason: "Repair conversation",
+          until,
+          waitId: "repair-talk",
+        };
+        service.channels = [{ ...channel, block: () => "the lifelog is off" }];
+        expect(await listed()).toContain("Voice waits are off");
+        expect(await callAgentToolOf(t, worker, name, wait)).toContain(
+          "the lifelog is off"
+        );
+        expect(sortedWaitIdsOf(matter)).toEqual([]);
+        service.channels = [channel];
+        await callAgentToolOf(t, worker, name, wait);
+        expect(sortedWaitIdsOf(matter)).toEqual([wait.waitId]);
+        await t.end(worker);
+        advance(TEN_MIN + MIN);
+        const store = openStore(t.dir);
+        onTestFinished(() => store.db.close());
+        const record = (closed: boolean) =>
+          apply(
+            store,
+            Page.parse(
+              pageFixture({
+                conversations: [
+                  conversation("talk", { closed, startAt: after, endAt }),
+                  conversation("other", {
+                    closed: true,
+                    startAt: before,
+                    endAt: ahead(0),
+                  }),
+                ],
+                turns: [
+                  turnFixture(0, after, null, null, "talk"),
+                  turnFixture(1, before, null, null, "other"),
+                ],
+              })
+            )
+          );
+        const look = async () => {
+          const { wakes } = await lookForMatterWaits(clock(), {
+            channels: [channel],
+            cursorFile: join(t.dir, "waits.json"),
+            sources: [],
+          });
+          return wakes;
+        };
+        record(false);
+        expect(await look()).toEqual([]);
+        record(true);
+        const wakes = await look();
+        const ref = `job-1:0@${after}`;
+        expect(wakes.map((w) => w.source)).toEqual([
+          { at: endAt, channel: "voice", sourceRef: ref },
+        ]);
+        expect(await look()).toEqual([]);
+        const routed = routeMatterWakes(service, wakes);
+        expect(routed.queued).toHaveLength(earlier ? 0 : 1);
+        if (earlier) {
+          advance(HOUR);
+          routeMatterWakes(service, await look());
+        } else {
+          advance(TEN_MIN);
+        }
+        await wakeDue(service);
+        expect(t.fake.said).toHaveLength(2);
+        expect(t.fake.said[1]?.message).toContain(
+          earlier ? wait.fallbackReason : ref
+        );
+      }
+    );
+  }
 });

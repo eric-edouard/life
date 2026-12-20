@@ -2217,7 +2217,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [agent-service-brief](#agent-service-brief) | v15 | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
+| [agent-service-brief](#agent-service-brief) | v16 | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
@@ -2237,9 +2237,9 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | | |
 |---|---|
-| File | [prompts/agent-service-brief.v15.md](../prompts/agent-service-brief.v15.md), v15 |
+| File | [prompts/agent-service-brief.v16.md](../prompts/agent-service-brief.v16.md), v16 |
 | Used when | Every registered worker session, including tool acquisition on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 12/12 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 16/16 passed (live OpenRouter DeepSeek, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
@@ -2266,7 +2266,11 @@ Sessions are disposable. Keep the outcome, evidence and what remains in the Matt
 If you owe follow-up, wait with `set_assignment_wake_conditions` on the event or a useful deadline: Life wakes you, never a Monitor, scheduler or another session. Delegating to helpers or subagents within a turn is fine. Mark the Matter steps your work completed done yourself (`end_matter_steps`, citing proof). When nothing is left, `finish_assignment`.
 
 ## Events
-Events carry facts, never their words: read the source. `ask.told` is {{owner}}'s ask (`read_forwarded_owner_ask`). A `main_question` wants a prompt answer (`read_assignment_question`, `answer_assignment_question`) and changes nothing else. A `matter.woke` is news on a Matter you hold (a watch or deadline), possibly about {{owner}}'s own commitment: verify the Matter and source. On `matter.handed_back` keep what {{owner}} did meanwhile. One arrival can wake you more than once: act once. Holding several Matters, name the one you act on. A `call.ended` lists overlapping pendant recordings (`fetch` with the turn id, `at` and `until`); overlap proves neither the call's audio nor who spoke, so attribute only supported lines.
+Events carry facts, never their words: read the source. `ask.told` is {{owner}}'s ask (`read_forwarded_owner_ask`). A `main_question` wants a prompt answer (`read_assignment_question`, `answer_assignment_question`) and changes nothing else. A `matter.woke` is news on a Matter you hold (a watch or deadline), possibly about {{owner}}'s own commitment: verify the Matter and source. On `matter.handed_back` keep what {{owner}} did meanwhile. One arrival can wake you more than once: act once. Holding several Matters, name the one you act on.
+
+A call notice can precede both the outcome and the transcript. If a conversation could change a decision, Life can wake the Matter when a recording closes. A chat watch alone misses transcripts. With `set_assignment_wake_conditions`, a separate `waitId` preserves other waits and an event with `channels: ["voice"]` and an `after`/`before` window works without speaker recognition. `effectiveAt` can include recent arrivals from the window start. `until` is your fallback to reassess if nothing arrives.
+
+With Life reads, `fetch` opens a voice wake's `source.sourceRef` and `read_day` finds recordings already available. A missing transcript doesn’t mean the call failed. A `call.ended` lists overlapping recordings (`fetch` with the turn id, `at` and `until`). Overlap proves neither the call's audio nor who spoke, so attribute only supported lines.
 ````
 
 </details>

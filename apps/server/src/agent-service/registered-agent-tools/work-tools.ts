@@ -70,6 +70,12 @@ export function workToolsOf(
   agentService: AgentService,
   id: string
 ): RegisteredAgentTool<z.ZodObject>[] {
+  const channels = agentService.channels ?? EVENT_CHANNELS;
+  const voice = channels.find((c) => c.name === "voice");
+  const recordingWait =
+    voice && !voice.block()
+      ? 'For a call or conversation transcript, `channels: ["voice"]` with `after` and `before` wakes on a closed recording overlapping that window.'
+      : "Voice waits are off. A deadline can still wake you.";
   // Validate at submission, before writing the wait or notes.
   const quietLineAt = (line: QuietLine) => {
     if (line.eta && !line.doing) {
@@ -104,11 +110,13 @@ export function workToolsOf(
         );
       },
       says: [
-        "Pause until something relevant happens: a matching message or mail, an ended call, a recorded conversation, an arrival, a payment, his answer to your card, a result (`results`), else your fallback `until`. End each turn with this or `finish_assignment`; on long work, set `doing` and `eta`.",
+        `Pause until a matching message, mail, arrival, payment, card answer, result (\`results\`) or fallback \`until\`. ${recordingWait} A separate \`waitId\` preserves other Matter waits. End each turn with this or \`finish_assignment\`; on long work, set \`doing\` and \`eta\`.`,
         [
           `Set what you wait for before you stop: \`events\` (filters on new messages, any one matching wakes you: \`person\`, \`channels\`, \`chat\`, \`from_me\` (omit for both his own and others'; \`true\` for only his, \`false\` for only others'), \`account\` (one of his mail addresses: mail that reached that account), \`is_group\` (group chats or 1:1 only), \`text_matches\`, a regular expression on the text, any case, 200 characters at most: keep it to plain words, such as`,
-          "`zort|invitation`; `after`/`before`, ISO, keep only events overlapping that window), `until` (in the future, up to 365 days ahead, ISO), `reason`. The agent service wakes you at `until`, on a matching message, on a call that ended with a person a filter names (in any app, whatever its other keys) or in a chat it names, once its words are in (`recordings` lists them; empty means it was not recorded, and another `call.ended` comes if a recording lands within 7 days: never call its",
-          `transcript missing), on his answer to your request, or on its withdrawal when he answered in its draft's chat himself (read the chat again). A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${EVENT_CHANNELS.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A`,
+          "`zort|invitation`; `after`/`before`, ISO, keep only events overlapping that window), `until` (in the future, up to 365 days ahead, ISO), `reason`. A card answer also wakes you, as does withdrawal when the draft's chat already has a reply (read the chat again).",
+          "A Matter's chat or person watch alone does not hear recordings. A `voice` match gives `matter.woke` with the first turn in `source.sourceRef` for `fetch`. `effectiveAt` can include conversations ending since that instant (48-hour lookback, in requests-only mode, no earlier than the first turn that set a wait on this work). `until` lets you check for a recording even without an event.",
+          "Outside a Matter, with Voice on, a person or chat filter also hears `call.ended` for matching calls (a person across apps). Empty `recordings` means none found yet. Late recordings can wake you within seven days.",
+          `A wake names the message, never its text: read it yourself. Other channels wake you only when a filter names them: ${channels.map((c) => `\`${c.name}\` (${c.quantities.length ? `quantities ${c.quantities.map((q) => `\`${q}\``).join(", ")}; ` : ""}${c.about})`).join(", ")}. \`quantity\` with \`above\` and/or \`below\` compares. A`,
           `channel that is off or unknown is refused. A wake hands facts and quantities, never text. Waits cover only Life's own sources; watch anything else yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never his name or common words; when a wake brought nothing for your work, tighten the wait. New events wake you once quiet for his default (\`wakeSettleSeconds\`); give a filter \`settle_seconds\` to wait longer for a chatty person`,
           `or matter. When he asks you to watch a whole chat or person until he says stop, mark that filter \`standing: true\`: every later wait keeps it without naming it again; on his word to stop, set \`end_standing: true\`. With \`events: []\`, only his answer to your card, a result you wait for or \`until\` wakes you; several independent waits on one Matter: \`waitId\` or \`stepId\`, each set or \`cancel\`led alone. The wait survives restarts; a turn ending with neither this nor \`finish_assignment\` gets one reminder, then a default wait. ${QUIET_LINE}`,
         ].join(" "),
