@@ -68,7 +68,10 @@ osascript -e 'quit app "Life"'; sleep 8
 pkill -f "^$APPS/Life.app/Contents/Helpers/life " ; sleep 2
 rm -rf $APPS/Life-previous.app && mv $APPS/Life.app $APPS/Life-previous.app || { echo SWAP_STOPPED; exit 1; }
 START=$(date -u +%Y-%m-%dT%H:%M:%S)
-ditto "$NEW" $APPS/Life.app && open $APPS/Life.app
+# Copy beside the build, then one rename into place: once LaunchServices registers a half-copied Life.app, App Management
+# denies the release job's writes inside it (the 20 Dec 2026 rollback). The build folder is on /Applications' volume.
+INCOMING="${NEW:h}/Life-incoming"
+rm -rf "$INCOMING" && ditto "$NEW" "$INCOMING" && mv "$INCOMING" $APPS/Life.app && open $APPS/Life.app
 [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $EXPECTED ]] || rollback "BUNDLE VERSION MISMATCH"
 up=0
 # Up to 10 min: the app runs this release's memory migrations (each committed in his data repo) before any helper starts.
