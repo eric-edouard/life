@@ -26,7 +26,12 @@ export function unreadable(
   try {
     closeSync(openSync(path, "r"));
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? absent : why;
+    return typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+      ? absent
+      : why;
   }
   return undefined;
 }

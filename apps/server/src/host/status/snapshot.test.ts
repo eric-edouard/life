@@ -44,14 +44,10 @@ test(
       const cards = await snapshot();
       const red = new Map(redCards(cards).map((c) => [c.id, c]));
       // The made-up data has no WhatsApp archive and no repos folder; claude.ai is imported or not, by the tests before.
-      if (WINDOWS) {
-        expect(red.get("whatsapp")?.headline).toBe("WhatsApp not archived yet");
-      } else {
-        expect(red.has("whatsapp")).toBe(false);
-        expect(cards.find((c) => c.id === "whatsapp")?.headline).toBe(
-          "waiting for first copy"
-        );
-      }
+      expect(red.has("whatsapp")).toBe(WINDOWS);
+      expect(cards.find((c) => c.id === "whatsapp")?.headline).toBe(
+        WINDOWS ? "WhatsApp not archived yet" : "waiting for first copy"
+      );
       expect(red.get("git")?.headline).not.toBe("unreadable");
       expect(red.has("claude")).toBe(false);
     } finally {
