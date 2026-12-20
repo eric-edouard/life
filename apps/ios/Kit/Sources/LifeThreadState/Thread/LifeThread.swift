@@ -424,7 +424,7 @@ public final class LifeThread {
     /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
     public var activityID: UUID? {
         let current = now()
-        return entries.last {
+        return entries.first {
             $0.phase == .sending && $0.replyEntry == nil
                 && (live[$0.id] != nil || $0.progress != nil
                     || ($0.entry != nil && current.timeIntervalSince($0.at) < 600))
