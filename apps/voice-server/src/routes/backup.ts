@@ -1,8 +1,13 @@
 // Backups of the phone's raw audio (docs/sync.md, "Who owns what"; logic in backup.ts): the sealed packs and the
 // phone's source.sqlite. Both are stored, neither is ever admitted as a job or read back by a processor.
 // And one read: what the server holds of a recording imported from the old app.
+import { randomUUID } from "node:crypto";
+import { mkdir, open, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { createRoute, z } from "@hono/zod-openapi";
-import { sha256Hex } from "@life/server/src/core/hash";
+import { sha256Hasher } from "@life/server/src/core/hash";
 import type { Context } from "hono";
 
 import type { RawFile } from "../backup/index";
@@ -16,8 +21,15 @@ import {
 } from "../backup/index";
 import type { Services } from "../services";
 import { Hex64, Instant } from "../shared/index";
-import { storedJobAudioOfSource } from "../store/index";
-import { ApiError, json, router, SourceId, Stored, sizeLimit } from "./common";
+import { reportError, storedJobAudioOfSource } from "../store/index";
+import {
+  ApiError,
+  json,
+  payloadTooLarge,
+  router,
+  SourceId,
+  Stored,
+} from "./common";
 
 const ImportedRecordingId = z.string().regex(/^[A-Za-z0-9._-]{1,121}$/);
 const Name = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
@@ -30,6 +42,7 @@ const body = {
   },
   required: true,
 };
+const MAX_SNAPSHOT_BYTES = 128 * 1024 * 1024;
 const uploaded = {
   200: json(Stored, "Held; `stored` is false when it already was"),
   400: json(ApiError, "The body does not hash to X-Content-Sha256"),
@@ -45,7 +58,7 @@ const unavailable = {
   message: "the audio store is down; send it again later",
 };
 
-export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
+export function backupRoutes({ audio, config, db }: Services) {
   const app = router();
   return app
     .openapi(
@@ -55,7 +68,6 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
           "with its hash in `X-Content-Sha256`. It holds everything the Pendant heard, dictation " +
           "included: stored, never processed. Idempotent: one already held answers `stored: false`.",
         method: "put",
-        middleware: [sizeLimit(MAX_BACKUP_BYTES)] as const,
         path: "/backup/packs/{sourceId}/{name}",
         request: {
           body,
@@ -74,17 +86,16 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
       createRoute({
         description:
           "A snapshot of the phone's source.sqlite (the receipts that tell how to read the packs), at " +
-          "most 64 MB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; " +
+          "most 128 MiB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; " +
           "idempotent for the same bytes.",
         method: "put",
-        middleware: [sizeLimit(MAX_BACKUP_BYTES)] as const,
         path: "/backup/source-db/{sourceId}",
         request: {
           body,
           headers: ShaHeader,
           params: z.object({ sourceId: SourceId }),
         },
-        responses: uploaded,
+        responses: { ...uploaded, 413: json(ApiError, "Over 128 MiB") },
       }),
       (c) => {
         const { sourceId } = c.req.valid("param");
@@ -176,21 +187,53 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
       }
     );
 
-  // Reads the body, checks it against the declared hash and keeps it; the answer for both uploads.
+  // Count streamed bytes here. Hono bodyLimit buffers chunked bodies. Startup clears interrupted .part files.
   async function keep(c: Context, file: RawFile) {
-    const bytes = await c.req.arrayBuffer();
-    if (bytes.byteLength === 0 || sha256Hex(bytes) !== file.sha256) {
+    const limit = file.kind === "pack" ? MAX_BACKUP_BYTES : MAX_SNAPSHOT_BYTES;
+    const tooLarge = () => c.json(payloadTooLarge(limit), 413);
+    if (Number(c.req.header("content-length")) > limit) {
+      return tooLarge();
+    }
+    const stream = c.req.raw.body;
+    if (!stream) {
       return c.json(mismatch, 400);
     }
-    const held = await readBackupState(db, audio, file);
-    if (held === true) {
-      return c.json({ stored: false }, 200);
-    }
-    if (
-      held === false &&
-      (await keepRaw(db, audio, file, new Uint8Array(bytes)))
-    ) {
-      return c.json({ stored: true }, 200);
+    const dir = config.AUDIO_DIR ?? tmpdir();
+    const path = join(dir, `voice-${randomUUID()}.part`);
+    let size = 0;
+    try {
+      if (config.AUDIO_DIR) await mkdir(dir, { recursive: true });
+      const hash = sha256Hasher();
+      const part = await open(path, "wx", 0o600);
+      try {
+        await stream.pipeTo(
+          new WritableStream<Uint8Array>({
+            async write(chunk) {
+              size += chunk.length;
+              if (size > limit) throw new Error("backup too large");
+              hash.update(chunk);
+              await part.writeFile(chunk);
+            },
+          }),
+          { signal: AbortSignal.timeout(15 * 60_000) }
+        );
+      } finally {
+        await part.close();
+      }
+      if (!size || hash.digest("hex") !== file.sha256) {
+        return c.json(mismatch, 400);
+      }
+      const held = await readBackupState(db, audio, file);
+      if (held === true) return c.json({ stored: false }, 200);
+      if (held === false && (await keepRaw(db, audio, file, Bun.file(path)))) {
+        return c.json({ stored: true }, 200);
+      }
+    } catch {
+      if (size > limit) return tooLarge();
+    } finally {
+      await rm(path, { force: true }).catch((error) =>
+        reportError(db, "backup staging cleanup", error)
+      );
     }
     c.header("Retry-After", "30");
     return c.json(unavailable, 503);

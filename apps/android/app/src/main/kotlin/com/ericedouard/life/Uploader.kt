@@ -3,7 +3,7 @@ package com.ericedouard.life
 import com.ericedouard.life.api.apis.DefaultApi
 import com.ericedouard.life.api.infrastructure.ApiClient
 import com.ericedouard.life.api.infrastructure.ClientError
-import com.ericedouard.life.api.infrastructure.ClientException
+import com.ericedouard.life.api.infrastructure.Success
 import com.ericedouard.life.api.models.PageBatch
 import com.ericedouard.life.api.models.PageBatchPagesInner
 import com.ericedouard.life.api.models.PageConflict as ServerConflict
@@ -60,13 +60,15 @@ class Uploader(
             pages = batch.map { (page, record) -> PageBatchPagesInner(index = page, length = record.size.toLong()) },
         )
         val file = File(scratch, "pages").apply { writeBytes(bytes) }
-        try {
-            api.sourcesSourceIdPagesFirstPagePut(SOURCE, batch.first().first, Json.encodeToString(metadata), file)
-        } catch (e: ClientException) {
-            val body = (e.response as? ClientError<*>)?.body as? String
-            if (e.statusCode == 409 && body != null) throw PageConflict(json.decodeFromString<ServerConflict>(body).page)
-            throw e
+        val response = api.sourcesSourceIdPagesFirstPagePutWithHttpInfo(
+            SOURCE, batch.first().first, Json.encodeToString(metadata), file,
+        )
+        if (response.statusCode == 409 && response is ClientError) {
+            val conflict = json.decodeFromString<ServerConflict>(response.body as String)
+            if (conflict.error == ServerConflict.Error.page_conflict && batch.any { it.first == conflict.page }) throw PageConflict(conflict.page)
         }
+        check(response.statusCode == 200 && response is Success &&
+            (response.data?.highestPage ?: -1L) >= batch.last().first) { "Pages unconfirmed (HTTP ${response.statusCode})" }
     }
 
     /** The server holds other bytes at `page`; nothing of its batch was kept. */

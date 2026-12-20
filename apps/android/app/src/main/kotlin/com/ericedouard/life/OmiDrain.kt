@@ -8,18 +8,37 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
-import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.ParcelUuid
-import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
-import kotlin.coroutines.resume
+
+fun isConfirmedOmi(saved: String?, seen: String) = saved == seen
+
+const val SCAN_MILLIS = 30_000L
+
+@SuppressLint("MissingPermission")
+fun nearbyOmis(context: Context) = callbackFlow<BluetoothDevice> {
+    val scanner = context.getSystemService(BluetoothManager::class.java).adapter.bluetoothLeScanner
+        ?: error("Bluetooth is off")
+    val callback = object : ScanCallback() {
+        override fun onScanResult(type: Int, result: ScanResult) { trySend(result.device) }
+        override fun onScanFailed(errorCode: Int) { close(IllegalStateException("Scan failed")) }
+    }
+    scanner.startScan(
+        listOf(ScanFilter.Builder().setServiceUuid(ParcelUuid(OmiGatt.audioService)).build()),
+        ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
+        callback,
+    )
+    awaitClose { runCatching { scanner.stopScan(callback) } }
+}
 
 /**
  * One drain of an Omi's ring, as the iPhone's `OmiCodec` does it (`docs/research/omi.md`, "What the app does"): find
@@ -39,8 +58,9 @@ class OmiDrain(private val context: Context, private val store: Store, private v
 
     /** Drains once; returns the records stored. */
     suspend fun run(onConnected: () -> Unit): Int {
-        val device = withTimeout(SCAN_MILLIS) { find(store.recorder) }
-        store.recorder = device.address
+        val saved = store.recorder
+        check(saved != null) { "Choose your Omi in Recorder" }
+        val device = withTimeout(SCAN_MILLIS) { nearbyOmis(context).first { isConfirmedOmi(saved, it.address) } }
         val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         val file = outbox.drain()
         var progress: DrainedRun? = null
@@ -107,34 +127,6 @@ class OmiDrain(private val context: Context, private val store: Store, private v
         }
     }
 
-    /** The paired Omi by its address, or the first Omi in range before one is paired. */
-    private suspend fun find(address: String?): BluetoothDevice {
-        val scanner = context.getSystemService(BluetoothManager::class.java).adapter.bluetoothLeScanner
-            ?: error("Bluetooth is off")
-        return suspendCancellableCoroutine { continuation -> scan(scanner, address, continuation) }
-    }
-
-    private fun scan(
-        scanner: BluetoothLeScanner,
-        address: String?,
-        continuation: CancellableContinuation<BluetoothDevice>,
-    ) {
-        val callback = object : ScanCallback() {
-            override fun onScanResult(type: Int, result: ScanResult) {
-                scanner.stopScan(this)
-                if (continuation.isActive) continuation.resume(result.device)
-            }
-        }
-        scanner.startScan(
-            listOf(
-                ScanFilter.Builder().setServiceUuid(ParcelUuid(OmiGatt.audioService))
-                    .apply { address?.let(::setDeviceAddress) }.build(),
-            ),
-            ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),
-            callback,
-        )
-        continuation.invokeOnCancellation { scanner.stopScan(callback) }
-    }
 
     private suspend fun write(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, bytes: ByteArray) {
         gatt.writeCharacteristic(characteristic, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
@@ -177,7 +169,6 @@ class OmiDrain(private val context: Context, private val store: Store, private v
     }
 
     private companion object {
-        const val SCAN_MILLIS = 30_000L
         const val IDLE_MILLIS = 15_000L
         const val FLUSH_MILLIS = 1_000L
     }

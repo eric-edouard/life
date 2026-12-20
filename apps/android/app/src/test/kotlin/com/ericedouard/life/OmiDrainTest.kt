@@ -8,6 +8,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OmiDrainTest {
+    @Test fun onlyConfirmedRecorderCanDrain() {
+        fun match(saved: String?, vararg seen: String) = seen.firstOrNull { isConfirmedOmi(saved, it) }
+        assertEquals(null, match(null))
+        assertEquals(null, match(null, "a"))
+        assertEquals(null, match(null, "a", "b"))
+        assertEquals(null, match("b", "a"))
+        assertEquals("b", match("b", "a", "b"))
+        assertEquals(null, match(null, "b")) // Dismissed without choosing.
+    }
+
     private fun readBeginBytes(start: Long, count: Int): ByteArray =
         byteArrayOf(0x05) + bigEndian(start) + ByteArray(4) { (count shr (24 - 8 * it)).toByte() }
 

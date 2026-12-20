@@ -1,5 +1,9 @@
 package com.ericedouard.life
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.withTimeoutOrNull
 import android.text.format.DateUtils
 import java.net.URI
 import androidx.compose.foundation.background
@@ -108,6 +112,30 @@ fun RecorderSheet(status: Status, sync: (Boolean) -> Unit) {
         )
         Line("Queue", if (status.queued > 0) brand.ai else brand.ok, "${status.queued} records")
         Line("Voice server", if (status.server != null) brand.ok else brand.muted, status.server ?: "Not paired")
+    }
+    val context = LocalContext.current
+    val store = Store.of(context)
+    var saved by remember { mutableStateOf(store.recorder) }
+    if (status.syncing && saved == null) {
+        var devices by remember { mutableStateOf(setOf<String>()) }
+        var scanning by remember { mutableStateOf(true) }
+        LaunchedEffect(scanning) {
+            if (scanning) {
+                devices = emptySet()
+                withTimeoutOrNull(SCAN_MILLIS) {
+                    nearbyOmis(context).catch { }.collect { devices += it.address }
+                }
+                scanning = false
+            }
+        }
+        devices.forEach { address ->
+            Pill("Use Omi $address", primary = false, Modifier.fillMaxWidth()) {
+                store.recorder = address
+                saved = address
+            }
+        }
+        if (scanning) BasicText("Looking for your Omi…", style = title(brand.muted))
+        else Pill("Scan again", primary = false, Modifier.fillMaxWidth()) { scanning = true }
     }
     Pill(if (status.syncing) "Stop syncing" else "Start syncing", primary = !status.syncing, Modifier.fillMaxWidth()) {
         sync(!status.syncing)

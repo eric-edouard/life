@@ -77,19 +77,14 @@ export const TimedWords = z
   )
   .openapi("TimedWords");
 
+export const payloadTooLarge = (maxSize: number) => ({
+  error: "payload_too_large" as const,
+  message: `body over ${maxSize} bytes`,
+});
+
 // Refuses a body past `maxSize` bytes before it is read in full.
 export const sizeLimit = (maxSize: number) =>
-  bodyLimit({
-    maxSize,
-    onError: (c) =>
-      c.json(
-        {
-          error: "payload_too_large" as const,
-          message: `body over ${maxSize} bytes`,
-        },
-        413
-      ),
-  });
+  bodyLimit({ maxSize, onError: (c) => c.json(payloadTooLarge(maxSize), 413) });
 
 // A short recording from the phone (a field's dictation, a chat voice note): Ogg Opus of at most
 // 16 MB and 10 minutes.

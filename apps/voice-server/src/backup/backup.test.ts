@@ -9,11 +9,12 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { sha256Hex } from "@life/server/src/core/hash";
+import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
+import { forwardToVoice } from "@life/server/src/host/http/voice-forward";
 import { connect, countRows } from "@voice/db";
 import {
   backupFiles,
@@ -22,6 +23,7 @@ import {
 } from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
+import { Hono } from "hono";
 
 import { createApp } from "../app";
 import { services } from "../services";
@@ -565,4 +567,149 @@ describe("voice backup receipt parity", () => {
       exportArchive(env.db, source, folder, ARCHIVE_COPY_WORKER_URL)
     ).rejects.toThrow("audio integrity");
   });
+});
+
+test("source snapshots stream through the phone origin and restore beyond pack size", async () => {
+  const dir = join(scratch, "large");
+  const audio = diskAudioStore(dir);
+  const app = createApp(
+    services(testConfig("http://127.0.0.1:1"), env.db, { audio })
+  );
+  const original = audio.put;
+  let staged = 0;
+  audio.put = async (key, bytes, sha) => {
+    if (bytes instanceof Uint8Array) throw new Error("buffered upload");
+    staged = bytes.size;
+    return original(key, bytes, sha);
+  };
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: app.fetch,
+  });
+  const proxy = new Hono().all("/voice/*", forwardToVoice(server.url.origin));
+  const origin = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: proxy.fetch,
+  });
+  const path = join(scratch, "phone.sqlite");
+  const db = new Database(path);
+  try {
+    db.run("CREATE TABLE receipt (n INTEGER, payload BLOB)");
+    for (const mib of [74.4, 120]) {
+      db.run("DELETE FROM receipt");
+      db.run(
+        "INSERT OR REPLACE INTO receipt(rowid,n,payload) VALUES(1,?,zeroblob(?))",
+        [Math.round(mib), Math.round(mib * 1024 * 1024)]
+      );
+      const sha = await sha256Of(path);
+      const send = (target: string) =>
+        fetch(new URL("/voice/backup/" + target, origin.url), {
+          method: "PUT",
+          body: Bun.file(path),
+          headers: { ...auth, "X-Content-Sha256": sha },
+          signal: AbortSignal.timeout(30000),
+        });
+      const res = await send("source-db/" + SOURCE);
+      await res.text();
+      expect(res.status).toBe(200);
+      expect(staged).toBe(Bun.file(path).size);
+      const row = env.db.select().from(backupFiles).get()!;
+      expect(row.sha256).toBe(sha);
+      const restored = new Database(join(dir, row.key), { readonly: true });
+      try {
+        expect(restored.query("select n from receipt").get()).toEqual({
+          n: Math.round(mib),
+        });
+      } finally {
+        restored.close();
+      }
+    }
+  } finally {
+    db.close();
+    origin.stop(true);
+    server.stop(true);
+  }
+}, 60000);
+
+test("failed snapshots keep the last good receipt and clean private staging", async () => {
+  const dir = join(scratch, "staging");
+  const audio = memoryAudioStore();
+  const app = createApp(
+    services({ ...testConfig("http://127.0.0.1:1"), AUDIO_DIR: dir }, env.db, {
+      audio,
+    })
+  );
+  const path = "/backup/source-db/" + SOURCE;
+  const good = pack();
+  const next = pack();
+  expect((await put(app, path, good)).status).toBe(200);
+  expect((await put(app, path, next, sha256Hex(good))).status).toBe(400);
+  const headers = { ...auth, "X-Content-Sha256": sha256Hex(next) };
+  for (const [route, mib] of [
+    [path, 128],
+    ["/backup/packs/" + SOURCE + "/p1", 64],
+  ] as const) {
+    expect(
+      (
+        await app.request(route, {
+          method: "PUT",
+          headers: {
+            ...headers,
+            "content-length": String(mib * 1024 * 1024 + 1),
+          },
+          body: "x",
+        })
+      ).status
+    ).toBe(413);
+  }
+  const chunk = new Uint8Array(1024 * 1024);
+  let emitted = 0;
+  const oversized = new ReadableStream({
+    pull(controller) {
+      if (++emitted > 66) controller.close();
+      else controller.enqueue(chunk);
+    },
+  });
+  expect(
+    (
+      await app.request(`/backup/packs/${SOURCE}/p1`, {
+        method: "PUT",
+        headers,
+        body: oversized,
+      })
+    ).status
+  ).toBe(413);
+  let stagedBytes = 0;
+  let chunks = 0;
+  const body = new ReadableStream({
+    async pull(controller) {
+      if (++chunks === 5) {
+        const [part] = await readdir(dir);
+        if (part) stagedBytes = Bun.file(join(dir, part)).size;
+        controller.error(new Error("disconnected"));
+      } else controller.enqueue(next);
+    },
+  });
+  expect(
+    (await app.request(path, { method: "PUT", headers, body })).status
+  ).toBe(503);
+  expect(chunks).toBe(5);
+  expect(stagedBytes).toBeGreaterThan(0);
+  const { put: write } = audio;
+  audio.put = () => Promise.reject(new Error("ENOSPC"));
+  expect((await put(app, path, next)).status).toBe(503);
+  expect(await readdir(dir)).toEqual([]);
+  expect(
+    env.db
+      .select()
+      .from(backupFiles)
+      .all()
+      .map((row) => row.sha256)
+  ).toEqual([sha256Hex(good)]);
+  expect([...audio.objects.values()]).toEqual([good]);
+  audio.put = write;
+  expect((await put(app, path, next)).status).toBe(200);
+  expect([...audio.objects.values()]).toEqual([next]);
 });

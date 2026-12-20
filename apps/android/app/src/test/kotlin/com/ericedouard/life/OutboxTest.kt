@@ -1,5 +1,8 @@
 package com.ericedouard.life
 
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -9,6 +12,35 @@ class OutboxTest {
     @get:Rule val folder = TemporaryFolder()
 
     private fun page(index: Long) = index to record(index.toInt())
+
+    @Test fun onlyAConfirmedBatchLeavesTheOutbox() = runBlocking {
+        val outbox = Outbox(folder.newFolder())
+        outbox.drain().append(listOf(page(3)))
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val responses = listOf(503 to 3, 202 to 3, 200 to 2, 200 to 3).iterator()
+        server.createContext("/") { exchange ->
+            exchange.requestBody.readBytes()
+            val (status, highest) = responses.next()
+            val body = """{"highestPage":$highest,"labeledUntil":null}""".toByteArray()
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(status, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val uploader = Uploader(Pairing("http://127.0.0.1:${server.address.port}", "test"), outbox, folder.root) {
+                error("Unexpected reband")
+            }
+            repeat(3) {
+                assertEquals(true, runCatching { uploader.upload() }.isFailure)
+                assertEquals(1L, outbox.count)
+            }
+            uploader.upload()
+            assertEquals(0L, outbox.count)
+        } finally {
+            server.stop(0)
+        }
+    }
 
     @Test fun eachDrainIsItsOwnFileInOrder() {
         val outbox = Outbox(folder.root)

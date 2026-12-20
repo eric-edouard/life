@@ -9,7 +9,7 @@ import Wire
 /// The raw backup (docs/formats.md "Backup"): what the bucket needs so the archive survives losing the phone. The app
 /// runs one round at a time in a lane of its own, beside the driver's runs, on Wi-Fi or power only: an item can take
 /// minutes, and fragments never wait for it. Its network waits leave the actor free, so a run goes on meanwhile. In order:
-/// today's `source.sqlite` snapshot, then the sealed packs, oldest first, until done or the server can't take more.
+/// today's snapshot, then sealed packs oldest first. After a failed snapshot, packs get the next round.
 ///
 /// ponytail: a pack's hash and the day's `VACUUM INTO` run on the actor (a fraction of a second, once a day), and in the
 /// background the backup and fragments each rest as long as they rendered, so together they can near a core; move the
@@ -17,7 +17,7 @@ import Wire
 ///
 /// It reads the source store's files and never writes them: no `SourceStore` call here writes, nothing feeds
 /// `PageSink.ackableIndex`, and the open pack waits until the store rolls to the next. Raw packs hold dictation audio:
-/// they go only to `PUT /backup/packs`, never into a fragment. Each item ends as a row of `backup` in `upload.sqlite`:
+/// they go only to `PUT /backup/packs`, never into a fragment. Each pack ends as a row of `backup` in `upload.sqlite`:
 /// `sent`, `held` (the server had it, after a reinstall) or `skipped: <why>` (refused), never tried again. A pack that
 /// can't be read now is tried again next round; one whose size changed since it was sent is sent again under its new
 /// hash.
@@ -64,7 +64,10 @@ extension Uploader {
         let today = Date.now.formatted(.iso8601.year().month().day())
         var packs = try unsentPacks { _, _ in true }
         var hashes: [String: Set<String>] = [:]
-        var snapshot = !(try sent("snapshot").contains(today))
+        var snapshot = try db.query(
+            "SELECT 1 FROM backup WHERE kind = 'snapshot' AND name = ?1 AND outcome IN ('sent','held')",
+            [.text(today)]
+        ) { $0.int(0) }.isEmpty
         if snapshot || !packs.isEmpty {
             let held = try await client.backup(source: deviceID)
             hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
@@ -75,11 +78,15 @@ extension Uploader {
             }
         }
         var skipped: [String] = []
-        if snapshot {
+        let packsFirst = givePacksNextRound && !packs.isEmpty
+        givePacksNextRound = false
+        if snapshot && !packsFirst {
             guard canRunHeavyWork(), meter.admit() else { return skipped }
+            givePacksNextRound = true
             guard try await attempt("snapshot", today, &skipped, { try await sendSnapshot(today) }) else {
                 return skipped
             }
+            givePacksNextRound = !skipped.isEmpty
         }
         for pack in packs {
             guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }
@@ -169,8 +176,7 @@ extension Uploader {
 
     /// Runs one item. Returns `false` to stop the round: the server is down or busy, or the token refused (all but
     /// `ServerClient.refuses`), it goes next round.
-    /// No connection throws. A refusal, or a day's snapshot that can't be made, is skipped for good; a pack that can't
-    /// be read (a passing file error) is left for the next round.
+    /// Only a permanently refused pack is recorded as skipped. Snapshot and local file errors stay due.
     private func attempt(
         _ kind: String, _ name: String, _ skipped: inout [String], _ send: () async throws -> Void
     ) async throws -> Bool {
@@ -180,22 +186,16 @@ extension Uploader {
             guard case .server(let status, _, _) = error, ServerClient.refuses(status) else {
                 return false
             }
-            try skip(kind, name, error, &skipped)
+            if kind == "pack" { try record(kind, name, bytes: 0, sha256: nil, "skipped: \(error)") }
+            skipped.append("\(kind) \(name): \(error)")
         } catch let error as URLError {
             throw error
         } catch is CancellationError {
             throw CancellationError()
-        } catch  where kind == "pack" {
-            skipped.append("\(kind) \(name): \(error)")
         } catch {
-            try skip(kind, name, error, &skipped)
+            skipped.append("\(kind) \(name): \(error)")
         }
         return true
-    }
-
-    private func skip(_ kind: String, _ name: String, _ error: any Error, _ skipped: inout [String]) throws {
-        try record(kind, name, bytes: 0, sha256: nil, "skipped: \(error)")
-        skipped.append("\(kind) \(name): \(error)")
     }
 
     private func record(_ kind: String, _ name: String, bytes: Int64, sha256: String?, _ outcome: String) throws {
@@ -205,10 +205,5 @@ extension Uploader {
                 .text(kind), .text(name), .int(bytes), sha256.map { .text($0) } ?? .null, .text(outcome),
                 .int(Int64(Date.now.timeIntervalSince1970 * 1000)),
             ])
-    }
-
-    /// Names of the items of `kind` done for good.
-    func sent(_ kind: String) throws -> [String] {
-        try db.query("SELECT name FROM backup WHERE kind = ?1", [.text(kind)]) { $0.text(0) }
     }
 }

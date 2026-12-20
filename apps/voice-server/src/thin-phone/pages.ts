@@ -7,9 +7,10 @@ import type { Db } from "@voice/db";
 import { z } from "zod";
 
 import { Hex64 } from "../shared/index";
-import type { AudioStore, ingestState } from "../store/index";
+import type { AudioStore } from "../store/index";
 import {
   commitPages,
+  ingestState,
   pageObjectHeld,
   pagesKey,
   storeAudio,
@@ -81,25 +82,45 @@ export async function storePages(
   if (offset !== bytes.length) {
     return { invalid: "page lengths do not add up to the bytes sent" };
   }
-  const fresh = unstored(db, sourceId, pages);
-  if ("conflict" in fresh) {
-    return fresh;
+  const state = unstored(db, sourceId, pages);
+  if (state.conflict !== undefined) {
+    return state;
   }
   const key = pagesKey(sourceId, firstPage, batch.sha256);
-  if (fresh.length > 0 && !(await storeAudio(audio, key, bytes))) {
+  const { fresh, stored } = state;
+  // Only an exact retry can replace a whole object. Regrouped pages use the original offsets.
+  const groups = Map.groupBy(stored.values(), (row) => row.key);
+  for (const [object, rows] of groups) {
+    const held =
+      object === key ? bytes : await audio.get(object).catch(() => null);
+    if (
+      !held ||
+      rows.some(
+        (row) =>
+          sha256Hex(held.subarray(row.offset, row.offset + row.length)) !==
+          row.sha256
+      )
+    ) {
+      return "unavailable";
+    }
+  }
+  if (
+    (fresh.length || groups.has(key)) &&
+    !(await storeAudio(audio, key, bytes, batch.sha256))
+  ) {
     return "unavailable";
   }
-  // Recheck under the writer; discard only objects no committed page owns.
+  if (!fresh.length) {
+    return ingestState(db, sourceId);
+  }
+  let committed = false;
   try {
-    const stored = commitPages(db, sourceId, pages, batch, key);
-    if (fresh.length > 0 && "conflict" in stored && !pageObjectHeld(db, key)) {
+    const result = commitPages(db, sourceId, pages, batch, key, fresh.length);
+    committed = result !== "unavailable" && "highestPage" in result;
+    return result;
+  } finally {
+    if (!committed && !pageObjectHeld(db, key)) {
       await audio.delete(key);
     }
-    return stored;
-  } catch (error) {
-    if (fresh.length > 0 && !pageObjectHeld(db, key)) {
-      await audio.delete(key);
-    }
-    throw error;
   }
 }

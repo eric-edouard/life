@@ -45,7 +45,13 @@ export function unstored<T extends { index: number; sha256: string }>(
   const first = pages[0]?.index ?? 0;
   const stored = new Map(
     db
-      .select({ index: rawPages.pageIndex, sha256: rawPages.sha256 })
+      .select({
+        index: rawPages.pageIndex,
+        sha256: rawPages.sha256,
+        key: rawPages.objectKey,
+        offset: rawPages.offset,
+        length: rawPages.length,
+      })
       .from(rawPages)
       .where(
         and(
@@ -54,15 +60,15 @@ export function unstored<T extends { index: number; sha256: string }>(
         )
       )
       .all()
-      .map((r) => [r.index, r.sha256])
+      .map((r) => [r.index, r])
   );
   const clash = pages.find(
-    (p) => (stored.get(p.index) ?? p.sha256) !== p.sha256
+    (p) => (stored.get(p.index)?.sha256 ?? p.sha256) !== p.sha256
   );
   if (clash) {
     return { conflict: clash.index };
   }
-  return pages.filter((p) => !stored.has(p.index));
+  return { fresh: pages.filter((p) => !stored.has(p.index)), stored };
 }
 
 export function commitPages(
@@ -76,31 +82,32 @@ export function commitPages(
     startMs?: number;
   }[],
   batch: { codec: (typeof rawPages.$inferInsert)["codec"] },
-  key: string
+  key: string,
+  expectedFresh: number
 ) {
   return db.transaction((tx) => {
     const now = unstored(tx, sourceId, pages);
-    if ("conflict" in now) {
+    if (now.conflict !== undefined) {
       return now;
     }
+    // A competing upload may own different objects. Verify them on retry.
+    if (now.fresh.length !== expectedFresh) return "unavailable" as const;
     // The source exists once its pages do (page-processing.ts finds its sources there).
     tx.insert(sources).values({ id: sourceId }).onConflictDoNothing().run();
-    if (now.length > 0) {
-      tx.insert(rawPages)
-        .values(
-          now.map((p) => ({
-            codec: batch.codec,
-            length: p.length,
-            objectKey: key,
-            offset: p.offset,
-            pageIndex: p.index,
-            sha256: p.sha256,
-            sourceId,
-            startAt: p.startMs === undefined ? null : new Date(p.startMs),
-          }))
-        )
-        .run();
-    }
+    tx.insert(rawPages)
+      .values(
+        now.fresh.map((p) => ({
+          codec: batch.codec,
+          length: p.length,
+          objectKey: key,
+          offset: p.offset,
+          pageIndex: p.index,
+          sha256: p.sha256,
+          sourceId,
+          startAt: p.startMs === undefined ? null : new Date(p.startMs),
+        }))
+      )
+      .run();
     return ingestState(tx, sourceId);
   });
 }

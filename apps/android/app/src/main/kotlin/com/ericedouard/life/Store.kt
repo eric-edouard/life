@@ -68,10 +68,10 @@ class Store(context: Context) : TokenStore, AnswerKeys {
         get() = prefs.getBoolean("syncOnKept", false)
         set(value) = prefs.edit(commit = true) { putBoolean("syncOnKept", value) }
 
-    /** The Omi's Bluetooth address, set by the first drain: later drains connect to it only. */
+    /** The Omi's Bluetooth address, confirmed in Recorder: later drains connect to it only. */
     var recorder: String?
-        get() = prefs.getString("recorder", null)
-        set(value) = prefs.edit(commit = true) { putString("recorder", value) }
+        get() = prefs.getString("confirmedRecorder", null)
+        set(value) = prefs.edit(commit = true) { putString("confirmedRecorder", value) }
 
     /** The ring number of the newest record stored in this flash life; -1 before the first. */
     var lastSeq: Long

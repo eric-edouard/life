@@ -35,6 +35,7 @@ public actor Uploader {
     }
 
     var backupInFlight = false
+    var givePacksNextRound = false
     let source: SourceStore
     let scanner: TimelineScanner
     let client: ServerClient

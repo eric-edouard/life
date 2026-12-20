@@ -5110,7 +5110,7 @@
     },
     "/backup/source-db/{sourceId}": {
       "put": {
-        "description": "A snapshot of the phone's source.sqlite (the receipts that tell how to read the packs), at most 64 MB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; idempotent for the same bytes.",
+        "description": "A snapshot of the phone's source.sqlite (the receipts that tell how to read the packs), at most 128 MiB, hash in `X-Content-Sha256`. One per UTC date is kept, the last 7 dates; idempotent for the same bytes.",
         "parameters": [
           {
             "schema": {
@@ -5172,7 +5172,7 @@
             }
           },
           "413": {
-            "description": "Over 64 MB",
+            "description": "Over 128 MiB",
             "content": {
               "application/json": {
                 "schema": {

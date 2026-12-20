@@ -213,3 +213,44 @@ test("only the device token opens ingest", async () => {
   expect(res.status).toBe(403);
   expect(rows()).toEqual([]);
 });
+
+test("mixed retries check original offsets and only a whole object can repair damage", async () => {
+  const app = appWith();
+  const original = batch(0, [page(1), page(2, 100)]);
+  const key = pagesKey(SOURCE, 0, original.metadata.sha256);
+  const retry = () => put(app, 0, original);
+  const mixed = () => put(app, 1, batch(1, [page(2, 100), page(3)]));
+  expect((await retry()).status).toBe(200);
+  app.audio.objects.set(key, page(1, 544));
+  expect((await mixed()).status).toBe(503);
+  expect(rows()).toHaveLength(2);
+  expect((await retry()).status).toBe(200);
+  expect((await mixed()).status).toBe(200);
+  app.audio.objects.delete(key);
+  expect((await mixed()).status).toBe(503);
+  const write = app.audio.put;
+  app.audio.put = () => Promise.resolve();
+  expect((await retry()).status).toBe(503);
+  app.audio.put = write;
+  expect((await retry()).status).toBe(200);
+  expect(
+    (await put(app, 0, batch(0, [page(1), page(2, 100), page(3)]))).status
+  ).toBe(200);
+  expect(rows()).toHaveLength(3);
+});
+
+test("a concurrent overlapping commit needs verification of its own object", async () => {
+  const app = appWith();
+  const send = () => put(app, 0, batch(0, [page(1), page(2)]));
+  const write = app.audio.put;
+  app.audio.put = async (...args) => {
+    app.audio.put = write;
+    await write(...args);
+    const other = batch(1, [page(2)]);
+    expect((await put(app, 1, other)).status).toBe(200);
+    app.audio.objects.delete(pagesKey(SOURCE, 1, other.metadata.sha256));
+  };
+  expect((await send()).status).toBe(503);
+  expect((await send()).status).toBe(503);
+  expect(rows()).toHaveLength(1);
+});
