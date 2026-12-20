@@ -148,15 +148,10 @@ struct RootView: View {
             }
         }
         .onChange(of: door.allFieldPages.map(\.id)) {
-            // Only actual push/dismiss clears naming or cancels an unmounted draft edit; switching tabs preserves them.
-            if let naming = life.cards.naming,
-                !door.allFieldPages.contains(where: { askRef(of: $0.what) == naming })
-            {
-                life.cards.naming = nil
-            }
-            guard let edit = life.cards.draftEdit() else { return }
-            let isStillMounted = door.allFieldPages.contains { askRef(of: $0.what) == edit.ref }
-            if !isStillMounted { life.cards.cancelDraftEdit() }
+            // Only actual push/dismiss clears naming, opened asks, or unmounted draft edits; tab switches keep them.
+            let mountedIDs = Set(door.allFieldPages.compactMap(\.what.askID))
+            let mountedRefs = Set(door.allFieldPages.compactMap { askRef(of: $0.what) })
+            life.cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
         }
         .environment(\.designCatalog, life.designCatalog)
         .environment(life.toasts)

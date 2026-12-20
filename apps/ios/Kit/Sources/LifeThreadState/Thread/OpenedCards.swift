@@ -14,6 +14,9 @@ struct OpenedCards {
 
     subscript(id: UUID) -> Page? { pages[id] }
 
+    /// All currently registered Ask presentation ids.
+    var ids: [UUID] { Array(pages.keys) }
+
     /// The refs of the mounted card pages: the pushed cards a read must not drop while they show.
     var cardRefs: [String] { pages.values.filter(\.isCard).compactMap(\.ref) }
 

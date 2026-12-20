@@ -352,6 +352,157 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-24T00:00:00Z", beforeId: nil))
 }
 
+@MainActor @Test func notificationExchangeBeforeFreshReadDoesNotMaskMultiDayGapAndStalePageResponseIsDiscarded()
+    async throws
+{
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let life = FakeLife()
+    let started = AsyncStream<Void>.makeStream()
+    let gate = AsyncStream<Void>.makeStream()
+    let calls = Mutex(0)
+
+    life.conversationPage = { _, _, _ in
+        let n = calls.withLock { c -> Int in
+            c += 1; return c
+        }
+        if n == 1 {
+            return try await VersionedReadResponse.decoded(
+                """
+                {"items":[\(makeEntryJSON(id: 9, at: base.addingTimeInterval(-300_000), words: "Week ago older"))],\
+                "earlier":"2026-12-10T00:00:00Z"}
+                """, parse: ThreadRead.parsed)
+        }
+        started.continuation.yield()
+        for await _ in gate.stream { break }
+        return try await VersionedReadResponse.decoded(
+            """
+            {"items":[\(makeEntryJSON(id: 8, at: base.addingTimeInterval(-400_000), words: "Stale old page"))],\
+            "earlier":"2026-12-07T00:00:00Z"}
+            """, parse: ThreadRead.parsed)
+    }
+
+    let thread = LifeThread(api: life) { base }
+    let lastWeek = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 10, at: base.addingTimeInterval(-200_000), words: "Last week"))],\
+        "earlier":"2026-12-13T00:00:00Z"}
+        """)
+    thread.seedHistoryCursor(from: lastWeek)
+    thread.adopt(lastWeek.entries)
+
+    // Scroll back once so `hasAdvancedHistoryCursor == true` and cursor points to 2026-12-10.
+    await thread.loadEarlier()
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-10T00:00:00Z", beforeId: nil))
+
+    // Start a second older-page fetch that stays in flight while a week passes and a notification arrives.
+    let staleLoad = Task { await thread.loadEarlier() }
+    for await _ in started.stream { break }
+
+    // Notification tap merges today's entry 99 into `wire` BEFORE the latest-page refresh arrives.
+    let notification = try ThreadRead.parsed(
+        """
+        {"matchedEntryId":99,\
+        "items":[\(makeEntryJSON(id: 99, at: base.addingTimeInterval(700_000), words: "Notified today"))]}
+        """)
+    thread.adoptFocusedExchange(notification)
+
+    // Latest-page refresh returns entry 99 + fresh cursor 2026-12-24: isolated notification 99 MUST NOT satisfy
+    // continuity with contiguous history {9, 10}, so cursor reseeds cleanly to 2026-12-24.
+    let todayRead = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 99, at: base.addingTimeInterval(700_000), words: "Notified today"))],\
+        "earlier":"2026-12-24T00:00:00Z"}
+        """)
+    thread.seedHistoryCursor(from: todayRead)
+    thread.adopt(todayRead.entries)
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-24T00:00:00Z", beforeId: nil))
+
+    // Now the stale older-page response finishes: it MUST be discarded without adopting entry 8 or overwriting cursor.
+    gate.continuation.yield()
+    await staleLoad.value
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-24T00:00:00Z", beforeId: nil))
+    #expect(!thread.entries.contains { $0.entry == 8 })
+}
+
+@MainActor @Test func inboxDraftEditAndMatterHoldSurviveTabSwitchesAndReleaseOnlyOnDismissal() async throws {
+    enum TestPage: TabbedPage {
+        case ask(UUID, ref: String)
+        var modalNavigation: ModalNavigation? { nil }
+        var tab: AppTab? { nil }
+        var isPushed: Bool { true }
+        var isFieldPage: Bool { true }
+        var askID: UUID? { if case .ask(let id, _) = self { id } else { nil } }
+        var ref: String? { if case .ask(_, let ref) = self { ref } else { nil } }
+        var hidesTabs: Bool { false }
+    }
+
+    let pages = TabbedPages<TestPage> { _ in }
+    let cards = ThreadRequests(cache: nil)
+    let holdEvents = Mutex<[(matter: String, isHis: Bool)]>([])
+    let holdSignal = AsyncStream<(String, Bool)>.makeStream()
+    cards.holdMatter = { matter, isHis in
+        holdEvents.withLock { $0.append((matter, isHis)) }
+        holdSignal.continuation.yield((matter, isHis))
+        return true
+    }
+
+    let openJSON = """
+        {"items":[\(makeAskJSON(ref: "dec_inbox", state: "needs_you", isOpen: true)),\
+        \(makeAskJSON(ref: "dec_life", state: "needs_you", isOpen: true))]}
+        """
+    let read = try ThreadRead.parsed(openJSON)
+    cards.read.apply(.succeeded(read, Date(timeIntervalSince1970: 1_797_800_000)))
+
+    let inboxAskID = UUID()
+    pages.selectedTab = .inbox
+    pages.open(.ask(inboxAskID, ref: "dec_inbox"))
+    cards.registerOpenedAsk(id: inboxAskID)
+    cards.changeOpenedAsk(id: inboxAskID, .open("dec_inbox"))
+
+    cards.beginDraftEdit(
+        DraftEdit(ref: "dec_inbox", title: "Draft", matter: "mat_1", kind: .byHand(original: ["Original"])))
+    cards.setDraftEditWords("Edited text")
+
+    // Wait for Matter hold acquisition.
+    var holds = holdSignal.stream.makeAsyncIterator()
+    let acquired = await holds.next()
+    #expect(acquired?.0 == "mat_1" && acquired?.1 == true)
+
+    func reconcile() {
+        let mountedIDs = Set(pages.allFieldPages.compactMap(\.what.askID))
+        let mountedRefs = Set(pages.allFieldPages.compactMap(\.what.ref))
+        cards.reconcileMountedAskPages(mountedIDs: mountedIDs, mountedRefs: mountedRefs)
+    }
+
+    // Switch to Life, push and pop an unrelated Life Ask, switch to Messaging, and return to Inbox:
+    // the Inbox draft edit, words, opened ask, and Matter hold all stay intact.
+    pages.selectedTab = .life
+    reconcile()
+    let lifeAskID = UUID()
+    pages.open(.ask(lifeAskID, ref: "dec_life"))
+    reconcile()
+    pages.closeOverlays()
+    reconcile()
+    pages.selectedTab = .messaging
+    reconcile()
+    pages.selectedTab = .inbox
+    reconcile()
+
+    #expect(cards.draftEdit()?.ref == "dec_inbox")
+    #expect(cards.draftEditWords() == "Edited text")
+    #expect(cards.openedAsk(for: inboxAskID) == "dec_inbox")
+    #expect(holdEvents.withLock { $0.count } == 1)
+
+    // Actually dismissing the Inbox Ask cancels the draft edit, closes the opened ask, and releases the Matter hold.
+    pages.closeOverlays()
+    reconcile()
+
+    let released = await holds.next()
+    #expect(released?.0 == "mat_1" && released?.1 == false)
+    #expect(cards.draftEdit() == nil)
+    #expect(cards.openedAsk(for: inboxAskID) == nil)
+}
+
 @MainActor @Test func concurrentBottomArrivalDuringInFlightLoadEarlierDisablesBottomAnchorUntilPrepend() async throws {
     let base = Date(timeIntervalSince1970: 1_797_800_000)
     let life = FakeLife()

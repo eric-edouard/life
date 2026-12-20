@@ -139,6 +139,8 @@ public final class LifeThread {
     /// fetches (never derived from `wire.first`).
     public private(set) var historyCursor: HistoryCursor?
     private var seededHeadCursor: HistoryCursor?
+    private var contiguousHistoryIDs: Set<Int> = []
+    private var historyCursorGeneration: UInt64 = 0
     public private(set) var hasAdvancedHistoryCursor = false
     public var hasEarlier: Bool { historyCursor != nil }
     public private(set) var isLoadingEarlier = false
@@ -234,8 +236,12 @@ public final class LifeThread {
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
             latestLandedAnswer, keptRead
         ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, nil, nil)
-        (historyCursor, seededHeadCursor, hasAdvancedHistoryCursor, isLoadingEarlier, isAtBottom, keepsBottomOnGrowth) =
-            (nil, nil, false, false, true, true)
+        (
+            historyCursor, seededHeadCursor, contiguousHistoryIDs, hasAdvancedHistoryCursor, isLoadingEarlier,
+            isAtBottom,
+            keepsBottomOnGrowth
+        ) = (nil, nil, [], false, false, true, true)
+        historyCursorGeneration &+= 1
         scroll = ThreadScroll()
         cache?.clear()
     }
@@ -248,27 +254,32 @@ public final class LifeThread {
     }
 
     /// Updates the backward cursor from a fresh live latest-page read: always seeds before any scroll-back, and
-    /// preserves an already-advanced cursor only when the fresh read still overlaps held history (or matches the same
-    /// empty head window) so a multi-day gap never leaves intervening days unreachable.
+    /// preserves an already-advanced cursor only when the fresh read still overlaps previously loaded contiguous
+    /// history (ignoring isolated notification exchanges) or matches the same empty head window.
     public func seedHistoryCursor(from read: ThreadRead) {
         let incoming = HistoryCursor.of(read)
-        let existingIDs = Set(wire.map(\.id))
+        let incomingIDs = read.entries.map(\.id)
         let hasContinuity: Bool =
-            if read.entries.isEmpty {
+            if read.entries.isEmpty || contiguousHistoryIDs.isEmpty {
                 seededHeadCursor == incoming
             } else {
-                existingIDs.isEmpty || read.entries.contains { existingIDs.contains($0.id) }
+                incomingIDs.contains { contiguousHistoryIDs.contains($0) }
             }
         if !hasAdvancedHistoryCursor || !hasContinuity {
             historyCursor = incoming
             seededHeadCursor = incoming
+            contiguousHistoryIDs = Set(incomingIDs)
             hasAdvancedHistoryCursor = false
+            historyCursorGeneration &+= 1
+        } else {
+            contiguousHistoryIDs.formUnion(incomingIDs)
         }
     }
 
     /// Loads older conversation pages backward using the independent `historyCursor`, omitting `ifNot` and skipping
     /// empty 3-day windows (up to `maxEmptyPages` per pull so a multi-day quiet gap still delivers older turns, while
-    /// preserving `historyCursor` if more history remains beyond that bound).
+    /// preserving `historyCursor` if more history remains beyond that bound). Discards stale responses if the cursor
+    /// was reseeded or reset while the request was in flight.
     public func loadEarlier(maxEmptyPages: Int = 10) async {
         guard !isLoadingEarlier, historyCursor != nil else { return }
         let pairing = currentPairing
@@ -276,6 +287,7 @@ public final class LifeThread {
         defer { if currentPairing == pairing { isLoadingEarlier = false } }
         var emptyPages = 0
         while let cursor = historyCursor, emptyPages < maxEmptyPages {
+            let generation = historyCursorGeneration
             let response: VersionedReadResponse<ThreadRead>
             do {
                 response = try await api.readLifeConversation(
@@ -283,7 +295,9 @@ public final class LifeThread {
             } catch {
                 return
             }
-            guard currentPairing == pairing else { return }
+            guard currentPairing == pairing, historyCursorGeneration == generation, historyCursor == cursor else {
+                return
+            }
             guard case .value(let page, _) = response else { return }
             let added = adoptEarlier(page.entries)
             historyCursor = HistoryCursor.of(page)
@@ -298,6 +312,7 @@ public final class LifeThread {
     private func adoptEarlier(_ page: [ThreadWireEntry]) -> Int {
         restoreIfNeeded()
         let read = page.filter { !deletedIDs.contains($0.id) }
+        contiguousHistoryIDs.formUnion(read.map(\.id))
         let existingIDs = Set(wire.map(\.id))
         let newPrimaryCount = read.filter { $0.follows == nil && !existingIDs.contains($0.id) }.count
         guard !read.isEmpty else { return 0 }

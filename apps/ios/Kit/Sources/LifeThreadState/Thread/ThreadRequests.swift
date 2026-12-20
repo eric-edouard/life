@@ -66,6 +66,21 @@ public final class ThreadRequests {
         pushedCards.pruneWithdrawn(keeping: Set(openedAsks.cardRefs.map(latestRef(from:))))
     }
 
+    /// Reconciles mounted Ask pages across Life and Inbox stacks: closes dismissed pages and ends naming or Life-field
+    /// draft edits (releasing their Matter hold) only when their owning page is no longer mounted on either tab.
+    public func reconcileMountedAskPages(mountedIDs: Set<UUID>, mountedRefs: Set<String>) {
+        for id in openedAsks.ids where !mountedIDs.contains(id) {
+            closeOpenedAsk(id: id)
+        }
+        if let naming, !mountedRefs.contains(naming) {
+            self.naming = nil
+            self.namingWords = ""
+        }
+        if let edit = draftEdit(), !mountedRefs.contains(edit.ref) {
+            cancelDraftEdit()
+        }
+    }
+
     /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
     public func openedAsk(for id: UUID) -> String? {
         guard let page = openedAsks[id], !page.isSettled, let ref = page.ref, !(page.isCard && isClosedCard(ref))
