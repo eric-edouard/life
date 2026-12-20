@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { createRoute, z } from "@hono/zod-openapi";
 import { sha256Hex } from "@life/server/src/core/hash";
@@ -34,8 +35,24 @@ const defaultWakeModelPath = (): string | null => {
     return priv;
   }
   // Fresh-install baseline: synthetic-only Apache-2.0 model works on Day 1 until personalized.
-  const shipped = join(modelsDir, SHIPPED_FALLBACK_MODEL_NAME);
-  return existsSync(shipped) ? shipped : priv;
+  const shippedInState = join(modelsDir, SHIPPED_FALLBACK_MODEL_NAME);
+  if (existsSync(shippedInState)) {
+    return shippedInState;
+  }
+  const bundledInApp = resolve(
+    dirname(process.execPath),
+    "../Resources",
+    SHIPPED_FALLBACK_MODEL_NAME
+  );
+  if (existsSync(bundledInApp)) {
+    return bundledInApp;
+  }
+  const bundledInRepo = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../assets",
+    SHIPPED_FALLBACK_MODEL_NAME
+  );
+  return existsSync(bundledInRepo) ? bundledInRepo : priv;
 };
 
 export function activeWakeModelPath(

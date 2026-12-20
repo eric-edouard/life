@@ -162,6 +162,33 @@ test("GET /wake-model falls back to shipped synthetic lk_ship_std.onnx when no p
   }
 });
 
+test("GET /wake-model serves bundled synthetic lk_ship_std.onnx on a completely empty fresh state dir", async () => {
+  if (process.platform !== "darwin") {
+    return;
+  }
+  const previousStateDir = process.env.LIFE_STATE_DIR;
+  const emptyDir = mkdtempSync(join(tmpdir(), "wake-model-empty-"));
+  process.env.LIFE_STATE_DIR = emptyDir;
+  try {
+    const app = makeApp(undefined);
+    const res = await app.request("/wake-model", {
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-wake-model-name")).toBe("lk_ship_std.onnx");
+    expect(res.headers.get("etag")).toContain(
+      "77c4958bdd467d251511afc3188db68e8befd7fdff1190f69ac530db01f9fe61"
+    );
+  } finally {
+    rmSync(emptyDir, { force: true, recursive: true });
+    if (previousStateDir === undefined) {
+      delete process.env.LIFE_STATE_DIR;
+    } else {
+      process.env.LIFE_STATE_DIR = previousStateDir;
+    }
+  }
+});
+
 test("GET /wake-model refuses reader tokens", async () => {
   const app = makeApp(modelPath);
   const res = await app.request("/wake-model", {

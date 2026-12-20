@@ -254,6 +254,10 @@ const buildVoiceServer = async (): Promise<void> => {
       join(ROOT, "scripts/voice/retrain-wake-model.py"),
       join(resources, "retrain-wake-model.py")
     ),
+    cp(
+      join(ROOT, "apps/voice-server/assets/lk_ship_std.onnx"),
+      join(resources, "lk_ship_std.onnx")
+    ),
     // Voice's server is Bun too: the helper's entitlements.
     signWith(entitlements, join(helpers, "voice-server")),
   ]);
