@@ -1,6 +1,6 @@
 import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import { wasAwaitingAnswer } from "../../agent-service-reads/thread-reads";
-import { clock } from "../../core/clock";
+import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
