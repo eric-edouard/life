@@ -70,11 +70,13 @@ import Testing
         for provider in ["claude", "codex", "openrouter", "unknown"] {
             _ = await host.stream(["sign-in", provider]) { _ in }
         }
+        _ = await host.stream(["sign-in", "codex", "setup"]) { _ in }
         await host.progress.pending?.value
         #expect(
             events.map { Array($0.dropLast()) } == [
                 ["sources", "connect-google", "failed"], ["ai", "sign-in-claude", "ok"],
                 ["ai", "sign-in-codex", "ok"], ["ai", "sign-in-openrouter", "ok"],
+                ["ai", "sign-in-codex", "ok"],
             ])
         #expect(events.allSatisfy { Int($0.last ?? "") != nil })
     }

@@ -39,12 +39,22 @@ public final class Setup {
     public internal(set) var selectedCodexModel: String?
     /// Managed Codex operation currently running, if any.
     public internal(set) var codexAction: CodexAction?
-    /// Latest confirmation message from a Codex update, removal or model pick.
+    /// Live progress line for a streaming Codex operation such as explicit linking.
+    public internal(set) var codexProgress: String?
+    /// Whether the active Codex operation can still be cancelled (false once restarting services).
+    public internal(set) var canCancelCodexAction = true
+    /// Latest confirmation message from a Codex update, removal, link or model pick.
     public internal(set) var codexStatus: String?
     /// Latest error or cancellation message from a Codex operation.
     public internal(set) var codexWhy: String?
+    /// Which Codex action produced the current status or error message.
+    public internal(set) var lastCodexFeedbackAction: CodexAction?
     /// Most recent failed or cancelled Codex operation offered for retry.
     public internal(set) var lastFailedCodexAction: CodexAction?
+    /// Whether Life's memory ChatGPT login is linked with the primary Codex account (`sign-in codex scope`).
+    public internal(set) var codexScope: CodexScope = .unknown
+    /// Remembers that ChatGPT was picked during initial setup so retries keep using `sign-in codex setup`.
+    internal var codexUsesInitialSetup = false
     internal var flowTasks: [String: Task<Void, Never>] = [:]
     internal var codexTask: Task<Void, Never>?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
@@ -148,7 +158,15 @@ public final class Setup {
 
     private func resolvePage() {
         guard let catalog else { return }
-        if let id = pendingPageID { jump(to: SetupStep.opened(id, catalog)); pendingPageID = nil }
+        if let id = pendingPageID {
+            let target = SetupStep.opened(id, catalog)
+            if target == .ai, supervisor.info?.started == true, SetupStep.opened("agents", catalog) == .agents {
+                jump(to: .agents)
+            } else {
+                jump(to: target)
+            }
+            pendingPageID = nil
+        }
     }
 
     // MARK: - Reading
@@ -165,6 +183,7 @@ public final class Setup {
         await refresh()
         if email.isEmpty { email = await icloudAddress() }
         await readSettings()
+        if supervisor.info?.started == true { await readCodexScope() }
         await readVoiceKey()
         await address.read()
     }
@@ -179,6 +198,7 @@ public final class Setup {
         flowTasks.removeAll()
         codexTask?.cancel()
         codexTask = nil
+        codexUsesInitialSetup = false
         address.stop()
         supervisor.clearSetupFailures()
     }
@@ -366,6 +386,7 @@ public final class Setup {
     /// Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again.
     public func runFlow(_ key: String) async {
         guard let flow = flows[key], !flow.running else { return }
+        if key == "ai", isCodexBusy || isAskingAgents || agentSignIn != nil { return }
         flow.running = true
         flow.why = nil
         let task: Task<Void, Never> = Task { @MainActor [weak self] in

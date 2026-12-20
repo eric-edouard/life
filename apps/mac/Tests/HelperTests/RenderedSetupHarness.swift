@@ -69,12 +69,13 @@ internal enum RenderedSetupHarness {
     internal static func makeHost(
         defaults: UserDefaults,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32 = { _, _ in 0 },
         run: @escaping @MainActor ([String], String?) async -> SetupHost.Ran
     ) -> SetupHost {
         SetupHost(
             progress: SetupProgress { _ in (0, "", "") },
             run: run,
-            stream: { _, _ in 0 },
+            stream: stream,
             computer: { .failure(.unreachable) },
             languageMode: { _, _ in .failure(.unreachable) },
             icloudAccounts: { "" },

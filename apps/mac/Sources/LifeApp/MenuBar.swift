@@ -177,8 +177,7 @@ struct MenuBar: View {
                 Spacer(minLength: Brand.Size.none)
             }
             .menuRow()
-            setupButton("AI settings…", step: .ai)
-            setupButton("Agent accounts…", step: .agents)
+            setupButton("AI accounts…", step: .agents)
             setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
             setupButton("Pair an app…", step: .pair)
             if let updates { UpdateRow(updates: updates) }

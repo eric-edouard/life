@@ -1,0 +1,213 @@
+import AppKit
+import LifeAppCore
+import LifeAppWire
+import SwiftUI
+import Testing
+@testable import LifeApp
+
+@MainActor
+@Suite(.serialized)
+internal struct AIAccountsRenderedUITests {
+    private static let pumpAttempts: Int = 25
+    private static let expectedSignOutCount: Int = 2
+    private static let accountsFixtureJSON: String = """
+        [
+          {"instanceId":"codex","label":"Codex","enabled":true,"ready":true,"signedIn":false,\
+        "canAddAccount":true,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":true,"canUpdate":false},
+          {"instanceId":"codex_1","label":"Codex work","enabled":true,"ready":true,"signedIn":true,\
+        "account":"work@example.test","canAddAccount":false,"canInstall":false,"canRemove":true,\
+        "canSignIn":false,"canSignOut":true,"canUpdate":false}
+        ]
+        """
+
+    private static func replyFor(args: [String], scope: String) -> SetupHost.Ran {
+        switch args {
+        case ["settings"]: (0, #"{"engine":"codex","sources":[]}"#, "")
+        case ["backup", "check"]: (0, #"{"ready":false}"#, "")
+        case ["sign-in", "codex", "scope"]: (0, scope, "")
+        case ["agent-service", "providers"]: (0, Self.accountsFixtureJSON, "")
+        default: (0, "{}", "")
+        }
+    }
+
+    @Test("rendered-menu-bar-unified-ai-accounts-entry")
+    internal func renderedMenuBarReplacesTwoAIEntriesWithOne() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+        await supervisor.refresh()
+
+        let hosting: NSHostingView<MenuBar> = .init(rootView: MenuBar(supervisor: supervisor, updates: nil))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: Brand.Size.signInCompactWidth),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        #expect(RenderedSetupHarness.findButton(named: "AI accounts…", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "AI settings…", in: hosting) == nil)
+        #expect(RenderedSetupHarness.findButton(named: "Agent accounts…", in: hosting) == nil)
+    }
+
+    @Test("rendered-unified-ai-accounts-explicit-link-and-sign-out-scope")
+    internal func renderedUnifiedAIAccountsCoversOldLinkExplicitLinkAndSignOutScope() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.ai-accounts.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+
+        var currentScope: String = "separate\n"
+        var ranCommands: [[String]] = []
+        var streamedCommands: [[String]] = []
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            sleep: { duration in try await Task.sleep(for: duration >= .seconds(1) ? .seconds(60) : duration) },
+            stream: { args, onLine in
+                streamedCommands.append(args)
+                if args == ["sign-in", "codex", "link"] {
+                    onLine("signing-in")
+                    onLine("linked")
+                    currentScope = "linked\n"
+                }
+                return 0
+            },
+            run: { args, _ in
+                ranCommands.append(args)
+                return Self.replyFor(args: args, scope: currentScope)
+            })
+
+        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
+        defer { setup.pause() }
+        await setup.refresh()
+        await setup.readSettings(refreshVoice: false)
+        #expect(setup.step == .agents)
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await pumpUntil(hosting) { setup.agents != nil && setup.codexScope == .separate }
+
+        verifyInitialSeparateScreen(hosting: hosting, ranCommands: ranCommands, streamedCommands: streamedCommands)
+        try await verifyExplicitLink(hosting: hosting, setup: setup) { streamedCommands }
+        try await verifySignOutConfirmations(hosting: hosting)
+    }
+
+    @Test("rendered-onboarding-ai-step-stays-focused")
+    internal func renderedOnboardingAIStepStaysFocused() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.ai-onboarding.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let info: Info = try RenderedSetupHarness.makeInfo(started: false, paired: false)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
+        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
+        defer { setup.pause() }
+        await setup.refresh()
+        #expect(setup.step == .ai)
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(text.contains("Which account do you want to use?"))
+        #expect(!text.contains("Agent accounts"))
+        #expect(RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting) == nil)
+    }
+
+    private func verifyInitialSeparateScreen(
+        hosting: NSView, ranCommands: [[String]], streamedCommands: [[String]]
+    ) {
+        #expect(streamedCommands.isEmpty)
+        #expect(!ranCommands.contains { $0.first == "ai" })
+        let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(initialText.contains("AI accounts"))
+        #expect(initialText.contains("Agent accounts"))
+        #expect(initialText.contains("Memory and summaries"))
+        #expect(initialText.contains("Codex work"))
+        #expect(initialText.contains("Not signed in"))
+        #expect(RenderedSetupHarness.findButton(named: "Add another account", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Remove", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Done", in: hosting) != nil)
+    }
+
+    private func verifyExplicitLink(
+        hosting: NSView, setup: Setup, streamedCommands: () -> [[String]]
+    ) async throws {
+        let linkButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting))
+        #expect(linkButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(streamedCommands().isEmpty)
+        let confirmText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(confirmText.contains("Prior sessions, added accounts, and your personal Codex CLI stay untouched"))
+        #expect(confirmText.contains("Signing out of the primary Codex account later"))
+
+        let confirmButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Link account", in: hosting))
+        #expect(confirmButton.accessibilityPerformPress?() == true)
+        await pumpUntil(hosting) { setup.codexScope == .linked && !setup.isCodexBusy }
+        #expect(streamedCommands() == [["sign-in", "codex", "link"]])
+        let linkedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(linkedText.contains("share one ChatGPT login"))
+        #expect(linkedText.contains("Not signed in"))
+        #expect(RenderedSetupHarness.findButton(named: "Link ChatGPT login", in: hosting) == nil)
+        #expect(RenderedSetupHarness.findButton(named: "Sign in for voice summaries", in: hosting) == nil)
+    }
+
+    private func verifySignOutConfirmations(hosting: NSView) async throws {
+        let signOutButtons: [AnyObject] = RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
+            let label: String = element.accessibilityLabel?() ?? ""
+            let title: String = element.accessibilityTitle?() ?? ""
+            return element.accessibilityRole?() == .button && (label == "Sign out" || title == "Sign out")
+        }
+        #expect(signOutButtons.count == Self.expectedSignOutCount)
+        #expect(signOutButtons[0].accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        let primarySignOutText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(primarySignOutText.contains("also signs out Life’s memory and voice summaries"))
+        #expect(primarySignOutText.contains("Added accounts and your personal Codex CLI stay signed in"))
+
+        let cancelButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Cancel", in: hosting))
+        #expect(cancelButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+
+        let buttonsAfterCancel: [AnyObject] = RenderedSetupHarness.accessibilityTree(of: hosting).filter { element in
+            let label: String = element.accessibilityLabel?() ?? ""
+            let title: String = element.accessibilityTitle?() ?? ""
+            return element.accessibilityRole?() == .button && (label == "Sign out" || title == "Sign out")
+        }
+        #expect(buttonsAfterCancel.count == Self.expectedSignOutCount)
+        #expect(buttonsAfterCancel[1].accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        let addedSignOutText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(addedSignOutText.contains("This signs you out across this computer and stops any running agents."))
+        #expect(!addedSignOutText.contains("also signs out Life’s memory and voice summaries"))
+    }
+
+    private func pumpUntil(_ hosting: NSView, ready: () -> Bool) async {
+        for _ in 0..<Self.pumpAttempts {
+            await RenderedSetupHarness.pump(hosting)
+            if ready() { break }
+        }
+    }
+}

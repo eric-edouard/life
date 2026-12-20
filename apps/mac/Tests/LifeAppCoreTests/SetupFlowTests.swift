@@ -43,6 +43,9 @@ struct SetupReplayGateway: WebAddressGateway {
     var afterWrite: (() -> Void)?
     /// Holds a helper run until it returns, as a sign-in waiting on his browser does.
     var holdRun: (@MainActor ([String]) async -> Void)?
+    /// Optional hook invoked on each supervisor `readInfo` (including `restart()`), plus total read count.
+    var onReadInfo: (@MainActor () async -> Void)?
+    var readInfoCount = 0
     var languageReader: (@MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>)?
     let defaults: UserDefaults
     let supervisor: Supervisor
@@ -52,16 +55,20 @@ struct SetupReplayGateway: WebAddressGateway {
         let suite = "setup-flow-\(UUID().uuidString)"
         defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
-        var read: (@MainActor () -> Info)?
+        var read: (@MainActor () async -> Info)?
         var readIntegrations: (@MainActor () -> [Integration])?
         supervisor = Supervisor(
-            readInfo: { infoResult(read?()) },
+            readInfo: { infoResult(await read?()) },
             process: { _ in
                 let p = Process()
                 p.executableURL = URL(filePath: "/usr/bin/true")
                 return p
             }, refreshVoice: { 0 }, readIntegrations: { _ in .success(readIntegrations?() ?? []) })
-        read = { self.info }
+        read = {
+            self.readInfoCount += 1
+            await self.onReadInfo?()
+            return self.info
+        }
         readIntegrations = { self.integrations }
     }
 
@@ -588,7 +595,7 @@ internal func retryFirstSetup() async throws {
     replay.replies[key] = (0, "", "")
     await setup.runFlow("ai")
     #expect(replay.ran.filter { $0 == command }.count == 2)
-    #expect(replay.streamed == [["sign-in", "codex"]])
+    #expect(replay.streamed == [["sign-in", "codex", "setup"]])
     #expect(setup.aiAnswer == "Continue")
 }
 
@@ -774,7 +781,7 @@ internal func codexVoiceLogin() async throws {
     await setup.refresh()
     setup.openPage("ai")
     setup.configuredEngine = "codex"
-    #expect(setup.step == .ai && setup.showsCodexControls && calls.isEmpty)
+    #expect(setup.step == .agents && setup.showsCodexControls && calls.isEmpty)
     let first: Task<Void, Never> = Task { await setup.signInForVoice() }
     try await eventually { !calls.isEmpty }
     await setup.signInForVoice()
@@ -879,4 +886,224 @@ internal func agentsPollNeverOverwritesAChange() async throws {
     release.finish()
     await poll.value
     #expect(setup.agents?.map(\.instanceId) == ["codex"])
+}
+
+@MainActor
+@Test(
+    "codex-initial-setup-linked-and-retry: streams setup, remembers on retry, restarts before success, suppresses voice"
+)
+internal func codexInitialSetupLinkedAndRetry() async throws {
+    let replay: Replay = try Replay(started: false)
+    let startedInfo: Info = try answer(started: true, paired: false, wanted: [])
+    let (restartGate, releaseRestart): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>
+        .makeStream()
+    var holdNextRestart = false
+    var streamAttempt = 0
+    var restartsAfterInit = 0
+    let setup: Setup = replay.setup(step: .ai) { args, onLine in
+        guard args == ["sign-in", "codex", "setup"] else { return 1 }
+        streamAttempt += 1
+        onLine("installing")
+        onLine("signing-in")
+        if streamAttempt == 1 { return 1 }
+        onLine("linked")
+        holdNextRestart = true
+        replay.replies["sign-in codex scope"] = (0, "linked\n", "")
+        return 0
+    }
+    defer { releaseRestart.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    replay.holdRun = { args in
+        if args.first == "init" { replay.info = startedInfo }
+    }
+    replay.onReadInfo = {
+        if holdNextRestart {
+            holdNextRestart = false
+            restartsAfterInit += 1
+            for await _ in restartGate { break }
+        }
+    }
+
+    await setup.pick(.codexCLI)
+    #expect(replay.info.started && replay.streamed == [["sign-in", "codex", "setup"]])
+    #expect(setup.aiAnswer == nil && setup.flows["ai"]?.failed == true)
+
+    let retry: Task<Void, Never> = Task { await setup.runFlow("ai") }
+    try await eventually { restartsAfterInit == 1 }
+    #expect(setup.isAIRunning && setup.aiAnswer == nil && setup.flows["ai"]?.done == false)
+    #expect(setup.flows["ai"]?.lines.first?.wait == "Restarting Life…")
+    releaseRestart.finish()
+    await retry.value
+
+    #expect(replay.streamed == [["sign-in", "codex", "setup"], ["sign-in", "codex", "setup"]])
+    #expect(setup.aiAnswer == "Continue" && setup.codexScope == .linked)
+    await setup.signInForVoice()
+    #expect(!replay.streamed.contains(["voice", "sign-in-chatgpt"]))
+}
+
+@MainActor
+@Test("codex-initial-setup-separate: non-clean Mac completes setup without extra restart and stays separate")
+internal func codexInitialSetupStaysSeparate() async throws {
+    let replay: Replay = try Replay(started: false)
+    let startedInfo: Info = try answer(started: true, paired: false, wanted: [])
+    var readsAfterSignIn = 0
+    var signInFinished = false
+    let setup: Setup = replay.setup(step: .ai) { args, onLine in
+        guard args == ["sign-in", "codex", "setup"] else { return 1 }
+        onLine("signing-in")
+        replay.replies["sign-in codex scope"] = (0, "separate\n", "")
+        signInFinished = true
+        return 0
+    }
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.name = "Sample Owner"
+    replay.holdRun = { args in
+        if args.first == "init" { replay.info = startedInfo }
+    }
+    replay.onReadInfo = {
+        if signInFinished { readsAfterSignIn += 1 }
+    }
+
+    await setup.pick(.codexCLI)
+    #expect(replay.streamed == [["sign-in", "codex", "setup"]])
+    #expect(readsAfterSignIn == 0 && setup.aiAnswer == "Continue" && setup.codexScope == .separate)
+}
+
+@MainActor
+@Test("codex-scope-read-and-explicit-link: parses scope, restarts before success, fails closed without linked")
+internal func codexScopeAndExplicitLink() async throws {
+    #expect(Setup.parseCodexScope((0, "linked\n", "")) == .linked)
+    #expect(Setup.parseCodexScope((0, "separate\n", "")) == .separate)
+    #expect(Setup.parseCodexScope((0, "\n", "")) == .unknown)
+    #expect(Setup.parseCodexScope((1, "linked\n", "error")) == .unknown)
+
+    let replay: Replay = try Replay(started: true)
+    let (restartGate, releaseRestart): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>
+        .makeStream()
+    var holdRestart = false
+    var restarted = false
+    var linkAttempt = 0
+    let setup: Setup = replay.setup(step: .agents) { args, onLine in
+        guard args == ["sign-in", "codex", "link"] else { return 0 }
+        linkAttempt += 1
+        onLine("signing-in")
+        if linkAttempt == 1 { return 0 }
+        onLine("linked")
+        holdRestart = true
+        replay.replies["sign-in codex scope"] = (0, "linked\n", "")
+        return 0
+    }
+    defer { releaseRestart.finish(); replay.supervisor.stop(); setup.pause() }
+    replay.replies["sign-in codex scope"] = (1, "", "boom")
+    await setup.refresh()
+    setup.configuredEngine = "codex"
+    await setup.readCodexScope()
+    #expect(setup.codexScope == .unknown && replay.supervisor.failures.isEmpty)
+
+    replay.replies["sign-in codex scope"] = (0, "separate\n", "")
+    await setup.readCodexScope()
+    #expect(setup.codexScope == .separate)
+    replay.onReadInfo = {
+        if holdRestart {
+            holdRestart = false
+            restarted = true
+            for await _ in restartGate { break }
+        }
+    }
+
+    await setup.linkCodex()
+    #expect(!restarted && setup.codexScope == .separate && setup.lastFailedCodexAction == .linking)
+    #expect(setup.codexStatus == nil && setup.codexWhy != nil)
+
+    let linking: Task<Void, Never> = Task { await setup.retryCodexAction() }
+    try await eventually { restarted }
+    #expect(setup.isCodexBusy && setup.codexAction == .linking && setup.codexStatus == nil)
+    #expect(setup.codexProgress == "Restarting Life…" && !setup.canCancelCodexAction)
+    releaseRestart.finish()
+    await linking.value
+
+    #expect(setup.codexScope == .linked && !setup.isCodexBusy)
+    #expect(setup.codexStatus != nil && setup.codexWhy == nil && setup.lastFailedCodexAction == nil)
+    #expect(replay.streamed == [["sign-in", "codex", "link"], ["sign-in", "codex", "link"]])
+}
+
+@MainActor
+@Test("ai-accounts-prevent-overlap: blocks concurrent AI, Codex and agent edits while linking or signing in")
+internal func preventOverlappingAIAndAgentEdits() async throws {
+    let replay: Replay = try Replay(started: true)
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    let setup: Setup = replay.setup(step: .agents) { args, _ in
+        if args == ["sign-in", "codex", "link"] {
+            for await _ in gate { break }
+            return -1
+        }
+        return 0
+    }
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.configuredEngine = "codex"
+    replay.replies["sign-in codex scope"] = (0, "separate\n", "")
+    await setup.readCodexScope()
+
+    let linkTask: Task<Void, Never> = Task { await setup.linkCodex() }
+    try await eventually { setup.codexAction == .linking }
+    #expect(setup.isAIBusy)
+    await setup.pick(.claude)
+    await setup.turnAgent("codex", on: false)
+    await setup.signOutAgent("codex")
+    #expect(!replay.ran.contains { $0.first == "ai" })
+    #expect(!replay.ran.contains { $0 == ["agent-service", "providers"] })
+
+    setup.cancelCodexAction()
+    release.finish()
+    await linkTask.value
+    #expect(setup.codexWhy == "Cancelled." && !setup.isAIBusy)
+
+    replay.replies["agent-service providers"] = (
+        0, #"{"phase":"waiting","flowId":"f1","url":"https://example.test/auth"}"#, ""
+    )
+    await setup.signInAgent("codex")
+    #expect(setup.agentSignIn?.instanceId == "codex")
+    let runsBefore = replay.ran.count
+    await setup.pick(.claude)
+    await setup.updateCodex()
+    await setup.turnAgent("claude", on: false)
+    #expect(replay.ran.count == runsBefore)
+    replay.replies["agent-service providers"] = (0, #"{"phase":"cancelled"}"#, "")
+    await setup.cancelAgentSignIn()
+    #expect(setup.agentSignIn == nil)
+}
+
+@MainActor
+@Test("primary-linked-codex-scope: distinguishes primary linked Codex from added and other accounts")
+internal func primaryLinkedCodexScopeMatching() async throws {
+    let replay: Replay = try Replay(started: true)
+    let setup: Setup = replay.setup(step: .agents)
+    defer { replay.supervisor.stop(); setup.pause() }
+    let decodeAccount = { (json: String) throws -> AgentAccount in
+        try JSONDecoder().decode(AgentAccount.self, from: Data(json.utf8))
+    }
+    let primary: AgentAccount = try decodeAccount(
+        """
+        {"instanceId":"codex","label":"Codex","enabled":true,"ready":true,"signedIn":false,\
+        "canAddAccount":true,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":true,"canUpdate":false}
+        """)
+    let added: AgentAccount = try decodeAccount(
+        """
+        {"instanceId":"codex_1","label":"Codex work","enabled":true,"ready":true,"signedIn":true,\
+        "canAddAccount":false,"canInstall":false,"canRemove":true,"canSignIn":false,"canSignOut":true,"canUpdate":false}
+        """)
+    let claude: AgentAccount = try decodeAccount(
+        """
+        {"instanceId":"claude","label":"Claude","enabled":true,"ready":true,"signedIn":true,\
+        "canAddAccount":true,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}
+        """)
+    #expect(!setup.isLinkedPrimaryCodex(primary))
+    replay.replies["sign-in codex scope"] = (0, "linked\n", "")
+    await setup.readCodexScope()
+    #expect(setup.isLinkedPrimaryCodex(primary))
+    #expect(!setup.isLinkedPrimaryCodex(added))
+    #expect(!setup.isLinkedPrimaryCodex(claude))
 }

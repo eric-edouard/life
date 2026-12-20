@@ -5,8 +5,10 @@ import LifeWire
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
 /// (`Setup.swift`).
 extension Setup {
-    public var aiAnswer: String? { flows["ai"]?.done == true && !isCodexBusy ? "Continue" : nil }
+    public var aiAnswer: String? { flows["ai"]?.done == true && !isAIBusy && agentSignIn == nil ? "Continue" : nil }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
+    /// Whether any AI provider, Codex, or agent account change is currently running.
+    public var isAIBusy: Bool { isAIRunning || isCodexBusy || isAskingAgents }
     /// Whether the AI step should show Codex update, removal and model controls.
     public var showsCodexControls: Bool {
         if let ai { return ai == .codexCLI && flows["ai"]?.done == true && !isAIRunning }
@@ -23,20 +25,24 @@ extension Setup {
             ?? catalog?.languages.first { $0.code == "en" }?.name
     }
 
-    /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes
-    /// nothing, since two commands would race for the same settings.
+    /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while another AI or agent
+    /// operation runs changes nothing, since concurrent commands would race for the same settings or services.
     public func pick(_ pick: AIPick) async {
-        guard !isAIRunning, !isCodexBusy else { return }
+        guard !isAIBusy, agentSignIn == nil else { return }
+        agentChanges += 1
         ai = pick
         needsAICommand = true
+        let useInitialCodexSetup = pick == .codexCLI && (codexUsesInitialSetup || supervisor.info?.started != true)
+        codexUsesInitialSetup = useInitialCodexSetup
+        codexStatus = nil
+        codexWhy = nil
+        lastFailedCodexAction = nil
+        lastCodexFeedbackAction = nil
         if pick == .codexCLI {
             codexModels = []
-            codexStatus = nil
-            codexWhy = nil
-            lastFailedCodexAction = nil
         }
         // Every pick can be cancelled: a sign-in left in a browser, or credits he won't add, never holds the cards.
-        flows["ai"] = Flow(lines: aiLines(pick), cancellable: true)
+        flows["ai"] = Flow(lines: aiLines(pick, useInitialCodexSetup: useInitialCodexSetup), cancellable: true)
         await runFlow("ai")
     }
 
@@ -57,27 +63,43 @@ extension Setup {
 
     /// Step 3's lines, in the design's order: Claude found or installed and signed in, then OpenRouter's key, its credits
     /// and a first word with DeepSeek. A failed line stops the flow until its fix runs it again.
-    private func aiLines(_ pick: AIPick) -> [FlowLine] {
+    private func aiLines(_ pick: AIPick, useInitialCodexSetup: Bool) -> [FlowLine] {
         if pick == .codexCLI {
             let title = "Sign in with ChatGPT"
+            let args = useInitialCodexSetup ? ["sign-in", "codex", "setup"] : ["sign-in", "codex"]
             return [
                 FlowLine(
                     text: title, wait: "Checking Codex…",
                     why: "ChatGPT sign-in didn’t finish.", fix: "Try again"
                 ) { [weak self, host] in
+                    self?.flows["ai"]?.cancellable = true
                     self?.reword("ai", at: 0, text: title, wait: "Checking Codex…")
-                    let code = await host.stream(["sign-in", "codex"]) { line in
+                    var didLink = false
+                    let code = await host.stream(args) { line in
                         switch line {
                         case "installing": self?.reword("ai", at: 0, text: title, wait: "Installing Codex…")
                         case "signing-in": self?.reword("ai", at: 0, text: title, wait: "Waiting for sign-in…")
                         case "signing-in-again":
                             self?.reword("ai", at: 0, text: title, wait: "One more sign-in for Life’s memory…")
+                        case "linked":
+                            didLink = true
+                            self?.reword("ai", at: 0, text: title, wait: "Applying linked login…")
                         default: break
                         }
                     }
                     guard !Task.isCancelled else { return .failed(nil) }
                     host.activate()
                     guard code == 0 else { return .failed(nil) }
+                    if didLink {
+                        self?.flows["ai"]?.cancellable = false
+                        self?.reword("ai", at: 0, text: title, wait: "Restarting Life…")
+                        await self?.supervisor.restart()
+                        self?.flows["ai"]?.cancellable = true
+                        guard !Task.isCancelled else { return .failed(nil) }
+                    }
+                    self?.codexUsesInitialSetup = false
+                    await self?.readCodexScope()
+                    if self?.agents != nil { await self?.readAgents() }
                     // Model discovery probes each candidate. Only run it when someone asks for options.
                     return .done
                 }
@@ -240,5 +262,8 @@ extension Setup {
             flow.at += 1
         }
         flow.running = false
+        if key == "ai", ai != .codexCLI, agents != nil {
+            await readAgents()
+        }
     }
 }

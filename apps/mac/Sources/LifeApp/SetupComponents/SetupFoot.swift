@@ -11,7 +11,7 @@ struct SetupFoot: View {
 
     var body: some View {
         HStack(spacing: Brand.Spacing.m) {
-            if setup.canGoBack { back.disabled(setup.startingBackup || setup.sourceProgress != nil) }
+            if setup.canGoBack { back.disabled(setup.startingBackup || setup.sourceProgress != nil || setup.isAIBusy) }
             HStack(spacing: Brand.Spacing.compact) {
                 ForEach(setup.live, id: \.self) { step in
                     Brand.pill

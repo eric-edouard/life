@@ -2,34 +2,55 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Agent accounts, opened from the menu or a Mac step: the AI accounts his agents run on, as T3 lists them. Each row shows
-/// T3's words and only the controls T3 says apply now (turn on or off, sign in, sign out, update, add another account of
-/// its provider, remove one added); a sign-in opens its page in his browser and asks here only for what T3 asks back (a code to paste, a key
-/// to type).
+/// Unified AI accounts, opened from the menu or a Mac step: the agent accounts T3 lists alongside the memory provider
+/// choices, explicit ChatGPT linking, and Codex advanced controls. Each agent row shows T3's words and only the controls
+/// T3 says apply now; a sign-in opens its page in his browser and asks here only for what T3 asks back.
 struct AgentsStep: View {
     let setup: Setup
     @State private var pasted = ""
     @State private var values: [String: String] = [:]
-    /// The account whose Sign out he tapped: it signs out across this Mac, so it asks once.
+    /// The account whose Sign out he tapped: asks once before signing out.
     @State private var signingOut: String?
-    /// The added account whose Remove he tapped: it asks once.
+    /// The added account whose Remove he tapped: asks once.
     @State private var removing: String?
+
+    private var isRowActionBlocked: Bool { setup.isAIBusy || setup.agentSignIn != nil }
 
     var body: some View {
         SetupPage(setup: setup, answer: "Done", act: { setup.closeAgents() }) {
-            Part(at: 0) { Question("Agent accounts") }
+            Part(at: 0) { Question("AI accounts") }
             Part(at: 1) {
-                Lead(
-                    "Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on."
-                )
+                Lead("Manage the accounts your agents run on and the account Life uses for memory.")
             }
-            Part(at: 2) { accounts }
-            if let why = setup.agentsWhy {
-                Part(at: 3) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
+            Part(at: 2) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                    GroupHeading(
+                        words: "Agent accounts",
+                        note: "If you have several, pick one in Settings › Agents › Agents run on.")
+                    accounts
+                    if let why = setup.agentsWhy {
+                        Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
+                    }
+                }
+            }
+            Part(at: 3) {
+                VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                    GroupHeading(words: "Memory and summaries")
+                    AIMemoryControls(setup: setup, showsLinkControls: true)
+                }
             }
             Part(at: 4) { PrivacyLine("Each account signs in on its own site. Life never stores passwords.") }
         }
-        .task { await setup.followAgents() }
+        .onChange(of: isRowActionBlocked) { _, blocked in
+            if blocked {
+                signingOut = nil
+                removing = nil
+            }
+        }
+        .task {
+            await setup.readCodexScope()
+            await setup.followAgents()
+        }
     }
 
     @ViewBuilder private var accounts: some View {
@@ -46,48 +67,74 @@ struct AgentsStep: View {
         Tile {
             LabeledValue(value: state(of: a)) { Text(a.label) }
             if let note = a.note, a.signedIn { Sentence(note) }
-            if let flow = setup.agentSignIn, flow.instanceId == a.instanceId {
-                signIn(flow.step)
-            } else if signingOut == a.id {
-                Sentence(
-                    "Sign out of \(a.label)? This signs you out across this computer and stops any running agents.")
-                HStack(spacing: Brand.Spacing.s) {
-                    Chip(words: "Sign out", small: true) {
-                        signingOut = nil
-                        act { await setup.signOutAgent(a.id) }
-                    }
-                    QuietChip(words: "Cancel") { signingOut = nil }
+            rowBody(for: a)
+        }
+    }
+
+    @ViewBuilder
+    private func rowBody(for a: AgentAccount) -> some View {
+        if let flow = setup.agentSignIn, flow.instanceId == a.instanceId {
+            signIn(flow.step)
+        } else if signingOut == a.id {
+            Sentence(signOutMessage(for: a))
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: "Sign out", small: true) {
+                    signingOut = nil
+                    act { await setup.signOutAgent(a.id) }
                 }
-                .disabled(setup.isAskingAgents)
-            } else if removing == a.id {
-                Sentence("Remove \(a.label)? Agents set to use it will stop.")
-                HStack(spacing: Brand.Spacing.s) {
-                    Chip(words: "Remove", small: true) {
-                        removing = nil
-                        act { await setup.removeAgentAccount(a.id) }
-                    }
-                    QuietChip(words: "Cancel") { removing = nil }
+                QuietChip(words: "Cancel") { signingOut = nil }
+            }
+            .disabled(isRowActionBlocked)
+        } else if removing == a.id {
+            Sentence("Remove \(a.label)? Agents set to use it will stop.")
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: "Remove", small: true) {
+                    removing = nil
+                    act { await setup.removeAgentAccount(a.id) }
                 }
-                .disabled(setup.isAskingAgents)
-            } else {
-                HStack(spacing: Brand.Spacing.s) {
-                    if a.canInstall { Chip(words: "Install", small: true) { act { await setup.installAgent(a.id) } } }
-                    if a.canSignIn { Chip(words: "Sign in", small: true) { act { await setup.signInAgent(a.id) } } }
-                    if a.canUpdate { Chip(words: "Update", small: true) { act { await setup.updateAgent(a.id) } } }
-                    if a.canSignOut { Chip(words: "Sign out", small: true) { signingOut = a.id } }
-                    if a.canAddAccount {
-                        Chip(words: "Add another account", small: true) {
-                            act { await setup.addAgentAccount(from: a.id) }
-                        }
-                    }
-                    if a.canRemove { Chip(words: "Remove", small: true) { removing = a.id } }
-                    Chip(words: a.enabled ? "Turn off" : "Turn on", small: true) {
-                        act { await setup.turnAgent(a.id, on: !a.enabled) }
-                    }
+                QuietChip(words: "Cancel") { removing = nil }
+            }
+            .disabled(isRowActionBlocked)
+        } else {
+            rowButtons(for: a)
+        }
+    }
+
+    private func rowButtons(for a: AgentAccount) -> some View {
+        HStack(spacing: Brand.Spacing.s) {
+            if a.canInstall { Chip(words: "Install", small: true) { act { await setup.installAgent(a.id) } } }
+            if a.canSignIn { Chip(words: "Sign in", small: true) { act { await setup.signInAgent(a.id) } } }
+            if a.canUpdate { Chip(words: "Update", small: true) { act { await setup.updateAgent(a.id) } } }
+            if a.canSignOut {
+                Chip(words: "Sign out", small: true) {
+                    removing = nil
+                    signingOut = a.id
                 }
-                .disabled(setup.isAskingAgents)
+            }
+            if a.canAddAccount {
+                Chip(words: "Add another account", small: true) {
+                    act { await setup.addAgentAccount(from: a.id) }
+                }
+            }
+            if a.canRemove {
+                Chip(words: "Remove", small: true) {
+                    signingOut = nil
+                    removing = a.id
+                }
+            }
+            Chip(words: a.enabled ? "Turn off" : "Turn on", small: true) {
+                act { await setup.turnAgent(a.id, on: !a.enabled) }
             }
         }
+        .disabled(isRowActionBlocked)
+    }
+
+    private func signOutMessage(for a: AgentAccount) -> String {
+        if setup.isLinkedPrimaryCodex(a) {
+            return
+                "Sign out of \(a.label)? Because it is linked to Life’s ChatGPT login, this also signs out Life’s memory and voice summaries and stops any running agents. Added accounts and your personal Codex CLI stay signed in."
+        }
+        return "Sign out of \(a.label)? This signs you out across this computer and stops any running agents."
     }
 
     /// A running sign-in: its page, the code to enter there, and what T3 asks back.
@@ -119,7 +166,7 @@ struct AgentsStep: View {
             if step.url != nil { Chip(words: "Open again", small: true) { setup.openAgentSignInPage() } }
             QuietChip(words: "Cancel") { act { await setup.cancelAgentSignIn() } }
         }
-        .disabled(setup.isAskingAgents)
+        .disabled(setup.isAIBusy)
     }
 
     private func state(of a: AgentAccount) -> String {

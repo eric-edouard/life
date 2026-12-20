@@ -10,7 +10,7 @@ extension Setup {
     public func readAgents(isPoll: Bool = false) async {
         let changes = agentChanges
         guard let rows: [AgentAccount] = await providersAsk(ProvidersAsk("list"), isRead: true),
-            !isPoll || (changes == agentChanges && !isAskingAgents)
+            !isPoll || (changes == agentChanges && !isAIBusy)
         else { return }
         // A first list after none could be read (agents were off) clears why; a tap's failure stays.
         if agents == nil { agentsWhy = nil }
@@ -24,7 +24,7 @@ extension Setup {
     /// shows once T3 has it and a sign-in finished in his browser shows at once.
     public func followAgents() async {
         while !Task.isCancelled {
-            if !isAskingAgents {
+            if !isAIBusy {
                 if let flow = agentSignIn {
                     let step: AgentSignIn? = await providersAsk(
                         ProvidersAsk("sign-in-state", instanceId: flow.instanceId), isRead: true)
@@ -38,33 +38,43 @@ extension Setup {
     }
 
     public func turnAgent(_ instanceId: String, on: Bool) async {
+        guard agentSignIn == nil else { return }
         await ask(ProvidersAsk(on ? "enable" : "disable", instanceId: instanceId))
     }
 
     public func signOutAgent(_ instanceId: String) async {
-        await ask(ProvidersAsk("sign-out", instanceId: instanceId))
+        guard agentSignIn == nil else { return }
+        await asking {
+            let _: [AgentAccount]? = await providersAsk(ProvidersAsk("sign-out", instanceId: instanceId))
+            if instanceId == "codex" { await readCodexScope() }
+        }
     }
 
     public func updateAgent(_ instanceId: String) async {
+        guard agentSignIn == nil else { return }
         await ask(ProvidersAsk("update", instanceId: instanceId))
     }
 
     public func installAgent(_ instanceId: String) async {
+        guard agentSignIn == nil else { return }
         await ask(ProvidersAsk("install", instanceId: instanceId))
     }
 
     /// Another account of this one's provider: T3 makes it, and it lists as its own row to sign in.
     public func addAgentAccount(from instanceId: String) async {
+        guard agentSignIn == nil else { return }
         await ask(ProvidersAsk("add-account", instanceId: instanceId))
     }
 
     /// An account he added, removed through T3; never a provider's own.
     public func removeAgentAccount(_ instanceId: String) async {
+        guard agentSignIn == nil else { return }
         await ask(ProvidersAsk("remove-account", instanceId: instanceId))
     }
 
     /// Sign in: T3 starts its own sign-in, and its page opens in his browser.
     public func signInAgent(_ instanceId: String) async {
+        guard agentSignIn == nil else { return }
         await asking {
             let step: AgentSignIn? = await providersAsk(ProvidersAsk("sign-in", instanceId: instanceId))
             show(step, for: instanceId)
@@ -123,7 +133,7 @@ extension Setup {
     }
 
     private func asking(_ work: () async -> Void) async {
-        guard !isAskingAgents else { return }
+        guard !isAIBusy else { return }
         isAskingAgents = true
         agentChanges += 1
         // A tap starts afresh; what went wrong stays until his next one, never cleared by a read.
