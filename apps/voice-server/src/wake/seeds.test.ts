@@ -31,6 +31,28 @@ afterAll(() => {
   rmSync(dir, { force: true, recursive: true });
 });
 
+function makeWavWithInfoChunk(pcmBytes: number): Uint8Array {
+  // 12 (RIFF/WAVE) + 24 (fmt ) + 34 (LIST/INFO, 26-byte payload) + 8 (data hdr) = 78-byte FFmpeg-style header.
+  const header = Buffer.alloc(78);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(70 + pcmBytes, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 22); // mono
+  header.writeUInt32LE(16_000, 24);
+  header.writeUInt32LE(32_000, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("LIST", 36, "ascii");
+  header.writeUInt32LE(26, 40);
+  header.write("INFOISFT\x0e\x00\x00\x00Lavf61.0.100\x00\x00", 44, "latin1");
+  header.write("data", 70, "ascii");
+  header.writeUInt32LE(pcmBytes, 74);
+  return Buffer.concat([header, Buffer.alloc(pcmBytes)]);
+}
+
 describe("wake onboarding seeds", () => {
   test("reports unavailable on Windows and needed->ready on macOS with temp cleanup", async () => {
     expect(
@@ -54,19 +76,19 @@ describe("wake onboarding seeds", () => {
       platform: "darwin",
       stateDir: dir,
       transcodeFn: async (_in, out) => {
-        writeFileSync(out, new Uint8Array(44 + 24 * 32_000));
+        writeFileSync(out, makeWavWithInfoChunk(24 * 32_000));
         return true;
       },
     });
     expect(tooLong).toEqual({ count: 0, state: "retry", target: 1 });
 
-    // Valid 5 s decoded WAV (44 + 5 * 32_000 bytes) is retained cleanly.
+    // Exact 20.0 s decoded WAV with 78-byte FFmpeg LIST/INFO header is accepted cleanly.
     const saved = await saveWakeSeed(new Uint8Array([0x4f, 0x67, 0x67]), {
       ffmpegBinary: "/bin/sh",
       platform: "darwin",
       stateDir: dir,
       transcodeFn: async (_in, out) => {
-        writeFileSync(out, new Uint8Array(44 + 5 * 32_000));
+        writeFileSync(out, makeWavWithInfoChunk(20 * 32_000));
         return true;
       },
     });

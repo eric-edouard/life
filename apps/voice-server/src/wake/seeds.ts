@@ -10,8 +10,8 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
-  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -28,7 +28,28 @@ export const WAKE_SEED_TARGET = 1; // One guided 5-repetition recording (or mult
 const MIN_SEED_SECONDS = 3;
 const MAX_SEED_SECONDS = 20;
 const PCM16_MONO_16KHZ_BYTES_PER_SEC = 32_000;
-const WAV_HEADER_BYTES = 44;
+
+/** Parses the RIFF WAV `data` chunk byte length regardless of extra metadata chunks (e.g. FFmpeg LIST/INFO). */
+export function wavDataBytes(wavPath: string): number | null {
+  const buf = readFileSync(wavPath);
+  if (
+    buf.byteLength < 12 ||
+    buf.toString("ascii", 0, 4) !== "RIFF" ||
+    buf.toString("ascii", 8, 12) !== "WAVE"
+  ) {
+    return null;
+  }
+  let offset = 12;
+  while (offset + 8 <= buf.byteLength) {
+    const chunkId = buf.toString("ascii", offset, offset + 4);
+    const chunkSize = buf.readUInt32LE(offset + 4);
+    if (chunkId === "data") {
+      return Math.min(chunkSize, buf.byteLength - (offset + 8));
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
 
 export type WakeSeedState = "needed" | "ready" | "retry" | "unavailable";
 
@@ -143,9 +164,10 @@ export async function saveWakeSeed(
       const count = countSeedWavs(dir);
       return { count, state: "retry", target: WAKE_SEED_TARGET };
     }
-    // Validate the decoded 16 kHz mono PCM16 WAV duration so concatenated Ogg streams cannot exceed 20 s.
-    const pcmBytes = Math.max(0, statSync(tempWav).size - WAV_HEADER_BYTES);
-    const decodedSeconds = pcmBytes / PCM16_MONO_16KHZ_BYTES_PER_SEC;
+    // Validate the decoded 16 kHz mono PCM16 WAV `data` chunk duration so concatenated Ogg streams cannot exceed 20 s.
+    const pcmBytes = wavDataBytes(tempWav);
+    const decodedSeconds =
+      pcmBytes === null ? -1 : pcmBytes / PCM16_MONO_16KHZ_BYTES_PER_SEC;
     if (
       decodedSeconds < MIN_SEED_SECONDS ||
       decodedSeconds > MAX_SEED_SECONDS
