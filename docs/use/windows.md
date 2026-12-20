@@ -88,7 +88,11 @@ listen back, confirm it’s just you and save. Life keeps a voice reference on t
 
 You can then say **Hey Life** five times. Saving this second recording keeps the clip on the PC for
 future training. You can skip it or return to **Your voice** later. Saving a clip doesn’t switch models.
-Training needs a configured local trainer and enough independent recordings to test the result.
+Voice enrollment works independently. No install provisions the offline training inputs today (the
+cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
+background speech). An unprovisioned PC runs no training and downloads no training assets; training
+needs those local inputs, a configured local trainer and enough independent recordings to test the
+result.
 
 ## Updates
 

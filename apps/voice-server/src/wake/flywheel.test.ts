@@ -465,7 +465,7 @@ describe("createWakeFlywheel", () => {
     expect(postOut.holdoutPositives).toBe(0);
   });
 
-  test("python trainer self-bootstraps train-config.yaml and does not require pendant_neg.npy on fresh installs", () => {
+  test("python trainer self-bootstraps train-config.yaml and requires offline public inputs instead of pendant_neg.npy", () => {
     const script = resolve(
       import.meta.dir,
       "../../../../scripts/voice/retrain-wake-model.py"
@@ -484,14 +484,22 @@ describe("createWakeFlywheel", () => {
           "state = pathlib.Path(sys.argv[2])",
           "model = pathlib.Path(sys.argv[3])",
           "cfg = mod.ensure_train_config(state / 'wake-eval')",
-          "missing = mod.check_prerequisites(state, model)",
+          "missing = mod.check_prerequisites(state, model, cache_dir=state / 'empty-cache')",
           "print(json.dumps({'cfgExists': cfg.exists(), 'cfgText': cfg.read_text('utf-8'), 'missing': missing}))",
         ].join("\n"),
         script,
         freshState,
         modelPath,
       ],
-      { encoding: "utf-8" }
+      {
+        encoding: "utf-8",
+        env: {
+          ...process.env,
+          HOME: freshState,
+          LIVEKIT_WAKEWORD_ENCODERS: "",
+          USERPROFILE: freshState,
+        },
+      }
     );
     expect(pyCheck.status).toBe(0);
     const result = z
@@ -506,5 +514,80 @@ describe("createWakeFlywheel", () => {
     expect(result.missing).not.toContain("dataset:pendant_neg.npy");
     expect(result.missing).not.toContain("config:train-config.yaml");
     expect(result.missing).not.toContain(`model:${modelPath.split("/").pop()}`);
+    expect(result.missing).toEqual(
+      expect.arrayContaining([
+        "encoder:standard",
+        "pool:noise",
+        "pool:rirs",
+        "dataset:hey_life",
+        "speech:background",
+      ])
+    );
+  });
+
+  test("unprovisioned computer keeps enrollment working and trainer handoff returns unavailable without training", async () => {
+    const { db } = testDb();
+    const stateDir = join(root, "unprovisioned-handoff");
+    const holdoutPos = join(
+      stateDir,
+      "wake-eval",
+      "flywheel-clips",
+      "holdout",
+      "pos"
+    );
+    mkdirSync(holdoutPos, { recursive: true });
+    for (let i = 0; i < 15; i += 1) {
+      writeFileSync(
+        join(holdoutPos, `job-${i}_${2_000_000_000_000 + i * 3000}.wav`),
+        new Uint8Array([0x52, 0x49, 0x46, 0x46])
+      );
+    }
+
+    // Voice seed enrollment succeeds independently without offline training inputs.
+    const saved = await saveWakeSeed(pendantOgg(5), {
+      platform: "darwin",
+      stateDir,
+    });
+    expect(saved).toEqual({ count: 1, state: "ready", target: 1 });
+
+    const script = resolve(
+      import.meta.dir,
+      "../../../../scripts/voice/retrain-wake-model.py"
+    );
+    const prevHome = process.env.HOME;
+    const prevEnc = process.env.LIVEKIT_WAKEWORD_ENCODERS;
+    process.env.HOME = stateDir;
+    delete process.env.LIVEKIT_WAKEWORD_ENCODERS;
+    try {
+      const fw = createWakeFlywheel({
+        audio: memoryAudioStore(),
+        config: { WAKE_MODEL_PATH: modelPath, WAKE_MODEL_THRESHOLD: undefined },
+        db,
+        getLoadAvg1m: () => 1,
+        platform: "darwin",
+        pythonBin: "python3",
+        scriptPath: script,
+        stateDir,
+      });
+      const res = await fw.tick(driftedAssessment());
+      expect(res.outcome).toBe("unavailable");
+      expect(res.lastWatermark).toBeNull();
+      expect(res.missingPrerequisites).toEqual(
+        expect.arrayContaining([
+          "encoder:standard",
+          "pool:noise",
+          "pool:rirs",
+          "dataset:hey_life",
+          "speech:background",
+        ])
+      );
+    } finally {
+      if (prevHome !== undefined) {
+        process.env.HOME = prevHome;
+      }
+      if (prevEnc !== undefined) {
+        process.env.LIVEKIT_WAKEWORD_ENCODERS = prevEnc;
+      }
+    }
   });
 });

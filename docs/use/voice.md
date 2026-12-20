@@ -34,6 +34,11 @@ other audio, even if you cancel. If Life cannot verify the timing or gets only p
 try again after syncing, or choose the iPhone microphone.
 Life marks the phone recording and out-loud playback as quiet so they stay out of pendant transcription.
 
+Optional “Hey Life” training keeps a separate local clip on your paired computer when you save it.
+Voice enrollment works independently. No install provisions the offline training inputs today (the
+cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
+background speech), so an unprovisioned computer runs no training and downloads no training assets.
+
 ## In the app
 
 1. Open Life and pick your languages. English, French, German, Spanish, Italian and Portuguese work on your Mac.

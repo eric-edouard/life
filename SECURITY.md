@@ -521,6 +521,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   local retention consent). The paired Mac or Windows PC keeps this clip as a WAV under
   `wake-eval/flywheel-clips/train/pos` for offline training. Skip to keep no separate training copy.
   Normal pendant recording and backup still apply. The paired phone can fetch the resulting model.
+  Voice enrollment works independently. No install provisions the offline training inputs today
+  (cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public
+  background speech); an unprovisioned computer stays offline and does not train or download assets.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
   added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
