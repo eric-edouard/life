@@ -11,6 +11,7 @@ export function platformsOf(paths: string[]) {
   for (const path of paths) {
     if (
       !path ||
+      path === "pilot-ios.json" ||
       /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u.test(
         path
       ) ||

@@ -14,6 +14,7 @@ test("select only the platforms that consume each input", () => {
   expect(
     platformsOf([
       "docs/use/windows.md",
+      "pilot-ios.json",
       "apps/mac/Tests/AppTests.swift",
       "apps/server/src/a.test.ts",
       ".github/workflows/release.yml",

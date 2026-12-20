@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { sha256Hex } from "@life/server/src/core/hash";
+import { sha256Hex } from "../../apps/server/src/core/hash";
 
 // Release review must add every new durable format, startup writer or dependency
 // that upgrades a store here and exercise reopening synthetic prior data.

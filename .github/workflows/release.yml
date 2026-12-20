@@ -54,6 +54,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Check publication scripts in a clean checkout before installing dependencies
+        run: |
+          bun --no-install -e 'await import("./scripts/release/embed-release-notes.ts"); await import("./scripts/release/check-rollback-shape.ts"); await import("./scripts/release/release-assets.ts")'
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Verify the approved tag before signing
         env:
