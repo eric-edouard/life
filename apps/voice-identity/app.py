@@ -19,6 +19,7 @@ POST /dictate       body: one composer dictation's audio, as above. Header X-Ide
                   Runs directly on the HTTP handler thread with full priority over background /transcribe and
                   /embed-ranges work: previews run Parakeet Ultra alone; finals add single-pass clip-level
                   VoxLingua107 (no Nemotron diarization).
+GET /owner-voice and POST /owner-voice: authenticated speaker pin and single-speaker setup embedding.
 GET  /health  -> {ok: true}
 
 One worker thread runs the models behind bounded queues; a full queue answers 503 with Retry-After, and
@@ -607,7 +608,7 @@ def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: Fals
         }
 
 
-def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
+def speaker_segments(models, samples, preemptible=True):
     import torch
 
     if preemptible:
@@ -619,7 +620,42 @@ def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
         logits = nemotron(**inputs).logits
         found = processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
         _touch(models, "nemotron")
-    turns = exclusive([{"end": s["End"], "speaker": str(s["Speaker"]), "start": s["Start"]} for s in found])
+    return [{"end": s["End"], "speaker": str(s["Speaker"]), "start": s["Start"]} for s in found]
+
+
+def setup_ranges(segments, length):
+    # Check before exclusive() could hide a second speaker. Count no gaps or duplicate frames.
+    if len({s["speaker"] for s in segments}) != 1:
+        return []
+    ranges = []
+    end = 0
+    for segment in sorted(segments, key=lambda s: s["start"]):
+        start = max(end, int(segment["start"] * SAMPLE_RATE))
+        stop = min(length, int(segment["end"] * SAMPLE_RATE))
+        if stop > start:
+            ranges.append((start, stop))
+            end = stop
+    return ranges if sum(b - a for a, b in ranges) >= 8 * SAMPLE_RATE else []
+
+
+def speaker_info():
+    model, revision = speaker_pin()
+    return {"modelId": model, "modelRevision": revision}
+
+
+def owner_voice(models, samples):
+    import numpy as np
+
+    ranges = setup_ranges(speaker_segments(models, samples), samples.size)
+    if not ranges:
+        return {"retry": True}
+    speech = np.concatenate([samples[a:b] for a, b in ranges])
+    wait_for_interactive_clear()
+    return {**speaker_info(), "durationSeconds": speech.size / SAMPLE_RATE, "embedding": embed(models, speech)}
+
+
+def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
+    turns = exclusive(speaker_segments(models, samples, preemptible))
     for turn in turns:
         if preemptible:
             wait_for_interactive_clear()
@@ -634,12 +670,18 @@ def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
     }
 
 
-def read_audio(data: bytes):
+def read_audio(data: bytes, *, setup=False):
     """An audio file (Ogg Opus, or anything libsndfile reads) as 16 kHz mono float32."""
     import soundfile
 
     try:
-        samples, rate = soundfile.read(io.BytesIO(data), dtype="float32", always_2d=True)
+        with soundfile.SoundFile(io.BytesIO(data)) as audio:
+            rate = audio.samplerate
+            if setup and (audio.format != "OGG" or audio.subtype != "OPUS" or audio.channels > 2):
+                raise ValueError("expected Ogg Opus")
+            samples = audio.read(frames=20 * rate + 1 if setup else -1, dtype="float32", always_2d=True)
+            if setup and not 8 * rate <= len(samples) <= 20 * rate:
+                raise ValueError("invalid setup duration")
     except soundfile.LibsndfileError as error:
         raise ValueError(f"not readable audio: {error}") from error
     samples = samples.mean(axis=1)
@@ -884,13 +926,17 @@ class Handler(BaseHTTPRequestHandler):
     models: Models | None = None
 
     def do_GET(self):
+        if self.path == "/owner-voice":
+            if not hmac.compare_digest(self.headers.get("X-Identity-Secret", "").encode(), self.secret):
+                return self.reply(401, {"error": "unauthorized"})
+            return self.reply(200, speaker_info())
         if self.path == "/health":
             self.reply(200, {"ok": True})
         else:
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path not in ("/embed-ranges", "/transcribe", "/dictate"):
+        if self.path not in ("/embed-ranges", "/transcribe", "/dictate", "/owner-voice"):
             return self.reply(404, {"error": "not found"})
         given = self.headers.get("X-Identity-Secret", "").encode()
         if not hmac.compare_digest(given, self.secret):
@@ -903,13 +949,16 @@ class Handler(BaseHTTPRequestHandler):
             if not stripped.isascii() or not stripped.isdigit():
                 return self.reply(400, {"error": "invalid Content-Length"})
             length = int(stripped)
-        if length > MAX_OGG_BYTES:
+        if length > (1024 * 1024 if self.path == "/owner-voice" else MAX_OGG_BYTES):
             return self.reply(413, {"error": "body too large"})
         priority = self.headers.get("X-Priority", "ordinary")
         if priority not in waiting:
             return self.reply(400, {"error": "X-Priority must be interactive or ordinary"})
         body = self.rfile.read(length)
         try:
+            if self.path == "/owner-voice":
+                samples = read_audio(body, setup=True)
+                return self.run(lambda models: owner_voice(models, samples), lambda result: result, priority)
             if self.path == "/dictate":
                 samples = read_audio(body)
                 if self.models is None:

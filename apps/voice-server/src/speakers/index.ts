@@ -18,3 +18,4 @@ export { RECOGNITION } from "./recognition";
 export { recognize } from "./recognize";
 export { cleanRunOf, sampleRange } from "./sample-quality";
 export { type VoiceUpkeep, voiceUpkeep } from "./upkeep";
+export { ownerVoiceSetup } from "./owner-voice";

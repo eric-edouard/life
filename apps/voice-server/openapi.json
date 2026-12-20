@@ -1349,6 +1349,16 @@
         },
         "description": "Each word: start and end in ms from the passage's start, and its UTF-16 length in the text with the spacing before it (none before the first)"
       },
+      "OwnerVoice": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["ready", "needed", "unavailable", "retry", "busy"]
+          }
+        },
+        "required": ["state"]
+      },
       "SourceBlocks": {
         "type": "object",
         "properties": {
@@ -4485,6 +4495,60 @@
           }
         },
         "x-scope": "reader"
+      }
+    },
+    "/owner-voice": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Owner evidence for the current local speaker model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerVoice"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      },
+      "post": {
+        "description": "Save the first owner reference from a confirmed Ogg Opus recording of at most 20 seconds. Audio is processed locally and discarded.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/ogg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Owner evidence for the current local speaker model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerVoice"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
       }
     },
     "/sources/{sourceId}/blocks": {

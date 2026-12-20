@@ -46,6 +46,16 @@ class Words(unittest.TestCase):
 
 
 class Turns(unittest.TestCase):
+    def test_setup_counts_only_distinct_speech_and_refuses_hidden_overlap(self):
+        rate = app.SAMPLE_RATE
+        first = {"start": 0, "end": 5, "speaker": "A"}
+        last = {"start": 7, "end": 10, "speaker": "A"}
+        other = {"start": 1, "end": 2, "speaker": "B"}
+        self.assertEqual(app.setup_ranges([], 10 * rate), [])
+        self.assertEqual(app.setup_ranges([first, first], 10 * rate), [])
+        self.assertEqual(app.setup_ranges([first, last, other], 10 * rate), [])
+        self.assertEqual(app.setup_ranges([first, last], 10 * rate), [(0, 5 * rate), (7 * rate, 10 * rate)])
+
     def test_the_speaker_keeps_the_floor_until_their_segment_ends(self):
         turns = [
             {"end": 9.0, "speaker": "1", "start": 4.0},
@@ -157,6 +167,10 @@ class Http(unittest.TestCase):
         self.assertEqual(json.load(urllib.request.urlopen(self.url + "/health")), {"ok": True})
         self.assertEqual(self.status("/transcribe", secret="wrong"), 401)
         self.assertEqual(self.status("/embed-ranges", secret="wrong"), 401)
+        self.assertEqual(self.status("/owner-voice", secret="wrong"), 401)
+        self.assertEqual(self.raw_post("/owner-voice", "1048577"), 413)
+        info = urllib.request.Request(self.url + "/owner-voice", headers={"X-Identity-Secret": "s" * 16})
+        self.assertEqual(json.load(urllib.request.urlopen(info)), app.speaker_info())
         self.assertEqual(self.status("/nothing"), 404)
         self.assertEqual(self.status("/transcribe", **{"X-Priority": "urgent"}), 400)
         for bad_length in ("-1", "-42", "+10", "1_0", "abc", ""):

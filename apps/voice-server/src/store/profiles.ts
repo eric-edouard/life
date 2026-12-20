@@ -3,14 +3,16 @@
 import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
+  ownerVoice,
   people,
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, or, sql } from "drizzle-orm";
 
 import type { Vector } from "../shared/index";
 import { coveredByRow, speakerSample } from "./assignments";
+import { logChange } from "./change-log";
 
 export interface EvidenceRow {
   conversationId: string;
@@ -33,7 +35,7 @@ export type Clip = Pick<
 >;
 
 // The evidence that counts, one row per clip: its voice and whose it is.
-export const evidenceRows = (db: Db) =>
+const transcriptEvidence = (db: Db) =>
   db
     .select({
       conversationId: voiceSamples.conversationId,
@@ -47,8 +49,7 @@ export const evidenceRows = (db: Db) =>
     })
     .from(voiceProfiles)
     .innerJoin(voiceSamples, eq(voiceSamples.id, voiceProfiles.sampleId))
-    .innerJoin(people, eq(people.id, voiceProfiles.personId))
-    .all();
+    .innerJoin(people, eq(people.id, voiceProfiles.personId));
 
 // isRejected's owner unknown subset supplies negative references; media is expired instead.
 export const strangerRows = (db: Db): Clip[] =>
@@ -109,4 +110,81 @@ export function profileInputsChanged(db: Db, since: number) {
         case when l.kind = 'turn' then substr(l.ref, 1, instr(l.ref, ':') - 1) else l.ref end
     ))) limit 1`);
   return row !== undefined;
+}
+
+// Setup is one independent exemplar. Its id groups it without inventing a conversation row.
+export function evidenceRows(db: Db): EvidenceRow[] {
+  const setup = db
+    .select()
+    .from(ownerVoice)
+    .innerJoin(
+      people,
+      and(eq(ownerVoice.personId, people.id), eq(people.isOwner, true))
+    )
+    .all();
+  return [
+    ...transcriptEvidence(db).all(),
+    ...setup.map(({ owner_voice: row }) => ({
+      ...row,
+      conversationId: row.id,
+      sampleId: row.id,
+      isOwner: true,
+    })),
+  ];
+}
+
+// Status needs only one current reference, never decode an entire history of embeddings.
+export function readOwnerEvidence(
+  db: Db,
+  model: Pick<Clip, "modelId" | "modelRevision">,
+  minimum: number
+) {
+  const owners = db
+    .select({ id: people.id })
+    .from(people)
+    .where(eq(people.isOwner, true))
+    .limit(2)
+    .all();
+  if (owners.length > 1) return null;
+  const personId = owners[0]?.id;
+  if (!personId) return { personId, reference: undefined };
+  const reference =
+    db
+      .select()
+      .from(ownerVoice)
+      .where(
+        and(
+          eq(ownerVoice.personId, personId),
+          eq(ownerVoice.modelId, model.modelId),
+          eq(ownerVoice.modelRevision, model.modelRevision)
+        )
+      )
+      .get() ??
+    transcriptEvidence(db)
+      .where(
+        and(
+          eq(voiceProfiles.personId, personId),
+          eq(voiceSamples.modelId, model.modelId),
+          eq(voiceSamples.modelRevision, model.modelRevision),
+          gte(voiceSamples.durationSeconds, minimum)
+        )
+      )
+      .limit(1)
+      .get();
+  return { personId, reference };
+}
+
+export function saveOwnerVoice(
+  tx: Db,
+  personId: string | undefined,
+  clip: Omit<Clip, "conversationId">
+) {
+  const id =
+    personId ??
+    tx.insert(people).values({ isOwner: true, name: "Me" }).returning().get()
+      .id;
+  tx.insert(ownerVoice)
+    .values({ ...clip, personId: id })
+    .run();
+  logChange(tx, "person", id);
 }

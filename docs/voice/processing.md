@@ -224,6 +224,15 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 
 ### Speakers
 
+The paired iPhone can check `GET /owner-voice` and explicitly save a first reference with
+`POST /owner-voice` (device token, Ogg Opus, 20 seconds and 1 MiB at most). On Mac and Windows,
+setup requires local speaker recognition. Nemotron checks for a single speaker before overlaps are
+resolved. MECT-B2 embeds at least eight seconds of that speaker's speech, excluding gaps.
+The server keeps only the reference in `owner_voice`, grouped like one conversation in the normal
+profile for that exact model and revision. It creates the owner if missing. Multiple owners block setup.
+A usable reference from earlier conversations or setup makes another save a no-op.
+No setup job, transcript or audio file is created. Wake and recognition thresholds stay the same.
+
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes
 stretches a word over speech it didn't transcribe) stays out: such a turn gives the longest run of its words between

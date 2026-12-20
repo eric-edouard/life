@@ -119,7 +119,7 @@ export function merge(db: Db, intoId: string, fromId: string) {
     if (into && !from) {
       return personRow(into);
     }
-    if (!(into && from) || intoId === fromId) {
+    if (!(into && from) || from.isOwner || intoId === fromId) {
       return null;
     }
     // The merged person's names stay findable: "Mari" merged into Marie-Jo is one of hers.

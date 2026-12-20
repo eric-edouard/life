@@ -14,6 +14,7 @@ import {
   healthRoutes,
   latestTurnRoutes,
   MAC_SOCKET_PATH,
+  ownerVoiceRoutes,
   pageRoutes,
   placeRoutes,
   searchRoutes,
@@ -49,6 +50,7 @@ export const DEVICE = [
   "GET /health",
   "GET /imported-recordings/{oldId}/audio",
   "GET /naming-queue",
+  "GET /owner-voice",
   "GET /recorded",
   "GET /sources/{sourceId}/blocks",
   "GET /sources/{sourceId}/ingest",
@@ -76,6 +78,7 @@ export const DEVICE = [
   "POST /health/heartbeat",
   "POST /location-history",
   "POST /naming-queue/answer",
+  "POST /owner-voice",
   "POST /people/{id}/merge",
   "POST /quiet-ranges",
   "POST /search",
@@ -249,6 +252,7 @@ export function createApp(s: Services) {
     .route("/", appleHealthRoutes(s))
     .route("/", voicePageRoutes())
     .route("/", transcriptionRoutes(s))
+    .route("/", ownerVoiceRoutes(s))
     .route("/", speechRoutes(s))
     .route("/", voiceNoteRoutes(s))
     .route("/", dictationRoutes(s))

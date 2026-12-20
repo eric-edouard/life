@@ -267,6 +267,8 @@ export {
   type Clip,
   type EvidenceRow,
   evidenceRows,
+  readOwnerEvidence,
+  saveOwnerVoice,
   profileInputsChanged,
   samplesOf,
   strangerRows,
