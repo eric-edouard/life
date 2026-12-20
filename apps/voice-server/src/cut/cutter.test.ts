@@ -278,19 +278,17 @@ test("a wake on a later fragment splits pre-wake fragments into their own job", 
     const wakeJob = jobs().find(
       (j) => JSON.stringify(j.pages) === JSON.stringify(b.pages)
     );
-    expect(
-      env.db
-        .select()
-        .from(events)
-        .where(eq(events.name, "mai.completed"))
-        .all()
-        .map((e) => e.fields)
-    ).toEqual([
-      expect.objectContaining({ job: wakeJob?.id }),
-      expect.objectContaining({
-        job: jobs().find((j) => j.id !== wakeJob?.id)?.id,
-      }),
-    ]);
+    // Both jobs run at once, so which finishes first is a race: compare the set.
+    const completed = env.db
+      .select()
+      .from(events)
+      .where(eq(events.name, "mai.completed"))
+      .all()
+      .map((e) => e.fields);
+    expect(completed).toHaveLength(2);
+    for (const job of jobs()) {
+      expect(completed.filter((f) => f?.job === job.id)).toHaveLength(1);
+    }
     expect(
       env.db
         .select()

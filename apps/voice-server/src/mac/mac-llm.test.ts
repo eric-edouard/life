@@ -287,6 +287,8 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
     ai: false,
     engine: "claude",
     heyLife: false,
+    heyLifeModelSha: null,
+    heyLifeThreshold: 0.94,
     heyLifeTranscriber: "local",
     openAppAfterMinutes: 15,
     transcriber: "local",
