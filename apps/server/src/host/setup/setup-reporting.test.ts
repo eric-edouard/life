@@ -78,7 +78,6 @@ describe("setup reporting", () => {
     run.line();
     run.end({
       code: 2,
-      error: "Not done: Avery's words",
       isAborted: false,
       isReadOnly: false,
     });
