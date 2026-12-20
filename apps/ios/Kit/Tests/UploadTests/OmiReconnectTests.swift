@@ -174,7 +174,7 @@ func offlineAudioAfterLiveKeepsItsPlaceOnReconnect(previousRingHadAudio: Bool) a
     configuration.spansPerRequest = 1
     let uploader = try Uploader(
         source: source, scanner: scanner, client: RebuildServer.client(host),
-        directory: fixture.directory.appending(path: "upload"), flushes: false, rendersAudio: false,
+        directory: fixture.directory.appending(path: "upload"), flushes: false,
         configuration: configuration, canRunHeavyWork: { true })
     RebuildServer.hosts.withLock {
         $0[host, default: .init()].held = """
