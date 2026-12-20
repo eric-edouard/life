@@ -6385,7 +6385,7 @@
   },
   "apps/server/src/memory/pages/pages-batches.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/memory/pages/pages.ts": {
