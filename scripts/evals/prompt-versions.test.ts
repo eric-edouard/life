@@ -550,7 +550,7 @@ test("receipt writer neutralizes machine paths and validator rejects receipts ca
   });
   expect(seenSystems.length).toBe(2);
   const [firstRaw] = seenSystems;
-  if (!firstRaw) {
+  if (firstRaw === undefined) {
     throw new Error("expected captured system");
   }
   expect(firstRaw).not.toBe(portableSystemOf(firstRaw));
