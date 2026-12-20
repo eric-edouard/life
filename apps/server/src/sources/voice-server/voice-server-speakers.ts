@@ -297,7 +297,8 @@ let isDown = false;
 // the server's GET bound. Older servers ignore the optional filter and return the same full groups.
 const MAX_NAMING_JOBS = 128;
 export const readNamingQueueNow = async (
-  jobs?: Set<string>
+  jobs?: Set<string>,
+  o: { stale?: boolean } = {}
 ): Promise<NamingQueueItem[]> => {
   if (voiceServerMissing() !== undefined || jobs?.size === 0) {
     return [];
@@ -308,9 +309,12 @@ export const readNamingQueueNow = async (
     [...jobs].every((job) => z.uuid().safeParse(job).success)
       ? `?jobs=${encodeURIComponent([...jobs].join(","))}`
       : "";
-  return z
-    .array(NamingQueueItem)
-    .parse(await call(`/naming-queue${query}`, { timeoutS: 30 }));
+  return z.array(NamingQueueItem).parse(
+    await call(`/naming-queue${query}`, {
+      ...(o.stale ? { headers: { "X-Naming-Stale": "1" } } : {}),
+      timeoutS: 30,
+    })
+  );
 };
 
 /**
@@ -322,7 +326,7 @@ const refresh = (
   jobs?: Set<string>
 ): Promise<NamingQueueItem[]> => {
   const since = answered;
-  cache.reading ??= readNamingQueueNow(jobs)
+  cache.reading ??= readNamingQueueNow(jobs, { stale: true })
     .then((queue) => {
       if (since === answered) {
         cache.kept = queue;

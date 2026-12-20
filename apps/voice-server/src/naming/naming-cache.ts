@@ -21,6 +21,8 @@ type VoiceMap = ReturnType<typeof readVoiceMap> & { building?: boolean };
 
 export interface QueueCache {
   items: () => NamingCard[] | Promise<NamingCard[]>;
+  // Returns the last ready snapshot immediately while triggering a background rebuild; falls back to fresh when cold.
+  itemsStale?: () => NamingCard[] | Promise<NamingCard[]>;
   // Whom the newest voices sound like, as last worked out; asking starts a newer answer when voices changed since.
   likeness: () => ReturnType<typeof readRecentLikeness>;
   map: () => VoiceMap | null;
@@ -143,6 +145,10 @@ export function queueCache(db: Db, workerUrl: string) {
       voiceMap.close();
     },
     items: () => cards.readFresh(),
+    itemsStale: async () => {
+      const { value } = cards.trigger();
+      return value ?? (await cards.readFresh());
+    },
     likeness: () => likeness.trigger().value ?? [],
     map(): VoiceMap | null {
       const { building, value } = voiceMap.trigger();

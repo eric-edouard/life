@@ -107,6 +107,7 @@ const routeOf = (path: string) => path.split("?")[0] ?? path;
 
 interface Sent {
   body?: unknown;
+  headers?: Record<string, string>;
   timeoutS?: number;
   /** The body's content type when it is bytes as they are. */
   type?: string;
@@ -116,7 +117,7 @@ interface Sent {
 async function send(
   method: string,
   path: string,
-  { body, timeoutS = 60, type = "application/json" }: Sent
+  { body, headers, timeoutS = 60, type = "application/json" }: Sent
 ) {
   const { url, token } = readVoiceServerConfig();
   const res = await fetch(`${url}${path}`, {
@@ -125,6 +126,7 @@ async function send(
         ? (body as BodyInit | undefined)
         : JSON.stringify(body),
     headers: {
+      ...headers,
       authorization: `Bearer ${token}`,
       ...(body === undefined ? {} : { "content-type": type }),
     },

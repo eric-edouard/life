@@ -94,51 +94,63 @@ const enqueueBackup = (label: string, run: () => Promise<unknown> | null) => {
     .then(() => run())
     .catch((error: unknown) => reportError(db, label, error));
 };
+const stagger = (delayMs: number, run: () => void) => {
+  setTimeout(run, delayMs).unref();
+};
 setInterval(() => {
   worker
     .tick()
     .catch((error: unknown) => reportError(db, "reconcile loop", error))
     .finally(() => search?.index());
-  // The Pendant records and the phone's heard-through lags: it sends what is ready.
-  askForUploads(db, nudge).catch((error: unknown) =>
-    reportError(db, "upload push", error)
-  );
-  // Every 15 minutes: the Mac's check-in, which wakes the phone to answer with a heartbeat.
-  if (clock().getTime() >= checkInAfter) {
-    checkInAfter = clock().getTime() + CHECK_IN_MS;
-    nudge("check_in");
-  }
-  // A thin phone's pages not labeled or cut yet (a pass after each stored batch does most).
-  s.pages.poke();
-  // Sources a regroup failed to cover, then the summaries due, if the Mac is there (they also
-  // start the moment the Mac wakes).
-  logged(db, "regroup", () => regroupDirty(db));
-  rolling.drain();
-  // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
-  speakerUpkeep.nightly();
-  // Once a night (after 04:00): transcode aged blocks and prune restic-archived cold raw packs.
-  enqueueBackup("audio tiering", () => s.tiering.nightly());
-  // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
-  excerpts
-    .pending()
-    .catch((error: unknown) => reportError(db, "excerpts", error));
-  // Once a day: the restic snapshot when it is set up (restic.ts), else the archive copied to the
-  // audio store (or AUDIO_DIR) beside the phone's snapshots; tried at most hourly, so a failing
-  // audio store costs one copy an hour, never two at once.
-  if (clock().getTime() >= snapshotAfter) {
-    snapshotAfter = clock().getTime() + 3_600_000;
-    enqueueBackup("archive snapshot", () =>
-      s.restic
-        ? s.restic.daily()
-        : snapshotArchive(db, s.audio, ARCHIVE_COPY_WORKER_URL)
+  // Stagger secondary background work across the 5-minute window so live HTTP/dictation/search requests never hit a synchronized spike.
+  stagger(15_000, () => {
+    // The Pendant records and the phone's heard-through lags: it sends what is ready.
+    askForUploads(db, nudge).catch((error: unknown) =>
+      reportError(db, "upload push", error)
     );
-  }
-  // Once an hour: the archive's invariants, and an email to the owner when one breaks.
-  health
-    .hourly()
-    .catch((error: unknown) => reportError(db, "archive health", error));
-  // Where each conversation stands and why it waits (the Mac, credits, a switch), in the feed.
-  logged(db, "conversation states", () => s.states.refresh());
+    // Every 15 minutes: the Mac's check-in, which wakes the phone to answer with a heartbeat.
+    if (clock().getTime() >= checkInAfter) {
+      checkInAfter = clock().getTime() + CHECK_IN_MS;
+      nudge("check_in");
+    }
+  });
+  stagger(30_000, () => {
+    // A thin phone's pages not labeled or cut yet (a pass after each stored batch does most).
+    s.pages.poke();
+    // Sources a regroup failed to cover, then the summaries due, if the Mac is there (they also
+    // start the moment the Mac wakes).
+    logged(db, "regroup", () => regroupDirty(db));
+    rolling.drain();
+    // Jobs whose turns were not cut yet: the speech service was away, or a restart cut it off.
+    excerpts
+      .pending()
+      .catch((error: unknown) => reportError(db, "excerpts", error));
+  });
+  stagger(45_000, () => {
+    // Where each conversation stands and why it waits (the Mac, credits, a switch), in the feed.
+    logged(db, "conversation states", () => s.states.refresh());
+  });
+  stagger(60_000, () => {
+    // Once a night: match old conversations again, rebuild unnamed groups, expire voice data.
+    speakerUpkeep.nightly();
+    // Once a night (after 04:00): transcode aged blocks and prune restic-archived cold raw packs.
+    enqueueBackup("audio tiering", () => s.tiering.nightly());
+    // Once a day: the restic snapshot when it is set up (restic.ts), else the archive copied to the
+    // audio store (or AUDIO_DIR) beside the phone's snapshots; tried at most hourly, so a failing
+    // audio store costs one copy an hour, never two at once.
+    if (clock().getTime() >= snapshotAfter) {
+      snapshotAfter = clock().getTime() + 3_600_000;
+      enqueueBackup("archive snapshot", () =>
+        s.restic
+          ? s.restic.daily()
+          : snapshotArchive(db, s.audio, ARCHIVE_COPY_WORKER_URL)
+      );
+    }
+    // Once an hour: the archive's invariants, and an email to the owner when one breaks.
+    health
+      .hourly()
+      .catch((error: unknown) => reportError(db, "archive health", error));
+  });
 }, TICK_MS);
 
 export default {

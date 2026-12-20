@@ -392,6 +392,12 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     logChange(env.db, "vocabulary", "vocabulary");
     expect(await queue.items()).toEqual(expected);
     expect(post.mock.calls.length).toBe(beforeCalls);
+
+    // A relevant change makes `itemsStale()` return the warm snapshot immediately while triggering a background rebuild.
+    logChange(env.db, "job", "job-dirty");
+    const staleResult = await queue.itemsStale();
+    expect(staleResult).toEqual(expected);
+    expect(post.mock.calls.length).toBe(beforeCalls + 1);
   } finally {
     globalThis.Worker = originalWorker;
   }
