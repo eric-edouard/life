@@ -157,17 +157,22 @@ final class HeyLifeShadowDetector {
         client: ServerClient?, isHotSwap: Bool = false, expectedTargetSha: String? = nil
     ) async {
         let generation = worker.gate.withLock { $0.pairingGeneration }
-        let existing = await worker.readCachedMeta()
+        let cachedEtag = await worker.cachedEtagIfModelPresent()
         var downloaded: (data: Data, meta: CachedMeta)?
+        var downloadOutcome = client == nil ? "no_client" : "skipped"
         if let client {
             do {
-                switch try await client.downloadWakeModel(ifNoneMatch: existing?.sha256) {
+                switch try await client.downloadWakeModel(ifNoneMatch: cachedEtag) {
                 case .downloaded(let data, let sha256, let threshold, let name):
+                    downloadOutcome = "downloaded"
                     downloaded = (data, CachedMeta(sha256: sha256, threshold: threshold, name: name, file: nil))
-                case .notModified, .notFound:
-                    break
+                case .notModified:
+                    downloadOutcome = "not_modified"
+                case .notFound:
+                    downloadOutcome = "not_found"
                 }
             } catch {
+                downloadOutcome = error.isOfflineOrCancelled ? "offline_or_cancelled" : "error"
                 if !error.isOfflineOrCancelled {
                     appEvent("hey_life.shadow.sync_failed", ["error": String(describing: error)])
                 }
@@ -179,7 +184,8 @@ final class HeyLifeShadowDetector {
             downloaded: downloaded,
             generation: generation,
             isHotSwap: isHotSwap,
-            expectedTargetSha: expectedTargetSha)
+            expectedTargetSha: expectedTargetSha,
+            downloadOutcome: downloadOutcome)
     }
 
     nonisolated private static func defaultCacheDirectory() -> URL {
@@ -231,11 +237,22 @@ private actor ShadowWorker {
         }
     }
 
+    /// Returns the cached ETag only when the referenced ONNX file actually exists on disk,
+    /// preventing a 304 Not Modified deadlock when `meta.json` outlives its model file.
+    func cachedEtagIfModelPresent() -> String? {
+        guard let meta = readCachedMeta(),
+            let activeURL = currentModelFileURL(for: meta),
+            FileManager.default.fileExists(atPath: activeURL.path)
+        else { return nil }
+        return meta.sha256
+    }
+
     func commitAndLoad(
         downloaded: (data: Data, meta: CachedMeta)?,
         generation: UInt64,
         isHotSwap: Bool = false,
-        expectedTargetSha: String? = nil
+        expectedTargetSha: String? = nil,
+        downloadOutcome: String = "unknown"
     ) {
         guard !Task.isCancelled else { return }
         guard gate.withLock({ $0.active && $0.pairingGeneration == generation }) else { return }
@@ -302,13 +319,19 @@ private actor ShadowWorker {
             return
         }
         guard let meta = readCachedMeta() else {
-            appEvent("hey_life.shadow.no_model")
+            appEvent("hey_life.shadow.no_model", ["reason": "no_meta", "download": downloadOutcome])
             return
         }
         guard let activeURL = currentModelFileURL(for: meta),
             FileManager.default.fileExists(atPath: activeURL.path)
         else {
-            appEvent("hey_life.shadow.no_model")
+            appEvent(
+                "hey_life.shadow.no_model",
+                [
+                    "reason": "missing_file",
+                    "file": meta.file ?? "legacy",
+                    "download": downloadOutcome,
+                ])
             return
         }
         load(url: activeURL, meta: meta)
