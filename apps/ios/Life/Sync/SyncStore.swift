@@ -142,7 +142,8 @@ final class SyncStore {
     /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
     func wakeTriggered(start: Date, end: Date) {
         guard feed.switches?.heyLife == true else { return }
-        pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(8.0))
+        // Keep trailing question + post-speech silence pages bypassing the 15 s background audioGap.
+        pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(25.0))
         if let client {
             Task {
                 do {

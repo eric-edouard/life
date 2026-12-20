@@ -118,18 +118,9 @@ export const blockFrom = (
   let kept = 0;
   let wakeAt: number | null = null;
   let marked = false;
+  let wakeStart: number | null = null;
   for (let k = from; k < open.length; k += 1) {
     const { end, kept: length } = open[k] ?? { end: 0, kept: 0 };
-    kept += length;
-    if (kept >= CAP_MS) {
-      return {
-        last: widestGap(open, from, k, said),
-        onSilence: false,
-        wakeAt: null,
-      };
-    }
-    const next = open[k + 1]?.start ?? Number.POSITIVE_INFINITY;
-    const seen = Math.min(next, said) - end;
     const start = open[k]?.start;
     if (
       greeting !== undefined &&
@@ -137,13 +128,34 @@ export const blockFrom = (
       overlapsWake(start, end, greeting)
     ) {
       marked = true;
+      if (k > from && wakeStart === null) {
+        wakeStart = k;
+      }
     }
+    kept += length;
+    if (kept >= CAP_MS) {
+      return {
+        last:
+          wakeStart !== null ? wakeStart - 1 : widestGap(open, from, k, said),
+        onSilence: false,
+        wakeAt: null,
+      };
+    }
+    const next = open[k + 1]?.start ?? Number.POSITIVE_INFINITY;
+    const seen = Math.min(next, said) - end;
     const silent = idle ? next - end : seen;
     const rule = closesNow(seen, silent, kept, now - end);
     if (rule !== null) {
+      // Split pre-wake fragments off when closing so the wake job stays small and claims first.
+      if (wakeStart !== null) {
+        return { last: wakeStart - 1, onSilence: false, wakeAt: null };
+      }
       return { last: k, onSilence: rule === "silence", wakeAt: null };
     }
     if (marked && seen >= WAKE_PAUSE_MS) {
+      if (wakeStart !== null) {
+        return { last: wakeStart - 1, onSilence: false, wakeAt: null };
+      }
       // A short pause does not prove the recording ended (endedOnSilence).
       return { last: k, onSilence: false, wakeAt: null };
     }
@@ -157,6 +169,9 @@ export const blockFrom = (
           (said >= p || (idle && heard !== null && heard >= p)))
     );
     if (pressed) {
+      if (wakeStart !== null) {
+        return { last: wakeStart - 1, onSilence: false, wakeAt: null };
+      }
       return { last: k, onSilence: false, wakeAt: null };
     }
     wakeAt ??=

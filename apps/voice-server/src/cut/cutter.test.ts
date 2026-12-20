@@ -209,6 +209,71 @@ test("a wake needs a proven pause after the greeting, even when the phone stops 
     onSilence: false,
     wakeAt: null,
   });
+  // Pre-wake fragments wait until the wake pause completes, then close separately so the wake block stays small.
+  expect(
+    close(8_000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)]).last
+  ).toBeNull();
+  expect(
+    close(12_000, { end: 6200, start: 5500 }, [span(0, 4), span(5, 3)])
+  ).toEqual({
+    last: 0,
+    onSilence: false,
+    wakeAt: null,
+  });
+  expect(
+    close(123_000, { end: 120_000, start: 119_000 }, [
+      span(0, 118),
+      span(119, 5),
+    ])
+  ).toEqual({
+    last: 0,
+    onSilence: false,
+    wakeAt: null,
+  });
+});
+
+test("a wake on a later fragment splits pre-wake fragments into their own job", async () => {
+  setSwitches(env.db, { heyLife: true });
+  const app = build();
+  const greeting = (b.map.segments[0]?.[0] ?? 0) + 100;
+  try {
+    expect((await putFragment(app, a)).status).toBe(200);
+    expect((await putFragment(app, b)).status).toBe(200);
+    expect(
+      await (await postWake(app, SOURCE, greeting, greeting + 800)).json()
+    ).toEqual({ accepted: true });
+    // Before the 2 s pause (phone still hearing speech), neither fragment closes so pre-wake won't clog the worker.
+    await report(app, lastEnd(b) + 1000, lastEnd(b));
+    await app.s.worker.work();
+    expect(jobs()).toHaveLength(0);
+    // Once the 2 s pause is proven, pre-wake (`a`) and wake (`b`) close as two separate jobs.
+    await report(app, lastEnd(b) + 3000, lastEnd(b) + 2000);
+    await app.s.worker.work();
+    expect(jobs().map((j) => j.pages)).toEqual([a.pages, b.pages]);
+    const wakeJob = jobs().find(
+      (j) => JSON.stringify(j.pages) === JSON.stringify(b.pages)
+    );
+    expect(
+      env.db
+        .select()
+        .from(events)
+        .where(eq(events.name, "mai.completed"))
+        .all()
+        .map((e) => e.fields.job)
+    ).toEqual([wakeJob?.id, jobs().find((j) => j.id !== wakeJob?.id)?.id]);
+    expect(
+      env.db
+        .select()
+        .from(events)
+        .where(eq(events.name, "wake.clip"))
+        .all()
+        .map((e) => e.fields)
+    ).toEqual([
+      { end: wakeJob?.preparedDurationSeconds, job: wakeJob?.id, start: 0.1 },
+    ]);
+  } finally {
+    await app.s.worker.stop();
+  }
 });
 
 const postWake = (app: App, source: string, start: number, end: number) =>
