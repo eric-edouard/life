@@ -3,15 +3,20 @@
 // file (a file one over its count fails), and SwiftLint per file and rule against the same file at the merge base. It
 // never runs at the door: main admits on review (`scripts/doors/merge-pr.ts`); the repo-wide gates stay promotion's.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 
 import { execSyncResult } from "../shared/script-cli";
 import { classOf } from "./finding-classes";
 import type { GateFinding } from "./findings-baseline";
-import { isSwiftTest } from "./swift-baseline";
-import { ceilingFindingsOf } from "./swift-lint";
+import { readSwiftLintFindings } from "./swift-lint";
 import { LINT_COMMAND, lintReportOf } from "./ts-static";
 
 const TIMEOUT_MS = 120_000;
@@ -68,56 +73,22 @@ const checkTypeScript = (files: string[]): boolean => {
   return false;
 };
 
-/** SwiftLint's findings for `files`, run from `cwd` with the config there, keyed as `swift-lint.ts` keys them. */
-const swiftFindingsOf = (files: string[], cwd: string): GateFinding[] => {
-  const result = run(
-    [
-      "swiftlint",
-      "lint",
-      "--quiet",
-      "--no-cache",
-      "--reporter",
-      "json",
-      ...files,
-    ],
-    cwd
-  );
-  if (![0, 2].includes(result.code)) {
-    throw new Error(`swiftlint (${result.code}): ${result.stderr.trim()}`);
-  }
-  const rows = JSON.parse(result.stdout) as {
-    file: string;
-    line: number;
-    reason: string;
-    rule_id: string;
-  }[];
-  const findings = rows.map((row) => {
-    const path = relative(cwd, row.file);
-    const isSafety = ["force_try", "force_unwrapping"].includes(row.rule_id);
-    return {
-      key: isSafety
-        ? `${isSwiftTest(path) ? "tests" : "production"}/${row.rule_id}`
-        : row.rule_id,
-      line: row.line,
-      message: `${row.rule_id}: ${row.reason}`,
-      path,
-    };
-  });
-  return [...findings, ...ceilingFindingsOf(findings)];
-};
-
 const checkSwift = (files: string[], base: string): boolean => {
   if (files.length === 0) {
     return true;
   }
-  if (run(["swiftlint", "version"]).stdout.trim() !== SWIFT_VERSION) {
+  if (
+    Bun.which("swiftlint") === null ||
+    run(["swiftlint", "version"]).stdout.trim() !== SWIFT_VERSION
+  ) {
     process.stdout.write(
       `listed: swiftlint ${SWIFT_VERSION} not here: ${files.length} changed Swift files unchecked (hosted apple group checks them)\n`
     );
     return true;
   }
-  const head = swiftFindingsOf(files, process.cwd());
-  const baseDir = mkdtempSync(join(tmpdir(), "changed-lint-"));
+  const head = readSwiftLintFindings(files);
+  // Real path: SwiftLint reports `/private/var/…` for macOS `/var/…`, which would match no file at the base.
+  const baseDir = realpathSync(mkdtempSync(join(tmpdir(), "changed-lint-")));
   try {
     writeFileSync(
       join(baseDir, ".swiftlint.yml"),
@@ -131,7 +102,7 @@ const checkSwift = (files: string[], base: string): boolean => {
       writeFileSync(join(baseDir, file), gitOut(["show", `${base}:${file}`]));
     }
     const before =
-      existing.length === 0 ? [] : swiftFindingsOf(existing, baseDir);
+      existing.length === 0 ? [] : readSwiftLintFindings(existing, baseDir);
     const rises = risesOf(before, head);
     const blocking = rises.filter(
       (rise) => classOf("swiftlint", rise.key) === "blocks"
