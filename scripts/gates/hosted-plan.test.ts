@@ -7,6 +7,7 @@ import { testWorkspace } from "../shared/test-workspace";
 import {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
+  isMacPackagedPlanned,
   isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,
@@ -210,6 +211,8 @@ describe("hosted CI dispatch proof reuse", () => {
       "matrix=[]",
       "has_jobs=false",
       "windows=false",
+      "mac_packaged=false",
+      "mac_packaged_concurrency=mac-slot-branch-0",
     ]);
     expect(skipped.stdout).toContain("reused: apple");
 
@@ -818,5 +821,85 @@ describe("Windows install proof planning", () => {
         eventName: "workflow_dispatch",
       })
     ).toStrictEqual([]);
+  });
+});
+
+describe("hosted CI Mac packaged onboarding proof planning (M5)", () => {
+  const dispatch = { eventName: "workflow_dispatch" } as const;
+  it.each([
+    [
+      "promotion run on promote/* ref",
+      {
+        ...dispatch,
+        changedFiles: ["docs/README.md"],
+        ref: "refs/heads/promote/v0.15.0",
+      },
+      true,
+    ],
+    [
+      "titled promotion run",
+      {
+        ...dispatch,
+        changedFiles: ["docs/README.md"],
+        title: "Promote v0.15.0",
+      },
+      true,
+    ],
+    [
+      "explicit mac-e2e group",
+      {
+        ...dispatch,
+        changedFiles: ["docs/README.md"],
+        dispatchGroup: "mac-e2e",
+      },
+      true,
+    ],
+    [
+      "full all dispatch (no diff)",
+      { ...dispatch, dispatchGroup: "all" },
+      true,
+    ],
+    [
+      "scoped branch touching apps/mac",
+      {
+        ...dispatch,
+        changedFiles: ["apps/mac/Sources/LifeApp/SetupView.swift"],
+      },
+      true,
+    ],
+    [
+      "scoped branch touching release DMG gate",
+      { ...dispatch, changedFiles: ["scripts/release/check-mac-dmg.ts"] },
+      true,
+    ],
+    [
+      "scoped branch touching unrelated docs",
+      { ...dispatch, changedFiles: ["docs/glossary.md"] },
+      false,
+    ],
+    ["unrelated group (voice)", { ...dispatch, dispatchGroup: "voice" }, false],
+    [
+      "filtered test run",
+      { ...dispatch, filter: "scripts/release/check-mac-dmg.test.ts" },
+      false,
+    ],
+    ["push to main (cache refresh only)", { eventName: "push" }, false],
+  ] as const)("%s: %p", (_, input, planned) => {
+    expect(isMacPackagedPlanned(input)).toBe(planned);
+  });
+
+  it("plans empty matrix for mac-e2e alone and binds promote/* to mac-slot-promote", () => {
+    expect(
+      planHostedMatrix({
+        dispatchGroup: "mac-e2e",
+        eventName: "workflow_dispatch",
+      })
+    ).toStrictEqual([]);
+    expect(
+      macConcurrencyGroupOf({
+        ref: "refs/heads/promote/v0.15.0",
+        runner: "macos-15",
+      })
+    ).toBe(MAC_PROMOTE_SLOT_GROUP);
   });
 });

@@ -166,6 +166,12 @@ jobs:
           gh release download --repo "$GITHUB_REPOSITORY" --pattern 'Life-*.zip' --dir "$RUNNER_TEMP/previous"
           bun scripts/release/check-mac-update.ts "dist/Life-$LIFE_VERSION.zip" dist/updates/appcast.xml "$RUNNER_TEMP"/previous/Life-*.zip
 
+      # Independently verify the signed, notarized DMG itself: mount read-only, check /Applications symlink,
+      # codesign/Gatekeeper/stapler, clean-env packaged onboarding, and 15s app launch-alive smoke.
+      - name: Check signed DMG mount, packaged onboarding and app launch
+        timeout-minutes: 10
+        run: bun scripts/release/check-mac-dmg.ts "dist/Life-$LIFE_VERSION.dmg"
+
       # Publishing waits for the publish job, after every platform built.
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -254,15 +260,33 @@ jobs:
       - name: Install silently and check setup and the phone link
         timeout-minutes: 15
         run: |
-          $setup = @(Get-ChildItem dist/windows/releases -File -Filter '*Setup.exe')
-          if ($setup.Count -ne 1) { throw 'Expected one Setup.exe' }
-          $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
-          $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          foreach ($file in @('life.exe', 't3/bin/node.exe', 'uv.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
-            if (!(Test-Path (Join-Path $current $file))) { throw "Installed Life has no $file" }
+          $rule = 'Life release install offline (M5)'
+          $gitConfig = Join-Path $env:USERPROFILE '.gitconfig'
+          $gitBackup = Join-Path $env:RUNNER_TEMP 'gitconfig.backup'
+          $hadGitConfig = Test-Path $gitConfig
+          if ($hadGitConfig) { Copy-Item -LiteralPath $gitConfig -Destination $gitBackup -Force }
+          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
+          New-NetFirewallRule -DisplayName $rule -Direction Outbound -Action Block -Program (Join-Path $env:LOCALAPPDATA 'LifeApp\current\life.exe') | Out-Null
+          bun -e 'import { plantHostileGitConfig } from "./scripts/e2e/clean-env"; plantHostileGitConfig(process.env.USERPROFILE!)'
+          try {
+            $setup = @(Get-ChildItem dist/windows/releases -File -Filter '*Setup.exe')
+            if ($setup.Count -ne 1) { throw 'Expected one Setup.exe' }
+            $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
+            $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
+            foreach ($file in @('life.exe', 't3/bin/node.exe', 'uv.exe', 'whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
+              if (!(Test-Path (Join-Path $current $file))) { throw "Installed Life has no $file" }
+            }
+            ./scripts/packaging/check-windows-install.ps1
+          } finally {
+            Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
+            if ($hadGitConfig) {
+              Move-Item -LiteralPath $gitBackup -Destination $gitConfig -Force
+            } else {
+              Remove-Item -LiteralPath $gitConfig -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath (Join-Path $env:USERPROFILE 'hostile-hooks') -Recurse -Force -ErrorAction SilentlyContinue
           }
-          ./scripts/packaging/check-windows-install.ps1
 
       # Local speech gates a Windows tag: the weekly job's own check, its model restored from main's cache.
       - uses: ./.github/actions/windows-speech-check

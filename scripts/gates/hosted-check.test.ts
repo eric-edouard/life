@@ -292,13 +292,14 @@ describe("branch dispatch reporting", () => {
       "check",
       "compare",
       "windows",
+      "mac-packaged",
     ]);
     expect(result.if).toContain("always()");
     expect(result.env.STATE).toContain(
-      "(needs.check.result == 'failure' || needs.windows.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
+      "(needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error'"
     );
     expect(result.env.STATE).toContain(
-      "needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && 'success' || 'failure'"
+      "needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure'"
     );
   });
 });
@@ -818,6 +819,7 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
     const nonPromoteMacGroups = new Set<string>();
     const boundedMacJobs: string[] = [];
     const matrixFallbacks: { group: string; jobId: string }[] = [];
+    const plannedMacGroups: string[] = [];
     const staticLiteralGroups: string[] = [];
 
     for (const file of files) {
@@ -831,9 +833,12 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
           file === "portable.yml" &&
           runsOn === expr("matrix.runner") &&
           ALL_HOSTED_MATRIX.some((entry) => entry.runner.startsWith("xcode-"));
+        const isPlannedMac =
+          file === "portable.yml" && jobId === "mac-packaged";
         const isStaticMac =
-          runsOn.includes("xcode-") || runsOn.includes("macos-");
-        if (!(isMatrixMac || isStaticMac)) {
+          !isPlannedMac &&
+          (runsOn.includes("xcode-") || runsOn.includes("macos-"));
+        if (!(isMatrixMac || isPlannedMac || isStaticMac)) {
           continue;
         }
         boundedMacJobs.push(`${file}:${jobId}`);
@@ -841,8 +846,12 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
         expect(job.concurrency?.["cancel-in-progress"]).not.toBe(true);
 
         const group = job.concurrency?.group ?? "";
-        if (isMatrixMac) {
-          matrixFallbacks.push({ group, jobId });
+        if (isMatrixMac || isPlannedMac) {
+          if (isMatrixMac) {
+            matrixFallbacks.push({ group, jobId });
+          } else {
+            plannedMacGroups.push(group);
+          }
           for (const ref of [
             "refs/heads/main",
             "refs/heads/production",
@@ -853,7 +862,11 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
           ]) {
             for (const runId of ["100", "101", ""]) {
               nonPromoteMacGroups.add(
-                macConcurrencyGroupOf({ ref, runId, runner: "xcode-27" })
+                macConcurrencyGroupOf({
+                  ref,
+                  runId,
+                  runner: isPlannedMac ? "macos-15" : "xcode-27",
+                })
               );
             }
           }
@@ -881,6 +894,11 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
       expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
       expect(group).not.toContain("github.job");
     }
+    expect(plannedMacGroups).toHaveLength(1);
+    for (const group of plannedMacGroups) {
+      expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
+      expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
+    }
     expect(staticLiteralGroups).toHaveLength(5);
     for (const group of staticLiteralGroups) {
       expect(group).not.toContain("${{");
@@ -890,6 +908,7 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
       "phone-build.yml:archive",
       "portable.yml:baseline",
       "portable.yml:check",
+      "portable.yml:mac-packaged",
       "release.yml:release",
       "release.yml:stage",
       "windows-codex.yml:t3-stage",

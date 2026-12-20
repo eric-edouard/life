@@ -216,8 +216,8 @@ const withMatrixFields = (
     });
     return {
       ...entry,
-      ...(concurrencyGroup ? { concurrencyGroup } : {}),
-      ...(proofKey ? { proofKey } : {}),
+      ...(concurrencyGroup !== "" ? { concurrencyGroup } : {}),
+      ...(proofKey !== undefined && proofKey !== "" ? { proofKey } : {}),
     };
   });
 
@@ -268,6 +268,11 @@ const planPullRequestMatrix = (
 const WINDOWS_PATHS =
   /^(?:apps\/server\/src\/host\/(?:windows|connector|status)\/|apps\/server\/src\/host\/http\/mac-link\.ts$|apps\/server\/src\/core\/(?:platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|t3\/)|apps\/server\/src\/models\/providers\/codex-|apps\/(?:voice-identity|whatsapp-link)\/|scripts\/packaging\/(?:windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-codex\.yml$|bun\.lock$)/u;
 
+const dispatchGroupOf = (dispatchGroup?: string): string => {
+  const trimmed = dispatchGroup?.trim();
+  return trimmed !== undefined && trimmed !== "" ? trimmed : "all";
+};
+
 /** Whether this Life CI dispatch runs the Windows install proof: promotion and full runs always, a scoped branch run
  * only when it touches Windows, a filtered run never. Push and pull request events don't run it. */
 const isWindowsCheckPlanned = ({
@@ -276,7 +281,7 @@ const isWindowsCheckPlanned = ({
   eventName,
   filter,
 }: HostedPlanInput): boolean => {
-  const requested = dispatchGroup?.trim() || "all";
+  const requested = dispatchGroupOf(dispatchGroup);
   if (eventName !== "workflow_dispatch" || (filter ?? "") !== "") {
     return false;
   }
@@ -287,6 +292,41 @@ const isWindowsCheckPlanned = ({
     requested === "all" &&
     (changedFiles === undefined ||
       changedFiles.some((file: string): boolean => WINDOWS_PATHS.test(file)))
+  );
+};
+
+// What a Mac packaged build or onboarding change touches: promotion always runs `mac-packaged`, and scoped
+// branch dispatches touching these paths run it too without slowing main landings or exceeding the 5-slot cap.
+const MAC_PACKAGED_PATHS =
+  /^(?:apps\/mac\/|apps\/server\/src\/host\/(?:setup|status|messaging|connector|processes)\/|apps\/server\/src\/host\/http\/(?:mac-link|status-reads)\.ts$|apps\/server\/src\/core\/(?:git|helper-environment|paths|platform|lock|proc)\.ts$|apps\/server\/src\/models\/providers\/codex-|scripts\/packaging\/(?:app|embedded-t3|macos|embedder)|scripts\/release\/(?:release|check-mac-)|scripts\/e2e\/(?:clean-env|packaged-onboarding|pair-fixture)\.ts$|\.github\/workflows\/(?:portable|release)\.yml$|bun\.lock$)/u;
+
+/** Whether this Life CI dispatch runs the Mac packaged onboarding & Codex proof (`mac-packaged` job):
+ * promotion and full runs always, `mac-e2e` dispatch always, scoped branch runs only when Mac packaging/onboarding
+ * paths change, filtered/push/PR runs never. */
+const isMacPackagedPlanned = ({
+  changedFiles,
+  dispatchGroup,
+  eventName,
+  filter,
+  ref,
+  title,
+}: HostedPlanInput): boolean => {
+  const requested = dispatchGroupOf(dispatchGroup);
+  if (eventName !== "workflow_dispatch" || (filter ?? "") !== "") {
+    return false;
+  }
+  if (requested === "mac-e2e") {
+    return true;
+  }
+  if (requested !== "all") {
+    return false;
+  }
+  if (isPromotionDispatch(ref, title)) {
+    return true;
+  }
+  return (
+    changedFiles === undefined ||
+    changedFiles.some((file: string): boolean => MAC_PACKAGED_PATHS.test(file))
   );
 };
 
@@ -304,8 +344,8 @@ const planHostedMatrix = ({
 }: HostedPlanInput): HostedMatrixEntry[] => {
   const fieldOptions = { proofKeys, ref, runId };
   if (eventName === "workflow_dispatch") {
-    const requested = dispatchGroup?.trim() || "all";
-    if (requested === "windows") {
+    const requested = dispatchGroupOf(dispatchGroup);
+    if (requested === "windows" || requested === "mac-e2e") {
       return [];
     }
     const selected =
@@ -509,7 +549,8 @@ const runCli = async (): Promise<void> => {
     throw new Error("Missing required --event");
   }
   const base = values.base?.trim() ?? "";
-  const head = values.head?.trim() || "HEAD";
+  const rawHead = values.head?.trim();
+  const head = rawHead !== undefined && rawHead !== "" ? rawHead : "HEAD";
   const outputPath = values["github-output"]?.trim() ?? "";
   const effectiveScopeBase = scopeBaseOf({
     base,
@@ -568,10 +609,16 @@ const runCli = async (): Promise<void> => {
     title: values.title,
   };
   const matrix = planHostedMatrix(planInput);
+  const macPackaged = isMacPackagedPlanned(planInput);
+  const macPackagedConcurrency = macConcurrencyGroupOf({
+    ref: values.ref,
+    runId: values["run-id"],
+    runner: "macos-15",
+  });
   if (outputPath) {
     await appendFile(
       outputPath,
-      `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\n`
+      `matrix=${JSON.stringify(matrix)}\nhas_jobs=${matrix.length > 0 ? "true" : "false"}\nwindows=${isWindowsCheckPlanned(planInput)}\nmac_packaged=${macPackaged}\nmac_packaged_concurrency=${macPackagedConcurrency}\n`
     );
   }
   const reusedGroups = reusedGroupsOf(planInput, matrix);
@@ -596,6 +643,7 @@ export type {
 export {
   ALL_HOSTED_MATRIX,
   canReuseDispatchProof,
+  isMacPackagedPlanned,
   isMacRunner,
   isPromotionDispatch,
   isScopedBranchDispatch,

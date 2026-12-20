@@ -106,7 +106,7 @@ export function assertNoBundledToolShadow(
 }
 
 /** Probes for 5 consecutive free loopback TCP ports (matching `LIFE_PORT` + 4) so tests never collide with a live Life host. */
-async function pickFreePortBlock(): Promise<number> {
+export async function pickFreePortBlock(): Promise<number> {
   const canBind = (port: number): Promise<boolean> =>
     new Promise((resolve) => {
       const server = createServer();

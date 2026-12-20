@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       group:
-        description: Check group to run (all, static, voice, application, apple, windows)
+        description: Check group to run (all, static, voice, application, apple, windows, mac-e2e)
         default: all
         type: choice
         options:
@@ -26,6 +26,7 @@ on:
           - application
           - apple
           - windows
+          - mac-e2e
       filter:
         description: Optional test file path for targeted branch runs (never counts as full proof)
         default: ""
@@ -52,6 +53,8 @@ jobs:
     outputs:
       base: ${{ steps.base.outputs.sha }}
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
+      mac_packaged: ${{ steps.plan.outputs.mac_packaged }}
+      mac_packaged_concurrency: ${{ steps.plan.outputs.mac_packaged_concurrency }}
       matrix: ${{ steps.plan.outputs.matrix }}
       windows: ${{ steps.plan.outputs.windows }}
       scope_base: ${{ steps.digests.outputs.scope_base }}
@@ -520,6 +523,60 @@ jobs:
       contents: read
     uses: ./.github/workflows/windows-codex.yml
 
+  # Mac packaged onboarding & Codex trust proof: promotion, mac-e2e dispatch, and branch runs touching Mac packaging/onboarding.
+  # Shares the bounded mac-slot-promote / mac-slot-branch-* concurrency groups to stay within the 5-slot macOS runner cap.
+  mac-packaged:
+    name: Mac packaged onboarding & Codex proof
+    needs: plan
+    if: needs.plan.outputs.mac_packaged == 'true'
+    concurrency:
+      group: ${{ needs.plan.outputs.mac_packaged_concurrency || 'mac-slot-branch-0' }}
+      queue: max
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      GOTOOLCHAIN: local
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install librsvg for icon rendering
+        run: |
+          if ! command -v rsvg-convert >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install librsvg
+          fi
+          rsvg-convert --version
+      - name: Cache Mac app build tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: mac-app-build-cache-${{ hashFiles('scripts/packaging/app.ts', 'scripts/packaging/embedded-t3-build.ts', 'bun.lock') }}
+          restore-keys: |
+            mac-app-build-cache-
+      - name: Build unsigned Life.app
+        run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
+      - name: Run genuine packaged onboarding under hostile clean-env
+        run: bun scripts/e2e/packaged-onboarding.ts "$RUNNER_TEMP/dist/Life.app/Contents/Helpers/life" --code-dir "$RUNNER_TEMP/dist/Life.app/Contents/Resources"
+      - name: Verify macOS Codex trust, isolation and signed-out checks
+        run: bun test --isolate apps/server/src/models/providers/codex-binary.test.ts apps/server/src/models/providers/codex-compat-verified-isolation.test.ts apps/server/src/models/providers/codex-readiness.test.ts
+
   # No checkout or branch code in either writer. A lost start notice must not prevent the final report.
   pending:
     name: Report dispatch start
@@ -559,12 +616,12 @@ jobs:
 
   result:
     name: Report dispatch result
-    needs: [pending, plan, check, compare, windows]
+    needs: [pending, plan, check, compare, windows, mac-packaged]
     if: always() && github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
     permissions:
       statuses: write
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
-      STATE: ${{ (needs.check.result == 'failure' || needs.windows.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && 'success' || 'failure' }}
+      STATE: ${{ (needs.check.result == 'failure' || needs.windows.result == 'failure' || needs.mac-packaged.result == 'failure') && 'failure' || contains(needs.*.result, 'cancelled') && 'error' || needs.plan.result == 'success' && (needs.check.result == 'success' || (needs.check.result == 'skipped' && needs.plan.outputs.has_jobs == 'false')) && (needs.windows.result == 'success' || (needs.windows.result == 'skipped' && needs.plan.outputs.windows != 'true')) && (needs.mac-packaged.result == 'success' || (needs.mac-packaged.result == 'skipped' && needs.plan.outputs.mac_packaged != 'true')) && 'success' || 'failure' }}
     steps: *report

@@ -12183,14 +12183,6 @@
       "count": 6
     }
   },
-  "scripts/gates/hosted-plan.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 4
-    }
-  },
   "scripts/gates/hosted-proof.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
