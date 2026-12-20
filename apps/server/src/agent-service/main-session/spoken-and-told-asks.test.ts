@@ -187,7 +187,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     await d.receive();
     const ref = await d.toldMain(1);
     expect(d.s.fake.said.at(-1)?.message).toContain(
-      `His words, spoken to Life ("hey Life", said ${localTime(clock().toISOString())}, turn 0 of conversation \`conv_${n}\`): "hey Life, add test milk to my list ${n}"`
+      `His words, spoken to Life ("hey Life", said ${localTime(clock().toISOString())}, turn 0 of conversation \`conv_${n}\`; always-on pendant cut around "hey Life"—pre-wake remarks, trailing ambient talk, or ASR slips on names/bilingual words may bleed in; act only on what is addressed to Life and use recent thread context for follow-ups): "hey Life, add test milk to my list ${n}"`
     );
     expect(d.entryOf(id)).toMatchObject({
       answered_at: null,

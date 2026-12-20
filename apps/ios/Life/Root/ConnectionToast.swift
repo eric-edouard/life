@@ -99,4 +99,72 @@ private struct ConnectionToast: ViewModifier {
 extension View {
     /// Posts Life out of reach, and back, as a toast (`ConnectionToast`).
     func connectionToast() -> some View { modifier(ConnectionToast()) }
+
+    /// Posts a cross-screen listening/working toast while "Hey Life" is active and he is away from the thread.
+    func spokenListeningToast() -> some View { modifier(SpokenListeningToast()) }
+}
+
+/// Cross-screen visibility for an active "Hey Life" wake or in-flight ask when he is on Messaging or an overlay page.
+/// `ToastHost` draws it; tapping Open jumps straight back to the Life thread.
+private struct SpokenListeningToast: ViewModifier {
+    private enum Status: Equatable {
+        case idle
+        case listening
+        case working(String?)
+    }
+
+    @Environment(LifeStore.self) private var life
+    @Environment(Toasts.self) private var toasts
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+
+    private var isAwayFromThread: Bool {
+        door?.selectedTab != .life || !(door?.shown.isEmpty ?? true)
+    }
+
+    private var status: Status {
+        guard isAwayFromThread else { return .idle }
+        if life.thread.hasPendingSpokenWake {
+            return .listening
+        }
+        if let id = life.thread.activityID,
+            let entry = life.thread.entries.first(where: { $0.id == id })
+        {
+            let step = life.thread.live[id]?.step
+            let verb = step?.verb ?? entry.progress?.verb
+            let what = step?.what ?? entry.progress?.what
+            let detail = [verb, what].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
+            return .working(detail.isEmpty ? nil : detail)
+        }
+        return .idle
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: life.cards.pairing) { toasts.withdraw(.spokenListening) }
+            .onChange(of: status, initial: true) { _, next in sync(next) }
+            .onDisappear { toasts.withdraw(.spokenListening) }
+    }
+
+    private func sync(_ next: Status) {
+        switch next {
+        case .idle:
+            toasts.withdraw(.spokenListening)
+        case .listening:
+            let toast = Toast(
+                mark: .wave,
+                title: "Listening…",
+                detail: "Hey Life",
+                action: Toast.Action(label: "Open") { door?.closeAll(in: .life) },
+                accessibilityID: "toast.spokenListening")
+            toasts.post(toast, about: .spokenListening, stay: .untilWithdrawn)
+        case .working(let detail):
+            let toast = Toast(
+                mark: .wave,
+                title: "Working…",
+                detail: detail,
+                action: Toast.Action(label: "Open") { door?.closeAll(in: .life) },
+                accessibilityID: "toast.spokenWorking")
+            toasts.post(toast, about: .spokenListening, stay: .untilWithdrawn)
+        }
+    }
 }

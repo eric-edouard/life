@@ -310,7 +310,7 @@ struct ThreadView: View {
                         ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
                         HStack(spacing: Metrics.Spacing.xs) {
                             ProgressView().controlSize(.mini).tint(Palette.muted)
-                            Text("On it…").font(.threadCaption).foregroundStyle(Palette.muted)
+                            Text("Listening…").font(.threadCaption).foregroundStyle(Palette.muted)
                         }
                     }
                     .id(wake.id)

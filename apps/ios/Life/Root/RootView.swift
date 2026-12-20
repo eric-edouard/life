@@ -109,6 +109,7 @@ struct RootView: View {
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost() }
                 .connectionToast()
+                .spokenListeningToast()
                 .transition(.opacity)
             }
 
@@ -611,7 +612,11 @@ struct RootView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
-            hasOnlyPhone ? GlanceCopy.settings : isRecording ? "Pendant, recording" : "Pendant, not recording")
+            hasOnlyPhone
+                ? GlanceCopy.settings
+                : thread.hasPendingSpokenWake
+                    ? "Pendant, listening to Hey Life"
+                    : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
     /// The iPhone Duo's vertical system rail, on the thread.
@@ -625,7 +630,9 @@ struct RootView: View {
 
     private var pendantMark: some View {
         Group {
-            if isRecording {
+            if thread.hasPendingSpokenWake {
+                StateDot(color: Palette.ai, isLit: true)
+            } else if isRecording {
                 StateDot(color: Palette.fg, isLit: true)
             } else {
                 Circle().strokeBorder(Palette.muted, lineWidth: 1.6).frame(
