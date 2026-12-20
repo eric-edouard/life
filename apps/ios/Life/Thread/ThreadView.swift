@@ -50,6 +50,7 @@ struct ThreadView: View {
     /// more" for the rest. Expanded parts pin their heading + "Show less" while scrolled (Group 1 Home).
     @ViewBuilder private var openingRows: some View {
         openingGreeting
+        OwnerVoiceInvitation()
         if onboarding.record.isBegun {
             OnboardingView(
                 isCompactByDefault: !thread.entries.isEmpty || !onboarding.record.answered.isEmpty,

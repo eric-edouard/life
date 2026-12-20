@@ -15,7 +15,7 @@ final class DictationCapture {
 
     /// Whole-second Omi stamps and the Pendant clock's drift from the phone's, on both edges.
     static let pad: Int64 = 2_000
-    private static let cap = Duration.milliseconds(DictationRecording.capMillis)
+    private let cap: Duration
 
     private let library: LibraryStore
     private let sync: SyncStore?
@@ -32,8 +32,9 @@ final class DictationCapture {
 
     private init(
         library: LibraryStore, sync: SyncStore?, mic: MicCapture, start: CaptureInstant,
-        opened: ContinuousClock.Instant, ended: @escaping @MainActor () -> Void
+        opened: ContinuousClock.Instant, cap: Duration, ended: @escaping @MainActor () -> Void
     ) {
+        self.cap = cap
         (self.library, self.sync, self.mic, self.start, self.opened, self.ended) =
             (library, sync, mic, start, opened, ended)
     }
@@ -60,9 +61,9 @@ final class DictationCapture {
     /// lost, playback taking the session).
     static func begin(
         library: LibraryStore?, sync: SyncStore?, encoding: DictationRecording.Encoding,
-        journalURL: URL? = nil,
+        journalURL: URL? = nil, capMillis: Int64 = DictationRecording.capMillis,
         preflight: (@Sendable () async throws -> Void)?,
-        ended: @escaping @MainActor () -> Void
+        atLimit: (@MainActor () -> Void)? = nil, ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
         let tapped = Date.now
         if let preflight { try await preflight() }
@@ -72,11 +73,14 @@ final class DictationCapture {
         guard let library else { throw Failure.noLibrary }
         try Task.checkCancellation()
         await recover(library: library)
+        let cap = Duration.milliseconds(capMillis)
         let capture = DictationCapture(
-            library: library, sync: sync, mic: try MicCapture(encoding: encoding, journalURL: journalURL), start: start,
-            opened: opened, ended: ended)
+            library: library, sync: sync,
+            mic: try MicCapture(encoding: encoding, journalURL: journalURL, capMillis: capMillis),
+            start: start,
+            opened: opened, cap: cap, ended: ended)
         try await library.setQuiet(
-            .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
+            .dictation, capture.stretch(until: start.advanced(by: capMillis)), open: true)
         do {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
@@ -88,7 +92,7 @@ final class DictationCapture {
         }
         capture.deadline = Task { [weak capture] in
             try? await Task.sleep(until: opened + cap, clock: .continuous)
-            if !Task.isCancelled { capture?.stopOnItsOwn() }
+            if !Task.isCancelled { capture?.stopOnItsOwn(notify: atLimit) }
         }
         appEvent("dictation.opened", ["ms": "\(Self.ms(from: tapped))"])
         return capture
@@ -185,11 +189,11 @@ final class DictationCapture {
     }
 
     /// The microphone closes itself before the field, or playback taking the session, hears of it.
-    private func stopOnItsOwn() {
+    private func stopOnItsOwn(notify: (@MainActor () -> Void)? = nil) {
         guard closing == nil else { return }
         mic.halt()
         closing = Task { try await close() }
-        ended()
+        (notify ?? ended)()
     }
 
     private func close() async throws -> Data {
@@ -199,7 +203,7 @@ final class DictationCapture {
         lease.map(AudioSessionOwner.shared.release)
         lease = nil
         // From the monotonic clock: a wall clock set back can't make the stretch end before it starts.
-        let elapsed = min(opened.duration(to: .now), Self.cap)
+        let elapsed = min(opened.duration(to: .now), cap)
         let end = start.advanced(by: Int64(elapsed / .milliseconds(1)))
         do {
             try await library.closeDictation(stretch(until: end))

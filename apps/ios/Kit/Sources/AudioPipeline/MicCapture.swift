@@ -23,8 +23,11 @@ public final class MicCapture {
     private var failure: (any Error)?
 
     /// Creates a microphone capture writing into `encoding` and optional crash-safe `journalURL`.
-    public init(encoding: DictationRecording.Encoding = .oggOpus, journalURL: URL? = nil) throws {
-        recording = try DictationRecording(encoding: encoding, journalURL: journalURL)
+    public init(
+        encoding: DictationRecording.Encoding = .oggOpus, journalURL: URL? = nil,
+        capMillis: Int64 = DictationRecording.capMillis
+    ) throws {
+        recording = try DictationRecording(encoding: encoding, capMillis: capMillis, journalURL: journalURL)
     }
 
     /// Opens the microphone. `ended` is told once if the recording ends on its own.

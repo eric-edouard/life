@@ -16,6 +16,21 @@ With voice on, Life also gets:
 - "hey Life", which marks what you say next as one to remember and answers it as Ask Life would: your phone says "Life
   heard you", and the answer, or why Life couldn't do it, shows in the thread.
 
+## Help Life recognize your voice
+
+After pairing, tap **Set up** on the opening screen or go to **Settings → Your voice** on iPhone.
+**Skip** hides the invitation for that computer. You can still ask Life anything.
+
+1. Find a quiet spot. Tap **Record on iPhone**, read the phrase aloud and tap **Stop**. Recording stops after 20 seconds.
+2. Tap **Play sample**. If you hear someone else, choose **Record again**. **Cancel** discards the sample.
+3. Confirm **Only my voice**, then tap **Save voice**. Wait for **Your voice is set up**.
+   If your computer doesn’t confirm, open **Your voice** again to check.
+
+The sample stays in memory on your phone until you save or leave. Only Save sends it to your paired computer.
+Local speech recognition checks the clip and keeps a voice profile. The sample is never sent for cloud transcription
+or saved as a recording. A pendant can still capture the same moment in its normal raw backup.
+Life marks the phone recording and out-loud playback as quiet so they stay out of pendant transcription.
+
 ## In the app
 
 1. Open Life and pick your languages. English, French, German, Spanish, Italian and Portuguese work on your Mac.

@@ -1,6 +1,7 @@
 import LifeMessaging
 import LifeWire
 import AVFoundation
+import UniformTypeIdentifiers
 import AudioPipeline
 import Library
 import Observation
@@ -143,6 +144,13 @@ final class PlaybackStore {
         case nil:
             return false
         }
+    }
+
+    func playVoiceSample(_ sample: Data, id: String) async -> Bool {
+        guard let type = UTType(filenameExtension: "ogg") else { return false }
+        let asset = MemoryAudioAsset(sample, type: AVFileType(rawValue: type.identifier))
+        guard (try? await asset.load(.isPlayable)) == true, !Task.isCancelled else { return false }
+        return play(AVPlayerItem(asset: asset), from: 0, id: id, onEnd: nil)
     }
 
     /// Plays `file` from `start` seconds, and for `length` seconds when given (a clip is a span of its job's audio).

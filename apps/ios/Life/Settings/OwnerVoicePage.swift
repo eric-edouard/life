@@ -1,0 +1,308 @@
+import CryptoKit
+import LifeUI
+import ServerAPI
+import SwiftUI
+
+private func invitationKey(_ server: String) -> String {
+    "voiceSetup." + Data(SHA256.hash(data: Data(server.utf8))).base64EncodedString()
+}
+
+struct OwnerVoiceInvitation: View {
+    @Environment(SyncStore.self) private var sync
+    var body: some View {
+        if let server = sync.pairedServerID {
+            VoiceOffer(server: server).id(server)
+        }
+    }
+}
+
+private struct VoiceOffer: View {
+    let server: String
+    @AppStorage private var skipped: Bool
+    @Environment(SyncStore.self) private var sync
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.scenePhase) private var scene
+    @State private var needed = false
+
+    init(server: String) {
+        self.server = server
+        _skipped = AppStorage(wrappedValue: false, invitationKey(server))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if needed && !skipped {
+                Text("Help Life recognize your voice").font(.heading)
+                Text("Read one short phrase. You can also do this later in Settings.")
+                    .font(.line).foregroundStyle(Palette.muted)
+                HStack {
+                    Button("Set up") {
+                        skipped = true
+                        door.open(.settings(.ownerVoice))
+                    }.buttonStyle(.pill(.filled, size: .row))
+                    Button("Skip") { skipped = true }.buttonStyle(.pill(.quiet, size: .row))
+                }
+            }
+        }
+        .task(id: scene == .active && !skipped) {
+            guard scene == .active, !skipped else { return }
+            let state = try? await sync.client?.readOwnerVoice()
+            guard !Task.isCancelled else { return }
+            needed = state == .needed
+        }
+    }
+}
+
+struct OwnerVoicePage: View {
+    @Environment(SyncStore.self) private var sync
+
+    var body: some View {
+        Group {
+            if let server = sync.pairedServerID {
+                OwnerVoiceSetup(server: server).id(server)
+            } else {
+                SettingsScroll { Text("Pair this iPhone with your computer first.") }
+            }
+        }.navigationTitle("Your voice")
+    }
+}
+
+private struct OwnerVoiceSetup: View {
+    let server: String
+    @Environment(SyncStore.self) private var sync
+    @Environment(PlaybackStore.self) private var playback
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scene
+    @State private var client: ServerClient?
+    @State private var capture: DictationCapture?
+    @State private var work: Task<Void, Never>?
+    @State private var preview: Task<Void, Never>?
+    @State private var playbackID = UUID().uuidString
+    @State private var confirmed = false
+    @State private var note: String?
+    @State private var stage = Stage.checking
+
+    private enum Stage {
+        case checking, prompt, starting, recording(Date), stopping, review(Data), saving, ready, denied, failed
+    }
+
+    var body: some View {
+        SettingsScroll {
+            VStack(spacing: Metrics.Spacing.l) {
+                if case .ready = stage {
+                    Glyph(.tick).foregroundStyle(Palette.ok)
+                    Text("Your voice is set up").font(.onboardingTitle)
+                    Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
+                } else {
+                    Glyph(.mic).foregroundStyle(Palette.ai)
+                    if let note {
+                        Text(note).font(.onboardingLead).foregroundStyle(Palette.muted)
+                    }
+                    controls
+                    if case .saving = stage {
+                        Text("Your computer is checking the sample.").font(.line)
+                    } else {
+                        Button("Cancel") {
+                            discard(); dismiss()
+                        }.buttonStyle(.pill(.quiet))
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(Palette.fg)
+        }
+        .scrollIndicators(.hidden)
+        .onAppear {
+            UserDefaults.standard.set(true, forKey: invitationKey(server))
+            check()
+        }
+        .onDisappear { discard() }
+        .onChange(of: scene) { _, phase in
+            if phase == .background {
+                stopPlayback()
+                switch stage {
+                case .starting, .recording, .stopping: interrupted()
+                default: break
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch stage {
+        case .checking: ProgressView("Checking your voice setup…")
+        case .prompt, .starting, .recording:
+            Text(
+                "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened.”"
+            )
+            .font(.onboardingTitle).fixedSize(horizontal: false, vertical: true)
+            switch stage {
+            case .recording(let start):
+                Text(timerInterval: start...start.addingTimeInterval(20), countsDown: true).monospacedDigit()
+                Button("Stop") { stop() }.buttonStyle(.pill(.filled))
+            case .starting: ProgressView("Opening microphone…")
+            default:
+                Text("In a quiet place, read this aloud at your usual pace. Tap Stop when you finish.")
+                    .font(.onboardingLead).foregroundStyle(Palette.muted)
+                Button("Record on iPhone") { record() }.buttonStyle(.pill(.filled))
+            }
+        case .stopping: ProgressView("Finishing recording…")
+        case .review(let sample):
+            Text("Is that just you?").font(.onboardingTitle)
+            Text(
+                "Listen for other voices. Save sends this clip only to your paired computer. It keeps a voice profile and discards the clip."
+            )
+            .font(.onboardingLead).foregroundStyle(Palette.muted)
+            if playback.playingID == playbackID {
+                Button("Stop playback") { stopPlayback() }.buttonStyle(.pill(.quiet))
+            } else {
+                Button("Play sample") { listen(sample) }.buttonStyle(.pill(.quiet))
+            }
+            Toggle("Only my voice", isOn: $confirmed).font(.line)
+            Button("Save voice") { save(sample) }.buttonStyle(.pill(.filled)).disabled(!confirmed)
+            Button("Record again") {
+                discard(); note = nil; stage = .prompt
+            }.buttonStyle(.pill(.quiet))
+        case .saving: ProgressView("Saving…")
+        case .denied:
+            Button("Open Settings", action: openAppSettings).buttonStyle(.pill(.filled))
+            Button("Try again") { record() }.buttonStyle(.pill(.quiet))
+        case .failed:
+            Button("Check again") { check() }.buttonStyle(.pill(.filled))
+        case .ready: EmptyView()
+        }
+    }
+
+    private func check() {
+        guard sync.pairedServerID == server, let pinned = sync.client else {
+            fail("Pair this iPhone with your computer first.")
+            return
+        }
+        client = pinned
+        stage = .checking
+        note = nil
+        work = Task {
+            do {
+                let state = try await pinned.readOwnerVoice()
+                guard !Task.isCancelled else { return }
+                apply(state)
+            } catch ServerClient.ClientError.server(404, _, _) {
+                if !Task.isCancelled { fail("Update Life on your computer to set up your voice.") }
+            } catch {
+                if !Task.isCancelled { fail("Couldn’t reach your computer. Check your connection.") }
+            }
+        }
+    }
+
+    private func record() {
+        note = nil
+        confirmed = false
+        stage = .starting
+        work = Task {
+            do {
+                let run = try await DictationCapture.begin(
+                    library: sync.library, sync: sync, encoding: .oggOpus, journalURL: nil,
+                    capMillis: 20_000, preflight: nil, atLimit: stop, ended: interrupted)
+                guard !Task.isCancelled else { _ = try? await run.finish(); return }
+                capture = run
+                stage = .recording(.now)
+            } catch DictationCapture.Failure.denied {
+                guard !Task.isCancelled else { return }
+                note = "Allow microphone access for Life in iPhone Settings, then try again."
+                stage = .denied
+            } catch {
+                if !Task.isCancelled { interrupted() }
+            }
+        }
+    }
+
+    private func stop() {
+        guard let run = capture else { return }
+        capture = nil
+        work?.cancel()
+        stage = .stopping
+        work = Task {
+            let sample = try? await run.finish()
+            guard !Task.isCancelled else { return }
+            guard let sample, !sample.isEmpty, sample.count <= 1_048_576 else { interrupted(); return }
+            review(sample)
+        }
+    }
+
+    private func review(_ sample: Data) {
+        note = nil
+        confirmed = false
+        stage = .review(sample)
+    }
+
+    private func listen(_ sample: Data) {
+        stopPlayback()
+        note = nil
+        preview = Task {
+            let started = await playback.playVoiceSample(sample, id: playbackID)
+            if !started && !Task.isCancelled { note = "Couldn’t play the sample. Try recording again." }
+        }
+    }
+
+    private func stopPlayback() {
+        preview?.cancel()
+        preview = nil
+        if playback.playingID == playbackID { playback.stop() }
+    }
+
+    private func save(_ sample: Data) {
+        guard confirmed, let client, sync.pairedServerID == server else { return }
+        stopPlayback()
+        stage = .saving
+        note = nil
+        work = Task {
+            do {
+                let state = try await client.saveOwnerVoice(sample)
+                guard !Task.isCancelled else { return }
+                apply(state, sample: sample)
+            } catch {
+                if !Task.isCancelled { fail("Couldn’t confirm the save. Check again before recording another sample.") }
+            }
+        }
+    }
+
+    private func apply(_ state: OwnerVoiceState, sample: Data? = nil) {
+        switch state {
+        case .ready: stage = .ready
+        case .needed, .retry:
+            stage = .prompt
+            if sample != nil || state == .retry {
+                note = "Your computer couldn’t pick out one clear voice. Try the whole phrase alone."
+            }
+        case .busy:
+            let message = "Your computer is busy. Try again in a moment."
+            if let sample { stage = .review(sample); note = message } else { fail(message) }
+        case .unavailable: fail("Voice setup needs local speech recognition running on your computer.")
+        case .unknown: fail("Update Life on your iPhone and computer to set up your voice.")
+        }
+    }
+
+    private func fail(_ message: String) {
+        note = message
+        stage = .failed
+    }
+
+    private func interrupted() {
+        discard()
+        note = "Recording stopped unexpectedly. Find a quiet spot and try again."
+        stage = .prompt
+    }
+
+    private func discard() {
+        stopPlayback()
+        work?.cancel()
+        work = nil
+        if let run = capture {
+            capture = nil
+            Task { _ = try? await run.finish() }
+        }
+        stage = .checking
+        confirmed = false
+    }
+}

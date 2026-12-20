@@ -78,6 +78,7 @@ struct SettingsScreen: View {
                 }.navigationTitle(GlanceCopy.instructions)
             case .history: InstructionsHistoryPage()
             case .vault: VaultPage()
+            case .ownerVoice: OwnerVoicePage()
             case .textAndSpacing: TextAndSpacingPage()
             case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
             #if DEBUG
@@ -92,6 +93,7 @@ struct SettingsScreen: View {
     private func openInitial() {
         guard !hasOpenedInitial, path.isEmpty, let initial else { return }
         switch initial {
+        case .ownerVoice: path = [.ownerVoice]
         case .phone(let page): path = [.phone(page)]
         case .newInstruction(let scope): path = [.instruction(scope)]
         case .reconnectNetwork: return
@@ -173,6 +175,13 @@ struct SettingsScreen: View {
                     }
                 }
                 if showsPreferences { preferencesGroup }
+                if search.isEmpty || "Your voice recognition".localizedCaseInsensitiveContains(search) {
+                    group([SettingsPath.ownerVoice]) { _ in
+                        Row(title: "Your voice", icon: "waveform", detail: nil, isInList: true) { RowValue() }
+                    } open: {
+                        $0
+                    }
+                }
                 if showsVault { vaultGroup }
                 if search.isEmpty {
                     group(PhonePage.listed) { page in
