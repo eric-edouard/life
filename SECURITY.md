@@ -80,6 +80,11 @@ then nothing is read for this and nothing leaves.
 
 ## Agents
 
+On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
+It must quote his current ask or steer. A local timestamp requests one native check within a minute. It grants no
+download, approval or installation authority and exposes no arbitrary command, URL or package choice.
+
+
 The agent service (off until his `agentService` setting) starts and wakes his registered agents, created only on his word (the agent service registers a worker itself for his words to an ended agent while none is active, and the main session from its start): while the agent service is on it also gives one a matter itself, from the top of his ranking, a few at once and within the month's amount (his word of 20 Nov 2026; no pace setting since 4 Dec 2026): Life picks the matter by its ranking and the agent that takes it by code (`selectWorkerOf`), the agent reads the matter as data, and nothing outward goes without his yes on a card. A registered agent is started by
 Life, unattended, on a message its wait names (by who wrote it, by chat or app, or by a pattern on its text, his word of 20 Nov 2026), a recorded call with them that ended, a payment its wait names (by amount, or by a pattern on the merchant, the category or his note; his word of 20 Nov 2026), an arrival at a place its wait names (by its coordinates, or a pattern on its name; his word of 20 Nov 2026), his answer or its deadline, and acts with his access when he or someone he knows started its work, read-only otherwise (below). A wait on words is met by
 anyone who writes them, a sender Life has never seen included. A message from anyone can become a matter that ranks first, but an agent works a matter with his access only when it involves someone he knows or holds a step he said himself (his word of 20 Nov 2026, `isMatterAuthorizedForUnattendedWork`), so a stranger's words alone hand out at most a read-only agent (his ruling of 17 Dec 2026). On a reply matter only who wrote to him counts, never a step or a person the model named: once any message in it is from someone he doesn't know, or whose sender Life can't read, its turns are read-only for good (`MatterNow.writers`), in a group too, and a full-power turn already running is never told of that message (`leaveOutStrangers`). Outside reply matters, one who writes to a person he knows, to whom he has replied, or whose words became an item of his to-do list, can still reach one, and the agent, unattended, reads that matter's words as data. The few at once, the month's amount and the card gate (nothing outward without his yes) bound it. A wait on a merchant's words is met by anyone whose payment or transfer label carries them. An agent is woken by events at most once
@@ -619,6 +624,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   Only versions, platform, approved plain-text notes, status, deferral and an opaque offer ID reach the phone. Commands
   contain the ID and choice only. The local updater rechecks eligibility. Opt out with `updateChecks`. No new remote
   service, installer command, path or URL comes from the phone. Host health and recovery files remain local.
+  With update checks on, a main-session check may reopen the native desktop prompt after Later or a failed attempt.
+  The owner must still confirm. A failed target remains ineligible for phone approval.
   On an owner ask, the chosen main-session provider may receive recent actionable issues (20 Dec 2026). Only
   platform, current and offered versions, where to confirm, signed-out provider families and messaging network
   names with reach and partial read status. Windows includes fixed retry or relinking guidance for WhatsApp.

@@ -202,3 +202,64 @@ test("failed arming cannot reach Velopack, and recovery suppresses the failed re
   await handoff;
   expect(apply).toBe(false);
 });
+
+test("explicit check reopens Later and a suppressed cold-start target on desktop only", async () => {
+  for (const rolledBack of [false, true]) {
+    let requested = false;
+    let status: { phase?: string; offerId?: string } = {};
+    let downloads = 0;
+    const loop = updateLoopOf(
+      {
+        isIdle: () => true,
+        quit: () => {
+          throw new Error("unexpected handoff");
+        },
+      },
+      {
+        check: () => Promise.resolve(full),
+        takeCheck: () => {
+          const take = requested;
+          requested = false;
+          return take;
+        },
+        download: () => {
+          downloads++;
+          return Promise.resolve("file");
+        },
+        handoffOf: () => undefined,
+        phone: {
+          enabled: () => true,
+          eligible: () => true,
+          result: () =>
+            rolledBack
+              ? { phase: "rolledBack", target: full.Version }
+              : undefined,
+          refused: () => undefined,
+          publish: (s) => {
+            status = s;
+          },
+          take: () => undefined,
+          arm: () => {
+            throw new Error("unexpected recovery");
+          },
+        },
+      }
+    );
+    const first = loop.look();
+    if (!rolledBack) {
+      await first;
+      loop.later(full.Version);
+      expect(loop.deferred()).toBe(true);
+    }
+    const before = loop.trayUpdate()?.prompt ?? 0;
+    requested = true;
+    loop.heartbeat();
+    await first;
+    loop.heartbeat();
+    expect(loop.deferred()).toBe(false);
+    expect(loop.trayUpdate()?.prompt).toBeGreaterThan(before);
+    expect(status.phase).toBe(rolledBack ? "rolledBack" : "available");
+    if (rolledBack) expect(status.offerId).toBeUndefined();
+    expect(downloads).toBe(0);
+  }
+});

@@ -6,6 +6,7 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR, MIN, SECOND } from "../../core/clock";
 import { sha256Of } from "../../core/hash";
 import { settings } from "../../core/settings";
+import { takeHostUpdateCheck } from "../status/host-update-status";
 import type { TrayUpdate } from "./tray";
 import {
   armRecovery,
@@ -291,6 +292,7 @@ export interface UpdateMachine {
    * install Life. Does not download any package; throws on feed/network errors so existing offers stay intact.
    */
   check: () => Promise<FeedAsset | undefined>;
+  takeCheck?: () => boolean;
   phone?: {
     enabled: () => boolean;
     eligible: typeof mayOffer;
@@ -386,6 +388,7 @@ export function updateLoopOf(
   },
   machine: UpdateMachine = {
     check: () => checkForUpdate(),
+    takeCheck: takeHostUpdateCheck,
     phone: {
       enabled: () => settings().updateChecks !== false,
       eligible: mayOffer,
@@ -413,9 +416,17 @@ export function updateLoopOf(
       onChange?.();
     }
   };
+  // An explicit check can reopen the tray, including a failed target that remains desktop-only.
+  let showOnLookup = false;
+  function reopen(active: ActiveOffer) {
+    active.deferred = false;
+    active.prompt = ++promptSeq;
+    onChange?.();
+  }
   function heartbeat() {
     if (!phone) return;
     try {
+      const requested = machine.takeCheck?.();
       const result = phone.result();
       if (installing) {
         phone.publish({ phase: "installing", target: installing });
@@ -425,9 +436,17 @@ export function updateLoopOf(
         !enabled() ||
         result?.phase === "manual" ||
         result?.phase === "checking"
-      )
+      ) {
+        showOnLookup = false;
         withdraw();
+        phone.publish(result ?? { phase: "current" });
+        return;
+      }
       if (!offer) {
+        if (requested) {
+          showOnLookup = true;
+          void look();
+        }
         phone.publish(result ?? { phase: "current" });
         return;
       }
@@ -435,6 +454,7 @@ export function updateLoopOf(
       const target = active.asset.Version;
       const details = { target, notes: active.notes };
       if (active.state !== "available") {
+        if (requested && active.state === "error") reopen(active);
         phone.publish({
           ...details,
           phase: {
@@ -447,6 +467,7 @@ export function updateLoopOf(
       }
       if (result?.target === target) {
         active.offerId = undefined;
+        if (requested) reopen(active);
         phone.publish(result);
         return;
       }
@@ -470,6 +491,7 @@ export function updateLoopOf(
           return;
         }
       }
+      if (requested) reopen(active);
       phone.publish({
         ...details,
         phase: id ? "available" : "desktop",
@@ -577,7 +599,7 @@ export function updateLoopOf(
           promptSeq += 1;
           offer = {
             asset,
-            deferred: suppress,
+            deferred: suppress && !showOnLookup,
             notes,
             prompt: promptSeq,
             state: "available",
@@ -615,6 +637,7 @@ export function updateLoopOf(
       } catch (error) {
         onError?.(error);
       } finally {
+        showOnLookup = false;
         checking = undefined;
       }
     })();

@@ -107,6 +107,9 @@ that safe.
 
 ### Computer updates
 
+Ask Life to check for an update on the paired computer. With checks enabled, Life can reopen the desktop prompt
+even after Later. Confirm there or on the phone when offered. A queued check only means the request was recorded.
+
 On his instruction of 20 Dec 2026, the paired phone shows a computer update in the Inbox tab
 and in Settings. It reads the live offer, with the current and offered versions and release notes.
 It creates no request in memory. An eligible offer gives Update and Later. Later quiets the reminder and

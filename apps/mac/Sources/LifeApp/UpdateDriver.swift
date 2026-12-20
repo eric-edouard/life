@@ -5,7 +5,7 @@ import MacRecovery
 import Sparkle
 
 extension MacUpdates: SPUUserDriver {
-    func tick() {
+    func tick(checkRequested: (() -> Void)? = nil) {
         guard session.canPublish else { return }
         do { try Files.prepare(session.root) } catch { return }
         if let tx = Transaction.active, tx.rehearsed {
@@ -24,9 +24,13 @@ extension MacUpdates: SPUUserDriver {
             }
         }
         defer { session.publish() }
+        let requested = session.takeCheck(enabled: automatic, now: Files.now)
         guard automatic, let candidate = session.candidate, let choice = session.choice(now: Files.now),
             let reply = session.take(session.generation)
-        else { return }
+        else {
+            if requested { (checkRequested ?? check)() }
+            return
+        }
         standard.dismissUpdateInstallation()
         if choice == .later {
             session.status.deferred = true
@@ -70,16 +74,18 @@ extension MacUpdates: SPUUserDriver {
         with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void
     ) {
         let target = item.displayVersionString
-        if let prior = Transaction.active, prior.rehearsed, prior.target == target,
-            [.rolledBack, .manual, .failed].contains(prior.phase), !state.userInitiated
-        {
+        let suppressed =
+            Transaction.active.map { prior in
+                prior.rehearsed && prior.target == target && [.rolledBack, .manual, .failed].contains(prior.phase)
+            } ?? false
+        if suppressed && !state.userInitiated {
             reply(.dismiss)
             return
         }
         let shape = item.propertiesDictionary["sparkle:rollbackShape"] as? String ?? ""
         let tx = Transaction(old: session.status.current, target: target, shape: shape)
         let allowed =
-            automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
+            !suppressed && automatic && state.stage == .notDownloaded && !item.isInformationOnlyUpdate
             && item.installationType == "application" && item.versionString == target
             && Bundle.main.bundleURL.path == Files.app.path && tx.eligible(size: item.contentLength)
         session.candidate = allowed ? tx : nil

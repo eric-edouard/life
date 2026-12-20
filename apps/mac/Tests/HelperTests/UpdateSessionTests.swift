@@ -11,6 +11,34 @@ import Testing
         return root
     }
 
+    @Test func requestedCheckIsOneShotAndCannotAnswerAnOffer() throws {
+        let root = try isolated()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = UpdateSession(root: root)
+        let driver = MacUpdates(session: session)
+        let file = root.appending(path: "check.json")
+        var count = 0
+        let tick = { driver.tick { count += 1 } }
+        try Files.save(Files.now, file)
+        tick()
+        driver.automatic = true
+        for at in [Files.now - 61000, Files.now + 61000, Int64.min] {
+            try Files.save(at, file)
+            tick()
+        }
+        session.status.phase = "waiting"
+        try Files.save(Files.now, file)
+        tick()
+        session.status.phase = "current"
+        tick()
+        #expect(count == 0)
+        _ = session.offer(target: "1.2.3", notes: nil, eligible: false) { _ in Issue.record("unexpected reply") }
+        try Files.save(Files.now, file)
+        tick()
+        tick()
+        #expect(count == 1)
+    }
+
     @Test func singleWinner() throws {
         let root = try isolated()
         defer { try? FileManager.default.removeItem(at: root) }

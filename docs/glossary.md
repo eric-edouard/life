@@ -650,7 +650,8 @@ as documented in [SCHEMA.md](SCHEMA.md).
 
 | Word | Means | Use in context |
 |---|---|---|
-| host update offer | The installed updater's current release, notes and optional one-use choice for the paired phone. | Update or Later. A receipt records a choice. Only fresh host checks establish success or rollback. |
+| host update offer | The installed updater’s current release, notes and optional one-use choice for the paired phone. | Update or Later. Only fresh host checks establish success or rollback. |
+| host update check | A one-minute local request from an active owner ask to open the native updater. | A check can reopen a deferred offer but cannot approve it. |
 | rollback fingerprint | Digest of the packaged definitions and component versions that can change stored state. | A mismatch rules out unattended replacement. |
 | main | The branch builders land on: reviewed PR squashes (`Reviewed-landing:` trailer), checked direct pushes of prose and tests, and the promoter's folds. Not yet verified in full; never released by itself. | |
 | production | The branch public releases ship: only exact main snapshots the promoter verified, a repaired batch's picked candidate it verified, or an emergency PR through the full landing check. | Stable |
