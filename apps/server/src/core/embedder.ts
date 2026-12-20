@@ -32,30 +32,30 @@ export const EMBEDDER_DOWNLOAD_HOSTS = [
 /** Wildcard HTTPS CDN host suffixes allowed when following Hugging Face redirects (documented in SECURITY.md). */
 export const EMBEDDER_DOWNLOAD_SUFFIXES = [".cdn.hf.co"] as const;
 
-const EMBEDDER_HOST_SET: ReadonlySet<string> = new Set(EMBEDDER_DOWNLOAD_HOSTS);
-
 /** Whether `url` is an authorized HTTPS Hugging Face / CDN download target for `EMBEDDER_FILE`. */
 export function isAllowedEmbedderUrl(
   url: URL,
-  allowedHosts: ReadonlySet<string> = EMBEDDER_HOST_SET,
+  allowedHosts?: ReadonlySet<string>,
   allowLoopbackHttp = false
 ): boolean {
+  const hosts = allowedHosts ?? new Set(EMBEDDER_DOWNLOAD_HOSTS);
+  const defaultHosts = allowedHosts === undefined;
   if (url.username !== "" || url.password !== "") {
     return false;
   }
   const host = url.hostname.toLowerCase();
   if (allowLoopbackHttp && url.protocol === "http:" && host === "127.0.0.1") {
-    return allowedHosts.has(host);
+    return hosts.has(host);
   }
   if (url.protocol !== "https:" || (url.port !== "" && url.port !== "443")) {
     return false;
   }
-  if (allowedHosts.has(host)) {
+  if (hosts.has(host)) {
     return true;
   }
   // Regional Hugging Face CDN edge nodes (e.g. `us.aws.cdn.hf.co`, `eu.aws.cdn.hf.co`).
   return (
-    allowedHosts === EMBEDDER_HOST_SET &&
+    defaultHosts &&
     EMBEDDER_DOWNLOAD_SUFFIXES.some(
       (suffix) => host.endsWith(suffix) && host.length > suffix.length
     )
