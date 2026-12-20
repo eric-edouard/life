@@ -710,7 +710,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       AgentsWire
     );
     expect([...(first.agents ?? []), ...(rest.agents ?? [])]).toEqual(
-      rosterWire.agents
+      rosterWire.agents ?? []
     );
     mkdirSync(PERSON_PICTURES, { recursive: true });
     writeFileSync(
