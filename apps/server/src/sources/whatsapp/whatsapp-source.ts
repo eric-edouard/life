@@ -36,36 +36,42 @@ const network = networkNamed("whatsapp");
 /** The export copies this process tried, kept to those still on disk (`importWhatsappExports`). */
 const drainedExports = new Set<string>();
 
+// Both hosts read the archive. Only the Mac has the app store, messaging and send bridge.
+export const linkedWhatsappSource: Descriptor = {
+  capturesOnItsOwn: true,
+  exports: {
+    ...whatsappExportDoor,
+    drainPending: (ctx) => importWhatsappExports(drainedExports, ctx),
+  },
+  group: isWhatsappGroup,
+  handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
+  incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
+  kind: "chat",
+  label: "WhatsApp",
+  messageAt: readWhatsappMessageAt,
+  name: "whatsapp",
+  newest: newestWhatsapp,
+  read: readWhatsapp,
+  silentAfter: 24 * HOUR,
+  store: { copies: "messages", deleted: { media: "media" } },
+};
+
 export const whatsappSource: Descriptor = {
+  ...linkedWhatsappSource,
   appOpenUrl: network.appOpenUrl,
   bridge: network,
-  capturesOnItsOwn: true,
   chatLinkOf: whatsappLinkOf,
   // A 1:1 on a phone JID opens its thread; an `@lid` or a group, the app (a group's link is an invite).
   chatOpenOf: ({ chat }) => {
     const phone = phoneOf(chat);
     return phone ? `whatsapp://send?phone=${phone.slice(1)}` : undefined;
   },
-  exports: {
-    ...whatsappExportDoor,
-    drainPending: (ctx) => importWhatsappExports(drainedExports, ctx),
-  },
-  group: isWhatsappGroup,
   handleAliases: () => readWhatsappLidPhones(),
-  // A 1:1 chat's handle: its phone, else its `@lid` (read as its phone where the bridge knows it).
-  handleOf: (key: string) => phoneOf(key) ?? whatsappHandleOf(key),
-  incoming: (from?: number) => incomingArchived("whatsapp", "id", from),
   integration: network.integration,
-  kind: "chat",
-  label: "WhatsApp",
   macOnly: true,
-  messageAt: readWhatsappMessageAt,
   messaging: whatsappMessaging(),
-  name: "whatsapp",
-  newest: newestWhatsapp,
   pictures: () => readWhatsappPictures(),
   reach: { handles: (d) => d.whatsapp, order: 1 },
-  read: readWhatsapp,
   readEnded: (since, through) => readEndedWhatsappCalls(since, through),
   send: {
     ...matrixSend("whatsapp", {
@@ -80,7 +86,6 @@ export const whatsappSource: Descriptor = {
       "a new person's id as <digits>@s.whatsapp.net (a group it never saw can't be opened)",
   },
   shownNameOf: (handle: string) => readWhatsappPushName(handle),
-  silentAfter: 24 * HOUR,
   store: {
     app: "WhatsApp",
     copies: "messages",

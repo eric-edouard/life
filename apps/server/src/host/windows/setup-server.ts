@@ -26,9 +26,11 @@ import setupHtml from "./setup/index.html" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
+import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { hasSpeechBundle, isSpeechModel } from "./speech-windows";
+import type { whatsappLive } from "./whatsapp-live";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
@@ -48,6 +50,10 @@ const PAGE = setupHtml as unknown as string;
 const STATIC: Record<string, { file: string; type: string }> = {
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
   "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
+  "/setup-whatsapp.js": {
+    file: setupWhatsappJs,
+    type: "text/javascript; charset=utf-8",
+  },
   "/setup-run.js": { file: setupRunJs, type: "text/javascript; charset=utf-8" },
   "/setup-state.js": {
     file: setupStateJs,
@@ -400,7 +406,8 @@ async function runSetupCommand(
 export function serveSetup(
   run: SetupRunner = runHelper,
   onMutate?: () => void,
-  reporter: SetupReporter = createSetupReporter()
+  reporter: SetupReporter = createSetupReporter(),
+  whatsapp?: ReturnType<typeof whatsappLive>
 ): SetupServer {
   const key = keyRefusal();
   const speech = speechInstallation(run, reporter, onMutate);
@@ -421,6 +428,27 @@ export function serveSetup(
       }
       await next();
       return undefined;
+    })
+    .get("/whatsapp", () => {
+      const { state, qr } = whatsapp?.status() ?? { state: "idle", qr: "" };
+      return Response.json(
+        { state, ...(qr && { image: renderSVG(qr) }) },
+        { headers: { "cache-control": "no-store" } }
+      );
+    })
+    .post("/whatsapp/:action", async (c) => {
+      if (!isOwnOrigin(c.req.header("origin") ?? null, port))
+        return text("not this page", 403);
+      if (!whatsapp) return text("unavailable", 503);
+      const action = c.req.param("action");
+      try {
+        if (!(await whatsapp.command(action)))
+          return text("not available", 409);
+        onMutate?.();
+        return new Response(null, { status: 204 });
+      } catch {
+        return text("Could not change WhatsApp settings.", 500);
+      }
     })
     .get("/app", async () => {
       const answer = appAnswer();

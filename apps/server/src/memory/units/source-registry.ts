@@ -1,3 +1,4 @@
+import { WINDOWS } from "../../core/platform";
 import type { SourceName } from "../../core/source-name";
 import { assistantSources } from "../../sources/assistants/assistants";
 import { bridgedSources } from "../../sources/bridges/bridged-sources";
@@ -11,7 +12,10 @@ import { photosSource } from "../../sources/photos/photos";
 import { screenSource } from "../../sources/screen/screen";
 import type { Descriptor } from "../../sources/shared/contract";
 import { voiceSource } from "../../sources/voice-server/voice-server-feed";
-import { whatsappSource } from "../../sources/whatsapp/whatsapp-source";
+import {
+  linkedWhatsappSource,
+  whatsappSource,
+} from "../../sources/whatsapp/whatsapp-source";
 import { agentSource } from "./agent-source";
 import { toldLifeSource } from "./told-life";
 
@@ -26,7 +30,7 @@ import { toldLifeSource } from "./told-life";
 export const REGISTERED_SOURCES: readonly Descriptor[] = [
   voiceSource,
   imessageSource,
-  whatsappSource,
+  WINDOWS ? linkedWhatsappSource : whatsappSource,
   phoneSource,
   ...bridgedSources,
   githubSource,

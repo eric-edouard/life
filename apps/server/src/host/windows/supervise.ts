@@ -67,6 +67,7 @@ import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import { updateLoopOf } from "./update";
+import { whatsappLive } from "./whatsapp-live";
 
 // The Windows supervisor: `life.exe` with no command. It keeps the helper commands `life app` names running as its own
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
@@ -621,7 +622,13 @@ export async function superviseCommand(): Promise<number> {
   reached("started");
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  const page = serveSetup(runHelper, () => reconcileOnMutate(), reporter);
+  const whatsapp = whatsappLive();
+  const page = serveSetup(
+    runHelper,
+    () => reconcileOnMutate(),
+    reporter,
+    whatsapp
+  );
   writeFileSync(SETUP_PAGE_FILE, page.url);
   reached("page_served");
 
@@ -645,7 +652,11 @@ export async function superviseCommand(): Promise<number> {
     menu: async () =>
       trayMenuOf(await integrationsNow(), readComputerHandoffs()),
     start: (name, args) => {
-      const child = startChild(name, args);
+      const child = startChild(
+        name,
+        args,
+        name === "archive" ? whatsapp : undefined
+      );
       if (name === "gateway") {
         reached("gateway_started");
       }

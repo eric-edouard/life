@@ -9,6 +9,7 @@ import type { LogEvent } from "../../core/log";
 import { log, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_CODE_DIR } from "../../core/paths";
+import { WINDOWS } from "../../core/platform";
 import { openReadOnly } from "../../core/sqlite";
 import { loadTruth } from "../../memory/identity/read-truth";
 import { ownerNamesOf } from "../../memory/intake/arrival-intake";
@@ -25,6 +26,7 @@ import {
 import type { Copied } from "../../sources/shared/contract";
 import { hostPlatform } from "../platform/host-platform";
 import { supervisedJob } from "../watcher/job-status";
+import { listenForWhatsapp } from "../windows/whatsapp-live";
 import { readRunning } from "./running-code";
 
 // Keeps every message the Mac's WhatsApp app receives, and every LINE, Telegram, Instagram, Messenger and LinkedIn message the bridges
@@ -334,6 +336,12 @@ export async function runArchive(
   const onStop = () => stop.abort();
   process.on("SIGTERM", onStop);
   process.on("SIGINT", onStop);
+  const stopLinked =
+    WINDOWS && !once
+      ? listenForWhatsapp(() =>
+          touch(MESSAGES_ARRIVED, "archive.messages_arrived")
+        )
+      : undefined;
   try {
     await runArchiveLoop({
       failing,
@@ -343,6 +351,7 @@ export async function runArchive(
       signal: stop.signal,
     });
   } finally {
+    await stopLinked?.();
     process.off("SIGTERM", onStop);
     process.off("SIGINT", onStop);
   }
