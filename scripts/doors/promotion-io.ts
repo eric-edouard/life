@@ -7,7 +7,6 @@ import process from "node:process";
 import { clock } from "@life/server/src/core/clock";
 
 import { INTERRUPTED_CHECK } from "../gates/check-interruption";
-import { LINT_COMMAND } from "../gates/ts-static";
 import { execSyncResult } from "../shared/script-cli";
 import { readPushed } from "./merge-trace";
 
@@ -17,7 +16,7 @@ const ROOT = join(import.meta.dir, "../..");
 interface Io {
   /** Starts one agent through the private launcher (LIFE_PROMOTION_AGENT), which picks its model for the role. */
   agent: (brief: string, title: string, role: AgentRole) => Promise<string>;
-  /** Formatters and safe lint fixes on the files base..candidate changed, landed through main's door (no model). */
+  /** Formatters only on the files base..candidate changed, landed through main's door (no model). */
   autofix: (
     base: string,
     candidate: string
@@ -157,7 +156,7 @@ const formattableIn = (
   };
 };
 
-/** Runs only the formatters and safe lint fixes, without credentials, on the changed files; returns the diff. */
+/** Runs only the formatters (never lint fixes: they change meaning), without credentials, on the changed files; returns the diff. */
 const runFormatters = (
   dir: string,
   files: { formatted: string[]; swift: string[] }
@@ -169,9 +168,6 @@ const runFormatters = (
       dir,
       env
     );
-    commandOf(["bun", "lint", "--fix", ...files.formatted], dir, env);
-    // A fix that lowers a suppressed count would turn the lint gate red until pruned.
-    commandOf([...LINT_COMMAND, "--quiet", "--prune-suppressions"], dir, env);
     commandOf(["bun", "fmt", ...files.formatted], dir, env);
   }
   if (files.swift.length > 0) {
@@ -258,13 +254,13 @@ const landFormatterDiff = (dir: string, candidate: string): string => {
   );
   const head = gitIn(["rev-parse", "HEAD"], dir);
   const body = [
-    `The promoter's deterministic autofix for main snapshot ${candidate}: \`bun lint --fix\`, \`bun fmt\` and \`swift format\` on the files it changed. No model wrote this.`,
+    `The promoter's deterministic autofix for main snapshot ${candidate}: \`bun fmt\` and \`swift format\` on the files it changed. No model wrote this.`,
     "",
     "## Focused review",
     `Reviewed head: ${head}`,
     "Result: clear",
     "Reviewer: the formatters themselves (deterministic, no model)",
-    "Proof: the diff is exactly the formatters' output on the changed files and the pruned lint suppressions; the promoter's next combined recheck verifies the result in full.",
+    "Proof: the diff is exactly the formatters' output on the changed files; the promoter's next combined recheck verifies the result in full.",
   ].join("\n");
   const number = openFormatterPr(
     dir,

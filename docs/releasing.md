@@ -95,7 +95,7 @@ that fails for the code starts it, while the rest of the hosted run still runs; 
 pinned in the persisted `repairing` state. Main keeps admitting work, and its movement never starts a batch or counts
 as a repair.
 
-1. **Deterministic fixes first.** The promoter runs `bun lint --fix`, `bun fmt` and `swift format` on the files the batch
+1. **Deterministic fixes first.** The promoter runs `bun fmt` and `swift format` (formatters only: lint fixes can change meaning) on the files the batch
    changed, at main's tip, without credentials. If they change anything, it lands that diff through main's door and
    rechecks the verified main squash immediately. This happens once per batch lineage.
    **Evidence.** For what remains, the promoter writes the evidence locally beside `life-promotion.json`: the failure,
