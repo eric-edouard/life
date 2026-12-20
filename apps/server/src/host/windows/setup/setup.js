@@ -153,7 +153,7 @@ addEventListener("pagehide", () => abortStreamsOutside(""));
 const codex = createCodexActions({ command, draw, json, readState, state: S });
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
-async function readState() {
+async function readState(quick = false) {
   // Each read lands on its own (each with its own timeout): a slow one never holds the others, and `/app` alone
   // decides whether Life answers and whether his phone paired.
   await Promise.all([
@@ -164,11 +164,12 @@ async function readState() {
         S.hasBackup = S.settings.backup !== undefined;
       }
     }),
-    readJson("/integrations", SLOW_READ_TIMEOUT_MS).then((integrations) => {
-      if (integrations) {
-        S.ints = integrations;
-      }
-    }),
+    !quick &&
+      readJson("/integrations", SLOW_READ_TIMEOUT_MS).then((integrations) => {
+        if (integrations) {
+          S.ints = integrations;
+        }
+      }),
   ]);
 }
 /** `/app`'s answer, or null when Life didn't answer in time: then the page says Life stopped answering. */
@@ -263,7 +264,7 @@ function draw() {
       S.ai === "claude" &&
       S.flows.ai !== undefined &&
       S.flows.ai.running === true);
-  back.hidden ||= Boolean(S.busy) || S.done;
+  back.hidden ||= (Boolean(S.busy) && !canLeaveSources()) || S.done;
   /** @type {HTMLButtonElement} */
   const goButton = document.getElementById("go");
   const label = answer();
@@ -372,13 +373,16 @@ async function busy(label, run, cancellable = false) {
     return;
   }
   const abort = cancellable ? new AbortController() : null;
-  S.busy = { abort, label, since: pageNow() };
+  const operation = { abort, label, since: pageNow() };
+  S.busy = operation;
   draw();
   try {
     await run(abort?.signal);
   } finally {
-    S.busy = null;
-    draw();
+    if (S.busy === operation) {
+      S.busy = null;
+      draw();
+    }
   }
 }
 
@@ -459,6 +463,9 @@ function wire() {
 }
 
 function tap(el) {
+  if (canLeaveSources()) {
+    return;
+  }
   if (agentTap(/** @type {HTMLElement} */ (el))) {
     return;
   }
@@ -542,20 +549,33 @@ function tap(el) {
 
 // MARK: - The steps' answers
 
+const canLeaveSources = () => stepNow() === "sources" && Boolean(S.busy?.abort);
+
+function cancelAnswer() {
+  S.busy?.abort?.abort();
+  if (canLeaveSources()) {
+    S.busy = null;
+    S.picked.google = false;
+    S.rowWhy.google = "Sign-in stopped. You can connect Google later.";
+    draw();
+  }
+}
+
 document.addEventListener("click", (event) => {
-  const el = event.target;
-  if (!(el instanceof HTMLElement)) {
+  const button =
+    event.target instanceof Element && event.target.closest("button");
+  if (!button || button.hidden || button.disabled) {
     return;
   }
-  if (el.id === "go" || el.closest?.("#go")) {
-    event.preventDefault();
+  if (button.id === "go") {
     answered();
-  } else if (el.id === "back") {
-    event.preventDefault();
+  } else if (button.id === "back") {
+    if (canLeaveSources()) {
+      cancelAnswer();
+    }
     go(-1);
-  } else if (el.id === "cancel") {
-    event.preventDefault();
-    S.busy?.abort?.abort();
+  } else if (button.id === "cancel") {
+    cancelAnswer();
   }
 });
 /** The foot's one answer, by the step it is on. */
@@ -637,6 +657,7 @@ function toggleSource(id) {
   if (x?.state !== "off") {
     return;
   }
+  S.rowWhy[id] = undefined;
   S.picked[id] = !S.picked[id];
   draw();
 }
@@ -649,7 +670,7 @@ async function connectAll(signal) {
       const email = S.email.trim();
       if (!email) {
         S.rowWhy.google = "Life needs your email address to sign in to Google.";
-        continue;
+        return;
       }
       const signedIn = await command(
         ["connect-google", email],
@@ -657,11 +678,15 @@ async function connectAll(signal) {
         undefined,
         signal
       );
+      if (signal.aborted) {
+        return;
+      }
+      S.picked.google = false;
       if (signedIn.code !== 0) {
-        S.rowWhy.google = signal?.aborted
-          ? "Cancelled. Tick Google and connect again when you’re ready."
-          : signedIn.error || "Google sign-in didn’t finish.";
-        continue;
+        S.rowWhy.google =
+          signedIn.error ||
+          "Google sign-in didn’t finish. You can try again later.";
+        return;
       }
       S.rowWhy.google = undefined;
       // `connect-google` already enabled gmail, appointmentsCalendar and todoList.
@@ -675,8 +700,7 @@ async function connectAll(signal) {
       ...added.filter((a) => !(S.settings.sources ?? []).includes(a)),
     ]);
   }
-  await readState();
-  draw();
+  readState().then(draw);
 }
 /** Signs in one more Google account after the first is connected. */
 async function connectAnotherGoogle(signal) {
@@ -692,17 +716,17 @@ async function connectAnotherGoogle(signal) {
     undefined,
     signal
   );
+  if (signal.aborted) {
+    return;
+  }
   if (signedIn.code !== 0) {
-    S.rowWhy.google = signal?.aborted
-      ? "Cancelled."
-      : signedIn.error || "Google sign-in didn't finish.";
+    S.rowWhy.google = signedIn.error || "Google sign-in didn't finish.";
     draw();
     return;
   }
   S.rowWhy.google = undefined;
   S.extraGoogle = "";
-  await readState();
-  draw();
+  readState().then(draw);
 }
 /** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked. */
 async function writeSetting(key, value) {
@@ -1322,6 +1346,14 @@ function closePage() {
 // MARK: - Reading again, and starting
 /** The window opened: what this PC is, drawn at once, then the helper's answers, and a read every 3 seconds after. */
 async function start() {
+  // Pairing from the tray needs only the local app and settings. The other checks can take a minute.
+  const pairing = S.explicitStep === "pair";
+  if (pairing) {
+    await readState(true);
+    enterPair(S.app);
+    S.started = true;
+    draw();
+  }
   const [computer, drawnMark] = await Promise.all([
     command(
       ["computer"],
@@ -1337,7 +1369,11 @@ async function start() {
   S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
   draw();
   reportStep(stepNow());
-  await Promise.all([readState(), readVoiceKey()]);
+  if (!pairing) {
+    await Promise.all([readState(), readVoiceKey()]);
+  } else {
+    readVoiceKey().then(draw);
+  }
   if (S.computer?.speech && !S.speechChoice) {
     S.speechChoice =
       S.settings.voice?.transcriber === "mai"
@@ -1350,11 +1386,15 @@ async function start() {
   if (stepNow() === "agents") {
     await readAgents();
   }
-  if (stepNow() === "pair") {
+  if (!pairing && stepNow() === "pair") {
     enterPair(S.app);
   }
   // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
-  if (!sessionStorage.getItem("explicitStep") && isFinished(S.app)) {
+  if (
+    !pairing &&
+    !sessionStorage.getItem("explicitStep") &&
+    isFinished(S.app)
+  ) {
     S.done = true;
   }
   S.started = true;
@@ -1364,7 +1404,7 @@ async function start() {
 }
 /** The state again, one read after another, so a slow read never stacks up behind another. */
 async function poll() {
-  await readState();
+  await readState(stepNow() === "pair" && !S.done);
   const isDone = /** @type {{ done?: unknown }} */ (S).done === true;
   if (stepNow() === "agents" && !isDone) {
     await readAgentSignIn();
@@ -1385,6 +1425,8 @@ function takeAddress() {
     sessionStorage.setItem("key", key);
   }
   if (step && STEPS.includes(step)) {
+    S.done = false;
+    sessionStorage.removeItem("done");
     sessionStorage.setItem("explicitStep", step);
     sessionStorage.setItem("step", step);
   }
@@ -1393,6 +1435,13 @@ function takeAddress() {
   }
 }
 
+// A browser can reuse this tab for a link whose fragment alone changed.
+addEventListener("hashchange", () => {
+  if (location.hash) {
+    takeAddress();
+    location.reload();
+  }
+});
 takeAddress();
 S.key = sessionStorage.getItem("key") ?? "";
 S.current = savedStepOf(sessionStorage.getItem("step")) ?? "computer";

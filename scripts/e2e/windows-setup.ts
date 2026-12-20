@@ -393,7 +393,7 @@ try {
   await settle(tab, "4-langs");
   await tab.click("[data-skip]");
 
-  // Google with no client in this build: its row says so. Google is the one source Windows offers, so "How far back"
+  // Google with no client in this build: its row says so. "How far back"
   // gets its choices from a planted Gmail source (setup's own `settings set sources`): Google on, no account signed in.
   await heading(tab, "What should Life read?");
   await settle(tab, "5-sources");
@@ -419,7 +419,7 @@ try {
   if (!/exit: 0\s*$/u.test(planted)) {
     throw new Error(`planting the Gmail source failed: ${planted}`);
   }
-  await answer(tab, /^Continue/u);
+  await answer(tab, /^(Continue|Skip for now)/u);
 
   await heading(tab, "How far back should Life read?");
   await tab.waitForFunction(

@@ -251,16 +251,19 @@ test("setup runs these commands and no others", () => {
   }
 });
 
-test("opening the page hands back the browser's exit, so a start that leaves at once still opens it", () => {
-  const url = "http://127.0.0.1:1/#key";
-  const browser = Promise.resolve();
-  const opened: string[][] = [];
-  const exited = openInBrowser(url, (args) => {
-    opened.push(args);
-    return { exited: browser };
-  });
-  expect(opened).toEqual([["explorer.exe", url]]);
-  expect(exited).toBe(browser);
+test("the shell receives the full pairing fragment as data and shows a launch error locally", async () => {
+  const url = "http://127.0.0.1:1/#private-key&step=pair";
+  const opened: string[] = [];
+  const launch = (args: string[], input: string) => {
+    expect(args.join(" ")).not.toContain("private-key");
+    expect(args.at(-1)).toContain("UseShellExecute = $true");
+    expect(args.at(-1)).toContain("MessageBox");
+    opened.push(input);
+    return Promise.resolve(0);
+  };
+  await openInBrowser(url, launch);
+  await openInBrowser("file:///wrong.exe", launch);
+  expect(opened).toEqual([url]);
 });
 
 test("Windows phone pairing refuses loopback and non-HTTPS origins while macOS and remote HTTPS origins pass", () => {
@@ -499,7 +502,12 @@ const isAbortablePostRejected = async (
 ): Promise<boolean> => {
   const clientAbort = new AbortController();
   const req = fetch(new URL("/run", localUrl), {
-    body: JSON.stringify({ args: ["sign-in", provider] }),
+    body: JSON.stringify({
+      args:
+        provider === "google"
+          ? ["connect-google", "reader@example.com"]
+          : ["sign-in", provider],
+    }),
     headers: { authorization: `Bearer ${bearer}`, origin: localUrl.origin },
     method: "POST",
     signal: clientAbort.signal,
@@ -517,7 +525,7 @@ const isAbortablePostRejected = async (
 };
 
 describe("setup POST /run cancellation", (): void => {
-  it.each(["codex", "claude"])(
+  it.each(["codex", "claude", "google"])(
     "aborts %s sign-in when the client cancels",
     async (provider): Promise<void> => {
       const aborted = Promise.withResolvers<void>();

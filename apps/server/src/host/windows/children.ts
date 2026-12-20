@@ -25,15 +25,53 @@ export type SetupRunner = (
   signal?: AbortSignal
 ) => Promise<{ code: number; error?: string }>;
 
-/**
- * Opens `url` in his browser: `explorer.exe` hands it to the default one and leaves, so a start that leaves at once
- * (`superviseCommand`) waits until the browser has been told.
- */
-export const openInBrowser = (
+// Use the registered URL handler. Keep the fragment key out of PowerShell source, argv and diagnostics.
+const OPEN_PAGE = `
+$ErrorActionPreference = 'Stop'
+try {
+  $info = New-Object System.Diagnostics.ProcessStartInfo
+  $info.FileName = [Console]::In.ReadToEnd()
+  $info.UseShellExecute = $true
+  [void][System.Diagnostics.Process]::Start($info)
+} catch {
+  Add-Type -AssemblyName System.Windows.Forms
+  [void][System.Windows.Forms.MessageBox]::Show("Life couldn't open your browser. Choose a default browser in Windows Settings, then try again.", "Life")
+  exit 1
+}`;
+
+export async function openInBrowser(
   url: string,
-  spawn: (args: string[]) => { exited: Promise<unknown> } = (args) =>
-    Bun.spawn(args, { windowsHide: true })
-) => spawn(["explorer.exe", url]).exited;
+  launch = (args: string[], input: string) =>
+    Bun.spawn(args, {
+      stdin: Buffer.from(input),
+      stderr: "ignore",
+      stdout: "ignore",
+      windowsHide: true,
+    }).exited
+) {
+  if (!/^https:\/\/|^http:\/\/127\.0\.0\.1:\d+\//u.test(url)) {
+    return;
+  }
+  try {
+    await launch(
+      [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        OPEN_PAGE,
+      ],
+      url
+    );
+  } catch {
+    // No interpreter on this PC. Never log the exception, which can include the URL.
+    try {
+      await Bun.spawn(["explorer.exe", url], { windowsHide: true }).exited;
+    } catch {
+      console.error("Life couldn't open the default browser.");
+    }
+  }
+}
 
 /** Lines of a stream, each handed to `onLine` as it comes: a command's output, the tray's clicks. A web stream, as
  * `Bun.spawn` gives one. */

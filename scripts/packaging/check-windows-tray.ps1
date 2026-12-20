@@ -186,6 +186,7 @@ try {
   $agents = OpenMenu "Agent accounts$ellipsis"
   Shot 'menu-live'
   ClickItem $agents
+  ClickItem (OpenMenu "Pair an app$ellipsis")
   # Then silent: 40 ticks of 400 ms, so frozen within seconds; 30 s is the bound.
   $states = WaitFor 'menu then frozen in tray.log' 30 {
     $s = TrayStates
@@ -222,3 +223,4 @@ try {
   Write-Host "Tray stdout: $($clicks.Result)"
 }
 if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'Agent accounts wrote no click to the supervisor' }
+if ($clicks.Result -notmatch '\{"click":"pair-an-app"\}') { throw 'Pair an app wrote no click to the supervisor' }

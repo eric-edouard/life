@@ -126,8 +126,8 @@ export function sourcesAnswerOf(list, picked) {
   if (
     ticked.some(
       (x) =>
-        x.state === "connecting" ||
-        (x.id !== "google" && x.state === "waiting_on_user")
+        x.id !== "google" &&
+        (x.state === "connecting" || x.state === "waiting_on_user")
     )
   ) {
     return null;
