@@ -221,8 +221,8 @@ async function needsSignIn(n: Network) {
   if (!isBridgeAdded(n.name)) {
     throw notDone(`${n.label} isn't added to Life on your Mac.`);
   }
-  const logins = await readLogins(n.name).catch((e: unknown) => {
-    throw refusalOf(e, n);
+  const logins = await readLogins(n.name).catch((error: unknown) => {
+    throw refusalOf(error, n);
   });
   return Boolean(signInOf(logins));
 }
@@ -242,8 +242,8 @@ const linkedOf = (n: Network, step: Promise<LoginStep>) =>
       }
       return s;
     },
-    (e: unknown) => {
-      throw refusalOf(e, n);
+    (error: unknown) => {
+      throw refusalOf(error, n);
     }
   );
 
@@ -291,7 +291,7 @@ async function heldWait<A>(
     const settled = await Promise.race([
       w.next.then(
         (s) => ({ s }),
-        (e: unknown) => ({ e })
+        (error: unknown) => ({ e: error })
       ),
       new Promise<undefined>((done) => {
         timer = setTimeout(() => done(undefined), HOLD.ms);
@@ -395,8 +395,8 @@ export async function signInToNetwork(
   if (!(a.loginId || a.stepId || a.type || a.answers)) {
     const chosen = flowOf(n, a.flow);
     if (!isBridgeAdded(n.name)) {
-      await ensure(n).catch((e: unknown) => {
-        throw refusalOf(e, n);
+      await ensure(n).catch((error: unknown) => {
+        throw refusalOf(error, n);
       });
     }
     const pending = await pendingOf(n).catch(() => []);
@@ -420,8 +420,8 @@ export async function signInToNetwork(
   }
   if (a.type === "app_keys") {
     const chosen = flowOf(n, a.flow);
-    await saveKeys(n, a.answers ?? {}).catch((e: unknown) => {
-      throw refusalOf(e, n);
+    await saveKeys(n, a.answers ?? {}).catch((error: unknown) => {
+      throw refusalOf(error, n);
     });
     if (!(await needsSignIn(n))) {
       return ALREADY_LINKED(n);

@@ -156,7 +156,7 @@ test("the message replied or reacted to is stamped as its sender and first 300 c
   expect(reply.quoted).toEqual({ sender: "ana-handle", text: "x".repeat(300) });
   // A known person's handle is stamped as the name his card shows, never the raw phone (#2511).
   const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
-  const was = readFileSync(file, "utf8");
+  const was = readFileSync(file, "utf-8");
   writeFileSync(
     file,
     `${was}  - id: test-kit\n    name: Kit Moreau\n    handles: { phone: ["+15550000077"] }\n`
@@ -497,7 +497,7 @@ test("recent-file-uuid-name: a chat attachment with an opaque UUID path or sourc
 
 test("chat-header-known-name: a 1:1 draft whose stored chatName is a bare phone number stamps the known person's name, keeping an unknown number formatted", async () => {
   const file = join(OWNER_DATA_DIR, "truth", "people.yaml");
-  const was = readFileSync(file, "utf8");
+  const was = readFileSync(file, "utf-8");
   writeFileSync(
     file,
     `${was}  - id: test-nora\n    name: Nora Lind\n    handles: { phone: ["+66810000099"] }\n`

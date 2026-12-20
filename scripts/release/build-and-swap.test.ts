@@ -74,7 +74,7 @@ async function runBuildAndSwap(
     }
   );
   const sleepText = (await Bun.file(sleeps).exists())
-    ? await readFile(sleeps, "utf8")
+    ? await readFile(sleeps, "utf-8")
     : "";
   return {
     exitCode: proc.exitCode ?? 1,

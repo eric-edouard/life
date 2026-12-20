@@ -210,7 +210,7 @@ test("backup start: one repository and key, no overwrite of existing backup", ()
     );
     const key = startBackup(folder);
     expect(key).toMatch(PRINTED_KEY);
-    expect(readFileSync(SECRETS.backupKey, "utf8").trim()).toBe(key);
+    expect(readFileSync(SECRETS.backupKey, "utf-8").trim()).toBe(key);
     expect(settings().backup?.repository).toBe(
       join(folder, "Life backup", "restic")
     );

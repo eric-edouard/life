@@ -113,7 +113,7 @@ test("a lost socket fails the call in flight as lost, and a followed thread resu
   const inFlight = c.projection("t");
   await settle();
   first?.close();
-  const e = await inFlight.catch((x: unknown) => x);
+  const e = await inFlight.catch((error: unknown) => error);
   expect(e).toBeInstanceOf(T3CallFailed);
   expect(e instanceof T3CallFailed ? e.kind : undefined).toBe("lost");
   await Bun.sleep(600);

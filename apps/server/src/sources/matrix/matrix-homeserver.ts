@@ -31,7 +31,7 @@ export const userOn = (localpart: string) => `@${localpart}:${SERVER}`;
 
 /** A YAML file's content, the one reader of bridge and homeserver configs. */
 export const readYaml = (path: string) =>
-  parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
 
 const keptYaml = keptReader(readYaml);
 
@@ -62,7 +62,7 @@ const synapseEventJsonSchema = z.object({
 const keptAccount = keptReader((path): { password?: string; token?: string } =>
   existsSync(path)
     ? parseJsonWith(
-        readFileSync(path, "utf8"),
+        readFileSync(path, "utf-8"),
         matrixAccountSchema,
         "matrix account"
       )

@@ -130,7 +130,7 @@ export function textFromAttributedBody(blob: Uint8Array | null): string {
   }
   const bytes = Buffer.from(blob);
   const marker = bytes.indexOf("NSString");
-  if (marker < 0) {
+  if (marker === -1) {
     return "";
   }
   // After "NSString" come 5 bytes of class info, then a length (1 byte, 0x81 + 2 bytes LE, or 0x82 + 4 bytes LE), then UTF-8.

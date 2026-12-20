@@ -243,7 +243,7 @@ export function aboutNow(
   inferred: InferredPerson[],
   contacts: ContactNow[],
   { canon, resolve }: Pick<People, "canon" | "resolve">,
-  chatOf: Map<string, string> = new Map()
+  chatOf = new Map<string, string>()
 ) {
   const found = unresolved.flatMap((u) =>
     u.observation
@@ -303,7 +303,7 @@ export function aboutNow(
       ...o,
       // Who it is about changed since it was written (a move, a fold, a name resolved since): a page it lands on
       // has not read it (`pages.ts` offers it once).
-      refiled: subjects.join() !== o.subjects.toSorted().join(),
+      refiled: subjects.join(",") !== o.subjects.toSorted().join(","),
       speaker: a.now,
       // A chat title named an unknown author; once they resolve, their name is the directory's.
       speakerName: resolvedNow ? undefined : o.speakerName,

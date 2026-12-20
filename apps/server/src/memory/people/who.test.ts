@@ -21,8 +21,7 @@ import {
 import { inferredId } from "../episodes/episode-people";
 import { PERSON_PICTURES_INDEX } from "../identity/party";
 import { nameKey } from "../identity/unit-names";
-import { CLOSENESS } from "../store/memory-paths";
-import { LEDGER, UNRESOLVED } from "../store/memory-paths";
+import { CLOSENESS, LEDGER, UNRESOLVED } from "../store/memory-paths";
 import { readPeopleStamp } from "./people-stamp";
 import { meant } from "./read-people";
 import { requestSubjectOf, voiceConfirmationRefOf } from "./voice-guesses";

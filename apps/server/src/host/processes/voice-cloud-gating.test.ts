@@ -135,7 +135,7 @@ describe("voice cloud launch gating", (): void => {
       const launch = VOICE_LAUNCHES.server(host);
       expect(launch).toMatchObject({ env: recordingsEnvOf(support) });
       if (typeof launch !== "object") {
-        throw new Error("archive server unavailable");
+        throw new TypeError("archive server unavailable");
       }
       expect([
         launch.env.OPENROUTER_API_KEY,
@@ -178,7 +178,7 @@ describe("remote dictation launch gating", (): void => {
     expect(canRunVoiceServerOf(host)).toBe(true);
     const launch = VOICE_LAUNCHES.server(host);
     if (typeof launch !== "object") {
-      throw new Error("remote dictation server unavailable");
+      throw new TypeError("remote dictation server unavailable");
     }
     expect(launch.env.OPENROUTER_API_KEY).toBe("sk-or-remote");
     expect(launch.env[remoteEnvKey]).toBe("1");

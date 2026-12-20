@@ -286,12 +286,12 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
           const cited = p
             ? `${turnRef(h.jobId, h.firstTurn, p.at)} ${at} in ${conversation}`
             : `${conversation} ${at}`;
-          return `- ${cited}: ${focus(redact(h.text), words, VOICE_MAX).replace(/\s*\n\s*/g, " / ")}`;
+          return `- ${cited}: ${focus(redact(h.text), words, VOICE_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
         }),
       readStore
     );
-  } catch (e) {
-    return [`(voice search unavailable: ${(e as Error).message})`];
+  } catch (error) {
+    return [`(voice search unavailable: ${(error as Error).message})`];
   }
 }
 
@@ -396,7 +396,7 @@ export async function search(
   const [{ note, vector }, summaries] = await Promise.all([
     embedQuery(words),
     currentSummaries(readStore).catch(
-      (e: Error) => `(conversation summaries unavailable: ${e.message})`
+      (error: Error) => `(conversation summaries unavailable: ${error.message})`
     ),
   ]);
   const corrections = readCorrections();

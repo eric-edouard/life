@@ -86,7 +86,7 @@ test("launcher activates only a map token, waits for it, opens fragment through 
     };
     await openVoices(launch);
     const token = authorization.replace("Bearer ", "");
-    expect(await readFile(file, "utf8")).toContain(sha256Hex(token));
+    expect(await readFile(file, "utf-8")).toContain(sha256Hex(token));
     expect((await stat(file)).mode % 0o1000).toBe(0o600);
     expect(opened).toContain(`/voices#token=${token}`);
     expect(opened).not.toContain("?token=");
@@ -101,7 +101,7 @@ test("launcher activates only a map token, waits for it, opens fragment through 
     await Bun.write(file, "OTHER=value\n");
     await openVoices(launch);
     expect(stopped).toBe(true);
-    expect(await readFile(file, "utf8")).toContain(sha256Hex(token));
+    expect(await readFile(file, "utf-8")).toContain(sha256Hex(token));
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

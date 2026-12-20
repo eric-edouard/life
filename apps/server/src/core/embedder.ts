@@ -265,7 +265,7 @@ function collectNearestGroups(
         continue;
       }
       const before = best.findIndex((b) => b.similarity < similarity);
-      if (before < 0) {
+      if (before === -1) {
         best.push({ id, similarity });
       } else {
         best.splice(before, 0, { id, similarity });

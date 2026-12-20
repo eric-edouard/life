@@ -118,7 +118,7 @@ export const convertInstructionsToV2 = async (
 ) => {
   const file = o.file ?? INSTRUCTIONS;
   const run = async () => {
-    const before = await readFile(file, "utf8").catch(() => null);
+    const before = await readFile(file, "utf-8").catch(() => null);
     if (before === null) {
       return { changed: 0, lines: 0, note: "no instructions file" };
     }
@@ -136,7 +136,7 @@ export const convertInstructionsToV2 = async (
     const backup = join(dir, `${stamp}.jsonl`);
     await copyFile(file, backup);
     const wrote = withInstructionLock(() => {
-      if (readFileSync(file, "utf8") !== before) {
+      if (readFileSync(file, "utf-8") !== before) {
         return false;
       }
       writeWhole(file, converted.text);
@@ -168,7 +168,7 @@ export const convertInstructionsAtStart = async (
   pause: () => Promise<void> = () => Bun.sleep(TRY_AGAIN_MS)
 ): Promise<void> => {
   const file = o.file ?? INSTRUCTIONS;
-  const text = await readFile(file, "utf8").catch(() => "");
+  const text = await readFile(file, "utf-8").catch(() => "");
   if (convertedFileOf(text).changed === 0) {
     return;
   }

@@ -631,7 +631,7 @@ export function changedSinceCommit(root = OWNER_DATA_DIR, dir = PAGES) {
     const head = git(root, ["show", `HEAD:${path}`]);
     const was = parsePage(head.exitCode === 0 ? head.stdout.toString() : "");
     const file = join(root, path);
-    const is = existsSync(file) ? parsePage(readFileSync(file, "utf8")) : null;
+    const is = existsSync(file) ? parsePage(readFileSync(file, "utf-8")) : null;
     const name = is?.meta.name ?? was?.meta.name;
     const c = changes(
       was ? generated(was) : perSection(),

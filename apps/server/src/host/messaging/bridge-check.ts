@@ -82,12 +82,12 @@ async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
           text: why,
         }
       : { isAdded: true, ok: true, signedIn: true, text: "bridge running" };
-  } catch (e) {
+  } catch (error) {
     return {
       isAdded: true,
       ok: false,
       signedIn: matrixService.isBridgeLinked(n.name),
-      text: `${n.name} bridge not answering: ${(e as Error).message}`,
+      text: `${n.name} bridge not answering: ${(error as Error).message}`,
     };
   }
 }
@@ -101,9 +101,9 @@ async function bridgeChecksNow() {
   const found = await Promise.all(
     networks.map(async (n) => ({
       // One network's failing check never freezes the others'.
-      check: await readBridgeCheck(n).catch((e): BridgeCheck => ({
+      check: await readBridgeCheck(n).catch((error): BridgeCheck => ({
         ok: false,
-        text: (e as Error).message,
+        text: (error as Error).message,
       })),
       name: n.name,
     }))

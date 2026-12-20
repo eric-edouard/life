@@ -18,7 +18,7 @@ const missingRights = (routes: readonly string[], calls: string[]) =>
 
 test("voice-reader-route-contract: explicit DEVICE rights cover the real phone and OpenAPI methods", () => {
   const spec = JSON.parse(
-    readFileSync(join(import.meta.dir, "../openapi.json"), "utf8")
+    readFileSync(join(import.meta.dir, "../openapi.json"), "utf-8")
   );
   const methods = new Set(["get", "post", "put", "patch", "delete"]);
   const protectedRoutes = Object.entries(spec.paths)
@@ -32,7 +32,7 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
   const folder = join(import.meta.dir, "../../ios/Kit/Sources/ServerAPI");
   const swift = readdirSync(folder)
     .filter((f) => f.endsWith(".swift"))
-    .map((f) => readFileSync(join(folder, f), "utf8"))
+    .map((f) => readFileSync(join(folder, f), "utf-8"))
     .join("\n");
   const calls = [
     ...swift.matchAll(

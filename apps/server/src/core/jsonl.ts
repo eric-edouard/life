@@ -343,11 +343,11 @@ export function readFolderSince<T>(
     names = readdirSync(dir)
       .filter((n) => n.endsWith(".jsonl"))
       .sort();
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
       return { changed: [], removed: [...cursors.keys()].sort() };
     }
-    throw e;
+    throw error;
   }
   const present = new Set(names);
   const removed = [...cursors.keys()].filter((n) => !present.has(n)).sort();

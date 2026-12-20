@@ -251,8 +251,8 @@ async function prepareYearWork(ctx: NightProcessingContext, from: string) {
     }
   }
   ctx.exchangeReadWork = await exchangeReadWorkIn(ctx, from).catch(
-    (e: Error) => {
-      log("run.error", { ...errorOf(e), step: "memory.exchange-reads" });
+    (error: Error) => {
+      log("run.error", { ...errorOf(error), step: "memory.exchange-reads" });
       return null;
     }
   );
@@ -355,9 +355,14 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       "The open matter records and their indexed reference closure, once per run.",
     run: async (ctx) => {
       const people = await peopleIn(ctx);
-      ctx.records = await readMatterRecords(people).catch((e): undefined => {
-        log("run.error", { ...errorOf(e), step: "memory.matter-records" });
-      });
+      ctx.records = await readMatterRecords(people).catch(
+        (error): undefined => {
+          log("run.error", {
+            ...errorOf(error),
+            step: "memory.matter-records",
+          });
+        }
+      );
       return { failed: 0 };
     },
     trackNight: false,
@@ -372,8 +377,8 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const open = await openMattersForIcons(
         await peopleIn(ctx),
         ctx.records
-      ).catch((e) => {
-        log("run.error", { ...errorOf(e), step: "memory.icons" });
+      ).catch((error) => {
+        log("run.error", { ...errorOf(error), step: "memory.icons" });
         return [];
       });
       const asks = askItemsOf(

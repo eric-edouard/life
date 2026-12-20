@@ -51,11 +51,11 @@ const scanFile = async (
 ): Promise<{ file: string; hits: string[] }> => {
   const source = await Bun.file(join(LIFE_CODE_DIR, file)).text();
   const code = source.replace(COMMENT, (comment): string =>
-    comment.replace(/[^\n]/gu, " ")
+    comment.replaceAll(/[^\n]/gu, " ")
   );
   const hits = [...code.matchAll(SUBPROCESS)].map(
     (match): string =>
-      `${file}:${code.slice(0, match.index).split("\n").length}: ${match[0].replace(/\s+/gu, "")}`
+      `${file}:${code.slice(0, match.index).split("\n").length}: ${match[0].replaceAll(/\s+/gu, "")}`
   );
   return { file, hits };
 };

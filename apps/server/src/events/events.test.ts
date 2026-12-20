@@ -960,7 +960,7 @@ test("fallbackSince replay pages incoming() past the 501-row cap so >501 live ar
   }
 
   let cur = p1.cursor;
-  let hasMore = p1.hasMore;
+  let { hasMore } = p1;
   for (let steps = 0; hasMore && steps < 20; steps += 1) {
     const max = steps < 2 ? 1 : 500;
     const page = await readMessageEvents(

@@ -354,7 +354,7 @@ it("matter-index-recovers: a missing, corrupt or other-version index, or replace
   });
   // A replaced log (`writeWhole`, a migration or a restore) with another matter.
   s.open(B);
-  const lines = readFileSync(s.file, "utf8").split("\n");
+  const lines = readFileSync(s.file, "utf-8").split("\n");
   writeWhole(s.file, `${lines[2]}\n`);
   expect(s.read().map((m) => m.id)).toEqual([B]);
   expect(s.storedRow(A)).toBeNull();
@@ -573,7 +573,7 @@ it("matter-index-corrupt-recovery-lock: a competing process protects corrupt db 
     expect(
       readOpenMatters(NO_DELETIONS, s.file, s.index, 25).map((m) => m.id)
     ).toEqual([]);
-    expect(readFileSync(s.index, "utf8")).toBe(corrupt);
+    expect(readFileSync(s.index, "utf-8")).toBe(corrupt);
   } finally {
     holder.stdin.write("x");
     holder.stdin.end();

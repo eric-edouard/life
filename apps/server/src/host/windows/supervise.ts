@@ -367,15 +367,15 @@ export function supervisorOf(machine: SupervisorMachine) {
         running.exited.then(() => true),
         machine.wait(QUIT_WAITS_FOR_NIGHTLY_MS).then(() => false),
       ]);
-      if (!hasEnded) {
+      if (hasEnded) {
+        nightly = null;
+      } else {
         try {
           machine.stop(running);
           nightly = null;
         } catch (error) {
           stopError ??= { value: error };
         }
-      } else {
-        nightly = null;
       }
     }
     if (stopError) {
@@ -446,7 +446,7 @@ export async function isAnotherSupervisorRunning(
 ): Promise<boolean> {
   try {
     // The page's address without its key fragment: the key is for the browser, never for this check.
-    const url = new URL(readFileSync(file, "utf8").trim());
+    const url = new URL(readFileSync(file, "utf-8").trim());
     url.hash = "";
     await reachPage(url.href);
     return true;
@@ -612,7 +612,7 @@ export async function superviseCommand(): Promise<number> {
   if (await isAnotherSupervisorRunning()) {
     try {
       // Awaited: this process leaves now, and the browser would never be told.
-      await openInBrowser(readFileSync(SETUP_PAGE_FILE, "utf8").trim());
+      await openInBrowser(readFileSync(SETUP_PAGE_FILE, "utf-8").trim());
     } catch {
       // The page answered, so there is one to open; a browser that would not start shows nothing.
     }

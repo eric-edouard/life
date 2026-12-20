@@ -173,8 +173,8 @@ function voiceOnce(truth: Truth) {
   let read: Promise<RecentVoice | undefined> | undefined;
   return () => {
     read ??= listening()
-      ? readRecentVoice(dayNow(), truth).catch((e: Error): undefined => {
-          log("run.error", { ...errorOf(e), step: "watch.arrivals.voice" });
+      ? readRecentVoice(dayNow(), truth).catch((error: Error): undefined => {
+          log("run.error", { ...errorOf(error), step: "watch.arrivals.voice" });
         })
       : Promise.resolve(undefined);
     return read;

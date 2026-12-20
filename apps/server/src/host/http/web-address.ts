@@ -90,7 +90,9 @@ const State = z.object({
 type State = z.infer<typeof State>;
 
 export const readWebAddressState = (): State =>
-  existsSync(STATE) ? State.parse(JSON.parse(readFileSync(STATE, "utf8"))) : {};
+  existsSync(STATE)
+    ? State.parse(JSON.parse(readFileSync(STATE, "utf-8")))
+    : {};
 const writeState = (next: State) =>
   writePrivate(STATE, JSON.stringify(next, null, 2));
 
@@ -99,7 +101,7 @@ async function keyIn(path: string) {
   if (!existsSync(path)) {
     writePrivate(path, (await acmeCrypto.createPrivateEcdsaKey()).toString());
   }
-  return readFileSync(path, "utf8");
+  return readFileSync(path, "utf-8");
 }
 
 const acmeClient = async () =>
@@ -152,7 +154,7 @@ export async function proofRequest() {
   }
   const answer = await askRelay({ op: "challenge" });
   if (typeof answer.challenge !== "string") {
-    throw new Error(`the web relay refused: ${answer.error}`);
+    throw new TypeError(`the web relay refused: ${answer.error}`);
   }
   return {
     accountUri: await accountUriOf(state),
@@ -246,12 +248,15 @@ export async function answerSetupAsk(
   onStage: OnStage = () => undefined
 ) {
   switch (ask.op) {
-    case "check":
+    case "check": {
       return await askRelay({ name: ask.name, op: "check" });
-    case "pick":
+    }
+    case "pick": {
       return await pickName(ask.name, onStage);
-    default:
+    }
+    default: {
       return { domain: await addOwnDomain(ask.domain) };
+    }
   }
 }
 
@@ -341,7 +346,7 @@ async function isAnswering(origin: string) {
 async function addOwnDomain(domain: string) {
   const answer = await askRelay({ domain, op: "own-domain" });
   if (typeof answer.domain !== "string") {
-    throw new Error(String(answer.error));
+    throw new TypeError(String(answer.error));
   }
   writeState({
     ...readWebAddressState(),
@@ -365,8 +370,11 @@ async function renew() {
   try {
     await renewOnce();
     certificateTries = 0;
-  } catch (e) {
-    writeState({ ...readWebAddressState(), renewFailed: (e as Error).message });
+  } catch (error) {
+    writeState({
+      ...readWebAddressState(),
+      renewFailed: (error as Error).message,
+    });
     const wait = existsSync(CERT)
       ? null
       : certificateRetryMsOf(certificateTries);
@@ -382,7 +390,7 @@ async function renew() {
       }, wait);
       certificateRetry.unref();
     }
-    throw e;
+    throw error;
   }
 }
 
@@ -419,8 +427,8 @@ async function renewOnce() {
 }
 
 const tlsOf = () => ({
-  cert: readFileSync(CERT, "utf8"),
-  key: readFileSync(TLS_KEY, "utf8"),
+  cert: readFileSync(CERT, "utf-8"),
+  key: readFileSync(TLS_KEY, "utf-8"),
 });
 
 /**
@@ -539,7 +547,7 @@ const renewIfDue = async (address: string): Promise<unknown> => {
     if (
       existsSync(CERT) &&
       !certificateStateOf(
-        acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
+        acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf-8"))
       ).isDue
     ) {
       return undefined;
@@ -624,8 +632,8 @@ function serveSafely() {
     if (readWebAddressState().renewFailed?.startsWith(TLS_PORT_FAILED)) {
       writeState({ ...readWebAddressState(), renewFailed: undefined });
     }
-  } catch (e) {
-    const { message } = e as Error;
+  } catch (error) {
+    const { message } = error as Error;
     recordTlsPortFailureSafely(message);
     console.error(`Life: the web address's TLS port is off: ${message}`);
   }
@@ -643,8 +651,8 @@ export function startWebAddress(
     serveSafely();
   }
   const tick = () =>
-    hourly().catch((e: Error) =>
-      console.error(`Life: the web address's check failed: ${e.message}`)
+    hourly().catch((error: Error) =>
+      console.error(`Life: the web address's check failed: ${error.message}`)
     );
   tick();
   const timer = setInterval(tick, HOUR_MS);
@@ -656,7 +664,7 @@ export function startWebAddress(
 export function webAddressStatus() {
   const state = readWebAddressState();
   const info = existsSync(CERT)
-    ? acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
+    ? acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf-8"))
     : undefined;
   return {
     address: state.address ? `https://${state.address}` : null,
@@ -694,8 +702,8 @@ export function webAddressRoutes() {
       }
       try {
         return c.json(proof ? await receiveProof(proof) : await proofRequest());
-      } catch (e) {
-        return text((e as Error).message, 502);
+      } catch (error) {
+        return text((error as Error).message, 502);
       }
     }
   );

@@ -228,8 +228,8 @@ export async function sendBubbles(
         ...sentIdsOf(got),
         ...(of > 1 ? { of, part: i + 1 } : {}),
       });
-    } catch (e) {
-      throw i === 0 ? e : stopOf(e, ids, of, i);
+    } catch (error) {
+      throw i === 0 ? error : stopOf(error, ids, of, i);
     }
   }
   return ids;

@@ -83,7 +83,7 @@ async function activate(file: string, hash: string) {
       "server.env must be an owner-only regular file; nothing changed."
     );
   }
-  const source = stat ? await readFile(file, "utf8") : "";
+  const source = stat ? await readFile(file, "utf-8") : "";
   if (parseEnv(source).MAP_TOKEN_HASH === hash) {
     return false;
   }

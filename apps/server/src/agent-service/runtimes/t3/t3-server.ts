@@ -146,7 +146,7 @@ function writeT3Settings(file: string, life?: T3LifeSettings) {
   let current: unknown = {};
   if (existsSync(file)) {
     try {
-      current = JSON.parse(readFileSync(file, "utf8"));
+      current = JSON.parse(readFileSync(file, "utf-8"));
     } catch {
       current = {};
     }
@@ -452,9 +452,9 @@ export async function startT3Server(
       secrets,
     });
     child = deps.spawn(launch, join(base, "server.log"));
-  } catch (e) {
+  } catch (error) {
     release();
-    throw e;
+    throw error;
   }
   let ended: number | null | "running" = "running";
   // The moment the server ends, whatever it left in its group goes too; after that its id is never signalled again

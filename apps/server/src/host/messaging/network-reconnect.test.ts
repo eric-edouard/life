@@ -299,7 +299,7 @@ const writeFakeConfigs = async (
     NETWORKS_WITH_BRIDGE.map(async (name): Promise<void> => {
       const dir = join(BRIDGES, name);
       const cfg = join(dir, "config.yaml");
-      kept.set(cfg, await readFile(cfg, "utf8").catch(() => undefined));
+      kept.set(cfg, await readFile(cfg, "utf-8").catch(() => undefined));
       await mkdir(dir, { recursive: true });
       await writeFile(
         cfg,
@@ -353,7 +353,7 @@ const withFakeBridge = async (
   const kept = await writeFakeConfigs(FAKE_BRIDGE_PORT);
   const stateFiles = [SECRETS.networkForms, join(BRIDGES, "sign-back-in.json")];
   for (const file of stateFiles) {
-    kept.set(file, await readFile(file, "utf8").catch(() => undefined));
+    kept.set(file, await readFile(file, "utf-8").catch(() => undefined));
     await rm(file, { force: true });
   }
   try {
@@ -599,7 +599,7 @@ describe("phone bridge reconnect: line form and remembered form", () => {
         },
       });
       const savedForms = JSON.parse(
-        await readFile(SECRETS.networkForms, "utf8")
+        await readFile(SECRETS.networkForms, "utf-8")
       ) as Record<string, Record<string, string>>;
       expect(savedForms.line).toStrictEqual({
         email: "owner@example.test",
@@ -739,7 +739,7 @@ describe("phone bridge reconnect: browser cookies (instagram, messenger, linkedi
         )
       ).toStrictEqual({ network: "linkedin", status: "done" });
 
-      await expect(readFile(SECRETS.networkForms, "utf8")).rejects.toThrow();
+      await expect(readFile(SECRETS.networkForms, "utf-8")).rejects.toThrow();
     });
   });
 });
@@ -811,7 +811,7 @@ describe("phone bridge reconnect: telegram 2fa password", () => {
         PHONE
       );
       expect(done).toStrictEqual({ network: "telegram", status: "done" });
-      await expect(readFile(SECRETS.networkForms, "utf8")).rejects.toThrow();
+      await expect(readFile(SECRETS.networkForms, "utf-8")).rejects.toThrow();
     });
   });
 });

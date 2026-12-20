@@ -264,10 +264,10 @@ test("embedding passage selection shares the enabled filter even when a source i
         const rows = db
           .query<{ text: string }, []>("select text from passage_texts")
           .all();
-        const expected = passagesOf(all).map((group) =>
-          group.map((e) => e.text).join("\n")
+        const expected = new Set(
+          passagesOf(all).map((group) => group.map((e) => e.text).join("\n"))
         );
-        expect(rows.filter((row) => expected.includes(row.text))).toHaveLength(
+        expect(rows.filter((row) => expected.has(row.text))).toHaveLength(
           enabled ? 3 : 0
         );
       } finally {

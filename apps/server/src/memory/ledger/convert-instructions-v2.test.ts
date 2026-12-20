@@ -115,7 +115,7 @@ const convertedOf = async (lines: object[]) => {
   let read: OwnerInstruction[] = [];
   await withFile(lines, async ({ backupDir, file }) => {
     result = await convertInstructionsToV2({ backupDir, commit: false, file });
-    read = (await readFile(file, "utf8"))
+    read = (await readFile(file, "utf-8"))
       .trim()
       .split("\n")
       .map((l) => OwnerInstruction.parse(JSON.parse(l)));
@@ -180,7 +180,7 @@ describe("convertInstructionsToV2: its backup", () => {
       await convertInstructionsToV2({ backupDir, commit: false, file });
       const backups = await readdir(backupDir);
       expect(backups).toHaveLength(1);
-      expect(await readFile(join(backupDir, backups[0] ?? ""), "utf8")).toBe(
+      expect(await readFile(join(backupDir, backups[0] ?? ""), "utf-8")).toBe(
         text
       );
     });
@@ -193,13 +193,13 @@ describe("convertInstructionsToV2: a second run", () => {
       expect(
         await convertInstructionsToV2({ backupDir, dryRun: true, file })
       ).toMatchObject({ changed: CONVERTED, dryRun: true });
-      expect(await readFile(file, "utf8")).toBe(text);
+      expect(await readFile(file, "utf-8")).toBe(text);
       await convertInstructionsToV2({ backupDir, commit: false, file });
-      const once = await readFile(file, "utf8");
+      const once = await readFile(file, "utf-8");
       expect(
         await convertInstructionsToV2({ backupDir, commit: false, file })
       ).toMatchObject({ changed: 0 });
-      expect(await readFile(file, "utf8")).toBe(once);
+      expect(await readFile(file, "utf-8")).toBe(once);
       expect(await readdir(backupDir)).toHaveLength(1);
     });
   });
@@ -220,7 +220,7 @@ describe("convertInstructionsToV2: an unreadable line", () => {
       await expect(
         convertInstructionsToV2({ backupDir, commit: false, file })
       ).rejects.toThrow("unknown effect teleport");
-      expect(await readFile(file, "utf8")).toBe(text);
+      expect(await readFile(file, "utf-8")).toBe(text);
     });
   });
 });
@@ -258,11 +258,11 @@ describe("convertInstructionsAtStart: Life's start", () => {
         convertInstructionsAtStart(o, pause),
       ]);
       await waiting.promise;
-      expect(await readFile(file, "utf8")).toContain('"schemaVersion":1');
+      expect(await readFile(file, "utf-8")).toContain('"schemaVersion":1');
       letGo();
       await night;
       await starts;
-      expect(await readFile(file, "utf8")).not.toContain('"schemaVersion":1');
+      expect(await readFile(file, "utf-8")).not.toContain('"schemaVersion":1');
       expect(await readdir(backupDir)).toHaveLength(1);
     });
   });
@@ -273,7 +273,7 @@ describe("convertInstructionsAtStart: Life's start", () => {
       await expect(
         convertInstructionsAtStart({ backupDir, commit: false, file })
       ).rejects.toThrow("unknown effect teleport");
-      expect(await readFile(file, "utf8")).toBe(text);
+      expect(await readFile(file, "utf-8")).toBe(text);
     });
   });
 
@@ -282,7 +282,7 @@ describe("convertInstructionsAtStart: Life's start", () => {
       await locked(() =>
         convertInstructionsAtStart({ backupDir, commit: false, file })
       );
-      expect(await readFile(file, "utf8")).toBe(text);
+      expect(await readFile(file, "utf-8")).toBe(text);
     });
   });
 
@@ -326,7 +326,7 @@ describe("convertInstructionsAtStart: Life's start", () => {
         });
         expect(result).toBeNull();
         expect(await holder.exited).toBe(0);
-        expect(await readFile(file, "utf8")).toBe(text + appended);
+        expect(await readFile(file, "utf-8")).toBe(text + appended);
       } finally {
         reader.releaseLock();
         holder.kill();

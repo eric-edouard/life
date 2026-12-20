@@ -226,10 +226,10 @@ function withFrontmatter(text: string, fields: Record<string, unknown>) {
     const line = `${key}: ${JSON.stringify(value)}`;
     const at = lines.findIndex((l) => l.startsWith(`${key}:`));
     let end = at + 1;
-    while (at >= 0 && CONTINUES.test(lines[end] ?? "")) {
+    while (at !== -1 && CONTINUES.test(lines[end] ?? "")) {
       end += 1;
     }
-    lines.splice(at < 0 ? lines.length : at, at < 0 ? 0 : end - at, line);
+    lines.splice(at === -1 ? lines.length : at, at === -1 ? 0 : end - at, line);
   }
   return text.replace(FRONT, () => `---\n${lines.join("\n")}\n---\n`);
 }
@@ -624,7 +624,7 @@ export async function addOrganizationPersonByHisWord(
 }
 
 const readOr = (file: string) =>
-  existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  existsSync(file) ? readFileSync(file, "utf-8") : undefined;
 
 /** Whether a list file's new text holds what it held (its flow style may differ: an add and an edit write differently). */
 function isSameEntries(path: string, was: string | undefined, text: string) {
@@ -647,7 +647,7 @@ async function apply(a: Change) {
   const truth = join(OWNER_DATA_DIR, "truth");
   const [path, text] = writeOf(a, (p) => {
     if (existsSync(join(truth, p))) {
-      return readFileSync(join(truth, p), "utf8");
+      return readFileSync(join(truth, p), "utf-8");
     }
     return p === "organizations.yaml"
       ? NO_ORGANIZATIONS
@@ -669,13 +669,13 @@ async function apply(a: Change) {
     if (issues.length > 0) {
       refuse(`his directory would not be consistent: ${issues.join("; ")}`);
     }
-  } catch (e) {
-    const { message } = e as Error;
+  } catch (error) {
+    const { message } = error as Error;
     throw new Error(
       message.startsWith("Not done")
         ? message
         : `Not done: the result would not read as his truth/ (${message}).`,
-      { cause: e }
+      { cause: error }
     );
   } finally {
     rmSync(scratch, { force: true, recursive: true });

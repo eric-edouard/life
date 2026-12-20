@@ -305,10 +305,12 @@ function preparePassages(
     ...tables().SEARCHED,
     ...tables().SEARCHED_MAIL,
   };
-  const selected = Object.keys(sources).filter((s) => !skipped.includes(s));
+  const selected = new Set(
+    Object.keys(sources).filter((s) => !skipped.includes(s))
+  );
   const active = cachedReaders(
     Object.fromEntries(
-      Object.entries(sources).filter(([source]) => selected.includes(source))
+      Object.entries(sources).filter(([source]) => selected.has(source))
     )
   );
   // Passages preserve complete chat runs even when a local date has several UTC intervals.

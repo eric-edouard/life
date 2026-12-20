@@ -157,20 +157,20 @@ function buildEventsCommand(slot: ExitSlot): Command {
           cursor: opts.cursor ?? null,
           name,
         });
-      } catch (e) {
+      } catch (error) {
         sub.outputHelp({ error: true });
-        console.error((e as Error).message);
+        console.error((error as Error).message);
         return 2;
       }
       try {
         console.log(JSON.stringify(await waitForEvents(poll)));
         return 0;
-      } catch (e) {
-        if (e instanceof ProtocolError) {
-          console.error(e.message);
+      } catch (error) {
+        if (error instanceof ProtocolError) {
+          console.error(error.message);
           return 2;
         }
-        throw e;
+        throw error;
       }
     },
     { options: ["--cursor <cursor>"] }
@@ -363,17 +363,17 @@ export function buildProgram(
       let change: DirectoryEntryChange;
       try {
         change = DirectoryEntryChange.parse(JSON.parse(raw));
-      } catch (e) {
+      } catch (error) {
         console.error(
-          `usage: bun life change-directory-entry '<json>'\n${(e as Error).message}`
+          `usage: bun life change-directory-entry '<json>'\n${(error as Error).message}`
         );
         return 2;
       }
       try {
         console.log(await changeDirectoryEntry(change));
         return 0;
-      } catch (e) {
-        console.error((e as Error).message);
+      } catch (error) {
+        console.error((error as Error).message);
         return 1;
       }
     }
@@ -395,9 +395,9 @@ export function buildProgram(
       let asked: AskedChange;
       try {
         asked = AskedChange.parse(JSON.parse(raw ?? ""));
-      } catch (e) {
+      } catch (error) {
         console.error(
-          `usage: bun life change-todo-item '<json>' | --check\n${(e as Error).message}`
+          `usage: bun life change-todo-item '<json>' | --check\n${(error as Error).message}`
         );
         return 2;
       }
@@ -426,8 +426,8 @@ export function buildProgram(
       await applyGoogleConnectDefaults(address);
       console.log(`Google: ${address} is signed in.`);
       return 0;
-    } catch (e) {
-      console.error((e as Error).message);
+    } catch (error) {
+      console.error((error as Error).message);
       return 1;
     }
   });
@@ -553,7 +553,7 @@ export function buildProgram(
 
   addSub(program, "install-speech <model>", slot, (model: string) =>
     refusingCommand(async () => {
-      const speech = hostPlatform.speech;
+      const { speech } = hostPlatform;
       if (!speech) {
         throw new Error("This computer has no local speech model to install.");
       }
@@ -561,7 +561,7 @@ export function buildProgram(
         throw new Error("Choose local transcription first.");
       }
       await speech.install(model, (step) => {
-        process.stdout.write(step + "\n");
+        process.stdout.write(`${step}\n`);
       });
       return 0;
     })
@@ -587,8 +587,8 @@ export function buildProgram(
     try {
       console.log(JSON.stringify(await lifeStatus(), null, 1));
       return 0;
-    } catch (e) {
-      console.error((e as Error).message);
+    } catch (error) {
+      console.error((error as Error).message);
       return 1;
     }
   });
@@ -638,12 +638,12 @@ export async function runCli(
       (slot) => buildProgram(extra, slot),
       [...userArgs]
     );
-  } catch (e) {
-    if (e instanceof OwnerWriteRefusedError) {
-      console.error(e.message);
+  } catch (error) {
+    if (error instanceof OwnerWriteRefusedError) {
+      console.error(error.message);
       return 2;
     }
-    throw e;
+    throw error;
   }
 }
 
@@ -684,7 +684,7 @@ export async function main(
     const code = await runCli(userArgs, extra);
     await drainReporting();
     process.exit(code);
-  } catch (e) {
-    await crashed(e);
+  } catch (error) {
+    await crashed(error);
   }
 }

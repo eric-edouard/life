@@ -505,7 +505,9 @@ function imageFilesOf(
   const preview = PREVIEWS.map((suffix) =>
     join(
       root,
-      ...["resources", "derivatives", uuid.slice(0, 1).toUpperCase()],
+      "resources",
+      "derivatives",
+      uuid.slice(0, 1).toUpperCase(),
       `${uuid}${suffix}.jpeg`
     )
   ).find((p) => existsSync(p));

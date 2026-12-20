@@ -231,9 +231,9 @@ async function chatOf(
     draft.to;
   const opened = chats.length
     ? undefined
-    : await send.opens?.(draft.to).catch((e: Error) => {
+    : await send.opens?.(draft.to).catch((error: Error) => {
         throw notDone(
-          `${s.name} couldn't say whether ${draft.to} exists: ${e.message}.`
+          `${s.name} couldn't say whether ${draft.to} exists: ${error.message}.`
         );
       });
   if (opened) {

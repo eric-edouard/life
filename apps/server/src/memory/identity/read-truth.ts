@@ -80,7 +80,7 @@ export const loadMe = async (data = OWNER_DATA_DIR) =>
 export function readMeSync(data = OWNER_DATA_DIR) {
   const file = join(data, "truth", "me.md");
   return existsSync(file)
-    ? parseOwnerText(readFileSync(file, "utf8"))
+    ? parseOwnerText(readFileSync(file, "utf-8"))
     : undefined;
 }
 
@@ -88,7 +88,7 @@ export function readMeSync(data = OWNER_DATA_DIR) {
 export const readMayKeep = (data = OWNER_DATA_DIR) => readMeSync(data)?.mayKeep;
 
 const keptOwnerEntry = keptReader((file) =>
-  existsSync(file) ? parseOwnerEntry(readFileSync(file, "utf8")) : undefined
+  existsSync(file) ? parseOwnerEntry(readFileSync(file, "utf-8")) : undefined
 );
 
 /** The owner's entry, kept until people.yaml changes; undefined when absent. */
@@ -122,7 +122,7 @@ export function readProjectAreas(data = OWNER_DATA_DIR) {
     : [];
   return new Map(
     names.flatMap((name) => {
-      const head = parseFrontmatter(readFileSync(join(dir, name), "utf8"));
+      const head = parseFrontmatter(readFileSync(join(dir, name), "utf-8"));
       const p = Project.safeParse(head?.data);
       return p.success ? [[p.data.id, p.data.area] as const] : [];
     })
@@ -133,7 +133,7 @@ export function readProjectAreas(data = OWNER_DATA_DIR) {
 export function readAreaIds(data = OWNER_DATA_DIR) {
   const file = join(data, "truth", "areas.yaml");
   return existsSync(file)
-    ? AreasFile.parse(parse(readFileSync(file, "utf8"))).areas.map((a) => a.id)
+    ? AreasFile.parse(parse(readFileSync(file, "utf-8"))).areas.map((a) => a.id)
     : [];
 }
 
@@ -158,9 +158,9 @@ async function readTruthFiles(data: string): Promise<Truth> {
   const { chats } = ChatsFile.parse(chatsRaw);
   const { areas } = AreasFile.parse(areasRaw);
   const { organizations } =
-    orgsRaw !== undefined
-      ? OrganizationsFile.parse(orgsRaw)
-      : { organizations: [] };
+    orgsRaw === undefined
+      ? { organizations: [] }
+      : OrganizationsFile.parse(orgsRaw);
   const names = projectFiles.filter((n) => n.endsWith(".md")).sort();
   const projects = await Promise.all(
     names.map(async (name) => {
@@ -449,7 +449,7 @@ export function readDirectoryChangesSince(
   ] as const) {
     const path = join(data, "truth", file);
     const now = keyed(
-      entriesOf(existsSync(path) ? readFileSync(path, "utf8") : "", key)
+      entriesOf(existsSync(path) ? readFileSync(path, "utf-8") : "", key)
     );
     const then = keyed(entriesOf(was(file), key));
     for (const [k, v] of now) {

@@ -120,16 +120,16 @@ export function openProjection(
         })
         .immediate();
       return { db, newer: versionOf(db) > o.version, rebuilt };
-    } catch (e) {
+    } catch (error) {
       db.close();
-      throw e;
+      throw error;
     }
   };
   try {
     return init();
-  } catch (e) {
-    if (!isRebuildable(e)) {
-      throw e;
+  } catch (error) {
+    if (!isRebuildable(error)) {
+      throw error;
     }
     const again = () => {
       removeProjection(path);
@@ -179,7 +179,7 @@ export function readCursorsUnder(db: Database, dir: string, separator = sep) {
     .query<CursorRow, [string, string]>(
       `select ${CURSOR_COLUMNS} from projection_cursors where path >= ? and path < ?`
     )
-    .all(prefix, `${prefix}\uffff`);
+    .all(prefix, `${prefix}\uFFFF`);
   return new Map(rows.map((r) => [r.path.slice(prefix.length), cursorOf(r)]));
 }
 
@@ -302,7 +302,7 @@ export function forgetCursor(db: Database, path: string, separator = sep) {
   const prefix = folderPrefix(path, separator);
   db.run(
     "delete from projection_cursors where path = ? or (path >= ? and path < ?)",
-    [path, prefix, `${prefix}\uffff`]
+    [path, prefix, `${prefix}\uFFFF`]
   );
 }
 

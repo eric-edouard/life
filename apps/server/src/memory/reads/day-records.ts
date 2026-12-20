@@ -168,7 +168,7 @@ export async function dayRecords(
     const parts = await readDayParts(day, shared);
     // The index is built earlier in the night; a run without it records nothing and says so.
     if (typeof parts === "string") {
-      throw new Error(parts);
+      throw new TypeError(parts);
     }
     const episodes = parts.episodes.map(({ episode }) => episode);
     if (episodes.length === 0) {

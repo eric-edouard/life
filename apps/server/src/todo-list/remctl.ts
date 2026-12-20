@@ -144,7 +144,7 @@ export const reminders: TodoListBackend = {
       c.title,
     ]);
     if (typeof r.numericId !== "number") {
-      throw new Error("remctl add: no reminder id in its answer");
+      throw new TypeError("remctl add: no reminder id in its answer");
     }
     const id = String(r.numericId);
     let error = partial(r);
@@ -192,11 +192,11 @@ export const reminders: TodoListBackend = {
     // Once a move gave it a new id, a failure is a partial: the record must keep the new id, or the moved reminder reads as his.
     const r =
       flags.length > 0
-        ? await remctl(["edit", num(to), ...flags]).catch((e: Error) => {
+        ? await remctl(["edit", num(to), ...flags]).catch((error: Error) => {
             if (to === id) {
-              throw e;
+              throw error;
             }
-            return { message: e.message, status: "partial" };
+            return { message: error.message, status: "partial" };
           })
         : {};
     return { error: partial(r), id: to };

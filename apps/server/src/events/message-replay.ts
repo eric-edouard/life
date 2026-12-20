@@ -54,11 +54,11 @@ export function parseMessageCursor(s: string | undefined): {
   return { positions, replay };
 }
 
-type ReplayableSource = {
+interface ReplayableSource {
   incoming: NonNullable<Descriptor["incoming"]>;
   name: SourceName;
   read: (since: Date, before?: Date) => SourceEvent[];
-};
+}
 
 /** Pages `s.incoming()` from `realEnd` to collect every live row id at `rowid >= realEnd` (each call caps at 501 rows). */
 function collectLiveIds(

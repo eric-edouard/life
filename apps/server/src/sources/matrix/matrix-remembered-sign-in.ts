@@ -192,8 +192,8 @@ async function startWith(
           setStarted(n.name, { retryAt: now + RETRY_EVERY });
         }
       })
-      .catch((e: Error) =>
-        log("run.error", { ...errorOf(e), step: "watch.sign-back-in" })
+      .catch((error: Error) =>
+        log("run.error", { ...errorOf(error), step: "watch.sign-back-in" })
       );
   } catch {
     // The bridge not answering, or refusing a call (a 4xx): no word on his password, which stays for a try soon.

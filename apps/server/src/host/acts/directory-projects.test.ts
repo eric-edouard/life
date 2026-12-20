@@ -411,7 +411,7 @@ test("project edit refuses traversal and non-slug ids without touching scratch o
         })
       ).rejects.toThrow("lowercase-slug");
     }
-    expect(readFileSync(outside, "utf8")).toBe(original);
+    expect(readFileSync(outside, "utf-8")).toBe(original);
     expect(file("me.md")).toBe(meBefore);
     expect(directoryLog()).toBe(logBefore);
   } finally {

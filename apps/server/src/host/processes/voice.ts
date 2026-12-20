@@ -407,8 +407,8 @@ export function prepareVoiceSecrets(
   if (installed) {
     try {
       prepare();
-    } catch (e) {
-      log("run.error", { ...errorOf(e), step: "voice.secrets" });
+    } catch (error) {
+      log("run.error", { ...errorOf(error), step: "voice.secrets" });
     }
   }
 }
@@ -675,8 +675,8 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
       () => Promise.resolve(""),
       async () => undefined
     );
-  } catch (e) {
-    return { line: (e as Error).message };
+  } catch (error) {
+    return { line: (error as Error).message };
   }
   const [children, answering] = await Promise.all([
     Promise.all(

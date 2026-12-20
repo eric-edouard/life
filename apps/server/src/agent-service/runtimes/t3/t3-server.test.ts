@@ -319,7 +319,7 @@ describe("starting and stopping", () => {
     const f = fakeDeps({});
     const server = await startT3Server(f.deps, { base, files, port: 46_204 });
     expect(server.url).toBe("http://127.0.0.1:46204");
-    expect(readFileSync(f.pipe, "utf8")).toBe(
+    expect(readFileSync(f.pipe, "utf-8")).toBe(
       f.launches[0]?.bootstrap ?? "missing"
     );
     expect(held(join(base, "launcher.lock"))?.pid).toBe(String(process.pid));

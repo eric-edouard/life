@@ -86,7 +86,7 @@ export async function readFeed(source: string) {
     }
     text = await res.text();
   } else {
-    text = await readFile(at, "utf8");
+    text = await readFile(at, "utf-8");
   }
   return ((JSON.parse(text) as { Assets?: FeedAsset[] }).Assets ?? []).filter(
     (a) => a.PackageId === PACKAGE_ID

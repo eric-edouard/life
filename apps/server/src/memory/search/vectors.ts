@@ -38,12 +38,12 @@ export async function embedQuery(
   try {
     const [vector] = await embedder.embed([words], "query");
     return { vector };
-  } catch (e) {
+  } catch (error) {
     return {
       note:
-        (e as Error).name === "TimeoutError"
+        (error as Error).name === "TimeoutError"
           ? "(by words only: the embedder did not answer in time)"
-          : `(by words only: the embedder is down: ${(e as Error).message})`,
+          : `(by words only: the embedder is down: ${(error as Error).message})`,
     };
   }
 }

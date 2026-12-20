@@ -279,7 +279,7 @@ test("a bridge's config is written 0600, its last state kept once a day beside i
   writeBridgeConfig(path, { bridge: { a: 2 } });
   const dated = readdirSync(dir).filter((f) => f.startsWith("config.yaml."));
   expect(dated).toHaveLength(1);
-  expect(readFileSync(join(dir, dated[0] as string), "utf8")).toBe(
+  expect(readFileSync(join(dir, dated[0] as string), "utf-8")).toBe(
     "bridge: {}\n"
   );
   for (const f of ["config.yaml", dated[0] as string]) {
@@ -303,8 +303,8 @@ test("parseAppKeyValues allowlists pending paths, validates types, trims values,
       "network.api_hash": "hash123",
       "network.api_id": "42",
     });
-  } catch (e) {
-    unexpectedErr = (e as Error).message;
+  } catch (error) {
+    unexpectedErr = (error as Error).message;
   }
   expect(unexpectedErr).toBe("Not done: unexpected key for Telegram.");
   expect(unexpectedErr).not.toContain("appservice.port");
@@ -343,14 +343,14 @@ test("syncBundledBridge copies when missing or changed, skips when identical, an
   const bin = join(dir, "bridge");
   put(built, "v1-binary");
   expect(syncBundledBridge(built, bin)).toBe(true);
-  expect(readFileSync(bin, "utf8")).toBe("v1-binary");
+  expect(readFileSync(bin, "utf-8")).toBe("v1-binary");
   expect(existsSync(`${bin}.new`)).toBe(false);
 
   expect(syncBundledBridge(built, bin)).toBe(false);
 
   put(built, "v2-binary");
   expect(syncBundledBridge(built, bin)).toBe(true);
-  expect(readFileSync(bin, "utf8")).toBe("v2-binary");
+  expect(readFileSync(bin, "utf-8")).toBe("v2-binary");
   expect(existsSync(`${bin}.new`)).toBe(false);
 });
 

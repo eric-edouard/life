@@ -111,18 +111,23 @@ export async function startDescriber() {
   // Background priority: it runs for minutes beside his work.
   const proc = Bun.spawn(
     [
-      ...["taskpolicy", "-b", server, "-m", model as string],
-      ...["--mmproj", projector as string, "--host", "127.0.0.1"],
-      ...[
-        "--port",
-        String(PORT),
-        "-ngl",
-        "99",
-        "--parallel",
-        "1",
-        "-c",
-        "4096",
-      ],
+      "taskpolicy",
+      "-b",
+      server,
+      "-m",
+      model as string,
+      "--mmproj",
+      projector as string,
+      "--host",
+      "127.0.0.1",
+      "--port",
+      String(PORT),
+      "-ngl",
+      "99",
+      "--parallel",
+      "1",
+      "-c",
+      "4096",
     ],
     { env: cliEnv(), stderr: "ignore", stdout: "ignore", windowsHide: true }
   );
@@ -144,9 +149,9 @@ export async function startDescriber() {
       }
       await Bun.sleep(1000);
     }
-  } catch (e) {
+  } catch (error) {
     await stop();
-    throw e;
+    throw error;
   }
   return {
     describe: (image: Uint8Array, prompt: string) =>
