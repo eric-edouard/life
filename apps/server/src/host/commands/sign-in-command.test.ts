@@ -11,6 +11,7 @@ import { join } from "node:path";
 
 import { WINDOWS } from "../../core/platform";
 import { signInCodex } from "../../models/providers/codex";
+import type { CodexResolveResult } from "../../models/providers/codex-binary";
 import { runCommander } from "./cli-output";
 import type { ManagedCodexAuth } from "./sign-in-command";
 import { buildSignInCommand } from "./sign-in-command";
@@ -231,14 +232,23 @@ await child.exited;
           signInCodex({
             codexHome: join(dir, "codex-home"),
             isOwn: false,
-            resolveBinary: () =>
+            resolveBinary: (): Promise<CodexResolveResult> =>
               Promise.resolve({
                 binary: {
-                  fingerprint: "test",
+                  identity: {
+                    ctimeMs: 1,
+                    dev: 1,
+                    ino: 1,
+                    mtimeMs: 1,
+                    path: fakeCodex,
+                    sha256: "test",
+                    size: 1,
+                  },
+                  sourcePath: fakeCodex,
                   stagedPath: fakeCodex,
-                  version: "1.0.0",
                 },
                 ok: true,
+                rejections: [],
               }),
             signal: deps?.signal,
           }),
