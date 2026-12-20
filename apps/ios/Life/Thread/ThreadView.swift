@@ -13,6 +13,8 @@ struct ThreadView: View {
     @State private var isNearTop = false
     @State private var isDragging = false
     @State private var hasUserScrolled = false
+    @State private var prependAnchorID: UUID?
+    @State private var scrollOffset = ScrollOffset()
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
@@ -126,21 +128,24 @@ struct ThreadView: View {
         }
     }
 
-    private struct ScrollSnapshot: Equatable {
+    private final class ScrollOffset {
+        var top: CGFloat = 0
+    }
+
+    private struct ScrollEdges: Equatable {
         let isAtBottom: Bool
         let isNearTop: Bool
-        let contentHeight: Int
-        let contentTop: CGFloat
+    }
 
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.isAtBottom == rhs.isAtBottom
-                && lhs.isNearTop == rhs.isNearTop
-                && lhs.contentHeight == rhs.contentHeight
-        }
+    private func loadEarlierIfNeeded(firstID: UUID?) {
+        guard isNearTop, hasUserScrolled, !isDragging, thread.hasEarlier, !thread.isLoadingEarlier else { return }
+        if let firstID { prependAnchorID = firstID }
+        Task { await thread.loadEarlier() }
     }
 
     var body: some View {
         let timeline = thread.timeline(calendar: calendar)
+        let anchorID = prependAnchorID ?? timeline.lines.first?.turnID
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
@@ -151,10 +156,23 @@ struct ThreadView: View {
                 }
                 if timeline.lines.isEmpty { empty }
                 ForEach(timeline.lines, id: \.turnID) { item in
-                    line(item, of: timeline).id(item.turnID)
+                    line(item, of: timeline)
+                        .id(item.turnID)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            item.turnID == anchorID ? proxy.frame(in: .named("threadStack")).minY : 0
+                        } action: { oldY, newY in
+                            guard item.turnID == prependAnchorID, !isAtBottom else { return }
+                            let delta = newY - oldY
+                            guard delta > 0.5 else { return }
+                            let targetY = max(0, scrollOffset.top + delta)
+                            scrollOffset.top = targetY
+                            position.scrollTo(y: targetY)
+                        }
                 }
                 Notices()
             }
+            .scrollTargetLayout()
+            .coordinateSpace(name: "threadStack")
             .frame(maxWidth: Metrics.cardReadingWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
             .padding(.leading, catalog.number("thread.gutter"))
@@ -174,40 +192,31 @@ struct ThreadView: View {
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
         .defaultScrollAnchor(isAtBottom ? .bottom : .top, for: .sizeChanges)
-        .onScrollGeometryChange(for: ScrollSnapshot.self) { geometry in
+        .onScrollGeometryChange(for: ScrollEdges.self) { geometry in
+            scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
             let atBottom =
                 geometry.visibleRect.maxY - geometry.contentInsets.bottom
                 >= geometry.contentSize.height - Metrics.tapTarget
             let nearTop = geometry.contentOffset.y <= -geometry.contentInsets.top + geometry.containerSize.height
-            return ScrollSnapshot(
-                isAtBottom: atBottom, isNearTop: nearTop,
-                contentHeight: Int(geometry.contentSize.height.rounded()),
-                contentTop: geometry.contentOffset.y + geometry.contentInsets.top)
-        } action: { old, new in
-            isAtBottom = new.isAtBottom
-            isNearTop = new.isNearTop
-            thread.isAtBottom = new.isAtBottom
-            if new.isAtBottom {
+            return ScrollEdges(isAtBottom: atBottom, isNearTop: nearTop)
+        } action: { _, edges in
+            isAtBottom = edges.isAtBottom
+            isNearTop = edges.isNearTop
+            thread.isAtBottom = edges.isAtBottom
+            if edges.isAtBottom {
+                prependAnchorID = nil
                 thread.keepsBottomOnGrowth = true
-            } else if old.isAtBottom {
-                thread.keepsBottomOnGrowth = false
-            } else {
-                let delta = CGFloat(new.contentHeight - old.contentHeight)
-                if delta > 0, thread.keepsBottomOnGrowth {
-                    position.scrollTo(y: max(0, new.contentTop + delta))
-                }
             }
-            if new.isNearTop, hasUserScrolled, !isDragging, thread.hasEarlier, !thread.isLoadingEarlier {
-                Task { await thread.loadEarlier() }
-            }
+            loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
         }
         .onScrollPhaseChange { _, phase in
             isDragging = phase == .interacting
             if phase == .interacting {
                 hasUserScrolled = true
+                prependAnchorID = nil
                 if !isAtBottom { thread.keepsBottomOnGrowth = false }
-            } else if isNearTop, hasUserScrolled, thread.hasEarlier, !thread.isLoadingEarlier {
-                Task { await thread.loadEarlier() }
+            } else {
+                loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
             }
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
