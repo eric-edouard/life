@@ -8,11 +8,32 @@ struct ComputerStep: View {
     let setup: Setup
 
     var body: some View {
-        SetupPage(setup: setup, answer: setup.computerAnswer, act: { setup.begin() }) {
+        let progress = setup.host.progress
+        SetupPage(
+            setup: setup, answer: setup.computerAnswer, isAnswerOn: !progress.isSaving,
+            act: {
+                progress.reached(.computer)
+                setup.begin()
+            }
+        ) {
             Part(at: 0) { Mark() }
             Part(at: 1) { Question("Welcome to Life") }
             Part(at: 2) {
                 Lead("Life keeps your memory on this Mac. Nothing of yours goes anywhere you don’t choose.")
+            }
+            if !progress.paired {
+                VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
+                    Toggle("Share setup progress", isOn: Binding(get: { progress.isOn }, set: { progress.set($0) }))
+                        .toggleStyle(.switch)
+                        .disabled(!progress.isReady || progress.isSaving)
+                    PrivacyLine(
+                        "Until you pair your phone, Life sends steps, outcomes and wait times to its developer via PostHog EU. Your answers and accounts stay private."
+                    )
+                    if progress.failed {
+                        Text("Life couldn’t save this choice. Sharing is paused.")
+                            .foregroundStyle(Brand.flag)
+                    }
+                }
             }
             Part(at: 3) {
                 Tile {

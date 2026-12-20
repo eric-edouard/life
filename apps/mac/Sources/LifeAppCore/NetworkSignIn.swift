@@ -20,14 +20,16 @@ public final class NetworkSignIn {
     /// Life's first answer, so a later start (another way) never claims it again.
     public private(set) var isDownloadingServer: Bool
     private var activeFlow: String?
+    private let progress: SetupProgress?
     private let call: @Sendable (SignInRequest) async throws -> SignInReply
     private var task: Task<Void, Never>?
     private var isStopped = false
 
     public init(
         network: String, isDownloadingServer: Bool = false,
-        call: @escaping @Sendable (SignInRequest) async throws -> SignInReply
+        progress: SetupProgress? = nil, call: @escaping @Sendable (SignInRequest) async throws -> SignInReply
     ) {
+        self.progress = progress
         self.network = network
         self.isDownloadingServer = isDownloadingServer
         self.call = call
@@ -57,6 +59,16 @@ public final class NetworkSignIn {
 
     /// Internal, not private, so the tests drive one exchange to its end with `await`.
     func run(_ first: SignInRequest) async {
+        let end = network == "whatsapp" ? progress?.start(.qr, at: .messaging) : nil
+        defer {
+            if isStopped || Task.isCancelled {
+                end?(.cancelled)
+            } else if case .failed = phase {
+                end?(.failed)
+            } else {
+                end?(.ok)
+            }
+        }
         var request = first
         while !isStopped, !Task.isCancelled {
             let reply: SignInReply

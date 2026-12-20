@@ -11,7 +11,10 @@ extension Setup {
 
     /// The cloud folders this Mac already has (`life backup folders`), the first one picked.
     public func readFolders() async {
-        folders = await readAnswer(["backup", "folders"], as: [CloudFolder].self, operation: .backupFolders) ?? []
+        let end = host.progress.start(.folders, at: .backup)
+        let answer = await readAnswer(["backup", "folders"], as: [CloudFolder].self, operation: .backupFolders)
+        end(answer == nil ? .failed : .ok)
+        folders = answer ?? []
         if folder == nil { folder = folders.first }
     }
 

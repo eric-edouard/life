@@ -341,3 +341,48 @@ describe("setup reporting", () => {
     }
   });
 });
+
+test("Mac waits for Start, rejects arbitrary fields and stops even pending work on opt-out or pairing", () => {
+  for (const paired of [true, false]) {
+    const { reporter, sent, state } = fakeReporter({});
+    expect(reporter.mac(["status"])).toBe("on");
+    reporter.mac(["sources"]);
+    reporter.mac(["computer", "extra"]);
+    expect(sent).toEqual([]);
+    reporter.mac(["computer"]);
+    reporter.mac(["sources"]);
+    for (const fields of [
+      ["sources", "private@example.test", "ok", "2"],
+      ["sources", "sources-save", "error text", "2"],
+      ["sources", "sources-save", "ok", "/folder"],
+      ["sources", "sources-save", "ok", "2", "extra"],
+      ["unknown"],
+    ]) {
+      expect(reporter.mac(fields)).toBe("invalid");
+    }
+    reporter.mac(["sources", "sources-save", "failed", "3"]);
+    reporter.mac(["messaging", "whatsapp-qr", "stalled", "120"]);
+    state.finished = paired;
+    if (!paired) {
+      state.stored = false;
+    }
+    reporter.mac(["messaging", "whatsapp-qr", "ok", "123"]);
+    reporter.mac(["computer"]);
+    expect(state.stored).toBe(false);
+    expect(
+      sent.map(({ event, properties: p }) => [
+        event,
+        p.step,
+        p.command,
+        p.outcome,
+        p.seconds,
+      ])
+    ).toEqual([
+      ["setup_started", undefined, undefined, undefined, undefined],
+      ["setup_step", "computer", undefined, undefined, undefined],
+      ["setup_step", "sources", undefined, undefined, undefined],
+      ["setup_command", "sources", "sources-save", "failed", 3],
+      ["setup_stalled", "messaging", "whatsapp-qr", undefined, 120],
+    ]);
+  }
+});

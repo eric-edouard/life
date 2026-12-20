@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+
+@testable import LifeAppCore
+
+@MainActor @Suite struct SetupProgressTests {
+    @Test("Start precedes the next step, waits stall, and late results stay silent after Off or pairing")
+    func captures() async throws {
+        for paired in [false, true] {
+            var events: [[String]] = []
+            let progress = SetupProgress(firstStall: .milliseconds(1)) { args in
+                if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+                if args[1] == "setup-report" { events.append(Array(args.dropFirst(2))) }
+                return (0, "", "")
+            }
+            progress.reached(.computer)
+            await progress.read()
+            #expect(events.isEmpty)
+            progress.reached(.computer)
+            progress.reached(.sources)
+            let end = progress.start(.google, at: .sources)
+            for _ in 0..<100 where events.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
+            end(.failed)
+            await progress.pending?.value
+            #expect(
+                events.map { Array($0.prefix(3)) } == [
+                    ["computer"], ["sources"], ["sources", "connect-google", "stalled"],
+                    ["sources", "connect-google", "failed"],
+                ])
+            #expect(events.suffix(2).allSatisfy { $0.count == 4 && Int($0[3]) != nil })
+            let late = progress.start(.qr, at: .messaging)
+            if paired { await progress.stopAtPairing() } else { progress.set(false) }
+            late(.ok)
+            progress.reached(.backup)
+            await progress.pending?.value
+            #expect(events.count == 4)
+        }
+    }
+
+    @Test("The setup host maps sign-ins to fixed names and drops arguments, provider output and errors")
+    func providers() async throws {
+        var events: [[String]] = []
+        let host = SetupHost(
+            run: { args, _ in
+                if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+                if args[0] == "settings" { events.append(Array(args.dropFirst(2))) }
+                return (1, "private output", "private error")
+            },
+            stream: { _, line in
+                line("private URL"); return 0
+            },
+            computer: { fatalError() }, languageMode: { _, _ in fatalError() },
+            icloudAccounts: { "" }, open: { _ in }, activate: {}, closeWindow: {},
+            signIn: { _, _, _, _ in }, qrImage: { _ in nil },
+            defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        await host.progress.read()
+        _ = await host.run(["connect-google", "example@example.test"])
+        for provider in ["claude", "codex", "openrouter", "unknown"] {
+            _ = await host.stream(["sign-in", provider]) { _ in }
+        }
+        await host.progress.pending?.value
+        #expect(
+            events.map { Array($0.dropLast()) } == [
+                ["sources", "connect-google", "failed"], ["ai", "sign-in-claude", "ok"],
+                ["ai", "sign-in-codex", "ok"], ["ai", "sign-in-openrouter", "ok"],
+            ])
+        #expect(events.allSatisfy { Int($0.last ?? "") != nil })
+    }
+}

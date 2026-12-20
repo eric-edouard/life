@@ -16,6 +16,14 @@ struct SetupView: View {
         .background(Brand.bg)
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
+        .task { await setup.host.progress.read() }
+        .onChange(of: setup.catalog != nil && setup.host.progress.isReady ? setup.step : nil, initial: true) {
+            _, step in
+            if let step, step != .computer { setup.host.progress.reached(step) }
+        }
+        .onChange(of: setup.supervisor.info?.phonePaired) { _, paired in
+            if paired == true { Task { await setup.host.progress.stopAtPairing() } }
+        }
     }
 
     @ViewBuilder private var step: some View {

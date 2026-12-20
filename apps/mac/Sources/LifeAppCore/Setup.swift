@@ -234,10 +234,14 @@ public final class Setup {
     /// refused write throws what the helper said, so no caller goes on as if Life reads them.
     public func addSources(_ names: [String]) async throws(SettingRefused) -> Bool {
         guard !names.isEmpty else { return false }
+        let end = step == .sources ? host.progress.start(.sources, at: .sources) : nil
+        var outcome = SetupProgress.Outcome.ok
+        defer { end?(outcome) }
         await readSettings(refreshVoice: false)
         let new = names.filter { !sources.contains($0) }
         guard !new.isEmpty else { return false }
         guard await writeSetting("sources", sources + new) else {
+            outcome = .failed
             throw SettingRefused(why: saveWhy ?? "Life couldn't save that.")
         }
         return true

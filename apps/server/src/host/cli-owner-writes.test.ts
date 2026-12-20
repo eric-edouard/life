@@ -148,6 +148,7 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
         ["settings", "set", "mail", "true", "--said", "ok"],
         ["settings", "reset", "mail", "--said", "ok"],
         ["settings", "mac-step", "fda"],
+        ["settings", "setup-report", "computer"],
       ].map((args) =>
         expect(
           buildProgram().parseAsync(args, { from: "user" })
@@ -167,4 +168,15 @@ test("cli-subcommand-usage-exit-2: subcommand usage error exits 2 cleanly", asyn
   const { code, error } = await runInProcess(["settings", "get"]);
   expect(code).toBe(2);
   expect(error).toContain("missing required argument");
+});
+
+test("Mac setup can read the switch through the helper without starting a report", async () => {
+  const output = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const { code } = await runInProcess(["settings", "setup-report", "status"]);
+    expect(code).toBe(0);
+    expect(output).toHaveBeenCalledWith('"on"');
+  } finally {
+    output.mockRestore();
+  }
 });

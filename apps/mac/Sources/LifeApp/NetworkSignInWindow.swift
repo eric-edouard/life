@@ -37,10 +37,11 @@ enum NetworkSignInWindow {
     @MainActor
     static func show(
         network: String, title: String, isDownloadingServer: Bool = false, supervisor: Supervisor,
-        onDone: (@MainActor () -> Void)? = nil
+        progress: SetupProgress? = nil, onDone: (@MainActor () -> Void)? = nil
     ) {
         close()
-        let signIn = NetworkSignIn(network: network, isDownloadingServer: isDownloadingServer) { request in
+        let signIn = NetworkSignIn(network: network, isDownloadingServer: isDownloadingServer, progress: progress) {
+            request in
             guard let status = await MainActor.run(body: { supervisor.info?.status }) else {
                 throw NetworkSignInError.unreachable
             }

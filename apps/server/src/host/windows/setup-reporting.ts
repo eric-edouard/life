@@ -17,8 +17,7 @@ import { isSetUp } from "../setup/init";
 import { REFUSED_HELPER } from "./children";
 
 // Setup's progress, reported to Life's developer while setup is unfinished (`reporting.setup`, on until he refuses it on
-// setup's first screen or in Settings → General). Only the Windows setup page's server reports: Life.app's own setup
-// window runs its commands itself and sends nothing.
+// setup's first screen or in Settings → General). Windows reports from the page server, Life.app through its helper.
 
 /** The setup commands as reported: an allowlisted command's fixed first words, never its arguments. */
 const SETUP_REPORT_COMMANDS = [
@@ -74,11 +73,37 @@ const SupervisorStage = z.enum([
 ]);
 export type SupervisorStage = z.infer<typeof SupervisorStage>;
 
+// Life.app passes only these operation names. No helper arguments or output cross this boundary.
+const MacOperation = z.enum([
+  "backup-folders",
+  "connect-google",
+  "sign-in-claude",
+  "sign-in-codex",
+  "sign-in-openrouter",
+  "sources-save",
+  "voice-sign-in-chatgpt",
+  "whatsapp-enable",
+  "whatsapp-qr",
+]);
+const MacStep = z.enum(SETUP_CATALOG.pages);
+const MacReport = z.union([
+  z.tuple([MacStep]),
+  z.tuple([
+    MacStep,
+    MacOperation,
+    z.enum(["ok", "failed", "cancelled", "stalled"]),
+    z
+      .string()
+      .regex(/^[0-9]{1,8}$/u)
+      .transform(Number),
+  ]),
+]);
+
 const Seconds = z.int().nonnegative();
 /** Every field an event may carry: fixed words and whole numbers alone, nothing he typed and nothing a command printed. */
 const SetupProperties = z
   .object({
-    command: SetupCommand.optional(),
+    command: z.union([SetupCommand, MacOperation]).optional(),
     error: z.enum(["job_refused"]).optional(),
     exit_code: z.int().optional(),
     outcome: z.enum(["ok", "failed", "cancelled"]).optional(),
@@ -157,7 +182,7 @@ let isSettingsBusy = false;
 const DEFAULTS: SetupReportingDeps = {
   everyStallMs: STALL_MS.every,
   firstStallMs: STALL_MS.first,
-  isFinished: () => isSetUp() && hasPairedPhone(),
+  isFinished: () => (!hostPlatform.windows || isSetUp()) && hasPairedPhone(),
   now: () => clock().getTime(),
   read: () => settings().reporting?.setup,
   send: sendToDeveloper,
@@ -282,6 +307,42 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
         /** A line came: the command is not silent. */
         line: arm,
       };
+    },
+    /** A fresh helper per event. Only Start on the welcome screen may mint the first ID.
+     * Pairing retires it silently, even when a command was still running. */
+    mac(args: readonly string[]): string {
+      const stored = d.read();
+      if (d.isFinished()) {
+        if (stored !== false) {
+          d.write(false);
+        }
+        return "paired";
+      }
+      if (stored === false) {
+        return "off";
+      }
+      if (args.length === 1 && args[0] === "status") {
+        return "on";
+      }
+      const parsed = MacReport.safeParse(args);
+      if (!parsed.success) {
+        return "invalid";
+      }
+      const [step, command, outcome, seconds] = parsed.data;
+      if (
+        !SetupConsent.safeParse(stored).success &&
+        (step !== "computer" || command)
+      ) {
+        return "inactive";
+      }
+      if (!command) {
+        emit("setup_step", { step });
+      } else if (outcome === "stalled") {
+        emit("setup_stalled", { command, seconds, step });
+      } else {
+        emit("setup_command", { command, outcome, seconds, step });
+      }
+      return "on";
     },
     /** Setup's state was read: once finished, turn the switch off, and say so with how long it took when it had reported. */
     progress(): void {

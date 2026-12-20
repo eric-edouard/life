@@ -517,7 +517,7 @@
       "value": true
     },
     {
-      "caption": "Windows setup steps to PostHog EU, until done",
+      "caption": "Mac and Windows setup steps to PostHog EU, until done",
       "control": {
         "kind": "switch"
       },
@@ -526,7 +526,7 @@
         "default": "On until setup is done, with an off switch on setup's first screen.",
         "effect": "PostHog sees your connection address and a random ID for this switch. Life stops on its own once Life is set up and a phone is paired. Turn it off to stop and forget the ID.",
         "title": "Share setup progress",
-        "what": "While setup on Windows is unfinished, Life tells its developer which step you are on, whether a setup step finished, failed or stalled, and how long it took. Your name, answers, accounts and messages stay private."
+        "what": "While setup is unfinished, Life tells its developer which step you are on, whether a setup step finished, failed or stalled, and how long it took. Your name, answers, accounts and messages stay private."
       },
       "isChanged": false,
       "key": "reporting.setup",

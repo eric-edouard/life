@@ -397,13 +397,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   personal content, device identifiers or names, or query text. Local backups omit every ID and keep only his Off.
   With no project token configured in the build no switch transmits anything.
   A third switch, Share setup progress (`reporting.setup`, `host/windows/setup-reporting.ts`), is on by default while
-  setup is unfinished (Life not yet set up, or no phone paired) and only on Windows, where the setup page's server sends
-  it; Life.app's setup sends nothing. It is shown with an off switch on the setup page's first screen and in
+  setup is unfinished. On Mac, Start on the welcome screen begins reporting through the helper. Pairing stops it
+  without a final event. Windows reports through the setup page server. Both show the switch on the first screen and in
   Settings → General. It sends, under its own random ID drawn at its first event: `setup_started`; `setup_step` (one of
   setup's page ids); `setup_command` (a setup command's fixed first words such as `install-speech` or `sign-in-claude`,
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
-  last page id reached; `setup_finished` (seconds since the first event); and, from the Windows supervisor
+  page id. On Mac these are fixed operations (source save, Google, Claude, Codex, OpenRouter and voice sign-ins,
+  WhatsApp Enable and QR sign-in, backup folder lookup). Mac measures elapsed wait even during output, without exit
+  codes. Windows also sends `setup_finished` (seconds since the first event); and, from the Windows supervisor
   (`host/windows/supervise.ts`), `supervisor_stage` (a stage it reached, such as `started`, `page_served`,
   `tray_started`, `first_reconcile`, `menu_told` or `gateway_started`) and `supervisor_error` (the fixed name of the
   step that failed, such as `minute` or `menu_read`, never its error), each once per start. Once setup is finished it turns itself

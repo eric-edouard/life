@@ -9,6 +9,7 @@ public struct SetupHost {
     /// One helper command to its end: its exit code, what it printed and its errors; `input` goes to its stdin.
     public typealias Ran = (code: Int32, out: String, err: String)
 
+    public let progress: SetupProgress
     let runHelper: @MainActor ([String], String?) async -> Ran
     let streamHelper: @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32
     let readComputer: @MainActor () async -> Result<Computer, HelperReadFailure>
@@ -30,6 +31,7 @@ public struct SetupHost {
     let sleep: @MainActor (Duration) async throws -> Void
 
     public init(
+        progress: SetupProgress? = nil,
         run: @escaping @MainActor ([String], String?) async -> Ran,
         stream: @escaping @MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32,
         computer: @escaping @MainActor () async -> Result<Computer, HelperReadFailure>,
@@ -43,6 +45,7 @@ public struct SetupHost {
         defaults: UserDefaults,
         sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
+        self.progress = progress ?? SetupProgress { await run($0, nil) }
         runHelper = run
         streamHelper = stream
         readComputer = computer
@@ -57,10 +60,26 @@ public struct SetupHost {
         self.sleep = sleep
     }
 
-    func run(_ args: [String], input: String? = nil) async -> Ran { await runHelper(args, input) }
+    func run(_ args: [String], input: String? = nil) async -> Ran {
+        let end = args.first == "connect-google" ? progress.start(.google, at: .sources) : nil
+        let result = await runHelper(args, input)
+        end?(result.code == 0 ? .ok : .failed)
+        return result
+    }
 
     func stream(_ args: [String], _ line: @escaping @MainActor (String) -> Void) async -> Int32 {
-        await streamHelper(args, line)
+        let operation: SetupProgress.Operation? =
+            switch args {
+            case ["sign-in", "claude"]: .claude
+            case ["sign-in", "codex"]: .codex
+            case ["sign-in", "openrouter"]: .openRouter
+            case ["voice", "sign-in-chatgpt"]: .voice
+            default: nil
+            }
+        let end = operation.map { progress.start($0, at: .ai) }
+        let code = await streamHelper(args, line)
+        end?(code == 0 ? .ok : .failed)
+        return code
     }
 
     func computer() async -> Result<Computer, HelperReadFailure> { await readComputer() }

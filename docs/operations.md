@@ -522,11 +522,12 @@ first.
 
 ## Setup progress
 
-Windows installs report setup's progress to PostHog EU while setup is unfinished (`reporting.setup`, `host/windows/setup-reporting.ts`;
+Mac and Windows installs report setup's progress to PostHog EU while setup is unfinished (`reporting.setup`, `host/windows/setup-reporting.ts`;
 what leaves is in `SECURITY.md`). One install is one `distinct_id`. Run these HogQL queries in PostHog's SQL editor or
 through `/api/projects/<id>/query/`.
 
-Each install, newest first: where it is, what failed, what stalled, and whether it finished.
+Mac starts on Start and stops silently at pairing. Only Windows reports completion. A Mac stall measures elapsed
+operation time (two minutes, then every ten), including browser and QR waits. It does not prove a hang.
 
 ```sql
 SELECT
@@ -538,6 +539,7 @@ SELECT
   countIf(event = 'setup_command' AND properties.outcome = 'failed') AS failed,
   countIf(event = 'setup_stalled') AS stalls,
   maxIf(toFloat(properties.seconds), event = 'setup_finished') AS finished_after_s,
+  any(properties.platform) AS platform,
   any(properties.$app_version) AS release
 FROM events
 WHERE event IN ('setup_started', 'setup_step', 'setup_command', 'setup_stalled', 'setup_finished')
