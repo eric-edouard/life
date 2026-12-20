@@ -1090,4 +1090,33 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.s.fake.steered).toHaveLength(1);
     expectOutcome(c, "No separate reply. See the answer in this conversation.");
   });
+
+  test("a wake-marked ask skips the duplicate server thread.heard push and delivers the answer directly", async () => {
+    using c = chain();
+    n += 1;
+    ask(
+      {
+        at: new Date().toISOString(),
+        quote: "hey Life, do you hear me?",
+        ref: `job${n}:0@x`,
+      },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        conversation: `conv_${n}`,
+        turns: [0],
+        wakeMarked: true,
+      },
+      "watch",
+      "heard its wake"
+    );
+    await c.run();
+    await c.toldMain(1);
+    expect(c.pushes.mock.calls).toEqual([]);
+    await c.finish();
+    const pushId = expect.stringMatching(PUSH_ID);
+    expect(c.pushes.mock.calls).toEqual([
+      [{ kind: "thread.answered", pushId }],
+    ]);
+  });
 });

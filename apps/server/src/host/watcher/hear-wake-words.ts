@@ -428,6 +428,7 @@ export const hear = async (
     );
   }
   for (const a of spans) {
+    const firstTurn = turns[a.turns[0] ?? -1];
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
       {
@@ -435,6 +436,7 @@ export const hear = async (
         confidence: a.confidence,
         conversation,
         turns: a.turns,
+        ...(firstTurn?.wake ? { wakeMarked: true } : {}),
       },
       "watch",
       "heard its wake",
