@@ -12,7 +12,11 @@ import {
   assertNoBundledToolShadow,
   runPackagedOnboarding,
 } from "./packaged-onboarding";
-import { parseLsofUdpAddresses } from "./pair-fixture";
+import {
+  parseLsofUdpAddresses,
+  parseProcNetListeningInodes,
+  parseProcNetUdpAddresses,
+} from "./pair-fixture";
 
 test("clean-env isolates directories, disables reporting via real settings + fail-closed proxy, and breaks raw git commit", () => {
   const clean = createCleanEnv({ hostileGit: true });
@@ -294,6 +298,39 @@ test("parseLsofUdpAddresses extracts direct loopback IPv4 and IPv6 addresses on 
     "[::1]:54322",
     "127.0.0.1:54323",
   ]);
+});
+
+test("Linux /proc/net socket parsers find listening TCP inodes and loopback UDP endpoints", () => {
+  const tcpSample = [
+    "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
+    "   0: 0100007F:C15C 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 123456 1 0000000000000000 100 0 0 10 0",
+    "   1: 0100007F:C15C 0100007F:9999 01 00000000:00000000 00:00000000 00000000  1000        0 999999 1 0000000000000000 100 0 0 10 0",
+    "   2: 00000000:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 555555 1 0000000000000000 100 0 0 10 0",
+  ].join("\n");
+  // 0xC15C === 49500
+  expect([...parseProcNetListeningInodes(tcpSample, 49_500)]).toStrictEqual([
+    "123456",
+  ]);
+
+  const pidInodes = new Set(["2001", "2002", "2003", "2004"]);
+  const udp4Sample = [
+    "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
+    "   0: 00000000:D431 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 2001 2 0000000000000000 0",
+    "   1: 0100007F:D433 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 2002 2 0000000000000000 0",
+    "   2: 0500000A:270F 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 2003 2 0000000000000000 0",
+    "   3: 00000000:1111 00000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 8888 2 0000000000000000 0",
+  ].join("\n");
+  expect(
+    parseProcNetUdpAddresses(udp4Sample, pidInodes, "ipv4", true)
+  ).toStrictEqual(["127.0.0.1:54321", "127.0.0.1:54323"]);
+
+  const udp6Sample = [
+    "  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode",
+    "   0: 00000000000000000000000000000000:D432 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000  1000        0 2004 2 0000000000000000 0",
+  ].join("\n");
+  expect(
+    parseProcNetUdpAddresses(udp6Sample, pidInodes, "ipv6", true)
+  ).toStrictEqual(["[::1]:54322"]);
 });
 
 test("genuine onboarding suite runs zero-fake init, loopback pairing, /mcp reads, clean stop, and persisted restart (packaged helper when LIFE_PACKAGED_HELPER is set)", async () => {

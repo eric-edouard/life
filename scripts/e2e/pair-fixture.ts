@@ -1,4 +1,6 @@
 import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { endianness } from "node:os";
 
 import type { Connection, Endpoint } from "@number0/iroh";
 import {
@@ -431,9 +433,176 @@ export function parseLsofUdpAddresses(stdout: string): string[] {
   return [...found];
 }
 
+const LSOF_CANDIDATES = [
+  "/usr/sbin/lsof",
+  "/usr/bin/lsof",
+  "/sbin/lsof",
+  "/bin/lsof",
+];
+
+function findLsofBinary(): string | undefined {
+  const onPath = Bun.which("lsof");
+  if (onPath !== null) {
+    return onPath;
+  }
+  return LSOF_CANDIDATES.find((candidate) => existsSync(candidate));
+}
+
+function readTextIfExists(path: string): string {
+  try {
+    return readFileSync(path, "utf-8");
+  } catch {
+    return "";
+  }
+}
+
+/** Parses `/proc/net/tcp` or `/proc/net/tcp6` lines for socket inodes listening (`st === 0A`) on `port`. */
+export function parseProcNetListeningInodes(
+  procNetTcpText: string,
+  port: number
+): Set<string> {
+  const inodes = new Set<string>();
+  for (const rawLine of procNetTcpText.split("\n").slice(1)) {
+    const parts = rawLine.trim().split(/\s+/u);
+    if (parts.length < 10 || parts[3] !== "0A") {
+      continue;
+    }
+    const localAddress = parts[1] ?? "";
+    const colon = localAddress.lastIndexOf(":");
+    if (colon <= 0) {
+      continue;
+    }
+    const localPort = Number.parseInt(localAddress.slice(colon + 1), 16);
+    const inode = parts[9];
+    if (localPort === port && inode !== undefined && inode !== "") {
+      inodes.add(inode);
+    }
+  }
+  return inodes;
+}
+
+/** Parses `/proc/net/udp` or `/proc/net/udp6` lines matching `inodes` into direct loopback `host:port` addresses. */
+export function parseProcNetUdpAddresses(
+  procNetUdpText: string,
+  inodes: ReadonlySet<string>,
+  family: "ipv4" | "ipv6",
+  littleEndian = endianness() === "LE"
+): string[] {
+  const loopbackV4 = littleEndian ? "0100007F" : "7F000001";
+  const loopbackV6 = littleEndian
+    ? "00000000000000000000000001000000"
+    : "00000000000000000000000000000001";
+  const mappedV4Loopback = littleEndian
+    ? "0000000000000000FFFF00000100007F"
+    : "00000000000000000000FFFF7F000001";
+  const mappedV4Any = littleEndian
+    ? "0000000000000000FFFF000000000000"
+    : "00000000000000000000FFFF00000000";
+
+  const found = new Set<string>();
+  for (const rawLine of procNetUdpText.split("\n").slice(1)) {
+    const parts = rawLine.trim().split(/\s+/u);
+    const inode = parts[9];
+    if (parts.length < 10 || inode === undefined || !inodes.has(inode)) {
+      continue;
+    }
+    const localAddress = parts[1] ?? "";
+    const colon = localAddress.lastIndexOf(":");
+    if (colon <= 0) {
+      continue;
+    }
+    const addrHex = localAddress.slice(0, colon).toUpperCase();
+    const port = Number.parseInt(localAddress.slice(colon + 1), 16);
+    if (!Number.isInteger(port) || port <= 0) {
+      continue;
+    }
+    if (family === "ipv4") {
+      if (addrHex === "00000000" || addrHex === loopbackV4) {
+        found.add(`127.0.0.1:${port}`);
+      }
+    } else if (
+      addrHex === "00000000000000000000000000000000" ||
+      addrHex === loopbackV6
+    ) {
+      found.add(`[::1]:${port}`);
+    } else if (addrHex === mappedV4Any || addrHex === mappedV4Loopback) {
+      found.add(`127.0.0.1:${port}`);
+    }
+  }
+  return [...found];
+}
+
+function readPidSocketInodes(pid: number): Set<string> {
+  const inodes = new Set<string>();
+  const fdDir = `/proc/${pid}/fd`;
+  let entries: string[];
+  try {
+    entries = readdirSync(fdDir);
+  } catch {
+    return inodes;
+  }
+  for (const entry of entries) {
+    try {
+      const target = readlinkSync(`${fdDir}/${entry}`);
+      const match = /^socket:\[(?<inode>\d+)\]$/u.exec(target);
+      if (match?.groups?.inode !== undefined) {
+        inodes.add(match.groups.inode);
+      }
+    } catch {
+      // fd closed or unreadable
+    }
+  }
+  return inodes;
+}
+
+function readLinuxGatewayFromProc(
+  port: number
+): { addresses: string[]; pid: number } | undefined {
+  const tcpInodes = new Set([
+    ...parseProcNetListeningInodes(readTextIfExists("/proc/net/tcp"), port),
+    ...parseProcNetListeningInodes(readTextIfExists("/proc/net/tcp6"), port),
+  ]);
+  if (tcpInodes.size === 0) {
+    return undefined;
+  }
+  let procEntries: string[];
+  try {
+    procEntries = readdirSync("/proc");
+  } catch {
+    return undefined;
+  }
+  for (const entry of procEntries) {
+    if (!/^\d+$/u.test(entry)) {
+      continue;
+    }
+    const pid = Number(entry);
+    const pidInodes = readPidSocketInodes(pid);
+    const ownsListener = [...tcpInodes].some((inode) => pidInodes.has(inode));
+    if (!ownsListener) {
+      continue;
+    }
+    const addresses = [
+      ...new Set([
+        ...parseProcNetUdpAddresses(
+          readTextIfExists("/proc/net/udp"),
+          pidInodes,
+          "ipv4"
+        ),
+        ...parseProcNetUdpAddresses(
+          readTextIfExists("/proc/net/udp6"),
+          pidInodes,
+          "ipv6"
+        ),
+      ]),
+    ];
+    return addresses.length > 0 ? { addresses, pid } : undefined;
+  }
+  return undefined;
+}
+
 /**
- * The gateway on this Windows or macOS runner (the process listening on the link's port) and its iroh endpoint's direct
- * loopback addresses, from its UDP sockets; none until the Mac link binds (up to 5 s after the first code).
+ * The gateway on this Windows, macOS, or Linux runner (the process listening on the link's port) and its iroh
+ * endpoint's direct loopback addresses, from its UDP sockets; none until the Mac link binds (up to 5 s after the first code).
  */
 export async function readGateway(
   link: string
@@ -465,8 +634,16 @@ if ($g) { Get-NetUDPEndpoint -OwningProcess $g.OwningProcess -ErrorAction Silent
     return addresses.length > 0 ? { addresses, pid } : undefined;
   }
 
+  const lsof = findLsofBinary();
+  if (lsof === undefined) {
+    if (process.platform === "linux") {
+      return readLinuxGatewayFromProc(port);
+    }
+    throw new Error("lsof binary not found on PATH or standard locations");
+  }
+
   const pidRun = Bun.spawn(
-    ["/usr/sbin/lsof", "-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
+    [lsof, "-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"],
     { stderr: "ignore", stdout: "pipe" }
   );
   const pidText = await within(
@@ -477,10 +654,10 @@ if ($g) { Get-NetUDPEndpoint -OwningProcess $g.OwningProcess -ErrorAction Silent
   if (!Number.isInteger(pid) || pid <= 0) {
     return undefined;
   }
-  const udpRun = Bun.spawn(
-    ["/usr/sbin/lsof", "-nP", "-a", "-p", String(pid), "-iUDP"],
-    { stderr: "ignore", stdout: "pipe" }
-  );
+  const udpRun = Bun.spawn([lsof, "-nP", "-a", "-p", String(pid), "-iUDP"], {
+    stderr: "ignore",
+    stdout: "pipe",
+  });
   const udpText = await within(
     "reading the gateway's UDP sockets",
     new Response(udpRun.stdout).text()
