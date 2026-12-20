@@ -155,7 +155,7 @@ export const ArtifactPreferences = z.strictObject({
 });
 export type ArtifactPreferences = z.infer<typeof ArtifactPreferences>;
 
-export const ArtifactPreferencesPatch = z.strictObject({
+export const artifactPreferencesPatchShape = {
   defaultShareDays: z.number().int().min(1).max(3650).nullable().optional(),
   designSkill: ArtifactDesignSkillName.nullable().optional(),
   designSkillOffer: ArtifactDesignSkillOfferPatch.optional(),
@@ -166,9 +166,18 @@ export const ArtifactPreferencesPatch = z.strictObject({
     .max(MAX_ARTIFACT_FOOTER_CHARS)
     .nullable()
     .optional(),
+  resetDesignSkill: z.literal(true).optional(),
   themeSwitch: z.boolean().optional(),
   useLifeTheme: z.boolean().optional(),
-});
+};
+
+export const ArtifactPreferencesPatch = z
+  .strictObject(artifactPreferencesPatchShape)
+  .refine(
+    (patch) =>
+      !(patch.resetDesignSkill === true && patch.designSkill !== undefined),
+    "Cannot combine resetDesignSkill with designSkill."
+  );
 export type ArtifactPreferencesPatch = z.infer<typeof ArtifactPreferencesPatch>;
 
 export const ArtifactAssetRecord = z.strictObject({

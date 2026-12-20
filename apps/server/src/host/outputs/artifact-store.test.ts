@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 
 import {
   defaultSkillRootsOf,
+  PINNED_FRONTEND_DESIGN_SOURCE,
   PUBLIC_ARTIFACT_HOSTING_ENABLED,
   readArtifactCapabilities,
 } from "./artifact-context";
@@ -554,5 +555,193 @@ describe("artifact-context: optional preferences, design skills and capabilities
     );
     expect(afterDecline.ok).toBe(false);
     expect(afterDecline.preferences.designSkillOffer.status).toBe("declined");
+  });
+
+  test("resetDesignSkill restores automatic discovery without reserving names, preserves unrelated prefs and offer history, and rejects conflicts", () => {
+    const baseDir = makeTempDir();
+    const skillsRoot = makeTempDir();
+    const autoSkillDir = join(skillsRoot, "auto");
+    const frontendDir = join(skillsRoot, "frontend-design");
+    mkdirSync(autoSkillDir, { recursive: true });
+    mkdirSync(frontendDir, { recursive: true });
+    writeFileSync(join(autoSkillDir, "SKILL.md"), "# auto\n", "utf8");
+    writeFileSync(join(frontendDir, "SKILL.md"), "# frontend-design\n", "utf8");
+
+    // "auto" is a valid custom skill name (not reserved).
+    updateArtifactPreferences(
+      {
+        defaultShareDays: 14,
+        designSkill: "auto",
+        designSkillOffer: {
+          decidedAt: "2026-12-20T12:00:00.000Z",
+          scope: "user",
+          source: "anthropics/skills",
+          status: "declined",
+          version: PINNED_FRONTEND_DESIGN_SOURCE.commit,
+        },
+        footer: null,
+        themeSwitch: false,
+        useLifeTheme: false,
+      },
+      baseDir
+    );
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.preferredAvailable
+    ).toBe("auto");
+
+    // Conflicting patches are rejected at the store boundary without mutating state.
+    expect(() =>
+      updateArtifactPreferences(
+        { designSkill: "auto", resetDesignSkill: true },
+        baseDir
+      )
+    ).toThrow("Cannot combine resetDesignSkill with designSkill.");
+    expect(() =>
+      updateArtifactPreferences(
+        { designSkill: null, resetDesignSkill: true },
+        baseDir
+      )
+    ).toThrow("Cannot combine resetDesignSkill with designSkill.");
+
+    // Reset after custom name returns to automatic discovery while keeping all other prefs and offer history.
+    const afterCustomReset = updateArtifactPreferences(
+      { resetDesignSkill: true },
+      baseDir
+    );
+    expect(afterCustomReset.designSkill).toBeUndefined();
+    expect(afterCustomReset).toMatchObject({
+      defaultShareDays: 14,
+      designSkillOffer: {
+        decidedAt: "2026-12-20T12:00:00.000Z",
+        scope: "user",
+        source: "anthropics/skills",
+        status: "declined",
+        version: PINNED_FRONTEND_DESIGN_SOURCE.commit,
+      },
+      footer: null,
+      themeSwitch: false,
+      useLifeTheme: false,
+    });
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.preferredAvailable
+    ).toBe("frontend-design");
+
+    // Explicit null opt-out still suppresses active skills, then resetDesignSkill restores automatic discovery.
+    updateArtifactPreferences({ designSkill: null }, baseDir);
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.preferredAvailable
+    ).toBeNull();
+    const afterNullReset = updateArtifactPreferences(
+      { resetDesignSkill: true },
+      baseDir
+    );
+    expect(afterNullReset.designSkill).toBeUndefined();
+    expect(afterNullReset.designSkillOffer.status).toBe("declined");
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.preferredAvailable
+    ).toBe("frontend-design");
+  });
+
+  test("pinnedFrontendDesignSource exposes verified commit, license and file digests only when offer is eligible", () => {
+    const baseDir = makeTempDir();
+    const skillsRoot = makeTempDir();
+
+    const eligible = readArtifactCapabilities({
+      baseDir,
+      skillRoots: [skillsRoot],
+    });
+    expect(eligible.designSkills.shouldOfferFrontendDesign).toBe(true);
+    expect(eligible.designSkills.pinnedFrontendDesignSource).toEqual({
+      commit: "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      directory: "skills/frontend-design/",
+      files: [
+        {
+          path: "SKILL.md",
+          sha256:
+            "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3",
+          url: "https://raw.githubusercontent.com/anthropics/skills/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design/SKILL.md",
+        },
+        {
+          path: "LICENSE.txt",
+          sha256:
+            "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          url: "https://raw.githubusercontent.com/anthropics/skills/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design/LICENSE.txt",
+        },
+      ],
+      license: "Apache-2.0",
+      name: "frontend-design",
+      repository: "anthropics/skills",
+      url: "https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba/skills/frontend-design",
+    });
+
+    // Ineligible when opted out, custom skill chosen, replacement installed, disabled, or already offered/declined/installed.
+    updateArtifactPreferences({ designSkill: null }, baseDir);
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.pinnedFrontendDesignSource
+    ).toBeNull();
+
+    updateArtifactPreferences({ designSkill: "custom-style" }, baseDir);
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.pinnedFrontendDesignSource
+    ).toBeNull();
+
+    updateArtifactPreferences({ resetDesignSkill: true }, baseDir);
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.pinnedFrontendDesignSource
+    ).toEqual(PINNED_FRONTEND_DESIGN_SOURCE);
+
+    const replacementDir = join(skillsRoot, "design-taste-frontend");
+    mkdirSync(replacementDir, { recursive: true });
+    writeFileSync(
+      join(replacementDir, "SKILL.md"),
+      "# design-taste-frontend\n",
+      "utf8"
+    );
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.pinnedFrontendDesignSource
+    ).toBeNull();
+    rmSync(replacementDir, { force: true, recursive: true });
+
+    const disabledFrontendDir = join(skillsRoot, "frontend-design");
+    mkdirSync(disabledFrontendDir, { recursive: true });
+    writeFileSync(
+      join(disabledFrontendDir, "SKILL.md"),
+      "---\nname: frontend-design\nenabled: false\n---\n",
+      "utf8"
+    );
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.pinnedFrontendDesignSource
+    ).toBeNull();
+    rmSync(disabledFrontendDir, { force: true, recursive: true });
+
+    recordDesignSkillOffer(
+      {
+        scope: "user",
+        source: PINNED_FRONTEND_DESIGN_SOURCE.repository,
+        version: PINNED_FRONTEND_DESIGN_SOURCE.commit,
+      },
+      baseDir
+    );
+    expect(
+      readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+        .designSkills.pinnedFrontendDesignSource
+    ).toBeNull();
+
+    for (const status of ["declined", "installed"] as const) {
+      updateArtifactPreferences({ designSkillOffer: { status } }, baseDir);
+      expect(
+        readArtifactCapabilities({ baseDir, skillRoots: [skillsRoot] })
+          .designSkills.pinnedFrontendDesignSource
+      ).toBeNull();
+    }
   });
 });

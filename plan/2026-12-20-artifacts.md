@@ -4,9 +4,9 @@ Created: 2026-12-20
 
 Updated: 2026-12-20
 
-Branch: t3/artifact-design-preferences
+Branch: t3/artifact-skill-reset
 
-PRs: #4070 (private previews, merged)
+PRs: #4070 (private previews, merged), #4077 (optional design preferences, merged)
 
 An artifact is a document or interactive page the owner makes with their agent. A published version is a self-contained snapshot that visitors can open in a browser while the owner's computer is online.
 
@@ -85,3 +85,7 @@ The current verifier accepts caller-supplied trust state. A valid signature agai
 First prove a protected reader and trust store with synthetic data, offline, using the actual installer and agent identity on each OS. Include initial key enrollment, replacement, rollback after restore, revocation after restart and the hostname-to-reader routing path including TLS key custody. Demonstrate a valid tapped revision and rejection of an agent-supplied replacement key, altered bytes, stale signed state and a substituted listener. Record host build and effective isolation mechanism. A simulated state machine or a successful private preview cannot pass this gate. If isolation needs elevated setup or additional egress, keep that platform private and revisit the design.
 
 Static review found no independent publisher identity on either platform. The macOS user LaunchAgent and Windows per-user startup run the host and full-access agent under the same account. Process groups and job objects manage lifetime. The existing web relay forwards HTTP-01 challenges to the host whose iroh and TLS keys live in user state. Reusing these keys would let the same authority control routing and certificate issuance. Require the protected publisher to own its own enrollment, relay identity, challenge responses, certificate keys and retirement state before the first live name. The synthetic publication suite passed 31 assertions with supplied trust state. This is not platform isolation proof.
+
+## Automatic selection and optional install
+
+The owner can ask to restore automatic skill selection after opting out or naming a replacement. Preserve other defaults and prior offer decisions. When an offer is eligible, supply the agent with the pinned upstream revision, paths, license and SHA-256 digests for the two files. Both files matched the reference installation during development. The agent must obtain explicit approval and verify the actual files before installation through the existing workflow. No automatic download or bundled skill.

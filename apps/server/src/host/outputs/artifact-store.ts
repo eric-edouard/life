@@ -101,16 +101,16 @@ export function updateArtifactPreferences(
   patch: ArtifactPreferencesPatch,
   baseDir = ARTIFACTS_DIR
 ): ArtifactPreferences {
-  const valid = ArtifactPreferencesPatchSchema.parse(patch);
+  const { resetDesignSkill, ...rest } =
+    ArtifactPreferencesPatchSchema.parse(patch);
   const stamped =
-    valid.designSkillOffer === undefined
-      ? valid
+    rest.designSkillOffer === undefined
+      ? rest
       : {
-          ...valid,
+          ...rest,
           designSkillOffer: {
-            ...valid.designSkillOffer,
-            decidedAt:
-              valid.designSkillOffer.decidedAt ?? clock().toISOString(),
+            ...rest.designSkillOffer,
+            decidedAt: rest.designSkillOffer.decidedAt ?? clock().toISOString(),
           },
         };
   const definedPatch = Object.fromEntries(
@@ -119,10 +119,14 @@ export function updateArtifactPreferences(
   mkdirSync(baseDir, { mode: 0o700, recursive: true });
   return withSyncLock(lockPathOf(baseDir), () => {
     const current = readArtifactPreferences(baseDir);
-    const next = ArtifactPreferencesSchema.parse({
+    const merged: Record<string, unknown> = {
       ...current,
       ...definedPatch,
-    });
+    };
+    if (resetDesignSkill === true) {
+      delete merged.designSkill;
+    }
+    const next = ArtifactPreferencesSchema.parse(merged);
     writeJson(prefsPathOf(baseDir), next);
     return next;
   });

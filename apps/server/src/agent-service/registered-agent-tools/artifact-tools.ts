@@ -11,7 +11,7 @@ import {
 import { folded, locate } from "../../memory/units/quote-check";
 import {
   ArtifactDraftInput,
-  ArtifactPreferencesPatch,
+  artifactPreferencesPatchShape,
 } from "../../wire/artifact-wire";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
@@ -26,7 +26,8 @@ import { registeredAgentTool } from "./registered-agent-tool";
 const escapeMarkdownLabel = (raw: string): string =>
   raw.replaceAll("[", "\\[").replaceAll("]", "\\]");
 
-const UpdatePreferencesInput = ArtifactPreferencesPatch.extend({
+const UpdatePreferencesInput = z.strictObject({
+  ...artifactPreferencesPatchShape,
   said: z.string().trim().min(1).max(8000).optional(),
 });
 
@@ -62,12 +63,14 @@ export function artifactToolsOf(
       name: "read_artifact_context",
       run: () => ({ ...readArtifactCapabilities() }),
       says: [
-        "Read effective artifact preferences, installed native design skills, one-time offer state, recent drafts and host capabilities before choosing an artifact format or calling `create_artifact_draft`.",
+        "Read artifact defaults, skills, drafts, capabilities and `pinnedFrontendDesignSource` before `create_artifact_draft`. Style offline first; install pinned skill via agent workflow only after approval (verify both files/scope, no overwrite).",
         [
           "Pure read: never installs skills, contacts the network or mutates state.",
-          "Returns effective style defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`), native design skills discovered across `CODEX_HOME/skills`, `~/.codex/skills`, `CLAUDE_CONFIG_DIR/skills`, `~/.claude/skills` and `~/.agents/skills` (respecting disabled, removed and replacement skills), `preferredAvailable`, `shouldOfferFrontendDesign`, `offerState`, recent private drafts and actual host preview/sharing capabilities.",
+          "Returns effective style defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`), native design skills discovered across `CODEX_HOME/skills`, `~/.codex/skills`, `CLAUDE_CONFIG_DIR/skills`, `~/.claude/skills` and `~/.agents/skills` (respecting disabled, removed and replacement skills), `preferredAvailable`, `shouldOfferFrontendDesign`, `pinnedFrontendDesignSource` (present only when eligible), `offerState`, recent private drafts and actual host preview/sharing capabilities.",
           "Prefer `preferredAvailable` when active for visual work, respecting local edits and replacements. Never block or delay offline artifact creation when no design skill is installed, offline or read-only: create immediately with built-in styling.",
-          "Only on a relevant full main turn when `shouldOfferFrontendDesign` is true, optionally offer a one-time trusted install of `frontend-design` without interrupting creation: identify the reviewed pinned source, version and install scope before downloading, verify integrity and license first, send no owner or artifact data in install requests, and record the offer once so ignored offers, refusal or later removal never nag or auto-reinstall. Public sharing stays off unless explicitly authorized.",
+          "Only on a relevant full main turn when `shouldOfferFrontendDesign` is true, optionally offer a one-time trusted install of `pinnedFrontendDesignSource` without interrupting creation.",
+          "Identify the reviewed source, version and install scope before downloading, install via the existing agent workflow only after explicit owner approval, verify both `SKILL.md` and `LICENSE.txt` SHA-256 integrity and license, never overwrite an existing skill, send no owner or artifact data in install requests, and record the offer once so ignored offers, refusal or later removal never nag or auto-reinstall.",
+          "Public sharing stays off unless explicitly authorized.",
         ].join(" "),
       ],
     }),
@@ -114,7 +117,7 @@ export function artifactToolsOf(
         }
       },
       says: [
-        "Compile and store one private offline artifact draft (`markdown` or standalone `html`) with optional inline local assets and per-artifact `style` overrides. Call `read_artifact_context` first; returns a `life:artifact:<id>/<rev>` preview link.",
+        "Store a private offline `markdown`/`html` draft (`life:artifact:<id>/<rev>`). Call `read_artifact_context` first; style offline immediately, never wait on installs (approved pinned skill installs verify both files/scope, no overwrite).",
         [
           "Call `read_artifact_context` first to honor standing preferences (`useLifeTheme`, `footer`, `themeSwitch`) and any active installed design skill (`preferredAvailable`). Pass `style` only for one-off overrides without changing standing defaults.",
           "Never delay offline creation waiting for a design skill: built-in Life or neutral styling works immediately offline with safe inline SVG and readable diagram fallbacks.",
@@ -151,6 +154,15 @@ export function artifactToolsOf(
         if (definedKeys.length === 0) {
           return {
             error: "Provide at least one artifact preference change to save.",
+          };
+        }
+
+        if (
+          patch.resetDesignSkill === true &&
+          patch.designSkill !== undefined
+        ) {
+          return {
+            error: "Cannot combine resetDesignSkill with designSkill.",
           };
         }
 
@@ -199,12 +211,13 @@ export function artifactToolsOf(
         return { preferences: updateArtifactPreferences(patch) };
       },
       says: [
-        "Update standing artifact defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`) or `designSkillOffer` on an active full main turn. Standing changes and `declined`/`installed` require quoting the owner's words in `said`.",
+        "Update standing artifact defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`, `resetDesignSkill`) or `designSkillOffer` on a full main turn (`said` required except `offered`).",
         [
           "Main session full turns only (never read-only, stopped or tap turns).",
           'To record that the one-time `frontend-design` install offer was made when `read_artifact_context` reports `shouldOfferFrontendDesign: true`, pass ONLY `designSkillOffer` with `status: "offered"` (plus reviewed `source`, `version`, `scope`); `said` is not required so an ignored offer or later removal never triggers repeated nags or automatic reinstallation.',
-          "Every other write — standing defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`) or recording `designSkillOffer` as `declined` or `installed` — requires the owner's actual current-turn request quoted in `said`.",
-          "For one-off artifact styling, pass `style` to `create_artifact_draft` instead of changing standing preferences. Only install a design skill on explicit owner approval after identifying source, version and scope, verifying integrity and license, and sending no user or artifact data. Cannot enable public hosting.",
+          "Every other write — standing defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`, `resetDesignSkill: true`) or recording `designSkillOffer` as `declined` or `installed` — requires the owner's actual current-turn request quoted in `said`.",
+          'Use `designSkill: null` to opt out of design skills, `designSkill: "<name>"` for a specific skill (no valid name is reserved), or `resetDesignSkill: true` (never combined with `designSkill` or quote-free `offered`) to return to automatic discovery while keeping all other preferences and offer history.',
+          "For one-off artifact styling, pass `style` to `create_artifact_draft` instead of changing standing preferences. Only install `pinnedFrontendDesignSource` via the existing agent workflow on explicit owner approval after identifying source, version and scope, verifying both files' integrity and license without overwriting, and sending no user or artifact data. Cannot enable public hosting.",
         ].join(" "),
       ],
     }),

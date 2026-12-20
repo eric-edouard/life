@@ -32,6 +32,52 @@ export interface DiscoveredDesignSkill {
   path: string;
 }
 
+export interface PinnedDesignSkillFile {
+  path: "SKILL.md" | "LICENSE.txt";
+  sha256: string;
+  url: string;
+}
+
+export interface PinnedDesignSkillSource {
+  commit: string;
+  directory: string;
+  files: readonly PinnedDesignSkillFile[];
+  license: string;
+  name: "frontend-design";
+  repository: string;
+  url: string;
+}
+
+const FRONTEND_DESIGN_COMMIT = "e4bb5d960d87126ff3b3a8af1a104b7db67560ba";
+
+/**
+ * Verified public upstream source for the optional `frontend-design` skill.
+ * Metadata only: Life never fetches or installs it; after explicit owner approval a full turn uses the existing
+ * agent install workflow, verifying both SHA-256 digests and license without overwriting existing skills.
+ */
+export const PINNED_FRONTEND_DESIGN_SOURCE: PinnedDesignSkillSource = {
+  commit: FRONTEND_DESIGN_COMMIT,
+  directory: "skills/frontend-design/",
+  files: [
+    {
+      path: "SKILL.md",
+      sha256:
+        "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3",
+      url: `https://raw.githubusercontent.com/anthropics/skills/${FRONTEND_DESIGN_COMMIT}/skills/frontend-design/SKILL.md`,
+    },
+    {
+      path: "LICENSE.txt",
+      sha256:
+        "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+      url: `https://raw.githubusercontent.com/anthropics/skills/${FRONTEND_DESIGN_COMMIT}/skills/frontend-design/LICENSE.txt`,
+    },
+  ],
+  license: "Apache-2.0",
+  name: "frontend-design",
+  repository: "anthropics/skills",
+  url: `https://github.com/anthropics/skills/tree/${FRONTEND_DESIGN_COMMIT}/skills/frontend-design`,
+};
+
 export interface ArtifactCapabilitiesSnapshot {
   capabilities: {
     diagramRenderer: "readable-fallback";
@@ -52,6 +98,7 @@ export interface ArtifactCapabilitiesSnapshot {
   designSkills: {
     installed: DiscoveredDesignSkill[];
     offerState: ArtifactPreferences["designSkillOffer"];
+    pinnedFrontendDesignSource: PinnedDesignSkillSource | null;
     preferredAvailable: string | null;
     shouldOfferFrontendDesign: boolean;
   };
@@ -370,6 +417,9 @@ export function readArtifactCapabilities(
     designSkills: {
       installed,
       offerState: preferences.designSkillOffer,
+      pinnedFrontendDesignSource: shouldOfferFrontendDesign
+        ? PINNED_FRONTEND_DESIGN_SOURCE
+        : null,
       preferredAvailable,
       shouldOfferFrontendDesign,
     },
