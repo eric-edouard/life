@@ -16,6 +16,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test WhatsApp without an account
+        working-directory: apps/whatsapp-link
+        env:
+          GOTOOLCHAIN: auto
+          CGO_ENABLED: "0"
+        run: go test -mod=readonly ./...
       # Runs without the dependencies: it starts tray.ps1 from the checkout.
       - name: Probe the tray on the interactive desktop
         timeout-minutes: 5
@@ -194,6 +200,9 @@ jobs:
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
           $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
+          foreach ($file in @('whatsapp-link.exe', 'whatsapp-link-source.tar.gz')) {
+            if (!(Test-Path (Join-Path $current $file))) { throw "Missing $file" }
+          }
           $built = Get-FileHash -LiteralPath 'dist/windows/app/life.exe'
           if ((Get-FileHash -LiteralPath (Join-Path $current 'life.exe')).Hash -ne $built.Hash) { throw 'Wrong Life executable' }
           foreach ($dir in @('dist/windows/app', $current)) {

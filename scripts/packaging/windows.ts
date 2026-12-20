@@ -159,6 +159,57 @@ export async function stageLocalSpeech(app: string, root = ROOT) {
   );
 }
 
+// Ship the exact source and licenses beside the GPL-linked helper. Build
+// from that tree so a missing dependency breaks packaging immediately.
+export async function stageWhatsApp(app: string) {
+  const cwd = join(ROOT, "apps", "whatsapp-link");
+  const source = join(app, "whatsapp-link-source");
+  const env = {
+    ...process.env,
+    CGO_ENABLED: "0",
+    GOARCH: "amd64",
+    GOOS: "windows",
+    GOTOOLCHAIN: "auto",
+    GOWORK: "off",
+  };
+  await mkdir(source);
+  for (const name of [
+    "go.mod",
+    "go.sum",
+    "main.go",
+    "main_test.go",
+    "README.md",
+  ]) {
+    await copyFile(join(cwd, name), join(source, name));
+  }
+  await copyFile(join(ROOT, "LICENSE"), join(source, "LICENSE"));
+  const goRoot = (await execOk(["go", "env", "GOROOT"], { cwd, env })).trim();
+  await copyFile(join(goRoot, "LICENSE"), join(source, "LICENSE-Go"));
+  await execOk(["go", "mod", "vendor", "-o", join(source, "vendor")], {
+    cwd,
+    env,
+    timeout: 600_000,
+  });
+  await execOk(
+    [
+      "go",
+      "build",
+      "-mod=vendor",
+      "-trimpath",
+      "-buildvcs=false",
+      "-o",
+      join(app, "whatsapp-link.exe"),
+      ".",
+    ],
+    { cwd: source, env, timeout: 600_000 }
+  );
+  await execOk(
+    [TAR, "-czf", "whatsapp-link-source.tar.gz", "whatsapp-link-source"],
+    { cwd: app, timeout: 300_000 }
+  );
+  await rm(source, { force: true, recursive: true });
+}
+
 async function build(version: string) {
   // Bun skips foreign optional dependencies on a normal Mac install. A bundle
   // without the Windows binding would install but leave phone pairing unusable.
@@ -241,6 +292,7 @@ async function build(version: string) {
     const uv = await cachedDownload(UV_WINDOWS, CACHE);
     await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
   }
+  await stageWhatsApp(APP);
   await buildServer(APP, "bun-windows-x64");
 
   if (!existsSync(VPK)) {

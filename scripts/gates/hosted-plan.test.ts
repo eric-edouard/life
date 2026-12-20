@@ -760,6 +760,7 @@ describe("Windows install proof planning", () => {
       "apps/server/src/host/connector/oauth-store.ts",
       "apps/server/src/host/status/app-answer.ts",
       "apps/server/src/models/providers/codex-package.ts",
+      "apps/whatsapp-link/main.go",
       "scripts/e2e/windows-setup.ts",
       "scripts/e2e/windows-install.ps1",
       "scripts/packaging/check-windows-tray.ps1",
