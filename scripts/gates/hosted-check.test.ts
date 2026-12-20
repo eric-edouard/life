@@ -878,8 +878,9 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
     }
 
     const portable = parsedWorkflows.get("portable.yml");
+    // One run per ref and dispatched group: a static and an application dispatch on one branch both finish.
     expect(portable?.concurrency?.group).toBe(
-      `synthetic-${expr("github.ref")}`
+      `synthetic-${expr("github.ref")}${expr("inputs.group != '' && format('-{0}', inputs.group) || ''")}`
     );
     expect(portable?.concurrency?.["cancel-in-progress"]).toBe(
       expr("github.ref != 'refs/heads/main'")

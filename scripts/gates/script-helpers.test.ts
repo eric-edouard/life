@@ -260,7 +260,10 @@ describe("hosted Mac runner capacity", () => {
       .object({ concurrency: z.unknown() })
       .parse(YAML.parse(readCode(".github/workflows/portable.yml")));
     expect(portable.concurrency).toStrictEqual({
-      group: "synthetic-$" + "{{ github.ref }}",
+      group:
+        "synthetic-$" +
+        "{{ github.ref }}$" +
+        "{{ inputs.group != '' && format('-{0}', inputs.group) || '' }}",
       "cancel-in-progress": "$" + "{{ github.ref != 'refs/heads/main' }}",
     });
   });
