@@ -7,7 +7,7 @@ import Testing
 @testable import LifeAppCore
 
 /// A made-up gateway for the web address: the name it shows and the lines a pick streams.
-private struct Gateway: WebAddressGateway {
+struct SetupReplayGateway: WebAddressGateway {
     var name: String? = "k3f9q2m7xa.hostedbyme.app"
     var lines: [WebAddressPickLine] = []
     var isReachable = true
@@ -31,11 +31,11 @@ private struct Gateway: WebAddressGateway {
 
 /// Setup on made-up ports: the helper answers what `replies` says (else nothing, exit 0), every run is kept, the window's
 /// close is counted, and a short wait doesn't wait.
-@MainActor private final class Replay {
+@MainActor final class Replay {
     var info: Info
     var ran: [[String]] = []
     var streamed: [[String]] = []
-    var closed = 0
+    var closed = 0, activations = 0
     var replies: [String: SetupHost.Ran] = [:]
     var computerResult: Result<Computer, HelperReadFailure> = .failure(.unreachable)
     var languageResult: Result<LanguageMode, HelperReadFailure> = .success(.local)
@@ -66,7 +66,7 @@ private struct Gateway: WebAddressGateway {
     }
 
     func setup(
-        step: SetupStep? = nil, gateway: Gateway = Gateway(),
+        step: SetupStep? = nil, gateway: SetupReplayGateway = SetupReplayGateway(),
         streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
     ) -> Setup {
         Setup(
@@ -88,7 +88,8 @@ private struct Gateway: WebAddressGateway {
                     return self.languageResult
                 },
                 icloudAccounts: { "" },
-                open: { _ in }, activate: {}, closeWindow: { self.closed += 1 }, signIn: { _, _, _, _ in },
+                open: { _ in }, activate: { self.activations += 1 }, closeWindow: { self.closed += 1 },
+                signIn: { _, _, _, _ in },
                 qrImage: { _ in
                     CGContext(
                         data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
@@ -160,7 +161,7 @@ private struct Gateway: WebAddressGateway {
     )
     func explicitStepStaysAndAddressSkips() async throws {
         let replay = try Replay()
-        let setup = replay.setup(gateway: Gateway(name: nil))
+        let setup = replay.setup(gateway: SetupReplayGateway(name: nil))
         await replay.supervisor.refresh()
         await setup.address.read()
         #expect(!setup.live.contains(.address) && !setup.live.contains(.you))
@@ -176,7 +177,8 @@ private struct Gateway: WebAddressGateway {
         for hasName in [true, false] {
             let replay = try Replay()
             replay.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123\n", "")
-            let setup = replay.setup(step: .pair, gateway: Gateway(name: hasName ? "k3f9q2m7xa.hostedbyme.app" : nil))
+            let setup = replay.setup(
+                step: .pair, gateway: SetupReplayGateway(name: hasName ? "k3f9q2m7xa.hostedbyme.app" : nil))
             await replay.supervisor.refresh()
             setup.enterPair()
             try await eventually { setup.pairingCode == "ABC123" }
@@ -219,7 +221,7 @@ private struct Gateway: WebAddressGateway {
         await replay.supervisor.refresh()
         defer { replay.supervisor.stop() }
         for (lines, phase) in cases {
-            let picker = WebAddressPicker(supervisor: replay.supervisor) { Gateway(lines: lines) }
+            let picker = WebAddressPicker(supervisor: replay.supervisor) { SetupReplayGateway(lines: lines) }
             await picker.read()
             #expect(picker.shown == "k3f9q2m7xa" && picker.picked == "k3f9q2m7xa" && picker.canContinue)
             await picker.pick()
@@ -378,7 +380,7 @@ func replayEverySetupPage() async throws {
     let computer = URL(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
     replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: computer)))
-    let setup = replay.setup(gateway: Gateway(lines: [.waiting]))
+    let setup = replay.setup(gateway: SetupReplayGateway(lines: [.waiting]))
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
     #expect(setup.step == .computer)
@@ -439,7 +441,7 @@ func partialWebAddressStreamFinishesLater() async throws {
     await replay.supervisor.refresh()
     defer { replay.supervisor.stop() }
     for lines: [WebAddressPickLine] in [[], [.stage(.name)], [.stage(.name), .stage(.certificate)]] {
-        let setup = replay.setup(step: .address, gateway: Gateway(lines: lines))
+        let setup = replay.setup(step: .address, gateway: SetupReplayGateway(lines: lines))
         await setup.address.read()
         await setup.address.pick()
         #expect(setup.address.phase == .later)
@@ -448,7 +450,7 @@ func partialWebAddressStreamFinishesLater() async throws {
     }
     let ready = "https://sam.hostedbyme.app"
     let picker = WebAddressPicker(supervisor: replay.supervisor) {
-        Gateway(lines: [.stage(.name)], readyAddress: ready)
+        SetupReplayGateway(lines: [.stage(.name)], readyAddress: ready)
     }
     await picker.pick()
     #expect(picker.phase == .ready(address: ready))
@@ -787,7 +789,7 @@ internal func codexVoiceLogin() async throws {
 }
 
 /// The made-up fixture's integration `id`, as setup reads it, with `changes` applied over it.
-@MainActor private func fixtureIntegration(_ id: String, _ changes: [String: Any] = [:]) throws -> Integration {
+@MainActor func fixtureIntegration(_ id: String, _ changes: [String: Any] = [:]) throws -> Integration {
     let file: URL = .init(filePath: #filePath).deletingLastPathComponent()
         .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
     let rows: [[String: Any]] = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]] ?? []

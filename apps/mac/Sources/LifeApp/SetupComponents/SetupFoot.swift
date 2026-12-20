@@ -11,7 +11,7 @@ struct SetupFoot: View {
 
     var body: some View {
         HStack(spacing: Brand.Spacing.m) {
-            if setup.canGoBack { back }
+            if setup.canGoBack { back.disabled(setup.startingBackup || setup.sourceProgress != nil) }
             HStack(spacing: Brand.Spacing.compact) {
                 ForEach(setup.live, id: \.self) { step in
                     Brand.pill
@@ -23,6 +23,10 @@ struct SetupFoot: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .animation(Brand.Motion.standard, value: setup.step)
+            if setup.step == .sources && setup.hasFreshTickedSources {
+                Chip(words: "Skip for now") { setup.skipSources() }
+                    .disabled(setup.sourceProgress != nil)
+            }
             if let answer {
                 Button(answer, action: act).buttonStyle(CreamButton()).disabled(!isAnswerOn)
             }

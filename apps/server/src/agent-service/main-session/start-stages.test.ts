@@ -18,15 +18,13 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { tick } from "../agent-service-cycle";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { register } from "../assignments/assignment-writes";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { seeding } from "../test-support/test-agent-service";
 import { ticking } from "../test-support/test-ticker";
-import {
-  readForwardedOwnerAsk,
-  receiveSpokenAndForwardedOwnerAsks,
-} from "./spoken-and-told-ask-intake";
+import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // `change_registered_agent`'s answer: a start's stages as the agent service's facts are written, from a made-up store and the
 // fake runtime. The agent service ticks here as its clock does: his word applied, then the turns due.

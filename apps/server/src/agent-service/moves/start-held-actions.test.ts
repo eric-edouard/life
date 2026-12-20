@@ -23,10 +23,8 @@ import {
   register,
   tellAssignment,
 } from "../assignments/assignment-writes";
-import {
-  readForwardedOwnerAsk,
-  receiveSpokenAndForwardedOwnerAsks,
-} from "../main-session/spoken-and-told-ask-intake";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
+import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import type { AgentService } from "../store/agent-service-writes";
 import { setup } from "../test-support/test-agent-service";
 import { startOnHisWords } from "./agent-changes";

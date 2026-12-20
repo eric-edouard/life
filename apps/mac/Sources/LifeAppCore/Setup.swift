@@ -11,6 +11,10 @@ public final class Setup {
     /// Where his place is kept, so macOS's "Quit & Reopen" after Full Disk Access comes back to the same step; cleared when
     /// setup ends (`finish`).
     public static let keptStep = "setupStep"
+    public static let returningFromSettings = "setupReturningFromSettings"
+
+    /// An ordinary reopen only resumes unfinished onboarding. Explicit setup links remain available afterward.
+    public static func needsSetup(_ info: Info) -> Bool { !info.started || !info.phonePaired }
 
     public let supervisor: Supervisor
     /// Step 10: his Life's web address.
@@ -60,6 +64,9 @@ public final class Setup {
     public var extraGoogle = ""
     /// Whether a Google sign-in is running in his browser: one at a time, so a second tap starts no second sign-in.
     public internal(set) var isSigningInToGoogle = false
+    public internal(set) var sourceProgress: String?
+    public internal(set) var sourceNotice: String?
+    var savedSourceIDs: Set<String> = []
     public var askedFullDiskAccess = false
     // Step 7: how far back.
     public internal(set) var far: String?
@@ -71,6 +78,11 @@ public final class Setup {
     public internal(set) var backupKey: String?
     public internal(set) var backupWhy: String?
     public internal(set) var hasBackup = false
+    public internal(set) var checkingPair = false
+    public internal(set) var pairCheckNote: String?
+    public internal(set) var checkingFolders = false
+    public internal(set) var checkedFolders = false
+    public internal(set) var startingBackup = false
     // Step 9: pairing.
     public internal(set) var qr: CGImage?
     public internal(set) var pairingCode = ""
@@ -143,6 +155,7 @@ public final class Setup {
 
     /// The window opened: what this Mac is, the helper's answers, the settings, and a read every 3 seconds after.
     public func start() async {
+        poll()
         if mac == nil {
             switch await host.computer() {
             case .success(let computer): mac = computer; supervisor.report(nil, for: .computer)
@@ -154,7 +167,6 @@ public final class Setup {
         await readSettings()
         await readVoiceKey()
         await address.read()
-        poll()
     }
 
     /// The window closed: nothing is read for it any more.
@@ -174,6 +186,9 @@ public final class Setup {
     /// The helper's own answer and its integrations, then what the steps do with a fresh read.
     public func refresh() async {
         await supervisor.refresh()
+        let enabled = supervisor.integrations.filter(\.isSwitchedOn).map(\.id)
+        savedSourceIDs.subtract(enabled)
+        ticked.subtract(enabled)
         seedLanguages()
         resolvePage()
         if let owner = supervisor.info?.owner {
@@ -181,7 +196,7 @@ public final class Setup {
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
             if phone.trimmed.isEmpty, let stored = owner.phone { phone = stored }
         }
-        if step == .sources || step == .messaging { askForFullDiskAccess() }
+        if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         watchPhone()
     }
 
@@ -237,7 +252,15 @@ public final class Setup {
         let end = step == .sources ? host.progress.start(.sources, at: .sources) : nil
         var outcome = SetupProgress.Outcome.ok
         defer { end?(outcome) }
-        await readSettings(refreshVoice: false)
+        guard let fresh = await readAnswer(["settings"], as: SetupSettings.self, operation: .settings),
+            let enabled = fresh.sources
+        else {
+            outcome = .failed
+            let why = "Life couldn’t check your sources. Try again."
+            saveWhy = why
+            throw SettingRefused(why: why)
+        }
+        sources = enabled
         let new = names.filter { !sources.contains($0) }
         guard !new.isEmpty else { return false }
         guard await writeSetting("sources", sources + new) else {
@@ -310,6 +333,7 @@ public final class Setup {
     }
 
     func keep(_ step: SetupStep) {
+        host.defaults.removeObject(forKey: Self.returningFromSettings)
         if step == .messaging { askedFullDiskAccess = false }
         current = step
         host.defaults.set(step.rawValue, forKey: Self.keptStep)

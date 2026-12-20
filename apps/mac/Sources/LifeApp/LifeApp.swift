@@ -37,8 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updates?.supervisor = supervisor
         supervisor.onOpenAtLogin = { [weak self] on in self?.applyLoginSetting(on) }
         supervisor.onUpdateChecks = { [weak self] on in self?.updates?.apply(automatic: on) }
+        let returning = UserDefaults.standard.bool(forKey: Setup.returningFromSettings)
+        if returning {
+            UserDefaults.standard.removeObject(forKey: Setup.returningFromSettings)
+            SetupWindow.show(supervisor: supervisor)
+        }
         supervisor.onFirstInfo = { [weak self] info in
-            guard let self, !info.started || !info.phonePaired else { return }
+            guard let self, !returning, Setup.needsSetup(info) else { return }
             SetupWindow.show(supervisor: self.supervisor)
         }
         let center = NSWorkspace.shared.notificationCenter
@@ -51,6 +56,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
         ]
         Task { await supervisor.start() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !SetupWindow.focus(), let info = supervisor.info, Setup.needsSetup(info) {
+            SetupWindow.show(supervisor: supervisor)
+        }
+        return false
     }
 
     private func applyLoginSetting(_ on: Bool) {

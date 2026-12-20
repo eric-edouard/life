@@ -11,9 +11,10 @@ import type {
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf } from "../../wire/main-session-wire";
+import { screenOf } from "../assignments/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { keepThreadEntryAct } from "../store/thread-writes";
-import { askEntryOf, react, screenOf } from "./thread-entries";
+import { askEntryOf, react } from "./thread-entries";
 
 // A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
 // (`hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.

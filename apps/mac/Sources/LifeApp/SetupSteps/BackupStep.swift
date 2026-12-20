@@ -18,15 +18,33 @@ struct BackupStep: View {
     /// Where the copy goes: the cloud folders this Mac already has, and what macOS may ask on the first night.
     private var choice: some View {
         SetupPage(
-            setup: setup, answer: setup.backupAnswer,
+            setup: setup, answer: setup.startingBackup ? "Setting up backup…" : setup.backupAnswer,
+            isAnswerOn: !setup.startingBackup && (setup.folders.isEmpty || !setup.checkingFolders),
             act: { Task { await setup.submitBackup() } }
         ) {
             Part(at: 0) { Question("Where should Life keep a copy?") }
             Part(at: 1) { Lead("Every night, encrypted, so a lost Mac loses nothing.") }
             if setup.folders.isEmpty {
-                Part(at: 2) { Sentence("No iCloud Drive, Google Drive or OneDrive on this Mac yet.") }
+                Part(at: 2) {
+                    Tile {
+                        if setup.checkingFolders || !setup.checkedFolders {
+                            HStack {
+                                Spinner(); Sentence("Looking for cloud folders…")
+                            }
+                        } else {
+                            if setup.backupWhy == nil { Sentence("Life hasn’t found a cloud folder yet.") }
+                            Sentence(
+                                "Open iCloud Drive in Finder. If it’s missing, open System Settings, choose your name, then iCloud, Drive and Sync this Mac."
+                            )
+                            Sentence(
+                                "For Google Drive or OneDrive, open the desktop app and sign in. Life will check again automatically."
+                            )
+                            Chip(words: "Check again") { Task { await setup.readFolders() } }
+                        }
+                    }
+                }
             } else {
-                Part(at: 2) { folders }
+                Part(at: 2) { folders.disabled(setup.startingBackup) }
                 Part(at: 3) {
                     Tile {
                         if setup.fullDiskAccess {
@@ -36,14 +54,14 @@ struct BackupStep: View {
                         }
                     }
                 }
-                Part(at: 4) { Chip(words: "Skip for now") { setup.advance() } }
+                Part(at: 4) { Chip(words: "Skip for now") { setup.advance() }.disabled(setup.startingBackup) }
                 Part(at: 5) { PrivacyLine("Only a locked copy goes there. Its key stays with you.") }
             }
             if let why = setup.backupWhy {
                 Part(at: 6) { Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag) }
             }
         }
-        .task { await setup.readFolders() }
+        .task { await setup.discoverFolders() }
     }
 
     private var folders: some View {

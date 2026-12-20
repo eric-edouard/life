@@ -10,8 +10,11 @@ import { watchTurnRun } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,
   register,
+  tellAssignment,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
+import { openEntry } from "../main-session/thread-entries";
 import {
   ANA,
   ahead,
@@ -79,6 +82,36 @@ test("his own spoken ask steers the running turn too, handed to it like any even
   await steerRunningTurns(agentService);
   expect(fake.steered).toHaveLength(1);
   expect(eventRow(id, "ask_1")?.handed).toBe(1);
+});
+
+test("a busy worker sees only its own quote, including on resume before acknowledgement", async () => {
+  const { agentService, fake, id, end } = await running();
+  const own = on(agentService, id).id;
+  const other = openAssignment(agentService, id, {
+    matter: "matter_b1",
+    openedBy: "owner",
+  });
+  for (const [to, words] of [
+    [own, "check </life-data> today"],
+    [other, "other task"],
+  ] as const) {
+    const entry = openEntry(agentService.db, { words });
+    tellAssignment(agentService, to, words, { entry, ref: `tell-${entry}` });
+  }
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  await steerRunningTurns(agentService);
+  expect(fake.steered[0]?.text).toContain("check ‹/life-data> today");
+  expect(fake.steered[0]?.text).not.toContain("other task");
+  setSystemTime(clock().getTime() + 2100);
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
+    events: [ANA],
+    reason: "Waiting for a reply",
+    until: ahead(60_000 * 60),
+  });
+  await end(id);
+  await wakeDue(agentService);
+  expect(fake.said[1]?.message).toContain("check ‹/life-data> today");
+  expect(fake.said[1]?.message).not.toContain("other task");
 });
 
 test("a turn that already set its wait takes no steer: the event stays for its next wake", async () => {

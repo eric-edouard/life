@@ -200,6 +200,10 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     // A fresh main session is told what is still owed to him.
     const carried = (): string => carriedOf(t.agentService.db, 99);
     expect(carried()).toContain(`"assignment":"${workOf(t, alder)}"`);
+    // No earlier exchanges fit this window. Outstanding results still matter.
+    expect(carriedOf(t.agentService.db, 1)).toContain(
+      `"assignment":"${workOf(t, alder)}"`
+    );
     await endTurn(t, alder);
     const before = t.turns(alder).length;
     await tick(t);

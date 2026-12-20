@@ -1,14 +1,11 @@
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
-import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { notDone } from "../../core/refused";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
@@ -23,6 +20,11 @@ import {
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import type { MainSessionLine } from "../../wire/main-session-wire";
+import {
+  isSuperseded,
+  forwardedAskReceiptOf,
+  toldToOf,
+} from "../assignments/forwarded-ask";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -39,7 +41,6 @@ import {
   askEntryOf,
   endEntryWith,
   openEntry,
-  screenOf,
 } from "./thread-entries";
 import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 
@@ -57,18 +58,6 @@ import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 // tick, plus the asks that wait; never dropped, no age limit.
 
 const ROWS_PER_TICK = 1000;
-
-/** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
-const receiptOf = (db: AgentService["db"], ask: string) =>
-  db
-    .query<{ assignment_id: string; rowid: number }, [string, string]>(
-      "select assignment_id, rowid from event where name = ? and event_id = ?"
-    )
-    .get(ASK_TOLD, ask);
-
-/** His words the main session handed to one agent (`after.to`, an assignment); else a spoken ask. */
-const toldToOf = (a: LedgerEntry) =>
-  typeof a.after.to === "string" ? a.after.to : undefined;
 
 /**
  * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment outside requests-only mode; no destination when
@@ -107,22 +96,11 @@ const payloadOf = (a: LedgerEntry, to: string, place?: string) => ({
   by: { to, why: "told" as const },
 });
 
-// A superseded ask remains on its original subject in the ledger. It is not an
-// orphan to send to another worker, even when the intake is replayed.
-const isSuperseded = (
-  db: AgentService["db"],
-  to: string,
-  a: LedgerEntry
-): boolean =>
-  ownerWorkSince() !== undefined &&
-  (a.after.subjectRef !== currentSubjectOf(db, to)?.ref ||
-    Date.parse(a.instruction?.at ?? a.at) < Date.parse(ownerWorkSince() ?? ""));
-
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
   const to = toldToOf(a);
   if (to) {
-    return isSuperseded(db, to, a) || Boolean(receiptOf(db, a.id));
+    return isSuperseded(db, to, a) || Boolean(forwardedAskReceiptOf(db, a.id));
   }
   const e = askEntryOf(db, a.id);
   return Boolean(e && (e.deleted_at || e.answered_at));
@@ -351,7 +329,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
           db,
           ASK_TOLD,
           orphans.flatMap(({ a, to }) => {
-            if (receiptOf(db, a.id)) {
+            if (forwardedAskReceiptOf(db, a.id)) {
               return [];
             }
             const target =
@@ -402,63 +380,4 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       waiting,
     });
   }
-}
-
-/**
- * His thread entry told ask `a` came from: `after.entry`, else, for an ask told before it was kept (28 Nov 2026), the
- * work `forwardOwnerAskToAgent` handed at the ask's own instant. ponytail: drop the second once no such ask stays open (from 2027).
- */
-const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
-  typeof a.after.entry === "number"
-    ? a.after.entry
-    : db
-        .query<{ entryId: number }, [string, string]>(
-          "select entry_id as entryId from handed_work where assignment_id = ? and handed_at = ?"
-        )
-        .get(String(a.after.to), a.at)?.entryId;
-
-/**
- * His words through Ask Life that the main session told an agent (`forward_owner_ask_to_agent`), as that agent reads them through its
- * agent tool server (`read_forwarded_owner_ask`): only one received on assignment `s` (its `ask.told` event there). Verbatim, as data,
- * with his thread entry they came from (`entry`, for `read_assignment_origin_conversation`) and his screen then (`screen`), when kept.
- */
-export function readForwardedOwnerAsk(
-  { db }: AgentService,
-  s: Pick<AssignmentRow, "id">,
-  ask: string
-) {
-  // The ledger destination may have closed. The agent receiving displaced work
-  // must still be working on the subject on which it received this event.
-  const receipt = receiptOf(db, ask);
-  if (
-    receipt?.assignment_id !== s.id ||
-    receipt.rowid <= (currentSubjectOf(db, s.id)?.event ?? 0)
-  ) {
-    throw notDone(`no told ask ${ask} was received here.`);
-  }
-  const a = readLedgerAskById(ask);
-  if (
-    !(a?.instruction && isSpokenOrForwardedOwnerAsk(a) && toldToOf(a)) ||
-    isSuperseded(db, String(a.after.to), a)
-  ) {
-    throw notDone(`no told ask ${ask} was received here.`);
-  }
-  const entry = entryOfAsk(db, a);
-  return {
-    at: a.instruction.at,
-    entry,
-    // What was open on his screen as he asked: "it" or "this" in his words may be one of its refs.
-    ...screenOf(
-      entry === undefined
-        ? undefined
-        : db
-            .query<{ screen: string | null }, [number]>(
-              "select screen from thread_entry where id = ?"
-            )
-            .get(entry)?.screen
-    ),
-    // The matter the main session handed it on (`forward_owner_ask_to_agent` `matter`).
-    matter: typeof a.after.matter === "string" ? a.after.matter : undefined,
-    words: a.instruction.quote,
-  };
 }

@@ -8,15 +8,16 @@ import { MIN } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import { tellAssignment } from "../assignments/assignment-writes";
 import {
+  forwardedWordsOf,
+  readForwardedOwnerAsk,
+} from "../assignments/forwarded-ask";
+import {
   askAssignment,
   hasUnreadQuestion,
   readAssignmentQuestion,
 } from "../main-session/main-questions";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
-import {
-  readForwardedOwnerAsk,
-  receiveSpokenAndForwardedOwnerAsks,
-} from "../main-session/spoken-and-told-ask-intake";
+import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
 import { closeOpenAssignment } from "../store/agent-service-writes";
 import { MATTER } from "../test-support/held-matter";
@@ -29,6 +30,7 @@ import {
 } from "../test-support/requested-controls-fixture";
 import {
   advance,
+  seeding,
   finishAssignmentViaTool,
   on,
 } from "../test-support/test-agent-service";
@@ -132,6 +134,8 @@ describe("requested-work-restart handed words", () => {
     async (queued) => {
       const { service, s, old, fresh, packet } = await switched(queued);
       expect(packet).toContain(fresh.askId);
+      expect(packet).toContain('"words":"new job"');
+      expect(packet).not.toContain("first job");
       expect(packet).not.toContain(old.askId);
       expect(() => readForwardedOwnerAsk(service, s, old.askId)).toThrow(
         "no told ask"
@@ -173,4 +177,23 @@ describe("requested-work-restart handed words", () => {
     ).toThrow("no question");
     await finishAssignmentViaTool(service, agent);
   });
+});
+
+it("only the receiving assignment sees a live quote, as data", async () => {
+  const { service, s, fresh } = await switched(true);
+  const events = [
+    { name: "ask.told", payload: JSON.stringify({ ask: fresh.askId }) },
+  ] as const;
+  expect(forwardedWordsOf(service, s, events)[0]).toContain(
+    'from="read_forwarded_owner_ask"'
+  );
+  expect(forwardedWordsOf(service, { id: "sibling" }, events)).toEqual([]);
+  seeding(service.db).run(
+    "update thread_entry set deleted_at=asked_at where id=?",
+    [fresh.entry]
+  );
+  expect(forwardedWordsOf(service, s, events)).toEqual([]);
+  expect(() => readForwardedOwnerAsk(service, s, fresh.askId)).toThrow(
+    "no told ask"
+  );
 });

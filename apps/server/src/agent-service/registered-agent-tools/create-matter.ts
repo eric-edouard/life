@@ -12,11 +12,11 @@ import { loadTruth } from "../../memory/identity/read-truth";
 import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText } from "../../records/matter";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   askLifeRefOf,
   hisWordsIn,
 } from "../main-session/main-session-turn-state";
-import { readForwardedOwnerAsk } from "../main-session/spoken-and-told-ask-intake";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 

@@ -40,6 +40,7 @@ import { isReplyMatterKeyOf } from "../../memory/replies/reply-matter";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
+import { forwardedWordsOf } from "../assignments/forwarded-ask";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { isUnaskedReplyOf } from "../assignments/reply-assignment";
 import { sessionAgentFor } from "../assignments/session-agent";
@@ -351,7 +352,12 @@ async function dispatchWake(
   const msg = wakeMessageOf(
     cause,
     events,
-    [...sinceLineOf(since), ...(record ? [record] : []), ...moved],
+    [
+      ...sinceLineOf(since),
+      ...(record ? [record] : []),
+      ...moved,
+      ...forwardedWordsOf(agentService, s, events),
+    ],
     unreadLinesOf(db, s)
   );
   return { run: await runtime.send(agent, session, msg) };

@@ -31,6 +31,7 @@ import {
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   readWorkResults,
   reportWorkResult,
@@ -41,7 +42,6 @@ import {
 } from "../main-session/main-questions";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { checkedTextOf } from "../main-session/main-session-lines";
-import { readForwardedOwnerAsk } from "../main-session/spoken-and-told-ask-intake";
 import {
   pendingOwnerRequestsOf,
   readContestedRequest,
