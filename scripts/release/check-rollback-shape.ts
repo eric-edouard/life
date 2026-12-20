@@ -34,7 +34,14 @@ export async function checkRollbackShape(
 
 if (import.meta.main) {
   const { LIFE_VERSION, GITHUB_REPOSITORY, WINDOWS_RESULT } = process.env;
-  if (!(LIFE_VERSION && GITHUB_REPOSITORY && WINDOWS_RESULT)) {
+  if (
+    typeof LIFE_VERSION !== "string" ||
+    LIFE_VERSION === "" ||
+    typeof GITHUB_REPOSITORY !== "string" ||
+    GITHUB_REPOSITORY === "" ||
+    typeof WINDOWS_RESULT !== "string" ||
+    WINDOWS_RESULT === ""
+  ) {
     throw new Error("Missing release context");
   }
   await checkRollbackShape(

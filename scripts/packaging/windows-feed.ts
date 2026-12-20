@@ -1,11 +1,6 @@
 const PACKAGE_ID = "LifeApp";
 const SHA256_HEX = /^[0-9a-f]{64}$/iu;
 
-interface VelopackFeed {
-  Assets?: unknown;
-  [key: string]: unknown;
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -22,11 +17,13 @@ export function windowsFeedWith(
   } catch (error: unknown) {
     throw new Error("releases.win.json is not valid JSON", { cause: error });
   }
-  if (!(isRecord(parsed) && Array.isArray((parsed as VelopackFeed).Assets))) {
-    throw new Error("releases.win.json is missing an Assets array");
+  if (!isRecord(parsed)) {
+    throw new TypeError("releases.win.json is missing an Assets array");
   }
-
-  const assets = (parsed as { Assets: unknown[] }).Assets;
+  const assets = parsed.Assets;
+  if (!Array.isArray(assets)) {
+    throw new TypeError("releases.win.json is missing an Assets array");
+  }
   const matching = assets.filter(
     (entry): entry is Record<string, unknown> =>
       isRecord(entry) &&
