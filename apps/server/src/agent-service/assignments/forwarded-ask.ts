@@ -11,8 +11,12 @@ import { shownEntryOf } from "../../host/owner-requests/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
+import type { MainSessionScreen } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
-import { screenOf } from "./thread-entries";
+
+/** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
+export const screenOf = (stored: string | null | undefined) =>
+  stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
 
 /** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
 export const forwardedAskReceiptOf = (db: AgentService["db"], ask: string) =>

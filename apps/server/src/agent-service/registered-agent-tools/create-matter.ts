@@ -12,7 +12,7 @@ import { loadTruth } from "../../memory/identity/read-truth";
 import { readMatterByKey } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { GoalText } from "../../records/matter";
-import { readForwardedOwnerAsk } from "../main-session/forwarded-ask";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   askLifeRefOf,
   hisWordsIn,

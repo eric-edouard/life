@@ -10,7 +10,7 @@ import { tellAssignment } from "../assignments/assignment-writes";
 import {
   forwardedWordsOf,
   readForwardedOwnerAsk,
-} from "../main-session/forwarded-ask";
+} from "../assignments/forwarded-ask";
 import {
   askAssignment,
   hasUnreadQuestion,

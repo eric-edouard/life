@@ -35,10 +35,10 @@ import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages"
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
-import { forwardedWordsOf } from "../main-session/forwarded-ask";
 import type { AgentService } from "../store/agent-service-writes";
 import { eventsDataOf } from "../wakes/wake-rule";
 import { firstTurnOf } from "./first-turns";
+import { forwardedWordsOf } from "./forwarded-ask";
 import {
   handStepsTo,
   intentionLineOf,

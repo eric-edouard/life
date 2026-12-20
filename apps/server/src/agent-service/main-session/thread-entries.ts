@@ -1,9 +1,6 @@
 import { clock } from "../../core/clock";
 import { REPLY_REACTED } from "../../events/events";
-import type {
-  MainSessionAsk,
-  MainSessionScreen,
-} from "../../wire/main-session-wire";
+import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue } from "../store/agent-service-writes";
 import {
@@ -20,10 +17,6 @@ import {
 // (his, on an agent's late reply, also to that agent). Its turn link (`turn_id`) is set and cleared by the turn's claim
 // and unclaim (`agent-turns/run-agent-turn.ts`) and by a steer (`main-session.ts`), in their own transactions; his
 // deletions have their own writer (`thread-deletions.ts`).
-
-/** His screen as entry kept it with his ask (`openEntry` writes it), or nothing; its `title` is the open thing's, never his words. */
-export const screenOf = (stored: string | null | undefined) =>
-  stored ? { screen: JSON.parse(stored) as MainSessionScreen } : {};
 
 /** His ask as a new thread entry, with its files in his order: its id. */
 export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>

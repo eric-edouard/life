@@ -31,7 +31,7 @@ import {
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { readForwardedOwnerAsk } from "../main-session/forwarded-ask";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import {
   readWorkResults,
   reportWorkResult,

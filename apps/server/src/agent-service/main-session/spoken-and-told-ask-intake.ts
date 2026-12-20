@@ -20,6 +20,11 @@ import {
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import type { MainSessionLine } from "../../wire/main-session-wire";
+import {
+  isSuperseded,
+  forwardedAskReceiptOf,
+  toldToOf,
+} from "../assignments/forwarded-ask";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -30,7 +35,6 @@ import {
 } from "../store/agent-service-writes";
 import { moveHandedWork } from "../store/handed-results";
 import { recordThreadEntryProgress } from "../store/thread-writes";
-import { isSuperseded, forwardedAskReceiptOf, toldToOf } from "./forwarded-ask";
 import { askLife, isAsking } from "./main-session";
 import {
   answerEntry,

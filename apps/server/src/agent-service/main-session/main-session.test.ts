@@ -35,6 +35,7 @@ import { COULD_NOT_FINISH } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
+import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
 import { standingPlaceOf } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
@@ -51,7 +52,6 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { readForwardedOwnerAsk } from "./forwarded-ask";
 import { askLife, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
