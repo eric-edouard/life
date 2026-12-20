@@ -147,19 +147,16 @@ struct RootView: View {
                 isAsking = false
             }
         }
-        .onChange(of: door.fieldPages.map(\.id)) {
-            // Any screen opened or closed ends naming: the field never answers an ask he no longer sees.
-            life.cards.naming = nil
-            guard let edit = life.cards.draftEdit() else { return }
-            if case .ask(let presentation) = door.topField {
-                let topRef: String? =
-                    switch presentation.kind {
-                    case .ref(let id, _, _), .evidence(let id, _, _): id
-                    default: life.cards.openedAsk(for: presentation.id) ?? life.cards.openRef(onTop: door.askPages)
-                    }
-                if topRef == edit.ref { return }
+        .onChange(of: door.allFieldPages.map(\.id)) {
+            // Only actual push/dismiss clears naming or cancels an unmounted draft edit; switching tabs preserves them.
+            if let naming = life.cards.naming,
+                !door.allFieldPages.contains(where: { askRef(of: $0.what) == naming })
+            {
+                life.cards.naming = nil
             }
-            life.cards.cancelDraftEdit()
+            guard let edit = life.cards.draftEdit() else { return }
+            let isStillMounted = door.allFieldPages.contains { askRef(of: $0.what) == edit.ref }
+            if !isStillMounted { life.cards.cancelDraftEdit() }
         }
         .environment(\.designCatalog, life.designCatalog)
         .environment(life.toasts)
@@ -408,11 +405,37 @@ struct RootView: View {
         }
     }
 
+    private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
+        guard case .ask(let presentation) = page else { return nil }
+        return switch presentation.kind {
+        case .ref(let id, _, _), .evidence(let id, _, _): id
+        default:
+            life.cards.openedAsk(for: presentation.id)
+                ?? (fallbackAskPages.isEmpty ? nil : life.cards.openRef(onTop: fallbackAskPages))
+        }
+    }
+
+    /// The active draft edit only when its owning Ask page is on top of the selected tab, so an inactive Inbox draft
+    /// edit never hijacks Life's own chat field while staying preserved across tab switches.
+    private var activeDraftEdit: DraftEdit? {
+        guard let edit = life.cards.draftEdit(), let top = door.topField,
+            askRef(of: top, fallbackAskPages: door.askPages) == edit.ref
+        else { return nil }
+        return edit
+    }
+
+    private var activeNamingRef: String? {
+        guard let naming = life.cards.naming, let top = door.topField,
+            askRef(of: top, fallbackAskPages: door.askPages) == naming
+        else { return nil }
+        return naming
+    }
+
     private var askField: some View {
-        // While naming or editing a draft, the field binds directly to `ThreadRequests`'s own state (`namingWords` /
-        // `draftEditWords`) so the visible text has one owner and is never cleared until accepted or cancelled.
-        let isNaming = life.cards.naming != nil
-        let isEditingDraft = life.cards.draftEdit() != nil
+        // While naming or editing a draft on the active tab's top page, the field binds directly to `ThreadRequests`'s
+        // own state (`namingWords` / `draftEditWords`) so the visible text has one owner until accepted or cancelled.
+        let isNaming = activeNamingRef != nil
+        let isEditingDraft = activeDraftEdit != nil
         let fieldText: Binding<String> =
             if isNaming {
                 Binding(get: { life.cards.namingWords }, set: { life.cards.namingWords = $0 })
@@ -427,7 +450,7 @@ struct RootView: View {
             attachments: $attachments, canAttach: !isNaming, isWorking: thread.isWorking && !isNaming,
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
-            draftEdit: life.cards.draftEdit(),
+            draftEdit: activeDraftEdit,
             draftRows: Binding(
                 get: { life.cards.draftEditRows() },
                 set: { rows in rows.enumerated().forEach { life.cards.setDraftEditRow($0, $1) } }),
@@ -529,7 +552,7 @@ struct RootView: View {
     private func send(_ words: String) {
         // Hand-editing a draft in the same persistent field updates the draft and stays on the Ask; capture the
         // session and exact visible words at Send tap time so nothing entered after the tap is ever consumed or cleared.
-        if let submission = life.cards.captureDraftEditSubmission() {
+        if activeDraftEdit != nil, let submission = life.cards.captureDraftEditSubmission() {
             guard submission.isComplete,
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }

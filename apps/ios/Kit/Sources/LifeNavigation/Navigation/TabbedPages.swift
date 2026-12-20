@@ -93,6 +93,10 @@ public final class TabbedPages<Page: TabbedPage> {
     /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
     public var fieldPages: [Shown] { askFieldPath.filter(\.what.isFieldPage) }
 
+    /// Every mounted Ask/Matter/Profile page across both Life and Inbox stacks: changes only on actual push/dismiss,
+    /// never on a tab switch, so inactive-tab draft edits stay intact until their page actually closes.
+    public var allFieldPages: [Shown] { (lifePath + inboxPath).filter(\.what.isFieldPage) }
+
     /// The active Life or Inbox tab's Ask pages' ids (oldest -> newest).
     public var askPages: [UUID] { askFieldPath.compactMap(\.what.askID) }
 

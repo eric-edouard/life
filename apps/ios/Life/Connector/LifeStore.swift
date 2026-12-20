@@ -208,7 +208,7 @@ final class LifeStore {
             parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
             cards.read.apply(.succeeded(value, kept.at))
             cards.syncInbox(value)
-            thread.seedHistoryCursor(from: value)
+            thread.seedCachedHistoryCursor(from: value)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
         thread.onPendingSpokenWakeCleared = {

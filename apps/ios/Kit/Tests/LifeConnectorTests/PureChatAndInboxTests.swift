@@ -31,6 +31,24 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
     """
 }
 
+private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: String? = nil, hasRate: Bool = false)
+    -> String
+{
+    let undoJSON = undoLine.map { #""undo":{"line":"\#($0)"}"# } ?? #""undo":null"#
+    let rateJSON: String =
+        if let rateMark {
+            #""rate":{"mark":"\#(rateMark)"}"#
+        } else if hasRate {
+            #""rate":{"mark":null}"#
+        } else {
+            #""rate":null"#
+        }
+    return """
+        {"kind":"ask","ref":"\(ref)","at":"2026-12-20T10:00:00Z","state":"settled","isOpen":false,\
+        "requestForOwner":{"title":"Title \(ref)","question":"Q \(ref)",\(undoJSON),\(rateJSON)}}
+        """
+}
+
 // MARK: - Pure Timeline & CardRow
 
 @Test func pureTimelinePreservesLateRepliesSharedAnswersAndTravelDayBoundaries() throws {
@@ -105,9 +123,50 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
     inbox.apply(settledRead, lookup: settledRead.ask)
     #expect(inbox.parts.first?.rows == [.ask("dec_2"), .ask("dec_3"), .ask("dec_1")])
 
-    // Explicit pull-to-refresh clears settled rows, keeping only open asks.
+    // Explicit pull-to-refresh drops plain finished settled rows, keeping only open asks.
     inbox.clearSettled(from: settledRead, lookup: settledRead.ask)
     #expect(inbox.parts.first?.rows == [.ask("dec_2"), .ask("dec_3")])
+}
+
+@Test func inboxPullToRefreshRetainsActionableUndoAndUnratedCardsAndDropsFinishedOnes() throws {
+    let openJSON = """
+        {"items":[\(makeAskJSON(ref: "dec_undo", state: "needs_you", isOpen: true)),\
+        \(makeAskJSON(ref: "dec_rate", state: "needs_you", isOpen: true)),\
+        \(makeAskJSON(ref: "dec_done", state: "needs_you", isOpen: true)),\
+        \(makeAskJSON(ref: "dec_open", state: "needs_you", isOpen: true))],\
+        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting",\
+        "refs":["dec_undo","dec_rate","dec_done","dec_open"]}]}}
+        """
+    let afterAnswerJSON = """
+        {"items":[\(makeClosedAskJSON(ref: "dec_undo", undoLine: "Deletes for everyone")),\
+        \(makeClosedAskJSON(ref: "dec_rate", hasRate: true)),\
+        \(makeClosedAskJSON(ref: "dec_done", rateMark: "up")),\
+        \(makeAskJSON(ref: "dec_open", state: "needs_you", isOpen: true))],\
+        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting","refs":["dec_open"]}]}}
+        """
+    let expiredJSON = """
+        {"items":[\(makeClosedAskJSON(ref: "dec_undo")),\
+        \(makeClosedAskJSON(ref: "dec_rate", rateMark: "up")),\
+        \(makeClosedAskJSON(ref: "dec_done", rateMark: "up")),\
+        \(makeAskJSON(ref: "dec_open", state: "needs_you", isOpen: true))],\
+        "opening":{"greeting":"Hi","parts":[{"part":"now","says":"Waiting","refs":["dec_open"]}]}}
+        """
+    let openRead = try ThreadRead.parsed(openJSON)
+    let afterAnswer = try ThreadRead.parsed(afterAnswerJSON)
+    let expired = try ThreadRead.parsed(expiredJSON)
+
+    var inbox = InboxState()
+    inbox.apply(openRead, lookup: openRead.ask)
+    inbox.apply(afterAnswer, lookup: afterAnswer.ask)
+    #expect(inbox.parts.first?.rows == [.ask("dec_open"), .ask("dec_undo"), .ask("dec_rate"), .ask("dec_done")])
+
+    // Pull-to-refresh drops already-finished dec_done, but keeps dec_undo (Undo available) and dec_rate (unrated).
+    inbox.clearSettled(from: afterAnswer, lookup: afterAnswer.ask)
+    #expect(inbox.parts.first?.rows == [.ask("dec_open"), .ask("dec_undo"), .ask("dec_rate")])
+
+    // Once Undo expires and Rate is marked, the next pull-to-refresh drops them cleanly.
+    inbox.clearSettled(from: expired, lookup: expired.ask)
+    #expect(inbox.parts.first?.rows == [.ask("dec_open")])
 }
 
 @Test func inboxDoneGroupsSplitLooksDoneBeforeStillOpen() throws {
@@ -173,10 +232,11 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
     #expect(thread.entries.map(\.entry) == [5, 49, 50])
     #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-17T00:00:00Z", beforeId: nil))
 
-    // A later foreground refresh MUST NOT reset the already-advanced `historyCursor`.
+    // A later overlapping foreground refresh MUST NOT reset the already-advanced `historyCursor`.
     let foregroundRefresh = try ThreadRead.parsed(
         """
-        {"items":[\(makeEntryJSON(id: 51, at: base.addingTimeInterval(60), words: "Fresh"))],\
+        {"items":[\(makeEntryJSON(id: 50, at: base, words: "Newest")),\
+        \(makeEntryJSON(id: 51, at: base.addingTimeInterval(60), words: "Fresh"))],\
         "earlier":"2026-12-18T00:00:00Z"}
         """)
     thread.seedHistoryCursor(from: foregroundRefresh)
@@ -242,6 +302,105 @@ private func makeAskJSON(ref: String, state: String, isOpen: Bool, group: String
     await thread.loadEarlier(maxEmptyPages: 10)
     #expect(thread.entries.contains { $0.entry == 1 })
     #expect(thread.hasEarlier == false)
+}
+
+@MainActor @Test func cachedCursorIsSupersededByLiveReadAndMultiDayGapReseedsCursor() async throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let life = FakeLife()
+    life.conversationPage = { _, _, _ in
+        try await VersionedReadResponse.decoded(
+            """
+            {"items":[\(makeEntryJSON(id: 19, at: base.addingTimeInterval(-300_000), words: "Older"))],\
+            "earlier":"2026-12-12T00:00:00Z"}
+            """, parse: ThreadRead.parsed)
+    }
+
+    let thread = LifeThread(api: life) { base }
+
+    // Week-old cached page seeds an initial fallback cursor without locking out the first live read.
+    let staleCache = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 10, at: base.addingTimeInterval(-700_000), words: "Last week"))],\
+        "earlier":"2026-12-10T00:00:00Z"}
+        """)
+    thread.seedCachedHistoryCursor(from: staleCache)
+    thread.adopt(staleCache.entries)
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-10T00:00:00Z", beforeId: nil))
+
+    // Today's fresh 3-day read supersedes the stale cached cursor so intervening days are never skipped.
+    let todayRead = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 20, at: base, words: "Today"))],\
+        "earlier":"2026-12-17T00:00:00Z"}
+        """)
+    thread.seedHistoryCursor(from: todayRead)
+    thread.adopt(todayRead.entries)
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-17T00:00:00Z", beforeId: nil))
+
+    // Scroll back advances the cursor.
+    await thread.loadEarlier()
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-12T00:00:00Z", beforeId: nil))
+
+    // Returning a week later with a disjoint 3-day window breaks continuity and re-seeds from the fresh window.
+    let nextWeekRead = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 99, at: base.addingTimeInterval(700_000), words: "Next week"))],\
+        "earlier":"2026-12-24T00:00:00Z"}
+        """)
+    thread.seedHistoryCursor(from: nextWeekRead)
+    thread.adopt(nextWeekRead.entries)
+    #expect(thread.historyCursor == LifeThread.HistoryCursor(before: "2026-12-24T00:00:00Z", beforeId: nil))
+}
+
+@MainActor @Test func concurrentBottomArrivalDuringInFlightLoadEarlierDisablesBottomAnchorUntilPrepend() async throws {
+    let base = Date(timeIntervalSince1970: 1_797_800_000)
+    let life = FakeLife()
+    let started = AsyncStream<Void>.makeStream()
+    let gate = AsyncStream<Void>.makeStream()
+
+    life.conversationPage = { _, _, _ in
+        started.continuation.yield()
+        for await _ in gate.stream { break }
+        return try await VersionedReadResponse.decoded(
+            """
+            {"items":[\(makeEntryJSON(id: 1, at: base.addingTimeInterval(-600), words: "Prepended"))],\
+            "earlier":null}
+            """, parse: ThreadRead.parsed)
+    }
+
+    let thread = LifeThread(api: life) { base }
+    let initial = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 2, at: base, words: "Visible"))],\
+        "earlier":"2026-12-17T00:00:00Z"}
+        """)
+    thread.seedHistoryCursor(from: initial)
+    thread.adopt(initial.entries)
+
+    // Reader scrolled up to history: isAtBottom is false, keepsBottomOnGrowth starts true at rest.
+    thread.isAtBottom = false
+    thread.keepsBottomOnGrowth = true
+
+    let loadTask = Task { await thread.loadEarlier() }
+    for await _ in started.stream { break }
+    #expect(thread.isLoadingEarlier == true)
+
+    // While pagination waits on the network, a new entry arrives at the bottom: bottom anchor must turn off so
+    // the scrolled-up reader's viewport never shifts.
+    let newer = try ThreadRead.parsed(
+        """
+        {"items":[\(makeEntryJSON(id: 2, at: base, words: "Visible")),\
+        \(makeEntryJSON(id: 3, at: base.addingTimeInterval(60), words: "Background arrival"))]}
+        """)
+    thread.adopt(newer.entries)
+    #expect(thread.keepsBottomOnGrowth == false)
+
+    // Now release the network response: `adoptEarlier` prepends entry 1 and re-enables bottom anchoring for the prepend.
+    gate.continuation.yield()
+    await loadTask.value
+    #expect(thread.isLoadingEarlier == false)
+    #expect(thread.keepsBottomOnGrowth == true)
+    #expect(thread.entries.map(\.entry) == [1, 2, 3])
 }
 
 @MainActor @Test func messagingBadgeRefreshesOnInboxTabAsWellAsLifeTab() async throws {

@@ -152,8 +152,10 @@ extension OutsideThread: TabbedPage {
         get { pages.messagingPath }
         set { pages.messagingPath = newValue }
     }
-    /// The Life pages `AskField` speaks to, whatever tab is selected.
+    /// The Ask/Matter/Profile pages `AskField` speaks to on the active Life or Inbox tab.
     var fieldPages: [Shown] { pages.fieldPages }
+    /// All mounted Ask/Matter/Profile pages across both Life and Inbox stacks (stable across tab switches).
+    var allFieldPages: [Shown] { pages.allFieldPages }
     var askPages: [UUID] { pages.askPages }
     /// The top Life page (Ask, Matter, or Profile) `AskField` speaks to.
     var topField: OutsideThread? { pages.topField }

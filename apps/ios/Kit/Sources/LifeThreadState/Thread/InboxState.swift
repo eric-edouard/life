@@ -83,9 +83,23 @@ public struct InboxState: Equatable, Sendable {
         parts = merged
     }
 
-    /// Drops retained settled rows on an explicit refresh, leaving only currently open asks.
+    /// Drops finished settled rows on an explicit pull-to-refresh while retaining any settled card that still offers
+    /// Undo or an unrated "How am I doing?" prompt so the owner never loses access to actionable post-answer controls.
     public mutating func clearSettled(from read: ThreadRead, lookup: (String) -> RequestThreadItem?) {
-        parts = []
+        parts = parts.compactMap { part in
+            let kept = part.rows.filter { row in
+                guard case .ask(let ref) = row, let item = lookup(ref) else { return false }
+                return Self.isActionableSettled(item)
+            }
+            return kept.isEmpty ? nil : Part(part: part.part, says: part.says, rows: kept)
+        }
         apply(read, lookup: lookup)
+    }
+
+    private static func isActionableSettled(_ item: RequestThreadItem) -> Bool {
+        guard !item.isAnswerable else { return false }
+        if item.closed?.undo != nil { return true }
+        if let rate = item.closed?.rate, rate.mark == nil { return true }
+        return false
     }
 }

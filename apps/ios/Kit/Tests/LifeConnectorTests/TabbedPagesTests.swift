@@ -178,6 +178,37 @@ enum FakePage: TabbedPage {
     #expect(pages.inboxPath.count == 1)
 }
 
+@MainActor @Test func allFieldPagesStaysStableAcrossTabSwitchesAndChangesOnlyOnPushOrDismiss() {
+    let pages = TabbedPages<FakePage> { _ in }
+    let lifeAsk = UUID()
+    let inboxAsk = UUID()
+
+    pages.open(.ask(lifeAsk))
+    pages.selectedTab = .inbox
+    pages.open(.ask(inboxAsk))
+
+    let mounted = pages.allFieldPages.map(\.id)
+    #expect(mounted.count == 2)
+    #expect(pages.topField?.askID == inboxAsk)
+
+    // Switching across Life, Messaging, and back to Inbox never alters `allFieldPages`, keeping inactive draft edits alive.
+    pages.selectedTab = .life
+    #expect(pages.allFieldPages.map(\.id) == mounted)
+    #expect(pages.topField?.askID == lifeAsk)
+
+    pages.selectedTab = .messaging
+    #expect(pages.allFieldPages.map(\.id) == mounted)
+
+    pages.selectedTab = .inbox
+    #expect(pages.allFieldPages.map(\.id) == mounted)
+    #expect(pages.topField?.askID == inboxAsk)
+
+    // Actually dismissing the Inbox page removes it from `allFieldPages`.
+    pages.closeOverlays()
+    #expect(pages.allFieldPages.count == 1)
+    #expect(pages.allFieldPages.first?.what.askID == lifeAsk)
+}
+
 /// Regression case `compact-tabs-hide-on-focus`: compact width shows Life's own tabs, hidden while the keyboard is up
 /// or the field is focused without one, or under a page that hides them (a chat page), back once it closes; regular
 /// width or the Duo's side rail always leaves them to the system.

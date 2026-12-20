@@ -121,10 +121,10 @@ struct ThreadView: View {
         }
     }
 
-    /// Bottom-anchored when at the bottom, when prepending earlier history, or while scrolling history at rest;
-    /// top-anchored when scrolled up during live streaming or a background arrival below so nothing below moves him.
+    /// Bottom-anchored when at the bottom or when prepending/scrolling history; top-anchored when scrolled up and
+    /// streaming or background arrivals grow at the bottom (even while an earlier-page fetch is in flight).
     private var keepsBottomOnSizeChange: Bool {
-        isAtBottom || thread.isLoadingEarlier || (thread.keepsBottomOnGrowth && !thread.isWorking)
+        isAtBottom || thread.keepsBottomOnGrowth
     }
 
     var body: some View {

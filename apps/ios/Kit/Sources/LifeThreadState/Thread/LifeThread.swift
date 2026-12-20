@@ -135,10 +135,11 @@ public final class LifeThread {
     /// Whether `ThreadView` anchors `.sizeChanges` to `.bottom` (true at the bottom or while prepending earlier
     /// history above; false when new bottom content arrives while scrolled up).
     public var keepsBottomOnGrowth = true
-    /// Independent backward pagination cursor, seeded once per pairing from the first latest-page read and advanced
-    /// only by matching-pairing history page fetches (never derived from `wire.first` or reset on foreground refresh).
+    /// Independent backward pagination cursor, seeded from live reads and advanced by matching-pairing history page
+    /// fetches (never derived from `wire.first`).
     public private(set) var historyCursor: HistoryCursor?
-    public private(set) var hasSeededHistoryCursor = false
+    private var seededHeadCursor: HistoryCursor?
+    public private(set) var hasAdvancedHistoryCursor = false
     public var hasEarlier: Bool { historyCursor != nil }
     public private(set) var isLoadingEarlier = false
     /// Whether a tapped thread notification still awaits reveal.
@@ -233,19 +234,36 @@ public final class LifeThread {
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
             latestLandedAnswer, keptRead
         ) = ([], [], [:], [:], [], [], [], [:], [:], nil, nil, nil, nil)
-        (historyCursor, hasSeededHistoryCursor, isLoadingEarlier, isAtBottom, keepsBottomOnGrowth) = (
-            nil, false, false, true, true
-        )
+        (historyCursor, seededHeadCursor, hasAdvancedHistoryCursor, isLoadingEarlier, isAtBottom, keepsBottomOnGrowth) =
+            (nil, nil, false, false, true, true)
         scroll = ThreadScroll()
         cache?.clear()
     }
 
-    /// Seeds the backward history cursor once per pairing from the first successful latest-page read. Subsequent
-    /// foreground refreshes never overwrite or reset an already-seeded cursor.
-    public func seedHistoryCursor(from read: ThreadRead) {
-        guard !hasSeededHistoryCursor else { return }
-        hasSeededHistoryCursor = true
+    /// Seeds the backward cursor from cached data on launch only when no cursor is held yet, without locking out the
+    /// first live read (so returning after a multi-day gap never leaves intervening days unreachable).
+    public func seedCachedHistoryCursor(from read: ThreadRead) {
+        guard historyCursor == nil, !hasAdvancedHistoryCursor else { return }
         historyCursor = HistoryCursor.of(read)
+    }
+
+    /// Updates the backward cursor from a fresh live latest-page read: always seeds before any scroll-back, and
+    /// preserves an already-advanced cursor only when the fresh read still overlaps held history (or matches the same
+    /// empty head window) so a multi-day gap never leaves intervening days unreachable.
+    public func seedHistoryCursor(from read: ThreadRead) {
+        let incoming = HistoryCursor.of(read)
+        let existingIDs = Set(wire.map(\.id))
+        let hasContinuity: Bool =
+            if read.entries.isEmpty {
+                seededHeadCursor == incoming
+            } else {
+                existingIDs.isEmpty || read.entries.contains { existingIDs.contains($0.id) }
+            }
+        if !hasAdvancedHistoryCursor || !hasContinuity {
+            historyCursor = incoming
+            seededHeadCursor = incoming
+            hasAdvancedHistoryCursor = false
+        }
     }
 
     /// Loads older conversation pages backward using the independent `historyCursor`, omitting `ifNot` and skipping
@@ -269,6 +287,7 @@ public final class LifeThread {
             guard case .value(let page, _) = response else { return }
             let added = adoptEarlier(page.entries)
             historyCursor = HistoryCursor.of(page)
+            hasAdvancedHistoryCursor = true
             if added > 0 { return }
             emptyPages += 1
         }
@@ -893,6 +912,7 @@ public final class LifeThread {
     }
 
     private func apply(_ line: MainSessionLine, to answer: LiveAnswer, id: UUID) {
+        if !isAtBottom { keepsBottomOnGrowth = false }
         switch line {
         case .status(let stage):
             if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
