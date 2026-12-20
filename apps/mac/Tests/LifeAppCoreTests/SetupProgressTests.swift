@@ -94,4 +94,63 @@ import Testing
             #expect(progress.paired == expectedPaired)
         }
     }
+
+    @Test("finish drains already-queued address events behind a delayed helper, while opt-out drops queued events")
+    func finishDrainsQueuedEventsWhileOptOutStopsImmediately() async throws {
+        // 1. finish() drains an already-queued web-address-pick completion behind a delayed prior helper.
+        var drained: [[String]] = []
+        let (gate, release) = AsyncStream<Void>.makeStream()
+        defer { release.finish() }
+        let progress = SetupProgress(firstStall: .seconds(60)) { args in
+            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "address"] {
+                for await _ in gate { break }
+            }
+            if args.count >= 2 && args[1] == "setup-report" {
+                drained.append(Array(args.dropFirst(2)))
+            }
+            return (0, "", "")
+        }
+        await progress.read()
+        progress.reached(.address)
+        let endPick = progress.start(.webAddressPick, at: .address)
+        endPick(.ok)
+        let finishing = Task { await progress.finish() }
+        await Task.yield()
+        // New events after finish() starts must not enqueue.
+        progress.reached(.backup)
+        try await Task.sleep(for: .milliseconds(20))
+        release.finish()
+        await finishing.value
+        #expect(
+            drained.map { Array($0.prefix(3)) } == [
+                ["address"],
+                ["address", "web-address-pick", "ok"],
+                ["finish"],
+            ])
+
+        // 2. Immediate opt-out drops queued events still waiting behind a delayed helper.
+        var afterOptOut: [[String]] = []
+        let (gate2, release2) = AsyncStream<Void>.makeStream()
+        defer { release2.finish() }
+        let optedOut = SetupProgress(firstStall: .seconds(60)) { args in
+            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "address"] {
+                for await _ in gate2 { break }
+            }
+            if args.count >= 2 && args[1] == "setup-report" {
+                afterOptOut.append(Array(args.dropFirst(2)))
+            }
+            return (0, "", "")
+        }
+        await optedOut.read()
+        optedOut.reached(.address)
+        let endPick2 = optedOut.start(.webAddressPick, at: .address)
+        endPick2(.ok)
+        try await Task.sleep(for: .milliseconds(20))
+        optedOut.set(false)
+        release2.finish()
+        await optedOut.pending?.value
+        #expect(afterOptOut == [["address"]])
+    }
 }

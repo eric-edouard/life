@@ -24,6 +24,7 @@ public final class SetupProgress {
     private let firstStall: Duration
     private(set) var pending: Task<Void, Never>?
     private var generation = 0
+    private var isFinishing = false
     public private(set) var isReady = false
     public private(set) var isOn = false
     public private(set) var isSaving = false
@@ -76,6 +77,7 @@ public final class SetupProgress {
     public func set(_ on: Bool) {
         guard !isSaving else { return }
         generation += 1
+        isFinishing = false
         isOn = false
         isSaving = true
         failed = false
@@ -93,7 +95,7 @@ public final class SetupProgress {
         let version = generation
         pending = Task { [pending] in
             await pending?.value
-            guard version == generation, isOn else { return }
+            guard version == generation, isOn || isFinishing else { return }
             _ = await run(["settings", "setup-report"] + fields)
         }
     }
@@ -105,18 +107,26 @@ public final class SetupProgress {
         enqueue([step.rawValue])
     }
 
-    /// Marks setup truly finished (past pairing and any post-pair Address step), emits `setup_finished`, and turns off reporting.
+    /// Marks setup truly finished (past pairing and any post-pair Address step), drains accepted queued events,
+    /// emits `setup_finished`, and turns off reporting. Immediate opt-out (`set(false)`) still cancels draining.
     public func finish() async {
         recordLocal(step: "finish", outcome: "ok")
         let wasOn = isOn
-        generation += 1
+        let finishVersion = generation
+        let queued = pending
         isOn = false
         isReady = true
         paired = true
-        if wasOn {
-            await pending?.value
-            _ = await run(["settings", "setup-report", "finish"])
+        guard wasOn else {
+            generation += 1
+            return
         }
+        isFinishing = true
+        await queued?.value
+        guard generation == finishVersion, isFinishing else { return }
+        isFinishing = false
+        generation += 1
+        _ = await run(["settings", "setup-report", "finish"])
     }
 
     enum Outcome: String { case ok, failed, cancelled }

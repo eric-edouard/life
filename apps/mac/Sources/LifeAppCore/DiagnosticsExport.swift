@@ -158,11 +158,25 @@ public enum DiagnosticsExport {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: staging) }
 
+        let safeEvents: [EventRecord] = events.compactMap { event -> EventRecord? in
+            guard let step = sanitizeToken(event.step) else { return nil }
+            let operation: String? = event.operation.flatMap(sanitizeToken)
+            let outcome: String? = event.outcome.flatMap(sanitizeToken)
+            if event.operation != nil && operation == nil { return nil }
+            if event.outcome != nil && outcome == nil { return nil }
+            return EventRecord(
+                at: event.at,
+                step: step,
+                operation: operation,
+                outcome: outcome,
+                seconds: event.seconds
+            )
+        }
         let encoder: JSONEncoder = .init()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(summary).write(
             to: staging.appending(path: "setup-summary.json"), options: .atomic)
-        try encoder.encode(events).write(
+        try encoder.encode(safeEvents).write(
             to: staging.appending(path: "setup-events.json"), options: .atomic)
 
         let stamp: String = now.ISO8601Format()

@@ -67,6 +67,15 @@ import Testing
             to: tempRoot,
             summary: summary,
             events: progress.recentEvents
+                + [
+                    DiagnosticsExport.EventRecord(
+                        at: "2026-12-20T00:00:00Z",
+                        step: "tainted \(planted[0])",
+                        operation: planted[2],
+                        outcome: planted[5],
+                        seconds: 1
+                    )
+                ]
         )
 
         // Extract every entry of the generated zip and scan ALL bytes across the entire archive.
