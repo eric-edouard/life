@@ -118,7 +118,7 @@ export const UNAUDITED = "round-1-unaudited";
 const isIdentifier = (name: string | symbol) =>
   typeof name === "string" && !(name in globalThis);
 
-/** Where the statement starting at `start` ends: its first `;` outside brackets and strings. */
+/** Where the statement starting at `start` ends: its first `;` outside brackets, strings and comments. */
 function literalEndOf(text: string, start: number) {
   let depth = 0;
   let quote = "";
@@ -130,6 +130,16 @@ function literalEndOf(text: string, start: number) {
         end += 1;
       } else if (c === quote) {
         quote = "";
+      }
+    } else if (c === "/" && text[end + 1] === "/" && text[end - 1] !== "\\") {
+      end = text.indexOf("\n", end);
+      if (end === -1) {
+        return text.length;
+      }
+    } else if (c === "/" && text[end + 1] === "*" && text[end - 1] !== "\\") {
+      end = text.indexOf("*/", end + 2) + 1;
+      if (end === 0) {
+        return text.length;
       }
     } else if (c === '"' || c === "'" || c === "`") {
       quote = c;
