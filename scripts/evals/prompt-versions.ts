@@ -168,6 +168,10 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "main-session-carried": [
     "apps/server/src/agent-service/main-session/main-session-fresh.ts",
   ],
+  "main-session-health": [
+    "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+    "apps/server/src/agent-service/main-session/main-session-health.ts",
+  ],
   "main-session-steer": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",
   ],
@@ -520,6 +524,7 @@ const readAgentStageSystem = async (
 };
 const SESSION_STAGES = new Set([
   "main-session-carried",
+  "main-session-health",
   "main-session-steer",
   "setup-interview",
 ]);
@@ -536,8 +541,21 @@ const readSessionMessage = async (
   stage: string,
   item: StageCase
 ): Promise<string> => {
-  const { messageOf, SETUP_INTERVIEW, steeredOf } =
+  const { healthLinesOf, messageOf, SETUP_INTERVIEW, steeredOf } =
     await import("@life/server/src/agent-service/main-session/main-session-prompt");
+  if (stage === "main-session-health") {
+    const phone = item.id === "main-session-health-phone";
+    return healthLinesOf({
+      update: {
+        current: "1.1.0",
+        target: "1.2.0",
+        platform: phone ? "mac" : "windows",
+        confirmOn: phone ? "phone" : "computer",
+      },
+      networks: [{ source: "telegram", state: "down", reads: true }],
+      signIn: ["Codex"],
+    }).join("\n");
+  }
   const { carriedOf } =
     await import("@life/server/src/agent-service/main-session/main-session-fresh");
   const { answerEntry, openEntry } =

@@ -1,69 +1,25 @@
-import { linkSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { MIN, realTime, SECOND } from "../../core/clock";
+import { realTime, SECOND } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { settings } from "../../core/settings";
 import { HEADERS, text } from "../connector/connector-http";
 import { isPhoneClient, readOAuthState } from "../connector/oauth-store";
+import { OFFER, readHostUpdateStatus } from "../status/host-update-status";
 import type { Admitted } from "./auth";
 import { isHisPhone, signInBodyLimit, signInJsonOf } from "./sign-in-routes";
 
 const DIR = join(LIFE_STATE_DIR, "host-update");
-const MAX_STATUS_BYTES = 16 * 1024;
-const MAX_NOTES = 2000;
 const REFRESH = 10 * SECOND;
-const VERSION = z
-  .string()
-  .max(64)
-  .regex(/^\d+\.\d+\.\d+$/u);
-const OFFER = z.uuidv4().lowercase();
-const Status = z.strictObject({
-  at: z.number().int().positive(),
-  current: VERSION,
-  deferred: z.boolean().optional(),
-  notes: z.string().max(MAX_NOTES).optional(),
-  offerId: OFFER.optional(),
-  phase: z.enum([
-    "current",
-    "available",
-    "desktop",
-    "downloading",
-    "waiting",
-    "installing",
-    "checking",
-    "updated",
-    "rolledBack",
-    "failed",
-    "manual",
-  ]),
-  platform: z.enum(["mac", "windows"]),
-  target: VERSION.optional(),
-});
 const Decision = z.strictObject({
   action: z.enum(["update", "later"]),
   offerId: OFFER,
 });
-
-/** Only a fresh publication by this machine's updater, never phone-supplied release metadata. */
-function readStatus(dir: string, now: number) {
-  const file = join(dir, "status.json");
-  const stat = statSync(file, { throwIfNoEntry: false });
-  if (!stat?.isFile() || stat.size > MAX_STATUS_BYTES) return;
-  const parsed = Status.safeParse(readJson(file));
-  if (!parsed.success) return;
-  const { at, ...status } = parsed.data;
-  if (at > now || now - at >= MIN) return;
-  if (status.phase === "available") {
-    if (!status.offerId || !status.target || status.target === status.current)
-      return;
-  } else if (status.offerId) return;
-  return status;
-}
 
 // An atomic create, never replacement. Even two connectors overlapping during a restart can't
 // replace the winning command. The updater binds it to its own release, expires it and rotates the id.
@@ -114,7 +70,7 @@ export function hostUpdateRoutes(host = local): Hono<Admitted> {
         if (!host.paired(c.get("auth").clientId) || !host.enabled())
           return text("unavailable", 403);
         const now = host.now();
-        const status = readStatus(host.dir, now);
+        const status = readHostUpdateStatus(host.dir, now)?.status;
         if (!parsed)
           return status
             ? Response.json(status, { headers: HEADERS })

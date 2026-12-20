@@ -28,7 +28,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Files and photos | [message-file-description](#message-file-description), [photo-description](#photo-description) |
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
-| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
+| Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [connector-instructions](#connector-instructions), [event-message](#event-message), [first-turn](#first-turn), [life-voice](#life-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
 | Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
@@ -2236,6 +2236,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
 | [main-session](#main-session) | v18 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
+| [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
 | [move-lines](#move-lines) | v1 | An agent's first turn after a move or a return from a fallback, and a new holder's brief (`movedLinesOf`, `agent-service/moves/moved-lines.ts`). |
 | [owner-rule](#owner-rule) | v1 | First in every model call, before the prompt (`promptText`, `models/prompt-parts.ts`). |
@@ -2398,7 +2399,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 |---|---|
 | File | [prompts/main-session.v18.md](../prompts/main-session.v18.md), v18 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | not recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 14/14 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2456,13 +2457,36 @@ Still open from it: work handed on whose result is owed, and cards waiting on {{
 
 </details>
 
+#### main-session-health
+
+| | |
+|---|---|
+| File | [prompts/main-session-health.v1.md](../prompts/main-session-health.v1.md), v1 |
+| Used when | On a main-session ask or steer with fresh problems observed by background checks. |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-computer, main-session-health-phone; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
+| Frame | [An agent's standing text](#brief-frame) |
+| Shown | Only confirmed issues, with versions and confirmation location, provider families or messaging reach. |
+| Parts | none |
+| Params | none |
+
+<details><summary>Full text</summary>
+
+````md
+These recent Life checks apply only to this ask. Use them when relevant and give a brief heads-up at a useful moment. Avoid repeating a reminder or interrupting urgent work. Older checks in the conversation may have expired.
+For an update, name the newer version and where to confirm. For phone confirmation, point to Update in Life’s Inbox or Settings. For computer confirmation, use Life’s Windows tray menu or Check for Updates in the Mac menu. Leave installation and approval to Life’s updater. A request or offer proves no install.
+Sign-in belongs in Agent accounts in Life’s computer menu. A signed-out network may need a permission or sign-in in Settings. A down network may still support reads when marked. Never request credentials in chat.
+````
+
+</details>
+
 #### main-session-steer
 
 | | |
 |---|---|
 | File | [prompts/main-session-steer.v2.md](../prompts/main-session-steer.v2.md), v2 |
 | Used when | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/main-session/main-session-prompt.ts](../apps/server/src/agent-service/main-session/main-session-prompt.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | After it, his new message. |

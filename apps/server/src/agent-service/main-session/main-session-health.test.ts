@@ -1,0 +1,175 @@
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { MIN } from "../../core/clock";
+import { openChatChanges, reachPass } from "../../host/messaging/chat-sync";
+import type { NetworkReach } from "../../host/messaging/network-reach";
+import { refreshAgentChoices } from "../runtimes/t3/t3-catalog";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import {
+  mainSessionHealthAt,
+  refreshMainSessionHealth,
+} from "./main-session-health";
+import { messageOf, steeredOf } from "./main-session-prompt";
+
+const at = 1800000000000;
+const status = {
+  at,
+  current: "1.1.0",
+  target: "1.2.0",
+  phase: "desktop",
+  platform: "windows",
+  notes: "private",
+};
+const dir = mkdtempSync(join(tmpdir(), "life-health-"));
+const file = join(dir, "status.json");
+const path = join(dir, "changes.sqlite");
+const choices = join(dir, "choices.json");
+const observe = (now = at) =>
+  refreshMainSessionHealth(now, dir, path, {
+    sources: ["whatsapp", "telegram"],
+  });
+const publish = (patch: Record<string, unknown> = {}) => {
+  writeFileSync(file, JSON.stringify({ ...status, ...patch }));
+  observe();
+  return mainSessionHealthAt(at)?.update;
+};
+
+afterEach(async () => {
+  setSystemTime();
+  refreshMainSessionHealth(at, dir, path, { sources: [], updateChecks: false });
+  await refreshAgentChoices(
+    { config: async () => ({ providers: [] }) },
+    choices
+  );
+});
+
+test("only newer actionable releases disclose where to confirm, never approval or notes", () => {
+  setSystemTime(at);
+  expect(publish()).toEqual({
+    current: "1.1.0",
+    target: "1.2.0",
+    platform: "windows",
+    confirmOn: "computer",
+  });
+  expect(mainSessionHealthAt(at + MIN)).toBeUndefined();
+  expect(
+    publish({
+      platform: "mac",
+      phase: "available",
+      offerId: crypto.randomUUID(),
+    })
+  ).toEqual({
+    current: "1.1.0",
+    target: "1.2.0",
+    platform: "mac",
+    confirmOn: "phone",
+  });
+  refreshMainSessionHealth(at, dir, path, { sources: [], updateChecks: false });
+  expect(mainSessionHealthAt(at)).toBeUndefined();
+  for (const patch of [
+    { at: at + 1 },
+    { at: at - MIN },
+    { deferred: true },
+    { target: "1.1.0" },
+    { target: "1.0.99" },
+    { target: "invalid" },
+    { phase: "available" },
+    { phase: "installing" },
+    { phase: "failed" },
+    { phase: "current" },
+  ]) {
+    expect(publish(patch)).toBeUndefined();
+  }
+});
+
+test("background evidence reaches ordinary asks, voice and steers as data only, then disappears", async () => {
+  setSystemTime(at);
+  const db = openAgentServiceStore(join(dir, "service.sqlite"));
+  const chat = openChatChanges(path);
+  const ask = { words: "Please update Life" };
+  const clean = messageOf(db, ask).text;
+  expect(clean).not.toContain("life_health");
+  let calls = 0;
+  const account = {
+    instanceId: "private",
+    driver: "claudeAgent",
+    displayName: "private",
+    message: "private",
+    auth: { status: "unauthenticated" },
+    status: "error",
+    installed: true,
+    enabled: true,
+    models: [],
+  };
+  const client = {
+    config: async () => {
+      calls++;
+      return {
+        providers: [
+          account,
+          { ...account, driver: "codex", enabled: false },
+          { ...account, driver: "private", installed: false },
+          { ...account, driver: "private", auth: { status: "unknown" } },
+        ],
+      };
+    },
+  };
+  let now = at;
+  const reaches = new Map<string, NetworkReach>([
+    ["whatsapp", { state: "down", reads: true, why: "private" }],
+    ["telegram", { state: "connecting" }],
+    ["line", { state: "signed_out" }],
+  ]);
+  const check = () =>
+    reachPass(chat, {
+      now: () => now,
+      stamp: join(dir, "stamp"),
+      reaches: async () => reaches,
+    });
+  try {
+    await refreshAgentChoices(client, choices);
+    await check();
+    publish();
+    rmSync(file);
+    const health = mainSessionHealthAt(at);
+    expect(health?.signIn).toEqual(["Claude Code"]);
+    expect(health?.networks).toEqual([
+      { source: "whatsapp", state: "down", reads: true },
+    ]);
+    for (const { text } of [
+      messageOf(db, ask),
+      messageOf(db, { ...ask, spoken: { at: "10:42", trigger: "wake" } }),
+      steeredOf(db, ask, 1),
+    ]) {
+      expect(text).toContain(ask.words);
+      expect(text).toContain('<life-data from="life_health"');
+      expect(text).toContain(JSON.stringify(health));
+      expect(text).not.toContain("private");
+    }
+    expect(calls).toBe(1);
+    setSystemTime(at + MIN);
+    expect(messageOf(db, ask).text).toBe(clean);
+    now = at + MIN;
+    observe(now);
+    expect(mainSessionHealthAt(now)).toBeUndefined();
+    await check();
+    writeFileSync(file, "{");
+    observe(now);
+    expect(mainSessionHealthAt(now)?.networks).toEqual(health?.networks);
+    reaches.set("whatsapp", { state: "ready" });
+    await check();
+    observe(now);
+    expect(mainSessionHealthAt(now)).toBeUndefined();
+    await refreshAgentChoices(client, choices);
+    await expect(
+      refreshAgentChoices({ config: async () => null }, choices)
+    ).rejects.toThrow();
+    expect(mainSessionHealthAt(now)).toBeUndefined();
+  } finally {
+    chat.close();
+    db.close();
+  }
+});

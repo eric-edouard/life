@@ -76,10 +76,15 @@
     "receipt": "prompts/rechecks/main-session-carried.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-carried: main-session-carried-slots-compose, main-session-carried-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)"
   },
+  "main-session-health.v1.md": {
+    "sha256": "cdd8a914a651e97f9f88edc910e2d05bc3b05fb217c546b71b73de609e3d6d92",
+    "receipt": "prompts/rechecks/main-session-health.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: main-session-health-computer, main-session-health-phone; 2/2 passed (live claude/sonnet, fabricated inputs)"
+  },
   "main-session-steer.v2.md": {
     "sha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b",
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs)"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)"
   },
   "main-session.v18.md": {
     "receipt": "prompts/rechecks/main-session.json",

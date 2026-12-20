@@ -24,6 +24,7 @@ import {
 import { readMainBrief } from "./assignments/agent-packet";
 import { standUp } from "./assignments/role-agents";
 import { applyThreadDeletions } from "./main-session/main-questions";
+import { refreshMainSessionHealth } from "./main-session/main-session-health";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
 import {
   applyAgentChanges,
@@ -250,7 +251,15 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "gate",
     run: (agentService) => checkPendingOwnerRequests(agentService),
   },
-  { after: [], isPoll: true, name: "runtime_blocks", run: writeRuntimeBlocks },
+  {
+    after: [],
+    isPoll: true,
+    name: "runtime_blocks",
+    run: (service) => {
+      refreshMainSessionHealth();
+      return writeRuntimeBlocks(service);
+    },
+  },
   // The messages are queued before news wakes route: their `alreadySeen` reads what was queued.
   {
     after: [],

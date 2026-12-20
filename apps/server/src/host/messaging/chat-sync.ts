@@ -553,9 +553,20 @@ export function inPlacePass(
 /** Each messaging source's network reach now; a source whose reach moved gets one `networkReach` fact. */
 export async function reachPass(
   db: Database,
-  deps: ChatSyncDeps
+  deps: Pick<ChatSyncDeps, "now" | "reaches" | "stamp">
 ): Promise<void> {
-  const moved = recordNetworkReaches(db, await deps.reaches());
+  const reaches = await deps.reaches();
+  const moved = db.transaction(() => {
+    const changed = recordNetworkReaches(db, reaches);
+    // Reach rows survive restarts and disabled sources. Date each confirmed issue,
+    // including an unchanged one, without emitting another chat change.
+    for (const [source, reach] of reaches) {
+      if (reach.state === "signed_out" || reach.state === "down") {
+        setCursor(db, `reach:${source}`, String(deps.now()));
+      }
+    }
+    return changed;
+  })();
   recordChatChanges(
     db,
     deps,

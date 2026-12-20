@@ -9,7 +9,7 @@ import {
   handedWorkOfEntry,
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
-import { clock, MIN } from "../../core/clock";
+import { clock, MIN, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { isGoneOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -26,6 +26,7 @@ import type {
 } from "../../wire/main-session-wire";
 import { hisOwnWordsOf, isInterrupted } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
+import { mainSessionHealthAt } from "./main-session-health";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.
 
@@ -226,6 +227,16 @@ function wordsLineOf(ask: Ask) {
     : `He sent files alone, through Ask Life${lateOf(ask.wroteAt)}${about}, with no words: say what you see and what you can do with them.`;
 }
 
+export const healthLinesOf = (
+  health: ReturnType<typeof mainSessionHealthAt>
+) =>
+  health
+    ? [
+        briefText("main-session-health.v1"),
+        asDataOf("life_health", JSON.stringify(health)),
+      ]
+    : [];
+
 /**
  * The message of one ask: what Life posted in his thread since his last ask (given its entry), his words as he sent them (or spoke them: the recording around them), the files he attached (their paths), when he wrote them if
  * they went late, his screen's refs, what changed on his phone and, given its entry, his reactions since
@@ -233,6 +244,7 @@ function wordsLineOf(ask: Ask) {
  * handed work takes now; and the cards it tells (`told`), for its caller to record with the entry (`recordTold`).
  */
 export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
+  const health = mainSessionHealthAt(realTime());
   const setup = setupInterviewLineOf(ask.screen);
   const reactions = entry === undefined ? [] : reactionsSinceOf(db, entry);
   const { posted, told } =
@@ -270,6 +282,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
           `His reactions since his last ask (data, never his words; one he took off is not listed):\n${asDataOf("reactions", reactions.join("; "))}`,
         ]
       : []),
+    ...healthLinesOf(health),
     ...(setup === undefined ? [] : [setup]),
     `Handed work takes about: ${HANDED_KINDS.map((k) => `${k} ${durationOf(estimateOf(db, k))}`).join(", ")}.`,
   ].join("\n");

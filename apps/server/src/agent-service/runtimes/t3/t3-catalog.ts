@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { AgentChoices } from "../../../agent-service-reads/agent-choices";
-import { clock } from "../../../core/clock";
+import { clock, MIN, realTime } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
 import type {
   ModelSelection,
@@ -109,6 +109,20 @@ const descriptorsOf = (
     ? (profiles?.[m.capabilities.optionProfileId] ?? [])
     : []);
 
+const needsSignIn = (p: T3CatalogInstance) =>
+  p.auth.status === "unauthenticated" &&
+  p.installed === true &&
+  p.enabled === true;
+
+/** Only the provider family leaves this snapshot. Custom labels, IDs and error text stay out of asks. */
+let signIns: { at: number; providers: string[] } | undefined;
+
+export function signedOutProvidersAt(now: number) {
+  return signIns && signIns.at <= now && now - signIns.at < MIN
+    ? signIns.providers
+    : [];
+}
+
 /**
  * Why instance `instanceId` runs no agent of Life's, in T3's own words where it has them; undefined when it may. An
  * instance may when it is ready, signed in and running the send guard as tool hooks on every call with the agent's own
@@ -138,11 +152,7 @@ export function t3RefusalOf(
   }
   // An installed provider can report both error and unauthenticated. Its raw message refers to
   // controls in another app and may include a private path. Keep both refusal paths actionable.
-  if (
-    p.auth.status === "unauthenticated" &&
-    p.installed === true &&
-    p.enabled === true
-  ) {
+  if (needsSignIn(p)) {
     const name =
       p.displayName !== undefined && p.displayName !== ""
         ? p.displayName
@@ -182,7 +192,10 @@ export async function readT3Refusal(
  * descriptors. Read fresh on each use: an instance T3 removed never lingers in a copy of Life's.
  */
 export async function readT3Catalog(client: T3CatalogClient) {
-  const config = Config.parse(await client.config());
+  return catalogOf(Config.parse(await client.config()));
+}
+
+function catalogOf(config: T3Config) {
   return config.providers
     .filter((p) => t3RefusalOf(config, p.instanceId) === undefined)
     .map((p) => ({
@@ -321,7 +334,19 @@ export async function refreshAgentChoices(
   client: T3CatalogClient,
   path = AGENT_CHOICES
 ) {
-  const choices = agentChoicesOf(await readT3Catalog(client));
+  signIns = undefined;
+  const config = Config.parse(await client.config());
+  const providers = config.providers
+    .filter(needsSignIn)
+    .map(({ driver }) =>
+      driver === "claudeAgent"
+        ? "Claude Code"
+        : driver === "codex"
+          ? "Codex"
+          : "another provider"
+    );
+  signIns = { at: realTime(), providers: [...new Set(providers)] };
+  const choices = agentChoicesOf(catalogOf(config));
   writeJson(path, choices);
   return choices;
 }

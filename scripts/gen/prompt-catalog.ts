@@ -179,6 +179,13 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`).",
   },
+  "main-session-health": {
+    frame: "brief",
+    input:
+      "Only confirmed issues, with versions and confirmation location, provider families or messaging reach.",
+    subgroup: "Briefs",
+    when: "On a main-session ask or steer with fresh problems observed by background checks.",
+  },
   "main-session-steer": {
     frame: "brief",
     input: "After it, his new message.",
