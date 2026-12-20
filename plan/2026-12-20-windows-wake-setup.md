@@ -28,3 +28,12 @@ After #3983, setup saves its sample using bundled Opus but later training still 
 
 - Keep the existing eligibility, quiet-range and single continuous segment checks. For an eligible prepared mono Ogg Opus recording, reuse the seed decoder to return only the requested two seconds of 16 kHz PCM in a WAV, accounting for pre-skip and final trimming. Bound the allocation, yield during longer recordings and reject malformed, chained, truncated or out-of-range audio. Never stage a copy of the input on disk. Keep cleanup for temporary clips.
 - Prove exact offset against a known decoded signal, exercise real decoding through extraction, rejection and quiet exclusions, plus Mac and Windows trainer handoff without FFmpeg. Preserve separate consent, unavailable training prerequisites, holdout and promotion checks. No new downloads, dependencies, storage or changes to speech setup, authorization, firmware or the backup transcoder.
+
+## Follow-up · Offline trainer prerequisites
+
+Branch: t3/wake-offline-inputs
+
+The stock LiveKit 2.2 trainer can fetch uncached encoders via GitHub despite HF_HUB_OFFLINE, build noise and room pools from downloads and stream training and calibration background speech. Keep this optional background job offline. No new download sources, setup waits or changes to speaker or wake eligibility.
+
+- [ ] In the shipped trainer check existing local standard encoder weights and config (explicit directory or release cache), noise and room arrays and independent local 16 kHz int16 background and calibration speech arrays before training. Pin the encoder directory even if the micro tier is absent. Return unavailable with fixed labels on missing or invalid inputs. Keep the existing collection and holdout rules. Never fill gaps from personal audio.
+- [ ] Use local, separate speech pools for the existing LiveKit train and calibration calls, including spawned data workers on Windows and Mac. Keep the adaptation scoped to the trainer process. Test missing and configured inputs, distinct speech splits, worker startup, no remote resolver or streaming, synthetic Python handoff and existing seed and promotion tests. Document the optional files and avoid claiming provisioning or training from enrollment alone.
