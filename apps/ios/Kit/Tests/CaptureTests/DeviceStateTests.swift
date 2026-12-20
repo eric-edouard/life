@@ -309,6 +309,18 @@ import Testing
         #expect(machine.handle(.start(knownDevice: old)) == [.stopScan, .connect(old)])
     }
 
+    /// Unpair -> scan times out (no other pendant nearby) -> explicit Scan again re-pairs the same pendant instead of
+    /// deadlocking until app restart.
+    @Test func scanningAgainAfterATimeoutAllowsRePairingTheForgottenPendant() {
+        var (machine, old) = ready()
+        _ = machine.handle(.forget)
+        #expect(machine.handle(.discovered([DiscoveredPendant(id: old, name: "Omi")])).isEmpty)
+        #expect(machine.handle(.scanTimedOut) == [.stopScan])
+        #expect(machine.handle(.discover) == [.scan])
+        #expect(machine.handle(.discovered([DiscoveredPendant(id: old, name: "Omi")])) == [.stopScan, .connect(old)])
+        #expect(machine.device == old)
+    }
+
     @Test func theCoordinatorDropsWhatItKnewAndKeepsWhatWasSaved() async {
         let harness = Harness(.observe)
         await harness.fake.record(pages: 5)

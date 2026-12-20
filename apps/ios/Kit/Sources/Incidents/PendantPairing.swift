@@ -34,6 +34,9 @@ public enum PendantPairing: Hashable, Sendable {
 
     /// Why it failed, by class: its raw value is developer reporting's `reason` (`pendant_pairing_failed`).
     public enum Failure: String, Sendable {
+        case bluetoothOff = "bluetooth_off"
+        case bluetoothUnauthorized = "bluetooth_unauthorized"
+        case bluetoothUnsupported = "bluetooth_unsupported"
         case scanTimedOut = "scan_timed_out"
         case nothingAnswered = "nothing_answered"
         case didNotPair = "did_not_pair"
@@ -43,9 +46,14 @@ public enum PendantPairing: Hashable, Sendable {
         /// Discovery can end at the radio's scan limit or the setup screen's own deadline.
         public var missedScan: Bool { self == .scanTimedOut || self == .nothingAnswered }
 
+        /// A phone-side Bluetooth blocker: no scan ran and Settings may be needed.
+        public var needsBluetoothSettings: Bool { self == .bluetoothOff || self == .bluetoothUnauthorized }
+
         public func setupHelp(for kind: DeviceKind) -> String? {
             guard missedScan, kind == .omi else { return nil }
             return "No Omi found. Steady red or blinking slowly? Charge it beside this phone and scan again. "
+                + "No light? Press its button or set it on its dock. "
+                + "Short red flash each second? Hold its button 3 seconds to restart. "
                 + "Blue? Disconnect it from the other app or phone first."
         }
 
@@ -53,8 +61,14 @@ public enum PendantPairing: Hashable, Sendable {
             connection: ConnectionState, hasCaughtUp: Bool, hasGivenUp: Bool, kind: DeviceKind? = nil,
             firmwareRevision: String? = nil
         ) -> Failure? {
-            if connection == .scanTimedOut { return .scanTimedOut }
-            if case .choosing = connection { return nil }
+            switch connection {
+            case .bluetoothOff: return .bluetoothOff
+            case .unauthorized: return .bluetoothUnauthorized
+            case .unsupported: return .bluetoothUnsupported
+            case .scanTimedOut: return .scanTimedOut
+            case .choosing: return nil
+            default: break
+            }
             // The firmware gate lets go of an Omi too old to drain the way it lets go of one another app holds.
             if case .busyElsewhere = connection, isFirmwareTooOld(kind: kind, firmwareRevision: firmwareRevision) {
                 return .firmwareTooOld
@@ -73,6 +87,9 @@ public enum PendantPairing: Hashable, Sendable {
         /// What he reads; a firmware too old names its revision (`PendantPairing.firmwareTooOld`).
         public var words: String {
             switch self {
+            case .bluetoothOff: "Bluetooth is off. Turn on Bluetooth, then try again."
+            case .bluetoothUnauthorized: "Bluetooth is off for Life. Allow Bluetooth in Settings, then try again."
+            case .bluetoothUnsupported: "This iPhone can’t connect to a pendant."
             case .scanTimedOut: "No pendant found"
             case .nothingAnswered: PendantPairing.nothingAnswered
             case .didNotPair: PendantPairing.didNotPair
@@ -115,6 +132,26 @@ public enum PendantPairing: Hashable, Sendable {
         case .ready, .resting: hasCaughtUp ? 3 : 2
         case .connecting, .discovering, .pairingPending, .disconnected, .busyElsewhere: 1
         default: 0
+        }
+    }
+
+    /// What a pendant setup surface renders beside its picker: pairing status, the Omi firmware update card, and the
+    /// primary pairing button. Pure so both onboarding views share one rule and tests cover known-device plus
+    /// active-update combinations directly.
+    public struct SetupDisplay: Equatable, Sendable {
+        public var showsPairingBox: Bool
+        public var showsUpdateSection: Bool
+        public var showsPrimaryAction: Bool
+
+        public init(
+            hasStarted: Bool, isAllowed: Bool, hasFailure: Bool, holdsPairing: Bool, hasActiveUpdate: Bool
+        ) {
+            // An active Omi update (e.g. 3.0.24 held at setup after CoreBluetooth `.ready` set `hasKnownPendant`)
+            // stays visible even once `isAllowed` is true; hiding it would deadlock while `holdsPairing` hides the
+            // primary button.
+            showsUpdateSection = hasActiveUpdate || (!isAllowed && (hasStarted || hasFailure))
+            showsPairingBox = !holdsPairing && !isAllowed && (hasStarted || hasFailure)
+            showsPrimaryAction = !holdsPairing
         }
     }
 }

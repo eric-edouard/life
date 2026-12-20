@@ -69,6 +69,8 @@ public struct ConnectionMachine: Sendable {
         case .discover:
             started = true
             discoveryAllowed = true
+            // After a missed scan, an explicit Scan again allows re-pairing the previously forgotten pendant.
+            if state == .scanTimedOut { forgotten = nil }
             return resume()
         case .forget:
             started = true

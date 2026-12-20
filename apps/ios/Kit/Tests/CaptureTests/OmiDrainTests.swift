@@ -947,6 +947,34 @@ extension OmiDrain {
         }
     }
 
+    /// Low-battery 3.0.19 is blocked until charged to 30%, then Check again reads the new level and installs 3.0.26.
+    @Test func checkAgainAfterChargingUnblocksLowBattery3019Update() async throws {
+        let harness = OmiHarness(freesOnDelivery: false, custody: true)
+        await harness.fake.reportFirmware("3.0.19")
+        await harness.fake.setBattery(12)
+        await harness.fake.record(10)
+        let (updater, _) = updater(harness, upload: fakeUpload(harness, .installed))
+        await run(harness) {
+            #expect(await harness.isLetGo())
+            let low = await harness.status()
+            #expect(low.omiUpdatePower(now: harness.clock.date) == (12, false))
+            updater.start(low, peripheral: harness.fake.id)
+            #expect(updater.state == .idle)
+
+            // Charged to 40%: Check again reconnects, reads 40%, lets go, and Update now installs 3.0.26.
+            await harness.fake.setBattery(40)
+            updater.checkAgain()
+            #expect(await soon { await harness.fake.connectionCount == 2 })
+            #expect(await harness.isLetGo())
+            let charged = await harness.status()
+            #expect(charged.omiUpdatePower(now: harness.clock.date) == (40, false))
+            updater.start(charged, peripheral: harness.fake.id)
+            #expect(await until(harness) { updater.state == .installed })
+            #expect(await harness.rested())
+        }
+        #expect(await harness.stored == Array(0..<10))
+    }
+
     @Test func noUpdateStartsWithoutItsBatteryRead() async throws {
         let harness = OmiHarness(freesOnDelivery: false, custody: true)
         await harness.fake.reportFirmware("3.0.19")

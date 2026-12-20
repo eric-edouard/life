@@ -78,12 +78,14 @@ struct OmiUpdateCard: View {
         var to: String
         var battery: Int?
         var isCharging = false
+        /// Whether the Omi is currently on a live `.ready` link (only then can placing it on its charger unlock start).
+        var isConnected = false
         /// After a failed upload or a first restart on the old firmware (`OmiFirmwareUpdater.canTryAgain`).
         var canTryAgain = true
 
         init(
             state: OmiUpdateState, offer: OmiFirmwareUpdater.Offer = .update, from: String?, to: String = "3.0.26",
-            battery: Int? = 80, isCharging: Bool = false, canTryAgain: Bool = true
+            battery: Int? = 80, isCharging: Bool = false, isConnected: Bool = false, canTryAgain: Bool = true
         ) {
             self.state = state
             self.canTryAgain = canTryAgain
@@ -92,6 +94,7 @@ struct OmiUpdateCard: View {
             self.to = to
             self.battery = battery
             self.isCharging = isCharging
+            self.isConnected = isConnected
         }
 
         /// While it runs or ended this launch, its own state; else what this Omi is offered, if anything.
@@ -99,6 +102,7 @@ struct OmiUpdateCard: View {
             guard let to = update.imageVersion else { return nil }
             let from = update.from ?? OmiFirmwareUpdate.versionWords(status.firmwareRevision)
             let (battery, isCharging) = status.omiUpdatePower()
+            let isConnected = if case .ready = status.connection { true } else { false }
             if update.state != .idle {
                 var offer = OmiFirmwareUpdater.Offer.update
                 // Its second restart on the old firmware: can't be used, or quiet and syncing as before.
@@ -108,10 +112,11 @@ struct OmiUpdateCard: View {
                 }
                 self.init(
                     state: update.state, offer: offer, from: from, to: to, battery: battery, isCharging: isCharging,
-                    canTryAgain: update.canTryAgain)
+                    isConnected: isConnected, canTryAgain: update.canTryAgain)
             } else if let offer = update.offer(for: status) {
                 self.init(
-                    state: .idle, offer: offer, from: from, to: to, battery: battery, isCharging: isCharging)
+                    state: .idle, offer: offer, from: from, to: to, battery: battery, isCharging: isCharging,
+                    isConnected: isConnected)
             } else {
                 return nil
             }
@@ -206,7 +211,10 @@ struct OmiUpdateCard: View {
         case .idle, .uploadFailed, .notInstalled:
             if shown.isBatteryUnread { return "Couldn’t read its battery. Keep it close, then check again." }
             let level = shown.battery.map { "Its battery is at \($0)%. " } ?? ""
-            return level + "Charge it to \(OmiFirmwareUpdate.minimumBattery)% or put it on its charger first."
+            return level
+                + (shown.isConnected
+                    ? "Charge it to \(OmiFirmwareUpdate.minimumBattery)% or put it on its charger first."
+                    : "Charge it to \(OmiFirmwareUpdate.minimumBattery)%, then check again.")
         default: return nil
         }
     }
@@ -235,7 +243,7 @@ struct OmiUpdateCard: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if shown.offer == .update, shown.isBatteryUnread, shown.mayStart {
+        if shown.offer == .update, !shown.hasPower, shown.mayStart {
             VStack(spacing: Metrics.Spacing.s) {
                 Button("Check again", action: checkAgain).buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("pendant.omiUpdate.checkAgain")

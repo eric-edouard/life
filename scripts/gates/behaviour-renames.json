@@ -1,6 +1,6 @@
 {
   "const:DESK_AGENT": "const:AGENT_SERVICE_ID",
-  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v15.md",
+  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v16.md",
   "prompt:prompts/first-turn.v2.md": "prompt:prompts/first-turn.v8.md",
   "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v17.md",
   "prompt:prompts/setup-interview.v1.md": "prompt:prompts/setup-interview.v3.md",

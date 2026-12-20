@@ -530,7 +530,7 @@ describe("registered worker composition", () => {
       cases.map(async (item): Promise<boolean> => {
         const system = await readStageSystem(
           stage,
-          "agent-service-brief.v15.md",
+          "agent-service-brief.v16.md",
           item
         );
         const isOwnLife = item.ownLife ?? false;

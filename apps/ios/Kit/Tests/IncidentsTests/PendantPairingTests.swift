@@ -93,6 +93,20 @@ private let pendant = UUID()
     #expect(ConnectionState.pairingPending(pendant).caseName == "pairing_pending")
 }
 
+@Test func bluetoothBlockersFailImmediatelyInsteadOfSpinning() {
+    for (connection, expected, needsSettings) in [
+        (ConnectionState.bluetoothOff, PendantPairing.Failure.bluetoothOff, true),
+        (.unauthorized, .bluetoothUnauthorized, true),
+        (.unsupported, .bluetoothUnsupported, false),
+    ] {
+        let failure = PendantPairing.Failure.of(connection: connection, hasCaughtUp: true, hasGivenUp: false)
+        #expect(failure == expected)
+        #expect(failure?.needsBluetoothSettings == needsSettings)
+        #expect(
+            PendantPairing.of(connection: connection, hasCaughtUp: true, hasGivenUp: false) == .failed(expected.words))
+    }
+}
+
 @Test func severalNearbyIsChoosingAndNeverGivenUp() {
     let heard = [DiscoveredPendant(id: UUID(), name: "Omi", rssi: -40), DiscoveredPendant(id: UUID(), name: "Omi")]
     for givenUp in [false, true] {
@@ -102,4 +116,33 @@ private let pendant = UUID()
         #expect(PendantPairing.Failure.of(connection: .choosing(heard), hasCaughtUp: false, hasGivenUp: givenUp) == nil)
     }
     #expect(ConnectionState.choosing(heard).caseName == "scanning", "the heartbeat's enum has no such state")
+}
+
+@Test func setupDisplayKeepsActiveOmiUpdateVisibleEvenOnceKnownPendantMakesStatusAllowed() {
+    // Real CoreBluetooth `.ready` on a 3.0.24 Omi sets `hasKnownPendant` (`isAllowed == true`) while
+    // `omiUpdate.holdsPairing` hides the primary button: the update section must stay visible so onboarding never
+    // deadlocks with zero actions on screen.
+    let knownWithSetupUpdate = PendantPairing.SetupDisplay(
+        hasStarted: true, isAllowed: true, hasFailure: false, holdsPairing: true, hasActiveUpdate: true)
+    #expect(knownWithSetupUpdate.showsUpdateSection)
+    #expect(!knownWithSetupUpdate.showsPairingBox)
+    #expect(!knownWithSetupUpdate.showsPrimaryAction)
+
+    // Completed/failed update after `.allowed` stays visible until dismissed, with primary action restored.
+    let knownAfterUpdate = PendantPairing.SetupDisplay(
+        hasStarted: false, isAllowed: true, hasFailure: false, holdsPairing: false, hasActiveUpdate: true)
+    #expect(knownAfterUpdate.showsUpdateSection)
+    #expect(!knownAfterUpdate.showsPairingBox)
+    #expect(knownAfterUpdate.showsPrimaryAction)
+
+    // Before tapping Pair with Bluetooth already off: pairing box shows the failure immediately.
+    let bluetoothOff = PendantPairing.SetupDisplay(
+        hasStarted: false, isAllowed: false, hasFailure: true, holdsPairing: false, hasActiveUpdate: false)
+    #expect(bluetoothOff.showsPairingBox)
+    #expect(bluetoothOff.showsPrimaryAction)
+
+    // Idle before starting and with no failure/update: nothing extra shown.
+    let idle = PendantPairing.SetupDisplay(
+        hasStarted: false, isAllowed: false, hasFailure: false, holdsPairing: false, hasActiveUpdate: false)
+    #expect(!idle.showsPairingBox && !idle.showsUpdateSection && idle.showsPrimaryAction)
 }

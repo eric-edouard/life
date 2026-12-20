@@ -8,9 +8,12 @@ import Testing
 @Test func omiSetupExplainsBothRedStatesAndKeepsTheSlowBlinkDistinctFromRecovery() throws {
     let looking = try #require(PendantLight.hint(.looking, kind: .omi))
     #expect(looking.contains("Steady red") && looking.contains("Blinking red slowly"))
+    #expect(looking.contains("flashing green") && looking.contains("No light"))
     #expect(looking.contains("clock"))
     #expect(PendantLight.hint(.found, kind: .omi)?.contains("between syncs") == true)
     let lights = PendantLight.all(.omi)
+    let steadyRed = try #require(lights.first { $0.id == "notConnected" })
+    #expect(steadyRed.todo?.contains("no green") == true)
     let clock = try #require(lights.first { $0.id == "clock" })
     let recovery = try #require(lights.first { $0.id == "safeMode" })
     #expect(!clock.isProblem && recovery.isProblem)
@@ -26,6 +29,7 @@ import Testing
         #expect(failure.missedScan)
         let help = try #require(failure.setupHelp(for: .omi))
         #expect(help.contains("blinking slowly") && help.contains("Charge") && help.contains("scan again"))
+        #expect(help.contains("No light") && help.contains("Short red flash"))
         #expect(failure.setupHelp(for: .limitless) == nil)
     }
     for failure in [PendantPairing.Failure.didNotPair, .busyElsewhere, .firmwareTooOld] {

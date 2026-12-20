@@ -128,7 +128,10 @@ extension PendantLight {
             todo: nil, isProblem: false),
         PendantLight(
             id: "notConnected", colours: [.red], pattern: .steady, looks: "Steady red",
-            means: "On and disconnected", todo: "This can happen between syncs after pairing.", isProblem: false),
+            means: "On and disconnected",
+            todo:
+                "Normal between syncs. Steady red on its dock with no green means it isn’t detecting power; check the dock or restart it.",
+            isProblem: false),
         PendantLight(
             id: "charging", colours: [.green, .red], pattern: .alternating(every: 1),
             looks: "Green, then red or blue, each second", means: "Charging (blue while connected)", todo: nil,
@@ -203,7 +206,7 @@ extension PendantLight {
     private static func omiHint(_ moment: Moment) -> String? {
         switch moment {
         case .looking:
-            "Steady red means Omi is ready. Blinking red slowly? Keep it close. Life sets its clock when it connects."
+            "Steady red or flashing green on its dock means Omi is ready. Blinking red slowly? Keep it close. Life sets its clock when it connects. No light? Press its button or set it on its dock."
         case .choosing: "They all show red until one connects. Pick one: if it’s yours, its light turns blue."
         case .found: "Look for blue as Omi connects. It can turn red again between syncs."
         case .notConnected: "Red on it: on, not connected. Blue: another phone holds it. No light: it’s off or flat."

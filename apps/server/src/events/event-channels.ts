@@ -386,7 +386,7 @@ export const voiceChannelOf = (
   const wordsRead: WordsRead = new Map();
   return {
     about:
-      "a recorded conversation, once the voice server closes it (`conversation.recorded`, minutes after it ends): name `person` (someone on it), `text_matches` (tested on its words, never handed) or a window (`after`, `before`): a bare filter is refused as too wide. A wake hands its id, span, people and first turn's ref (`turn`), never words: `fetch` the `turn` ref for what was said. A past call or conversation is a read, not a wait: `fetch` with `at` and `until`, or `read_day`",
+      "a recorded conversation, once the voice server closes it (`conversation.recorded`, minutes after it ends): name `person` (someone on it), `text_matches` (tested on its words, never handed) or a window (`after`, `before`): a bare filter is refused as too wide. `conversation.recorded` gives the first turn (`turn`), span and people. `fetch` opens a turn ref, with optional `at` and `until` for a cut. `read_day` finds existing recordings",
     // Every poll, only while a wait names it: a read of the local store.
     beat: 0,
     block: () =>
