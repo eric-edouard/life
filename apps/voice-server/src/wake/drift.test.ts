@@ -300,6 +300,72 @@ describe("assessWakeDrift", () => {
     expect(result.status.window.faLowerBound).toBeGreaterThan(0.525);
   });
 
+  test("quiet candidate on turnless job is ambiguous, and other-threshold telemetry is ignored", () => {
+    const db = testDb().db;
+    seedOwnerAndOther(db);
+    const base = Date.now() - 3 * 3_600_000;
+
+    // Active threshold is 0.94; old 0.90 coverage + candidate must be ignored.
+    storeAppEvent(db, {
+      at: new Date(base + 30_000).toISOString(),
+      fields: {
+        dropped: "0",
+        end_ms: String(base + 30_000),
+        sha: modelSha,
+        start_ms: String(base),
+        threshold: "0.900",
+      },
+      id: crypto.randomUUID(),
+      name: "hey_life.shadow.health",
+    });
+    storeAppEvent(db, {
+      at: new Date(base + 15_000).toISOString(),
+      fields: {
+        end_ms: String(base + 15_000),
+        score: "0.9100",
+        sha: modelSha,
+        start_ms: String(base + 13_500),
+        threshold: "0.900",
+      },
+      id: crypto.randomUUID(),
+      name: "hey_life.shadow.candidate",
+    });
+
+    // Current threshold 0.94 coverage covering a turnless completed job inside a quiet range.
+    addCoverage(db, base + 100_000, base + 200_000, 0);
+    const jobId = crypto.randomUUID();
+    db.insert(transcriptionJobs)
+      .values({
+        audioSha256: crypto.randomUUID().replaceAll("-", "").padEnd(64, "0"),
+        billableSeconds: 10,
+        captureEnd: new Date(base + 160_000),
+        captureStart: new Date(base + 140_000),
+        completedAt: new Date(base + 165_000),
+        id: jobId,
+        objectKey: `audio/${jobId}.ogg`,
+        preparedDurationSeconds: 10,
+        settings: { keyterms: [], languageCode: null, numSpeakers: null },
+        settingsHash: "h1",
+        sourceId: "src-1",
+        state: "completed",
+      })
+      .run();
+    db.insert(quietRanges)
+      .values({
+        endedAt: new Date(base + 155_000),
+        id: crypto.randomUUID(),
+        source: "playback",
+        startedAt: new Date(base + 145_000),
+      })
+      .run();
+    addCandidate(db, base + 148_000, base + 149_500);
+
+    const result = assessWakeDrift(db, config);
+    expect(result.status.window.fp).toBe(0);
+    expect(result.status.window.ambiguous).toBe(1);
+    expect(result.status.window.coveredHours).toBeCloseTo(100 / 3600, 2);
+  });
+
   test("statistical helper bounds sanity", () => {
     expect(wilsonUpper90(0, 0)).toBeNull();
     expect(wilsonUpper90(12, 12)).toBe(1);

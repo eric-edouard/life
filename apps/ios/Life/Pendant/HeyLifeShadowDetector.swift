@@ -27,6 +27,7 @@ nonisolated private struct CachedMeta: Codable, Sendable {
     var sha256: String
     var threshold: Float
     var name: String
+    var file: String?
 }
 
 /// I03 shadow-mode wake-word detector on live Limitless Pendant pages.
@@ -68,7 +69,7 @@ final class HeyLifeShadowDetector {
         if transition.nowActive, transition.wasActive, transition.isLoaded {
             if let targetSha, targetSha != transition.loadedSha, syncTask == nil, client != nil {
                 syncTask = Task { [weak self] in
-                    await self?.prepareAndLoad(client: client, isHotSwap: true)
+                    await self?.prepareAndLoad(client: client, isHotSwap: true, expectedTargetSha: targetSha)
                     if !Task.isCancelled {
                         self?.syncTask = nil
                     }
@@ -152,7 +153,9 @@ final class HeyLifeShadowDetector {
         }
     }
 
-    private func prepareAndLoad(client: ServerClient?, isHotSwap: Bool = false) async {
+    private func prepareAndLoad(
+        client: ServerClient?, isHotSwap: Bool = false, expectedTargetSha: String? = nil
+    ) async {
         let generation = worker.gate.withLock { $0.pairingGeneration }
         let existing = await worker.readCachedMeta()
         var downloaded: (data: Data, meta: CachedMeta)?
@@ -160,7 +163,7 @@ final class HeyLifeShadowDetector {
             do {
                 switch try await client.downloadWakeModel(ifNoneMatch: existing?.sha256) {
                 case .downloaded(let data, let sha256, let threshold, let name):
-                    downloaded = (data, CachedMeta(sha256: sha256, threshold: threshold, name: name))
+                    downloaded = (data, CachedMeta(sha256: sha256, threshold: threshold, name: name, file: nil))
                 case .notModified, .notFound:
                     break
                 }
@@ -172,7 +175,11 @@ final class HeyLifeShadowDetector {
         }
         guard !Task.isCancelled else { return }
         guard worker.gate.withLock({ $0.active && $0.pairingGeneration == generation }) else { return }
-        await worker.commitAndLoad(downloaded: downloaded, generation: generation, isHotSwap: isHotSwap)
+        await worker.commitAndLoad(
+            downloaded: downloaded,
+            generation: generation,
+            isHotSwap: isHotSwap,
+            expectedTargetSha: expectedTargetSha)
     }
 
     nonisolated private static func defaultCacheDirectory() -> URL {
@@ -224,31 +231,53 @@ private actor ShadowWorker {
         }
     }
 
-    func commitAndLoad(downloaded: (data: Data, meta: CachedMeta)?, generation: UInt64, isHotSwap: Bool = false) {
+    func commitAndLoad(
+        downloaded: (data: Data, meta: CachedMeta)?,
+        generation: UInt64,
+        isHotSwap: Bool = false,
+        expectedTargetSha: String? = nil
+    ) {
         guard !Task.isCancelled else { return }
         guard gate.withLock({ $0.active && $0.pairingGeneration == generation }) else { return }
         if let downloaded {
             let actualSha = Self.sha256Hex(downloaded.data)
             let expectedSha = Self.shaPrefix(of: downloaded.meta.sha256)
-            if !expectedSha.isEmpty, actualSha != expectedSha {
+            guard expectedSha.count == 64, actualSha == expectedSha else {
                 appEvent(
                     "hey_life.shadow.hot_swap_failed",
                     ["reason": "sha_mismatch", "expected": expectedSha, "actual": actualSha])
                 return
             }
-            // Stage, load, and smoke-test the candidate BEFORE replacing the live model or cached file.
+            if let expectedTargetSha, actualSha != expectedTargetSha {
+                appEvent(
+                    "hey_life.shadow.hot_swap_failed",
+                    ["reason": "target_sha_mismatch", "expected": expectedTargetSha, "actual": actualSha])
+                return
+            }
+            // Write content-addressed candidate file, load + smoke-test it, then atomically flip meta.json.
+            let candidateFile = "model-\(actualSha).onnx"
+            let candidateURL = cacheDirectory.appendingPathComponent(candidateFile)
+            var committed = false
+            defer {
+                if !committed, candidateURL != currentModelFileURL(for: readCachedMeta()) {
+                    try? FileManager.default.removeItem(at: candidateURL)
+                }
+            }
             do {
                 try ensureCacheDirectory()
-                try downloaded.data.write(to: stagingModelFileURL, options: .atomic)
-                defer { try? FileManager.default.removeItem(at: stagingModelFileURL) }
-                let loaded = try loadAndSmokeTest(url: stagingModelFileURL)
+                try downloaded.data.write(to: candidateURL, options: .atomic)
+                let loaded = try loadAndSmokeTest(url: candidateURL)
                 let opus = try LiveOpusDecoder()
                 guard !Task.isCancelled, gate.withLock({ $0.active && $0.pairingGeneration == generation }) else {
                     return
                 }
                 if pagesProcessed > 0 { emitHealth() }
-                try saveCachedModel(data: downloaded.data, meta: downloaded.meta)
-                installLoaded(loaded, opus: opus, meta: downloaded.meta, sha: actualSha)
+                var nextMeta = downloaded.meta
+                nextMeta.file = candidateFile
+                try saveMeta(nextMeta)
+                committed = true
+                pruneUnusedModelFiles(keeping: candidateFile)
+                installLoaded(loaded, opus: opus, meta: nextMeta, sha: actualSha)
             } catch {
                 appEvent(
                     isHotSwap ? "hey_life.shadow.hot_swap_failed" : "hey_life.shadow.load_failed",
@@ -265,11 +294,16 @@ private actor ShadowWorker {
         if isHotSwap, model != nil {
             return
         }
-        guard let meta = readCachedMeta(), FileManager.default.fileExists(atPath: modelFileURL.path) else {
+        guard let meta = readCachedMeta() else {
             appEvent("hey_life.shadow.no_model")
             return
         }
-        load(url: modelFileURL, meta: meta)
+        let activeURL = currentModelFileURL(for: meta)
+        guard FileManager.default.fileExists(atPath: activeURL.path) else {
+            appEvent("hey_life.shadow.no_model")
+            return
+        }
+        load(url: activeURL, meta: meta)
     }
 
     func unload(reason: String) {
@@ -291,12 +325,12 @@ private actor ShadowWorker {
     func updateThreshold(_ next: Float) {
         guard gate.withLock({ $0.active && $0.isLoaded }) else { return }
         guard abs(next - threshold) > 0.0005 else { return }
+        // Flush the current coverage window under the old threshold before switching.
+        if pagesProcessed > 0 { emitHealth() }
         threshold = next
         if var meta = readCachedMeta() {
             meta.threshold = next
-            if let encoded = try? JSONEncoder().encode(meta) {
-                try? encoded.write(to: metaFileURL, options: .atomic)
-            }
+            try? saveMeta(meta)
         }
         appEvent(
             "hey_life.shadow.threshold_updated",
@@ -313,23 +347,35 @@ private actor ShadowWorker {
         guard let model, decoder != nil else { return }
         let started = ContinuousClock.now
         if let prev = lastPageIndex, page.pageIndex != prev + 1 {
+            // Close the prior coverage window before a discontinuity so outages never appear covered.
+            if pagesProcessed > 0 { emitHealth() }
             model.reset()
             do {
                 decoder = try LiveOpusDecoder()
             } catch {
+                gate.withLock { $0.droppedPages += 1 }
                 appEvent("hey_life.shadow.decoder_reset_failed", ["error": String(describing: error)])
             }
         }
         lastPageIndex = page.pageIndex
 
-        guard let activeDecoder = decoder else { return }
+        guard let activeDecoder = decoder else {
+            gate.withLock { $0.droppedPages += 1 }
+            return
+        }
         let pcm = activeDecoder.decodeInt16(page.packets)
-        guard !pcm.isEmpty else { return }
+        guard !pcm.isEmpty else {
+            if pagesProcessed > 0 { emitHealth() }
+            gate.withLock { $0.droppedPages += 1 }
+            return
+        }
         let score: Float
         do {
             let scores = try model.predict(pcm)
             score = scores[Self.modelKey] ?? 0
         } catch {
+            if pagesProcessed > 0 { emitHealth() }
+            gate.withLock { $0.droppedPages += 1 }
             appEvent("hey_life.shadow.predict_failed", ["error": String(describing: error)])
             return
         }
@@ -475,9 +521,30 @@ private actor ShadowWorker {
         maxWorkMillis = 0
     }
 
-    private var modelFileURL: URL { cacheDirectory.appendingPathComponent("model.onnx") }
-    private var stagingModelFileURL: URL { cacheDirectory.appendingPathComponent("model.staging.onnx") }
+    private var legacyModelFileURL: URL { cacheDirectory.appendingPathComponent("model.onnx") }
     private var metaFileURL: URL { cacheDirectory.appendingPathComponent("meta.json") }
+
+    private func currentModelFileURL(for meta: CachedMeta?) -> URL {
+        if let file = meta?.file, !file.isEmpty {
+            return cacheDirectory.appendingPathComponent(file)
+        }
+        return legacyModelFileURL
+    }
+
+    private func saveMeta(_ meta: CachedMeta) throws {
+        try ensureCacheDirectory()
+        let encoded = try JSONEncoder().encode(meta)
+        try encoded.write(to: metaFileURL, options: .atomic)
+    }
+
+    private func pruneUnusedModelFiles(keeping activeFile: String) {
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: cacheDirectory.path) else {
+            return
+        }
+        for name in entries where name.hasSuffix(".onnx") && name != activeFile {
+            try? FileManager.default.removeItem(at: cacheDirectory.appendingPathComponent(name))
+        }
+    }
 
     private func clearCache() {
         guard FileManager.default.fileExists(atPath: cacheDirectory.path) else { return }
@@ -499,13 +566,6 @@ private actor ShadowWorker {
         } catch {
             appEvent("hey_life.shadow.backup_exclude_failed", ["error": String(describing: error)])
         }
-    }
-
-    private func saveCachedModel(data: Data, meta: CachedMeta) throws {
-        try ensureCacheDirectory()
-        try data.write(to: modelFileURL, options: .atomic)
-        let encoded = try JSONEncoder().encode(meta)
-        try encoded.write(to: metaFileURL, options: .atomic)
     }
 
     private static func sha256Hex(_ data: Data) -> String {

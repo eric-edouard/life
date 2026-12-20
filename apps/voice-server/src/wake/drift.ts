@@ -21,7 +21,7 @@ import type { Config } from "../services";
 import {
   assignmentsByJob,
   feedOwner,
-  quietForTurns,
+  quietIn,
   speakerOf,
 } from "../store/index";
 import { personOf, shownWords } from "../transcribe/index";
@@ -35,6 +35,7 @@ const MIN_POSITIVES = 12;
 const MIN_COVERED_HOURS = 8;
 const MIN_FN_FOR_DRIFT = 3;
 const MIN_FP_FOR_DRIFT = 5;
+const THRESHOLD_TOLERANCE = 0.002;
 const Z_90 = 1.645;
 
 // Matches explicit "Hey Life" greetings (and common ASR spellings) at the start of an utterance.
@@ -264,6 +265,10 @@ export function assessWakeDrift(
       const dropped = parseNum(f.dropped) ?? 0;
       const startMs = parseNum(f.start_ms);
       const endMs = parseNum(f.end_ms);
+      const thr = parseNum(f.threshold);
+      if (thr !== null && Math.abs(thr - threshold) > THRESHOLD_TOLERANCE) {
+        continue;
+      }
       if (startMs !== null && endMs !== null && endMs > startMs) {
         telemetryMinMs = Math.min(telemetryMinMs, startMs);
         telemetryMaxMs = Math.max(telemetryMaxMs, endMs);
@@ -275,9 +280,18 @@ export function assessWakeDrift(
       const startMs = parseNum(f.start_ms);
       const endMs = parseNum(f.end_ms);
       const score = parseNum(f.score) ?? 0;
-      const thr = parseNum(f.threshold) ?? threshold;
+      const thr = parseNum(f.threshold);
+      if (thr !== null && Math.abs(thr - threshold) > THRESHOLD_TOLERANCE) {
+        continue;
+      }
       if (startMs !== null && endMs !== null && endMs >= startMs) {
-        rawCandidates.push({ endMs, score, sha, startMs, threshold: thr });
+        rawCandidates.push({
+          endMs,
+          score,
+          sha,
+          startMs,
+          threshold: thr ?? threshold,
+        });
       }
     }
   }
@@ -356,7 +370,10 @@ export function assessWakeDrift(
       : [];
 
   const byJob = assignmentsByJob(db, jobIds);
-  const quiet = quietForTurns(db, jobTurns);
+  const quiet = quietIn(db, [
+    queryStartMs - MATCH_TOLERANCE_MS,
+    queryEndMs + MATCH_TOLERANCE_MS,
+  ]);
 
   interface SettledTurn {
     endMs: number;
