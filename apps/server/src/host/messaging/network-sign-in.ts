@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { clock, MIN } from "../../core/clock";
-import { abortError, isAbortError } from "../../core/proc";
+import { abortError, isAbortError, throwIfAborted } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
 import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
@@ -277,9 +277,7 @@ async function heldWait<A>(
   const logins = w
     ? undefined
     : await readLogins(n.name, signal).catch(() => undefined);
-  if (signal?.aborted === true) {
-    throw abortError();
-  }
+  throwIfAborted(signal);
   if (logins && !signInOf(logins)) {
     afterLinked(n);
     return format(n, { ...step, type: "complete" });
