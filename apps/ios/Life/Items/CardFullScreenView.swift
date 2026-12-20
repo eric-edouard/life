@@ -259,7 +259,7 @@ struct CardFullScreenView: View {
                     PageLoadingSkeleton(
                         kind: isEvidencePresentation ? .evidence : .ask,
                         status: life.isOutOfReach
-                            ? "Connecting to your Mac…"
+                            ? UICopy.waitingForComputer
                             : (isEvidencePresentation ? "Loading from your memory…" : "Loading request…")
                     )
                 }
