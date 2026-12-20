@@ -69,7 +69,7 @@ jobs:
           bun scripts/release/release-notes.ts verify > "$RUNNER_TEMP/approved-notes.md"
       - run: bun install --frozen-lockfile
       - name: Check rollback compatibility on synthetic stores and release files
-        run: bun test scripts/packaging/rollback-shape.test.ts scripts/release/check-rollback-shape.test.ts
+        run: bun test apps/server/src/agent-service/store/rollback-reopen.test.ts scripts/packaging/rollback-shape.test.ts scripts/release/check-rollback-shape.test.ts
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:

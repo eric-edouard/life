@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { rollbackShape } from "../packaging/rollback-shape";
+import { execSyncResult } from "../shared/script-cli";
 import { isSignedBy, sparklePublicKey } from "./sparkle-signature";
 
 // Publish runs on Ubuntu without bun install. Python's standard library reads
@@ -13,7 +14,7 @@ export async function checkRollbackShape(
   windows: string,
   key = sparklePublicKey
 ) {
-  const result = Bun.spawnSync([
+  const result = execSyncResult([
     "python3",
     join(import.meta.dir, "check-rollback-shape.py"),
     dist,
@@ -22,11 +23,11 @@ export async function checkRollbackShape(
     repo,
     windows,
   ]);
-  if (!result.success) {
-    throw new Error(result.stderr.toString());
+  if (result.code !== 0) {
+    throw new Error(result.stderr);
   }
   const zip = await readFile(join(dist, `Life-${version}.zip`));
-  if (!(await isSignedBy(zip, result.stdout.toString().trim(), key))) {
+  if (!(await isSignedBy(zip, result.stdout.trim(), key))) {
     throw new Error("Mac ZIP fails Sparkle signature verification");
   }
 }

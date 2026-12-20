@@ -1,15 +1,6 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-
-import { readCursor } from "@life/server/src/agent-service-reads/agent-service-read";
-import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
-import { STORE_VERSION } from "@life/server/src/agent-service-reads/agent-service-shape";
-import {
-  openAgentServiceStore,
-  saveCursor,
-} from "@life/server/src/agent-service/store/agent-service-writes";
 
 import { testWorkspace } from "../shared/test-workspace";
 import {
@@ -71,26 +62,4 @@ test("the two hosts agree across checkout line endings and reject individual sto
     expect(rollbackShape(dir.path), path).not.toBe(original);
     writeFileSync(file, text);
   }
-});
-
-test("a synthetic prior release with the same store epoch reopens after a candidate write", () => {
-  using dir = testWorkspace();
-  const path = join(dir.path, "service.sqlite");
-  const prior = new Database(path);
-  prior.run(SCHEMA);
-  prior.run(`pragma user_version = ${STORE_VERSION}`);
-  prior.run("insert into cursor values ('fixture', 'old')");
-  prior.close();
-  const next = openAgentServiceStore(path);
-  expect(readCursor(next, "fixture")).toBe("old");
-  saveCursor(next, "fixture", "new");
-  next.close();
-  const restored = new Database(path, { readonly: true });
-  expect(
-    restored.query("select value from cursor where name = 'fixture'").get()
-  ).toEqual({ value: "new" });
-  expect(restored.query("pragma user_version").values()).toEqual([
-    [STORE_VERSION],
-  ]);
-  restored.close();
 });
