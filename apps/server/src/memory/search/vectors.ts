@@ -16,7 +16,7 @@ import {
 } from "../../core/embedder";
 import { openReadOnly, openWritable } from "../../core/sqlite";
 import { VECTORS } from "../store/memory-paths";
-import { versionOf } from "../store/projection";
+import { readUserVersion } from "../store/projection";
 import { listening } from "../units/sources";
 
 // Search by meaning's vectors (derived/memory/vectors.sqlite): one per text, kept under its hash (`textHashOf`), so a
@@ -239,7 +239,7 @@ export function readNearestGroups<K extends string>(
   const db = openReadOnly(VECTORS);
   try {
     const rank =
-      versionOf(db) === VECTOR_FORMAT ? nearestGroupsUnit : nearestGroups;
+      readUserVersion(db) === VECTOR_FORMAT ? nearestGroupsUnit : nearestGroups;
     return named(rank(vector, scanVectorRows(db, idsOf), names.length));
   } finally {
     db.close();

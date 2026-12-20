@@ -49,7 +49,7 @@ export const isBusy = (e: unknown) => {
 };
 
 /** The store's `pragma user_version`: 0 for one never stamped. */
-export const versionOf = (db: Database): number =>
+export const readUserVersion = (db: Database): number =>
   db.query<{ user_version: number }, []>("pragma user_version").get()
     ?.user_version ?? 0;
 
@@ -106,13 +106,13 @@ export function openProjection(
     const db = openWritable(path, busyMs);
     try {
       db.run("pragma synchronous = normal");
-      const at = versionOf(db);
+      const at = readUserVersion(db);
       if (at === o.version || (o.keepNewer && at > o.version)) {
         return { db, newer: at > o.version, rebuilt: false };
       }
       const rebuilt = db
         .transaction(() => {
-          const now = versionOf(db);
+          const now = readUserVersion(db);
           if (now === o.version || (o.keepNewer && now > o.version)) {
             return false;
           }
@@ -120,7 +120,7 @@ export function openProjection(
           return true;
         })
         .immediate();
-      return { db, newer: versionOf(db) > o.version, rebuilt };
+      return { db, newer: readUserVersion(db) > o.version, rebuilt };
     } catch (error) {
       db.close();
       throw error;
