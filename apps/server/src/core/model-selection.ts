@@ -26,6 +26,15 @@ export const ModelSelection = z
   .strict();
 export type ModelSelection = z.infer<typeof ModelSelection>;
 
+/** What an agent runs on before T3 confirms it (`requireT3Selection`): an instance, a model (null: the instance's default), its options. */
+export interface AgentSelection {
+  /** A setup default must prove subscription access again before each turn. */
+  setupProvider?: "codex" | "claudeAgent" | "none";
+  instanceId: string;
+  model: string | null;
+  options?: SelectionOption[];
+}
+
 /** His selection setting: T3's, its model left out to take the instance's default model. */
 export const SettingSelection = ModelSelection.extend({
   model: z.string().trim().min(1).optional(),

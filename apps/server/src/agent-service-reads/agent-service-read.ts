@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
-import type { SelectionOption } from "../core/model-selection";
+import type { AgentSelection, SelectionOption } from "../core/model-selection";
 import { optionsOf, selectionKeyOf } from "../core/model-selection";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
@@ -551,15 +551,6 @@ export function readStartFacts(
       assignment?.id
     ),
   };
-}
-
-/** What an agent runs on before T3 confirms it (`requireT3Selection`): an instance, a model (null: the instance's default), its options. */
-export interface AgentSelection {
-  /** A setup default must prove subscription access again before each turn. */
-  setupProvider?: "codex" | "claudeAgent" | "none";
-  instanceId: string;
-  model: string | null;
-  options?: SelectionOption[];
 }
 
 /**
