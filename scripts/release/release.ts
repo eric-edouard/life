@@ -99,6 +99,7 @@ const sparklePrivateKey = await secret(
 // with, the app's feed (the latest release's appcast), its Sparkle public key, and the Google client's file.
 const env = {
   ...process.env,
+  COPYFILE_DISABLE: "1",
   LIFE_APPCAST_URL: `https://github.com/${repo}/releases/latest/download/appcast.xml`,
   LIFE_SIGN_IDENTITY: identity,
   LIFE_SPARKLE_KEY: sparklePublicKey,
@@ -144,16 +145,16 @@ await withScratchDir("life-google-", async (googleDir) => {
 });
 const app = join(out, "Life.app");
 await rm(zip, { force: true });
-await run(["ditto", "-c", "-k", "--keepParent", app, zip]);
+await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
 await notarize(zip, app);
 // The zip again, now holding the stapled app: what an update downloads.
 await rm(zip, { force: true });
-await run(["ditto", "-c", "-k", "--keepParent", app, zip]);
+await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
 
 const stage = join(out, "dmg");
 await rm(stage, { force: true, recursive: true });
 await mkdir(stage, { recursive: true });
-await run(["ditto", app, join(stage, "Life.app")]);
+await run(["ditto", "--norsrc", app, join(stage, "Life.app")]);
 await symlink("/Applications", join(stage, "Applications"));
 await rm(dmg, { force: true });
 await run([
@@ -164,7 +165,7 @@ await run([
   "-srcfolder",
   stage,
   "-format",
-  "UDZO",
+  "ULMO",
   dmg,
 ]);
 await run(["codesign", "--sign", identity, "--timestamp", dmg]);

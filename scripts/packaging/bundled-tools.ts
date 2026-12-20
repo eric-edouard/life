@@ -78,11 +78,13 @@ export async function bundleGit(tools: string, cache: string, sign: Sign) {
   await mkdir(join(tools, "bin"), { recursive: true });
   await execOk([
     "ditto",
+    "--norsrc",
     join(stage, "usr", "libexec"),
     join(tools, "libexec"),
   ]);
   await execOk([
     "ditto",
+    "--norsrc",
     join(stage, "usr", "bin", "git"),
     join(tools, "bin", "git"),
   ]);

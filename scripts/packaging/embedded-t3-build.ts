@@ -2,11 +2,14 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   cp,
+  lstat,
   mkdir,
   readdir,
   realpath,
   rename,
   rm,
+  stat,
+  symlink,
   unlink,
   writeFile,
 } from "node:fs/promises";
@@ -288,6 +291,110 @@ export async function applyPatches(
   }
 }
 
+/** Proven build-only file suffixes removed from staged embedded T3 (`dist/` and `node_modules/`). */
+const BUILD_WASTE_SUFFIXES = [".map", ".d.ts", ".d.mts", ".d.cts"] as const;
+
+/**
+ * Strips proven build-only waste (`*.map`, `*.d.ts`, `*.d.mts`, `*.d.cts`) from `dir` without touching
+ * runtime modules, native binaries, manifests, or license files.
+ */
+export async function pruneEmbeddedT3BuildWaste(dir: string): Promise<{
+  bytesRemoved: number;
+  filesRemoved: number;
+}> {
+  if (!existsSync(dir)) {
+    return { bytesRemoved: 0, filesRemoved: 0 };
+  }
+  const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+  let filesRemoved = 0;
+  let bytesRemoved = 0;
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    if (!BUILD_WASTE_SUFFIXES.some((suffix) => entry.name.endsWith(suffix))) {
+      continue;
+    }
+    const filePath = join(entry.parentPath, entry.name);
+    const info = await stat(filePath);
+    await unlink(filePath);
+    filesRemoved += 1;
+    bytesRemoved += info.size;
+  }
+  return { bytesRemoved, filesRemoved };
+}
+
+const ONNX_ALIAS_DYLIB = /^libonnxruntime\.(\d+)\.dylib$/u;
+const ONNX_VERSIONED_DYLIB = (major: string) =>
+  new RegExp(`^libonnxruntime\\.${major}\\.\\d+(?:\\.\\d+)+\\.dylib$`, "u");
+
+/**
+ * Deduplicates identical `libonnxruntime.<major>.dylib` and `libonnxruntime.<major>.<minor>.<patch>.dylib`
+ * copies under `node_modules/onnxruntime-node/bin/**\/darwin/**` by replacing the short-name copy with a
+ * relative symlink to the versioned library ONLY when both are regular files with identical SHA-256 digests.
+ */
+export async function dedupeOnnxRuntimeDylibs(nodeModulesDir: string): Promise<{
+  bytesSaved: number;
+  deduped: string[];
+}> {
+  const onnxBin = join(nodeModulesDir, "onnxruntime-node", "bin");
+  if (!existsSync(onnxBin)) {
+    return { bytesSaved: 0, deduped: [] };
+  }
+  const entries = await readdir(onnxBin, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const deduped: string[] = [];
+  let bytesSaved = 0;
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const match = ONNX_ALIAS_DYLIB.exec(entry.name);
+    const major = match?.[1];
+    if (major === undefined || major === "") {
+      continue;
+    }
+    const parent = entry.parentPath;
+    if (!parent.split(sep).includes("darwin")) {
+      continue;
+    }
+    const versionedPattern = ONNX_VERSIONED_DYLIB(major);
+    const siblings = await readdir(parent);
+    const versionedName = siblings
+      .filter((name) => versionedPattern.test(name))
+      .sort()[0];
+    if (versionedName === undefined) {
+      continue;
+    }
+    const aliasPath = join(parent, entry.name);
+    const versionedPath = join(parent, versionedName);
+    const [aliasStat, versionedStat] = await Promise.all([
+      lstat(aliasPath),
+      lstat(versionedPath),
+    ]);
+    if (!(aliasStat.isFile() && versionedStat.isFile())) {
+      continue;
+    }
+    if (aliasStat.size !== versionedStat.size) {
+      continue;
+    }
+    const [aliasHash, versionedHash] = await Promise.all([
+      sha256Of(aliasPath),
+      sha256Of(versionedPath),
+    ]);
+    if (aliasHash !== versionedHash) {
+      continue;
+    }
+    await unlink(aliasPath);
+    await symlink(versionedName, aliasPath);
+    deduped.push(relative(nodeModulesDir, aliasPath));
+    bytesSaved += aliasStat.size;
+  }
+  return { bytesSaved, deduped };
+}
+
 /** `pin`'s production revision built into `out` (see the file's header); returns the build record. */
 export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
   fail(pinProblems(pin));
@@ -459,6 +566,8 @@ export async function buildEmbeddedT3(pin: EmbeddedT3Pin, o: BuildOptions) {
       join(partial, "node_modules"),
       host
     );
+    await pruneEmbeddedT3BuildWaste(join(partial, "dist"));
+    await pruneEmbeddedT3BuildWaste(join(partial, "node_modules"));
     if (existsSync(join(src, "third-party-licenses"))) {
       await cp(
         join(src, "third-party-licenses"),

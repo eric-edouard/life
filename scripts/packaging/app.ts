@@ -34,7 +34,7 @@ import {
   bundleGit,
   bundleGog,
 } from "./bundled-tools";
-import { buildEmbeddedT3 } from "./embedded-t3-build";
+import { buildEmbeddedT3, dedupeOnnxRuntimeDylibs } from "./embedded-t3-build";
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
@@ -203,7 +203,7 @@ const buildMacApp = async (): Promise<void> => {
     cp(join(bin, "LifeApp"), join(contents, "MacOS", "Life")),
     cp(join(bin, "LifeRecovery"), join(helpers, "LifeRecovery")),
     cp(join(bin, "life-eventkit"), join(helpers, "life-eventkit")),
-    run(["ditto", join(bin, "Sparkle.framework"), framework]),
+    run(["ditto", "--norsrc", join(bin, "Sparkle.framework"), framework]),
   ]);
   await rm(join(framework, "Versions", "B", "XPCServices"), {
     force: true,
@@ -382,6 +382,9 @@ const bundleEmbeddedT3 = async (): Promise<void> => {
   }
   const dest = join(resources, "t3");
   await cp(built, dest, { recursive: true, verbatimSymlinks: true });
+  // Deduplicate identical darwin libonnxruntime copies inside Life.app only (after copying from the cache)
+  // so `windows-t3.ts` (`regularFilesOf`) still reads a symlink-free Mac cache build.
+  await dedupeOnnxRuntimeDylibs(join(dest, "node_modules"));
   const node = join(dest, "bin", "node");
   const files = (await readdir(dest, { recursive: true, withFileTypes: true }))
     .filter((e) => e.isFile())
