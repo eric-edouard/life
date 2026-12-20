@@ -89,6 +89,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
         var omiLiveBatchStartMillis: Int64?
         var omiLiveBatchIndex: UInt64 = 0
         var omiLiveIdleFlushTask: Task<Void, Never>?
+        var omiLiveIdleDeadline: Date?
         var omiHadAdvanceTimeout = false
         /// Last custody `ring_id` seen on this connection, so a clear while connected starts a new flash life cleanly.
         var omiRingID: UInt64?
@@ -327,6 +328,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             let wasSubscribingOrLive = current.omiCustodyState == .subscribing || current.omiCustodyState == .live
             current.omiLiveIdleFlushTask?.cancel()
             session?.omiLiveIdleFlushTask = nil
+            session?.omiLiveIdleDeadline = nil
             session?.omiLiveFrames = []
             session?.omiLiveBatchStartMillis = nil
             if case .awaitingAck(let id) = current.omiCustodyState, var codec = current.codec as? OmiCodec {

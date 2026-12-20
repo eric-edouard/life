@@ -81,7 +81,10 @@ extension DrainCoordinator {
 
     func startCycle(_ generation: UInt64) async {
         guard !isHeldForFirmwareUpdate, let current = session, current.generation == generation else { return }
-        guard current.drain == nil, !current.awaitingInfo, !current.queries.contains(where: { $0.purpose == .drain })
+        let awaitingCustody: Bool =
+            if case .awaitingAck = current.omiCustodyState { true } else { false }
+        guard current.drain == nil, !current.awaitingInfo, !awaitingCustody,
+            !current.queries.contains(where: { $0.purpose == .drain })
         else {
             // Coalesced: the drain or query under way answers it, then one more look (`finish`).
             session?.catchUpPending = true

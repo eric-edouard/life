@@ -239,8 +239,11 @@ public struct HeartbeatSchedule: Codable, Sendable, Equatable {
         }
         let new = present.subtracting(problems)
         problems = present
-        // A resting Omi connects only to drain and reports no recording state: its link is only an event when live.
-        let now = (status.deviceKind == .omi && !status.isOmiLive) ? nil : Pendant(status)
+        // A legacy resting Omi connects only to drain; custody Omi (>= 3.0.24) holds a persistent link, so its
+        // disconnect stays visible across endSession (which clears `isOmiLive` on link loss).
+        let now =
+            (status.deviceKind == .omi && !OmiFirmware.supportsCustody(status.firmwareRevision))
+            ? nil : Pendant(status)
         defer { pendant = now }
         if new.contains(.writeFailure) { return .writeFailure }
         if new.contains(.storageIncident) { return .storageIncident }

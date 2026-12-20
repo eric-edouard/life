@@ -1,9 +1,9 @@
-# Omi live streaming parity (Option A) [REVIEWING]
+# Omi live streaming parity (Option A) [DONE]
 
 Created: 2026-12-20
 Updated: 2026-12-20
 Branch: `t3/investigate-live-audio-streaming`
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/4053
 
 ## Goal
 
@@ -113,4 +113,4 @@ Bring Omi CV1 pendants on custody firmware (`>= 3.0.24`, reporting `OMI_CAP_LIVE
 - [x] Implement protocol & transport seam (`Omi.swift`, `Transport`, `CoreBluetoothTransport`, `FakeOmiTransport`, `CaptureStatus`) · M03
 - [x] Wire `DrainCoordinator`, `OmiCodec`, `VoiceExercise`, `HeyLifeShadowDetector`, `CaptureStore`, `SyncStore`, `LifeApp`, `Heartbeat` · M04
 - [x] Add unit tests, update docs, pass `bun run check` · M05
-- [ ] Independent PR review & land on main · M06
+- [x] Independent PR review & land on main · M06

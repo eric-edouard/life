@@ -17,6 +17,8 @@ extension DrainCoordinator {
         case failed
     }
 
+    /// Throttle `status.lastContact` updates during 50 Hz live audio to avoid spamming MainActor status snapshots.
+    static let omiLiveContactThrottle: TimeInterval = 5
     /// 25 × 20 ms Opus frames = 500 ms per live wake-detector batch.
     static let omiLiveBatchFrames = 25
     /// Flush partial trailing speech quickly so a short utterance followed by silence is never stranded.
@@ -144,6 +146,7 @@ extension DrainCoordinator {
         guard let current = session, current.generation == generation else { return }
         current.omiLiveIdleFlushTask?.cancel()
         session?.omiLiveIdleFlushTask = nil
+        session?.omiLiveIdleDeadline = nil
         session?.omiLiveFrames = []
         session?.omiLiveBatchStartMillis = nil
         session?.omiCustodyState = .failed
@@ -151,22 +154,6 @@ extension DrainCoordinator {
         if !isHeldForFirmwareUpdate, !isOffLinkForFirmwareUpdate, current.drain == nil {
             await letGo(generation)
         }
-    }
-
-    func stopOmiLiveForFirmwareHold() async {
-        guard let current = session, current.kind == .omi else { return }
-        current.omiLiveIdleFlushTask?.cancel()
-        session?.omiLiveIdleFlushTask = nil
-        session?.omiLiveFrames = []
-        session?.omiLiveBatchStartMillis = nil
-        let wasSubscribingOrLive = current.omiCustodyState == .subscribing || current.omiCustodyState == .live
-        if case .awaitingAck(let id) = current.omiCustodyState, var codec = current.codec as? OmiCodec {
-            codec.cancelCustodyEnable(id)
-            session?.codec = codec
-        }
-        session?.omiCustodyState = .inactive
-        status.isOmiLive = false
-        if wasSubscribingOrLive { await transport.setOmiLiveStreaming(false) }
     }
 
     func handleOmiLiveMark(ringID: UInt64, ringSeq: UInt64, _ generation: UInt64) async {
@@ -178,9 +165,14 @@ extension DrainCoordinator {
 
     func handleOmiLiveAudio(_ packet: Data) {
         guard var current = session, current.kind == .omi, current.omiCustodyState == .live else { return }
-        // Only refresh lastContact from live audio when no storage query or drain is in flight, so a wedged storage
-        // command is never masked by continuing audio notifications.
-        if current.queries.isEmpty, current.drain == nil { status.lastContact = now() }
+        // Refresh lastContact at most once every `omiLiveContactThrottle` s and only when no storage query or drain
+        // is in flight, so 50 Hz live audio neither floods MainActor nor masks a wedged storage command.
+        let at = now()
+        if current.queries.isEmpty, current.drain == nil,
+            at.timeIntervalSince(status.lastContact ?? .distantPast) >= Self.omiLiveContactThrottle
+        {
+            status.lastContact = at
+        }
 
         let (frames, droppedGap) = current.omiLiveAudio.accept(packet)
         session = current
@@ -192,28 +184,42 @@ extension DrainCoordinator {
         }
         if !frames.isEmpty {
             if session?.omiLiveBatchStartMillis == nil {
-                session?.omiLiveBatchStartMillis = Int64(now().timeIntervalSince1970 * 1000)
+                session?.omiLiveBatchStartMillis = Int64(at.timeIntervalSince1970 * 1000)
             }
             session?.omiLiveFrames.append(contentsOf: frames)
             while (session?.omiLiveFrames.count ?? 0) >= Self.omiLiveBatchFrames {
                 emitOmiLiveChunk(current.generation, count: Self.omiLiveBatchFrames)
             }
         }
-        scheduleOmiLiveIdleFlush(current.generation)
+        armOmiLiveIdleFlush(current.generation, at: at)
     }
 
-    private func scheduleOmiLiveIdleFlush(_ generation: UInt64) {
-        session?.omiLiveIdleFlushTask?.cancel()
-        let delay = Self.omiLiveIdleFlush
+    private func armOmiLiveIdleFlush(_ generation: UInt64, at: Date) {
+        session?.omiLiveIdleDeadline = at.addingTimeInterval(0.25)
+        guard session?.omiLiveIdleFlushTask == nil else { return }
         session?.omiLiveIdleFlushTask = Task {
-            do { try await clock.sleep(for: delay) } catch { return }
-            self.flushOmiLiveIdle(generation)
+            while !Task.isCancelled {
+                guard let wait = self.nextOmiLiveIdleWait(generation) else { return }
+                do { try await clock.sleep(for: wait) } catch { return }
+            }
         }
     }
 
-    private func flushOmiLiveIdle(_ generation: UInt64) {
-        guard session?.generation == generation, session?.omiCustodyState == .live else { return }
+    private func nextOmiLiveIdleWait(_ generation: UInt64) -> Duration? {
+        guard let current = session, current.generation == generation, current.omiCustodyState == .live,
+            let deadline = current.omiLiveIdleDeadline
+        else {
+            session?.omiLiveIdleFlushTask = nil
+            return nil
+        }
+        let remaining = deadline.timeIntervalSince(now())
+        if remaining > 0.005 {
+            return .milliseconds(Int64((remaining * 1000).rounded(.up)))
+        }
+        session?.omiLiveIdleDeadline = nil
+        session?.omiLiveIdleFlushTask = nil
         emitOmiLiveBatch(generation, includePendingReassemblerFrame: true)
+        return nil
     }
 
     private func emitOmiLiveBatch(_ generation: UInt64, includePendingReassemblerFrame: Bool) {
