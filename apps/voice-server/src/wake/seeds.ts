@@ -23,7 +23,7 @@ import { wakeStateDirOf } from "./wake-model-files";
 
 export const WAKE_SEED_CONSENT_HEADER = "x-wake-seed-consent";
 export const WAKE_SEED_CONSENT_VALUE = "local-retain";
-export const WAKE_SEED_TARGET = 1; // One guided 5-repetition recording (or multiple clips) seeds training.
+export const WAKE_SEED_TARGET = 1; // One guided 3-repetition recording (or multiple clips) seeds training.
 const MIN_SEED_SECONDS = 3;
 const MAX_SEED_SECONDS = 20;
 const PCM16_MONO_16KHZ_BYTES_PER_SEC = 32_000;

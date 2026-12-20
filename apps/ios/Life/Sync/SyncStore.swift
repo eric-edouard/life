@@ -1,6 +1,7 @@
 import AudioPipeline
 import BackgroundTasks
 import Capture
+import CaptureTypes
 import FieldDictation
 import Foundation
 import Health
@@ -59,6 +60,7 @@ final class SyncStore {
     private(set) var tokenRefused = false
     /// The server this phone is paired with (`DeviceToken.app.paired`); nil until it is.
     private(set) var server: URL?
+    var voiceChecks = VoiceProfileChecks()
     var isPaired: Bool { server != nil }
 
     @ObservationIgnored private let capture: CaptureStore
@@ -370,6 +372,7 @@ final class SyncStore {
     }
 
     private func resetPairingRead() {
+        voiceChecks.reset()
         driver = nil
         driverDeviceID = nil
         driverServerID = nil

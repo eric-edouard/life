@@ -33,7 +33,7 @@ If your computer is still getting ready, tap **Open Life** and use **Settings �
 **Skip** hides the invitation for that computer. Pairing your first pendant can bring it back.
 Closing voice setup returns you to onboarding. You can try again if you haven’t saved a profile.
 
-1. Wear your pendant as usual. Tap **Use my pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
+1. Wear your pendant as usual. Tap **Start with pendant** and wait for **Speak now**. Life syncs first so older audio stays out of the sample.
    You can also choose the iPhone microphone. In a quiet spot, read the whole phrase at your usual pace. Tap **Stop** or wait 20 seconds.
 2. Tap **Play sample**. If you hear someone else, choose **Record again**. **Cancel** discards the setup clip.
 3. Confirm **Only my voice**, then tap **Save voice**. Wait for **Your voice is set up**.
@@ -46,6 +46,7 @@ other audio, even if you cancel. If Life cannot verify the timing or gets only p
 try again after syncing, or choose the iPhone microphone.
 Life marks the phone recording and out-loud playback as quiet so they stay out of pendant transcription.
 
+Say “Hey Life” once at each of three prompts. The recording stops automatically.
 Optional “Hey Life” training keeps a separate local clip on your paired computer when you save it.
 Voice enrollment works independently. No install provisions the offline training inputs today (the
 cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public

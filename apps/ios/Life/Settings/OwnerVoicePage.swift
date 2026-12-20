@@ -52,7 +52,7 @@ private struct VoiceOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if !skipped && status == .offer {
+            if !skipped && !isOpen && status == .offer && sync.voiceChecks.hasProfile == false {
                 Text("Help Life recognize your voice").font(.heading)
                 Text(
                     offer.hasPendant
@@ -67,7 +67,7 @@ private struct VoiceOffer: View {
                     }.buttonStyle(.pill(.filled, size: .row))
                     Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
                 }
-            } else if isOnboarding && !skipped && status == .waiting {
+            } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
                 Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
                     .font(.line).foregroundStyle(Palette.muted)
                 Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
@@ -90,6 +90,7 @@ private struct VoiceOffer: View {
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
             guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
+            let ticket = sync.voiceChecks.begin()
             let state: OwnerVoiceState?
             if let client = sync.client {
                 do { state = try await client.readOwnerVoice() } catch { state = nil }
@@ -97,6 +98,9 @@ private struct VoiceOffer: View {
                 state = nil
             }
             guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
+            if state == .ready || state == .needed {
+                sync.voiceChecks.resolve(ticket, hasProfile: state == .ready)
+            }
             status = OwnerVoiceState.Invitation(state, skipped: skipped)
             if status != .waiting { return }
         }
@@ -121,6 +125,8 @@ private struct OwnerVoiceSetup: View {
     let server: String
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var pendant
+    @State private var preflight: VoicePreflight?
+    @State private var warming: Task<Void, Never>?
     @State private var exercise: PendantExercise?
     @State private var sampleEnd: Date?
     @State private var usingPendant = false
@@ -164,7 +170,7 @@ private struct OwnerVoiceSetup: View {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                     Text("Your voice is set up").font(.onboardingTitle)
                     Text(
-                        "Say “Hey Life” five times so your computer can learn how you say it. You can skip this step."
+                        "Say “Hey Life” three times so your computer can learn how you say it. You can skip this step."
                     )
                     .font(.onboardingLead).foregroundStyle(Palette.muted)
                     Button("Teach “Hey Life”") { enterWakeMode() }.buttonStyle(.pill(.filled))
@@ -219,33 +225,37 @@ private struct OwnerVoiceSetup: View {
         switch stage {
         case .checking: ProgressView("Checking your voice setup…")
         case .prompt, .starting, .recording:
-            if case .recording = stage {
-                Text(usingPendant ? "Speak now with your pendant on" : "Speak now into your iPhone")
-                    .font(.heading)
+            if mode == .voice {
+                if case .recording = stage {
+                    Text(usingPendant ? "Speak now with your pendant on" : "Speak now into your iPhone")
+                        .font(.heading)
+                }
+                Text(
+                    "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine. Tomorrow I might take a different route and see where it leads.”"
+                )
+                .font(.onboardingLead).fixedSize(horizontal: false, vertical: true)
             }
-            Text(
-                mode == .wake
-                    ? "“Hey Life” · (pause) · “Hey Life” · (pause) · “Hey Life” · (pause) · “Hey Life” · (pause) · “Hey Life”"
-                    : "“This morning I took the long way home through the park. The air was cool, the streets were quiet, and the bakery had just opened. I stopped for some bread and walked home in the sunshine. Tomorrow I might take a different route and see where it leads.”"
-            )
-            .font(.onboardingLead).fixedSize(horizontal: false, vertical: true)
             switch stage {
             case .recording(let start):
-                Text(timerInterval: start...start.addingTimeInterval(20), countsDown: true).monospacedDigit()
-                Button("Stop") { stop() }.buttonStyle(.pill(.filled))
+                if mode == .wake {
+                    WakeGuide(start: start)
+                } else {
+                    Text(timerInterval: start...start.addingTimeInterval(20), countsDown: true).monospacedDigit()
+                    Button("Stop") { stop() }.buttonStyle(.pill(.filled))
+                }
             case .starting:
                 ProgressView(usingPendant ? "Syncing your pendant first. Wait to speak…" : "Opening microphone…")
             default:
                 Text(
                     mode == .wake
-                        ? "In a quiet place, say “Hey Life” five times at your usual pace, pausing briefly between each one. Tap Stop when you finish."
+                        ? "In a quiet place, say “Hey Life” once at each of three prompts. The recording stops automatically."
                         : "In a quiet place, read this aloud at your usual pace. Tap Stop when you finish."
                 )
                 .font(.onboardingLead).foregroundStyle(Palette.muted)
                 if pendant.hasKnownPendant {
-                    Button("Use my pendant") { preparePendant() }.buttonStyle(.pill(.filled))
+                    Button("Start with pendant") { preparePendant() }.buttonStyle(.pill(.filled))
                     Text(
-                        "Wear it as usual. Wait for Speak now. Your pendant records and backs up as usual, even if you cancel."
+                        "Wear it as usual. Wait for the prompt. Your pendant records and backs up as usual, even if you cancel."
                     )
                     .font(.line).foregroundStyle(Palette.muted)
                     Button("Record on iPhone instead") { record() }.buttonStyle(.pill(.quiet))
@@ -280,7 +290,7 @@ private struct OwnerVoiceSetup: View {
             Button(mode == .wake ? "Save “Hey Life” sample" : "Save voice") { save(sample) }
                 .buttonStyle(.pill(.filled)).disabled(!confirmed)
             Button("Record again") {
-                discard(); note = nil; stage = .prompt
+                discard(); note = nil; prompt()
             }.buttonStyle(.pill(.quiet))
         case .saving: ProgressView("Saving…")
         case .denied:
@@ -302,9 +312,10 @@ private struct OwnerVoiceSetup: View {
         note = nil
         work = Task {
             do {
+                let ticket = sync.voiceChecks.begin()
                 let state = try await pinned.readOwnerVoice()
                 guard !Task.isCancelled else { return }
-                await apply(state)
+                await apply(state, ticket: ticket)
             } catch {
                 guard !Task.isCancelled else { return }
                 switch error {
@@ -321,18 +332,38 @@ private struct OwnerVoiceSetup: View {
         }
     }
 
+    private func prompt() {
+        stage = .prompt
+        guard sync.library != nil, sync.macDictatingSince == nil,
+            let request = VoicePreflight(
+                status: pendant.status, paired: pendant.knownPeripheral, kind: CaptureStore.pairedKind, now: .now)
+        else { return }
+        warming = Task {
+            guard !Task.isCancelled,
+                request.matches(
+                    pendant.status, paired: pendant.knownPeripheral, kind: CaptureStore.pairedKind, now: .now)
+            else { return }
+            preflight = request
+            await pendant.syncNow()
+        }
+    }
+
+    private func cancelPreflight() {
+        warming?.cancel()
+        warming = nil
+        preflight = nil
+    }
+
     private func preparePendant() {
         note = nil
         usingPendant = true
         stage = .starting
         work = Task {
             do {
-                let run = try await PendantExercise.begin(pendant, sync: sync)
+                let run = try await PendantExercise.begin(pendant, sync: sync, preflight: preflight)
                 try Task.checkCancellation()
                 exercise = run
-                stage = .recording(run.start)
-                try await Task.sleep(for: .seconds(20))
-                stop()
+                try await guide(from: run.start)
             } catch {
                 if !Task.isCancelled { pendantFailed() }
             }
@@ -345,7 +376,16 @@ private struct OwnerVoiceSetup: View {
         stage = .prompt
     }
 
+    private func guide(from start: Date) async throws {
+        stage = .recording(start)
+        let duration = mode == .wake ? WakeCue.duration : 20
+        try await Task.sleep(for: .seconds(max(0, duration - Date.now.timeIntervalSince(start))))
+        try Task.checkCancellation()
+        stop()
+    }
+
     private func record() {
+        cancelPreflight()
         usingPendant = false
         note = nil
         confirmed = false
@@ -362,7 +402,12 @@ private struct OwnerVoiceSetup: View {
                     return
                 }
                 capture = run
-                stage = .recording(.now)
+                let start = Date.now
+                if mode == .wake {
+                    try await guide(from: start)
+                } else {
+                    stage = .recording(start)
+                }
             } catch DictationCapture.Failure.denied {
                 guard !Task.isCancelled else { return }
                 note = "Allow microphone access for Life in iPhone Settings, then try again."
@@ -375,7 +420,7 @@ private struct OwnerVoiceSetup: View {
 
     private func stop() {
         if let exercise {
-            let end = Date.now
+            let end = mode == .wake ? min(Date.now, exercise.start.addingTimeInterval(WakeCue.duration)) : Date.now
             sampleEnd = end
             work?.cancel()
             stage = .stopping
@@ -446,7 +491,7 @@ private struct OwnerVoiceSetup: View {
                 } else {
                     let state = try await client.saveOwnerVoice(sample)
                     guard !Task.isCancelled else { return }
-                    await apply(state, sample: sample)
+                    await apply(state, ticket: sync.voiceChecks.begin(), sample: sample)
                 }
             } catch {
                 if !Task.isCancelled { fail("Couldn’t confirm the save. Check again before recording another sample.") }
@@ -458,7 +503,7 @@ private struct OwnerVoiceSetup: View {
         discard()
         mode = .wake
         note = nil
-        stage = .prompt
+        prompt()
     }
 
     private func applyWake(_ status: WakeSeedStatus) {
@@ -467,8 +512,8 @@ private struct OwnerVoiceSetup: View {
             stage = .wakeReady
         case .needed, .retry:
             discard()
-            stage = .prompt
-            note = "Say “Hey Life” clearly at least three seconds total in a quiet place."
+            prompt()
+            note = "Try again in a quiet place. Say “Hey Life” once at each prompt."
         case .unavailable:
             stage = .ready
         case .unknown:
@@ -476,7 +521,11 @@ private struct OwnerVoiceSetup: View {
         }
     }
 
-    private func apply(_ state: OwnerVoiceState, sample: Data? = nil) async {
+    private func apply(_ state: OwnerVoiceState, ticket: Int, sample: Data? = nil) async {
+        guard sync.pairedServerID == server else { return }
+        if state == .ready || state == .needed {
+            sync.voiceChecks.resolve(ticket, hasProfile: state == .ready)
+        }
         switch state {
         case .ready:
             let seeds: WakeSeedStatus?
@@ -492,7 +541,7 @@ private struct OwnerVoiceSetup: View {
         case .needed, .retry:
             discard()
             mode = .voice
-            stage = .prompt
+            prompt()
             if sample != nil || state == .retry {
                 note = "Read the whole phrase alone. Life needs at least eight seconds of clear speech."
             }
@@ -516,6 +565,7 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func discard() {
+        cancelPreflight()
         stopPlayback()
         work?.cancel()
         work = nil
@@ -532,5 +582,38 @@ private struct OwnerVoiceSetup: View {
         }
         stage = .checking
         confirmed = false
+    }
+}
+
+private struct WakeGuide: View {
+    let start: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.periodic(from: start, by: 1)) { context in
+            let cue = WakeCue(start: start, now: context.date)
+            switch cue {
+            case .speak(let turn), .pause(let turn):
+                let speaking = cue == .speak(turn)
+                VStack(spacing: Metrics.Spacing.l) {
+                    Text(speaking ? "“Hey Life”" : "Pause")
+                        .font(.onboardingTitle)
+                        .foregroundStyle(speaking ? Palette.fg : Palette.muted)
+                        .scaleEffect(reduceMotion || speaking ? 1 : 0.94)
+                    HStack {
+                        ForEach(1...3, id: \.self) { index in
+                            Capsule().fill(index <= turn ? Palette.ai : Palette.muted.opacity(0.2))
+                                .frame(width: 32, height: 4)
+                        }
+                    }
+                    Text("\(turn) of 3").font(.line).monospacedDigit()
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: cue)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.updatesFrequently)
+            case .finished:
+                ProgressView("Finishing recording…")
+            }
+        }
     }
 }

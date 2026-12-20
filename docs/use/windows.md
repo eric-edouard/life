@@ -83,10 +83,10 @@ See [what leaves your PC](../../SECURITY.md#what-leaves-the-mac).
 ## Teach Life your voice
 
 Once local speech is ready, open **Settings → Your voice** on the paired iPhone.
-Choose **Use my pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
+Choose **Start with pendant** and wait for **Speak now**, or record on the iPhone. Read the phrase alone,
 listen back, confirm it’s just you and save. Life keeps a voice reference on the PC.
 
-You can then say **Hey Life** five times. Saving this second recording keeps the clip on the PC for
+You can then say **Hey Life** three times, once at each prompt. Saving this second recording keeps the clip on the PC for
 future training. You can skip it or return to **Your voice** later. Saving a clip doesn’t switch models.
 Voice enrollment works independently. No install provisions the offline training inputs today (the
 cached standard encoder, room and noise pools, packed public “Hey Life” phrase set and local public

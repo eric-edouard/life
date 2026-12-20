@@ -42,3 +42,70 @@ public struct VoiceExercise: Sendable {
         }
     }
 }
+
+/// Shared by every invitation on one pairing. A confirmed save supersedes all outstanding reads.
+public struct VoiceProfileChecks: Sendable {
+    private var issued = 0
+    private var applied = 0
+    public private(set) var hasProfile: Bool?
+
+    public init() {}
+
+    public mutating func begin() -> Int {
+        issued += 1
+        return issued
+    }
+
+    public mutating func resolve(_ ticket: Int, hasProfile: Bool) {
+        guard ticket > applied else { return }
+        applied = ticket
+        self.hasProfile = hasProfile
+    }
+
+    public mutating func reset() {
+        applied = begin()
+        hasProfile = nil
+    }
+}
+
+/// One continuous clip. A delayed frame resumes at the current cue, without extending the recording.
+public enum WakeCue: Equatable, Sendable {
+    case speak(Int), pause(Int), finished
+
+    public static let duration: TimeInterval = 11
+
+    public init(start: Date, now: Date) {
+        switch now.timeIntervalSince(start) {
+        case ..<3: self = .speak(1)
+        case ..<4: self = .pause(1)
+        case ..<7: self = .speak(2)
+        case ..<8: self = .pause(2)
+        case ..<Self.duration: self = .speak(3)
+        default: self = .finished
+        }
+    }
+}
+
+/// A normal sync started while reading the instructions. Never opens a recording.
+public struct VoicePreflight: Sendable {
+    public let requested: Date
+    private let peripheral: UUID
+    private let kind: DeviceKind
+    private let links: Int
+
+    public init?(status: CaptureStatus, paired: UUID?, kind: DeviceKind, now: Date) {
+        guard let paired, status.connection == .ready(paired), status.deviceKind == kind else { return nil }
+        peripheral = paired
+        self.kind = kind
+        links = status.linksUp
+        requested = now
+    }
+
+    public func matches(_ status: CaptureStatus, paired: UUID?, kind: DeviceKind, now: Date) -> Bool {
+        guard (0...15).contains(now.timeIntervalSince(requested)), paired == peripheral,
+            kind == self.kind, status.deviceKind == kind, status.linksUp == links
+        else { return false }
+        if case .failed = status.sync { return false }
+        return status.connection == .ready(peripheral) || status.connection == .resting(peripheral)
+    }
+}

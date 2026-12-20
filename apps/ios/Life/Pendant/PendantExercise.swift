@@ -11,14 +11,17 @@ import Timeline
     let sample: PendantVoiceSample
     let start: Date
 
-    static func begin(_ pendant: CaptureStore, sync: SyncStore) async throws -> Self {
+    static func begin(_ pendant: CaptureStore, sync: SyncStore, preflight: VoicePreflight?) async throws -> Self {
         guard let id = pendant.knownPeripheral, let store = pendant.sourceStore, sync.library != nil,
             sync.macDictatingSince == nil
         else { throw Failure.unavailable }
-        let source = try await settle(pendant, id: id, kind: CaptureStore.pairedKind)
+        let source = try await settle(pendant, id: id, kind: CaptureStore.pairedKind, preflight: preflight)
         let sample = try await PendantVoiceSample.begin(store: store, deviceID: source.kind.deviceID)
         // Let the peripheral finish dropping the Bluetooth link before the first word.
-        if case .batches = source.kind.traits.listening { try await Task.sleep(for: .seconds(1)) }
+        if case .resting = pendant.status.connection {
+            let remaining = 1 - Date.now.timeIntervalSince(pendant.connectionSince)
+            if remaining > 0 { try await Task.sleep(for: .seconds(min(remaining, 1))) }
+        }
         try Task.checkCancellation()
         guard await pendant.beginExercise(source), !Task.isCancelled,
             source.canSpeak(pendant.status, paired: pendant.knownPeripheral), sync.macDictatingSince == nil
@@ -26,17 +29,24 @@ import Timeline
         return Self(source: source, sample: sample, start: .now)
     }
 
-    private static func settle(_ pendant: CaptureStore, id: UUID, kind: DeviceKind) async throws -> VoiceExercise {
+    private static func settle(
+        _ pendant: CaptureStore, id: UUID, kind: DeviceKind, preflight: VoicePreflight? = nil
+    ) async throws -> VoiceExercise {
         try Task.checkCancellation()
-        let requested = Date.now
-        await pendant.syncNow()
+        var requested: Date?
         for _ in 0..<120 {
-            try await Task.sleep(for: .milliseconds(250))
+            try Task.checkCancellation()
             guard pendant.knownPeripheral == id, CaptureStore.pairedKind == kind else { throw Failure.unavailable }
-            if let ready = VoiceExercise(status: pendant.status, paired: id, kind: kind, syncedSince: requested) {
-                return ready
+            if requested == nil, preflight?.matches(pendant.status, paired: id, kind: kind, now: .now) != true {
+                requested = .now
+                await pendant.syncNow()
+            } else if let since = requested ?? preflight?.requested {
+                if let ready = VoiceExercise(status: pendant.status, paired: id, kind: kind, syncedSince: since) {
+                    return ready
+                }
+                if case .failed = pendant.status.sync, case .resting = pendant.status.connection { break }
             }
-            if case .failed = pendant.status.sync, case .resting = pendant.status.connection { break }
+            try await Task.sleep(for: .milliseconds(250))
         }
         throw Failure.unavailable
     }
