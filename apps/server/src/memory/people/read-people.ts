@@ -63,13 +63,6 @@ async function readPeopleUncached() {
   const contacts = contactsNow(readContactLines());
   const lidPhones = lidPhonesNow();
   const parties = directoryPartiesOf(truth);
-  // The pictures, read once for every party and picture choice this read gives.
-  let pictureIndex: PictureIndex | undefined;
-  const readPicturesOnce = () => {
-    pictureIndex ??= readPictureIndex();
-    return pictureIndex;
-  };
-  const choicesOf = pictureChoicesOf(parties, readPicturesOnce);
   const { ambiguousCards, canon, readingNow, resolve } = foldsOf(
     parties,
     inferred,
@@ -127,7 +120,7 @@ async function readPeopleUncached() {
     );
     return candidatePool;
   };
-  return {
+  const base = {
     /** The Contacts cards Life cannot place: their whole name and their handles say more than one person (`foldsOf`). */
     ambiguousCards,
     /** Who a name could be, as he knows them (`nearNames` over `nameable`): their refs as they read today. */
@@ -157,14 +150,6 @@ async function readPeopleUncached() {
     outsideDirectory,
     /** Whose a Contacts card is (`requestOwnerOf`). */
     ownerOfCard: requestOwnerOf({ canon, contacts, resolve }),
-    /** A ref as every app is shown it (`partyOf`), over the pictures read once. */
-    partyOf: partyOf(
-      { isOrganization, nameOf, refOf, relationOf },
-      parties,
-      readPicturesOnce
-    ),
-    /** The pictures he can pick from for a ref as it reads today (`pictureChoicesOf`), from the index `partyOf` reads. */
-    pictureChoicesOf: (ref: string) => choicesOf(refOf(ref)),
     /** What a name as written reads as now (`resolve`), with which source said so and whether the name is shared. */
     readingNow,
     /** Who an episode's person ref is as of today: a name since resolved, a person since folded into another. */
@@ -174,30 +159,50 @@ async function readPeopleUncached() {
     resolve,
     truth,
   };
+  return { base, parties };
 }
 
-const stampOfPeople = new WeakMap<People, string>();
+const stampOfPeople = new WeakMap<object, string>();
 
 /** The `readPeopleStamp()` observed when `people` was read; undefined for synthetic/unstamped objects. */
 export const peopleStampOf = (people: People) => stampOfPeople.get(people);
 
+const withPicturesOnce = (
+  { base, parties }: Awaited<ReturnType<typeof readPeopleUncached>>,
+  stamp: string
+) => {
+  // The pictures, read once for every party and picture choice this read gives.
+  let pictureIndex: PictureIndex | undefined;
+  const readPicturesOnce = () => {
+    pictureIndex ??= readPictureIndex();
+    return pictureIndex;
+  };
+  const choicesOf = pictureChoicesOf(parties, readPicturesOnce);
+  const people = {
+    ...base,
+    /** A ref as every app is shown it (`partyOf`), over the pictures read once. */
+    partyOf: partyOf(base, parties, readPicturesOnce),
+    /** The pictures he can pick from for a ref as it reads today (`pictureChoicesOf`), from the index `partyOf` reads. */
+    pictureChoicesOf: (ref: string) => choicesOf(base.refOf(ref)),
+  };
+  stampOfPeople.set(people, stamp);
+  return people;
+};
+
 export async function readPeople() {
   const stamp = readPeopleStamp();
-  if (keptPeople?.stamp === stamp) {
-    return keptPeople.promise;
+  let entry = keptPeople;
+  if (entry?.stamp !== stamp) {
+    const promise = readPeopleUncached();
+    entry = { promise, stamp };
+    keptPeople = entry;
+    promise.catch(() => {
+      if (keptPeople === entry) {
+        keptPeople = undefined;
+      }
+    });
   }
-  const promise = readPeopleUncached().then((people) => {
-    stampOfPeople.set(people, stamp);
-    return people;
-  });
-  const entry = { promise, stamp };
-  keptPeople = entry;
-  promise.catch(() => {
-    if (keptPeople === entry) {
-      keptPeople = undefined;
-    }
-  });
-  return promise;
+  return withPicturesOnce(await entry.promise, stamp);
 }
 
 /** The night reads people before it writes episodes. Stamp each input just before its own read. */

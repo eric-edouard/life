@@ -385,6 +385,25 @@ test("`now` offers the first picture of each source, from the one index read tha
   }
 });
 
+// Regression case person-now-pictures: readPeople's in-process cache must not freeze pictureIndex across calls.
+test("person-now-pictures: a cached readPeople still picks up a fresh picture index read", async () => {
+  await indexed([]);
+  await person("Test Ana");
+  const first = { id: "pic-contacts-1", source: "contacts" };
+  const spy = spyOn(kept, "readPictureIndex").mockReturnValue({
+    "person:test-ana": [first],
+  });
+  try {
+    expect(await person("Test Ana")).toMatchObject({
+      picture: { id: "pic-contacts-1" },
+      pictures: [first],
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
 test("the edge cases of `now`: a name no one goes by says so with the parties near it", async () => {
   await indexed([]);
   expect(await person("Test Anx")).toEqual({
