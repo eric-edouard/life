@@ -5,6 +5,16 @@ public enum OwnerVoiceState: String, Sendable, UnknownTolerant {
     case ready, needed, unavailable, retry, busy, unknown
 }
 
+extension ServerClient.ClientError {
+    /// A paired computer can refuse an unknown voice route before routing it (403), or at the router (404).
+    public var refusesVoiceSetup: Bool {
+        switch self {
+        case .server(403, _, _), .server(404, _, _): true
+        default: false
+        }
+    }
+}
+
 public enum WakeSeedState: String, Sendable, UnknownTolerant {
     case ready, needed, unavailable, retry, unknown
 }

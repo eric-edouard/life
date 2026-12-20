@@ -293,10 +293,18 @@ private struct OwnerVoiceSetup: View {
                 let state = try await pinned.readOwnerVoice()
                 guard !Task.isCancelled else { return }
                 await apply(state)
-            } catch ServerClient.ClientError.server(404, _, _) {
-                if !Task.isCancelled { fail("Update Life on your computer to set up your voice.") }
             } catch {
-                if !Task.isCancelled { fail("Couldn’t reach your computer. Check your connection.") }
+                guard !Task.isCancelled else { return }
+                switch error {
+                case let reply as ServerClient.ClientError where reply.refusesVoiceSetup:
+                    fail("Your computer doesn’t offer voice setup. Update Life on your computer, then check again.")
+                case ServerClient.ClientError.server(401, _, _), ServerClient.ClientError.notPaired:
+                    fail("Check this iPhone’s pairing with Life on your computer.")
+                case ServerClient.ClientError.server, is DecodingError:
+                    fail("Life on your computer couldn’t check your voice setup. Try again in a moment.")
+                default:
+                    fail("Couldn’t reach your computer. Make sure it’s awake and Life is running.")
+                }
             }
         }
     }

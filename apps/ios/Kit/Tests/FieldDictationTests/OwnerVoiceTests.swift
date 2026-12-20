@@ -62,3 +62,17 @@ import Testing
         #expect(throws: URLError.self) { try client.wakeSeedsRequest(sample: sample) }
     }
 }
+
+@Test func ownerVoiceDistinguishesARefusedRouteFromAConnectionProblem() throws {
+    let url = try #require(URL(string: "https://voice.test/owner-voice"))
+    for status in [401, 403, 404, 429, 502] {
+        let reply = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+        do {
+            _ = try ServerClient.check(Data(), reply)
+            Issue.record("A refused voice request must stay refused")
+        } catch let error as ServerClient.ClientError {
+            #expect(error.refusesVoiceSetup == (status == 403 || status == 404))
+        }
+    }
+    #expect(!ServerClient.ClientError.notPaired.refusesVoiceSetup)
+}

@@ -13,7 +13,7 @@ struct LatestTurnsView: View {
         LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             Text("Just heard").font(.header).accessibilityAddTraits(.isHeader).id(Self.heading)
             if latest.wordless.seconds > 0, latest.wordless.blockedBy == nil {
-                WordlessRow(seconds: latest.wordless.seconds).appears(Motion.arrives).id("wordless")
+                WordlessRow(audio: latest.wordless).appears(Motion.arrives).id("wordless")
             }
             ForEach(latest.passages) { passage in PassageView(passage: passage).appears(Motion.arrives) }
             if !latest.passages.isEmpty || (latest.wordless.seconds == 0 && latest.wordless.blockedBy == nil) {
@@ -32,13 +32,23 @@ struct LatestTurnsView: View {
 
 /// Speech on its way to words, where its passage will land.
 private struct WordlessRow: View {
-    let seconds: Double
+    let audio: LatestTurns.Wordless
+
+    private var status: Text {
+        let duration = Duration.seconds(audio.seconds).heldWords
+        if audio.writingSeconds > 0 { return Text("Transcribing · \(duration) of audio left") }
+        if audio.queuedSeconds > 0 { return Text("\(duration) of audio waiting for transcription") }
+        return Text("Receiving audio · \(duration)")
+    }
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.row) {
             Glyph(.wave).foregroundStyle(Palette.muted).frame(width: Metrics.Chat.headFace)
-            ShimmerText(text: Text("Writing down \(Duration.seconds(seconds).heldWords)")).font(.body15)
-                .monospacedDigit().contentTransition(.numericText())
+            Group {
+                if audio.writingSeconds > 0 { ShimmerText(text: status) } else { status }
+            }
+            .font(.body15)
+            .monospacedDigit().contentTransition(.numericText())
         }
         .accessibilityIdentifier("pendant.wordless")
     }
