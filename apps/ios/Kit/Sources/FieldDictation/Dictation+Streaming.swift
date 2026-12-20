@@ -78,11 +78,13 @@ public struct StablePreview: Equatable, Sendable {
         let high: Int = min(tokens.count - 1, expected + 2)
         if low <= high {
             for offset in 1...2 {
-                if expected + offset <= high, Self.spelling(tokens[expected + offset]) == target {
-                    return expected + offset + 1
+                let forward: Int = expected + offset
+                if forward >= low, forward <= high, Self.spelling(tokens[forward]) == target {
+                    return forward + 1
                 }
-                if expected - offset >= low, Self.spelling(tokens[expected - offset]) == target {
-                    return expected - offset + 1
+                let backward: Int = expected - offset
+                if backward >= low, backward <= high, Self.spelling(tokens[backward]) == target {
+                    return backward + 1
                 }
             }
         }

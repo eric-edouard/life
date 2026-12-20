@@ -99,6 +99,14 @@ func modesWithoutNativeLivePreviewNeverStreamComposerPreviews(_ mode: PhoneDicta
     #expect(
         preview.ingest("Green notebook from the kitchen now please thanks.")
             == "Please bring the blue notebook from the kitchen now please thanks")
+
+    // Regression: retracting exactly 1, 2, or 3 committed words never traps on anchor bounds.
+    var retracted = StablePreview()
+    #expect(retracted.ingest("please bring the blue") == "")
+    #expect(retracted.ingest("please bring the blue notebook") == "please bring the blue")
+    #expect(retracted.ingest("please bring") == "please bring the blue")
+    #expect(retracted.ingest("please bring the") == "please bring the blue")
+    #expect(retracted.ingest("please") == "please bring the blue")
 }
 
 @MainActor @Test func anEmptyFinalNeverSendsAPreviewOrAnExistingComposerDraftAndKeepsAudioForRetry() async throws {
