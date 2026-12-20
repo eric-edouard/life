@@ -1,7 +1,6 @@
 import type { Db } from "@voice/db";
 import { z } from "zod";
 
-import type { Config } from "../services";
 import {
   readOwnerEvidence,
   inTransaction,
@@ -22,6 +21,13 @@ const Sample = Model.extend({
   embedding: Embedding,
 });
 type State = "needed" | "ready" | "busy" | "unavailable" | "retry";
+
+/** Identity fields read from the voice server environment (Config at wiring). */
+export interface OwnerVoiceIdentityConfig {
+  IDENTITY_RECOGNITION?: "off" | "on";
+  IDENTITY_SECRET?: string;
+  IDENTITY_URL?: string;
+}
 
 function status(
   db: Db,
@@ -45,7 +51,7 @@ function status(
   return "ready";
 }
 
-export function ownerVoiceSetup(db: Db, config: Config) {
+export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
   let saving = false;
   return async (
     caller: AbortSignal,
