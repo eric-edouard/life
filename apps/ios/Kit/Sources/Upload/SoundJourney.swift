@@ -33,6 +33,9 @@ public struct SoundJourney: Sendable, Equatable {
         /// The Pendant is out of reach: it keeps its sound.
         case pendantAway
         case waitingForSync
+        case betweenSyncs
+        case uploadFailed
+        case preparingUpload
         case checking
 
         /// The owner's to fix.
@@ -60,7 +63,7 @@ public struct SoundJourney: Sendable, Equatable {
 
     public init(
         held: NotOnTheMac, wordless: LatestTurns.Wordless?, isPaired: Bool, isComputerAway: Bool, now: Date,
-        isPendantWaiting: Bool = false
+        isPendantWaiting: Bool = false, betweenSyncs: Bool = false, uploadFailed: Bool = false
     ) {
         let pendant: Holding =
             if let pages = held.pendantPages {
@@ -92,18 +95,28 @@ public struct SoundJourney: Sendable, Equatable {
                 .wordsLate(since: wordless?.waitingSince)
             } else if let since = wordless?.waitingSince, now.timeIntervalSince(since) > Self.lateAfter {
                 .wordsLate(since: since)
-            } else if case .some = pendant {
+            } else if uploadFailed {
+                .uploadFailed
+            } else if case .some = pendant, !betweenSyncs {
                 isPendantWaiting ? .waitingForSync : .leavingPendant
             } else if case .some = phone {
                 .leavingPhone
             } else if case .some = computer {
                 .gettingWords
-            } else if pendant == .unknown {
+            } else if betweenSyncs, held.phoneDuration > .zero {
+                .leavingPhone
+            } else if betweenSyncs, let wordless, wordless.seconds > 0 {
+                .gettingWords
+            } else if betweenSyncs, phone == .unknown {
+                .preparingUpload
+            } else if pendant == .unknown && !betweenSyncs {
                 .pendantAway
             } else if phone == .unknown || computer == .unknown {
                 .checking
             } else if let gaveUp = wordless?.gaveUpSeconds, .seconds(gaveUp) > Self.passing {
                 .gaveUp(.seconds(gaveUp))
+            } else if betweenSyncs {
+                .betweenSyncs
             } else {
                 .caughtUp
             }

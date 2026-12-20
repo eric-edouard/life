@@ -5,7 +5,12 @@ public struct DeviceTraits: Sendable {
     public let deviceID: String
     public let advertisedService: String
     public let clockStepMillis: Int64?
-    public let holdsLink: Bool
+    /// How new audio reaches the phone. Pulling more often costs recording time on legacy batch devices.
+    public enum Listening: Sendable, Equatable {
+        case push
+        case batches(rest: TimeInterval, lowPowerRest: TimeInterval)
+    }
+    public let listening: Listening
     public let anchorsClock: Bool
     public let carriesDrainIntoNewLife: Bool
     public let restartsNumbersWhenCleared: Bool
@@ -23,11 +28,12 @@ public struct DeviceTraits: Sendable {
         // docs/research/pendant-vad.md; docs/pendant.md
         .limitless: .init(
             deviceID: "limitless-pendant", advertisedService: PendantGATT.service, clockStepMillis: nil,
-            holdsLink: true, anchorsClock: true, carriesDrainIntoNewLife: false, restartsNumbersWhenCleared: false),
+            listening: .push, anchorsClock: true, carriesDrainIntoNewLife: false, restartsNumbersWhenCleared: false),
         // docs/research/omi.md; transport.c 3.0.21 and 3.0.24
         .omi: .init(
             deviceID: "omi-pendant", advertisedService: OmiGATT.audioService, clockStepMillis: 1000,
-            holdsLink: false, anchorsClock: false, carriesDrainIntoNewLife: true, restartsNumbersWhenCleared: true),
+            listening: .batches(rest: 30, lowPowerRest: 90), anchorsClock: false, carriesDrainIntoNewLife: true,
+            restartsNumbersWhenCleared: true),
     ]
 }
 

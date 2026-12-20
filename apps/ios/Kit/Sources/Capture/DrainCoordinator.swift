@@ -90,6 +90,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     let onStoredLimitlessPage: (@Sendable (StoredAudioPage) -> Void)?
     private var scanMeter: BackgroundBudgetMeter?
     private var isWatchingLive = false
+    private var restingSince: Date?
     private let isLowPowerModeEnabled: @Sendable () -> Bool
     private var scanTask: Task<Void, Never>?
     private var scanAttempt: UInt64 = 0
@@ -227,6 +228,17 @@ public actor DrainCoordinator: OmiUpdateDrain {
         await transport.readBattery()
     }
 
+    /// Automatic triggers share the off-link recording interval. Explicit sync and exercise collection bypass it.
+    public func syncIfDue() async {
+        guard !isHeldForFirmwareUpdate, !Task.isCancelled else { return }
+        if case .resting = connection.state, case .caughtUp = status.sync {
+            guard let restingSince, case .batches(let rest, let lowPowerRest) = status.deviceKind?.traits.listening,
+                now().timeIntervalSince(restingSince) >= (isLowPowerModeEnabled() ? lowPowerRest : rest)
+            else { return }
+        }
+        await syncNow()
+    }
+
     /// While the Pendant screen is shown: a cycle now, then a status every `liveRefresh`, never faster. Pages arrive as
     /// the Pendant seals them (about every 1.5 s while it stores audio) on the stream every drain leaves open; each
     /// status reply also fetches what the stream did not bring (`catchUp`). Low Power Mode polls every 30 seconds.
@@ -235,12 +247,18 @@ public actor DrainCoordinator: OmiUpdateDrain {
         guard !isWatchingLive else { return }
         isWatchingLive = true
         defer { isWatchingLive = false }
-        await syncNow()
+        await syncIfDue()
         var retriedPage: UInt64?
         while (try? await clock.sleep(for: isLowPowerModeEnabled() ? Self.lowPowerLiveRefresh : Self.liveRefresh))
             != nil
         {
-            if case .caughtUp = status.sync { retriedPage = nil }
+            if case .caughtUp = status.sync {
+                retriedPage = nil
+                if case .resting = connection.state {
+                    await syncIfDue()
+                    continue
+                }
+            }
             guard case .resting(let device) = connection.state, case .failed(.incomplete(let page)) = status.sync,
                 retriedPage.map({ page > $0 }) ?? true
             else {
@@ -263,7 +281,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     /// relied on in the background, where iOS suspends timers. Returns when the calling task is cancelled.
     public func resyncWhileActive() async {
         while (try? await clock.sleep(for: configuration.resyncInterval)) != nil {
-            await syncNow()
+            await syncIfDue()
         }
     }
 
@@ -395,6 +413,14 @@ public actor DrainCoordinator: OmiUpdateDrain {
     }
 
     func apply(_ effects: [ConnectionEffect]) async {
+        if status.connection != connection.state {
+            // Release follows the last ACK. Never start the recording interval at an earlier caughtUp report.
+            if case .resting = connection.state, case .caughtUp = status.sync, !isHeldForFirmwareUpdate {
+                restingSince = now()
+            } else {
+                restingSince = nil
+            }
+        }
         status.connection = connection.state
         for effect in effects {
             switch effect {

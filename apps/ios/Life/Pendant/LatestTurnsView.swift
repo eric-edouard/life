@@ -16,8 +16,13 @@ struct LatestTurnsView: View {
                 WordlessRow(seconds: latest.wordless.seconds).appears(Motion.arrives).id("wordless")
             }
             ForEach(latest.passages) { passage in PassageView(passage: passage).appears(Motion.arrives) }
-            Text(latest.passages.isEmpty ? "What you say shows up here" : "For anything earlier, ask Life")
+            if !latest.passages.isEmpty || (latest.wordless.seconds == 0 && latest.wordless.blockedBy == nil) {
+                Text(
+                    latest.passages.isEmpty
+                        ? "Words appear here after your computer transcribes speech." : "For anything earlier, ask Life"
+                )
                 .font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity).id("end")
+            }
         }
         .scrollTargetLayout()
         .motion(Motion.rise, value: latest.passages.map(\.id))

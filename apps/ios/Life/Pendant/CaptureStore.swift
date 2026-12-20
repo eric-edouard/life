@@ -347,7 +347,7 @@ final class CaptureStore {
         health.flush()
         // The Watch drops a glance sent before its session was up: send the current one again.
         snapshots.publish(status)
-        await syncNow()
+        await coordinator?.syncIfDue()
     }
 
     func freshness(of observedAt: Date?, now: Date = .now) -> EvidenceFreshness {

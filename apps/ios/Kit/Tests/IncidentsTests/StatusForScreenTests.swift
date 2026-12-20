@@ -19,6 +19,19 @@ struct StatusForScreenTests {
         return status
     }
 
+    @Test func onlySuccessfulReleaseShowsTheLastBatch() {
+        let id = UUID()
+        var synced = status(.caughtUp(at: start))
+        synced.connection = .resting(id)
+        let shown = synced.forScreen(previous: CaptureStatus())
+        #expect(shown.completedBatchAt == start)
+        synced.connection = .disconnected(id, .linkLost(nil))
+        #expect(synced.forScreen(previous: shown).completedBatchAt == nil)
+        synced.connection = .resting(id)
+        synced.sync = .failed(.noReply)
+        #expect(synced.forScreen(previous: shown).completedBatchAt == nil)
+    }
+
     private func catchUp(_ settled: UInt64) -> DrainPhase {
         .downloading(DrainProgress(expected: 3_000, received: settled + 40, settled: settled))
     }

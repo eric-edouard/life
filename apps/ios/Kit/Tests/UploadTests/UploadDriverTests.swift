@@ -102,7 +102,10 @@ func status(at seconds: Double) -> CaptureStatus {
     // The edit goes first, never behind uploads. The feed first, so fragments leave out the newest dictation; offline
     // there (a GET tries twice) before any whole pull, no speech goes (#802: a restored phone may lack the server's
     // ranges of its own dictation), and the run stops.
-    RebuildServer.hosts.withLock { $0[host, default: .init()].failures["/changes"] = [0, 0] }
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].failures["/changes"] = [0, 0]
+        $0[host]?.held = #"{"handedOver":false,"blocks":[],"sentThrough":null}"#
+    }
     await #expect(throws: URLError.self) { try await driver.run(run) }
     let first = RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map(\.path)
     #expect(first.firstIndex(of: "/quiet-ranges") ?? .max < first.firstIndex(of: "/changes") ?? .min, "\(first)")

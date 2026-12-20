@@ -21,10 +21,13 @@ struct DiagnosticsView: View {
             ("Pendant server answers", isChecking ? LinkState.checking.mark : sync.link.mark),
         ]
         let isConnected = if case .ready = capture.shown.connection { true } else { false }
+        let resting = capture.shown.completedBatchAt != nil
         rows.append(
             (
-                "Pendant connected",
-                StateMark(glyph: isConnected ? .ok : .off, word: isConnected ? GlanceCopy.yes : GlanceCopy.no)
+                "Pendant connection",
+                StateMark(
+                    glyph: isConnected || resting ? .ok : .off,
+                    word: resting ? "Between syncs" : isConnected ? "Connected" : "Not connected")
             ))
         let transfer = capture.status.omiTransfer
         if transfer.reads > 0 {
@@ -63,6 +66,9 @@ struct DiagnosticsView: View {
                         glyph: .off,
                         word: uploads.unsent > .zero ? DurationText.string(uploads.unsent, width: .wide) : "None")
                 ))
+        } else if sync.isPaired, capture.hasKnownPendant {
+            rows.append(("Uploads", StateMark(glyph: .off, word: "Not started")))
+            rows.append(("Audio waiting on the phone", StateMark(glyph: .off, word: "Unknown")))
         }
         return rows
     }

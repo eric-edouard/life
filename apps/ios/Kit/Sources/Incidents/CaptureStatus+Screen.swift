@@ -17,7 +17,8 @@ extension CaptureStatus {
         shown.lastAcknowledgedIndex = nil
         shown.lastContact = Self.stepped(lastContact, previous: previous.lastContact)
         shown.lastReply = Self.stepped(lastReply, previous: previous.lastReply)
-        shown.sync = Self.shown(sync, previous: previous.sync)
+        // Keep the actual completion only after a deliberate release. A dropped link is never a successful rest.
+        if completedBatchAt == nil { shown.sync = Self.shown(sync, previous: previous.sync) }
         return shown
     }
 

@@ -20,7 +20,7 @@ import Timeline
 /// It reads the source store and never writes it: nothing here can feed `PageSink.ackableIndex`. Its state is in
 /// `upload.sqlite`: the cursor and the heard-through it last said. `upload/` stays out of iCloud backups, so a restore
 /// or a new phone starts over as a reinstall does: from the page holding the server's `sentThrough`, the server's pages
-/// sent around (`restore`). Until the handover it does nothing.
+/// sent around (`restore`).
 public actor Uploader {
     public struct Configuration: Sendable {
         /// Spans per timeline request.
@@ -245,7 +245,7 @@ public actor Uploader {
         }
     }
 
-    /// The speech the server doesn't have yet and why the last fragment failed. `nil` before the cutover.
+    /// The speech the server doesn't have yet and why the last fragment failed. `nil` until a cursor is established.
     public func status() throws -> UploadStatus? {
         guard let state = try state() else { return nil }
         return UploadStatus(
@@ -507,13 +507,13 @@ public actor Uploader {
         }
     }
 
-    /// Where the uploader starts, once the server holds the handover: after a reinstall, a restore or a new phone. The
+    /// Where the uploader starts on first use, reinstall or restore. The
     /// cursor and the timeline start at the page holding the server's `sentThrough`, the last install's word: before
     /// it everything was sent or decided, so its derived files (kept out of backups, lost with the old phone) are never
-    /// read. Without one, from the first page, the server's pages sent around. `nil` before the handover.
+    /// read. Without one, from the first page, the server's pages sent around.
     private func restore() async throws -> State? {
         let server = try await client.blocks(source: deviceID, from: 0)
-        guard server.handedOver else { return nil }
+        // A new source never went through the historical handover. Its held pages and cursor still apply.
         take(server)
         let timeline = try await scanner.scan()
         let sent = server.sentThrough.map(CaptureInstant.init) ?? CaptureInstant(millis: .min)

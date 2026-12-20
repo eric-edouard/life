@@ -27,7 +27,7 @@ extension DeviceKind {
     /// drops its audio while a phone is connected without streaming it live (3.0.21, `transport.c` `pusher`); 3.0.24
     /// keeps it (`transport.c`, live persist), but its records still come only by a drain, so the phone lets go once
     /// a drain settles and connects again for the next one.
-    var holdsLink: Bool { traits.holdsLink }
+    var holdsLink: Bool { traits.listening == .push }
 
     /// A Limitless page carries the Pendant's uptime, so a clock set anchors the pages after it (`ClockModel`). An Omi
     /// record carries a UTC second only: a set anchors nothing, so it isn't recorded.

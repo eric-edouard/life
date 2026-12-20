@@ -16,6 +16,7 @@ struct PendantScreen: View {
     var journey: SoundJourney?
     let actions: PendantActions
     var offersVoiceSetup = false
+    var firmwareBusy = false
 
     @Environment(\.dismiss) private var dismiss
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
@@ -38,7 +39,7 @@ struct PendantScreen: View {
                     if reading.state != .noPendant {
                         // Unfolded where the firmware gate let go of it; a quiet row while it syncs as usual.
                         OmiUpdateSection(startsFolded: !isLetGo)
-                        if offersVoiceSetup { OwnerVoiceInvitation() }
+                        if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
                         boxes
                         if let journey { SoundJourneyView(journey: journey) }
                         if let latest {
@@ -99,6 +100,11 @@ struct PendantScreen: View {
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
                 BatteryLine(battery: battery)
             }
+            if capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
+                Text("A steady red light is normal between syncs off the charger.")
+                    .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                QuietChip(title: "Sync now") { Task { await actions.refresh() } }
+            }
             if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
             if reading.conditions.isEmpty, reading.state == .recording || reading.pausedAt != nil {
                 SettingsBlock {
@@ -157,7 +163,9 @@ struct PendantScreen: View {
         }
         if case .resting = capture.status.connection, reading.state == .notConnected {
             if case .failed = capture.status.sync { return "Sync paused" }
-            if case .caughtUp = capture.status.sync { return "Between syncs" }
+            if let at = capture.status.completedBatchAt, !reading.isFlag, !firmwareBusy {
+                return "Synced to this phone at \(clock(at))"
+            }
         }
         switch reading.state {
         case .recording: return reading.since.map { "Recording since \(clock($0))" } ?? "Recording"
@@ -175,7 +183,9 @@ struct PendantScreen: View {
         let omi = capture.pairedKind == .omi && OmiFirmware.freesOnDelivery(capture.status.firmwareRevision)
         if omi || !capture.incidents.isEmpty {
             VStack(spacing: Metrics.Spacing.m) {
-                if omi { OmiCustodyCard(revision: capture.status.firmwareRevision) }
+                if omi {
+                    OmiCustodyCard(revision: capture.status.firmwareRevision, model: capture.status.modelNumber)
+                }
                 IncidentCards(incidents: capture.incidents, resolve: actions.resolve)
             }
             .motion(Motion.rise, value: capture.incidents.map(\.id))
