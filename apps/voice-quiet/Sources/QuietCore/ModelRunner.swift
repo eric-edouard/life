@@ -140,6 +140,7 @@ extension Helper {
         signedIn: () -> Bool,
         codexMode: Summaries.CodexCallMode,
         resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution,
+        deadline: DispatchTime,
         log: @Sendable (String) -> Void
     ) -> Result<PreparedLaunch, LaunchFailure> {
         let launch: ResolvedLaunch
@@ -149,6 +150,9 @@ extension Helper {
         {
         case let .success(resolved): launch = resolved
         case let .failure(failure): return .failure(failure)
+        }
+        if DispatchTime.now() >= deadline {
+            return .failure(LaunchFailure(signedOut: false, why: "\(request.engine.rawValue) timed out before launch"))
         }
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "voice-llm-\(UUID().uuidString)")
@@ -181,8 +185,9 @@ extension Helper {
     ) {
         queue.async { [self] in
             let claudeToken: String? = secrets.claudeToken
+            let deadline: DispatchTime = .now() + request.timeout
             let state = CallState()
-            queue.asyncAfter(deadline: .now() + request.timeout) { [self] in
+            queue.asyncAfter(deadline: deadline) { [self] in
                 let (finished, process) = state.activeProcess()
                 guard !finished else { return }
                 timedOut.insert(request.id)
@@ -198,10 +203,11 @@ extension Helper {
                     signedIn: signedIn,
                     codexMode: codexMode,
                     resolveCodex: resolveCodex,
+                    deadline: deadline,
                     log: log
                 )
                 queue.async { [self] in
-                    if timedOut.remove(request.id) != nil {
+                    if timedOut.remove(request.id) != nil || DispatchTime.now() >= deadline {
                         state.markFinished()
                         if case let .success(ready) = prepared { Self.removeFolder(ready.folder, log: log) }
                         done(
