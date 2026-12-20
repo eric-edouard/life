@@ -4,6 +4,7 @@
 // never runs at the door: main admits on review (`scripts/doors/merge-pr.ts`); the repo-wide gates stay promotion's.
 
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -33,24 +34,25 @@ const gitOut = (args: string[]): string => {
   return result.stdout.trim();
 };
 
-/** Per file and rule, how many more findings `head` has than `base`. Pure. */
+/**
+ * Per rule, how many more findings `head` has than `base`, as `swiftlint-baseline.json` counts them: a finding that moves
+ * between files (a split, a rename) is no rise. Pure.
+ */
 export const risesOf = (
   base: GateFinding[],
   head: GateFinding[]
-): { count: number; key: string; path: string }[] => {
+): { count: number; key: string }[] => {
   const countsOf = (findings: GateFinding[]) => {
     const counts = new Map<string, number>();
     for (const finding of findings) {
-      const id = `${finding.path}\0${finding.key}`;
-      counts.set(id, (counts.get(id) ?? 0) + 1);
+      counts.set(finding.key, (counts.get(finding.key) ?? 0) + 1);
     }
     return counts;
   };
   const before = countsOf(base);
-  return [...countsOf(head)].flatMap(([id, count]) => {
-    const rise = count - (before.get(id) ?? 0);
-    const [path = "", key = ""] = id.split("\0");
-    return rise > 0 ? [{ count: rise, key, path }] : [];
+  return [...countsOf(head)].flatMap(([key, count]) => {
+    const rise = count - (before.get(key) ?? 0);
+    return rise > 0 ? [{ count: rise, key }] : [];
   });
 };
 
@@ -73,7 +75,13 @@ const checkTypeScript = (files: string[]): boolean => {
   return false;
 };
 
+/** `files` holds every Swift path touched since `base`, on either side: untouched files lint alike, so the difference
+ * per rule over these is the gate's. */
 const checkSwift = (files: string[], base: string): boolean => {
+  const atHead = files.filter((file) => existsSync(file));
+  const atBase = files.filter(
+    (file) => run(["git", "cat-file", "-e", `${base}:${file}`]).code === 0
+  );
   if (files.length === 0) {
     return true;
   }
@@ -86,7 +94,7 @@ const checkSwift = (files: string[], base: string): boolean => {
     );
     return true;
   }
-  const head = readSwiftLintFindings(files);
+  const head = atHead.length === 0 ? [] : readSwiftLintFindings(atHead);
   // Real path: SwiftLint reports `/private/var/…` for macOS `/var/…`, which would match no file at the base.
   const baseDir = realpathSync(mkdtempSync(join(tmpdir(), "changed-lint-")));
   try {
@@ -94,21 +102,18 @@ const checkSwift = (files: string[], base: string): boolean => {
       join(baseDir, ".swiftlint.yml"),
       gitOut(["show", `${base}:.swiftlint.yml`])
     );
-    const existing = files.filter(
-      (file) => run(["git", "cat-file", "-e", `${base}:${file}`]).code === 0
-    );
-    for (const file of existing) {
+    for (const file of atBase) {
       mkdirSync(join(baseDir, dirname(file)), { recursive: true });
       writeFileSync(join(baseDir, file), gitOut(["show", `${base}:${file}`]));
     }
     const before =
-      existing.length === 0 ? [] : readSwiftLintFindings(existing, baseDir);
+      atBase.length === 0 ? [] : readSwiftLintFindings(atBase, baseDir);
     const rises = risesOf(before, head);
     const blocking = rises.filter(
       (rise) => classOf("swiftlint", rise.key) === "blocks"
     );
     for (const rise of rises) {
-      const line = `${rise.path}: ${rise.key} +${rise.count} since the merge base`;
+      const line = `swiftlint: ${rise.key} +${rise.count} since the merge base`;
       process.stdout.write(
         blocking.includes(rise) ? `${line}\n` : `listed: ${line}\n`
       );
@@ -126,11 +131,13 @@ const checkSwift = (files: string[], base: string): boolean => {
 
 if (import.meta.main) {
   const base = gitOut(["merge-base", "origin/main", "HEAD"]);
-  const changed = gitOut(["diff", "--name-only", "--diff-filter=d", base])
-    .split("\n")
-    .filter(Boolean);
+  // Both sides of a rename and deletion, plus files not yet added: whatever the gate would lint differently.
+  const changed = [
+    ...gitOut(["diff", "--name-only", "--no-renames", base]).split("\n"),
+    ...gitOut(["ls-files", "--others", "--exclude-standard"]).split("\n"),
+  ].filter(Boolean);
   const isTsClear = checkTypeScript(
-    changed.filter((file) => TS_FILE.test(file))
+    changed.filter((file) => TS_FILE.test(file) && existsSync(file))
   );
   const isSwiftClear = checkSwift(
     changed.filter((file) => file.endsWith(".swift")),

@@ -45,10 +45,13 @@ export function readSwiftLintFindings(
         "--no-cache",
         "--reporter",
         "json",
-        ...files,
+        // Explicit paths still honour `.swiftlint.yml`'s included/excluded, as the repo-wide run does.
+        ...(files.length > 0 ? ["--force-exclude", ...files] : []),
       ],
       [0, 2],
-      cwd
+      cwd,
+      // A few named files take a second; bounded so a hung run fails instead of holding a builder.
+      files.length > 0 ? 120_000 : undefined
     )
   ) as { file: string; line: number; reason: string; rule_id: string }[];
   const findings = rows.map((row) => {
