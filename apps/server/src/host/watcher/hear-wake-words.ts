@@ -182,6 +182,14 @@ const isBareGreeting = (quote: string) =>
     .replace(new RegExp(wakes().wake, "gi"), "")
     .replace(/[\s.,!?;:'"()-]+/g, "").length === 0;
 
+/** True when `turn` was already covered by `prior`'s recorded end timestamp (index-shift safe). */
+const isCoveredByPrior = (
+  prior: NonNullable<ReturnType<typeof readAskForRef>>,
+  turn: Turn
+): boolean =>
+  prior.timing?.ended !== undefined &&
+  Date.parse(turn.end) <= Date.parse(prior.timing.ended);
+
 /**
  * True when the unbroken non-"other" chain (gaps <= GAP_MS) right before `firstAtFrom` reaches a
  * high-confidence spoken wake ask (or its continuation) that has not already covered `firstAtFrom`.
@@ -191,7 +199,8 @@ const hasPriorWakeBefore = (
   conversation: string,
   firstAtFrom: number
 ): boolean => {
-  if (firstAtFrom <= 0) {
+  const firstTurn = turns[firstAtFrom];
+  if (firstAtFrom <= 0 || !firstTurn) {
     return false;
   }
   for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
@@ -207,11 +216,8 @@ const hasPriorWakeBefore = (
     }
     const prior = readAskForRef(prev.ref);
     if (prior) {
-      const covered =
-        Array.isArray(prior.after.turns) &&
-        prior.after.turns.includes(firstAtFrom);
       return (
-        !covered &&
+        !isCoveredByPrior(prior, firstTurn) &&
         prior.after.confidence === "high" &&
         prior.after.trigger !== "press" &&
         prior.after.conversation === conversation
@@ -224,13 +230,15 @@ const hasPriorWakeBefore = (
 /**
  * Continuation span for turns starting at `firstAtFrom` when he kept speaking after a fast-cut
  * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= GAP_MS).
+ * Excludes any turn with wake words (including unattributed misheard wakes like "hey live") so the
+ * misheard-wake naming safeguard is never bypassed.
  */
 const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
   const first = turns[firstAtFrom];
   if (
     !first ||
     first.who === "other" ||
-    wakeOf(first) !== undefined ||
+    wakeWords(first).length > 0 ||
     isSplitWake(first, turns[firstAtFrom + 1])
   ) {
     return undefined;
@@ -239,7 +247,7 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
   const cut = rest.findIndex(
     (n, k) =>
       n.who === "other" ||
-      wakeOf(n) !== undefined ||
+      wakeWords(n).length > 0 ||
       isSplitWake(n, rest[k + 1]) ||
       Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) > GAP_MS
   );
@@ -265,6 +273,43 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
     },
     turns: span.map((_, k) => firstAtFrom + k),
   };
+};
+
+/**
+ * When a late speaker update moves `from` back to an already-asked high-confidence wake while new
+ * continuation turns arrived in the same span, return the uncovered tail as a continuation span.
+ */
+const uncoveredTailOf = (
+  turns: readonly Turn[],
+  span: ReturnType<typeof spansIn>[number]
+) => {
+  const root = readAskForRef(span.ref);
+  if (
+    !root ||
+    root.after.confidence !== "high" ||
+    root.after.trigger === "press" ||
+    root.timing?.ended === undefined
+  ) {
+    return undefined;
+  }
+  let coveredUntil = Date.parse(root.timing.ended);
+  for (const idx of span.turns) {
+    const t = turns[idx];
+    if (!t) {
+      continue;
+    }
+    const existing = readAskForRef(t.ref);
+    if (existing?.timing?.ended !== undefined) {
+      coveredUntil = Math.max(coveredUntil, Date.parse(existing.timing.ended));
+    }
+  }
+  const firstUncovered = span.turns.find((idx) => {
+    const t = turns[idx];
+    return t !== undefined && Date.parse(t.end) > coveredUntil;
+  });
+  return firstUncovered === undefined
+    ? undefined
+    : continuationSpanAt(turns, firstUncovered);
 };
 
 /**
@@ -297,9 +342,17 @@ export const hear = async (
   const firstAtFrom = turns.findIndex((t) => t.at >= from);
   const hasPriorWake =
     firstAtFrom > 0 && hasPriorWakeBefore(turns, conversation, firstAtFrom);
-  const continuation = hasPriorWake
+  const leadingContinuation = hasPriorWake
     ? continuationSpanAt(turns, firstAtFrom)
     : undefined;
+  const tailContinuations = spans.flatMap((s) => {
+    const tail = uncoveredTailOf(turns, s);
+    return tail ? [tail] : [];
+  });
+  const continuations = [
+    ...(leadingContinuation ? [leadingContinuation] : []),
+    ...tailContinuations,
+  ];
   // On an accelerated wake-cut, hold a bare greeting ("Hey Life.") or a trailing "Hey" across
   // separate polls for MIN (60 s) so a follow-up in the next job joins the same ask.
   const lastTurn = turns.at(-1);
@@ -318,20 +371,20 @@ export const hear = async (
   ) {
     return { heard: false, marked: false };
   }
-  if (continuation) {
+  for (const cont of continuations) {
     ask(
-      { at: continuation.at, quote: continuation.quote, ref: continuation.ref },
+      { at: cont.at, quote: cont.quote, ref: cont.ref },
       {
         agent: AGENT_SERVICE_ID,
-        confidence: continuation.confidence,
+        confidence: cont.confidence,
         conversation,
         trigger: "continuation",
-        turns: continuation.turns,
+        turns: cont.turns,
       },
       "watch",
       "continued its wake",
       now,
-      continuation.timing
+      cont.timing
     );
   }
   for (const a of spans) {
@@ -349,9 +402,11 @@ export const hear = async (
       a.timing
     );
   }
-  const allSpans = continuation ? [continuation, ...spans] : spans;
-  const continuationCandidateRef =
-    hasPriorWake && turns[firstAtFrom] ? [turns[firstAtFrom].ref] : [];
+  const allSpans = [...continuations, ...spans];
+  const continuationCandidateRefs = [
+    ...(hasPriorWake && turns[firstAtFrom] ? [turns[firstAtFrom].ref] : []),
+    ...tailContinuations.map((c) => c.ref),
+  ];
   // Each span is a mark: its unit carries it and is always read (units.ts, episodes.ts).
   const marked = writeMarks(
     store,
@@ -361,7 +416,7 @@ export const hear = async (
     // Only the marks of turns holding Life's wake (including split "Hey" + "Life" and continuation candidates)
     // are heard again: an older "hey <agent>" mark stays.
     [
-      ...continuationCandidateRef,
+      ...continuationCandidateRefs,
       ...turns
         .filter(
           (t, i): boolean =>

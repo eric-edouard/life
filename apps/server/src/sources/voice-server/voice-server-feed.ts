@@ -338,16 +338,24 @@ export const poll = async (
   const retained = store.db.query(
     "select 1 from refold_turn_seen where job_id = ? and turn_index = ?"
   );
+  // A marked turn reassigned to another speaker must re-hear so its stale mark is removed.
+  const markedTurn = store.db.query(
+    "select 1 from marks where job_id = ? and turn_index = ?"
+  );
   const owner = page.turns.filter((t) => {
     if (retained.get(t.jobId, t.turnIndex) !== null) {
       return false;
     }
     const row = stored.get(t.jobId, t.turnIndex);
-    return t.speaker.isOwner
-      ? row?.is_owner !== 1
-      : row === null &&
-          t.speaker.personId === null &&
-          t.speaker.personName === null;
+    if (t.speaker.isOwner) {
+      return row?.is_owner !== 1;
+    }
+    const isOther =
+      t.speaker.personId !== null || t.speaker.personName !== null;
+    if (isOther) {
+      return row !== null && markedTurn.get(t.jobId, t.turnIndex) !== null;
+    }
+    return row === null;
   });
   const handledPress = store.db.query<{ handled_at: string | null }, [string]>(
     "select handled_at from button_presses where id = ?"

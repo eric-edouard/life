@@ -9,7 +9,7 @@ import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import { apply } from "../../sources/voice-server/voice-server-feed";
+import { apply, poll } from "../../sources/voice-server/voice-server-feed";
 import {
   readConversations,
   whose,
@@ -677,6 +677,351 @@ test("continuing after a 2 s pause on a fast-cut wake fires continuation asks wi
       "and also check the pricing table",
       "Hey Life, check my flights",
     ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
+
+test("an unattributed misheard wake ('Hey Live') within 15 s of a prior wake never becomes a high-confidence continuation", async (): Promise<void> => {
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Hey Life, check my calendar" }],
+    }),
+    "/transcription-jobs/job-2/transcript": () => ({
+      turns: [{ speakerId: NONE, text: "Hey Live, buy milk" }],
+    }),
+  });
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:05.000Z",
+          captureStart: "2026-10-19T10:00:00.000Z",
+          endedOnSilence: false,
+          id: "job-1",
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:05.000Z",
+          jobId: "job-1",
+        },
+      ],
+    }),
+    "2026-10-19T10:00:08.000Z"
+  );
+  try {
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:00.000Z",
+      Date.parse("2026-10-19T10:00:08Z")
+    );
+    expect(readTasks()).toHaveLength(1);
+
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:12.000Z",
+            captureStart: "2026-10-19T10:00:08.000Z",
+            endedOnSilence: true,
+            id: "job-2",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:00:08.000Z", NONE, NONE, "c1", false),
+            endAt: "2026-10-19T10:00:12.000Z",
+            jobId: "job-2",
+          },
+        ],
+      }),
+      "2026-10-19T10:00:15.000Z"
+    );
+    // Must hold for naming wait instead of firing as a high-confidence continuation.
+    expect(
+      (
+        await hear(
+          store,
+          "c1",
+          "2026-10-19T10:00:08.000Z",
+          Date.parse("2026-10-19T10:00:15Z")
+        )
+      ).heard
+    ).toBe(false);
+    expect(readTasks()).toHaveLength(1);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
+
+test("a late speaker update moving from back to an already-asked wake still asks uncovered continuation turns even with shifted indices", async (): Promise<void> => {
+  const server = voiceServer({
+    "/transcription-jobs/job-0/transcript": () => ({
+      turns: [{ speakerId: "p-other", text: "Earlier chatter" }],
+    }),
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Hey Life, review the launch" }],
+    }),
+    "/transcription-jobs/job-2/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "specifically the landing page" }],
+    }),
+  });
+  const store = voiceStore();
+  // Poll 1: unattributed wake on job-1 fires at once.
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:10.000Z",
+          captureStart: "2026-10-19T10:00:00.000Z",
+          endedOnSilence: false,
+          id: "job-1",
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", NONE, NONE, "c1", false),
+          endAt: "2026-10-19T10:00:10.000Z",
+          jobId: "job-1",
+        },
+      ],
+    }),
+    "2026-10-19T10:00:12.000Z"
+  );
+  try {
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:00.000Z",
+      Date.parse("2026-10-19T10:00:12Z")
+    );
+    expect(readTasks()).toHaveLength(1);
+
+    // Poll 2: earlier turn inserted (shifting indices), late speaker update names job-1 as owner (from = job-1.at), and job-2 arrives.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T09:59:55.000Z",
+            captureStart: "2026-10-19T09:59:50.000Z",
+            endedOnSilence: true,
+            id: "job-0",
+          },
+          {
+            captureEnd: "2026-10-19T10:00:10.000Z",
+            captureStart: "2026-10-19T10:00:00.000Z",
+            endedOnSilence: false,
+            id: "job-1",
+          },
+          {
+            captureEnd: "2026-10-19T10:00:20.000Z",
+            captureStart: "2026-10-19T10:00:13.000Z",
+            endedOnSilence: true,
+            id: "job-2",
+          },
+        ],
+        turns: [
+          {
+            ...fed(
+              0,
+              "2026-10-19T09:59:50.000Z",
+              "p-other",
+              "Other",
+              "c1",
+              false
+            ),
+            endAt: "2026-10-19T09:59:55.000Z",
+            jobId: "job-0",
+          },
+          {
+            ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:10.000Z",
+            jobId: "job-1",
+          },
+          {
+            ...fed(0, "2026-10-19T10:00:13.000Z", "p-me", "Me", "c1", true),
+            endAt: "2026-10-19T10:00:20.000Z",
+            jobId: "job-2",
+          },
+        ],
+      }),
+      "2026-10-19T10:00:51.000Z"
+    );
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:00.000Z",
+      Date.parse("2026-10-19T10:00:51Z")
+    );
+    expect(
+      readTasks().map((t) => ({
+        quote: t.ask.instruction.quote,
+        trigger: t.ask.after.trigger,
+      }))
+    ).toStrictEqual([
+      { quote: "Hey Life, review the launch", trigger: undefined },
+      { quote: "specifically the landing page", trigger: "continuation" },
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
+
+test("reassigning an unattributed continuation to another speaker via feed poll cleans its stale mark and preserves unrelated marks", async (): Promise<void> => {
+  let pageNum = 0;
+  const server = voiceServer({
+    "/changes": () => {
+      pageNum += 1;
+      if (pageNum === 1) {
+        return pageFixture({
+          conversations: [conversation("c1", { closed: false })],
+          cursor: "1",
+          jobs: [
+            {
+              captureEnd: "2026-10-19T10:00:10.000Z",
+              captureStart: "2026-10-19T10:00:00.000Z",
+              endedOnSilence: false,
+              id: "job-1",
+            },
+            {
+              captureEnd: "2026-10-19T10:00:45.000Z",
+              captureStart: "2026-10-19T10:00:40.000Z",
+              endedOnSilence: true,
+              id: "job-other",
+            },
+          ],
+          turns: [
+            {
+              ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+              endAt: "2026-10-19T10:00:10.000Z",
+              jobId: "job-1",
+            },
+            {
+              ...fed(0, "2026-10-19T10:00:40.000Z", "p-me", "Me", "c1", true),
+              endAt: "2026-10-19T10:00:45.000Z",
+              jobId: "job-other",
+            },
+          ],
+        });
+      }
+      if (pageNum === 2) {
+        // Poll 2 brings an unattributed continuation turn 3 s after job-1.
+        return pageFixture({
+          conversations: [conversation("c1", { closed: false })],
+          cursor: "2",
+          jobs: [
+            {
+              captureEnd: "2026-10-19T10:00:18.000Z",
+              captureStart: "2026-10-19T10:00:13.000Z",
+              endedOnSilence: true,
+              id: "job-2",
+            },
+          ],
+          turns: [
+            {
+              ...fed(0, "2026-10-19T10:00:13.000Z", NONE, NONE, "c1", false),
+              endAt: "2026-10-19T10:00:18.000Z",
+              jobId: "job-2",
+            },
+          ],
+        });
+      }
+      // Poll 3 reassigns job-2:0 to another speaker.
+      return pageFixture({
+        conversations: [conversation("c1", { closed: false })],
+        cursor: "3",
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:18.000Z",
+            captureStart: "2026-10-19T10:00:13.000Z",
+            endedOnSilence: true,
+            id: "job-2",
+          },
+        ],
+        turns: [
+          {
+            ...fed(
+              0,
+              "2026-10-19T10:00:13.000Z",
+              "p-other",
+              "Other",
+              "c1",
+              false
+            ),
+            endAt: "2026-10-19T10:00:18.000Z",
+            jobId: "job-2",
+          },
+        ],
+      });
+    },
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Hey Life, review the launch" }],
+    }),
+    "/transcription-jobs/job-2/transcript": () => ({
+      turns: [{ speakerId: NONE, text: "also check the banner" }],
+    }),
+    "/transcription-jobs/job-other/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Hey OtherAgent, status" }],
+    }),
+  });
+  const store = voiceStore();
+  try {
+    await poll(store, 0);
+    // Preserve an unrelated pre-existing mark for another agent.
+    store.db.run(
+      "insert or replace into marks (job_id, turn_index, refs) values (?, ?, ?)",
+      ["job-other", 0, JSON.stringify(["job-other:0"])]
+    );
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:00.000Z",
+      Date.parse("2026-10-19T10:00:11Z")
+    );
+    // Poll 2 brings job-2 as an unattributed continuation and marks it.
+    await poll(store, 0);
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:13.000Z",
+      Date.parse("2026-10-19T10:00:19Z")
+    );
+    const marksOf = () =>
+      store.db
+        .query<{ job_id: string; turn_index: number }, []>(
+          "select job_id, turn_index from marks order by job_id"
+        )
+        .all()
+        .map((r) => `${r.job_id}:${r.turn_index}`);
+    expect(marksOf()).toStrictEqual(["job-1:0", "job-2:0", "job-other:0"]);
+
+    // Poll 3 reassigns job-2:0 to another speaker -> feed enqueues hearing -> hear removes job-2:0's mark only.
+    const third = await poll(store, 0);
+    expect(third.owner.map((o) => o.at)).toStrictEqual([
+      "2026-10-19T10:00:13.000Z",
+    ]);
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:13.000Z",
+      Date.parse("2026-10-19T10:00:50Z")
+    );
+    expect(marksOf()).toStrictEqual(["job-1:0", "job-other:0"]);
   } finally {
     server.close();
     await rm(LEDGER, { force: true });
