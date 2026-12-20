@@ -74,16 +74,14 @@ test("pages-written-per-batch: a page is on disk as its batch ends, so a run kil
   const gardenDown = new Promise<void>((r) => {
     gardenWritten = r;
   });
-  const realWrite = Bun.write.bind(Bun);
-  const write = spyOn(Bun, "write").mockImplementation((async (
-    ...args: Parameters<typeof Bun.write>
-  ) => {
-    const n = await realWrite(...args);
+  const files = await import("../../core/files");
+  const realWrite = files.writeWhole;
+  const write = spyOn(files, "writeWhole").mockImplementation((...args) => {
+    realWrite(...args);
     if (args[0] === garden) {
       gardenWritten();
     }
-    return n;
-  }) as never);
+  });
   const llm = await import("../../models/llm");
   const ask = spyOn(llm, "askOnce").mockImplementation((async (o: {
     input: { page: { ref: string } };
