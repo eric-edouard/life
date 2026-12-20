@@ -81,6 +81,8 @@ const inTreeAt = <T>(
 ): Promise<T> =>
   withScratchDir("life-phone-tree-", async (dir) => {
     const tree = join(dir, "tree");
+    // A run killed mid-build leaves its tree registered; its folder is gone.
+    await execOk(["git", "worktree", "prune"], { cwd: repo });
     await execOk(
       ["git", "worktree", "add", "--detach", "--quiet", tree, commit],
       {

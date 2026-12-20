@@ -601,7 +601,9 @@ async function main() {
   };
   // GitHub's fallback compiles the pinned commit in its own tree: the live checkout can move under Xcode mid-build.
   const archivePinnedLocally = (): Promise<string> =>
-    inTreeAt(ROOT, head, (tree) => archiveLocally(join(tree, "apps/ios")));
+    dirty
+      ? archiveLocally()
+      : inTreeAt(ROOT, head, (tree) => archiveLocally(join(tree, "apps/ios")));
   const archiveOnGitHub = async (): Promise<string> => {
     if (dirty || opts.configuration !== "Release") {
       throw new Error("GitHub compiles only a committed Release build");
