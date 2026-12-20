@@ -5,7 +5,7 @@ import {
   selectionChoicesOf,
 } from "../../agent-service-reads/agent-choices";
 import { SECOND } from "../../core/clock";
-import { off } from "../../core/outputs";
+import { isOn, off } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
@@ -377,10 +377,10 @@ export async function changeSettingOf(
         if (
           from === "setup" &&
           confirmed?.by === "tap" &&
-          setupChoice &&
+          setupChoice !== undefined &&
           isObject(next.agentService) &&
-          !now.agentService?.off &&
-          !now.agentService?.defaultSelection
+          (now.agentService === undefined || isOn("agentService")) &&
+          now.agentService?.defaultSelection === undefined
         ) {
           next.agentService = {
             ...next.agentService,
@@ -600,17 +600,19 @@ export async function readSettingsView(
       d,
       openRouterOverlay
     );
+    const caption =
+      d.store === "ledger" && reason === UNKNOWN_ADD
+        ? UNKNOWN_ADD
+        : rawCaption !== undefined && rawCaption.length > 0
+          ? words(rawCaption)
+          : undefined;
+    const choices = rawChoices?.map((choice) => ({
+      label: words(choice.label),
+      value: choice.value,
+    }));
     return {
-      caption:
-        d.store === "ledger" && reason === UNKNOWN_ADD
-          ? UNKNOWN_ADD
-          : rawCaption !== undefined && rawCaption.length > 0
-            ? words(rawCaption)
-            : undefined,
-      choices: rawChoices?.map((choice) => ({
-        label: words(choice.label),
-        value: choice.value,
-      })),
+      ...(caption !== undefined ? { caption } : {}),
+      ...(choices !== undefined ? { choices } : {}),
       control: controlOf(d),
       default: d.default,
       // A reset of a set one asks "Are you sure?" (`changeRulesOf`): the phone asks before it sends.
@@ -637,7 +639,7 @@ export async function readSettingsView(
         }),
       ...(d.rules.length > 0 ? { rules: d.rules } : {}),
       section: d.section,
-      unit: d.unit,
+      ...(d.unit !== undefined ? { unit: d.unit } : {}),
       value,
     };
   });

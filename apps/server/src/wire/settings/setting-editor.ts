@@ -80,7 +80,9 @@ function fromSchema(s: Schema): SettingEditor {
         typeof s.additionalProperties === "object"
           ? fromSchema(s.additionalProperties)
           : { kind: "text" },
-      keys: s.propertyNames?.enum,
+      ...(s.propertyNames?.enum !== undefined
+        ? { keys: s.propertyNames.enum }
+        : {}),
       kind: "map",
     };
   }
