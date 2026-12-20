@@ -46,7 +46,7 @@ const COMPOSER_REMOTE_DESCRIPTION =
   "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection " +
   "denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY " +
   "are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. " +
-  "X-Preview: 1 skips retry caching for streaming chunks. Device token only.";
+  "Final recording only (no live preview). Device token only.";
 
 const DictationWords = z.object({ text: z.string() }).openapi("DictationWords");
 
@@ -97,7 +97,7 @@ const mountRemoteComposerRoute = (
       const said = await handleDictation(
         composerRemote,
         new Uint8Array(await c.req.arrayBuffer()),
-        c.req.header("x-preview") === "1",
+        false,
         c.req.raw.signal
       );
       if ("text" in said) {

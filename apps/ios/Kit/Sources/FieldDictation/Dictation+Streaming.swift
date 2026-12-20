@@ -1,44 +1,124 @@
 import Foundation
 import ServerAPI
 
-extension Dictation {
-    var resolvedPreviewStrategy: PreviewStrategy {
-        if let previewStrategy { return previewStrategy }
-        guard !isLocal else { return .none }
-        switch target {
-        case .composer: return .accumulated
-        case .composerRemote: return .incremental
-        case .field: return .none
+/// Append-only stabilizer for accumulated dictation previews (LocalAgreement-2):
+/// words are only committed once two consecutive hypotheses agree on them, and once
+/// committed they never mutate or retract so displayed preview text never jumps.
+public struct StablePreview: Equatable, Sendable {
+    private static let trailingPausePunctuation = CharacterSet(charactersIn: ".,;:")
+
+    public private(set) var committed: [String] = []
+    private var previous: [String] = []
+    /// Index in `previous` right after the last committed word; tracks hypothesis merges/splits without drifting.
+    private var consumed: Int = 0
+
+    public init() {}
+
+    public var text: String { committed.joined(separator: " ") }
+
+    /// Feeds the next accumulated hypothesis and returns the committed preview text.
+    @discardableResult
+    public mutating func ingest(_ hypothesis: String) -> String {
+        let current: [String] = hypothesis.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !current.isEmpty else { return text }
+        guard !previous.isEmpty else {
+            previous = current
+            return text
         }
+
+        let prevStart: Int = consumed
+        let currStart: Int = alignedStart(in: current)
+        guard currStart < current.count else {
+            // Keep `previous` and `consumed` intact on retractions shorter than our anchor;
+            // only advance if `current` actually ends on the last committed anchor word.
+            if currStart == current.count, let anchor: String = committed.last,
+                let last: String = current.last, Self.spelling(last) == Self.spelling(anchor)
+            {
+                previous = current
+                consumed = currStart
+            }
+            return text
+        }
+        guard prevStart < previous.count else {
+            previous = current
+            consumed = currStart
+            return text
+        }
+
+        var matched: Int = 0
+        while prevStart + matched < previous.count,
+            currStart + matched < current.count,
+            Self.spelling(previous[prevStart + matched]) == Self.spelling(current[currStart + matched])
+        {
+            matched += 1
+        }
+        if matched > 0 {
+            var batch: [String] = Array(current[currStart..<(currStart + matched)])
+            // A thinking pause can make the recognizer append a tentative period to the final word;
+            // strip pause punctuation at the hypothesis tail so resumed speech never reads "word. next".
+            if currStart + matched == current.count, let last = batch.last {
+                let cleaned: String = Self.stripTrailingPausePunctuation(last)
+                if !cleaned.isEmpty { batch[batch.count - 1] = cleaned }
+            }
+            committed.append(contentsOf: batch)
+        }
+        previous = current
+        consumed = currStart + matched
+        return text
     }
 
-    func startPreviewIfEnabled(_ activeRun: DictationRun, current: Int) {
-        guard target == .composer || target == .composerRemote else { return }
-        switch resolvedPreviewStrategy {
-        case .none:
-            return
-        case .accumulated:
-            guard let audio: @MainActor () throws -> Data? = activeRun.previewAudio else { return }
-            previewWhileListening(audio, incremental: false, current: current)
-        case .incremental:
-            guard let audio: @MainActor () throws -> Data? = activeRun.incrementalPreviewAudio ?? activeRun.previewAudio
-            else { return }
-            previewWhileListening(audio, incremental: true, current: current)
+    private func alignedStart(in tokens: [String]) -> Int {
+        guard let anchor: String = committed.last, consumed > 0 else { return 0 }
+        let expected: Int = consumed - 1
+        let target: String = Self.spelling(anchor)
+        if expected < tokens.count, Self.spelling(tokens[expected]) == target {
+            return expected + 1
         }
+        let low: Int = max(0, expected - 2)
+        let high: Int = min(tokens.count - 1, expected + 2)
+        if low <= high {
+            for offset in 1...2 {
+                if expected + offset <= high, Self.spelling(tokens[expected + offset]) == target {
+                    return expected + offset + 1
+                }
+                if expected - offset >= low, Self.spelling(tokens[expected - offset]) == target {
+                    return expected - offset + 1
+                }
+            }
+        }
+        return min(consumed, tokens.count)
+    }
+
+    private static func stripTrailingPausePunctuation(_ word: String) -> String {
+        var scalars: Substring.UnicodeScalarView = word[...].unicodeScalars
+        while let last = scalars.last, trailingPausePunctuation.contains(last) {
+            scalars = scalars.dropLast()
+        }
+        return String(scalars)
+    }
+
+    private static func spelling(_ word: String) -> String {
+        let stripped: String = word.trimmingCharacters(in: .punctuationCharacters).lowercased()
+        return stripped.isEmpty ? word : stripped
+    }
+}
+
+extension Dictation {
+    func startPreviewIfEnabled(_ activeRun: DictationRun, current: Int) {
+        guard hasLivePreview, let audio: @MainActor () throws -> Data? = activeRun.previewAudio else { return }
+        previewWhileListening(audio, current: current)
     }
 
     /// One preview at a time. Sample again only after the previous answer. Superseded recordings
     /// and late replies after Stop can never paint the next run or become its final words.
     func previewWhileListening(
-        _ audio: @escaping @MainActor () throws -> Data?, incremental: Bool, current: Int
+        _ audio: @escaping @MainActor () throws -> Data?, current: Int
     ) {
         let hear: @Sendable (Data) async throws -> String = previewWords ?? words
         let interval: Duration = previewEvery
-        let maxChunks: Int = Self.maxIncrementalPreviews
         previewing = Task { [weak self] in
-            var sentCount: Int = 0
+            var stabilizer = StablePreview()
             while !Task.isCancelled {
-                if incremental, sentCount >= maxChunks { return }
                 let next: ContinuousClock.Instant = ContinuousClock.now.advanced(by: interval)
                 do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
                 guard self?.run == current, self?.phase == .listening else { return }
@@ -46,7 +126,6 @@ extension Dictation {
                 do { window = try audio() } catch { window = nil }
                 guard let window else { continue }
                 self?.hearingPreview = true
-                sentCount += 1
                 let text: String?
                 do { text = try await hear(window) } catch { text = nil }
                 guard self?.run == current else { return }
@@ -54,13 +133,9 @@ extension Dictation {
                 guard !Task.isCancelled, self?.phase == .listening else { return }
                 let heard: String = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !heard.isEmpty, let self else { continue }
-                let now: Date = sampledAt
-                if incremental {
-                    liveWords = LiveWord.appended(liveWords, chunk: heard, at: now)
-                    preview = liveWords.map(\.text).joined(separator: " ")
-                } else {
-                    liveWords = LiveWord.merged(liveWords, with: heard, at: now)
-                    preview = heard
+                let committed: String = stabilizer.ingest(heard)
+                if !committed.isEmpty, committed != preview {
+                    preview = committed
                 }
             }
         }

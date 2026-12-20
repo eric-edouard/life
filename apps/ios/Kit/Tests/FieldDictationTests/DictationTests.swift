@@ -344,7 +344,7 @@ private final class Recording: Sendable {
     let run = rig.dictation
     run.isLocal = true
     run.target = .composer
-    run.previewStrategy = .accumulated
+    run.hasLivePreview = true
     run.previewEvery = .milliseconds(5)
     run.start()
     try await until { rig.begins.count == 1 }
@@ -362,6 +362,8 @@ private final class Recording: Sendable {
     try await until { rig.asks.count == 3 }
     rig.asks[0].answer.resume(returning: .success("stale"))
     rig.asks[2].answer.resume(returning: .success("fresh"))
+    try await until { rig.asks.count == 4 }
+    rig.asks[3].answer.resume(returning: .success("fresh"))
     try await until { run.preview == "fresh" }
     run.cancel()
     #expect(run.preview.isEmpty && run.landed?.words == "final")
@@ -371,6 +373,7 @@ private final class Recording: Sendable {
     let rig = Rig()
     let run = rig.dictation
     run.target = .composer
+    run.hasLivePreview = true
     run.previewEvery = .milliseconds(5)
     run.start()
     try await until { rig.begins.count == 1 }

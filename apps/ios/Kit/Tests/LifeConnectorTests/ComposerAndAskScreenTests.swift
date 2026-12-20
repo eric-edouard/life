@@ -40,11 +40,11 @@ import Testing
             == .send(isLit: true))
 }
 
-@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictates() {
-    #expect(!Composer.isStacked(isDictating: false, isFocused: false, text: ""))
-    #expect(Composer.isStacked(isDictating: false, isFocused: true, text: ""))
-    #expect(Composer.isStacked(isDictating: false, isFocused: false, text: "Hi"))
-    #expect(Composer.isStacked(isDictating: true, isFocused: false, text: ""))
+@Test func theWordsTakeTheirOwnRowOnceHeIsInTheFieldHoldsWordsOrDictatesWithLivePreview() {
+    #expect(!Composer.isStacked(showsDictationPreview: false, isFocused: false, text: ""))
+    #expect(Composer.isStacked(showsDictationPreview: false, isFocused: true, text: ""))
+    #expect(Composer.isStacked(showsDictationPreview: false, isFocused: false, text: "Hi"))
+    #expect(Composer.isStacked(showsDictationPreview: true, isFocused: false, text: ""))
 }
 
 /// Regression case `people-walk-keeps-its-place`: going through guessed people, the card shown can be replaced by a

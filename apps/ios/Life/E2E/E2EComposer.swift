@@ -3,6 +3,12 @@
     import Foundation
 
     internal enum E2EComposer {
+        /// Mode for composer E2E replay (`pairedHost` by default; `apple` exercises the 1-row no-preview fold).
+        internal static var mode: PhoneDictationMode {
+            ProcessInfo.processInfo.environment["E2E_COMPOSER_MODE"].flatMap(PhoneDictationMode.init(rawValue:))
+                ?? .pairedHost
+        }
+
         /// Replay short, wrapped and corrected partials in the real composer without opening the microphone.
         @MainActor internal static var replay: DictationDestination? {
             guard E2E.isOn, let script = ProcessInfo.processInfo.environment["E2E_COMPOSER_WORDS"],

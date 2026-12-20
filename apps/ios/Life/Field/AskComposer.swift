@@ -61,11 +61,11 @@ struct AskComposer<Plus: View>: View {
                     .focused(focused)
                     .lineLimit(isStacked ? 1...8 : (dynamicTypeSize.isAccessibilitySize ? 1...2 : 1...1))
                     .fixedSize(horizontal: false, vertical: true)
-                    .opacity(isDictationShown ? 0 : 1)
-                    .motion(nil, value: isDictationShown)
-                    .accessibilityHidden(isDictationShown)
+                    .opacity(hidesTextField ? 0 : 1)
+                    .motion(nil, value: hidesTextField)
+                    .accessibilityHidden(hidesTextField)
                     .allowsHitTesting(!isDictationShown)
-                    if isDictationShown {
+                    if showsDictationPreview {
                         DictationPreview(
                             draft: run.keptCaret?.text ?? "", words: dictation.preview,
                             isWriting: dictation.phase == .writing
@@ -91,7 +91,7 @@ struct AskComposer<Plus: View>: View {
                 // The sound meter, in the foot row between the cross and the keys: always there, seen while he talks.
                 run.stream
                     .padding(.horizontal, Metrics.Spacing.s)
-                    .opacity(isDictationShown ? 1 : 0)
+                    .opacity(isDictationShown ? (dictation.phase == .writing ? Metrics.Opacity.earlier : 1) : 0)
                     .allowsHitTesting(false)
             }
             .frame(minHeight: Metrics.Chat.rowFace)
@@ -154,8 +154,16 @@ struct AskComposer<Plus: View>: View {
     /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
     private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
 
+    private var showsDictationPreview: Bool {
+        isDictationShown && run.dictation.hasLivePreview
+    }
+
+    private var hidesTextField: Bool {
+        showsDictationPreview || (isDictationShown && text.isEmpty)
+    }
+
     private var isStacked: Bool {
-        Composer.isStacked(isDictating: isDictationShown, isFocused: isFocusShown, text: text)
+        Composer.isStacked(showsDictationPreview: showsDictationPreview, isFocused: isFocusShown, text: text)
     }
 
     /// Lets Dictating insert the final words before exposing the editor. Otherwise it briefly lays out empty and pulls

@@ -157,7 +157,6 @@ final class DictationCapture {
         return DictationRun(
             level: capture.level,
             previewAudio: { try capture.mic.recording.previewAudio() },
-            incrementalPreviewAudio: { try capture.mic.recording.takeIncrementalPreviewAudio() },
             recoveryID: recoveryEntry?.recording.id,
             finish: capture.finish
         )

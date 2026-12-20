@@ -17,7 +17,7 @@ import XCTest
         comesToRest(stop)
         let key = stop.frame
         var first: CGRect?
-        for (index, words) in [short, wrapped, corrected].enumerated() {
+        for (index, words) in [short, wrapped].enumerated() {
             step(index)
             let preview = app.staticTexts[words].firstMatch
             appears(preview, "preview: \(words)")
@@ -32,6 +32,12 @@ import XCTest
             XCTAssertLessThanOrEqual(frame.maxY, key.minY)
             XCTAssertEqual(stop.frame.midY, key.midY, accuracy: 1)
         }
+        // A retracting correction never jumps or shortens already-committed preview text; Stop still lands the final.
+        step(2)
+        Thread.sleep(forTimeInterval: 0.6)
+        let kept = app.staticTexts[wrapped].firstMatch
+        XCTAssertTrue(kept.exists, "committed preview stays put through correction")
+        XCTAssertEqual(kept.frame.minY, first!.minY, accuracy: 1)
         stop.tap()
         step(0)
         poll("completed draft") { field.value as? String == final }
@@ -45,8 +51,14 @@ import XCTest
     internal func testLongPreviewGrowsAboveTheControlsAndFollowsTheLastLine() {
         let repetitions: Int = 5
         let start: String = "We can meet on Friday"
-        let extended: String = start + ", and walk to the station before the last train leaves. Bring the two red bags."
+        let tail: String = "and walk to the station before the last train leaves. Bring the two red bags."
+        let extended: String = start + ", " + tail
         let long: String = Array(repeating: extended, count: repetitions).joined(separator: " ")
+        // Live preview is append-only and strips tail pause punctuation; Stop still lands the exact final transcript.
+        let expectedExtended: String = start + " " + String(tail.dropLast())
+        let expectedLong: String =
+            expectedExtended + " "
+            + String(Array(repeating: extended, count: repetitions - 1).joined(separator: " ").dropLast())
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = [start, extended, long, long].joined(separator: "\n")
         launch("Steer")
         appears(field, "composer")
@@ -59,11 +71,11 @@ import XCTest
         appears(first, "first words")
         let firstFrame: CGRect = first.frame
         step(1)
-        let wrapped: XCUIElement = app.staticTexts[extended].firstMatch
+        let wrapped: XCUIElement = app.staticTexts[expectedExtended].firstMatch
         appears(wrapped, "complete phrase")
         poll("room for a third line") { wrapped.frame.minY < firstFrame.minY - firstFrame.height / 2 }
         step(2)
-        let full: XCUIElement = app.staticTexts.matching(NSPredicate(format: "label == %@", long)).firstMatch
+        let full: XCUIElement = app.staticTexts.matching(NSPredicate(format: "label == %@", expectedLong)).firstMatch
         appears(full, "full transcript")
         poll("last line above controls") {
             let gap: CGFloat = key.minY - full.frame.maxY
@@ -72,5 +84,41 @@ import XCTest
         XCTAssertEqual(stop.frame.midY, key.midY, accuracy: 1)
         stop.tap()
         poll("complete draft") { field.value as? String == long }
+    }
+
+    internal func testNoPreviewModeFoldsToOneRowWhenEmptyAndKeepsExistingDraft() {
+        let final = "Apple on-device final text."
+        app.launchEnvironment["E2E_COMPOSER_MODE"] = "apple"
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = ["ignored preview", final].joined(separator: "\n")
+        launch("Steer")
+        appears(field, "composer")
+        let dictate = app.buttons["Dictate"]
+        appears(dictate, "dictate key")
+        // Rest is one row; focusing expands to two rows (words above the keys).
+        XCTAssertEqual(field.frame.midY, dictate.frame.midY, accuracy: 2)
+        field.tap()
+        poll("focused stacks to two rows") { self.field.frame.midY < dictate.frame.minY }
+        // Starting dictation in Apple mode drops focus and folds back to one row (no preview, field non-interactive).
+        tapAtRest(dictate)
+        let stop = app.buttons["Stop dictating"]
+        appears(stop, "stop key")
+        comesToRest(stop)
+        poll("empty no-preview dictation folds to one row") {
+            !self.field.exists || abs(self.field.frame.midY - stop.frame.midY) <= 2
+        }
+        XCTAssertFalse(app.staticTexts["Listening…"].exists)
+        XCTAssertFalse(app.staticTexts["ignored preview"].exists)
+        stop.tap()
+        poll("final text lands in draft") { self.field.value as? String == final }
+        poll("landed draft stacks to two rows") { self.field.frame.midY < self.app.buttons["Dictate"].frame.minY }
+        // With an existing draft, dictating without preview keeps the draft visible above the foot row.
+        tapAtRest(app.buttons["Dictate"])
+        appears(stop, "second stop key")
+        XCTAssertTrue(field.exists)
+        XCTAssertEqual(field.value as? String, final)
+        XCTAssertLessThan(field.frame.midY, stop.frame.minY)
+        XCTAssertFalse(app.staticTexts["Listening…"].exists)
+        app.buttons["Cancel dictation"].tap()
+        poll("cancel preserves draft") { self.field.value as? String == final }
     }
 }

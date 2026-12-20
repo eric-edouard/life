@@ -7,18 +7,16 @@ public struct DictationRun: Sendable {
     public let level: @MainActor () -> Float
     public let finish: @MainActor () async throws -> Data
     public let previewAudio: (@MainActor () throws -> Data?)?
-    public let incrementalPreviewAudio: (@MainActor () throws -> Data?)?
     public let recoveryID: UUID?
 
     public init(
         level: @escaping @MainActor () -> Float,
         previewAudio: (@MainActor () throws -> Data?)? = nil,
-        incrementalPreviewAudio: (@MainActor () throws -> Data?)? = nil,
         recoveryID: UUID? = nil,
         finish: @escaping @MainActor () async throws -> Data
     ) {
-        (self.level, self.finish, self.previewAudio, self.incrementalPreviewAudio, self.recoveryID) = (
-            level, finish, previewAudio, incrementalPreviewAudio, recoveryID
+        (self.level, self.finish, self.previewAudio, self.recoveryID) = (
+            level, finish, previewAudio, recoveryID
         )
     }
 }
@@ -29,7 +27,6 @@ public struct DictationRun: Sendable {
 @MainActor @Observable
 public final class Dictation {
     public enum Phase: Equatable { case rest, starting, listening, writing }
-    public enum PreviewStrategy: Equatable, Sendable { case none, accumulated, incremental }
 
     /// Words that came back, once each: the field puts them at its caret, then sends when the run was paused by a
     /// Send (the field's Send, or a hold slid up from its microphone).
@@ -54,8 +51,6 @@ public final class Dictation {
 
     /// The stream draws one bar per sample.
     public static let sampleEvery: Duration = .milliseconds(60)
-    /// Hard cap on incremental remote preview chunks per run to bound remote billing.
-    public static let maxIncrementalPreviews: Int = 40
     /// How long the spinner may last: the Mac's answer, or the recording's close, past this is a failure (`notReached`
     /// for the answer, its recording kept for Try again). Under the request's 300 s, over a normal hearing.
     var waitForAnswerTimeout: @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(120)) }
@@ -69,11 +64,9 @@ public final class Dictation {
     public private(set) var landed: Landed?
     /// Display only. The draft, selection, typing indicators and Send never read provisional words.
     public internal(set) var preview = ""
-    /// Live streaming words with per-word arrival timestamps for left-to-right glyph reveal.
-    public internal(set) var liveWords: [LiveWord] = []
-    /// Optional explicit preview strategy override (used by tests); defaults from `isLocal` and `target`.
-    public var previewStrategy: PreviewStrategy?
-    var previewEvery: Duration = .milliseconds(600)
+    /// Whether the active dictation mode and target provide live streaming preview text.
+    public var hasLivePreview: Bool = false
+    var previewEvery: Duration = .milliseconds(450)
     var previewing: Task<Void, Never>?
     var hearingPreview: Bool = false
     var target = ServerClient.DictationTarget.field
@@ -136,7 +129,6 @@ public final class Dictation {
         let current = run
         (problem, levels, runStarted, sampledAt, isRefused, isSending) = (nil, [], .now, .now, refused(), false)
         preview = ""
-        liveWords = []
         guard !isRefused else {
             problem = .refused
             return
@@ -240,7 +232,6 @@ public final class Dictation {
         previewing = nil
         hearingPreview = false
         preview = ""
-        liveWords = []
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
@@ -319,7 +310,6 @@ public final class Dictation {
             return
         }
         preview = ""
-        liveWords = []
         let recoveryID: UUID? = activeRecoveryID
         (phase, landed, isSending) = (
             .rest, Landed(words: words, sends: isSending, recoveryID: recoveryID), false
@@ -328,7 +318,6 @@ public final class Dictation {
 
     func fail(_ problem: Problem) {
         preview = ""
-        liveWords = []
         (self.problem, phase, isSending) = (problem, .rest, false)
     }
 }

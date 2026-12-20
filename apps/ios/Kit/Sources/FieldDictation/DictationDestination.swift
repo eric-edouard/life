@@ -36,25 +36,22 @@ extension Dictation {
         self.target = target
         switch mode {
         case .appleOnDevice:
-            (isLocal, previewStrategy, begin, words, previewWords) = (
-                true, PreviewStrategy.none, apple.begin, apple.words, nil
+            (isLocal, hasLivePreview, begin, words, previewWords) = (
+                true, false, apple.begin, apple.words, nil
             )
         case .pairedHost:
-            let hostPreviewIntervalMs: Int = 600
-            let isComposer: Bool = target == .composer || target == .composerRemote
-            (isLocal, previewStrategy, previewEvery, begin, words, previewWords) = (
-                false, isComposer ? PreviewStrategy.accumulated : PreviewStrategy.none,
+            let hostPreviewIntervalMs: Int = 450
+            let isComposer: Bool = target == .composer
+            (isLocal, hasLivePreview, previewEvery, begin, words, previewWords) = (
+                false, isComposer,
                 .milliseconds(hostPreviewIntervalMs),
                 host.begin, host.words, host.previewWords ?? host.words
             )
         case .remote:
-            let remotePreviewIntervalMs: Int = 2500
             let dest: DictationDestination = remote ?? host
-            let isComposer: Bool = target == .composer || target == .composerRemote
-            (isLocal, previewStrategy, previewEvery, begin, words, previewWords) = (
-                false, isComposer ? PreviewStrategy.incremental : PreviewStrategy.none,
-                .milliseconds(remotePreviewIntervalMs),
-                dest.begin, dest.words, dest.previewWords ?? dest.words
+            (isLocal, hasLivePreview, begin, words, previewWords) = (
+                false, false,
+                dest.begin, dest.words, nil
             )
         }
     }

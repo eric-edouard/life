@@ -220,7 +220,6 @@ export const composerRemoteDictation = ({
   worker: JobWorker;
 }): Hearing =>
   oncePerRecording(async (bytes, seconds, since, options): Promise<Said> => {
-    const isPreview = options?.isPreview === true;
     const keyterms = blockKeyterms(db);
     const sent = await worker.paidComposerSend(
       `dictation-remote:${randomUUID()}`,
@@ -240,7 +239,6 @@ export const composerRemoteDictation = ({
     }
     record(db, "dictation.heard", {
       billableSeconds: sent.billableSeconds,
-      preview: isPreview,
       route: "remote-mai",
       seconds,
       totalMs: Math.round(performance.now() - since),

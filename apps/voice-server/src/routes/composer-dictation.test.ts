@@ -173,14 +173,15 @@ describe("composer remote MAI dictation", (): void => {
       const again = await postDictation(app, "/dictation/composer/remote", ogg);
       expect(await again.json()).toStrictEqual({ text: "Hello from MAI" });
       expect(mai.calls).toHaveLength(1);
-      const preview = await postDictation(
+      // Remote composer ignores X-Preview so identical bytes still hit the retry cache without extra MAI billing.
+      const ignoredPreview = await postDictation(
         app,
         "/dictation/composer/remote",
         ogg,
         true
       );
-      expect(preview.status).toBe(HTTP_OK);
-      expect(mai.calls).toHaveLength(2);
+      expect(ignoredPreview.status).toBe(HTTP_OK);
+      expect(mai.calls).toHaveLength(1);
     });
   });
 

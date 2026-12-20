@@ -117,7 +117,8 @@ struct Dictating: ViewModifier {
     private func configure() {
         #if DEBUG && targetEnvironment(simulator)
             if target == .composer, let replay: DictationDestination = E2EComposer.replay {
-                run.dictation.route(to: .pairedHost, apple: replay, host: replay, remote: replay, target: target)
+                run.dictation.route(
+                    to: E2EComposer.mode, apple: replay, host: replay, remote: replay, target: target)
                 return
             }
         #endif
@@ -155,9 +156,14 @@ struct Dictating: ViewModifier {
         let finalWords: Dictation.Words = { audio in
             try await client.dictationWords(audio, target: destinationTarget, isPreview: false)
         }
-        let previewWords: Dictation.Words = { audio in
-            try await client.dictationWords(audio, target: destinationTarget, isPreview: true)
-        }
+        let previewWords: Dictation.Words? =
+            if destinationMode == .pairedHost && destinationTarget == .composer {
+                { @Sendable audio in
+                    try await client.dictationWords(audio, target: destinationTarget, isPreview: true)
+                }
+            } else {
+                nil
+            }
         return DictationDestination(begin: begin, words: finalWords, previewWords: previewWords)
     }
 }

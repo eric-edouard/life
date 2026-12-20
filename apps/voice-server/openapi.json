@@ -4869,7 +4869,7 @@
     },
     "/dictation/composer/remote": {
       "post": {
-        "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. X-Preview: 1 skips retry caching for streaming chunks. Device token only.",
+        "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. Final recording only (no live preview). Device token only.",
         "requestBody": {
           "required": true,
           "content": {

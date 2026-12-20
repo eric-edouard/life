@@ -17,7 +17,6 @@ public final class DictationRecording {
     private let ogg: (encoder: OpusPacketEncoder, writer: OggOpusWriter)?
     // Already encoded audio only. A preview never flushes the live encoder or advances the final file.
     private var allPackets: [Data] = []
-    private var incrementalCursor: Int = 0
     private var pcmData: Data
     private var journal: FileHandle?
     private var samples: Int = 0
@@ -97,15 +96,6 @@ public final class DictationRecording {
             return pcmData.isEmpty ? nil : pcmData
         }
         return try Self.muxPackets(allPackets, preSkip: ogg.encoder.leadingSamples)
-    }
-
-    /// Non-overlapping incremental Ogg Opus chunk of packets encoded since the last call (bounded billing for Remote MAI).
-    public func takeIncrementalPreviewAudio() throws -> Data? {
-        guard let ogg else { return nil }
-        guard incrementalCursor < allPackets.count else { return nil }
-        let slice: [Data] = Array(allPackets[incrementalCursor...])
-        incrementalCursor = allPackets.count
-        return try Self.muxPackets(slice, preSkip: ogg.encoder.leadingSamples)
     }
 
     /// The whole stream, trimmed to the samples taken.

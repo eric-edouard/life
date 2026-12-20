@@ -192,35 +192,3 @@ private let kSampleLevel: Float = 0.2
     field.confirmLanded(fieldStarted.recording.id)
     #expect(store.pending(forTarget: "field").isEmpty)
 }
-
-@Test func liveWordMergeKeepsExistingTimestampsAndSweepsNewWordsLeftToRight() {
-    let baseEpoch: TimeInterval = 1000
-    let stepOffset: TimeInterval = 0.5
-    let sampleOffset: TimeInterval = 0.05
-    let leadGlyph: Int = 0
-    let trailingGlyph: Int = 3
-    let finalGlyph: Int = 4
-    let t0 = Date(timeIntervalSince1970: baseEpoch)
-    let first: [LiveWord] = LiveWord.merged([], with: "hello world", at: t0)
-    #expect(first.map(\.text) == ["hello", "world"])
-    #expect(first[0].at == t0)
-    #expect(first[1].at == t0.addingTimeInterval(LiveWord.stagger))
-
-    let t1: Date = t0.addingTimeInterval(stepOffset)
-    let revised: [LiveWord] = LiveWord.merged(first, with: "hello brave new world", at: t1)
-    #expect(revised[0].at == t0)
-    #expect(revised[1].at == first[1].at)
-    #expect(revised[2].at == t1)
-    #expect(revised[3].at == t1.addingTimeInterval(LiveWord.stagger))
-
-    let appended: [LiveWord] = LiveWord.appended(first, chunk: "more words", at: t1)
-    #expect(appended.map(\.text) == ["hello", "world", "more", "words"])
-    #expect(appended[2].at == t1)
-
-    // Left-to-right glyph opacity: glyph 0 leads glyph 3.
-    let sampleTime: Date = t0.addingTimeInterval(sampleOffset)
-    #expect(
-        LiveWord.opacity(of: first[0], glyph: leadGlyph, at: sampleTime)
-            > LiveWord.opacity(of: first[0], glyph: trailingGlyph, at: sampleTime))
-    #expect(LiveWord.opacity(of: first[0], glyph: finalGlyph, at: LiveWord.settledAt(first)) == 1)
-}

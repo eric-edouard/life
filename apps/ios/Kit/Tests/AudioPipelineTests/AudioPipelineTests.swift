@@ -537,7 +537,6 @@ extension Array {
     let totalSeconds: Int = 9
     let sampleRate: Int = 16000
     let bytesPerSample: Int = 2
-    let chunkStride: Int = 3
     let minSeconds: Double = 8.9
     let maxSeconds: Double = 9.1
     for encoding in [DictationRecording.Encoding.oggOpus, .pcm16kMono] {
@@ -547,23 +546,15 @@ extension Array {
         let reference = try DictationRecording(encoding: encoding)
         #expect(try captured.previewAudio() == nil)
         let second: [Float] = signal(seconds: 1)
-        var incrementalCount: Int = 0
-        for i in 0..<totalSeconds {
+        for _ in 0..<totalSeconds {
             try captured.append(second)
             try reference.append(second)
             _ = try captured.previewAudio()
-            if encoding == .oggOpus, (i + 1).isMultiple(of: chunkStride) {
-                let chunk: Data = try #require(try captured.takeIncrementalPreviewAudio())
-                #expect(!chunk.isEmpty)
-                incrementalCount += 1
-            }
         }
         let preview: Data = try #require(try captured.previewAudio())
         if encoding == .pcm16kMono {
             #expect(preview.count == totalSeconds * sampleRate * bytesPerSample)
         } else {
-            #expect(incrementalCount == chunkStride)
-            #expect(try captured.takeIncrementalPreviewAudio() == nil)
             let url: URL = fileManager.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).ogg")
             defer { do { try fileManager.removeItem(at: url) } catch { /* ignore cleanup error */  } }
             try preview.write(to: url)
