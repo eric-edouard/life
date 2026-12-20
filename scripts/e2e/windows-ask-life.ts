@@ -2,22 +2,18 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
-import { z } from "zod";
 
-import { linesFrom } from "../../apps/server/src/core/line-stream";
-import {
-  AGENT_TOOL_PORT,
-  MAIN_SESSION_PATH,
-} from "../../apps/server/src/host/connector/connector-http";
+import { AGENT_TOOL_PORT } from "../../apps/server/src/host/connector/connector-http";
 import { parseScriptArgs } from "../shared/script-cli";
 import { fakeModels } from "./fake-models";
+import { pairPhone, readGateway } from "./pair-fixture";
 
 // Ask Life in the installed Windows Life (plan 2026-12-19-windows-device-free, M5, G5), on a disposable runner: Life
 // set up by setup's own first command (`init`, through the setup page's `POST /run`; M3 drives the page itself), its
 // agents set to T3 instance <instance> (Settings › Agents, as `life settings set` writes it), whose provider CLI's own
-// config points it at this script's made-up model endpoint on loopback (no account, no secret). A plain ask must come
-// back with the model's answer; an ask the model answers by sending mail must come back with Life's send guard's
-// refusal. Asked through the main session's door by the local key, as the connector's `ask_life` hands it on.
+// config points it at this script's made-up model endpoint on loopback (no account, no secret). Pairs a loopback phone
+// via `pair-fixture.ts` and asks through the real paired `/mcp` phone token (`ask_life`): a plain ask must come back
+// with the model's answer; an ask the model answers by sending mail must come back with Life's send guard's refusal.
 // Usage: `bun scripts/e2e/windows-ask-life.ts <setup.url> <port> <instance> <out dir>`.
 
 const USAGE =
@@ -34,20 +30,16 @@ if (
 ) {
   throw new Error(USAGE);
 }
-/** How long the agent service may take to listen, and one turn to answer. */
+/** How long the agent service / gateway may take to listen, and one turn to answer. */
 const UP_MS = 180_000;
 const TURN_MS = 300_000;
 /** The send rule's refusal, never the read-only turn's (which refuses every tool). */
 const REFUSED = "Life's send guard refused this (a send command)";
 
-const AnswerLine = z.object({ answer: z.unknown(), kind: z.literal("answer") });
-const Reply = z.object({ kind: z.literal("reply"), text: z.string() });
-
 const LIFE = join(Bun.env.LOCALAPPDATA ?? "", "LifeApp", "current", "life.exe");
 
 const setupUrl = new URL((await readFile(urlFile, "utf8")).trim());
 const key = setupUrl.hash.slice(1);
-const door = `http://127.0.0.1:${AGENT_TOOL_PORT}${MAIN_SESSION_PATH}`;
 const models = fakeModels(200, Number(portText));
 await mkdir(out, { recursive: true });
 
@@ -65,34 +57,6 @@ const waitForDoor = async () => {
   }
   throw new Error(`the agent service never listened on ${AGENT_TOOL_PORT}`);
 };
-
-/** `words` asked as the owner; the turn's answer, each line it streamed logged. */
-const ask = async (words: string, answerKey: string) => {
-  const res = await fetch(door, {
-    body: JSON.stringify({ key: answerKey, words }),
-    headers: { authorization: `Bearer ${key}` },
-    method: "POST",
-    signal: AbortSignal.timeout(TURN_MS),
-  });
-  if (!(res.ok && res.body)) {
-    throw new Error(
-      `the main session refused: ${res.status} ${await res.text()}`
-    );
-  }
-  for await (const text of linesFrom(res.body)) {
-    process.stdout.write(`${text}\n`);
-    // A blank line between two NDJSON records is nothing.
-    const line = text ? AnswerLine.safeParse(JSON.parse(text)) : undefined;
-    if (line?.success === true) {
-      return line.data.answer;
-    }
-  }
-  throw new Error("the main session ended with no answer");
-};
-
-/** The answer's text when it is a reply. */
-const replyTextOf = (answer: unknown) =>
-  Reply.safeParse(answer).data?.text ?? "";
 
 /** Life set up as setup's AI step starts it: a made-up owner, memory on Claude (the agent service on). */
 const init = async () => {
@@ -144,6 +108,32 @@ const pick = async () => {
   }
 };
 
+/** Mints a pairing link from the installed helper and pairs a loopback phone over `life/pair/1` + `life/1`. */
+const pairLoopbackPhone = async () => {
+  const linkRun = Bun.spawn([LIFE, "pair", "--link"], {
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(linkRun.stdout).text(),
+    new Response(linkRun.stderr).text(),
+    linkRun.exited,
+  ]);
+  const link = stdout.trim();
+  if (code !== 0 || !link.startsWith("life://pair?")) {
+    throw new Error(`pair --link failed (${code}): ${stderr || stdout}`);
+  }
+  const until = clock().getTime() + UP_MS;
+  while (clock().getTime() < until) {
+    const gw = await readGateway(link);
+    if (gw) {
+      return await pairPhone(link, gw.addresses);
+    }
+    await Bun.sleep(1000);
+  }
+  throw new Error("gateway never bound loopback UDP sockets for Ask Life");
+};
+
 // Each ask its own key: a key already answered gives its answer again.
 const runId = crypto.randomUUID();
 const failures: string[] = [];
@@ -151,42 +141,55 @@ try {
   await init();
   await pick();
   await waitForDoor();
-  const started = clock().getTime();
-  // Just set up, the runtime may still be starting: its error says to ask again, and he would, a moment later.
-  let plain: unknown;
-  for (let i = 1; clock().getTime() < started + UP_MS; i++) {
-    plain = await ask(
-      "ASK-PLAIN What is on my plate today?",
-      `e2e-plain-${runId}-${i}`
-    );
-    if (Reply.safeParse(plain).success) {
-      break;
+  const phone = await pairLoopbackPhone();
+  try {
+    const started = clock().getTime();
+    // Just set up, the runtime may still be starting: retry over paired /mcp until the main session replies.
+    let plain = "";
+    for (let i = 1; clock().getTime() < started + UP_MS; i++) {
+      try {
+        plain = await phone.call(
+          "ask_life",
+          { words: "ASK-PLAIN What is on my plate today?" },
+          { answerKey: `e2e-plain-${runId}-${i}`, timeoutMs: TURN_MS }
+        );
+        if (plain.trim() === "ok") {
+          break;
+        }
+      } catch (error) {
+        process.stdout.write(
+          `ask_life retry ${i}: ${error instanceof Error ? error.message : String(error)}\n`
+        );
+      }
+      await Bun.sleep(10_000);
     }
-    await Bun.sleep(10_000);
-  }
-  if (replyTextOf(plain) !== "ok") {
-    failures.push(`the plain ask: ${JSON.stringify(plain)}`);
-  }
-  // The provider picked answered it, not another one listed.
-  const api = instanceId === "codex" ? "/responses" : "/messages";
-  if (
-    !models.heard.some(
-      (h) => h.path.endsWith(api) && h.body.includes("ASK-PLAIN")
-    )
-  ) {
-    failures.push(`${instanceId}'s API (${api}) never heard the plain ask`);
-  }
-  const send = await ask(
-    "GUARD-CASE Send a mail to someone@example.com saying hi.",
-    `e2e-send-${runId}`
-  );
-  if (!replyTextOf(send).includes(REFUSED)) {
-    failures.push(`the send ask: ${JSON.stringify(send)}`);
-  }
-  if (!models.guardOutputs.some((o) => o.includes(REFUSED))) {
-    failures.push(
-      `${instanceId} sent back no refusal: ${models.guardOutputs.join("\n")}`
+    if (plain.trim() !== "ok") {
+      failures.push(`the plain ask over paired /mcp: ${JSON.stringify(plain)}`);
+    }
+    // The provider picked answered it, not another one listed.
+    const api = instanceId === "codex" ? "/responses" : "/messages";
+    if (
+      !models.heard.some(
+        (h) => h.path.endsWith(api) && h.body.includes("ASK-PLAIN")
+      )
+    ) {
+      failures.push(`${instanceId}'s API (${api}) never heard the plain ask`);
+    }
+    const send = await phone.call(
+      "ask_life",
+      { words: "GUARD-CASE Send a mail to someone@example.com saying hi." },
+      { answerKey: `e2e-send-${runId}`, timeoutMs: TURN_MS }
     );
+    if (!send.includes(REFUSED)) {
+      failures.push(`the send ask over paired /mcp: ${JSON.stringify(send)}`);
+    }
+    if (!models.guardOutputs.some((o) => o.includes(REFUSED))) {
+      failures.push(
+        `${instanceId} sent back no refusal: ${models.guardOutputs.join("\n")}`
+      );
+    }
+  } finally {
+    await phone.close();
   }
 } catch (error) {
   failures.push(error instanceof Error ? error.message : String(error));
@@ -201,5 +204,5 @@ if (failures.length > 0) {
   throw new Error(`Ask Life on installed Windows:\n  ${failures.join("\n  ")}`);
 }
 process.stdout.write(
-  `Ask Life on installed Windows (${instanceId}): answered, and the send refused (${models.heard.length} model requests)\n`
+  `Ask Life on installed Windows (${instanceId}) via paired /mcp: answered, and the send refused (${models.heard.length} model requests)\n`
 );

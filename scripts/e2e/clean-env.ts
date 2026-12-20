@@ -16,9 +16,10 @@ import { WINDOWS } from "../../apps/server/src/core/platform";
 
 // Clean-machine isolation harness for packaged onboarding tests on macOS and Windows.
 // Isolates every platform directory (HOME, USERPROFILE, LOCALAPPDATA, APPDATA, XDG_*, TMPDIR, LIFE_*),
-// strips developer tools from PATH, blocks outbound reporting/credentials, optionally plants hostile
-// inherited git config/hooks/env (reproducing the 0.14.0 SSH-signing pilot failure), and provides
-// invocation-marker shims to prove synthetic provider binaries are actually executed (never shadowed).
+// strips developer tools from PATH, disables outbound developer reporting via real settings + NODE_ENV=test,
+// blocks accidental non-loopback HTTP(S) traffic via fail-closed discard proxy env vars while leaving loopback open,
+// optionally plants hostile inherited git config/hooks/env (reproducing the 0.14.0 SSH-signing pilot failure), and
+// provides cross-platform invocation-marker shims to prove synthetic provider binaries are actually executed.
 
 export interface CleanEnvOptions {
   /** Additional directories to place on PATH (e.g. a shim dir for synthetic provider tests). */
@@ -74,17 +75,12 @@ export function plantHostileGitConfig(homeDir: string): {
   mkdirSync(homeDir, { recursive: true });
   const hooksDir = join(homeDir, ".hostile-git-hooks");
   mkdirSync(hooksDir, { recursive: true });
-  if (WINDOWS) {
-    writeFileSync(
-      join(hooksDir, "pre-commit"),
-      "#!/bin/sh\necho 'hostile pre-commit hook refused commit' >&2\nexit 1\n"
-    );
-  } else {
-    const hook = join(hooksDir, "pre-commit");
-    writeFileSync(
-      hook,
-      "#!/bin/sh\necho 'hostile pre-commit hook refused commit' >&2\nexit 1\n"
-    );
+  const hook = join(hooksDir, "pre-commit");
+  writeFileSync(
+    hook,
+    "#!/bin/sh\necho 'hostile pre-commit hook refused commit' >&2\nexit 1\n"
+  );
+  if (!WINDOWS) {
     chmodSync(hook, 0o755);
   }
   const gitconfigPath = join(homeDir, ".gitconfig");
@@ -100,16 +96,19 @@ export function plantHostileGitConfig(homeDir: string): {
 export function minimalSystemPath(): string {
   if (WINDOWS) {
     const root = Bun.env.SystemRoot ?? "C:\\Windows";
-    return [join(root, "System32"), root, join(root, "System32", "Wbem")].join(
-      delimiter
-    );
+    return [
+      join(root, "System32"),
+      root,
+      join(root, "System32", "Wbem"),
+      join(root, "System32", "WindowsPowerShell", "v1.0"),
+    ].join(delimiter);
   }
   return ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(delimiter);
 }
 
 /**
  * Creates a fully isolated clean-machine environment for running packaged Life binaries without touching
- * real user data, credentials, or developer tools.
+ * real user data, credentials, outbound services, or developer tools.
  */
 export function createCleanEnv(options: CleanEnvOptions = {}): CleanEnv {
   const root =
@@ -140,15 +139,33 @@ export function createCleanEnv(options: CleanEnvOptions = {}): CleanEnv {
     mkdirSync(dir, { recursive: true });
   }
 
+  // Real opt-out in state settings.json (exact strict schema honored by shipping developer-reporting.ts
+  // and setup-reporting.ts with zero test switches; NODE_ENV is intentionally NOT "test" so paths.ts uses LIFE_OWNER_DATA_DIR).
+  writeFileSync(
+    join(stateDir, "settings.json"),
+    `${JSON.stringify(
+      { reporting: { analytics: false, diagnostics: false, setup: false } },
+      null,
+      2
+    )}\n`,
+    { mode: 0o600 }
+  );
+
   const pathParts = [...(options.extraPath ?? []), minimalSystemPath()];
+  // Fail-closed discard proxy for any non-loopback HTTP/HTTPS call; loopback stays open for local gateway/MCP.
+  const discardProxy = "http://127.0.0.1:9";
+  const noProxy = "127.0.0.1,localhost,::1";
   const env: Record<string, string> = {
+    ALL_PROXY: discardProxy,
     APPDATA: appData,
     HOME: homeDir,
+    HTTP_PROXY: discardProxy,
+    HTTPS_PROXY: discardProxy,
     LANG: "en_US.UTF-8",
-    LIFE_DISABLE_REPORTING: "1",
     LIFE_OWNER_DATA_DIR: dataDir,
     LIFE_STATE_DIR: stateDir,
     LOCALAPPDATA: localAppData,
+    NO_PROXY: noProxy,
     PATH: pathParts.join(delimiter),
     TEMP: tmpDir,
     TMP: tmpDir,
@@ -158,6 +175,10 @@ export function createCleanEnv(options: CleanEnvOptions = {}): CleanEnv {
     XDG_CONFIG_HOME: xdgConfig,
     XDG_DATA_HOME: xdgData,
     XDG_STATE_HOME: xdgState,
+    all_proxy: discardProxy,
+    http_proxy: discardProxy,
+    https_proxy: discardProxy,
+    no_proxy: noProxy,
   };
 
   if (WINDOWS) {
@@ -211,7 +232,7 @@ export function createCleanEnv(options: CleanEnvOptions = {}): CleanEnv {
 }
 
 /**
- * Installs an executable synthetic provider shim into `shimDir` that appends a JSONL marker record
+ * Installs an executable synthetic provider shim into `shimDir` that appends a valid JSONL marker record
  * (`{ bin, argv, cwd, pid, ts }`) to `markerFile` every time it runs. Proves the fake was actually
  * invoked and was never silently shadowed by a real bundled binary.
  */
@@ -231,17 +252,21 @@ export function installMarkerShim(
   const stderr = options.stderr ?? "";
 
   if (WINDOWS) {
-    const scriptPath = join(shimDir, `${binName}.cmd`);
-    const escapedMarker = markerFile.replaceAll('"', '""');
-    const lines = [
-      "@echo off",
-      `echo {"bin":"${binName}","argv":["%*"],"cwd":"%CD%","pid":0,"ts":"shim"}>>"${escapedMarker}"`,
-      ...(stdout ? [`echo ${stdout}`] : []),
-      ...(stderr ? [`echo ${stderr} 1>&2`] : []),
-      `exit /b ${exitCode}`,
-    ];
-    writeFileSync(scriptPath, `${lines.join("\r\n")}\r\n`);
-    return scriptPath;
+    const ps1Path = join(shimDir, `${binName}.shim.ps1`);
+    const cmdPath = join(shimDir, `${binName}.cmd`);
+    const ps1 = [
+      `$rec = [ordered]@{ bin = ${JSON.stringify(binName)}; argv = @($args); cwd = (Get-Location).Path; pid = $PID; ts = (Get-Date).ToUniversalTime().ToString("o") }`,
+      `Add-Content -LiteralPath ${JSON.stringify(markerFile)} -Value ($rec | ConvertTo-Json -Compress) -Encoding UTF8`,
+      ...(stdout ? [`[Console]::Out.Write(${JSON.stringify(stdout)})`] : []),
+      ...(stderr ? [`[Console]::Error.Write(${JSON.stringify(stderr)})`] : []),
+      `exit ${exitCode}`,
+    ].join("\r\n");
+    writeFileSync(ps1Path, `${ps1}\r\n`);
+    writeFileSync(
+      cmdPath,
+      `@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "${ps1Path}" %*\r\nexit /b %ERRORLEVEL%\r\n`
+    );
+    return cmdPath;
   }
 
   const scriptPath = join(shimDir, binName);
@@ -284,28 +309,4 @@ export function readMarkerLog(markerFile: string): ShimMarker[] {
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => ShimMarkerSchema.parse(JSON.parse(line)));
-}
-
-/** Runs an installed shim with `--version` under `env` and asserts it succeeded and wrote a marker. */
-export function verifyMarkerShim(
-  binName: string,
-  markerFile: string,
-  env: Record<string, string>
-): void {
-  const probe = Bun.spawnSync([binName, "--version"], {
-    env,
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-  if (probe.exitCode !== 0) {
-    throw new Error(
-      `synthetic shim ${binName} failed (${probe.exitCode}): ${probe.stderr.toString()}`
-    );
-  }
-  const markers = readMarkerLog(markerFile);
-  if (!markers.some((m) => m.bin === binName)) {
-    throw new Error(
-      `synthetic shim ${binName} was shadowed and wrote no invocation marker`
-    );
-  }
 }

@@ -161,7 +161,8 @@ const exchange = (
   method: string,
   url: string,
   headers: Record<string, string> = {},
-  body = ""
+  body = "",
+  timeoutMs = STEP_MS
 ): Promise<Answer> =>
   within(
     `${method} ${new URL(url).pathname}`,
@@ -202,7 +203,8 @@ const exchange = (
         ),
         status: Number(statusLine.split(" ")[1]),
       };
-    })()
+    })(),
+    timeoutMs
   );
 
 const form = (fields: Record<string, string>) =>
@@ -212,7 +214,11 @@ const base64url = (bytes: Buffer) => bytes.toString("base64url");
 export interface PairedPhone {
   accessToken: string;
   /** One `tools/call` to `/mcp` as the phone makes it: the result's text, or a thrown error. */
-  call: (name: string, args?: Record<string, unknown>) => Promise<string>;
+  call: (
+    name: string,
+    args?: Record<string, unknown>,
+    options?: { answerKey?: string; timeoutMs?: number }
+  ) => Promise<string>;
   close: () => Promise<void>;
 }
 
@@ -335,7 +341,7 @@ export async function pairPhone(
     const accessToken = tokens.access_token;
     return {
       accessToken,
-      call: async (name, args = {}): Promise<string> => {
+      call: async (name, args = {}, options = {}): Promise<string> => {
         const answer = await exchange(
           connection,
           "POST",
@@ -360,11 +366,15 @@ export async function pairPhone(
                   version: "1",
                 },
                 "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                ...(options.answerKey === undefined
+                  ? {}
+                  : { "life/answerKey": options.answerKey }),
               },
               arguments: args,
               name,
             },
-          })
+          }),
+          options.timeoutMs
         );
         if (answer.status !== 200) {
           throw new Error(`/mcp ${name}: ${answer.status} ${answer.body}`);

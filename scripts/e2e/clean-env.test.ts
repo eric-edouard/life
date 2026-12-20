@@ -1,20 +1,21 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
+
+import { z } from "zod";
 
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 import { createCleanEnv, installMarkerShim, readMarkerLog } from "./clean-env";
 import { runPackagedOnboarding } from "./packaged-onboarding";
 import { parseLsofUdpAddresses } from "./pair-fixture";
 
-test("clean-env hostile git config breaks raw git commit while keeping user home isolated", () => {
+test("clean-env isolates directories, disables reporting via real settings + fail-closed proxy, and breaks raw git commit", () => {
   const clean = createCleanEnv({ hostileGit: true });
   try {
     const repo = join(clean.root, "raw-repo");
     mkdirSync(repo, { recursive: true });
     writeFileSync(join(repo, "note.txt"), "hello\n");
 
-    // Strip GIT_DIR so git targets `repo`, while still inheriting hostile ~/.gitconfig (mandatory SSH signing + failing hook).
     const {
       GIT_DIR: _d,
       GIT_INDEX_FILE: _i,
@@ -49,16 +50,36 @@ test("clean-env hostile git config breaks raw git commit while keeping user home
       }
     );
     expect(rawCommit.exitCode).not.toBe(0);
+
+    // Real outbound reporting opt-out (strict Reporting schema) + fail-closed proxy (loopback allowed).
+    const seeded = z
+      .object({
+        reporting: z.object({
+          analytics: z.boolean(),
+          diagnostics: z.boolean(),
+          setup: z.boolean(),
+        }),
+      })
+      .parse(
+        JSON.parse(readFileSync(join(clean.stateDir, "settings.json"), "utf8"))
+      );
+    expect(seeded.reporting).toStrictEqual({
+      analytics: false,
+      diagnostics: false,
+      setup: false,
+    });
+    expect(clean.env.NODE_ENV).toBeUndefined();
+    expect(clean.env.HTTPS_PROXY).toBe("http://127.0.0.1:9");
+    expect(clean.env.NO_PROXY).toBe("127.0.0.1,localhost,::1");
     expect(clean.env.HOME).toBe(clean.homeDir);
     expect(clean.env.LIFE_OWNER_DATA_DIR).toBe(clean.dataDir);
     expect(clean.env.LIFE_STATE_DIR).toBe(clean.stateDir);
-    expect(clean.env.LIFE_DISABLE_REPORTING).toBe("1");
   } finally {
     clean.cleanup();
   }
 });
 
-test("installMarkerShim proves synthetic executable selection and exposes shadowing when PATH order is wrong", () => {
+test("installMarkerShim proves synthetic executable selection and exposes shadowing across platforms", () => {
   const clean = createCleanEnv();
   try {
     const shimDir = join(clean.root, "shims");
@@ -75,9 +96,9 @@ test("installMarkerShim proves synthetic executable selection and exposes shadow
       stdout: "bundled-gog\n",
     });
 
-    // When shimDir leads PATH, the synthetic shim marker is recorded.
+    // When shimDir leads PATH, the synthetic shim marker is recorded with valid JSON array argv.
     const direct = Bun.spawnSync(["gog", "auth", "status"], {
-      env: { ...clean.env, PATH: `${shimDir}:${clean.env.PATH}` },
+      env: { ...clean.env, PATH: `${shimDir}${delimiter}${clean.env.PATH}` },
       stderr: "pipe",
       stdout: "pipe",
     });
@@ -88,7 +109,10 @@ test("installMarkerShim proves synthetic executable selection and exposes shadow
 
     // When a bundled tool precedes shimDir on PATH, marker assertion detects that shimDir was NOT invoked.
     const shadowed = Bun.spawnSync(["gog", "auth", "status"], {
-      env: { ...clean.env, PATH: `${shadowDir}:${shimDir}:${clean.env.PATH}` },
+      env: {
+        ...clean.env,
+        PATH: `${shadowDir}${delimiter}${shimDir}${delimiter}${clean.env.PATH}`,
+      },
       stderr: "pipe",
       stdout: "pipe",
     });
@@ -115,10 +139,7 @@ test("parseLsofUdpAddresses extracts direct loopback IPv4 and IPv6 addresses on 
   ]);
 });
 
-test("packaged-onboarding runs full genuine init + clean restart + pair --link + marker shims under hostile clean-env", async () => {
-  const bunBinDir = dirname(process.execPath);
-  // Add bun's own bin dir only because we invoke the TypeScript CLI via `process.execPath`;
-  // compiled packaged binaries run with zero extra PATH.
+test("packaged-onboarding runs genuine init, real loopback pairing, /mcp reads, clean stop with zero stale locks, persisted restart, and Life-driven synthetic provider shim", async () => {
   const cli = join(
     LIFE_CODE_DIR,
     "apps/server/src/agent-service/life-entry.ts"
@@ -128,12 +149,10 @@ test("packaged-onboarding runs full genuine init + clean restart + pair --link +
     lifeCodeDir: LIFE_CODE_DIR,
     syntheticProviders: true,
   });
-  expect(bunBinDir.length).toBeGreaterThan(0);
-  expect(report).toStrictEqual({
-    dataRepoHasZeroRemotes: true,
-    genuinePassed: true,
-    pairLinkValid: true,
-    restartedCleanly: true,
-    syntheticMarkersHit: 2,
-  });
-}, 60_000);
+  expect(report.genuinePassed).toBe(true);
+  expect(report.dataRepoHasZeroRemotes).toBe(true);
+  expect(report.mcpReadsVerified).toBe(5);
+  expect(report.pairedAndPersisted).toBe(true);
+  expect(report.staleLockFiles).toStrictEqual([]);
+  expect(report.syntheticLifeProviderMarkers).toBeGreaterThanOrEqual(1);
+}, 90_000);
