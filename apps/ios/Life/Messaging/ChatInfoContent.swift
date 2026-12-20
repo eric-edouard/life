@@ -42,7 +42,7 @@ struct ChatInfoContent: View {
     /// Its networks, newest first: one, or a merged chat's, marked beside its subline.
     let networks: [String]
     var open: ChatOpen?
-    /// Why its network can't send ("Telegram is signed out on your computer"); nil while it can.
+    /// Why its network can't send ("Telegram is signed out"); nil while it can.
     var networkTrouble: String?
     var receiptNote: String?
     /// Nil: no list he holds has its row, so its marks aren't known here.

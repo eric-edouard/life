@@ -258,13 +258,12 @@ test("S6 /status/handoffs routes require local key, loopback Host, no Origin, an
   const sample = {
     acknowledgedAt: null,
     action: {
-      kind: "network-sign-in" as const,
-      label: "Messenger",
-      network: "messenger",
+      kind: "setup-page" as const,
+      page: "backup" as const,
     },
-    id: "fix:signed-out/messenger",
+    id: "setup:backup",
     requestedAt: "2026-12-18T14:00:00.000Z",
-    title: "Sign Messenger back in",
+    title: "Set up backup",
   };
   const opened: string[] = [];
   const acked: string[] = [];
@@ -286,7 +285,7 @@ test("S6 /status/handoffs routes require local key, loopback Host, no Origin, an
       },
       open: (id) => {
         opened.push(id);
-        return Promise.resolve({ id, opened: "network-sign-in" as const });
+        return Promise.resolve({ id, opened: "setup-page" as const });
       },
       read: () => Promise.resolve({ handoffs: [sample], version: "v1" }),
     }

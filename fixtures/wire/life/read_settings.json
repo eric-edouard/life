@@ -91,7 +91,7 @@
     {
       "caption": "Lets Life read chats and send approved drafts",
       "id": "network:line",
-      "label": "LINE sign-in",
+      "label": "LINE setup",
       "section": "messaging",
       "canOpen": true,
       "status": "needed"
@@ -99,7 +99,7 @@
     {
       "caption": "Lets Life read chats and send approved drafts",
       "id": "network:instagram",
-      "label": "Instagram sign-in",
+      "label": "Instagram setup",
       "section": "messaging",
       "canOpen": true,
       "status": "needed"
@@ -107,7 +107,7 @@
     {
       "caption": "Lets Life read chats and send approved drafts",
       "id": "network:messenger",
-      "label": "Messenger sign-in",
+      "label": "Messenger setup",
       "section": "messaging",
       "canOpen": true,
       "status": "needed"
@@ -115,7 +115,7 @@
     {
       "caption": "Lets Life read chats and send approved drafts",
       "id": "network:telegram",
-      "label": "Telegram sign-in",
+      "label": "Telegram setup",
       "section": "messaging",
       "canOpen": true,
       "status": "needed"
@@ -123,7 +123,7 @@
     {
       "caption": "Lets Life read chats and send approved drafts",
       "id": "network:linkedin",
-      "label": "LinkedIn sign-in",
+      "label": "LinkedIn setup",
       "section": "messaging",
       "canOpen": true,
       "status": "needed"
@@ -131,7 +131,7 @@
     {
       "caption": "Lets Life read chats and send approved drafts",
       "id": "network:whatsapp",
-      "label": "WhatsApp sign-in",
+      "label": "WhatsApp setup",
       "section": "messaging",
       "canOpen": true,
       "status": "needed"

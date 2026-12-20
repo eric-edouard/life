@@ -29,7 +29,7 @@ where the device token writes `/apple-health` and Life's scoped `life` token rea
 ## Where secrets live
 
 - **The iPhone:** its device token in the Keychain, this device only (`AfterFirstUnlockThisDeviceOnly`); the server's
-  address in the app's defaults. Messaging bridge sign-in happens only in Life on the Mac (never on iPhone).
+  address in the app's defaults. Only the verified phone can use `reconnect_messaging_network` for added bridges. See [bridge sign-in](../use/bridges.md).
 - **The Mac** keeps the voice tokens and the helper's Claude sign-in in
   `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder).
   Life's helper mints the tokens and writes this file. Codex signs in under its own home beside it.

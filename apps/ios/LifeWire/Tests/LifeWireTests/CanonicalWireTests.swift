@@ -173,16 +173,16 @@ extension CanonicalWireTests {
     @Test func computerHandoffDecodesOnCardAndAnswerResult() throws {
         let cardJson = """
             {
-              "ref": "fix:signed-out/messenger",
+              "ref": "fix:messages-automation/test",
               "cardVersion": "abcdef0123456789",
               "group": "fix",
-              "title": "Sign Messenger back in",
-              "question": "Sign Messenger back in?",
+              "title": "Check Messages",
+              "question": "Check Messages?",
               "asker": "Life",
               "doneSeenBy": "access",
               "computerHandoff": {
-                "id": "fix:signed-out/messenger",
-                "title": "Sign Messenger back in",
+                "id": "fix:messages-automation/test",
+                "title": "Check Messages",
                 "state": "shown",
                 "requestedAt": "2026-12-18T14:00:00.000Z",
                 "acknowledgedAt": "2026-12-18T14:00:01.000Z"
@@ -200,25 +200,16 @@ extension CanonicalWireTests {
         #expect(card.options.first?.role == .showOnComputer)
         #expect(card.computerHandoff?.state == .shown)
         #expect(card.computerHandoff?.acknowledgedAt != nil)
-        #expect(card.phoneSignInNetwork == "messenger")
-
-        let line = cardJson.replacingOccurrences(of: "messenger", with: "line")
-        let shown = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(line.utf8))
-        #expect(shown.phoneSignInNetwork == "line")
-        let pin = line.replacingOccurrences(
-            of: #""clips": []"#,
-            with: #""needs": [{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}], "clips": []"#)
-        let confirming = try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(pin.utf8))
-        #expect(confirming.phoneSignInNetwork == nil)
+        #expect(card.phoneSignInNetwork == nil)
 
         let resultJson = """
             {
-              "ref": "fix:signed-out/messenger",
+              "ref": "fix:messages-automation/test",
               "kind": "fix",
               "changed": { "answer": "show-on-computer" },
               "computerHandoff": {
-                "id": "fix:signed-out/messenger",
-                "title": "Sign Messenger back in",
+                "id": "fix:messages-automation/test",
+                "title": "Check Messages",
                 "state": "shown",
                 "requestedAt": "2026-12-18T14:00:00.000Z",
                 "acknowledgedAt": "2026-12-18T14:00:01.000Z"

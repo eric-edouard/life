@@ -187,6 +187,12 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   };
   const steady = async (steps: MacStep[] = []) =>
     new Map(steps.map(({ id }) => [id, odd[id] ?? "needed"]));
+  const messaging = await readSettingsView({ section: "messaging" }, (steps) =>
+    steady(steps?.filter((s) => s.id !== "network:line"))
+  );
+  const ids = messaging.macSteps?.map((s) => s.id);
+  expect(ids).not.toContain("network:line");
+  expect(ids).toContain("network:telegram");
   const whole = await readSettingsView({}, steady);
   // The tests' connector has a web address: the read names where an assistant adds Life.
   expect(whole.connectorAddress).toBe("https://life.example.test/mcp");

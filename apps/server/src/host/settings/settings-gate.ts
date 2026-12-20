@@ -610,11 +610,12 @@ export async function readSettingsView(
       value,
     };
   });
+  const visibleSteps = steps.filter((step) => statuses.has(step.id));
   const includes = (section: string) =>
     q.key === undefined && (q.section ?? section) === section;
   return {
-    ...(steps.length > 0 && {
-      macSteps: steps.map(({ page, permission: _, ...m }) => ({
+    ...(visibleSteps.length > 0 && {
+      macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
         ...m,
         canOpen: page !== undefined,
         caption: words(m.caption),

@@ -206,7 +206,7 @@ public final class MessagingStore {
         let reach =
             chat?.ref?.source == channel
             ? chat?.networkReach : list.read.value?.networkReach.first { $0.source == channel }?.reach
-        return reach?.notice(name).map { "\($0)." } ?? "\(name) isn’t connected on your computer."
+        return reach?.notice(name).map { "\($0)." } ?? "\(name) isn’t connected."
     }
 
     /// The one client send of a draft card, wherever it shows (plan 2026-12-18-unified-draft, decision 7): the card's

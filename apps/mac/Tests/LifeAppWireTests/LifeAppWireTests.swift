@@ -218,10 +218,10 @@ func computerHandoffsDecode() throws {
           "version": "abcdef0123456789",
           "handoffs": [
             {
-              "id": "fix:signed-out/messenger",
-              "title": "Sign Messenger back in",
-              "detail": "Sign in from Life's menu bar",
-              "action": { "kind": "network-sign-in", "network": "messenger", "label": "Messenger" },
+              "id": "setup:backup",
+              "title": "Set up backup",
+              "detail": "Choose a backup location",
+              "action": { "kind": "setup-page", "page": "backup" },
               "requestedAt": "2026-12-18T14:00:00.000Z",
               "acknowledgedAt": null
             },
@@ -242,7 +242,7 @@ func computerHandoffsDecode() throws {
     let reply = try JSONDecoder().decode(ComputerHandoffsReply.self, from: Data(json.utf8))
     #expect(reply.version == "abcdef0123456789")
     #expect(reply.handoffs.count == 2)
-    #expect(reply.handoffs[0].action == .networkSignIn(network: "messenger", label: "Messenger"))
+    #expect(reply.handoffs[0].action == .setupPage(page: "backup"))
     #expect(reply.handoffs[0].acknowledgedAt == nil)
     #expect(reply.handoffs[1].action == .access(check: "photos", status: "missing"))
     #expect(reply.handoffs[1].steps?.map(\.status) == ["missing", "done"])

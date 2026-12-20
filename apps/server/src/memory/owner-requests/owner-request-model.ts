@@ -203,7 +203,10 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       readComputerHandoffs().map((h) => [h.id, handoffSummaryOf(h)])
     );
     return (c.fixes ?? []).map((f) => {
-      const computerHandoff = handoffs.get(f.ref);
+      const needsAccess =
+        f.options.includes("show-on-computer") ||
+        f.options.includes("run-check");
+      const computerHandoff = needsAccess ? handoffs.get(f.ref) : undefined;
       return {
         check: {
           ...NO_SAID,
@@ -214,10 +217,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           ...(computerHandoff === undefined ? {} : { computerHandoff }),
           context: f.context,
           deadline: null,
-          ...(f.options.includes("show-on-computer") ||
-          f.options.includes("run-check")
-            ? { doneSeenBy: "access" as const }
-            : {}),
+          ...(needsAccess ? { doneSeenBy: "access" as const } : {}),
           draft: null,
           goal: null,
           group: "fix",

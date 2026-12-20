@@ -13,7 +13,10 @@ struct SettingsSectionPage: View {
         let view = life.settings.value
         let isMessaging = id == MessagingSettings.section
         SettingsScroll(spacing: Metrics.Spacing.xl + Metrics.Spacing.xs) {
-            if isMessaging { MessagingOutOfReach() }
+            if isMessaging {
+                MessagingOutOfReach()
+                MessagingSignIns()
+            }
             if let view, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
                 MacStepRows(steps: view.macSteps(in: id), words: words)
             }

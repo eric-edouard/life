@@ -256,7 +256,7 @@ private final class Box<T>: @unchecked Sendable {
     let store = await messaging(life)
     #expect(store.whyNotSendDraft(through: nil) == nil)
     #expect(
-        store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "WhatsApp isn’t connected on your computer.")
+        store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "WhatsApp isn’t connected.")
     store.isOutOfReach = { true }
     #expect(store.whyNotSendDraft(through: nil) == "Sending needs your computer.")
     #expect(store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "Sending needs your computer.")

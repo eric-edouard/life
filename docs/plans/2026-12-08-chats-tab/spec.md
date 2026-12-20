@@ -908,7 +908,7 @@ Full answer:
   "version": "v_9a02",
   "owner": { "languages": ["en", "fr"], "translateInto": "en" },
   "networkReach": [{ "source": "whatsapp", "label": "WhatsApp", "state": "ok", "unread": 3 },
-            { "source": "telegram", "label": "Telegram", "state": "signed_out", "why": "Telegram is signed out on your Mac" }],
+            { "source": "telegram", "label": "Telegram", "state": "signed_out", "why": "Telegram is signed out" }],
   "chats": [{
     "ref": "chat:whatsapp|33600000000@s.whatsapp.net", "source": "whatsapp", "name": "Ben Carter",
     "isGroup": false, "members": 2, "merged": null,
@@ -3125,7 +3125,7 @@ path.
 | Empty filter | "No chats on Instagram yet" |
 | No search results | "Nothing found for '<q>'" |
 | Out of reach (`life.isOutOfReach`) | the out-of-reach mark (§10.3); this session's in-memory list, else its words alone; every swipe and menu act off |
-| Network down or signed out | the same mark's network line, "Telegram is signed out on your Mac"; that network's rows stay fully usable (marks are Life-only) |
+| Network down or signed out | the same mark's network line, "Telegram is signed out"; that network's rows stay fully usable (marks are Life-only) |
 
 **Rows (D4, PR C).** The phone setting `messaging_rows` (key added by B step 13; the Kit case and the Settings →
 Messaging "Show chats by" row in C, §8.3):
@@ -3164,7 +3164,7 @@ One detector, one mark. No `ConnectionToast` and no phone-side `asleep` of Messa
   Messaging where nothing is queued (P6). Messaging's line is its own, chosen per reason by the same
   `OutOfReachNotice.of(why:)` (it returns the title, the mark and Messaging's line), so the two screens never disagree:
   "Nothing is sent until your Mac answers" when the Mac isn't answering, "Nothing is sent until you're online"
-  when the phone is offline; plus its network lines ("Telegram is signed out on your Mac"; on a chat page only that
+  when the phone is offline; plus its network lines ("Telegram is signed out"; on a chat page only that
   chat's network). "Back online" stays the thread's only.
 - **Where it shows: on every Messaging screen**, at the top of its content column, never an overlay: the list, the
   chat page, `.chatInfo`, `.messageVersions` and a `.file` page opened from Messaging. **This reads D18's "global

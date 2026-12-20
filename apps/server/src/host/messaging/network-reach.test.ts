@@ -43,7 +43,7 @@ describe("network availability", () => {
       )
     ).toStrictEqual({
       state: "signed_out",
-      why: "Sign in in Life on your Mac.",
+      why: "Finish messaging setup on your computer.",
     });
     expect(
       networkReachOf(source({ read: { error: "store locked", ok: false } }))

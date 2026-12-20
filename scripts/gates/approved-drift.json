@@ -704,14 +704,10 @@
     "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
   },
   {
-    "after": [
-      "{\"claude\":\"Sign in to Claude.\",\"codex\":\"Sign in to ChatGPT for Life\u2019s memory.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
-    ],
-    "before": [
-      "{\"claude\":\"Sign in to Claude.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
-    ],
+    "after": ["sha256:948f0142236e60d7"],
+    "before": ["sha256:6c97272dd06371a0"],
     "key": "const:SIGN_IN_WHY",
-    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup. Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the `codexAgentService` sign-in is gone, T3 signs the instance in."
+    "ruling": "Owner request (20 Dec 2026): use phone sign-in for added networks. Reserve desktop directions for missing setup. The original snapshot value is recorded by digest. Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup. Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace. The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the `codexAgentService` sign-in is gone, T3 signs the instance in."
   },
   {
     "after": null,
@@ -3021,5 +3017,11 @@
     "before": ["1"],
     "key": "refusal:Not done: ${z.prettifyError(e)}",
     "ruling": "Mechanical formatter fix in #3929 renamed the catch parameter `e` to `error` in settings-gate.ts; the refusal's runtime words are unchanged and listed under their new key."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Life can't reach the ${n.label} bridge on your Mac right now.",
+    "ruling": "Owner request (20 Dec 2026): keep bridge recovery on the phone and describe unreachable networks without directing people to a specific computer."
   }
 ]

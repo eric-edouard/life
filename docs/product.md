@@ -233,12 +233,12 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes
   the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
-- Settings → Messaging shows a Reconnect row on any added messaging bridge (past its app keys) that needs signing in
+- Settings → Messaging shows sign-in for each added network that needs it, even before its first chat
   (`canReconnectFromPhone`; disabled while out of reach). Tapping Reconnect walks through the bridge's own step on the
   phone (`reconnect_messaging_network`, phone token only): a pairing code or QR (WhatsApp, Telegram), Telegram's 2FA
   password, LINE's saved form PIN or email and password, or a non-persistent web view (Instagram, Messenger, LinkedIn),
   with Copy on codes and PINs and a status refresh once connected. A sign-in fix card (`fix:signed-out/…`,
-  `fix:not-linked/…`) leads with a recommended "Sign in on this phone" pill that opens the same page; it answers nothing.
+  `fix:not-linked/…`) opens from Home or a notification. "Sign in on this phone" opens the same page without answering the card. A pending PIN takes its place.
   Adding a bridge and Telegram's app keys stay Mac steps.
 - An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
   never a chat strip or picture. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again

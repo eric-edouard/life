@@ -12,14 +12,10 @@ import type {
 } from "../../memory/asks/computer-handoff";
 import {
   COMPUTER_HANDOFFS,
-  computerHandoffShownLine,
   computerHandoffsVersionOf,
-  handoffSummaryOf,
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
-import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
-import { NETWORKS } from "../../sources/shared/networks";
 
 // Writers and waiters for Life's desktop handoffs (`memory/asks/computer-handoff.ts`). Every mutation runs through
 // `mutateHandoffs` under `COMPUTER_HANDOFFS_LOCK` so concurrent writers (gateway, watcher, Windows supervisor) never
@@ -361,37 +357,4 @@ export async function readComputerHandoffsReply(
     const timer = setTimeout(finish, clampedWait);
   });
   return snapshot();
-}
-
-/** Puts a sign-in or setup fix ask on this computer (never opening apps on its own) and returns its acknowledgement state. */
-export async function showFixOnComputer(c: RequestForOwner) {
-  const networkPrefix = ["fix:signed-out/", "fix:not-linked/"].find((p) =>
-    c.ref.startsWith(p)
-  );
-  const network =
-    networkPrefix !== undefined ? c.ref.slice(networkPrefix.length) : undefined;
-  const label =
-    (network !== undefined
-      ? (NETWORKS.find((n) => n.name === network)?.label ?? network)
-      : undefined) ?? c.title;
-  const placed = await placeComputerHandoff({
-    action:
-      network !== undefined
-        ? { kind: "network-sign-in", label, network }
-        : { kind: "none" },
-    detail: c.context ?? undefined,
-    id: c.ref,
-    title: c.title,
-  });
-  const computerHandoff = handoffSummaryOf(placed);
-  return {
-    at: clock().toISOString(),
-    computerHandoff,
-    kind: "done-seen" as const,
-    line:
-      computerHandoff.state === "shown"
-        ? computerHandoffShownLine()
-        : "Waiting for your computer…",
-    state: "not_found" as const,
-  };
 }

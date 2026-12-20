@@ -139,7 +139,7 @@ const remember = (): void =>
   rememberForm(line, FORM, { email: "ana@example.com", password: "pw" }, TAKEN);
 
 describe("remembering a LINE login", () => {
-  test("only a form the bridge took is kept, and his own sign-in on the Mac isn't raced", async () => {
+  test("only a form the bridge took is kept, and his own sign-in isn't raced", async () => {
     rememberForm(line, "another-step", { code: "1" }, TAKEN);
     rememberForm(line, FORM, { password: "typo" }, { step_id: FORM });
     expect(existsSync(SECRETS.networkForms)).toBe(false);

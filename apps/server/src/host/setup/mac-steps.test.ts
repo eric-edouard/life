@@ -21,7 +21,7 @@ import {
 
 // Mac steps: the closed list, and "Waiting for your Mac" from the moment one opens until its status changes.
 
-test("every Mac step has its words and a pane to open, and the messaging networks each have their sign-in", () => {
+test("every Mac step has its words and a pane to open, and each network has an installation step", () => {
   const steps = macStepsOf();
   expect(steps.map((s) => s.id)).toEqual(
     expect.arrayContaining(["ai", "google", "pair", "network:whatsapp"])
@@ -88,6 +88,22 @@ test("an integration in connecting or working counts as a done Mac step", () => 
   expect(macStepStatusOf("waiting_on_user")).toBe("needed");
   expect(macStepStatusOf("off")).toBe("needed");
   expect(macStepStatusOf(undefined)).toBe("needed");
+});
+
+test("phone sign-in replaces computer setup only for an eligible network", async () => {
+  const steps = macStepsOf().filter((step) => step.page === "messaging");
+  const statuses = await readMacStepStatuses(steps, undefined, undefined, () =>
+    Promise.resolve([
+      {
+        id: "network:line",
+        state: "waiting_on_user",
+        canReconnectFromPhone: true,
+      },
+      { id: "network:telegram", state: "waiting_on_user" },
+    ])
+  );
+  expect(statuses.has("network:line")).toBe(false);
+  expect(statuses.get("network:telegram")).toBe("needed");
 });
 
 test("a paused backup remains set up without reading its password", async () => {

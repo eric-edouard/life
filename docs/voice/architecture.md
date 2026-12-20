@@ -152,7 +152,7 @@ the code its Mac shows, through Life's own sign-in, and calls the connector like
 are written by Life's server tests (`fixtures/wire/life/`). His actions (answer, agents, his edits of a matter) are
 `ActionState`s in `LifeStore.runs` (`ActionRuns`), their calls made by `LifeActions`; a push opens its card by `pushId` and carries no words or
 count, so the app writes the notification's text from the connector and sets the badge from its own inbox read.
-Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (`PartyBook` in `apps/ios/Kit/Sources/LifeReadState/PartyBook.swift`): the newest read of each wins, and a read begun before a new pairing changes nothing. `PictureCache` batches their pictures, and the shared `Face` (`apps/ios/LifeUI/Face.swift`) draws them. Messaging bridge sign-in lives on the Mac host (`Life.app`), never on iPhone.
+Everyone a read names is a `Party`, kept by ref in `LifeStore.parties` (`PartyBook` in `apps/ios/Kit/Sources/LifeReadState/PartyBook.swift`): the newest read of each wins, and a read begun before a new pairing changes nothing. `PictureCache` batches their pictures, and the shared `Face` (`apps/ios/LifeUI/Face.swift`) draws them. Messaging cards and Settings open the same phone sign-in page for an added bridge.
 
 **Databases.** `source.sqlite` is the audio itself and gates ACK: losing a row there loses recordings.
 `library.sqlite` is what the owner sees and edits. `timeline.sqlite` is the scanned timeline, and `upload.sqlite` how far uploads went: one cursor;

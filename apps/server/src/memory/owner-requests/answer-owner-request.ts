@@ -124,11 +124,10 @@ export type CheckMessagesAutomation = (ref?: string) => Promise<
 >;
 
 /**
- * His "Show on my computer" on a sign-in or setup fix ask (host: `showFixOnComputer`): puts the step in Life's menu bar
- * or tray on his computer with acknowledgement back to the phone, leaving the card open until fixed. Never starts a
+ * His "Show on my computer" on the Messages permission card leaves the card open until fixed. Never starts a
  * live Messages test; if live access is already complete on a stale Messages card, returns a ready notice instead.
  */
-export type ShowFixOnComputer = (c: RequestForOwner) => Promise<{
+export type ShowMessagesAutomationOnComputer = (ref: string) => Promise<{
   at: string;
   computerHandoff?: ComputerHandoffSummary;
   kind: "done-seen";
@@ -151,7 +150,7 @@ interface WriterExtras {
   endEnding?: EndEnding;
   endYourMove?: EndYourMove;
   onStep?: OnStep;
-  showFixOnComputer?: ShowFixOnComputer;
+  showMessagesAutomationOnComputer?: ShowMessagesAutomationOnComputer;
   startAgent?: StartAgent;
   voice?: Voice;
 }
@@ -645,8 +644,7 @@ const WRITERS: {
           ],
   },
   // A fix ask: Raise doubles the monthly amount (`changeSetting`, his answer its confirm); Keep holds it until the month's end; Later, Life's
-  // time; Show on my computer puts a sign-in or Messages permission step in Life's menu bar on his computer (or starts
-  // Messages automation's live test when both permissions are already granted).
+  // time. Only the Messages permission card can place a step on the computer.
   fix: {
     keep: (c, a) =>
       correct([{ kind: "deferred", ref: c.ref, until: monthEndOf() }], a),
@@ -681,10 +679,13 @@ const WRITERS: {
       return [await x.checkMessagesAutomation(c.ref)];
     },
     "show-on-computer": async (c, _a, x) => {
-      if (x.showFixOnComputer === undefined) {
+      if (
+        !c.ref.startsWith("fix:messages-automation/") ||
+        x.showMessagesAutomationOnComputer === undefined
+      ) {
         throw notDone("only his own app shows steps on his computer.");
       }
-      return [await x.showFixOnComputer(c)];
+      return [await x.showMessagesAutomationOnComputer(c.ref)];
     },
   },
   "guessed person": {
@@ -843,7 +844,7 @@ export async function answerRequestForOwner(
     isSignedIn,
     look,
     onStep,
-    showFixOnComputer,
+    showMessagesAutomationOnComputer,
     startAgent,
   }: Omit<WriterExtras, "voice"> & {
     add?: AddEventByHisWord;
@@ -929,7 +930,7 @@ export async function answerRequestForOwner(
       endEnding,
       endYourMove,
       onStep,
-      showFixOnComputer,
+      showMessagesAutomationOnComputer,
       startAgent,
       voice: read,
     });

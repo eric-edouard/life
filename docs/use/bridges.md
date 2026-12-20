@@ -29,7 +29,13 @@ cookies another browser signed in for). Without Chrome, it asks you to paste one
 the developer tools' Network tab); LinkedIn revokes those within minutes. A linked network is turned on as a
 source, and Life starts copying it within seconds.
 
-## Sign in from Life on your Mac
+## Sign in on your phone
+
+Open the card on Home or tap its notification, then tap **Sign in on this phone**. You can also go to **Settings → Messaging** and choose the network, even if it has no chats yet.
+
+For an added network, Life uses a pairing code or QR for WhatsApp and Telegram, Telegram’s two-step password if needed, a PIN or email and password for LINE, and a private web view for Instagram, Messenger and LinkedIn. Only your paired phone can call `reconnect_messaging_network`. Initial bridge installation and Telegram’s one-time app keys still need desktop setup.
+
+## Desktop setup
 
 During Mac setup ("Any messaging apps?") or later from Life's menu bar ("Sign back in"), Life signs a bridge in locally
 on your Mac (`POST /network/sign-in` on `LOCAL_PORT`), one step at a time: a QR code (with phone fallback for WhatsApp
@@ -37,9 +43,11 @@ and Telegram), Telegram's API keys, a short form and phone PIN (LINE), or a non-
 Messenger, LinkedIn: password autofill and passkeys don't work there, so sign in with your password or a code; the
 session is never written to disk). The first sign-in downloads the Matrix server first and says so ("First time:
 downloading the messaging server, a few minutes…", from the integration's `isHomeserverMissing`); the window waits 30
-minutes for a step, past the install's own limits. When a bridge signs you out, the phone card's "Sign in on this phone" opens the reconnect page; or, for any already-added messaging bridge (WhatsApp, Telegram once its keys are set, LINE, Instagram, Messenger, or LinkedIn), you can reconnect straight from your iPhone in Settings → Messaging (`reconnect_messaging_network`, owner phone token only: phone-number link code or QR for WhatsApp/Telegram, Telegram 2FA password, LINE remembered-form PIN or email/password, or a non-persistent web view for Instagram/Messenger/LinkedIn; never written to disk except LINE's saved form mode 600 on loopback). Only initial bridge install and Telegram's one-time app keys stay on your Mac. LINE is the exception: Life keeps the email and password you signed in with (a private file on your Mac, never sent anywhere but LINE), signs back in by
+minutes for a step, past the install's own limits.
+
+For LINE, Life keeps the email and password you signed in with (a private file on your Mac, never sent anywhere but LINE), signs back in by
 itself, and the card shows the PIN to enter in LINE on your phone; a new one at most every 3 hours while you don't. If
-LINE refuses the password, Life forgets it and lets you enter your new email and password on your phone or Mac. A network that is already signed in
+LINE refuses the password, Life forgets it and lets you enter your new email and password on your phone. A network that is already signed in
 can't be signed in again through this flow.
 
 While a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to

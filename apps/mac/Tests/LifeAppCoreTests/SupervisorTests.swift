@@ -515,10 +515,10 @@ func secondaryOperationsSurfaceAndRecover() async throws {
 func supervisorAcknowledgesHandoffsAndFlagsMenuBar() async throws {
     let ready = try answer(wanted: [])
     let handoff = ComputerHandoff(
-        id: "fix:signed-out/messenger",
-        title: "Sign Messenger back in",
-        detail: "Sign in from Life's menu bar",
-        action: .networkSignIn(network: "messenger", label: "Messenger"),
+        id: "setup:backup",
+        title: "Set up backup",
+        detail: "Choose a backup location",
+        action: .setupPage(page: "backup"),
         requestedAt: "2026-12-18T14:00:00.000Z",
         acknowledgedAt: nil
     )
@@ -555,14 +555,14 @@ func supervisorAcknowledgesHandoffsAndFlagsMenuBar() async throws {
     )
     defer { supervisor.stop() }
     await supervisor.start()
-    #expect(supervisor.handoffs.map(\.id) == ["fix:signed-out/messenger"])
+    #expect(supervisor.handoffs.map(\.id) == ["setup:backup"])
     #expect(supervisor.handoffs.first?.acknowledgedAt != nil)
-    #expect(ackedIds.value == ["fix:signed-out/messenger"])
+    #expect(ackedIds.value == ["setup:backup"])
     #expect(supervisor.isBroken)
-    await supervisor.openHandoff("fix:signed-out/messenger")
-    #expect(openedIds.value == ["fix:signed-out/messenger"])
-    await supervisor.dismissHandoff("fix:signed-out/messenger")
-    #expect(dismissedIds.value == ["fix:signed-out/messenger"])
+    await supervisor.openHandoff("setup:backup")
+    #expect(openedIds.value == ["setup:backup"])
+    await supervisor.dismissHandoff("setup:backup")
+    #expect(dismissedIds.value == ["setup:backup"])
     #expect(supervisor.handoffs.isEmpty)
     #expect(!supervisor.isBroken)
 }

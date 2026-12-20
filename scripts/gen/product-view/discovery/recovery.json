@@ -267,7 +267,7 @@
     {
       "title": "What can I do while the host is unreachable?",
       "trigger": "macOS permission or sign-in breaks, a bridge disconnects, or iPhone loses Mac/Voice reachability or Keychain consistency",
-      "outcome": "Mac `mac-access` probes `full_disk_access`, `contacts`, `calendars`, `photos`, `accessibility` and `automation` via `life-eventkit`, opening prompts or System Settings panes and proving iMessage automation in note-to-self. Disconnected bridges re-link via Mac app or CLI (`sign-in`, `bridge link`) and heal daily (`healBridges`). On iPhone, non-send card answers queue offline in `LifeStore` and replay when reconnected to the same pairing, while `ReadCache` serves cached reads and `MacLinkSecret` self-heals corrupt Keychain entries under an App Group lock.",
+      "outcome": "Mac `mac-access` probes `full_disk_access`, `contacts`, `calendars`, `photos`, `accessibility` and `automation` via `life-eventkit`, opening prompts or System Settings panes and proving iMessage automation in note-to-self. Added bridges reconnect in the phone app from Home, notifications or Settings → Messaging and heal daily (`healBridges`). On iPhone, non-send card answers queue offline in `LifeStore` and replay when reconnected to the same pairing, while `ReadCache` serves cached reads and `MacLinkSecret` self-heals corrupt Keychain entries under an App Group lock.",
       "limits": "Chat draft sends and edits refuse offline queuing (`SendTap.delivery`). Rebuilding an ad hoc signed Mac app loses macOS Keychain items and Full Disk Access (`docs/use/install.md:20`), and macOS updates can invalidate iMessage automation proofs (`imessage-automation-command.ts:16`).",
       "sources": [
         "apps/server/src/host/setup/mac-access.ts:69",

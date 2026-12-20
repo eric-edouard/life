@@ -50,7 +50,7 @@
     }
   },
   "network": {
-    "label": "{network} sign-in",
+    "label": "{network} setup",
     "caption": "Lets Life read chats and send approved drafts"
   },
   "statuses": {

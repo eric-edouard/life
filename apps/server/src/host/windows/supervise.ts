@@ -564,7 +564,7 @@ export function dispatchTrayLine(
   }
 }
 
-/** Handles clicking a handed-off row in the Windows tray: opens setup pages (including messaging for network sign-in), else delegates to `openAction`. */
+/** Handles clicking a handed-off row in the Windows tray: opens setup pages, else delegates to `openAction`. */
 export function handleWindowsHandoffClick(
   id: string,
   {
@@ -583,10 +583,6 @@ export function handleWindowsHandoffClick(
   }
   if (handoff.action.kind === "setup-page") {
     openPage(handoff.action.page);
-    return;
-  }
-  if (handoff.action.kind === "network-sign-in") {
-    openPage("messaging");
     return;
   }
   openAction(id).catch(failedAt("handoff_open"));

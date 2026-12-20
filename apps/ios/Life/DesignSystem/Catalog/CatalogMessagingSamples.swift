@@ -220,7 +220,7 @@ extension CatalogView {
             },
             Sample("NotSentBubble", route: ("messaging", 21)) {
                 NotSentBubble(
-                    text: "On my way", outcome: .notSent(line: "Not sent: WhatsApp is signed out on your computer"),
+                    text: "On my way", outcome: .notSent(line: "Not sent: WhatsApp is signed out"),
                     look: whatsapp)
                 NotSentBubble(
                     text: "Running late", outcome: .notSent(line: "Not sent: Lena wrote since you started typing"),
@@ -253,8 +253,8 @@ extension CatalogView {
             },
             Sample("ChatListEmpty", route: ("messaging", 16)) {
                 ChatListEmpty(
-                    title: "Connect your chats on your computer",
-                    message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
+                    title: "Connect your chats",
+                    message: "Open Settings → Messaging to see your networks.")
                 ChatListEmpty(title: "No chats on Instagram yet", message: "Chats from Instagram show here")
             },
             Sample("OpenInAppLink", route: ("messaging", 14)) {
@@ -334,7 +334,7 @@ extension CatalogView {
                 ChatInfoContent(
                     faces: [ana], name: "Lena Moreau", subline: "WhatsApp", networks: ["whatsapp"],
                     open: Self.whatsApp,
-                    networkTrouble: "WhatsApp is signed out on your computer",
+                    networkTrouble: "WhatsApp is signed out",
                     marks: .init(isPinned: true, mute: "Until 21:04"),
                     person: .init(name: "Lena Moreau"), chatDefault: .quiet, personDefault: .quiet,
                     failure: .init(row: .notify, text: "Not saved: your computer didn’t confirm it"),

@@ -71,5 +71,10 @@ public struct IntegrationList: Decodable, Sendable, Equatable, ParsedRead, Names
     /// What he can connect for messaging, in Life's order.
     public var messaging: [Integration] { all.filter { $0.group == .messaging } }
 
+    /// An added network may have no chats yet. Its sign-in is independent of the chat list.
+    public var phoneSignIns: [Integration] {
+        messaging.filter { $0.canReconnectFromPhone == true && $0.network != nil }
+    }
+
     public func integration(_ id: String) -> Integration? { all.first { $0.id == id } }
 }

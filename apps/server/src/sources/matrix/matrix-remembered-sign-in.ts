@@ -122,7 +122,7 @@ export const submitRememberedForm = async (
 /**
  * The watcher's minute, its one caller: each network with a remembered form whose bridge signed him out gets a sign-in
  * started with that form (at most every `RETRY_EVERY`), its PIN written for `readPin`. `onLinked` runs once he confirmed.
- * A form the network refuses is forgotten: his next sign-in on the Mac keeps the new one.
+ * A form the network refuses is forgotten: his next sign-in keeps the new one.
  */
 export async function signBackIn(onLinked: (n: Network) => void) {
   if (isStarting) {

@@ -72,8 +72,8 @@ struct ChatListScreen: View {
             }
             if list.hasNoSource {
                 ChatListEmpty(
-                    title: "Connect your chats on your computer",
-                    message: "WhatsApp, iMessage, Instagram and more show here once Life reads them")
+                    title: "Connect your chats",
+                    message: "Open Settings → Messaging to see your networks.")
             } else if list.rows.isEmpty {
                 ChatListEmpty(title: empty.title, message: empty.message)
             }

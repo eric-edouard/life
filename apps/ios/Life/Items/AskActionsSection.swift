@@ -102,11 +102,10 @@ struct AskActionsSection: View {
         {
             let handoffState: RequestForOwner.ComputerHandoff.State =
                 isRequestingHandoff ? .pending : (activeHandoff?.state ?? .pending)
-            let phoneNetwork = door == nil ? nil : requestForOwner.phoneSignInNetwork
             ComputerHandoffStatusView(
                 state: handoffState,
                 desktopSurface: requestForOwner.desktopSurface,
-                detailLine: handoffDetailLine ?? (phoneNetwork == nil ? nil : PhoneCopy.handoffSignIn)
+                detailLine: handoffDetailLine
             )
             .appears(Motion.fade)
             // Keep answers (including Later and "Show on my computer") visible while pending so he can defer or retry,
@@ -116,10 +115,6 @@ struct AskActionsSection: View {
                 || requestForOwner.options.contains { $0.role == .runCheck }
             if handoffState == .pending || needsReverify {
                 pills(requestForOwner, allowRecommendation: false)
-            } else if let network = phoneNetwork, let door {
-                Button(PhoneCopy.signInHere) { door.open(.settings(.reconnectNetwork(network))) }
-                    .buttonStyle(.pill(.filled, size: .large))
-                    .accessibilityIdentifier(AID.askAnswer(ask.ref, AppPillID.signInHere))
             }
         } else if drawsAnswers, let requestForOwner, ask.isAnswerable || isConfirmed || picked != nil,
             !isEditingThisDraft

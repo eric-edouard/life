@@ -19,12 +19,11 @@ public struct ComputerHandoff: Decodable, Equatable, Identifiable, Sendable {
     public enum Action: Decodable, Equatable, Sendable {
         case access(check: String, status: String)
         case messagesAutomation
-        case networkSignIn(network: String, label: String)
         case setupPage(page: String)
         case nothingToOpen
 
         private enum CodingKeys: String, CodingKey {
-            case kind, check, status, network, label, page
+            case kind, check, status, page
         }
 
         public init(from decoder: any Decoder) throws {
@@ -37,11 +36,6 @@ public struct ComputerHandoff: Decodable, Equatable, Identifiable, Sendable {
                 )
             case "messages-automation":
                 self = .messagesAutomation
-            case "network-sign-in":
-                self = .networkSignIn(
-                    network: try container.decode(String.self, forKey: .network),
-                    label: try container.decode(String.self, forKey: .label)
-                )
             case "setup-page":
                 self = .setupPage(page: try container.decode(String.self, forKey: .page))
             default:

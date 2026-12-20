@@ -36,8 +36,7 @@ import { readAccessNow } from "./mac-access";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
-// setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Nothing
-// leaves the computer; a key or sign-in is then taken on it, never on the phone.
+// setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Network setup steps drop out when phone sign-in is available.
 
 /** Life.app's link to a page of its setup window (`AppDelegate`, `scripts/packaging/app.ts`'s `CFBundleURLTypes`). */
 
@@ -110,7 +109,14 @@ async function readMacBackupStatus(current: Settings): Promise<MacStepStatus> {
 export async function readMacStepStatuses(
   steps = macStepsOf(),
   now = clock().getTime(),
-  currentSettings: Settings = settings()
+  currentSettings: Settings = settings(),
+  readIntegrations: () => Promise<
+    readonly {
+      id: string;
+      state: IntegrationState;
+      canReconnectFromPhone?: boolean;
+    }[]
+  > = integrationsNow
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
@@ -118,7 +124,7 @@ export async function readMacStepStatuses(
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
-      ? integrationsNow()
+      ? readIntegrations()
       : [],
     needs((s): boolean => s.permission !== undefined)
       ? readAccess()
@@ -157,16 +163,24 @@ export async function readMacStepStatuses(
     }
   };
   return new Map(
-    steps.map((s) => {
-      const status = readNow(s);
-      const o = opened[s.id];
-      const isWaiting =
-        o !== undefined &&
-        status !== "done" &&
-        o.was === status &&
-        now - o.at < WAIT_AT_MOST;
-      return [s.id, isWaiting ? "waiting" : status] as const;
-    })
+    steps
+      .filter(
+        (step) =>
+          step.page !== "messaging" ||
+          !integrations.some(
+            (i) => i.id === step.id && i.canReconnectFromPhone === true
+          )
+      )
+      .map((s) => {
+        const status = readNow(s);
+        const o = opened[s.id];
+        const isWaiting =
+          o !== undefined &&
+          status !== "done" &&
+          o.was === status &&
+          now - o.at < WAIT_AT_MOST;
+        return [s.id, isWaiting ? "waiting" : status] as const;
+      })
   );
 }
 
@@ -206,7 +220,10 @@ export async function openMacSetupStep(
     );
   }
   const access = step.permission ? await readAccess() : undefined;
-  const was = (await readMacStepStatuses([step], now)).get(id) ?? "needed";
+  const was = (await readMacStepStatuses([step], now)).get(id);
+  if (was === undefined) {
+    throw new Error("Not done: sign in on your phone in Settings → Messaging.");
+  }
   await open(step, access);
   const opened = readJson<Opened>(OPENED) ?? {};
   writeJson(OPENED, {

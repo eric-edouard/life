@@ -49,6 +49,9 @@ internal struct NetworkReconnectPage: View {
                 reconnect.start()
             }
         }
+        .onChange(of: life.isOutOfReach) { _, unavailable in
+            if !unavailable, store?.phase == .idle { store?.start() }
+        }
         .onChange(of: store?.phase) { _, phase in
             if case .step = phase { values = [:] }
         }
@@ -71,11 +74,7 @@ internal struct NetworkReconnectPage: View {
     @ViewBuilder private var stage: some View {
         switch store?.phase ?? .idle {
         case .idle:
-            if life.isOutOfReach {
-                SettingsNote(text: "Connect to your computer to reconnect \(label).")
-            } else {
-                startingRow
-            }
+            if !life.isOutOfReach { startingRow }
         case .starting:
             startingRow
         case .step(let step):

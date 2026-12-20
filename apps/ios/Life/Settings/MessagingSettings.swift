@@ -4,6 +4,35 @@ import LifeWire
 import LifeUI
 import SwiftUI
 
+/// Available before the chat list loads, including networks with no chats yet.
+struct MessagingSignIns: View {
+    @Environment(LifeStore.self) private var life
+
+    var body: some View {
+        let signIns = life.integrations.value?.phoneSignIns ?? []
+        if !signIns.isEmpty {
+            SettingsBlock {
+                ForEach(signIns) { integration in
+                    if let source = integration.network {
+                        reconnectRow(source: source, label: integration.name)
+                    }
+                }
+            }
+            .disabled(life.isOutOfReach)
+        }
+    }
+
+    private func reconnectRow(source: String, label: String) -> some View {
+        NavigationLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
+            Row(title: "Sign in to \(label)", detail: "On this phone", isInList: true) {
+                RowValue(text: PhoneCopy.reconnect)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(AID.reconnectNetwork(source))
+    }
+}
+
 /// Settings → Messaging's networks (§8.3), under the section's own rows from `read_settings` ("Show chats by",
 /// `phone.messagingRows`, carried out by `PhoneSettings`): first "Keep out of my list", a row per chat
 /// filter and "Add a filter" (`ChatFilterPage`, the list's `filters`); then each network Life reads (the chat list's `networkReach`):
@@ -33,8 +62,8 @@ struct MessagingSettings: View {
 
     @ViewBuilder private var networks: some View {
         if let held = list.read.value?.networkReach {
-            if held.isEmpty {
-                SettingsNote(text: "Connect your chats on your computer to choose how each one notifies.").padding(
+            if held.isEmpty && life.integrations.value?.phoneSignIns.isEmpty == true {
+                SettingsNote(text: "Once you connect a network, you can choose how it notifies you.").padding(
                     .horizontal, Metrics.Spacing.l)
             }
             if !held.isEmpty { filters }
@@ -89,7 +118,7 @@ struct MessagingSettings: View {
         .accessibilityIdentifier(AID.chatFilter(id))
     }
 
-    /// A network's card: its reconnect row (when signed out and phone-reconnectable), draft notifications and the
+    /// A network's card: draft notifications and the
     /// signals it takes, each with its tick once Life saved it and, under it, why Life refused it. Out of reach the
     /// last read shows, off, the card faded as one.
     private func network(_ network: ListedReach) -> some View {
@@ -101,7 +130,6 @@ struct MessagingSettings: View {
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             networkHeader(network, isFlagged: network.reach.state == .signedOut || canReconnect)
             SettingsBlock {
-                if canReconnect { reconnectRow(for: network) }
                 SettingValueRow(
                     title: "Draft notifications", choices: ChatNotify.levels.map(\.title), selection: notify.title,
                     isTicked: list.isSaved(notifyKey), note: notify.note, refusal: list.refusal(notifyKey)
@@ -127,16 +155,6 @@ struct MessagingSettings: View {
         .padding(.horizontal, Metrics.Spacing.l)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-    }
-
-    private func reconnectRow(for network: ListedReach) -> some View {
-        NavigationLink(value: SettingsPath.reconnectNetwork(source: network.source, label: network.label)) {
-            Row(title: "Reconnect \(network.label)", detail: "Sign back in from this phone", isInList: true) {
-                RowValue(text: PhoneCopy.reconnect)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(AID.reconnectNetwork(network.source))
     }
 
     @ViewBuilder private func signalRows(for network: ListedReach, signals: [ChatSignal]) -> some View {

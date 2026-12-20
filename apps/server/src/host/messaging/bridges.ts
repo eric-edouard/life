@@ -29,7 +29,6 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
-import { clearComputerHandoff } from "../setup/computer-handoffs";
 
 const {
   BRIDGES,
@@ -617,8 +616,6 @@ export async function saveAppKeys(
  */
 export function afterLinked(n: Network): boolean {
   forgetSignIn(n.name);
-  clearComputerHandoff(`fix:signed-out/${n.name}`);
-  clearComputerHandoff(`fix:not-linked/${n.name}`);
   forgetBridgeChecks();
   forgetCached("integration mac");
   return changeBridgeSource(n, true);

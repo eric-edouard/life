@@ -14,7 +14,7 @@ private func realFixCards() throws -> [RequestForOwner] {
 }
 
 private func decodeFixCard(
-    ref: String = "fix:signed-out/messenger",
+    ref: String = "fix:messages-automation/test",
     group: String = "fix",
     options: String,
     doneSeenBy: String? = "access",
@@ -24,8 +24,8 @@ private func decodeFixCard(
     computerHandoff: String? = nil
 ) throws -> RequestForOwner {
     let json =
-        #"{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"Sign Messenger back in","#
-        + #""question":"Sign Messenger back in?","asker":"life","options":\#(options),"clips":[],"likelyPeople":[],"links":[]"#
+        #"{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"Check Messages","#
+        + #""question":"Check Messages?","asker":"life","options":\#(options),"clips":[],"likelyPeople":[],"links":[]"#
         + (doneSeenBy.map { #","doneSeenBy":"\#($0)""# } ?? "")
         + (desktopSurface.map { #","desktopSurface":"\#($0)""# } ?? "")
         + (recommended.map { #","recommended":"\#($0)""# } ?? "")
@@ -40,30 +40,28 @@ private func decodeFixCard(
     let instagram = try #require(cards.first { $0.ref == "fix:not-linked/instagram" })
     let whatsapp = try #require(cards.first { $0.ref == "fix:signed-out/whatsapp" })
 
-    // Real server fix cards carry both `doneSeenBy: "access"` and `looks: true` alongside `role: "show-on-computer"`.
-    #expect(messenger.doneSeenBy == .access)
-    #expect(messenger.desktopSurface == .menuBar)
-    #expect(messenger.recommended == nil)
-    let showOption = try #require(messenger.options.first { $0.role == .showOnComputer })
-    #expect(showOption.looks == true)
-    #expect(messenger.effect(for: showOption) == "Puts this in Life’s menu bar on your computer.")
-    #expect(SendTap.isOutwardAction(showOption, on: messenger))
-    #expect(SendTap.outOfReachReason(for: showOption, on: messenger) == "Needs your computer to answer.")
+    for card in [messenger, instagram] {
+        #expect(card.doneSeenBy == nil)
+        #expect(card.desktopSurface == nil)
+        #expect(card.computerHandoff == nil)
+        #expect(!card.options.contains { $0.role == .showOnComputer })
+        #expect(card.recommended == nil)
+    }
+    #expect(messenger.phoneSignInNetwork == "messenger")
+    #expect(instagram.phoneSignInNetwork == "instagram")
+    #expect(whatsapp.phoneSignInNetwork == nil)
     #expect(messenger.laterEffect() == nil)
-
-    // In-flight state keys on `role == .showOnComputer` BEFORE `looks: true` / `doneSeenBy: "access"`.
-    let running = AnswerOutcome.of(
-        .running(steps: [], limit: nil), option: showOption, needs: messenger.needs, doneSeenBy: messenger.doneSeenBy)
-    #expect(running == AnswerOutcome(state: .looking, line: "Waiting for your computer…"))
-
-    // Instagram uses the real server copy without inventing a recommendation.
-    #expect(instagram.desktopSurface == .menuBar)
-    #expect(instagram.recommended == nil)
     #expect(instagram.context == "Life can read your Instagram messages and draft replies. You decide what to send.")
 
     // Messages automation fix (permissions missing) takes `show-on-computer` in-flight branch despite `doneSeenBy: "access"`.
     let msgMissing = try #require(cards.first { $0.ref == "fix:messages-automation/0.26.6 25B200" })
     let msgShow = try #require(msgMissing.options.first { $0.role == .showOnComputer })
+    #expect(msgMissing.doneSeenBy == .access)
+    #expect(msgMissing.desktopSurface == .menuBar)
+    #expect(msgShow.looks == true)
+    #expect(msgMissing.effect(for: msgShow) == "Puts this in Life’s menu bar on your computer.")
+    #expect(SendTap.isOutwardAction(msgShow, on: msgMissing))
+    #expect(SendTap.outOfReachReason(for: msgShow, on: msgMissing) == "Needs your computer to answer.")
     #expect(
         AnswerOutcome.of(
             .running(steps: [], limit: nil), option: msgShow, needs: msgMissing.needs,
@@ -202,4 +200,18 @@ private func decodeFixCard(
         return
     }
     #expect(rows.first?.text == "PIN: K7TQ 92HD")
+}
+
+@Test func phoneSignInsDoNotRequireAnyChats() throws {
+    let integrations = try JSONDecoder.wire.decode(
+        IntegrationList.self,
+        from: Data(
+            """
+            [
+              {"id":"network:line","name":"LINE","group":"messaging","icon":"line","privacy":"","requirements":[],"state":"waiting_on_user","canReconnectFromPhone":true},
+              {"id":"network:telegram","name":"Telegram","group":"messaging","icon":"telegram","privacy":"","requirements":[],"state":"waiting_on_user"},
+              {"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"","requirements":[],"state":"working"}
+            ]
+            """.utf8))
+    #expect(integrations.phoneSignIns.compactMap(\.network) == ["line"])
 }

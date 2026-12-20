@@ -30,25 +30,22 @@ const budget = (spent: number, projected: number) => ({
   spent,
 });
 
-test("the fix list: a bridge to sign in (signed out, or never linked) offers Show on my computer with computer wording, and the month's amount only while its pace would pass it and it is not passed yet", () => {
+test("the fix list: a bridge to sign in (signed out, or never linked) opens on the phone, and the month's amount only while its pace would pass it and it is not passed yet", () => {
   const signIns = [
     { label: "LINE", name: "line", state: "signed-out" as const },
     { label: "Telegram", name: "telegram", state: "never-linked" as const },
   ];
   expect(fixesOf(signIns, undefined, "2026-11")).toMatchObject([
     {
-      context:
-        "LINE signed Life out, so its messages stop reaching Life until you sign back in from Life on your phone or the Life menu bar on your computer.",
-      network: "line",
-      options: ["show-on-computer", "later"],
+      context: "LINE signed Life out. Sign back in to receive new messages.",
+      options: ["later"],
       question: "Sign LINE back in?",
       ref: "fix:signed-out/line",
       title: "Sign LINE back in",
     },
     {
-      network: "telegram",
-      options: ["show-on-computer", "later"],
-      question: "Connect Telegram from Life on your phone or your computer.",
+      options: ["later"],
+      question: "Connect Telegram?",
       ref: "fix:not-linked/telegram",
     },
   ]);
@@ -64,7 +61,7 @@ test("the fix list: a bridge to sign in (signed out, or never linked) offers Sho
   expect(fixesOf([], undefined, "2026-11")).toEqual([]);
 });
 
-test("a messaging sign-in fix card offers Show on my computer and Later, rejecting unknown options", async () => {
+test("a messaging sign-in fix card leaves sign-in to the phone and rejects unknown options", async () => {
   const fixes = fixesOf(
     [{ label: "LINE", name: "line", state: "signed-out" }],
     undefined,
@@ -72,7 +69,6 @@ test("a messaging sign-in fix card offers Show on my computer and Later, rejecti
   );
   const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
   expect(card?.options.map((o) => [o.id, o.label, o.role])).toEqual([
-    ["show-on-computer", "Show on my computer", "show-on-computer"],
     ["later", "Later", "later"],
   ]);
   if (!card) {
@@ -223,7 +219,7 @@ test("imessage-automation-test-only-on-tap: Show on my computer only places step
       kind: "messages-check" as const,
     });
   };
-  const showFixOnComputer = () => {
+  const showMessagesAutomationOnComputer = () => {
     shown += 1;
     return Promise.resolve({
       at: "2026-12-05T16:31:28.000Z",
@@ -233,7 +229,7 @@ test("imessage-automation-test-only-on-tap: Show on my computer only places step
     });
   };
   expect(checks).toBe(0);
-  // Missing-permissions card: Show on my computer only routes to showFixOnComputer (never starts the live test),
+  // Missing-permissions card: Show on my computer only routes to showMessagesAutomationOnComputer (never starts the live test),
   // and only from his phone.
   await expect(
     answerRequestForOwner(
@@ -253,7 +249,7 @@ test("imessage-automation-test-only-on-tap: Show on my computer only places step
     card,
     { cardVersion: card.cardVersion, options: ["show-on-computer"] },
     "connector",
-    { checkMessagesAutomation, showFixOnComputer }
+    { checkMessagesAutomation, showMessagesAutomationOnComputer }
   );
   expect(shownResult.done).toEqual([
     {
@@ -272,7 +268,7 @@ test("imessage-automation-test-only-on-tap: Show on my computer only places step
       card,
       { cardVersion: card.cardVersion, options: ["run-check"] },
       "connector",
-      { checkMessagesAutomation, showFixOnComputer }
+      { checkMessagesAutomation, showMessagesAutomationOnComputer }
     )
   ).rejects.toThrow("Not done");
   expect(checks).toBe(0);
@@ -294,7 +290,7 @@ test("imessage-automation-test-only-on-tap: Show on my computer only places step
       signInCard,
       { cardVersion: signInCard.cardVersion, options: ["run-check"] },
       "connector",
-      { checkMessagesAutomation, showFixOnComputer }
+      { checkMessagesAutomation, showMessagesAutomationOnComputer }
     )
   ).rejects.toThrow("Not done");
   await expect(
@@ -313,7 +309,7 @@ test("imessage-automation-test-only-on-tap: Show on my computer only places step
       },
       { cardVersion: signInCard.cardVersion, options: ["run-check"] },
       "connector",
-      { checkMessagesAutomation, showFixOnComputer }
+      { checkMessagesAutomation, showMessagesAutomationOnComputer }
     )
   ).rejects.toThrow("this card does not run a live check.");
   expect(checks).toBe(0);
@@ -397,14 +393,16 @@ test("fix-wire-fixture: fix cards emit desktopSurface from desktopSurfaceOf on s
   const cards = requestsForOwnerOf({ ...inputs([]), fixes });
   const messenger = cards.find((c) => c.ref === "fix:signed-out/messenger");
   const whatsapp = cards.find((c) => c.ref === "fix:signed-out/whatsapp");
-  expect(messenger?.desktopSurface).toBe(desktopSurfaceOf());
-  expect(messenger?.doneSeenBy).toBe("access");
-  expect(
-    messenger?.options.find((o) => o.id === "show-on-computer")
-  ).toMatchObject({
-    looks: true,
-    role: "show-on-computer",
-  });
+  expect(messenger?.desktopSurface).toBeUndefined();
+  expect(messenger?.doneSeenBy).toBeUndefined();
+  expect(messenger?.options.map((o) => o.role)).toEqual(["later"]);
+  const permission = cards.find(
+    (c) =>
+      c.ref.startsWith("fix:messages-automation/") &&
+      c.options.some((o) => o.role === "show-on-computer")
+  );
+  expect(permission?.desktopSurface).toBe(desktopSurfaceOf());
+  expect(permission?.doneSeenBy).toBe("access");
   expect(whatsapp?.desktopSurface).toBeUndefined();
   expectWire(
     "read_pending_owner_requests_fix",

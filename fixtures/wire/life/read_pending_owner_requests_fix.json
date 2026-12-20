@@ -112,7 +112,6 @@
       "clips": [],
       "context": "Life can read your Instagram messages and draft replies. You decide what to send.",
       "deadline": null,
-      "doneSeenBy": "access",
       "draft": null,
       "goal": null,
       "group": "fix",
@@ -124,14 +123,6 @@
       "onSilence": null,
       "options": [
         {
-          "id": "show-on-computer",
-          "label": "Show on my computer",
-          "looks": true,
-          "takes": null,
-          "icon": "done",
-          "role": "show-on-computer"
-        },
-        {
           "icon": "later",
           "id": "later",
           "label": "Later",
@@ -139,7 +130,7 @@
           "role": "later"
         }
       ],
-      "question": "Connect Instagram from Life on your phone or your computer.",
+      "question": "Connect Instagram?",
       "ref": "fix:not-linked/instagram",
       "ridesOn": {
         "matterIds": [],
@@ -150,7 +141,6 @@
       "subject": null,
       "title": "Connect Instagram",
       "lifeLinks": [],
-      "desktopSurface": "menu-bar",
       "cardVersion": "0000000000000003",
       "matter": null,
       "confirm": []
@@ -162,9 +152,8 @@
       "asker": "life",
       "at": null,
       "clips": [],
-      "context": "Messenger signed Life out, so its messages stop reaching Life until you sign back in from Life on your phone or the Life menu bar on your computer.",
+      "context": "Messenger signed Life out. Sign back in to receive new messages.",
       "deadline": null,
-      "doneSeenBy": "access",
       "draft": null,
       "goal": null,
       "group": "fix",
@@ -175,14 +164,6 @@
       "onMatters": [],
       "onSilence": null,
       "options": [
-        {
-          "id": "show-on-computer",
-          "label": "Show on my computer",
-          "looks": true,
-          "takes": null,
-          "icon": "done",
-          "role": "show-on-computer"
-        },
         {
           "icon": "later",
           "id": "later",
@@ -202,7 +183,6 @@
       "subject": null,
       "title": "Sign Messenger back in",
       "lifeLinks": [],
-      "desktopSurface": "menu-bar",
       "cardVersion": "0000000000000004",
       "matter": null,
       "confirm": []

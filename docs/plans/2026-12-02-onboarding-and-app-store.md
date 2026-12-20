@@ -1,6 +1,6 @@
 # Onboarding completion and App Store readiness (2 Dec 2026)
 
-Plan for developers: fix the broken onboarding paths on Mac and Windows, move messaging sign-in from the iPhone onto the host, turn on Life's missing capabilities by default or through clean doors, and clear every App Store submission blocker for `com.ericedouard.life`.
+Plan for developers: fix the broken onboarding paths on Mac and Windows, add local messaging setup, turn on Life's missing capabilities by default or through clean doors, and clear every App Store submission blocker for `com.ericedouard.life`.
 
 Builds on [packaging spec](2026-11-28-packaging/spec.md), [packaging tracker](2026-11-28-packaging/tracker.md), and the open issues `#1582`, `#1676`, `#1679`, `#1684`, `#1695`, `#1715`, and `#1747`.
 
@@ -10,13 +10,13 @@ Walking the shipped onboarding code end to end surfaced four classes of gap:
 
 1. Users cannot finish host setup today. Mac Step 5 (`SourcesStep`) never advances, Windows Steps 3 (`ai`) and 5 (`sources`) never advance, Mac Step 4 blocks local-speech Macs without an ElevenLabs key, WhatsApp has no onboarding path on either device, and the owner's email is lost across Quit & Reopen or page reload.
 2. Core capabilities of Life stay off after a fresh install. `init` leaves `sources: []`, so `told-life` (and therefore `tell_life` in MCP) and `agent` are off. Connecting Google asks for `gmail,calendar,tasks` scopes yet only turns on `gmail` — leaving `appointmentsCalendar`, `pastCalendar`, and `todoList` unset. Enabling `photos` never turns on `describePhotos`, allowing Apple Health on iPhone never turns on `apple-health` on the host, and `budget.monthlyUsd` is never set.
-3. Messaging sign-in lives on the wrong device. Running `WKWebView` cookie interception, `fetch`/`XMLHttpRequest` monkey-patching, and server-supplied `extractJs` inside the iOS app (`NetworkSignInCard.swift`) is both unnecessary complexity (forcing phone-number codes instead of QR scans for WhatsApp and Telegram) and a direct App Store Review rejection risk (Guidelines 5.2.2 and 2.5.2).
+3. Separate initial bridge installation from phone sign-in.
 4. The iOS binary misses automated and human App Store requirements. `PrivacyInfo.xcprivacy` is absent despite using all four Required Reason API categories, `kern.boottime` is uploaded automatically in launch telemetry, `ITSAppUsesNonExemptEncryption` is unset, `UIBackgroundModes` includes `audio`, unused Photos strings remain in `Info.plist`, HealthKit-to-LLM forwarding is undisclosed in the permission prompt, and an unpaired install stops at a dead-end QR screen with no reviewer path.
 
 ## Architecture decisions
 
-- **Host owns all source and messaging connections.** Every data source (Apple, Google, messaging bridges, history exports) connects in the host setup window (Mac Swift app; Windows local setup page). Phone onboarding shrinks to **Permissions → Pendant → Getting to know you**.
-- **No messaging credentials cross the phone-to-host boundary.** `sign_in_to_network` leaves the MCP connector, closing the risk listed in `SECURITY.md` (a paired assistant steered into signing in a signed-out bridge). On macOS (notarized DMG outside the Mac App Store), cookie-based bridge sign-ins run in an AppKit `WKWebView` sheet inside `Life.app` over loopback. Re-signing in after an expired session happens from a **Sign back in** row in the Mac menu bar (with the phone's fix card pointing to the Mac, matching the Mac-permission pattern).
+- **Host installs sources and bridges.** Every data source (Apple, Google, messaging bridges, history exports) connects in the host setup window (Mac Swift app; Windows local setup page). Phone onboarding shrinks to **Permissions → Pendant → Getting to know you**.
+- **Bridge sign-in.** See [current phone and desktop flows](../use/bridges.md).
 - **Smart defaults over extra screens.** Setup keeps its short step count. Capabilities that every install expects (`told-life`, `agent`, `describePhotos` when Photos is ticked, `apple-health` when allowed on the phone, `appointmentsCalendar` when Google connects, a default `budget.monthlyUsd` on OpenRouter) turn on automatically instead of adding wizard pages.
 - **Secondary settings live behind Ask Life and a minimal host door.** Personal add-ons, `pastCalendar`, to-do backend switching, `voiceNaming`, `desk.handOut`, and backup/export doors (`#1679`) do not bloat first-run onboarding; they become `change_setting` options or compact Mac menu bar items.
 - **Mac App Store stays out of scope.** `Life.app` stays a Developer ID signed, notarized DMG with Sparkle updates (`docs/releasing.md`). App Store approval targets `com.ericedouard.life` (iOS + watchOS).
@@ -28,7 +28,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 | Bundle | Scope | Tier | Needs | Shared files owned |
 |---|---|---|---|---|
 | **O1. Host setup fixes and smart defaults** | Unblock Mac/Windows steps, optional ElevenLabs on local Macs, `init` + Google/Photos/Health/budget defaults, drop retired Git/GitHub, reopen setup, persist email/phone | Strict (`host/`, `sources/`) | – | `apps/server/src/host/cli.ts`, `integrations.ts`, `voice.ts`, `apps/voice-server/src/config.ts`, `apps/mac/` |
-| **O2. Move messaging sign-in to host** | Add Messaging step + menu bar **Sign back in** on Mac; delete `SignInWebView`, `NetworkSignIn`, phone `appsBox`, and MCP `sign_in_to_network` | Strict (`host/http/`, `sources/`, iOS) | O1 | `apps/mac/Sources/LifeApp/Setup*.swift`, `apps/server/src/host/network-sign-in.ts`, `apps/server/src/host/http/mcp-network-sign-in.ts`, `apps/ios/Life/` |
+| **O2. Messaging setup** | Add Messaging step + menu bar **Sign back in** on Mac; delete `SignInWebView`, `NetworkSignIn`, phone `appsBox`, and MCP `sign_in_to_network` | Strict (`host/http/`, `sources/`, iOS) | O1 | `apps/mac/Sources/LifeApp/Setup*.swift`, `apps/server/src/host/network-sign-in.ts`, `apps/server/src/host/http/mcp-network-sign-in.ts`, `apps/ios/Life/` |
 | **O3. History imports in host setup** | Drop dead `claude`/`chatgpt` checkboxes; add export drop zone / picker (WhatsApp `.txt`, Instagram, ChatGPT, Claude) on Mac and Windows setup | Fast | O1 | `apps/mac/Sources/LifeApp/SetupSteps.swift`, `apps/server/src/host/windows/setup/setup.js` |
 | **O4. iOS App Store compliance** | `PrivacyInfo.xcprivacy` across all targets, drop `bootedAt` upload, export compliance, remove `audio` background mode and unused Photos keys, HealthKit/AI consent copy, Focus check, App Review demo host + video | Fast (iOS) | O2 | `apps/ios/project.yml`, `Info.plist`, `LifeApp.swift`, `Onboarding.swift` |
 | **O5. Post-onboarding doors and pendant check** | Expose personal add-ons, `pastCalendar`, `todoList` switcher, `voiceNaming`, `desk.handOut`, `webSearch`, export/restore, backup-key re-show (`#1679`, `#1684`), Mac Automation/Contacts/Calendar prompts, pendant first-sentence transcription (`#1676`) | Strict (`host/http/`, `core/settings.ts`) | O1 | `apps/server/src/core/settings.ts`, `apps/mac/Sources/LifeApp/MenuBar.swift` |
@@ -65,7 +65,7 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
 
 ---
 
-### Bundle O2. Move messaging sign-in from iPhone to host
+### Bundle O2. Messaging setup
 
 1. **Add a local-only host sign-in endpoint and Mac Messaging step.**
    - Reuse `apps/server/src/host/network-sign-in.ts` behind the local-key host HTTP server on loopback only (never `/mcp`).
@@ -73,15 +73,11 @@ Six PR bundles, ordered by dependency and shared-file ownership. Strict paths (`
      - **WhatsApp:** ticking enables `whatsapp` (Mac app reader under Full Disk Access, fixing the current onboarding dead-end) and offers optional bridge QR pairing so Life can send approved WhatsApp drafts.
      - **Telegram:** prompts for `my.telegram.org` `api_id`/`api_hash` if missing, then shows the bridge's scannable QR code (plus phone fallback).
      - **LINE:** form + PIN display-and-wait.
-     - **Instagram, Messenger, LinkedIn:** AppKit `WKWebView` sheet inside `Life.app` (non-persistent `WKWebsiteDataStore`, same cookie/header capture moved out of iOS).
+     - **Instagram, Messenger, LinkedIn:** AppKit `WKWebView` sheet inside `Life.app` (non-persistent `WKWebsiteDataStore`, isolated cookie capture).
    - Add a **Sign back in** action on broken/signed-out messaging rows in `MenuBar.swift` that opens the same sheet directly on the Mac.
-2. **Delete phone-side bridge sign-in and MCP tool.**
-   - Remove `sign_in_to_network` from `apps/server/src/host/http/mcp.ts`, delete `apps/server/src/host/http/mcp-network-sign-in.ts` and its MCP test, and update `SECURITY.md` and `.claude/rules/acts-and-sends.md`.
-   - Switch messaging fix cards (`apps/server/src/memory/fix-checks.ts`) from `signsIn` to an informational/Mac-action card (cleared automatically once the bridge reconnects on the Mac).
-   - Delete from iOS and `LifeKit`: `Life/Life/NetworkSignInCard.swift`, `Life/DesignSystem/CredentialField.swift`, `Kit/Sources/LifeConnector/Models/NetworkSignIn.swift`, `OutsideThread.Case.networkSignIn` / `.networkPage`, `OnboardingStep.messaging`, and `OnboardingView`'s `appsBox`.
-   - Keep `Marks.xcassets` channel icons for inbox/draft display only (or review in O4 if App Review flags brand marks).
+2. **Phone sign-in.** Cards and Settings open the same owner-only flow for added networks.
 
-**Proof:** Live Mac rehearsal signing in WhatsApp (reader + QR), LINE, and one cookie-based bridge from `SetupWindow` and from `MenuBar`; iOS E2E flows (`bun run e2e:phone`) passing with messaging removed; `bun run check` and `scripts/what-leaves.test.ts` green; grep confirms zero `WKWebView`, `httpCookieStore`, `extractJs`, or `sign_in_to_network` references remain in `apps/ios/`.
+**Proof:** Exercise initial setup and phone sign-in separately, including PIN confirmation and the phone token requirement.
 
 ---
 

@@ -100,10 +100,7 @@ import {
 } from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
 import { changeSetting } from "../settings/settings-gate";
-import {
-  clearComputerHandoff,
-  showFixOnComputer,
-} from "../setup/computer-handoffs";
+import { clearComputerHandoff } from "../setup/computer-handoffs";
 import {
   checkMessagesAutomation,
   showMessagesAutomationOnComputer,
@@ -752,11 +749,8 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     checkMessagesAutomation: call.isHisPhone
       ? checkMessagesAutomation
       : undefined,
-    showFixOnComputer: call.isHisPhone
-      ? (c) =>
-          c.ref.startsWith("fix:messages-automation/")
-            ? showMessagesAutomationOnComputer(c.ref)
-            : showFixOnComputer(c)
+    showMessagesAutomationOnComputer: call.isHisPhone
+      ? showMessagesAutomationOnComputer
       : undefined,
     end,
     endEnding:
@@ -875,7 +869,7 @@ const isCurrentAnswerOf = (ref: string, done: unknown[]) => {
   );
 };
 
-/** A Life check's look on his computer (`CheckMessagesAutomation`, `showFixOnComputer`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
+/** A Life check's look on his computer (`CheckMessagesAutomation`, `showMessagesAutomationOnComputer`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
 function doneSeenOfLines(done: unknown[]) {
   const seen = done.find(
     (l): l is { line: string; state: string } =>

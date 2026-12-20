@@ -51,7 +51,7 @@ import { readPendingOwnerRequests } from "./inbox";
 
 // End-to-end consumer proof for Vertical 1 S6 PR 1:
 // 1. `done-seen.ts` and phone `checkMessagesAutomation` never open permission prompts or System Settings by themselves.
-// 2. "Show on my computer" on both fix cards and access cards places a step in Life's menu bar (`GET /status/handoffs`),
+// 2. "Show on my computer" on permission cards places a step in Life's menu bar (`GET /status/handoffs`),
 //    the menu bar acknowledges it (`POST /status/handoffs/ack`), and the phone gets `computerHandoff: { state: "shown" }`
 //    both in `answerWithResult` and in `readPendingOwnerRequests`.
 // 3. The action opens ONLY when the user explicitly clicks it in Life's menu bar (`openComputerHandoffAction`).
@@ -148,7 +148,7 @@ afterAll(() => {
   rmSync(SIGN_INS, { force: true });
 });
 
-test("S6 PR 1 end-to-end: Show on my computer puts fix and access steps in Life's menu bar with live acknowledgement and never auto-opens prompts", async () => {
+test("S6 PR 1 end-to-end: Show on my computer only puts permission steps in Life's menu bar with live acknowledgement and never auto-opens prompts", async () => {
   // Seed a signed-out Messenger fix card and an access card.
   mkdirSync(BRIDGES, { recursive: true });
   writeFileSync(
@@ -188,13 +188,9 @@ test("S6 PR 1 end-to-end: Show on my computer puts fix and access steps in Life'
     throw new Error("expected fix and access cards in inbox");
   }
 
-  // Rule 12 + role: both cards expose role "show-on-computer" and computer wording.
-  expect(messengerCard.options[0]).toMatchObject({
-    id: "show-on-computer",
-    label: "Show on my computer",
-    role: "show-on-computer",
-  });
-  expect(messengerCard.context).toContain("on your computer");
+  expect(messengerCard.options.map((o) => o.role)).toEqual(["later"]);
+  expect(messengerCard.context).not.toContain("computer");
+  expect(messengerCard.desktopSurface).toBeUndefined();
   expect(openAccessCard.options[0]).toMatchObject({
     id: "show",
     role: "show-on-computer",
@@ -249,37 +245,16 @@ test("S6 PR 1 end-to-end: Show on my computer puts fix and access steps in Life'
     return reply;
   };
 
-  // 1. Tap "Show on my computer" on Messenger fix card -> live menu bar receives & acknowledges.
-  const firstWatch = menuBarLoop(initial.version);
-  const fixResult = await callAnswer(
-    messengerCard.ref,
-    ["show-on-computer"],
-    messengerCard.cardVersion,
-    "tap-messenger"
-  );
-  const afterFixWatch = await firstWatch;
-  expect(afterFixWatch.handoffs.map((h) => h.id)).toContain(messengerCard.ref);
-  expect(fixResult).toMatchObject({
-    changed: { answer: "show-on-computer" },
-    computerHandoff: {
-      id: messengerCard.ref,
-      state: "shown",
-      title: "Sign Messenger back in",
-    },
-    doneSeen: {
-      line: "Shown in Life's menu bar on your computer",
-      state: "not_found",
-    },
-  });
-
-  // Inbox now surfaces `computerHandoff: { state: "shown" }` on the open fix card.
-  const midCards = await readCards();
-  expect(
-    midCards.find((c) => c.ref === messengerCard.ref)?.computerHandoff
-  ).toMatchObject({
-    id: messengerCard.ref,
-    state: "shown",
-  });
+  // A stale client cannot send this request to a desktop, even with the current version.
+  await expect(
+    callAnswer(
+      messengerCard.ref,
+      ["show-on-computer"],
+      messengerCard.cardVersion,
+      "tap-messenger"
+    )
+  ).rejects.toThrow("Not done");
+  expect(readComputerHandoffs()).toEqual([]);
 
   // 2. Tap "Show on my computer" on access card -> never spawns life-eventkit ask; menu bar acknowledges.
   const currentRes = await statusApp.request(
@@ -295,7 +270,12 @@ test("S6 PR 1 end-to-end: Show on my computer puts fix and access steps in Life'
     openAccessCard.cardVersion,
     "tap-access"
   );
-  await secondWatch;
+  const received = await secondWatch;
+  expect(received.handoffs.map((h) => h.id)).toEqual([openAccessCard.ref]);
+  expect(
+    (await readCards()).find((c) => c.ref === openAccessCard.ref)
+      ?.computerHandoff?.state
+  ).toBe("shown");
   expect(existsSync(ASKED_LOG)).toBe(false);
   expect(accessResult).toMatchObject({
     changed: { state: "open" },
@@ -512,7 +492,7 @@ test("S6 Messages progression: Accessibility -> Automation -> live proof on clic
   expect(readComputerHandoff(ref)).toBeUndefined();
 });
 
-test("S6 stale handoffs: watcher clears lapsed, withdrawn, deferred, setup-resolved sign-in, and changed-build Messages handoffs", async () => {
+test("S6 stale handoffs: watcher clears lapsed, withdrawn, deferred, resolved sign-in, and changed-build Messages handoffs", async () => {
   const now = clock();
   // 1. Withdrawn access card.
   const withdrawn = await submitOwnerRequest("planner", {
@@ -587,7 +567,7 @@ test("S6 stale handoffs: watcher clears lapsed, withdrawn, deferred, setup-resol
     until: new Date(now.getTime() + 4 * HOUR).toISOString(),
   });
 
-  // 4. Sign-in fix resolved from the computer's own setup step (`forgetSignIn`).
+  // 4. Linking a bridge clears its open card.
   mkdirSync(BRIDGES, { recursive: true });
   writeFileSync(
     SIGN_INS,
@@ -595,16 +575,13 @@ test("S6 stale handoffs: watcher clears lapsed, withdrawn, deferred, setup-resol
       { label: "Messenger", name: "messenger", state: "signed-out" },
     ])
   );
-  putComputerHandoff({
-    action: {
-      kind: "network-sign-in",
-      label: "Messenger",
-      network: "messenger",
-    },
-    id: "fix:signed-out/messenger",
-    title: "Sign Messenger back in",
-  });
+  expect(
+    (await readCards()).some((c) => c.ref === "fix:signed-out/messenger")
+  ).toBe(true);
   forgetSignIn("messenger");
+  expect(
+    (await readCards()).some((c) => c.ref === "fix:signed-out/messenger")
+  ).toBe(false);
 
   // 5. Messages automation handoff with an outdated build ref.
   writeImessageAutomation({
@@ -628,6 +605,27 @@ test("S6 stale handoffs: watcher clears lapsed, withdrawn, deferred, setup-resol
   expect(
     readComputerHandoff("fix:messages-automation/stale-build-000")
   ).toBeUndefined();
+});
+
+test("unrecognized desktop steps cannot hide an unrelated permission during acknowledgement", () => {
+  const valid = putComputerHandoff({
+    action: { kind: "access", check: "photos", status: "missing" },
+    id: "photos",
+    title: "Allow photos",
+  });
+  writeFileSync(
+    COMPUTER_HANDOFFS,
+    JSON.stringify([
+      { ...valid, id: "obsolete", action: { kind: "retired" } },
+      valid,
+    ])
+  );
+  expect(readComputerHandoffs()).toEqual([valid]);
+  const now = clock();
+  acknowledgeComputerHandoffs([valid.id], now);
+  expect(readComputerHandoffs()).toEqual([
+    { ...valid, acknowledgedAt: now.toISOString() },
+  ]);
 });
 
 test("S6 long-poll clamp, abort, in-process wake, and cross-process wake + file-locked concurrent writes (no lost updates)", async () => {

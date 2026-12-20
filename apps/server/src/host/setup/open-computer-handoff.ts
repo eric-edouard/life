@@ -91,15 +91,6 @@ export async function openComputerHandoffAction(
       }
       return { id, opened: "setup-page" };
     }
-    case "network-sign-in": {
-      const step =
-        macStepsOf().find((s) => s.id === action.network) ??
-        macStepsOf().find((s) => s.page === "messaging");
-      if (step !== undefined) {
-        await openSetup(step);
-      }
-      return { id, opened: "network-sign-in" };
-    }
     case "none":
       return { id, opened: "none" };
     default:

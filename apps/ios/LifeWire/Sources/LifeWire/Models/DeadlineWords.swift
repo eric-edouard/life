@@ -69,7 +69,7 @@ extension RequestForOwner {
         ["fix:signed-out/", "fix:not-linked/"].first { ref.hasPrefix($0) }.map { String(ref.dropFirst($0.count)) }
     }
 
-    /// Showing the card on a computer leaves phone sign-in available. A PIN means sign-in is already underway.
+    /// The phone opens the network directly unless a PIN already needs confirmation.
     public var phoneSignInNetwork: String? {
         needs?.isEmpty == false ? nil : signInNetwork
     }

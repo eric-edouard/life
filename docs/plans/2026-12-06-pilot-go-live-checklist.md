@@ -34,7 +34,7 @@ A CI run or a standalone model test cannot establish that the installed host wor
 
 - [x] **Packaging core bundles (12/12)** — D (`#1594`), D2 (`#1614`), R (`#1646`, `#1649`), A1 (`#1613`), A2 (`#1633`, `#1639`), G (`#1640`), H (`#1644`), T (`#1637`), M (`#1682`), I (`#1692`), I2 (`#1697`), W (`#1705`, `#1709`), iOS bundle ID → `com.ericedouard.life` (`#1652`).
 - [x] **Onboarding O1 (`#1933`)** — Host setup step transitions fixed, local-speech Macs work without ElevenLabs key, `init` enables `told-life` + `agent` + default `$20/mo` OpenRouter cap + Google primary calendar, Photos enables local describer, Apple Health auto-enables on first phone upload.
-- [x] **Onboarding O2 (`#1946`) & `#1993`** — Messaging bridge sign-in moved to Mac host (`SetupWindow.swift`, `NetworkSignIn.swift`); `WKWebView` cookie interception and MCP `sign_in_to_network` deleted from iOS and server; single-stage iOS onboarding live.
+- [x] **Onboarding O2 (`#1946`) & `#1993`** — Messaging bridge setup and single-stage iOS onboarding live.
 - [x] **Push relay live** — `https://life-push.fly.dev/health` verified `200 ok` (Fly `sin`, ids-only).
 - [x] **Consent & privacy site live** — `https://hostedbyme.app` (`200`) and `https://hostedbyme.app/privacy/` (`200`) live on GitHub Pages.
 - [x] **Google OAuth client configured** — Project `life-oauth-261128` consent screen published (In production, unverified — works up to 100 users with Google's *Advanced → Go to hostedbyme.app* click-through); Desktop client stored in 1Password and GitHub secret `LIFE_GOOGLE_CLIENT_JSON`.

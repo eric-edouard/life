@@ -148,7 +148,7 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   ),
 ];
 
-/** A messaging network's sign-in, by its name and label (`NETWORKS`, which core does not read). Pure. */
+/** A messaging network's setup, by its name and label (`NETWORKS`, which core does not read). Pure. */
 export const networkStepOf = (name: string, label: string): MacStep => ({
   caption: WORDS.network.caption,
   id: `network:${name}`,

@@ -48,8 +48,8 @@ private func list(_ name: String) throws -> ChatList {
                     + #""signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}"#)
                     .utf8))
     }
-    #expect(try reach("signed_out").notice == "Telegram is signed out on your computer")
-    #expect(try reach("down").notice == "Telegram isn’t connected on your computer")
+    #expect(try reach("signed_out").notice == "Telegram is signed out")
+    #expect(try reach("down").notice == "Telegram isn’t connected")
     #expect(try reach("ready").notice == nil)
     #expect(try reach("unknown").notice == nil)
 }

@@ -298,7 +298,7 @@ const SIGN_IN_WHY: Record<
   claude: "Sign in to Claude.",
   codex: "Sign in to ChatGPT for Life’s memory.",
   google: "Sign in with Google.",
-  network: "Sign in in Life on your Mac.",
+  network: "Finish messaging setup on your computer.",
 };
 
 /** A requirement he meets by a step of his own: every kind but a device. */

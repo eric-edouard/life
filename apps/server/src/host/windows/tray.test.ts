@@ -108,11 +108,11 @@ test("the menu the tray reads is one JSON line, and its clicks are the four it k
 test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge, and ack/click lines parse cleanly", () => {
   const handoff = {
     acknowledgedAt: null,
-    action: { kind: "setup-page" as const, page: "messaging" as const },
-    detail: "Sign in to Messenger from Life's tray",
-    id: "fix:signed-out/messenger",
+    action: { kind: "setup-page" as const, page: "backup" as const },
+    detail: "Choose a backup location",
+    id: "setup:backup",
     requestedAt: "2026-12-18T14:00:00.000Z",
-    title: "Sign Messenger back in",
+    title: "Set up backup",
   };
   const menu = trayMenuOf(
     [integration({ name: "Google", state: "working" })],
@@ -123,29 +123,27 @@ test("S6 Windows tray: handed-off steps sit first with flag dot and broken badge
     rows: [
       {
         dot: "broken",
-        handoffId: "fix:signed-out/messenger",
-        line: "Sign in to Messenger from Life's tray",
-        text: "Sign Messenger back in",
+        handoffId: "setup:backup",
+        line: "Choose a backup location",
+        text: "Set up backup",
       },
       { dot: "ok", text: "Google" },
     ],
   });
-  expect(handoffAckOf('{"ack":["fix:signed-out/messenger"]}')).toEqual([
-    "fix:signed-out/messenger",
-  ]);
+  expect(handoffAckOf('{"ack":["setup:backup"]}')).toEqual(["setup:backup"]);
   expect(handoffAckOf('{"ack":[]}')).toBeUndefined();
-  expect(handoffClickOf('{"click":"handoff:fix:signed-out/messenger"}')).toBe(
-    "fix:signed-out/messenger"
+  expect(handoffClickOf('{"click":"handoff:setup:backup"}')).toBe(
+    "setup:backup"
   );
   expect(handoffClickOf('{"click":"quit"}')).toBeUndefined();
-  expect(
-    handoffDismissOf('{"click":"handoff-dismiss:fix:signed-out/messenger"}')
-  ).toBe("fix:signed-out/messenger");
+  expect(handoffDismissOf('{"click":"handoff-dismiss:setup:backup"}')).toBe(
+    "setup:backup"
+  );
   expect(handoffDismissOf('{"click":"handoff-dismiss:"}')).toBeUndefined();
   expect(handoffDismissOf('{"click":"quit"}')).toBeUndefined();
 });
 
-test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismiss; network-sign-in opens messaging setup; Windows copy never says menu bar", () => {
+test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismiss; setup pages open directly; Windows copy never says menu bar", () => {
   const clicks: string[] = [];
   const acks: string[][] = [];
   const handoffClicks: string[] = [];
@@ -166,21 +164,18 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
   };
 
   dispatchTrayLine('{"click":"pair-an-app"}', handlers);
-  dispatchTrayLine('{"ack":["fix:signed-out/messenger"]}', handlers);
-  dispatchTrayLine('{"click":"handoff:fix:signed-out/messenger"}', handlers);
-  dispatchTrayLine(
-    '{"click":"handoff-dismiss:fix:signed-out/messenger"}',
-    handlers
-  );
+  dispatchTrayLine('{"ack":["setup:backup"]}', handlers);
+  dispatchTrayLine('{"click":"handoff:setup:backup"}', handlers);
+  dispatchTrayLine('{"click":"handoff-dismiss:setup:backup"}', handlers);
 
   expect(clicks).toEqual(["pair-an-app"]);
-  expect(acks).toEqual([["fix:signed-out/messenger"]]);
-  expect(handoffClicks).toEqual(["fix:signed-out/messenger"]);
-  expect(handoffDismisses).toEqual(["fix:signed-out/messenger"]);
+  expect(acks).toEqual([["setup:backup"]]);
+  expect(handoffClicks).toEqual(["setup:backup"]);
+  expect(handoffDismisses).toEqual(["setup:backup"]);
 
   const pagesOpened: (string | undefined)[] = [];
   const actionsOpened: string[] = [];
-  handleWindowsHandoffClick("fix:signed-out/messenger", {
+  handleWindowsHandoffClick("setup:backup", {
     openAction: (id) => {
       actionsOpened.push(id);
       return Promise.resolve();
@@ -191,13 +186,12 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
     readHandoff: () => ({
       acknowledgedAt: "2026-12-18T14:00:01.000Z",
       action: {
-        kind: "network-sign-in",
-        label: "Messenger",
-        network: "messenger",
+        kind: "setup-page",
+        page: "backup",
       },
-      id: "fix:signed-out/messenger",
+      id: "setup:backup",
       requestedAt: "2026-12-18T14:00:00.000Z",
-      title: "Sign Messenger back in",
+      title: "Set up backup",
     }),
   });
   handleWindowsHandoffClick("setup:ai", {
@@ -216,7 +210,7 @@ test("S6 Windows supervisor wiring: tray lines dispatch clicks, acks, and dismis
       title: "Set up AI",
     }),
   });
-  expect(pagesOpened).toEqual(["messaging", "ai"]);
+  expect(pagesOpened).toEqual(["backup", "ai"]);
   expect(actionsOpened).toEqual([]);
 
   expect(computerHandoffShownLine(true)).toBe("Shown on your computer");

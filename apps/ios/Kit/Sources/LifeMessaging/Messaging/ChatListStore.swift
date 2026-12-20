@@ -120,7 +120,7 @@ public final class ChatListStore {
     }
     /// "Archived (N)"'s N.
     public var archivedCount: Int? { read.value?.archivedCount }
-    /// No messaging source is on: "Connect your chats on your computer".
+    /// No messaging source is on: "Connect your chats".
     public var hasNoSource: Bool { read.value?.networkReach.isEmpty == true }
 
     /// A row's unread: a merged row's the sum of its chats', each read here since counting 0.

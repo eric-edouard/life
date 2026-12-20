@@ -30,13 +30,6 @@ export const ComputerHandoffAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("messages-automation") }).strict(),
   z
     .object({
-      kind: z.literal("network-sign-in"),
-      label: z.string().min(1),
-      network: z.string().min(1),
-    })
-    .strict(),
-  z
-    .object({
       kind: z.literal("setup-page"),
       page: z.enum(SETUP_PAGES),
     })
@@ -69,7 +62,8 @@ export const ComputerHandoff = z
   .strict();
 export type ComputerHandoff = z.infer<typeof ComputerHandoff>;
 
-const ComputerHandoffList = z.array(ComputerHandoff);
+// One unrecognized action must never hide a separate permission or setup request.
+const ComputerHandoffList = z.array(ComputerHandoff.nullable().catch(null));
 
 /** Where Life shows a handed-off step on the owner's desktop (`menu-bar` on macOS, `tray` on Windows). */
 export type DesktopSurface = "menu-bar" | "tray";
@@ -95,7 +89,9 @@ export type ComputerHandoffSummary = z.infer<
 
 /** Active computer handoffs as last written; empty when none are waiting or the file is unreadable. */
 export const readComputerHandoffs = (): ComputerHandoff[] =>
-  ComputerHandoffList.safeParse(readJson(COMPUTER_HANDOFFS)).data ?? [];
+  ComputerHandoffList.safeParse(readJson(COMPUTER_HANDOFFS)).data?.filter(
+    (step) => step !== null
+  ) ?? [];
 
 /** Active computer handoff for card `id`, if one is currently queued or shown in Life's menu bar. */
 export const readComputerHandoff = (id: string): ComputerHandoff | undefined =>

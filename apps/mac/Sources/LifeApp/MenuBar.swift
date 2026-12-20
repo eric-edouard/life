@@ -117,7 +117,6 @@ struct MenuBar: View {
 
     private func handoffActionLabel(_ action: ComputerHandoff.Action) -> String? {
         switch action {
-        case .networkSignIn: "Sign in"
         case .access: "Open permission"
         case .messagesAutomation: "Check Messages"
         case .setupPage: "Open setup"
@@ -127,8 +126,6 @@ struct MenuBar: View {
 
     private func triggerHandoff(_ handoff: ComputerHandoff) {
         switch handoff.action {
-        case .networkSignIn(let network, let label):
-            NetworkSignInWindow.show(network: network, title: label, supervisor: supervisor)
         case .setupPage(let page):
             SetupWindow.show(supervisor: supervisor, step: page)
         case .access, .messagesAutomation:

@@ -80,7 +80,7 @@ export interface Login {
 /** Why a bridge with these logins isn't working: never linked, or a login in a state it won't leave by itself. */
 export function bridgeBlockOf(bridge: string, logins: Login[]) {
   if (logins.length === 0) {
-    return `${bridge} bridge not linked: sign in in Life on your Mac`;
+    return `${bridge} bridge not linked`;
   }
   const down = logins.find(
     (l) => !PASSING.includes(l.state?.state_event ?? "")

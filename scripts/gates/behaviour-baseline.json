@@ -1772,9 +1772,7 @@
   "const:SIGN": ["\"/[-−]$/\""],
   "const:SIGNAL_MS": ["4000"],
   "const:SIGNED_OUT": ["[\"BAD_CREDENTIALS\",\"LOGGED_OUT\"]"],
-  "const:SIGN_IN_WHY": [
-    "{\"claude\":\"Sign in to Claude.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
-  ],
+  "const:SIGN_IN_WHY": ["sha256:6c97272dd06371a0"],
   "const:SIGN_IN_WORDS": [
     "[\"account\",\"auth\",\"bank\",\"billing\",\"login\",\"password\",\"paypal\",\"secure\",\"signin\",\"support\",\"verify\",\"wallet\"]"
   ],

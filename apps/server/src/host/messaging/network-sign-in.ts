@@ -194,9 +194,7 @@ function refusalOf(e: unknown, n: Network) {
   if (REFUSED.test(message)) {
     return notDone(`${n.label} didn't accept that. Try again.`);
   }
-  return notDone(
-    `Life can't reach the ${n.label} bridge on your Mac right now.`
-  );
+  return notDone(`Life can't reach the ${n.label} bridge right now.`);
 }
 
 /** Validates an optional flow override against the network's own primary and fallback login flows. */
