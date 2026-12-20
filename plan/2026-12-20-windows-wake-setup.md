@@ -1,0 +1,20 @@
+# Windows wake-word setup [DRAFTING]
+
+Created: 2026-12-20
+Updated: 2026-12-20
+Branch: t3/windows-wake-setup
+PRs: pending
+
+## Goal
+
+Give an iPhone paired to Windows the same optional second step as a Mac after voice identification or on return to Your voice. Say “Hey Life” five times with a pendant or the phone. Saving retains a local training example with separate consent. It does not claim that a model was trained, change who may ask, or lower any wake threshold.
+
+## Milestones
+
+- [ ] Capture · Use the existing authenticated seed endpoint and the shipped Opus decoder on Windows. Bound decoding by actual audio duration, respect pre-skip and final trimming, reject malformed or chained audio, and stage a complete 16 kHz mono PCM WAV outside the trainer's WAV glob before atomic publication. Keep the existing Mac path, consent, quiet checks, limits, and skip. Show computer-neutral copy. Without a local state root on Windows refuse to write. Document retention.
+- [ ] Training · Let configured Windows hosts use the existing offline drift and holdout trainer with the same seed directory. Package its script, respect configured tools and state, keep private assets out of the installer and require the existing prerequisites before promotion. Preserve automatic Mac behavior. No training downloads, personal model distribution, new training algorithm or automatic activation from a sample alone. A fresh install can save the sample without FFmpeg or a training environment, just as on Mac it can wait for later training.
+- [ ] Proof · Test synthetic audio through the route and Windows path, duration limits, invalid input, no consent, persistence, platform gates, unavailable trainer and controlled trainer handoff. Check the installed Windows path and iPhone build. Only claim hardware and live training outcomes if observed.
+
+## Delivery
+
+Land after independent review. Verify Windows packaging on a native runner, internal TestFlight through Pilots and the approved public release through normal production checks. No external beta.
