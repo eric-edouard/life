@@ -1,8 +1,10 @@
+import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { archiveDb } from "../../sources/archive/archived";
 import { readWhatsapp } from "../../sources/whatsapp/whatsapp";
 import { appendLinkedWhatsapp } from "../../sources/whatsapp/whatsapp-linked";
 import { linkedWhatsappSource } from "../../sources/whatsapp/whatsapp-source";
@@ -23,6 +25,16 @@ test("linked messages reach the archive reader once per chat and key, without an
   const archive = mkdtempSync(join(tmpdir(), "linked-wa-"));
   try {
     expect(appendLinkedWhatsapp(fixture, archive)).toBe(true);
+    // A second connection can only take an exclusive lock if the writer actually closed.
+    // A leaked prepared statement held the database open on Windows (EBUSY).
+    {
+      using check = new Database(archiveDb("whatsapp", archive));
+      expect(check.query("pragma locking_mode=exclusive").get()).toEqual({
+        locking_mode: "exclusive",
+      });
+      check.run("begin exclusive");
+      check.run("rollback");
+    }
     expect(appendLinkedWhatsapp(fixture, archive)).toBe(false);
     expect(appendLinkedWhatsapp({ ...fixture, text: "changed" }, archive)).toBe(
       false

@@ -24,7 +24,7 @@ const boundOf = (record: object) =>
 
 /** Inserts each record, bound by name (`$field`), in one transaction; how many were new. */
 function insertRecords(db: Database, sql: string, records: readonly object[]) {
-  const insert = db.prepare<unknown, [Record<string, string | number | null>]>(
+  using insert = db.prepare<unknown, [Record<string, string | number | null>]>(
     sql
   );
   let added = 0;
