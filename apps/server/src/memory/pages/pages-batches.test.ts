@@ -20,28 +20,27 @@ import {
 } from "../store/memory-paths";
 import { pages } from "./pages";
 
-const fact = (id: string, area: string): Observation =>
-  ({
-    area,
-    at: "2026-10-20T10:00:00.000Z",
-    confidence: 1,
-    date: "2026-10-20",
-    id,
-    importance: 2,
-    madeBy: { ...madeBy, unitHash: "0123456789abcdef" },
-    quote: "q",
-    schemaVersion: 1,
-    source: { channel: "notes", ref: "n:0" },
-    speaker: "person:me",
-    subjects: [],
-    text: `A fact about ${area}.`,
-    type: "news",
-    tz: "UTC",
-    unit: "unit_000000000001",
-    validFrom: null,
-    validTo: null,
-    when: null,
-  }) as Observation;
+const fact = (id: string, area: string): Observation => ({
+  area,
+  at: "2026-10-20T10:00:00.000Z",
+  confidence: 1,
+  date: "2026-10-20",
+  id,
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "0123456789abcdef" },
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "notes", ref: "n:0" },
+  speaker: "person:me",
+  subjects: [],
+  text: `A fact about ${area}.`,
+  type: "news",
+  tz: "UTC",
+  unit: "unit_000000000001",
+  validFrom: null,
+  validTo: null,
+  when: null,
+});
 
 test("pages-written-per-batch: a page is on disk as its batch ends, so a run killed in a later page keeps it and the next run asks only for that page", async () => {
   // The run reports what changed since the data repo's last commit: this copy is a repo for the test.
@@ -103,7 +102,7 @@ test("pages-written-per-batch: a page is on disk as its batch ends, so a run kil
     expect(existsSync(shed)).toBe(false);
     // The next run asks only for the page that failed, then an unchanged run asks nothing and writes nothing.
     ask.mockClear();
-    ask.mockResolvedValue({} as never);
+    ask.mockResolvedValue({});
     await pages({ recordCorrections });
     expect(ask.mock.calls.map((c) => c[0].input)).toMatchObject([
       { page: { ref: "area:shed" } },

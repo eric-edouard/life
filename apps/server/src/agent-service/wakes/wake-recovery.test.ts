@@ -281,15 +281,14 @@ test("an agent he stopped mid-turn gets no reminder when that turn ends without 
 test("a run launched whose session write fails is still watched: its turn is not failed, and ends when the run does", async () => {
   const { agentService, fake, turns } = setup();
   const run = agentService.db.run.bind(agentService.db);
-  const failing = spyOn(agentService.db, "run").mockImplementation(((
-    sql: string,
-    ...rest: never[]
-  ) => {
-    if (sql.startsWith("insert into session")) {
-      throw new Error("database is locked");
+  const failing = spyOn(agentService.db, "run").mockImplementation(
+    (sql: string, ...rest: never[]) => {
+      if (sql.startsWith("insert into session")) {
+        throw new Error("database is locked");
+      }
+      return run(sql, ...rest);
     }
-    return run(sql, ...rest);
-  }) as never);
+  );
   fake.holdBegun();
   const id = await started(agentService, "matter_b013");
   failing.mockRestore();

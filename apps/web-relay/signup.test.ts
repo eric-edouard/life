@@ -46,7 +46,7 @@ function deskWith(txt?: Txt, onNewName?: (name: NewName) => void) {
     },
     secret: Buffer.alloc(32, 1),
     store,
-  } as never);
+  });
   const later = (ms: number) => {
     ahead += ms;
   };
@@ -191,7 +191,7 @@ test("relay-signup-proof: a challenge is one Mac's, holds a day, and outlives no
         keyId: "",
         op: "signup",
         ...over,
-      } as never,
+      },
       from
     );
   expect(await ask({ accountUri: 'https://evil.example/acct/1";x' })).toEqual({
@@ -306,7 +306,7 @@ test("relay-empty-name-apex: empty name is refused without writing DNS, freshNam
     },
     secret: Buffer.alloc(32, 2),
     store,
-  } as never);
+  });
   const mac11 = "f".repeat(64);
   const { challenge } = (await restarted.answer(
     { op: "challenge" },

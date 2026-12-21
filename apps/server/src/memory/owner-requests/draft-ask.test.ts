@@ -374,7 +374,7 @@ test("a mail draft has no chat: its addresses as given, and a reply quotes the m
       send: async () => ["g1"],
       takes: () => TAKES_ALL,
     },
-  } as Descriptor;
+  };
   const draft = {
     channel: "mail",
     from: "me@example.com",

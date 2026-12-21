@@ -181,7 +181,7 @@ test("Undo while the send his answer started is under way: refused with nothing 
   const { id } = await card();
   let deliver = (_: string[]) => undefined as unknown;
   const handed = new Promise<string[]>((r) => {
-    deliver = r as never;
+    deliver = r;
   });
   let started = () => undefined as unknown;
   const delivering = new Promise((r) => {

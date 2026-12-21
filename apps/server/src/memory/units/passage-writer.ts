@@ -327,7 +327,7 @@ function preparePassages(
       refreshed.events.filter((e) => e.source === source),
       r.from,
       r.to,
-      { [source]: active[source as keyof Readers] }
+      { [source]: active[source] }
     )
   );
   const bounds = runBoundsOf(expanded);

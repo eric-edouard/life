@@ -398,17 +398,15 @@ test("a request's draft gets its chat as its network shows it, reading nothing; 
     chat: "33600000001@s.whatsapp.net",
     to: "Kit Moreau",
   };
-  const shown = (d: typeof draft | { channel: string; to: string }) =>
-    withNetworkIdentity(
-      { confirm: [], draft: d, ref: "dec_1" } as {
-        confirm: never[];
-        draft: typeof d;
-        networkIdentity?: NetworkIdentity | null;
-        ref: string;
-      },
-      new Map(),
-      kitPeople
-    ).networkIdentity;
+  const shown = (d: typeof draft | { channel: string; to: string }) => {
+    const card: {
+      confirm: never[];
+      draft: typeof d;
+      networkIdentity?: NetworkIdentity | null;
+      ref: string;
+    } = { confirm: [], draft: d, ref: "dec_1" };
+    return withNetworkIdentity(card, new Map(), kitPeople).networkIdentity;
+  };
   expect(shown(draft)).toMatchObject({
     chat: draft.chat,
     network: "WhatsApp",

@@ -137,7 +137,7 @@ function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
     );
     return line && `Screens yesterday: ${line}`;
   } catch (e) {
-    rec.error(e as Error, { step: "memory.nightly.screen" });
+    rec.error(e, { step: "memory.nightly.screen" });
     return "";
   }
 }

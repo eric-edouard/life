@@ -7,7 +7,7 @@ export const windowsCloudFolders = (
   env: Record<string, string | undefined>
 ) => {
   const oneDrives = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
-    .flatMap((name) => (env[name] ? [env[name] as string] : []))
+    .flatMap((name) => (env[name] ? [env[name]] : []))
     .filter((path, i, all) => all.indexOf(path) === i);
   // Windows' own separator, whatever system this runs on: these are Windows paths.
   const mine = home.replace(TRAILING_SEP, "");

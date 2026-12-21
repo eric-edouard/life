@@ -37,7 +37,7 @@ describe("night voice naming", (): void => {
       spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
         counts: { conversations: 0, parts: 0 },
         parts: [],
-      } as never),
+      }),
       spyOn(summaryWriter, "conversationSummaries").mockResolvedValue(
         undefined as never
       ),
@@ -46,7 +46,7 @@ describe("night voice naming", (): void => {
       ),
     ];
     const logged = spyOn(logs, "log").mockImplementation(
-      ((): undefined => undefined) as never
+      (): undefined => undefined
     );
     const before = settings().voiceNaming;
     setSettings({ voiceNaming: true });

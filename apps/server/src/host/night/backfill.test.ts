@@ -257,9 +257,7 @@ it("backfill-failure-surfaces: a failing week fails its job (logged, thrown to i
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
   const logs = await import("../../core/log");
-  const logged = spyOn(logs, "log").mockImplementation(
-    (() => undefined) as never
-  );
+  const logged = spyOn(logs, "log").mockImplementation(() => undefined);
   const failing = madeUp({ episodes: async () => ({ failed: 1 }) });
   try {
     await expect(backfill(NOW, failing.steps)).rejects.toThrow();

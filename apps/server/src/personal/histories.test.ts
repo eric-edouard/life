@@ -24,7 +24,6 @@ import { Correction } from "../records/correction";
 import type { History } from "../records/history";
 import type { SourceEvent } from "../records/source";
 import { periodWorld } from "../test-data/period-world";
-import type { MonthCalls } from "./histories";
 import {
   hasStoryNow,
   historyPath,
@@ -276,7 +275,7 @@ test("a story's digest holds the months through the newest month's year, at most
 
 test("a night takes the newest months first, within its calls; a failed source reads nothing", async () => {
   const pending = (month: string, calls: number) => ({
-    m: { calls: new Array(calls).fill({}), inputs: month, month } as MonthCalls,
+    m: { calls: new Array(calls).fill({}), inputs: month, month },
   });
   const byMonth = {
     at: (p: ReturnType<typeof pending>) => p.m.month,

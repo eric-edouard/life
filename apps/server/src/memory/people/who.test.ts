@@ -419,7 +419,7 @@ test("a lifelog person id is who the id resolves to, else who the name lifelog g
 test("a voice card's subject is its ref up to the first ~, whatever suggestion it carries", () => {
   const no = { names: new Map(), refOf: (r: string) => r, resolve: () => null };
   const item = { id: "g1", voices: [{ jobId: "j1", speakerLabel: "A" }] };
-  const ref = voiceConfirmationRefOf(no as never, item as never);
+  const ref = voiceConfirmationRefOf(no, item as never);
   expect(requestSubjectOf(ref)).toBe("voice:g1");
   expect(ref.startsWith(`${requestSubjectOf(ref)}~`)).toBe(true);
   expect(requestSubjectOf("dec_1")).toBe("dec_1");

@@ -87,11 +87,8 @@ export function readStoredNetworkReach(
       .all()
       .map((r) => [r.source, reachOfRow(r)])
   );
-  return new Map(
-    sources.map((s) => [
-      s,
-      rows.get(s) ?? ({ state: "unknown" } as NetworkReach),
-    ])
+  return new Map<string, NetworkReach>(
+    sources.map((s) => [s, rows.get(s) ?? { state: "unknown" }])
   );
 }
 

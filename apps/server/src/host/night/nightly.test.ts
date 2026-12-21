@@ -170,7 +170,7 @@ it("the night skips publishUnits when a source failed and publishes before episo
     failed: ["mail"],
   } as never);
   const published = spyOn(mods.writer, "publishUnits").mockResolvedValue(
-    undefined as never
+    undefined
   );
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
@@ -227,7 +227,7 @@ it("checks that cannot be read are logged and the report has none: the night is 
       error: (e: Error, extra?: unknown) => {
         errors.push([e.message, extra]);
       },
-    } as never);
+    });
     expect(list).toStrictEqual([]);
     expect(errors).toStrictEqual([["boom", { step: "memory.nightly.checks" }]]);
   } finally {
@@ -247,7 +247,7 @@ it("the report's checks leave out the ending checks, keep every other one", asyn
   try {
     const list = await readRequestsForNightReport({
       error: () => undefined,
-    } as never);
+    });
     expect(list.map((c) => c.ref)).toStrictEqual(["person:zed"]);
   } finally {
     listed.mockRestore();
@@ -343,7 +343,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
     } as never),
     spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
     spyOn(mods.gather, "gather").mockResolvedValue({ failed: [] } as never),
-    spyOn(mods.writer, "publishUnits").mockResolvedValue(undefined as never),
+    spyOn(mods.writer, "publishUnits").mockResolvedValue(undefined),
     spyOn(mods.contacts, "writeContactPeople").mockReturnValue(
       undefined as never
     ),
@@ -428,30 +428,29 @@ it("whatisnew-same-as-before: the night's new observations, key lines, retiremen
     ref: string,
     made: typeof madeBy,
     over: Partial<Observation> = {}
-  ): Observation =>
-    ({
-      area: "area-test",
-      at: "2031-07-08T19:30:00.000Z",
-      confidence: 0.9,
-      date: "2031-07-08",
-      id,
-      importance: 3,
-      madeBy: { ...made, unitHash: u2.hash },
-      modality: "fact",
-      quote: "made up",
-      schemaVersion: 1,
-      source: { channel: "whatsapp", ref },
-      speaker: "person:test-ana",
-      subjects: [],
-      text: `Fact ${id}.`,
-      type: "news",
-      tz: "Europe/Paris",
-      unit: u2.id,
-      validFrom: "2031-07-08",
-      validTo: null,
-      when: null,
-      ...over,
-    }) as Observation;
+  ): Observation => ({
+    area: "area-test",
+    at: "2031-07-08T19:30:00.000Z",
+    confidence: 0.9,
+    date: "2031-07-08",
+    id,
+    importance: 3,
+    madeBy: { ...made, unitHash: u2.hash },
+    modality: "fact",
+    quote: "made up",
+    schemaVersion: 1,
+    source: { channel: "whatsapp", ref },
+    speaker: "person:test-ana",
+    subjects: [],
+    text: `Fact ${id}.`,
+    type: "news",
+    tz: "Europe/Paris",
+    unit: u2.id,
+    validFrom: "2031-07-08",
+    validTo: null,
+    when: null,
+    ...over,
+  });
   const list = [
     // Old, then read again under a new run (same line: not new), then superseded by a new one.
     obs("obs_000000000001", "w1", before, {

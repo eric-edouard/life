@@ -112,7 +112,7 @@ test("a spoken sentence carries its clip; a clip the voice server cannot give le
         "unit_000000000001",
         [turnOf(0, "unknown:speaker", "ask Bastien about the tiles")],
       ],
-    ]) as never
+    ])
   );
   const clip = {
     at: "2026-11-01T09:00:00.000Z",
@@ -135,7 +135,7 @@ test("a spoken sentence carries its clip; a clip the voice server cannot give le
             },
           ],
         ],
-      ]) as never
+      ])
     );
     const [withClip] = [
       ...(await readNameContexts(wanted, people, held)).values(),
@@ -504,7 +504,7 @@ test("a spoken sentence whose turn he cut words in keeps its line and no clip: t
     ref: `job-1:0@${at}`,
   };
   const spoken = spyOn(unitWords, "spokenLines").mockResolvedValue(
-    new Map([["unit_000000000001", [said]]]) as never
+    new Map([["unit_000000000001", [said]]])
   );
   const clipRead = spyOn(voiceSpeakers, "readTurnClip");
   const clip = {

@@ -47,7 +47,7 @@ test("a matter's text is asked once: picks and nones are stored and read back", 
       goal: { at: "", by: "life", text: "A new lease" },
     });
     const vague = view("Follow up");
-    const twin = { ...lease, id: "matter_twin" } as MatterView;
+    const twin = { ...lease, id: "matter_twin" };
     expect((await pickIcons(itemsOf([lease, vague, twin]))).picked).toBe(2);
     expect(ask).toHaveBeenCalledTimes(1);
     // One call, the second of one text never shown; the fallback never offered.
@@ -61,7 +61,7 @@ test("a matter's text is asked once: picks and nones are stored and read back", 
     // Asked again only when its text changes.
     await pickIcons(itemsOf([lease, vague]));
     expect(ask).toHaveBeenCalledTimes(1);
-    const renamed = { ...lease, name: "Matter 1: home" } as MatterView;
+    const renamed = { ...lease, name: "Matter 1: home" };
     expect(iconNow(renamed, readIconPicks())).toBeUndefined();
     await pickIcons(itemsOf([renamed]));
     expect(ask).toHaveBeenCalledTimes(2);

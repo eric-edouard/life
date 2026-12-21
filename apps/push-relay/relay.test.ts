@@ -161,7 +161,7 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
   const privateKeyPem = privateKey.export({
     format: "pem",
     type: "pkcs8",
-  }) as string;
+  });
   const env: Record<string, string> = {
     APNS_KEY_ID: keyId,
     APNS_PRIVATE_KEY: privateKeyPem,

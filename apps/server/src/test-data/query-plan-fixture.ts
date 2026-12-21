@@ -71,7 +71,7 @@ const recordOnProto = (
   proto.run = function run(this: Database, sql, ...rest) {
     record(this, sql, 1);
     return original.run.call(this, sql, ...rest);
-  } as typeof proto.run;
+  };
 };
 
 /** Restores the SQLite prototype and stops counting: later runs leave a closed window's entries as they were. */

@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setSettings, settings } from "../../core/settings";
-import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
 import { readConversations } from "../../sources/voice-server/voice-turns";
@@ -88,7 +87,7 @@ const line = (
       reply: { voices },
       schemaVersion: 1,
       starts: [0],
-    } as ModelAnalysisResult,
+    },
     firstAt,
     folder
   );
@@ -252,7 +251,7 @@ test("a guess shows in fetch only: the lines the other steps read never carry it
         },
         schemaVersion: 1,
         starts: [0],
-      } as ModelAnalysisResult,
+      },
       at(0)
     );
     const shown = await readFetch("c1", 0, 10, open);

@@ -11,10 +11,10 @@ it("unknown command or flag exits 2 with help", async (): Promise<void> => {
   const origErr = console.error;
   const origWrite = process.stderr.write.bind(process.stderr);
   console.error = (...parts: unknown[]) => said.push(parts.join(" "));
-  process.stderr.write = ((chunk: string | Uint8Array) => {
+  process.stderr.write = (chunk: string | Uint8Array) => {
     said.push(String(chunk));
     return true;
-  }) as typeof process.stderr.write;
+  };
   try {
     expect(await runCli(["no-such-command"])).toBe(2);
     expect(said.join("")).toContain("change-todo-item");
@@ -32,7 +32,7 @@ it("subcommand usage errors exit 2 via exitOverride", async (): Promise<void> =>
   const origErr = console.error;
   const origWrite = process.stderr.write.bind(process.stderr);
   console.error = () => undefined;
-  process.stderr.write = (() => true) as typeof process.stderr.write;
+  process.stderr.write = () => true;
   try {
     expect(await runCommander(buildMemoryCommand, ["fetch"])).toBe(2);
     expect(await runCommander(buildMemoryCommand, ["search", "--bogus"])).toBe(

@@ -170,16 +170,14 @@ const waitingRequestIds = async (
 };
 
 test("a merged request's answer wakes both agents", async () => {
-  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
-    readChat as never
-  );
+  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(readChat);
   const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const asker = await waiting(DAY);
   await pastFirstRequest(agentService, on(agentService, holder));
   pollAnswers(agentService);
   const held = on(agentService, holder);
-  await submitAgentRequest(agentService, held, card(holder) as never);
+  await submitAgentRequest(agentService, held, card(holder));
   const w = await ask(asker);
   advance(MIN);
   const merged = await submitAgentRequest(
@@ -188,7 +186,7 @@ test("a merged request's answer wakes both agents", async () => {
     {
       ...card(holder),
       merges: w.id,
-    } as never
+    }
   );
   advance(MIN);
   // The merged card's agent waits on the combined card, and on a card of its own asked since, each shown once.
@@ -276,16 +274,14 @@ test("a paired holder's merge: his answer wakes the registered agent whose card 
 });
 
 test("an agent service holder's merge: the paired agent whose card it merged hears his answer, without the holder's words", async () => {
-  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
-    readChat as never
-  );
+  const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(readChat);
   const { agentService, waiting } = setup();
   const holder = await waiting(DAY);
   const plan = await pastFirstRequest(agentService, on(agentService, holder));
   pollAnswers(agentService);
   const from = clock();
   const held = on(agentService, holder);
-  await submitAgentRequest(agentService, held, card(holder) as never);
+  await submitAgentRequest(agentService, held, card(holder));
   const w = await askPaired();
   advance(MIN);
   const merged = await submitAgentRequest(
@@ -295,7 +291,7 @@ test("an agent service holder's merge: the paired agent whose card it merged hea
       ...card(holder),
       merges: w.id,
       onSilence: "skip",
-    } as never
+    }
   );
   advance(MIN);
   await answerSubmittedRequest(merged.id, ["skip"]);

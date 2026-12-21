@@ -55,7 +55,7 @@ import setupCss from "./setup/setup.css" with { type: "file" };
 
 /** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
  * icons' are. */
-const PAGE = setupHtml as unknown as string;
+const PAGE = setupHtml;
 
 /** Setup's page: its static files, embedded in the exe (`with { type: "file" }`) and served as they are. */
 const STATIC: Record<string, { file: string; type: string }> = {

@@ -16,7 +16,6 @@ import {
   readReplyPath,
 } from "../memory/store/memory-paths";
 import type { Appointment } from "../records/appointment";
-import type { ModelAnalysisResult } from "../records/model-analysis-result";
 import { Observation } from "../records/observation";
 import * as sourceCalendar from "../sources/calendar/google-calendar-events";
 import * as push from "../sources/voice-server/voice-server-push";
@@ -138,7 +137,7 @@ export const agreed = (
       schemaVersion: 1,
       starts: [0],
       unit: "unit_0000000000aa",
-    } as ModelAnalysisResult,
+    },
     at
   );
 export const writeNightAppointments = (list: Appointment[]) =>

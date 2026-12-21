@@ -518,7 +518,7 @@ it("a closed card on the page: a second poll with nothing changed reads no peopl
     now,
     via: "connector",
   });
-  const readPeople = spies[1] as ReturnType<typeof spyOn>;
+  const readPeople = spies[1];
   const first = (await readLifeConversation()) as { version: string };
   const reads = readPeople.mock.calls.length;
   expect(await readLifeConversation({ ifNot: first.version })).toMatchObject({

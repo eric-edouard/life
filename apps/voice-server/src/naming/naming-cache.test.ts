@@ -235,7 +235,7 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
       workers.push(worker);
       return worker;
     });
-    globalThis.Worker = spawn as unknown as typeof Worker;
+    globalThis.Worker = spawn;
     const now = clock().getTime();
     setSystemTime(now);
     try {
@@ -356,7 +356,7 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     workers.push(entry);
     return worker;
   });
-  globalThis.Worker = spawn as unknown as typeof Worker;
+  globalThis.Worker = spawn;
   try {
     const queue = cache();
     // Start a map build and never finish it (simulating slow 3D PCA).

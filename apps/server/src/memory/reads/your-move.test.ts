@@ -497,7 +497,7 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
     today: "2026-11-28",
   });
   expect(hidden(solo.matters[0] as never)).toBe(true);
-  expect(hidden({ ...MATTER, openSteps: [WAIT] } as never)).toBe(true);
+  expect(hidden({ ...MATTER, openSteps: [WAIT] })).toBe(true);
 });
 
 test("card sort: with no reading, a step due within 3 days blocks; one due later does not", () => {

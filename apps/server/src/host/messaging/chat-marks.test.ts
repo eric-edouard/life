@@ -376,8 +376,10 @@ test("each write raises seq and keeps at most 200 changed entries", async () => 
 });
 
 /** The same source before its @lid map knew Ben's phone JID: the @lid is its own key. */
-const beforeLidMap = () =>
-  ({ ...fake, readChatKeyOf: () => (key: string) => key }) as MessagingReads;
+const beforeLidMap = () => ({
+  ...fake,
+  readChatKeyOf: () => (key: string) => key,
+});
 
 test("stored keys fold through readChatKeyOf at read: marks under a @lid apply to its phone-JID chat", async () => {
   await changeLocalChatState(

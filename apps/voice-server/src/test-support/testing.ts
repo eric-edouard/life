@@ -607,7 +607,7 @@ export const providerTranscript = {
 export function storeEdit(db: Db, row: typeof ownerEdits.$inferInsert) {
   db.transaction((tx) => {
     tx.insert(ownerEdits).values(row).run();
-    logChange(tx, "edit", [row.id as string]);
+    logChange(tx, "edit", [row.id]);
     const from = row.at ?? row.from;
     if (from) {
       markDirty(tx, pendantSources(tx), [+from, +(row.to ?? from)]);

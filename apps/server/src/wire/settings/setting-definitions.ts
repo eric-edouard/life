@@ -439,7 +439,7 @@ type ScopeChoice = { allowed?: string[]; selection?: unknown } | undefined;
  * removed (back to the defaults he chose) does not. Pure.
  */
 function scopeChoiceOf(value: unknown): ScopeChoice {
-  return isObject(value) ? (value as ScopeChoice) : undefined;
+  return isObject(value) ? value : undefined;
 }
 
 function scopesOf(value: unknown): Record<string, ScopeChoice> {

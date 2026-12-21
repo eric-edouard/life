@@ -178,7 +178,7 @@ test("long-poll-wait: a hold's reads never overlap; its deadline during a read a
         nextPollMs: 1000,
         resultType: "complete",
         truncated: false,
-      } as never;
+      };
     }
   );
   try {

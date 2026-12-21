@@ -65,7 +65,7 @@ const writeStderr = (message: string): void => {
 const signInVoiceChatgpt = async ({
   codexHome = voiceCodexHome(),
   ensureCodex = ensureManagedCodex,
-  execve = process.execve as NonNullable<typeof process.execve>,
+  execve = process.execve,
   mkdir = mkdirSync,
   onError = writeStderr,
 }: {
@@ -93,6 +93,10 @@ const signInVoiceChatgpt = async ({
   }
   mkdir(codexHome, { mode: 0o700, recursive: true });
   if (isMac) checkCodexHome(codexHome);
+  if (!execve) {
+    onError("process.execve is unavailable on this platform.");
+    return EXIT_FAILED;
+  }
   execve(
     codex,
     [codex, "login"],

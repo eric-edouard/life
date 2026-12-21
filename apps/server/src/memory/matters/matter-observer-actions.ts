@@ -550,14 +550,14 @@ function buildMutateDrafts(
       primary,
       projects,
       title: a.title,
-    } as MatterEventDraft);
+    });
     if (sources.length > 1 || Object.keys(extra).length > 0) {
       drafts.push({
         ...extra,
         ...base,
         kind: "revised",
         refs: sources,
-      } as MatterEventDraft);
+      });
     }
   } else {
     if (a.action === "reopen") {
@@ -581,7 +581,7 @@ function buildMutateDrafts(
       kind: "revised",
       policyHash,
       refs: sources,
-    } as MatterEventDraft);
+    });
   }
   drafts.push(...stepDraftsOf(matterId, existing, a.steps, sources, at, goal));
   if (a.watch !== undefined) {
@@ -600,7 +600,10 @@ function targetOf(
   const primary =
     existing?.primary ??
     sources.find((s) => s.ref === primaryRef) ??
-    (sources[0] as RawRef);
+    sources[0];
+  if (!primary) {
+    throw new Error("matter action has no primary source");
+  }
   let watchNow = existing?.watch;
   if (a.watch !== undefined) {
     watchNow = a.watch ? { ...a.watch, since: at } : undefined;
@@ -703,7 +706,7 @@ export async function rewriteActionRefs(
     const idx = rawRefs.findIndex(
       (x, j) => nextRefs[j] !== x && x.ref === primaryRef
     );
-    const next = (
+    const next =
       "sources" in a
         ? {
             ...a,
@@ -712,8 +715,7 @@ export async function rewriteActionRefs(
               ? { primary: nextRefs[idx]?.ref }
               : {}),
           }
-        : { ...a, refs: nextRefs }
-    ) as ObserverAction;
+        : { ...a, refs: nextRefs };
     cited.push(next);
     const existingRefs = new Set(
       next.action === "revise"
@@ -733,8 +735,6 @@ export async function rewriteActionRefs(
   await rereadCitedRefs(toReread, storedRefs, readInRun, readers.source);
   return cited.map((a) => {
     const clean = withoutLifeQuotesOn(refsOfAction(a), readInRun);
-    return (
-      "sources" in a ? { ...a, sources: clean } : { ...a, refs: clean }
-    ) as ObserverAction;
+    return "sources" in a ? { ...a, sources: clean } : { ...a, refs: clean };
   });
 }

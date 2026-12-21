@@ -64,7 +64,7 @@ function logWith(rests: Record<string, RawRef[]>) {
           owes: "owner",
           refs: rest,
           text: "Answer Ana",
-        } as Parameters<typeof appendMatterEvent>[0],
+        },
         { file }
       );
     }
@@ -129,7 +129,7 @@ it("junked-mail-closes-matter: his reopen stays final", () => {
       kind: "reopened",
       matterId: "matter_00000000a003",
       refs: [],
-    } as Parameters<typeof appendMatterEvent>[0],
+    },
     { file }
   );
   expect(matters(file)[0]?.lifecycle).toBe("open");
@@ -156,7 +156,7 @@ it("junked-mail-closes-matter: a later reading's source counts, and one mail sti
       matterId: "matter_00000000a004",
       refs: [CHAT],
       title: "Pay the redelivery fee",
-    } as Parameters<typeof appendMatterEvent>[0],
+    },
     { file }
   );
   expect(

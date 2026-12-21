@@ -185,8 +185,8 @@ export function saveArtifactDraft(
 
   return withSyncLock(lockPathOf(baseDir), () => {
     const nowIso = clock().toISOString();
-    const artifactId = input.artifactId ?? (randomIdOf("art") as ArtifactId);
-    const revisionId = randomIdOf("rev") as ArtifactRevisionId;
+    const artifactId = input.artifactId ?? randomIdOf("art");
+    const revisionId = randomIdOf("rev");
     const draftDir = draftDirOf(baseDir, artifactId);
     const revDir = revisionDirOf(baseDir, artifactId, revisionId);
 

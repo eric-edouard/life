@@ -270,7 +270,7 @@ export function pageProcessor(
       ? await send(sourceId, fragment, w)
       : "unavailable";
     if (outcome === "unavailable" || outcome === "held") {
-      return { kind: outcome === "held" ? "held" : "stop", waiting } as Step;
+      return { kind: outcome === "held" ? "held" : "stop", waiting };
     }
     return {
       kind: "moved",

@@ -717,7 +717,7 @@ async function runNightStep(
       ? tracker.step(label, () => step.run(ctx) as Promise<{ failed: number }>)
       : step.run(ctx));
     return {
-      result: result as ProcessingStepResults[ProcessingStepName],
+      result,
       state: "ok",
     };
   } catch (error) {

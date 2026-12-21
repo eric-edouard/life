@@ -248,7 +248,7 @@ test("open requests come first, soonest deadline first, each naming the agent th
   const o = line();
   const matter = (open: boolean) => ({
     id: "matter_bbbbbbbbbbbb",
-    lifecycle: (open ? "open" : "closed") as "open" | "closed",
+    lifecycle: open ? ("open" as const) : ("closed" as const),
     name: "Boiler repair",
     owedTo: [],
     projects: [] as string[],
@@ -294,7 +294,7 @@ test("open requests come first, soonest deadline first, each naming the agent th
   expect(
     requestsForOwnerOf({
       ...base,
-      matters: [{ ...matter(false), lifecycle: "closing" as never }],
+      matters: [{ ...matter(false), lifecycle: "closing" as const }],
     }).find((c) => c.ref === "dec_00000000000a")?.matter
   ).toMatchObject({ id: "matter_bbbbbbbbbbbb" });
   // A step no matter holds any more (a re-group) keeps its request; the guess, with no open matter, is not asked.

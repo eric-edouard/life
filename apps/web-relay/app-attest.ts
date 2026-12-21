@@ -77,7 +77,7 @@ export function verifyAttestation(check: AttestationCheck): void {
     throw new Error("attestation incomplete");
   }
   const leaf = appleLeafOf(
-    x5c as Buffer[],
+    x5c,
     check.rootPem ?? APPLE_APP_ATTEST_ROOT,
     (check.now ?? new Date()).getTime()
   );

@@ -76,7 +76,7 @@ test("draft-shown-twice: a bubble's id goes with its handed step, before the pat
       chat: "!mai",
       text: "On my way",
       to: "Mai",
-    } as StoredDraft,
+    },
     "dec_2",
     {
       bytes: [],

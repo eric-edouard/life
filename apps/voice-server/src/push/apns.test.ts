@@ -47,7 +47,7 @@ const config = testConfig("http://localhost:1", {
   APNS_PRIVATE_KEY: privateKey.export({
     format: "pem",
     type: "pkcs8",
-  }) as string,
+  }),
   APNS_TEAM_ID: "TEAM123456",
   APNS_TOPIC: TOPIC,
   LIFE_TOKEN_HASH: sha256Hex("test-life-token"),
@@ -493,7 +493,7 @@ test("the topic defaults to the iPhone app's id, read from project.yml", () => {
 });
 
 test("apnsPusher retries transient transport failures up to twice and never retries HTTP 410", async () => {
-  const keyPem = privateKey.export({ format: "pem", type: "pkcs8" }) as string;
+  const keyPem = privateKey.export({ format: "pem", type: "pkcs8" });
   const delays: number[] = [];
   let attempts = 0;
   const flaky = apnsPusher(

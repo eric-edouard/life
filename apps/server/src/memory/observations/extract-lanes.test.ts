@@ -58,15 +58,15 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
   const aLane = new Promise<void>((resolve) => {
     aDown = () => resolve();
   });
-  const writes = spyOn(reading, "recordReading").mockImplementation(((
-    o: Parameters<typeof recordReading>[0]
-  ) => {
-    const out = recordReading(o);
-    if (existsSync(EXTRACTED) && extractedUnits().includes(a.unit.id)) {
-      aDown();
+  const writes = spyOn(reading, "recordReading").mockImplementation(
+    (o: Parameters<typeof recordReading>[0]) => {
+      const out = recordReading(o);
+      if (existsSync(EXTRACTED) && extractedUnits().includes(a.unit.id)) {
+        aDown();
+      }
+      return out;
     }
-    return out;
-  }) as typeof recordReading);
+  );
   const ask = spyOn(llm, "askOnce").mockImplementation((async (o: {
     input: { episodes: { units: { id: string }[] }[] };
   }) => {
@@ -99,7 +99,7 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
     expect(ask).toHaveBeenCalledTimes(2);
 
     ask.mockClear();
-    ask.mockResolvedValue({ observations: [] } as never);
+    ask.mockResolvedValue({ observations: [] });
     expect(await extract(evidence, noMatters)).toMatchObject({ read: 1 });
     expect(ask).toHaveBeenCalledTimes(1);
     expect(extractedUnits()).toEqual([a.unit.id, b.unit.id]);

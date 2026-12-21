@@ -4,10 +4,10 @@ import { edSignatureOf, isSignedBy } from "./check-mac-update";
 
 /** A made-up Sparkle key pair: the raw public half in base64, as SUPublicEDKey holds it, and a signer. */
 async function keyPair() {
-  const pair = (await crypto.subtle.generateKey("Ed25519", true, [
+  const pair = await crypto.subtle.generateKey("Ed25519", true, [
     "sign",
     "verify",
-  ])) as CryptoKeyPair;
+  ]);
   const raw = await crypto.subtle.exportKey("raw", pair.publicKey);
   return {
     publicKey: Buffer.from(raw).toString("base64"),

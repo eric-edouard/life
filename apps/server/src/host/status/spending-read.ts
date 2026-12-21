@@ -8,12 +8,7 @@ import {
 import { clock, daysBefore } from "../../core/clock";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
-import type {
-  Basis,
-  SpendKind,
-  SpendProvider,
-  TurnSpent,
-} from "../../memory/runs/spends";
+import type { Basis, TurnSpent } from "../../memory/runs/spends";
 import { spendOfTurn } from "../../memory/runs/spends";
 import { dayNow, dayRange } from "../../memory/time/zone-store";
 import type { RegisteredAgents } from "../agents/registered-agents";
@@ -206,11 +201,11 @@ export async function readModelSpending(month = dayNow().slice(0, 7)) {
         : {
             meteredUsageCost: amountOf(k.billedUsd, "meteredUsageCost"),
           }),
-      kind: k.kind as SpendKind,
+      kind: k.kind,
       ...(k.tokens > 0 ? { tokens: k.tokens } : {}),
     })),
     byProvider: providers.map((p) => ({
-      provider: p.provider as SpendProvider,
+      provider: p.provider,
       ...(p.basis === "meteredUsageCost"
         ? { meteredUsageCost: amountOf(p.billedUsd, "meteredUsageCost") }
         : meteredUsageCostWhenPositive(p.billedUsd)),

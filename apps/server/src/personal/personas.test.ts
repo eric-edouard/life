@@ -496,7 +496,7 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
     nameOf: (r: string) =>
       ({ [ana]: "Test Pa", [bo]: "Test Pb" })[r] ?? real.nameOf(r),
     resolve: (s: string) => ({ "+1": ana, "+2": bo })[s] ?? real.resolve(s),
-  } as typeof real;
+  };
   const peopleSpy = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     people
   );

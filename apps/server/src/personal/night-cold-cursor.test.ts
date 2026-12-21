@@ -50,7 +50,7 @@ test("night-cold-cursor-zero-calls: an unchanged night reads no source; a cold c
     ...real,
     nameOf: (r: string) => (r === REF ? "Test Cold" : real.nameOf(r)),
     resolve: (s: string) => (s === "+7" ? REF : real.resolve(s)),
-  } as typeof real;
+  };
   const peopleSpy = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
     people
   );

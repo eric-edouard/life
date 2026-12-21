@@ -30,7 +30,7 @@ async function startedOn(subject: Partial<AgentChange>) {
     folder,
     runtime: "claude",
     ...subject,
-  } as AgentChange);
+  });
   return r?.agent_id ?? "";
 }
 const stopped = async (id: string) => {

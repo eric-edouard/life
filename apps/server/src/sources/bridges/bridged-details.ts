@@ -71,8 +71,7 @@ interface Ctx {
   self: string;
 }
 
-const contentOf = (e: MatrixEvent) =>
-  (matrixEventJsonOf(e.json).content ?? {}) as Record<string, unknown>;
+const contentOf = (e: MatrixEvent) => matrixEventJsonOf(e.json).content ?? {};
 
 /** A chat reaction's or sticker's row from its event, `removed` 1 for its redaction's; none for the bridge's own room. */
 function rowOf(e: MatrixEvent, ctx: Ctx, removed: number) {

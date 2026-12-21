@@ -209,7 +209,7 @@ function editedOf(db: Database, r: MessageRow, d: DetailsRow[]) {
   const editedAt = d.findLast((x) => x.editedAt)?.editedAt;
   return {
     approximate: !editedAt,
-    at: editedAt ?? (versions.at(-1)?.seenAt as string),
+    at: editedAt ?? versions.at(-1)?.seenAt ?? "",
     versions: versions.length,
   };
 }

@@ -265,7 +265,7 @@ function call(name: string, args: Record<string, unknown>) {
   if (!tool) {
     throw new Error(`no ${name}: is a messaging source on?`);
   }
-  return tool.run(args as never, {} as never) as Promise<any>;
+  return tool.run(args, {} as never) as Promise<any>;
 }
 
 // The 4 ms warm list target is the plan’s (docs/plans/2026-12-10-chat-10x/plan.md); cold budgets stay as measured.

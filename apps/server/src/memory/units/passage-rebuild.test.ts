@@ -101,7 +101,7 @@ test("what he told Life is written again as passages under the told-life source"
   expect(read).toBeDefined();
   const out = await rebuildPassages(
     { from: day, to: day },
-    { sources: () => ({ [TOLD_LIFE_NAME]: read as never }) }
+    { sources: () => ({ [TOLD_LIFE_NAME]: read }) }
   );
   expect(out.failed).toBe(0);
   expect(readPassages().some((p) => p.id.startsWith("told-life|"))).toBe(true);

@@ -661,7 +661,7 @@ test("queued short conversations are always worth naming, carry recurring eviden
     1,
     s.where,
     stepOf((arg) => {
-      seen.push((arg as NamingInput).day);
+      seen.push(arg.day);
       return { voices: [] };
     })
   );

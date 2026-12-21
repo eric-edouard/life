@@ -531,16 +531,19 @@ test("owner-pin-lines-ignored: retired direction and importance corrections pars
   expect(view?.important).toBe(false);
 });
 
-const step = (ref: string, at: string, over: Partial<MatterStepNow> = {}) =>
-  ({
-    at,
-    day: at.slice(0, 10),
-    kind: "to_do",
-    quote: "",
-    ref,
-    text: "",
-    ...over,
-  }) as MatterStepNow;
+const step = (
+  ref: string,
+  at: string,
+  over: Partial<MatterStepNow> = {}
+): MatterStepNow => ({
+  at,
+  day: at.slice(0, 10),
+  kind: "to_do",
+  quote: "",
+  ref,
+  text: "",
+  ...over,
+});
 
 test("a closed matter ends when its last step ended, or with its last step when done by quiet; open ones have no end", () => {
   const done = step("a", "2026-10-01T10:00:00.000Z", {

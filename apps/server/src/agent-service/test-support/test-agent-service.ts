@@ -372,34 +372,33 @@ export async function withMatters<T>(views: unknown[], f: () => Promise<T>) {
 }
 
 /** His own to-do `id`, said today: a made-up observation. */
-export const toDo = (id: string, quote: string): Observation =>
-  ({
-    area: null,
-    at: clock().toISOString(),
-    confidence: 0.9,
-    date: dayNow(),
-    id,
-    importance: TOP_AT,
-    madeBy: {
-      engine: "claude",
-      model: "test",
-      prompt: "test",
-      run: "test",
-      unitHash: "h",
-    },
-    quote,
-    schemaVersion: 1,
-    source: { channel: "whatsapp", ref: `m-${id}` },
-    speaker: OWNER,
-    subjects: [],
-    text: quote,
-    type: "to_do",
-    tz: "UTC",
-    unit: `unit_${id.slice(4)}`,
-    validFrom: null,
-    validTo: null,
-    when: null,
-  }) as Observation;
+export const toDo = (id: string, quote: string): Observation => ({
+  area: null,
+  at: clock().toISOString(),
+  confidence: 0.9,
+  date: dayNow(),
+  id,
+  importance: TOP_AT,
+  madeBy: {
+    engine: "claude",
+    model: "test",
+    prompt: "test",
+    run: "test",
+    unitHash: "h",
+  },
+  quote,
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: `m-${id}` },
+  speaker: OWNER,
+  subjects: [],
+  text: quote,
+  type: "to_do",
+  tz: "UTC",
+  unit: `unit_${id.slice(4)}`,
+  validFrom: null,
+  validTo: null,
+  when: null,
+});
 
 interface BookLine {
   id: string;

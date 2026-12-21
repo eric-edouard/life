@@ -9,7 +9,7 @@ import { isReadableHandle } from "../identity/readable-handle";
 import { readUnitsFor } from "../units/read-units";
 import { isDirect, SOURCES, sourceOf } from "../units/sources";
 import { unitLines } from "../units/unit-lines";
-import type { HandleFrom, Message } from "../units/units";
+import type { Message } from "../units/units";
 import { conversationKeyOf, oneLineOf, UNKNOWN } from "../units/units";
 import {
   chatUnitsFor,
@@ -231,7 +231,7 @@ async function groupIdentityIn(
       const identity = groupIdentityOf(built, messages, (sender) => {
         const ref = people.resolve(
           sender,
-          built.source as HandleFrom,
+          built.source,
           conversationKeyOf(built)
         );
         return refs.has(ref ?? `${UNKNOWN}${sender}`);

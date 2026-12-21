@@ -88,10 +88,7 @@ export function healthWatch(db: Db, config: AlertConfig) {
       checkedAt = at;
       const last = lastArchiveCheck(db);
       const health = archiveHealth(db);
-      const rose = worse(
-        health,
-        (last?.fields ?? {}) as Partial<ArchiveHealth>
-      );
+      const rose = worse(health, last?.fields ?? {});
       if (rose.length > 0) {
         // A mail that throws or that Resend refuses leaves this check unrecorded: the next hour compares with the same
         // last check and mails again, rather than taking the rise as already told.

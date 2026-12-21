@@ -117,7 +117,6 @@
     "typescript/no-unnecessary-qualifier": "style",
     "typescript/no-unnecessary-template-expression": "style",
     "typescript/no-unnecessary-type-arguments": "style",
-    "typescript/no-unnecessary-type-assertion": "style",
     "typescript/no-unnecessary-type-constraint": "style",
     "typescript/no-unnecessary-type-conversion": "style",
     "typescript/no-unnecessary-type-parameters": "style",

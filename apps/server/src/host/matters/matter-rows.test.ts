@@ -68,7 +68,7 @@ test("the agent service's count: an open request on a matter's step makes its ne
 test("a person's read and read_matters take their rows from one reader, read again only when the owner request key moves", async () => {
   const open = spyOn(matterList, "openMatters").mockResolvedValue({
     matters: [],
-  } as never);
+  });
   const requestsForOwner = spyOn(
     inbox,
     "readOpenRequestsAndKey"

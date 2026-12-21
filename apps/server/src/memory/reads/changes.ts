@@ -700,7 +700,7 @@ export async function changeFeed(f: ChangeFilter = {}) {
         : {
             ...it,
             record: recordNow(it),
-            ...(it.status ? { status: whyNow(it.status as object, gone) } : {}),
+            ...(it.status ? { status: whyNow(it.status, gone) } : {}),
           };
     }),
     observedAt: clock().toISOString(),
@@ -816,7 +816,7 @@ export async function readObservation(id: string) {
     subjects: now.subjects.map((ref) => {
       const inferredPerson = inferred.get(ref);
       return {
-        filed: (o.subjects as string[]).includes(ref),
+        filed: o.subjects.includes(ref),
         inferred: inferredPerson
           ? {
               confidence: inferredPerson.confidence,

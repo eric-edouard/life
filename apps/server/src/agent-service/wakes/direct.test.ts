@@ -199,7 +199,7 @@ it("direct-watch: one without people still never closes by code; one he holds wa
       ...over,
     }) as unknown as MatterNow;
   const [nobody] = openWatchesOf(
-    [m("matter_000000000004", { watch: ending as never })],
+    [m("matter_000000000004", { watch: ending })],
     people,
     () => true
   );
@@ -271,7 +271,7 @@ it("direct-watch: one without people still never closes by code; one he holds wa
           since: at,
           triggers: [{ person: "person:test-ana" }],
         },
-      } as never),
+      }),
     ],
     people
   );

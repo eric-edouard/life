@@ -295,7 +295,7 @@ async function collect(step: CookieStep, profile: string, quit: () => boolean) {
             String((r.result as { value?: string } | undefined)?.value ?? "{}")
           ) as { storage?: Record<string, string>; url?: string }
       )
-      .catch(() => ({}) as { storage?: Record<string, string>; url?: string });
+      .catch((): { storage?: Record<string, string>; url?: string } => ({}));
     const storage = here.storage ?? {};
     const url = here.url ?? "";
     const seen = {

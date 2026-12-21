@@ -3,7 +3,6 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { paymentsChannelOf } from "../../events/event-channels";
-import type { ListenedSource } from "../../events/events";
 import type { Payment, PaymentsBackend } from "../../payments/contract";
 import type { EventFilter } from "../../records/registered-agent";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
@@ -202,9 +201,7 @@ test("a wait refuses payments off, an unknown or off channel, and keys its chann
   const { agentService, money, rewait } = await waitingOn({
     channels: ["payments"],
   });
-  agentService.sources = [
-    { ...chatSource([]), name: "phone" } as ListenedSource,
-  ];
+  agentService.sources = [{ ...chatSource([]), name: "phone" }];
   const refusals = async (...filters: Partial<EventFilter>[]) =>
     (await Promise.all(filters.map((f) => rewait(f)))).map((r) =>
       "error" in r ? r.error : null

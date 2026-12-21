@@ -248,7 +248,7 @@ test("drafts-always-styled: a chat style is made from the chat's own sample with
         writer: "owner",
       },
     ],
-  } as never);
+  });
   try {
     his[GROUP] = MIN_HIS_MESSAGES - 1;
     const want = {
@@ -280,7 +280,7 @@ test("drafts-always-styled: a chat style is made from the chat's own sample with
 test("styles-unchanged-inputs-no-call: a style made again from the same sample by the same prompt makes no call and leaves its file", async () => {
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     lines: [{ kind: "chat", quotes: [], text: "Short.", writer: "owner" }],
-  } as never);
+  });
   try {
     his[GROUP] = MIN_HIS_MESSAGES;
     const ref = chatRefOf("whatsapp", GROUP);
@@ -347,7 +347,7 @@ test("mail-draft-carries-style: an unpaged mail recipient with writing gets a ma
         writer: "owner",
       },
     ],
-  } as never);
+  });
   try {
     expect(await makeCommunicationStyle({ ref, sample: ref }, SENT, NOW)).toBe(
       "made"
@@ -526,7 +526,7 @@ test("a paged person's style made from a want or an event reads their own sample
     lines: [
       { kind: "chat", quotes: [], text: "Warm, short.", writer: "owner" },
     ],
-  } as never);
+  });
   try {
     const ana = "person:test-ana";
     expect(

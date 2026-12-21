@@ -487,10 +487,7 @@ test("retired sources (git, github) are marked retired so new installs never see
 
 test("setup leaves out Gmail, Apple Health and an export not imported; the server says so, never a client's list", () => {
   const hidden = (name: string, on: string[] = []) =>
-    isHiddenInSetupOf(
-      sourceOf(name),
-      reads({ on: new Set(on) as IntegrationReads["on"] })
-    );
+    isHiddenInSetupOf(sourceOf(name), reads({ on: new Set(on) }));
   expect(hidden("gmail")).toBe(true);
   expect(hidden("apple-health")).toBe(true);
   expect(hidden("claude")).toBe(true);

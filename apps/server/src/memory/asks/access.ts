@@ -57,7 +57,7 @@ export const accessStepsOf = (
     status:
       step.check === "disk_free"
         ? diskStatusOf(s.freeGb ?? 0, step.freeGb ?? 0)
-        : (s.statuses[step.check] ?? ("missing" as AccessStatus)),
+        : (s.statuses[step.check] ?? "missing"),
   }));
 
 /** The steps numbered in plain words, a status after each one not missing: what a phone that doesn't know the kind draws. */

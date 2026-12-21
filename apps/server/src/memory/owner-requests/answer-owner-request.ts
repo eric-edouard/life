@@ -914,8 +914,7 @@ export async function answerRequestForOwner(
       ref,
     };
   }
-  const writers: Partial<Record<string, Writer>> =
-    WRITERS[check.group as Exclude<RequestForOwnerGroup, "agent question">];
+  const writers: Partial<Record<string, Writer>> = WRITERS[check.group];
   const [option = "", ...more] = a.options;
   const write = Object.hasOwn(writers, option) ? writers[option] : undefined;
   if (!write || more.length > 0) {

@@ -369,7 +369,7 @@ export function messagingToolsOf(
         }
         return {
           chats: chatsNamedOf(q, [...rows.values()]).map((r) =>
-            headOf(r.ref as string, r.source, r.name)
+            headOf(r.ref, r.source, r.name)
           ),
           earlier: found.earlier && encode(found.earlier),
           hits: found.hits.flatMap(({ message: m, snippet, source }) => {

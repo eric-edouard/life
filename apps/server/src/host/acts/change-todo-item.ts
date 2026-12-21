@@ -199,7 +199,7 @@ export async function attempt(
   } catch (error) {
     // Unknown, not failed: the intent stays the last line, so the fold keeps its fields unsettled until sync reads them.
     if (error instanceof TimedOut || error instanceof UnconfirmedAdd) {
-      return { ...intent, error: (error as Error).message };
+      return { ...intent, error: error.message };
     }
     done = { ...intent, error: (error as Error).message, result: "failed" };
   }
@@ -235,7 +235,7 @@ export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
       { by: "code" }
     );
   } catch (error) {
-    log("run.error", { ...errorOf(error as Error), step: "todo.matter-steps" });
+    log("run.error", { ...errorOf(error), step: "todo.matter-steps" });
   }
 }
 

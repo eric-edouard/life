@@ -97,7 +97,7 @@ if (kind === "pages") {
       return Promise.resolve(Response.json(maiTranscript));
     },
     { preconnect: () => undefined }
-  ) as typeof fetch;
+  );
   const worker = jobWorker(
     db,
     testConfig("http://crash-fixture.invalid", {

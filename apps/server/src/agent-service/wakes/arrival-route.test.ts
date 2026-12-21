@@ -137,21 +137,20 @@ function arrivalsOf(
   };
 }
 
-const unitOf = (): Unit =>
-  ({
-    date: "2026-11-18",
-    end: clock().toISOString(),
-    hash: "0123456789abcdef",
-    id: "unit_0000000000a1",
-    key: "Test Ana",
-    people: ["unknown:Ana"],
-    refs: ["whatsapp:9"],
-    schemaVersion: 1,
-    source: "whatsapp",
-    start: clock().toISOString(),
-    stats: { chars: 10, fromMe: 0, items: 1 },
-    title: "Ana",
-  }) as Unit;
+const unitOf = (): Unit => ({
+  date: "2026-11-18",
+  end: clock().toISOString(),
+  hash: "0123456789abcdef",
+  id: "unit_0000000000a1",
+  key: "Test Ana",
+  people: ["unknown:Ana"],
+  refs: ["whatsapp:9"],
+  schemaVersion: 1,
+  source: "whatsapp",
+  start: clock().toISOString(),
+  stats: { chars: 10, fromMe: 0, items: 1 },
+  title: "Ana",
+});
 
 it("an arrival of two people resolves each by its ref alone (regression: map's index reached refOf as `from`, crashing the agent service)", () => {
   const refOf = (ref: string, ...rest: unknown[]) => {

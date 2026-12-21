@@ -126,19 +126,18 @@ test("closeness counts 1:1 chats and mail only, by the day each side wrote; a gr
   expect(disputed.get("person:ann")).toBeUndefined();
 });
 
-const row = (person: string, over: Partial<Closeness> = {}): Closeness =>
-  ({
-    at: "2026-10-20T00:00:00.000Z",
-    counts: "0/0",
-    madeBy: {} as never,
-    person,
-    personal: "acquaintance",
-    schemaVersion: 1,
-    service: false,
-    why: "…",
-    work: "acquaintance",
-    ...over,
-  }) as Closeness;
+const row = (person: string, over: Partial<Closeness> = {}): Closeness => ({
+  at: "2026-10-20T00:00:00.000Z",
+  counts: "0/0",
+  madeBy: {} as never,
+  person,
+  personal: "acquaintance",
+  schemaVersion: 1,
+  service: false,
+  why: "…",
+  work: "acquaintance",
+  ...over,
+});
 
 test("a level keeps a page when close or once close, never a service's or an organization's; his word wins; a folded person is the kept one", () => {
   const rows = new Map([

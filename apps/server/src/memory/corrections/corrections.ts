@@ -65,13 +65,13 @@ export const correctionOfAnswer = (
   const kind =
     answer && (isEnding ? ENDING_ANSWERS[answer] : ANSWERS[answer].correction);
   return kind
-    ? ({
+    ? {
         at,
         kind,
         note: `rated ${answer}${note ? `: ${note}` : ""}`,
         observations: [ref],
         schemaVersion: 1,
-      } as Correction)
+      }
     : undefined;
 };
 

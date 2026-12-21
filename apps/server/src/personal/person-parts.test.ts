@@ -118,12 +118,7 @@ const read = (
   );
 };
 const open = async (id: string) =>
-  (await openById(
-    id,
-    undefined,
-    undefined,
-    read as Parameters<typeof openById>[3]
-  )) as string;
+  (await openById(id, undefined, undefined, read)) as string;
 /** What `now` offers to read (its `knows`): where every walk starts. */
 const fromNow = nowReads({ ...base, fixed: [], part: "now" }).map((r) =>
   readPartRefOf(r.ref)

@@ -38,30 +38,29 @@ export const observationOf = (
   u: Unit,
   n: number,
   over: Partial<Observation> = {}
-): Observation =>
-  ({
-    area: null,
-    at: `${u.date}T10:00:00.000Z`,
-    confidence: 0.9,
-    date: u.date,
-    id: `obs_${hex(n)}`,
-    importance: 2,
-    madeBy: { ...madeBy, unitHash: u.hash },
-    modality: "fact",
-    quote: `errand ${n}`,
-    schemaVersion: 1,
-    source: { channel: "whatsapp", ref: `w${n}` },
-    speaker: "unknown:Someone",
-    subjects: [],
-    text: `An errand numbered ${n} was run.`,
-    type: "news",
-    tz: "Europe/Paris",
-    unit: u.id,
-    validFrom: u.date,
-    validTo: null,
-    when: null,
-    ...over,
-  }) as Observation;
+): Observation => ({
+  area: null,
+  at: `${u.date}T10:00:00.000Z`,
+  confidence: 0.9,
+  date: u.date,
+  id: `obs_${hex(n)}`,
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: u.hash },
+  modality: "fact",
+  quote: `errand ${n}`,
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: `w${n}` },
+  speaker: "unknown:Someone",
+  subjects: [],
+  text: `An errand numbered ${n} was run.`,
+  type: "news",
+  tz: "Europe/Paris",
+  unit: u.id,
+  validFrom: u.date,
+  validTo: null,
+  when: null,
+  ...over,
+});
 
 const line = (x: unknown) => `${JSON.stringify(x)}\n`;
 

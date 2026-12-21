@@ -84,5 +84,5 @@ export async function rpc(
     wire.push(c.text);
     c.text = insideDataTagOf(c.text);
   }
-  return { json, res: res as Response, wire };
+  return { json, res, wire };
 }

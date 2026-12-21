@@ -78,7 +78,7 @@ export const readPromptCalls = (): Call[] =>
         [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => {
           const bound = text.match(BINDS);
           return {
-            ...(bound ? { bound: (bound[1] ?? bound[2]) as string } : {}),
+            ...(bound ? { bound: bound[1] ?? bound[2] } : {}),
             file,
             line: i + 1,
             name: m[1] as string,

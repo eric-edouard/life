@@ -51,7 +51,7 @@ const card = (asker: string, more: object = {}) =>
       recommended: "send",
       title: "Stone deposit: settle on the quote",
       ...more,
-    } as never,
+    },
     undefined,
     read
   );

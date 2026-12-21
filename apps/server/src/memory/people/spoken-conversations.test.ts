@@ -101,10 +101,7 @@ const talk = (turns: number, size = 1000, other = "speaker_1") =>
     n % 2 === 0 ? say("speaker_0", size, { owner: true }) : say(other, size)
   );
 const partsOf = async (specs: Spec[], kinds: Kind[] = []) =>
-  readSpokenParts(
-    (await Promise.resolve(sceneOf(specs, kinds))) as never,
-    people
-  );
+  readSpokenParts(await Promise.resolve(sceneOf(specs, kinds)), people);
 
 test("a conversation of any length with a line that is not his has parts; it is summarised from 15,000 shown characters", async () => {
   expect(SUMMARY_FROM_CHARS).toBe(15_000);

@@ -82,7 +82,7 @@ function bytesOf(s: string, encoding: string): Buffer {
 function decode(s: string, encoding: string, charset: string): string {
   const bytes = bytesOf(s, encoding);
   try {
-    return new TextDecoder(charset as Bun.Encoding).decode(bytes);
+    return new TextDecoder(charset).decode(bytes);
   } catch {
     return new TextDecoder().decode(bytes);
   }

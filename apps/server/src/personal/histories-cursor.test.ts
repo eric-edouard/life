@@ -62,7 +62,7 @@ test("h2-addons-unchanged-cursor: durable cursors cover every input kind lossles
     ...people,
     nameOf: (ref: string) => (ref === anaRef ? "Test Ana" : people.nameOf(ref)),
     resolve: (s: string) => (s === "+1" ? anaRef : people.resolve(s)),
-  } as typeof people;
+  };
   const baseEvents = [
     msg("2026-08-10T10:00:00.000Z", false, "august note"),
     msg("2026-09-10T10:00:00.000Z", false, "september note"),
@@ -246,7 +246,7 @@ test("h2-addons-unchanged-cursor: durable cursors cover every input kind lossles
       ...anaPeople,
       nameOf: (ref: string) =>
         ref === anaRef ? "Ana Renamed" : people.nameOf(ref),
-    } as typeof people;
+    };
     const afterRename = await readAfter(
       world,
       baseEvents,

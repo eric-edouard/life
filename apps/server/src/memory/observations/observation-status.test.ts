@@ -321,11 +321,10 @@ test("deleted beats hidden, gone, replaced and retired: a fact read from words h
     standing: new Map(),
     ...over,
   });
-  const deletions = (over: Partial<Deletions> = {}) =>
-    ({
-      ...NO_DELETIONS,
-      ...over,
-    }) as Deletions;
+  const deletions = (over: Partial<Deletions> = {}) => ({
+    ...NO_DELETIONS,
+    ...over,
+  });
   // The line it cites, its unit, its id or the hash it was read under: gone, whatever else says where it stands.
   for (const d of [
     deletions({ refs: new Set(["m1"]) }),

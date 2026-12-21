@@ -91,7 +91,7 @@ function movesOf(raw: unknown[], span: Span) {
         by: message.fromMe ? "me" : "them",
         line: found.line,
         quote: found.verbatim,
-      } as Move,
+      },
     ];
   });
   return { dropped: raw.length - moves.length, moves, offLine };

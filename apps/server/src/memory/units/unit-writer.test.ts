@@ -64,7 +64,7 @@ test("today's sync writes its own sources' units, keeps lifelog's and a failed s
       built: want.map((u) => ({ unit: u })) as Built[],
       events: [],
       failed,
-      read: { mail: 1, whatsapp: 1 } as never,
+      read: { mail: 1, whatsapp: 1 },
       window: { from: day, to: day },
     });
   try {
@@ -137,7 +137,7 @@ test("today's tick after a file was described writes the unit once with it, then
       built,
       events: [],
       failed: [],
-      read: { whatsapp: 1 } as never,
+      read: { whatsapp: 1 },
       window: {
         from: built[0]?.unit.date as string,
         to: built[0]?.unit.date as string,

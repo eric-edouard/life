@@ -151,9 +151,7 @@ const ownerRequestLine = (line: {
     schemaVersion: 3,
     ...fields,
     ...line,
-    ...(line.draft
-      ? { draft: { to: "Avery", ...(line.draft as object) } }
-      : {}),
+    ...(line.draft ? { draft: { to: "Avery", ...line.draft } } : {}),
   });
   appendFileSync(
     join(dir, "requests-for-owner.jsonl"),

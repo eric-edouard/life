@@ -341,8 +341,8 @@ describe("local speech", (): void => {
     const service = identityEnvOf("/s/identity", minted);
     expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
     expect(on.IDENTITY_URL).toBe(`http://${service.HOST}:${service.PORT}`);
-    expect(on.IDENTITY_SECRET).toBe(minted.identitySecret as string);
-    expect(service.IDENTITY_SECRET).toBe(minted.identitySecret as string);
+    expect(on.IDENTITY_SECRET).toBe(minted.identitySecret);
+    expect(service.IDENTITY_SECRET).toBe(minted.identitySecret);
     expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
     expect(service.MODEL_DIR).toBe("/s/identity/model");
     expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");

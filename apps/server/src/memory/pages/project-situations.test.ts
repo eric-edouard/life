@@ -99,7 +99,7 @@ test("a project's steps are those of the matters showing under it, dormant or no
 
 test("only a project underway with a running matter gets a situation", () => {
   const running = matter();
-  const dormant = matter({ status: "dormant" } as Partial<MatterView>);
+  const dormant = matter({ status: "dormant" });
   expect(
     projectTargetsOf([running], people(project("active")), [], RULES)
   ).toHaveLength(1);
@@ -140,9 +140,7 @@ const digestOf = (book: MatterView[], notes = "", name = "Harbor") => {
 
 test("the digest moves with the matters' words and the entry, never with a status that follows the clock", () => {
   const base = digestOf([matter()]);
-  expect(digestOf([matter({ status: "stuck" } as Partial<MatterView>)])).toBe(
-    base
-  );
+  expect(digestOf([matter({ status: "stuck" })])).toBe(base);
   expect(digestOf([matter({ steps: [step(S1), step(S2, "Paid")] })])).not.toBe(
     base
   );
@@ -155,13 +153,11 @@ test("a sibling matter going dormant, or a renamed project, matter or person, ch
   const dormant = { ...sibling, status: "dormant" } as MatterView;
   expect(digestOf([matter(), dormant])).toBe(base);
   expect(digestOf([matter(), sibling], "", "Harbour")).toBe(base);
-  expect(
-    digestOf([{ ...matter(), name: "Hull repair" } as MatterView, sibling])
-  ).toBe(base);
+  expect(digestOf([{ ...matter(), name: "Hull repair" }, sibling])).toBe(base);
   // The step's person is a ref in the digest, a name only in the call.
   const withAnna = matter({
     openSteps: [{ ...step(S1), with: "person:anna" }],
-  } as Partial<MatterView>);
+  });
   expect(
     JSON.stringify(projectInputOf(targetOf(withAnna), [], RULES))
   ).toContain("person:anna");
@@ -182,7 +178,7 @@ test("a matter too large for one call keeps its project's situation: its steps a
   const big = matter({
     openSteps,
     steps: openSteps,
-  } as Partial<MatterView>);
+  });
   const t = targetOf(big);
   expect(t.matters).toHaveLength(1);
   expect(JSON.stringify(projectInputOf(t, [], RULES)).length).toBeLessThan(
@@ -194,9 +190,7 @@ test("a matter open only for being recent is not shown: its closing with the clo
   const sibling = matter({ name: "Paint", steps: [step(S2, "Painted")] });
   const recent = { ...sibling, openSteps: [] } as MatterView;
   const base = digestOf([matter(), recent]);
-  expect(
-    digestOf([matter(), { ...recent, lifecycle: "closed" } as MatterView])
-  ).toBe(base);
+  expect(digestOf([matter(), { ...recent, lifecycle: "closed" }])).toBe(base);
   expect(digestOf([matter()])).toBe(base);
 });
 
@@ -244,7 +238,7 @@ test("a night with nothing changed asks once: a built situation is not asked aga
   const book = matter({ steps: [step(S1)] });
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     parts: [{ cites: [S1], markdown: "You sent the quote." }],
-  } as never);
+  });
   const p = {
     nameOf: (r: string) => r,
     truth: {

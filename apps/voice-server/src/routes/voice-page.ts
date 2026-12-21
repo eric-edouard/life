@@ -24,7 +24,7 @@ export function voicePageRoutes() {
       path,
       () =>
         // Bun types HTML as a bundle even when type: file imports its embedded path.
-        new Response(Bun.file(assetPath(file as string)), {
+        new Response(Bun.file(assetPath(file)), {
           headers: {
             // Plotly's WebGL bundle compiles shaders locally. No remote scripts, fonts or requests.
             "Content-Security-Policy":

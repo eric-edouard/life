@@ -78,28 +78,27 @@ const withAddOns = async <T>(
     setSettings({ personal: was ?? null });
   }
 };
-const fact = (id: string): Observation =>
-  ({
-    area: null,
-    at: "2026-10-20T10:00:00.000Z",
-    confidence: 1,
-    date: "2026-10-20",
-    id,
-    importance: 2,
-    madeBy: { ...madeBy, unitHash: "h" },
-    quote: "q",
-    schemaVersion: 1,
-    source: { channel: "voice", ref: "j:0@x" },
-    speaker: "person:me",
-    subjects: [],
-    text: "t",
-    type: "to_do",
-    tz: "UTC",
-    unit: "unit_000000000001",
-    validFrom: null,
-    validTo: null,
-    when: null,
-  }) as Observation;
+const fact = (id: string): Observation => ({
+  area: null,
+  at: "2026-10-20T10:00:00.000Z",
+  confidence: 1,
+  date: "2026-10-20",
+  id,
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "h" },
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "voice", ref: "j:0@x" },
+  speaker: "person:me",
+  subjects: [],
+  text: "t",
+  type: "to_do",
+  tz: "UTC",
+  unit: "unit_000000000001",
+  validFrom: null,
+  validTo: null,
+  when: null,
+});
 
 const o = (id: string) =>
   ({ id, madeBy: { run: "r", unitHash: "h" }, unit: "unit_1" }) as Observation;

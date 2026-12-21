@@ -319,7 +319,7 @@ test("stop answers done, with no stages", async () => {
   poll.mockImplementation(() => tick(agentService, false));
   const stopped = await changeRegisteredAgent({
     action: "stop",
-    agent: id.agent as never,
+    agent: id.agent,
     said: "Test: stop it",
   });
   expect(stopped).toEqual({ action: "stop", agent: id.agent, state: "done" });

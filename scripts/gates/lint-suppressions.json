@@ -721,7 +721,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 8
     },
     "typescript/strict-void-return": {
       "count": 1
@@ -828,7 +828,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 8
+      "count": 2
     }
   },
   "apps/server/src/agent-service/owner-requests/gate.test.ts": {
@@ -1404,7 +1404,7 @@
   },
   "apps/server/src/agent-service/wakes/direct.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 7
     }
   },
   "apps/server/src/agent-service/wakes/event-queue.ts": {
@@ -1508,7 +1508,7 @@
   },
   "apps/server/src/agent-service/wakes/wake-recovery.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/agent-service/wakes/wake-rule.ts": {
@@ -2043,7 +2043,7 @@
       "count": 4
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 12
@@ -2396,9 +2396,6 @@
     "no-console": {
       "count": 10
     },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/unbound-method": {
       "count": 1
     }
@@ -2443,7 +2440,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/server/src/host/connector/event-poll.ts": {
@@ -3323,7 +3320,7 @@
   },
   "apps/server/src/host/matters/matter-rows.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/host/matters/matter-rows.ts": {
@@ -3656,7 +3653,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/host/night/backfill.ts": {
@@ -3672,12 +3669,12 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 25
+      "count": 21
     }
   },
   "apps/server/src/host/night/nightly.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
@@ -3685,7 +3682,7 @@
   },
   "apps/server/src/host/night/processing-steps.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 3
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
@@ -3871,7 +3868,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 5
     }
   },
   "apps/server/src/host/owner-requests/answer-undo.ts": {
@@ -3890,7 +3887,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/host/owner-requests/asks.ts": {
@@ -4101,7 +4098,7 @@
   },
   "apps/server/src/host/owner-requests/owner-request-revision-flow.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/host/owner-requests/owner-state.ts": {
@@ -4650,9 +4647,6 @@
     "typescript/no-misused-promises": {
       "count": 2
     },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-void-return": {
       "count": 2
     }
@@ -4904,7 +4898,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 18
+      "count": 14
     }
   },
   "apps/server/src/memory/communication-styles/communication-styles.test.ts": {
@@ -5239,7 +5233,7 @@
   },
   "apps/server/src/memory/intake/voice-naming-on-arrival.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 8
     }
   },
   "apps/server/src/memory/ledger/apply-instruction.ts": {
@@ -5491,7 +5485,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "typescript/strict-boolean-expressions": {
       "count": 6
@@ -5648,7 +5642,7 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/memory/observations/extract.test.ts": {
@@ -5688,7 +5682,7 @@
   },
   "apps/server/src/memory/owner-requests/answer-owner-request-time.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/memory/owner-requests/answer-owner-request.test.ts": {
@@ -6031,7 +6025,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 4
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
@@ -6092,7 +6086,7 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/memory/owner-requests/payment-slip.ts": {
@@ -6259,7 +6253,7 @@
       "count": 4
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 18
+      "count": 17
     },
     "typescript/require-array-sort-compare": {
       "count": 1
@@ -6278,7 +6272,7 @@
   },
   "apps/server/src/memory/pages/pages-batches.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/memory/pages/pages.ts": {
@@ -6291,7 +6285,7 @@
   },
   "apps/server/src/memory/pages/project-situations.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 6
     }
   },
   "apps/server/src/memory/pages/project-situations.ts": {
@@ -6606,7 +6600,7 @@
   },
   "apps/server/src/memory/people/spoken-conversations.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
@@ -6678,7 +6672,7 @@
   },
   "apps/server/src/memory/people/who.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/memory/people/who.ts": {
@@ -6991,7 +6985,7 @@
       "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/memory/reads/words.ts": {
@@ -7010,7 +7004,7 @@
   },
   "apps/server/src/memory/reads/your-move.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 13
+      "count": 12
     }
   },
   "apps/server/src/memory/reads/your-move.ts": {
@@ -7510,7 +7504,7 @@
   },
   "apps/server/src/memory/units/passage-rebuild.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/memory/units/passage-rebuild.ts": {
@@ -7701,7 +7695,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/memory/units/unit-writer.ts": {
@@ -7946,9 +7940,6 @@
     }
   },
   "apps/server/src/personal/histories.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 5
     },
@@ -8170,7 +8161,7 @@
   },
   "apps/server/src/sources/bridges/bridged-chats.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 13
@@ -8451,9 +8442,6 @@
       "count": 1
     },
     "typescript/no-misused-spread": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
@@ -9907,7 +9895,7 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 4
     },
     "typescript/strict-boolean-expressions": {
       "count": 3
@@ -11210,7 +11198,7 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 6
     }
   },
   "apps/web-relay/signup.ts": {
@@ -11291,7 +11279,7 @@
       "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 5
     },
     "typescript/strict-boolean-expressions": {
       "count": 11
@@ -12889,7 +12877,7 @@
   },
   "scripts/gen/prompts-doc.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 8
     },
     "typescript/strict-boolean-expressions": {
       "count": 4

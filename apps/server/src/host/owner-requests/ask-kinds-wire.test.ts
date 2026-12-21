@@ -143,7 +143,7 @@ const ask = (title: string, more: object, chat = read) =>
       recommended: "do",
       title,
       ...more,
-    } as never,
+    },
     undefined,
     chat
   );

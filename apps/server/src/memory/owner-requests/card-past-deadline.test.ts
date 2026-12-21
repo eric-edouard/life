@@ -117,7 +117,7 @@ test("card-past-deadline: only its asker's newer card on its matter, step or cha
         ask: "an ask",
         delivered: sentBack,
         matter: "matter_aaaaaaaaaaaa",
-      } as Partial<SubmittedRequestForOwner>),
+      }),
     ])
   ).toEqual([null, null]);
 });

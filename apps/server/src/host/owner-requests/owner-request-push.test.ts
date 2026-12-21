@@ -719,20 +719,17 @@ for (const lock of ["free", "held"] as const) {
     held.mockReturnValue(lock === "held");
     open = [
       ...cards(1),
-      ...asked.map(
-        (id, i) =>
-          ({
-            ...card(20 + i),
-            draft: {
-              channel: "whatsapp",
-              chat: `${155 + i}@s.whatsapp.net`,
-              text: "Friday works",
-              to: "Kit",
-            },
-            pushId: pushIdOf(id),
-            ref: id,
-          }) as checks.InboxRequestForOwner
-      ),
+      ...asked.map((id, i) => ({
+        ...card(20 + i),
+        draft: {
+          channel: "whatsapp",
+          chat: `${155 + i}@s.whatsapp.net`,
+          text: "Friday works",
+          to: "Kit",
+        },
+        pushId: pushIdOf(id),
+        ref: id,
+      })),
     ];
     try {
       await pushNewRequestsIfChanged();

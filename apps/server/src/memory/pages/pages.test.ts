@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { git } from "../../core/git";
-import type { Area } from "../../records/areas";
 import { Project } from "../../records/project";
 import { layoutOf, renderPage } from "./page-format";
 import { areaHold, changedSinceCommit, removeOrphans } from "./pages";
@@ -20,7 +19,7 @@ test("an area page holds its underway projects in full and only counts the parke
     }),
     notes: "Long notes. ".repeat(50),
   });
-  const hold = areaHold({ id: "work", name: "Work" } as Area, [
+  const hold = areaHold({ id: "work", name: "Work" }, [
     project("shop", "active"),
     project("visa", "waiting"),
     ...Array.from({ length: 40 }, (_, i) => project(`old-${i}`, "done")),
@@ -31,9 +30,7 @@ test("an area page holds its underway projects in full and only counts the parke
   expect(hold).not.toContain("Project old-1");
   expect(hold).toContain("41 parked, done or dropped");
   expect(hold).toContain("truth/projects/shop.md, truth/projects/visa.md");
-  const done = areaHold({ id: "work", name: "Work" } as Area, [
-    project("old", "done"),
-  ]);
+  const done = areaHold({ id: "work", name: "Work" }, [project("old", "done")]);
   expect(done).not.toContain("Project old");
   expect(done).toContain("_From truth/projects/ (area Work)");
 });

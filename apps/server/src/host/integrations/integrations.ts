@@ -548,7 +548,7 @@ const holdingSourcesOf = (): {
         })
       : { isSettled: true, value: undefined };
     hasPendingHoldings ||= !state.isSettled;
-    return { holding: state.value ?? null, name: d.name as string };
+    return { holding: state.value ?? null, name: d.name };
   });
   return { hasPendingHoldings, holdingSources };
 };
@@ -688,10 +688,7 @@ export async function integrationsNow(
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
-    sourceLinesOf(
-      holding.get(d.name as string) ?? null,
-      pausedNames.has(d.name)
-    );
+    sourceLinesOf(holding.get(d.name) ?? null, pausedNames.has(d.name));
   const ai: Integration = integrationOf({
     backfill: backfillLineOf({
       engine,

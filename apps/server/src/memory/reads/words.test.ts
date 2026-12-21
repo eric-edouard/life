@@ -171,9 +171,9 @@ test("chats never read Life's own chat with the bot", async () => {
   expect(await readChatsPage({ chat: "!other" }, { line })).toContain(
     "a real chat"
   );
-  expect(
-    await readChatsPage({ chat: lifeChat() as string }, { line })
-  ).not.toContain("Life's own answer");
+  expect(await readChatsPage({ chat: lifeChat() }, { line })).not.toContain(
+    "Life's own answer"
+  );
 });
 
 const NEXT = /the same call with `before` (\S+)\)/;

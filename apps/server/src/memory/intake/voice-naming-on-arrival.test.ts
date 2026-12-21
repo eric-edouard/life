@@ -210,7 +210,7 @@ test("an open conversation whose work returns no calls (already sure) is marked 
       return Promise.resolve({
         asked: [],
         counts: { calls: 0, parts: 1 },
-      }) as never;
+      });
     },
   };
   const people = { resolve: () => null } as never;

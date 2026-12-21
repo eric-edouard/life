@@ -104,9 +104,9 @@ test("his Later reads the instructions the gate reads: the card's agent's projec
     expect(laterOf({ ...on, project: "p1" }, now)).toBe(
       laterOf(on, now, { times: ["20:00"] })
     );
-    expect(
-      laterOf({ ...on, draft: { to: "person:ana-example" } as never }, now)
-    ).toBe(laterOf(on, now, { times: ["14:00"] }));
+    expect(laterOf({ ...on, draft: { to: "person:ana-example" } }, now)).toBe(
+      laterOf(on, now, { times: ["14:00"] })
+    );
     expect(laterOf(on, now)).toBe(laterOf(on, now, undefined));
   } finally {
     rmSync(INSTRUCTIONS, { force: true });

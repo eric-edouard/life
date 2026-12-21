@@ -212,7 +212,7 @@ test("placed: the pages and the email file a page line by its home; a conditiona
       line("minor", ["person:hans"], { importance: 1 }),
       line("nowhere", ["person:stranger"]),
     ],
-    { projects: [] } as never,
+    { projects: [] },
     new Set(["person:hans"])
   );
   expect(

@@ -51,7 +51,7 @@ const stay: Stay = {
   leftAt: "2026-10-20T21:00:00.000Z",
   longitude: 3.06,
   place: "Le Bistrot",
-} as Stay;
+};
 
 test("a payment goes to the smallest episode holding its time, with where he was; a day-only one to its day", () => {
   // Africa/Lagos (UTC+1) in the test zones: the dinner is 19:00–20:30 UTC.
