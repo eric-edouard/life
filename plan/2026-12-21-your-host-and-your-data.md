@@ -44,8 +44,8 @@ Approach (the owner's own `clamshell` tool, already running on his Mac, proves i
 - Setting `host.neverSleep` (default true). The row shows live state ("Awake · on power · lid closed" / "Sleep lifted:
   battery 9%"). Missing sudoers rule → the row shows a `macStep` to grant it once at the Mac.
 - On setting off or Life uninstall: `disablesleep 0`, remove the sudoers file.
-- The owner's `clamshell` tool is removed only after Life's never sleep is verified on his Mac (its sudoers rule and
-  LaunchAgent; reversible by its own `install.sh`).
+- The owner's `clamshell` tool stays (his ruling, 21 Dec 2026): Life lifts only a hold it placed itself, so either keeps
+  the host awake and it sleeps only when both are off. No code for clamshell itself.
 
 Callers: `setting-rows.json` (section rename `mac` → `host`, new rows), `core/settings.ts` schema, settings gate apply
 hook (`host/status/app-answer.ts` pattern used by `openAtLogin`), onboarding setup defaults, iPhone section icon map
@@ -239,7 +239,7 @@ order snapshot (TS); route refusals for every caller class; the start check's re
 - [ ] Never sleep + Sleep now, macOS · H02
 - [ ] Never sleep + Sleep now, Windows · H03
 - [ ] Your host section on the phone, onboarding preselect · H04
-- [ ] Verified on his Mac, clamshell retired · H05
+- [ ] Verified on his Mac, beside his clamshell (kept) · H05
 - [ ] Your data read-only · D01
 - [ ] Hide a source from memory · D02
 - [ ] Unlock from iPhone landed · U01

@@ -83,8 +83,8 @@ export async function reconcileNeverSleep(
     return state;
   }
   if (state === "on") {
-    // A hold already in place (his own, an older tool's) becomes Life's, so its failsafes cover it.
-    if (now.isHeld || (await power.hold(true))) {
+    // A hold already in place (his own, another tool's) stays theirs: Life never lifts it, so either keeps the host awake.
+    if (!now.isHeld && (await power.hold(true))) {
       keep({ held: true });
     }
   } else if (now.isHeld && kept.held && (await power.hold(false))) {
