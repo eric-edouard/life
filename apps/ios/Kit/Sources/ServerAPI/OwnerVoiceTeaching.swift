@@ -51,7 +51,7 @@ public struct StaticMissedWakeTurns: MissedWakeTurnsSource {
 /// `POST /owner-voice/candidates`. A successful empty read still calls the server so recent "Maybe you" turns qualify.
 public func loadOwnerVoiceCandidates(
     missedWakes: any MissedWakeTurnsSource,
-    fetchCandidates: ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate]
+    fetchCandidates: @Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate]
 ) async -> [OwnerVoiceCandidate] {
     let turns: [OwnerVoiceTurnInput]
     do {
