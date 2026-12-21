@@ -608,3 +608,68 @@ describe("verifier range boundaries", () => {
     CASE_TIMEOUT_MS
   );
 });
+
+describe("approval wait timeout and relaunch", () => {
+  it(
+    "waits before 30 min, relaunches at 30 min, rejects stale token, escalates after 2nd timeout, and retries failed launches immediately",
+    async () => {
+      await using r = await rehearsalOf();
+      await landReviewed(r, first, "first");
+      advance(r);
+
+      // Failed launch retries immediately on the next step without waiting 30 min.
+      r.agentFailures = 1;
+      const failedLaunch = await step(r);
+      expect(failedLaunch.phase).toBe("approval");
+      expect(failedLaunch.approval?.thread).toContain("failed:");
+      expect(failedLaunch.approval?.launches).toBe(1);
+
+      const launched = await step(r);
+      expect(launched.phase).toBe("approval");
+      expect(launched.approval?.launches).toBe(2);
+      const firstToken =
+        APPROVAL_TOKEN.exec(r.agents.at(-1) ?? "")?.groups?.token ?? "";
+
+      // Fresh rehearsal for clean 2-launch timeout flow (29 min wait, 30 min relaunch, stale token rejected, 2nd timeout escalates).
+      await using r2 = await rehearsalOf();
+      const cand2 = await landReviewed(r2, first, "first");
+      advance(r2);
+      const firstReq = await step(r2);
+      expect(firstReq.phase).toBe("approval");
+      expect(firstReq.approval?.launches).toBe(1);
+      const staleToken =
+        APPROVAL_TOKEN.exec(r2.agents.at(-1) ?? "")?.groups?.token ?? "";
+
+      // At 29 minutes: still waiting, no relaunch.
+      advance(r2, 29);
+      const stillWaiting = await step(r2);
+      expect(stillWaiting.approval?.launches).toBe(1);
+      expect(r2.agents).toHaveLength(1);
+
+      // At 30 minutes: relaunches with a fresh token.
+      advance(r2, 1);
+      const relaunched = await step(r2);
+      expect(relaunched.phase).toBe("approval");
+      expect(relaunched.approval?.launches).toBe(2);
+      expect(r2.agents).toHaveLength(2);
+
+      // Stale token from launch 1 is rejected after relaunch.
+      await expect(
+        approve(r2.common, {
+          candidate: cand2,
+          note: "late",
+          reviewer: "astra",
+          token: staleToken,
+        })
+      ).rejects.toThrow("token was not issued");
+
+      // After another 30 minutes with no answer: escalates.
+      advance(r2, 30);
+      const escalated = await step(r2);
+      expect(escalated.phase).toBe("escalated");
+      expect(escalated.note).toContain("no independent approval");
+      expect(firstToken).not.toBe("");
+    },
+    CASE_TIMEOUT_MS
+  );
+});

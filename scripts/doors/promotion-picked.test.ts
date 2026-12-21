@@ -274,6 +274,109 @@ describe("promotion rehearsal: picked recheck, approval narrowing", () => {
       r.agents.filter((a: string): boolean => a.startsWith("Approve"))
     ).toHaveLength(1);
   });
+
+  it("reuses prior picked approval across rounds with distinct wall-clock timestamps and falls back on reordered picks", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "bad.md", "bad");
+    await failNextBatch(r);
+    const earlierFix = await landReviewed(r, "earlier.md", "earlier");
+    await landReviewed(r, "unrelated.md", "unrelated");
+    const verifierFix1 = await landReviewed(
+      r,
+      "scripts/gates/first-fix.ts",
+      "export const a = 1;\n"
+    );
+    await coordinate(r, "thread-1", "repaired", [
+      { id: "first", landed: [verifierFix1], status: "fixed" },
+    ]);
+
+    // Step with a fake wall-clock offset on commit-tree defaults to prove pickOnto sets explicit dates from fix.
+    let wallClockOffset = 0;
+    const stepWithShiftedClock = (): Promise<
+      Awaited<ReturnType<typeof step>>
+    > => {
+      wallClockOffset += 600;
+      const real = ioOf(r);
+      const fakeDate = `${1_700_000_000 + wallClockOffset} +0000`;
+      return stepPromotion({
+        ...real,
+        git: (args, cwd, timeoutMs, env) =>
+          real.git(args, cwd, timeoutMs, {
+            GIT_AUTHOR_DATE: fakeDate,
+            GIT_COMMITTER_DATE: fakeDate,
+            ...env,
+          }),
+      });
+    };
+
+    // Round 2: verifierFix1 needs approval.
+    const round2 = await stepWithShiftedClock();
+    expect(round2.phase).toBe("approval");
+    const round2Candidate = round2.candidate ?? "";
+    const brief2 = r.agents.at(-1) ?? "";
+    await approve(r.common, {
+      candidate: round2Candidate,
+      note: "clear",
+      reviewer: "astra",
+      token: APPROVAL_TOKEN.exec(brief2)?.groups?.token ?? "",
+    });
+    expect((await stepWithShiftedClock()).phase).toBe("hosted");
+    finishRun(r, "failure", "Server & script tests (Linux)");
+    expect((await stepWithShiftedClock()).phase).toBe("repairing");
+
+    // Round 3: append a non-verifier fix -> deterministic pick keeps round2Candidate as first-parent ancestor -> 0 new approvals.
+    const nonVerifierFix = await landReviewed(r, "notes.md", "fixed");
+    await coordinate(r, "thread-2", "repaired", [
+      { id: "second", landed: [nonVerifierFix], status: "fixed" },
+    ]);
+    const round3 = await stepWithShiftedClock();
+    expect(round3).toMatchObject({
+      approved: { candidate: round2Candidate },
+      phase: "hosted",
+    });
+    expect(
+      r.agents.filter((a: string): boolean => a.startsWith("Approve"))
+    ).toHaveLength(1);
+    finishRun(r, "failure", "Server & script tests (Linux)");
+    expect((await stepWithShiftedClock()).phase).toBe("repairing");
+
+    // Round 4: append a second verifier fix -> narrows approval to only the new verifier file.
+    const verifierFix2 = await landReviewed(
+      r,
+      "scripts/gates/second-fix.ts",
+      "export const b = 2;\n"
+    );
+    await coordinate(r, "thread-3", "repaired", [
+      { id: "third", landed: [verifierFix2], status: "fixed" },
+    ]);
+    const round4 = await stepWithShiftedClock();
+    expect(round4.phase).toBe("approval");
+    const brief4 = r.agents.at(-1) ?? "";
+    expect(brief4).toContain(
+      `scripts/gates/first-fix.ts (already approved at ${round2Candidate})`
+    );
+    expect(brief4).toContain("scripts/gates/second-fix.ts.");
+    await approve(r.common, {
+      candidate: round4.candidate ?? "",
+      note: "clear",
+      reviewer: "astra",
+      token: APPROVAL_TOKEN.exec(brief4)?.groups?.token ?? "",
+    });
+    expect((await stepWithShiftedClock()).phase).toBe("hosted");
+    finishRun(r, "failure", "Server & script tests (Linux)");
+    expect((await stepWithShiftedClock()).phase).toBe("repairing");
+
+    // Round 5: insert an earlier fix before verifierFix1 -> changes prefix SHA -> safely falls back to full approval.
+    await coordinate(r, "thread-4", "repaired", [
+      { id: "fourth", landed: [earlierFix], status: "fixed" },
+    ]);
+    const round5 = await stepWithShiftedClock();
+    expect(round5.phase).toBe("approval");
+    const brief5 = r.agents.at(-1) ?? "";
+    expect(brief5).toContain(
+      "(production..main): scripts/gates/first-fix.ts, scripts/gates/second-fix.ts."
+    );
+  });
 });
 
 describe("promotion rehearsal: picked recheck, pick order", () => {

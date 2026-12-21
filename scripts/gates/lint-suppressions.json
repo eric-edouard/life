@@ -11670,11 +11670,8 @@
     }
   },
   "scripts/gates/cases-check.ts": {
-    "no-console": {
-      "count": 2
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "scripts/gates/catalog-gallery.test.ts": {

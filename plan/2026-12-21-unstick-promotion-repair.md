@@ -1,4 +1,4 @@
-# Unstick promotion repair loop [REVIEWING]
+# Unstick promotion repair loop [IMPLEMENTING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
@@ -137,8 +137,8 @@ Only when `Boolean(Bun.env.LIFE_PROMOTION_GROUPS?.trim())` is true (promotion's 
 
 ## Milestones
 
-- [ ] Plan review by Astra · M0
-- [ ] Implement D1, D2, D3 + focused tests · M1
+- [x] Plan review by Astra · M0 (passes at `d31e990ad0`)
+- [x] Implement D1, D2, D3 + focused tests · M1
 - [ ] Independent PR review and merge to main · M2
 - [ ] Verify promotion state after landing · M3
 

@@ -83,14 +83,30 @@ const pickOnto = (io: Io, onto: string, fix: string): string => {
       .git(["merge-tree", "--write-tree", "--merge-base", parent, onto, fix])
       .split("\n")[0] ?? "";
   const message = io.git(["log", "-1", "--format=%B", fix]);
-  return io.git([
-    "commit-tree",
-    tree,
-    "-p",
-    onto,
-    "-m",
-    `${message}\n\n${PICK_TRAILER}: ${fix}`,
-  ]);
+  // Preserve fix identity and timestamps so re-picking the same prefix yields the same SHA across rounds.
+  const [an = "", ae = "", ad = "", cn = "", ce = "", cd = ""] = io
+    .git(["log", "-1", "--format=%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI", fix])
+    .split("\x1f");
+  return io.git(
+    [
+      "commit-tree",
+      tree,
+      "-p",
+      onto,
+      "-m",
+      `${message}\n\n${PICK_TRAILER}: ${fix}`,
+    ],
+    undefined,
+    undefined,
+    {
+      GIT_AUTHOR_DATE: ad,
+      GIT_AUTHOR_EMAIL: ae,
+      GIT_AUTHOR_NAME: an,
+      GIT_COMMITTER_DATE: cd,
+      GIT_COMMITTER_EMAIL: ce,
+      GIT_COMMITTER_NAME: cn,
+    }
+  );
 };
 
 /**

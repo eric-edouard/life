@@ -26,7 +26,7 @@ interface Io {
     args: string[],
     timeoutMs?: number
   ) => { code: number; stdout: string; stderr: string };
-  git: (args: string[], cwd?: string, timeoutMs?: number) => string;
+  git: (args: string[], cwd?: string, timeoutMs?: number, env?: Env) => string;
   gitOk: (args: string[]) => boolean;
   localCheck: (candidate: string, groups: string[]) => Promise<LocalCheck>;
   log: (line: string) => Promise<void>;
@@ -57,9 +57,15 @@ const commandOf = (
 const gitIn = (
   args: string[],
   cwd: string = ROOT,
-  timeoutMs?: number
+  timeoutMs?: number,
+  env?: Env
 ): string => {
-  const res = commandOf(["git", ...args], cwd, undefined, timeoutMs);
+  const res = commandOf(
+    ["git", ...args],
+    cwd,
+    env === undefined ? undefined : { ...Bun.env, ...env },
+    timeoutMs
+  );
   if (res.code !== 0) {
     throw new Error(`git ${args.join(" ")}: ${res.stderr.trim()}`);
   }

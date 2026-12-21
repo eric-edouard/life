@@ -69,8 +69,8 @@ const TITLE_SHA = 9;
 const MAX_PUBLISH_RETRIES = 2;
 const JSON_INDENT = 2;
 const AWAITING_APPROVAL = "awaiting approval";
-const APPROVAL_WAIT_HOURS = 4;
-const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_HOURS * 60 * MINUTE;
+const APPROVAL_WAIT_MINUTES = 30;
+const APPROVAL_WAIT_MS: number = APPROVAL_WAIT_MINUTES * MINUTE;
 const MAX_APPROVAL_LAUNCHES = 2;
 
 interface Tips {

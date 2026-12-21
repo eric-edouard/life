@@ -373,8 +373,13 @@ const ioOf = (r: Rehearsal): Io => ({
   common: r.common,
   gh: fakeGhOf(r),
   // The promoter's own pushes (a picked candidate's branch) run the real pre-push hook.
-  git: (args: string[], cwd: string = r.trusted): string => {
-    const res = sh(["git", ...args], cwd, ownerDataEnvOf(r.dir));
+  git: (
+    args: string[],
+    cwd: string = r.trusted,
+    _timeoutMs?: number,
+    env?: Record<string, string | undefined>
+  ): string => {
+    const res = sh(["git", ...args], cwd, { ...ownerDataEnvOf(r.dir), ...env });
     if (res.code !== 0) {
       throw new Error(`git ${args.join(" ")}: ${res.out}`);
     }
