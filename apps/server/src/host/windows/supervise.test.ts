@@ -14,17 +14,19 @@ import {
   putComputerHandoff,
 } from "../setup/computer-handoffs";
 import { removeRunKey } from "./launch-at-login";
-import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
-  answerWithin,
-  HEALTHY_RUN_MS,
   isAnotherSupervisorRunning,
-  QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
-  supervisorOf,
   trayHandoffWritesOf,
   trayStepOf,
 } from "./supervise";
+import type { SupervisorAnswer, SupervisorMachine } from "./supervisor-loop";
+import {
+  answerWithin,
+  HEALTHY_RUN_MS,
+  QUIT_WAITS_FOR_NIGHTLY_MS,
+  supervisorOf,
+} from "./supervisor-loop";
 
 /** A child a test starts: it stops only when the test says so. */
 function fakeChild(pid: number) {
