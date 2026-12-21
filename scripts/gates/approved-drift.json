@@ -1189,12 +1189,12 @@
     "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then the owner's word on Hey Life (19 Dec 2026): \"that should be a user preference anyways\"; `heyLife` is off by default. And on how a Hey Life clip is transcribed (19 Dec 2026): \"hey life on local stt vs MAI is user preference\"; `heyLifeTranscriber` is `local` by default."
   },
   {
-    "after": ["sha256:2d8d9096cfc42783"],
+    "after": ["sha256:a6b58b3746affba5"],
     "before": [
       "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/live-words/token\",\"/switches\"]"
     ],
     "key": "const:UNSEARCHED",
-    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store). Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated unsearched voice server routes at batch snapshot 6fcba10323."
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store). Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated unsearched voice server routes at batch snapshot 6fcba10323. On 21 Dec 2026 the owner also approved skipping search reindexing after /owner-voice/candidates and /dictation/hey-life/verified requests (#4351, #4340)."
   },
   {
     "after": null,
@@ -3173,5 +3173,17 @@
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs."
+  },
+  {
+    "after": null,
+    "before": ["\"/@s\\\\.whatsapp\\\\.net$/\""],
+    "key": "const:PHONE_JID",
+    "ruling": "Owner approved WhatsApp phone and linked-ID matching on 21 Dec 2026 (#4429). The bridge checks the phone suffix and looks up the matching ID in either direction."
+  },
+  {
+    "after": ["\"/^([^:\\\\s]+):(\\\\d+)@(\\\\S+)$/\""],
+    "before": ["\"/^([^:\\\\s]+):(\\\\d+)@\\\\S+$/\""],
+    "key": "const:TURN_REF",
+    "ruling": "Owner approved reading the timestamp already present in a voice turn reference on 21 Dec 2026 (#4349). The accepted reference syntax stays the same."
   }
 ]
