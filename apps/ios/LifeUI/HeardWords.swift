@@ -4,7 +4,7 @@ import SwiftUI
 /// A live transcript's words as last heard: Kit's `WordReveal` (which words are new) and when they arrived. Everywhere
 /// live words grow (the composer's dictation preview, a "Hey Life" bubble) draws them the same way: the steady words
 /// as they are, the newly heard ones fading in from left to right (`HeardWordsText`).
-public struct HeardWords: Equatable {
+public struct HeardWords {
     public let reveal: WordReveal
     public let start = Date.now
 
@@ -33,11 +33,12 @@ public struct HeardWordsText: View {
     }
 
     public var body: some View {
+        let text = heard.text(after: prefix)
         if reduceMotion || !isAnimated || !heard.reveal.hasNewWords {
-            heard.text(after: prefix).transition(.identity)
+            text.transition(.identity)
         } else {
             TimelineView(RevealFrames(start: heard.start)) { frame in
-                heard.text(after: prefix).textRenderer(RevealInk(elapsed: frame.date.timeIntervalSince(heard.start)))
+                text.textRenderer(RevealInk(elapsed: frame.date.timeIntervalSince(heard.start)))
             }
             .id(heard.start)
             .transition(.identity)
