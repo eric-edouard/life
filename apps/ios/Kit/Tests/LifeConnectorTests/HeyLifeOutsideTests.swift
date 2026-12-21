@@ -81,3 +81,27 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     // The thread started over: the notification goes.
     #expect(outside.follow(nil, now: t0.addingTimeInterval(30)) == [.clearNotification])
 }
+
+@Test func aStateTheMacPushesKeepsTheLiveWordsThePhoneHeard() {
+    var outside = HeyLifeOutside()
+    var listening = ask(.listening)
+    listening.words = "Book a table"
+    _ = outside.follow(listening, now: t0)
+    // Not showing an activity yet: nothing to merge into.
+    #expect(outside.pushed(ask(id: listening.id, .listening), now: t0) == [])
+    _ = outside.adopted(now: t0)
+    // The Mac's state has no words: they go back at once, the rest of its state stands.
+    var pushed = ask(id: listening.id, .transcribing)
+    var merged = pushed
+    merged.words = "Book a table"
+    #expect(outside.pushed(pushed, now: t0) == [.update(merged)])
+    // Each push without words gets them back; the phone's own update, which has them, changes nothing (no loop).
+    #expect(outside.pushed(pushed, now: t0) == [.update(merged)])
+    #expect(outside.pushed(merged, now: t0) == [])
+    pushed.words = "Book a table for two"
+    #expect(outside.pushed(pushed, now: t0) == [])
+    // Once Life has his ask, his words no longer show: nothing to put back.
+    #expect(outside.pushed(ask(id: listening.id, .answering(entry: 3, step: nil)), now: t0) == [])
+    // Another ask's state is not this one's.
+    #expect(outside.pushed(ask(.transcribing), now: t0) == [])
+}

@@ -102,15 +102,25 @@ final class HeyLifeLiveActivity {
             "hey_life.activity",
             ["outcome": "adopted", "state": Self.name(state), "sinceWakeMs": Self.sinceWake(state)])
         run(outside.adopted(now: .now))
+        run(outside.pushed(state, now: .now))
     }
 
-    /// Sends each token iOS gives this activity, keyed by its ask: one watcher per activity, however often it shows up.
+    /// Sends each token iOS gives this activity, keyed by its ask, and merges his live words into each state pushed to
+    /// it: one watcher per activity, however often it shows up.
     private func followTokens(of activity: Activity<HeyLifeActivityAttributes>) {
         guard watched.insert(activity.id).inserted else { return }
         let ask = activity.content.state.id
         Task { [weak self] in
             for await data in activity.pushTokenUpdates {
                 self?.tokenArrived(Self.hex(data), ask: ask)
+            }
+        }
+        // Each state the Mac pushes to it: his live words are merged back in (`HeyLifeOutside.pushed`).
+        let id = activity.id
+        Task { [weak self] in
+            for await content in activity.contentUpdates {
+                guard let self, self.activity == id else { continue }
+                self.run(self.outside.pushed(content.state, now: .now))
             }
         }
     }

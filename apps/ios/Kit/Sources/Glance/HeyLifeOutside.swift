@@ -80,6 +80,18 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return (wasNotified ? [.clearNotification] : []) + started(now: now)
     }
 
+    /// A state the Mac pushed to the followed ask's activity, as the app sees it (adopted, or a later content update).
+    /// It never has his live words (they never leave the phone), so where the phone's would still show, they go back
+    /// at once: merged, never replaced. Anything else of the pushed state stands.
+    public mutating func pushed(_ state: HeyLifeState, now: Date) -> [Command] {
+        guard mode == .activity, state.id == followed, state.words == nil, let words = sent?.words else { return [] }
+        var merged = state
+        merged.words = words
+        guard HeyLifePresentation(merged) != HeyLifePresentation(state) else { return [] }
+        (sent, sentAt) = (merged, now)
+        return [.update(merged)]
+    }
+
     /// iOS refused it an activity (the app in the background): the notification carries it.
     public mutating func refused() -> [Command] {
         mode = .notification
