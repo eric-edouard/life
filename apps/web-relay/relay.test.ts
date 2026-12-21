@@ -661,10 +661,10 @@ test("relay-fly-config-matches-code: 443 carries Fly's PROXY line, 80 stays raw,
     const web = config.services.find((s) => s.internal_port === 80);
     const admin = config.services.find((s) => s.internal_port === ADMIN_PORT);
     return [
-      ...(admin?.ports.every((p) => p.handlers?.join() === "tls,http")
+      ...(admin?.ports.every((p) => p.handlers?.join(",") === "tls,http")
         ? []
         : ["the kill switch needs Fly's TLS"]),
-      ...(tls?.ports.every((p) => p.handlers?.join() === "proxy_proto")
+      ...(tls?.ports.every((p) => p.handlers?.join(",") === "proxy_proto")
         ? []
         : ["443 needs the proxy_proto handler"]),
       ...(web?.ports.every((p) => !p.handlers?.length)

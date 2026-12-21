@@ -185,7 +185,7 @@ function lineReader(stream: ReadableStream<Uint8Array>) {
       buf += decoder.decode(value, { stream: true });
     }
     const nl = buf.indexOf("\n");
-    if (nl < 0) {
+    if (nl === -1) {
       const rest = buf;
       buf = "";
       return rest.trim();

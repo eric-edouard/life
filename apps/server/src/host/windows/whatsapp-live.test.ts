@@ -480,7 +480,7 @@ test("archive failure before readiness, sync timeouts, helper retries and stale 
   const dir = mkdtempSync(join(tmpdir(), "wa-sync-health-"));
   const file = join(dir, "live.json");
   const health = join(dir, "health.json");
-  const at = 1800000000000;
+  const at = 1_800_000_000_000;
   const open = (on = () => true) =>
     whatsappLive(() => Promise.resolve(), file, on);
   try {

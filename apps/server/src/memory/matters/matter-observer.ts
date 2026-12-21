@@ -315,7 +315,7 @@ export async function observeMatter(
   const items = enrichChatState(input.items, readers.chatState);
   const readInRun = new Map<string, FreshRead>();
   seedFreshReads(items, readInRun);
-  const roundNotes: RoundNotes = new Map(opts.roundNotes ?? []);
+  const roundNotes: RoundNotes = new Map(opts.roundNotes);
   const { byId, openIndex } = inReachOf(
     input.matters,
     await candidatesForLook(items, input.matters, lookup)

@@ -225,7 +225,7 @@ test("architecture-bounded-caches: every long-lived cache in core/ (module or fa
     entry.file.startsWith("apps/server/src/core/")
   );
   for (const { file, nodes, source } of coreFiles) {
-    const allowed = new Set(BOUNDED_BY_CONSTRUCTION[file] ?? []);
+    const allowed = new Set(BOUNDED_BY_CONSTRUCTION[file]);
     const bad = unboundedCachesOf(source, file, nodes).filter(
       (n) => !allowed.has(n)
     );

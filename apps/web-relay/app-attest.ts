@@ -141,7 +141,7 @@ function nonceOf(der: Buffer): Buffer {
   const at = der.indexOf(NONCE_OID);
   // The 32-byte OCTET STRING (04 20) sits a few wrapping headers after the OID.
   const value =
-    at < 0 ? -1 : der.indexOf(Buffer.from([4, 32]), at + NONCE_OID.length);
+    at === -1 ? -1 : der.indexOf(Buffer.from([4, 32]), at + NONCE_OID.length);
   if (value < 0 || value > at + NONCE_OID.length + 12) {
     throw new Error("no nonce extension");
   }

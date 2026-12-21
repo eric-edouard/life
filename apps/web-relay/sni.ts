@@ -80,7 +80,7 @@ export function proxySourceOf(
     return null;
   }
   const end = head.indexOf("\r\n");
-  if (end < 0) {
+  if (end === -1) {
     return bytes.length < MAX_PROXY_LINE ? "short" : null;
   }
   const line = PROXY_LINE.exec(

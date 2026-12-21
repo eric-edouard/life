@@ -711,7 +711,7 @@ export async function rewriteActionRefs(
         ? {
             ...a,
             sources: nextRefs,
-            ...(idx >= 0 && a.action === "open"
+            ...(idx !== -1 && a.action === "open"
               ? { primary: nextRefs[idx]?.ref }
               : {}),
           }

@@ -106,7 +106,7 @@ export function rankedItems(
     const g = goals.findIndex((ids) =>
       ids.some((p) => c.projects?.includes(p))
     );
-    return g < 0 ? goals.length : g;
+    return g === -1 ? goals.length : g;
   };
   // When an item (all its candidates: a matter's open steps) was last said: a matter is as fresh as its newest step.
   const newest = new Map<string, string>();
@@ -131,7 +131,7 @@ export function rankedItems(
   const rank = (a: OpenItem, b: OpenItem) => {
     const [x, y] = [key(a), key(b)];
     const i = x.findIndex((v, k) => v !== y[k]);
-    return i < 0 ? b.at.localeCompare(a.at) : (x[i] ?? 0) - (y[i] ?? 0);
+    return i === -1 ? b.at.localeCompare(a.at) : (x[i] ?? 0) - (y[i] ?? 0);
   };
   const seen = new Set<string>();
   return candidates

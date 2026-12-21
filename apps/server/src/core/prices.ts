@@ -108,7 +108,7 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
   },
   // DeepInfra fp8 rate on OpenRouter (Life's primary ZDR host for 1214).
   {
-    cached: 0.002_94,
+    cached: 0.00294,
     from: "2026-12-15",
     input: 0.098,
     item: OPENROUTER_DEEPSEEK,

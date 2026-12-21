@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { publishLinkFailure, readLinkFailure } from "./whatsapp-link-health";
 
-const at = 1800000000000;
+const at = 1_800_000_000_000;
 
 test("publishes retrying down, stopped down and signed-out states without leaking extra fields", () => {
   const dir = mkdtempSync(join(tmpdir(), "wa-link-health-"));

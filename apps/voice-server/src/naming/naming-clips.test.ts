@@ -39,7 +39,7 @@ test("a turn with a stretched word plays its longest clean run, never the speech
   expect(clip.text).toBe("clean run");
   expect(clip.at).toBe(new Date(T0 + 5000).toISOString());
   expect(clip.words[0]?.[0]).toBe(0);
-  expect(clip.until).toBe(new Date(T0 + 9_000).toISOString());
+  expect(clip.until).toBe(new Date(T0 + 9000).toISOString());
 });
 
 test("a clean turn plays from its start", () => {

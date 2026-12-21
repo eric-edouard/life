@@ -129,7 +129,7 @@ test("each shared write has one text: the connector shows its line, the agent to
     // The main session passes his words wherever a write takes `said`, a card's optional one included.
     const hasSaid = "said" in inputAt(w.input, w.agentTool).shape;
     const role =
-      w.allowedAgentRoles.join() === "main"
+      w.allowedAgentRoles.join(",") === "main"
         ? `The main session only, ${words}`
         : hasSaid
           ? `The main session, ${words}`

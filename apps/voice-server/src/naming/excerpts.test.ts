@@ -259,7 +259,7 @@ test("a turn the phone sampled keeps its sample", async () => {
     .run();
   await sampler.job(jobId);
   const phone = (s: { embedding: number[] }) =>
-    s.embedding.join() === axis(9).join();
+    s.embedding.join(",") === axis(9).join(",");
   expect(samplesOf(jobId).map((s) => [s.turnIndex, phone(s)])).toEqual([
     [0, true],
     [2, false],

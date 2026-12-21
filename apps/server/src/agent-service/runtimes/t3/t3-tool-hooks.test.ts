@@ -1044,7 +1044,7 @@ async function codexAppServer(home: string, method: string, params: unknown) {
   const answerTo = async (id: number): Promise<unknown> => {
     while (true) {
       const end = buffered.indexOf("\n");
-      if (end >= 0) {
+      if (end !== -1) {
         const line = z
           .looseObject({
             id: z.unknown().optional(),

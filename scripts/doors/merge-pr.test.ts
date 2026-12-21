@@ -52,7 +52,7 @@ test("ordinary PRs need no review text, agent identity or tracker", () => {
   expect(check("")).toEqual([]);
   expect(check("Follow up: improve spacing #7001")).toEqual([]);
   expect(check("## Focused review\nHistorical note")).toEqual([]);
-  expect(check("## Focused review\nResult: blocked").join()).toContain(
+  expect(check("## Focused review\nResult: blocked").join(",")).toContain(
     "blocking"
   );
 });
@@ -140,7 +140,7 @@ test("--ignore-base is refused without --check-only", () => {
 });
 
 test("open blockers count anywhere outside examples", () => {
-  expect(check("## Follow-ups\n- [P1] broken").join()).toContain("blocking");
+  expect(check("## Follow-ups\n- [P1] broken").join(",")).toContain("blocking");
   expect(check("~~~\nP0 example\n~~~")).toEqual([]);
 });
 

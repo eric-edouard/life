@@ -1202,9 +1202,9 @@ describe("Hey Life from the voice feed to the phone relay", () => {
 
   test("timeout asks for a repeat without handing over words, even after late naming", async () => {
     using c = chain();
-    await c.feed(null, 39999);
+    await c.feed(null, 39_999);
     expect(c.ledger()).toBeUndefined();
-    await c.feed(null, 40000);
+    await c.feed(null, 40_000);
     expect(c.ledger()?.instruction?.quote).toBe("");
     await c.run();
     await settle();
@@ -1213,7 +1213,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(
       readSpokenEvidence(c.s.agentService.db, "c1", [ref]).get(ref)
     ).toContain("speaker unverified");
-    await c.feed("owner", 52000);
+    await c.feed("owner", 52_000);
     await c.run();
     expect(c.s.fake.said).toHaveLength(0);
     expect(c.pushes).toHaveBeenCalledTimes(1);

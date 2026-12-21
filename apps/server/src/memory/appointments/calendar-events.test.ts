@@ -70,8 +70,8 @@ test("Life's events are grouped by what they show, whichever calendar holds them
 test("map links point at the coordinates when Life has them, else at the place's name, URL-encoded; no place, no links", () => {
   expect(
     mapLinksOf({
-      latitude: 48.858_37,
-      longitude: 2.294_481,
+      latitude: 48.85837,
+      longitude: 2.294481,
       name: "Tour & Café",
     })
   ).toEqual([

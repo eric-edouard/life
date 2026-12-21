@@ -115,7 +115,7 @@ const audio = new Blob(["synthetic"]);
 const result = {
   language: "ja",
   text: "こんにちは。 Hi!",
-  usage: { seconds: 3, cost: 0.000_08 },
+  usage: { seconds: 3, cost: 0.00008 },
   words: [
     { start: 0, end: 1, word: "こんにちは", speaker: 0 },
     { start: 1, end: 1.2, word: "。", speaker: 0 },

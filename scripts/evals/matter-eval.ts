@@ -230,7 +230,7 @@ export async function runMatterFixture(
   const active = finalAll.filter(isEligibleForMatterReview);
   const expected = fixture.expectedMatters ?? [];
   const closures = fixture.expectedClosures ?? [];
-  const forbidden = new Set(fixture.forbiddenRefs ?? []);
+  const forbidden = new Set(fixture.forbiddenRefs);
   const expClosed = new Set(closures.map((c) => c.matterId));
   let [hits, criticalMissed, duplicates, unnecessaryAsks] = [0, 0, 0, 0];
   for (const exp of expected) {

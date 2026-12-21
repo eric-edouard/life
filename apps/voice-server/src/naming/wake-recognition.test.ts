@@ -57,15 +57,15 @@ test("only matching later evidence resolves a held wake in the same conversation
         .where(eq(transcriptionJobs.id, wake))
         .get()
         ?.captureStart?.getTime() ?? 0;
-    mapJob(env.db, wake, [[start, start + 10000]]);
+    mapJob(env.db, wake, [[start, start + 10_000]]);
     await sample(wake, v([40, 0.5], [41, 0.6], [42, 0.3]));
     expect(speakersOf(wake)[0]?.personId).toBeNull();
     const other = seedTranscript(env.db, turns);
-    mapJob(env.db, other, [[start + 10000, start + 20000]]);
+    mapJob(env.db, other, [[start + 10_000, start + 20_000]]);
     await sample(other, v([60, 1]));
     expect(speakersOf(wake)[0]?.personId).toBeNull();
     const same = seedTranscript(env.db, turns);
-    mapJob(env.db, same, [[start + 20000, start + 30000]]);
+    mapJob(env.db, same, [[start + 20_000, start + 30_000]]);
     await sample(same, v([40, 1], [41, 0.6]));
     expect(speakersOf(wake)[0]?.personId).toBe(known.personId);
   } finally {

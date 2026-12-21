@@ -325,7 +325,7 @@ function isPastIn(rows: () => ChatMessage[], a: ChatCursor, b: ChatCursor) {
   }
   const ia = rows().findIndex((r) => r.id === a.id);
   const ib = rows().findIndex((r) => r.id === b.id);
-  return ia >= 0 && ib >= 0 ? ia < ib : isPast(a, b);
+  return ia !== -1 && ib !== -1 ? ia < ib : isPast(a, b);
 }
 
 /** How many of `shown` (newest first) came from someone else after `bound`, or after his own newest with `isReplyABound`. */

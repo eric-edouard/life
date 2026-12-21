@@ -463,7 +463,7 @@ export function extractLifeApiCallArgs(
     const expr = (args[1] ?? "").trim();
     const lastFuncIdx = lifeApi.slice(0, match.index).lastIndexOf("func ");
     const funcContext =
-      lastFuncIdx >= 0 ? lifeApi.slice(lastFuncIdx, match.index + 200) : "";
+      lastFuncIdx !== -1 ? lifeApi.slice(lastFuncIdx, match.index + 200) : "";
     extracted.push(resolveClientCallExpr(tool, expr, funcContext, structs));
   }
   return extracted;

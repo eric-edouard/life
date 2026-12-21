@@ -126,7 +126,7 @@ function compatHitsOf(
   return files
     .filter((f) => !NOT_PRODUCTION.test(f))
     .flatMap((file) =>
-      [...new Set(read(file).replace(COMMENT, "").match(COMPAT_ID) ?? [])]
+      [...new Set(read(file).replace(COMMENT, "").match(COMPAT_ID))]
         .filter((id) => !(id in NOT_COMPAT))
         .filter((id) => !entries.some((e) => covers(e, id, file)))
         .map((id) => `${id} ${file}`)

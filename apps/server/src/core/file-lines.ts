@@ -62,7 +62,7 @@ export function readLinesAt(
   while (pos < size) {
     const bytes = readBytes(fd, pos, Math.min(size, pos + want));
     const last = bytes.lastIndexOf(10);
-    if (last < 0) {
+    if (last === -1) {
       if (pos + bytes.length >= size) {
         break;
       }
@@ -194,7 +194,7 @@ export function* readLinesReverse(
       let tail = combined.length;
       while (tail > 0) {
         const nl = combined.lastIndexOf(10, tail - 1);
-        if (nl < 0) {
+        if (nl === -1) {
           break;
         }
         yield combined.subarray(nl + 1, tail).toString("utf8");
@@ -217,7 +217,7 @@ export function lastNewlineEnd(fd: number, size: number) {
     const start = Math.max(0, pos - SCAN);
     const chunk = readBytes(fd, start, pos);
     const nl = chunk.lastIndexOf(10);
-    if (nl >= 0) {
+    if (nl !== -1) {
       return start + nl + 1;
     }
     pos = start;

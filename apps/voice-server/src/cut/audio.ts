@@ -165,7 +165,7 @@ export function cutOggOpus(bytes: Uint8Array, ranges: [number, number][]) {
     const range = ranges.findIndex(
       ([start, end]) => start <= at && until <= end
     );
-    if (range >= 0) {
+    if (range !== -1) {
       if (range !== open) {
         spans.push({ at: seconds(out), from: at });
       }

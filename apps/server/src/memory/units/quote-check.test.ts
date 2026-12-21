@@ -653,7 +653,7 @@ test("case agent-report-closes-only: an agent's line is kept only as news closin
     },
     { ...ctx, prior, sources: new Map([[reported.unit.id, reported]]) }
   );
-  expect(rejects.map((r) => r.reason).join()).toBe(
+  expect(rejects.map((r) => r.reason).join(",")).toBe(
     "agent-not-closing,agent-not-closing,agent-not-closing"
   );
   expect(observations.map((o) => o.type)).toEqual(["news"]);

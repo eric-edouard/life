@@ -26,7 +26,7 @@ export const parseOwnerText = (text: string): OwnerText => ({
 /** Where `## heading` is in me.md's lines: its line to the next `## ` (or the end), trailing blanks trimmed. */
 export function ownerSection(lines: string[], heading: string) {
   const at = lines.indexOf(`## ${heading}`);
-  if (at < 0) {
+  if (at === -1) {
     return;
   }
   let end = lines.findIndex((l, i) => i > at && l.startsWith("## "));

@@ -342,7 +342,7 @@ try {
     const test = execSyncResult([join(root, kind), probe], {
       env,
       cwd: root,
-      timeout: 15000,
+      timeout: 15_000,
     });
     writeLine(
       JSON.stringify({

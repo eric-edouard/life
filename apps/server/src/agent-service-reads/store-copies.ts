@@ -31,7 +31,7 @@ const validateStore = (db: Database): void => {
     hasTable(db, "spending_stop_decision") ||
     hasTable(db, "matter_work") ||
     hasTable(db, "request_owner") ||
-    db.query("pragma integrity_check").values().flat().join() !== "ok"
+    db.query("pragma integrity_check").values().flat().join(",") !== "ok"
   ) {
     throw new Error("Unsupported restored service store");
   }

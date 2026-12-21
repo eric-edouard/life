@@ -17,7 +17,7 @@ const orderingProblems = (
     call.startsWith("directory sync:") ? [i] : []
   );
   return [
-    ...(synced < 0 ? ["file not synced"] : []),
+    ...(synced === -1 ? ["file not synced"] : []),
     ...(existing || (calls.indexOf("write") < synced && synced < renamed)
       ? []
       : ["publication before sync"]),

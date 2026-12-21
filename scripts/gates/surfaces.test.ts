@@ -563,7 +563,7 @@ test("capture-native-store-opener-gate: native external SQLite stores open only 
 
 const optionalDescriptorMembersOf = (code: string) => {
   const start = code.indexOf("export type Descriptor =");
-  if (start < 0) {
+  if (start === -1) {
     return [];
   }
   // Scan until the closing `);\n` of `export type Descriptor = { ... } & (...)`.
@@ -603,7 +603,7 @@ const BOUNDED_EVENT_READ =
 
 const hasSqlLimit = (code: string, fnName: string) => {
   const start = code.indexOf(`export function ${fnName}(`);
-  if (start < 0) {
+  if (start === -1) {
     return false;
   }
   const end = code.indexOf("\nexport ", start + 1);

@@ -55,7 +55,7 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
     if (
       !Number.isFinite(used) ||
       used < 0 ||
-      monthIndex < 0 ||
+      monthIndex === -1 ||
       hour < 1 ||
       hour > 12 ||
       Number(minutes) > 59 ||

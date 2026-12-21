@@ -188,15 +188,15 @@ const swiftLintClassOf = (key: string): FindingClass => {
 
 const swiftAstClassOf = (key: string): FindingClass => {
   const sep = key.indexOf(":");
-  const rule = sep >= 0 ? key.slice(0, sep) : key;
+  const rule = sep !== -1 ? key.slice(0, sep) : key;
   return resolveRaw(SWIFT_RULES[rule]);
 };
 
 const fallowClassOf = (key: string): FindingClass => {
   const sep = key.indexOf(":");
-  const rest = sep >= 0 ? key.slice(sep + 1) : key;
+  const rest = sep !== -1 ? key.slice(sep + 1) : key;
   const nextSep = rest.indexOf(":");
-  const category = nextSep >= 0 ? rest.slice(0, nextSep) : rest;
+  const category = nextSep !== -1 ? rest.slice(0, nextSep) : rest;
   if (
     category.startsWith("health/") ||
     FALLOW_LISTED_CATEGORIES.has(category)

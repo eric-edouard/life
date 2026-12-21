@@ -205,7 +205,7 @@ const pendingRemovalsOf = (
   if (!isWhole) {
     return new Map<string, string>(prior);
   }
-  const lookedSet = new Set<string>(looked ?? []);
+  const lookedSet = new Set<string>(looked);
   const nowMs: number = now.getTime();
   const nowIso: string = now.toISOString();
   const map = new Map<string, string>(

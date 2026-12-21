@@ -345,7 +345,7 @@ const nameWordsOf = (name: string) => {
     .split(" ")
     .filter(Boolean);
   const from = words.findIndex((w) => !TITLES.has(w));
-  return from < 0
+  return from === -1
     ? []
     : words
         .slice(from)

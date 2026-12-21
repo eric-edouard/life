@@ -147,4 +147,4 @@ test("one-file remote advances on confirmed changes alone and refuses a racing p
     await git("--git-dir", remote, "ls-tree", "--name-only", "pilot-ios")
   ).trim();
   expect(treeFiles).toBe("pilot-ios.json");
-}, 15000);
+}, 15_000);

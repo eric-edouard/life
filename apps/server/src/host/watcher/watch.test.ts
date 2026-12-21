@@ -745,7 +745,7 @@ test("new speech cannot postpone the first unknown speaker deadline", () => {
     unnamed: true,
   };
   hearings(pending, [t], now, open);
-  hearings(pending, [t], now + 39000, open);
-  expect(holdFor(pending, now + 39000, open)).toBe(1);
-  expect(hearings(pending, [], now + 40000, open)).toHaveLength(1);
+  hearings(pending, [t], now + 39_000, open);
+  expect(holdFor(pending, now + 39_000, open)).toBe(1);
+  expect(hearings(pending, [], now + 40_000, open)).toHaveLength(1);
 });

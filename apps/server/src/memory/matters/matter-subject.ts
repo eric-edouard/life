@@ -66,8 +66,9 @@ function chatOfSources(
   }
   const raw = newest.ref.startsWith("msg:") ? newest.ref.slice(4) : newest.ref;
   const bar = raw.indexOf("|");
-  const id = bar >= 0 ? raw.slice(bar + 1) : raw;
-  const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
+  const id = bar !== -1 ? raw.slice(bar + 1) : raw;
+  const channel =
+    newest.channel ?? (bar !== -1 ? raw.slice(0, bar) : undefined);
   const source = channel ? SourceName.safeParse(channel).data : undefined;
   const people = new Set(matterPeople.map((p) => refOf(p)));
   const unit = source

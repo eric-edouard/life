@@ -144,7 +144,7 @@ type TodoLedger = Map<string, BackendLedger>;
 
 const addTodoLine = (all: TodoLedger, a: LedgerEntry) => {
   const colon = a.target.indexOf(":");
-  if (colon < 0) {
+  if (colon === -1) {
     return;
   }
   const prefix = a.target.slice(0, colon);

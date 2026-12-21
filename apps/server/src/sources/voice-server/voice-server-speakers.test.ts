@@ -50,7 +50,8 @@ const answerGet = async (list: unknown) => {
   await until(() => held.length > 0);
   held.shift()?.(list);
 };
-const shows = async (id: string) => ids(await readNamingQueue()).join() === id;
+const shows = async (id: string) =>
+  ids(await readNamingQueue()).join(",") === id;
 
 test("the inbox's queue: the first read waits, then the last list comes at once with one read behind it; a failure keeps it and the next read retries", async () => {
   // One process for every test file: another may have kept a list first, so this server's shows on a later read.

@@ -335,7 +335,7 @@ export const knowsOf = (
     const lines = linesOf(ref.part);
     const navigation = lines.indexOf(NEXT_READS);
     const first = firstSentenceOf(
-      navigation < 0 ? lines : lines.slice(0, navigation)
+      navigation === -1 ? lines : lines.slice(0, navigation)
     );
     return first ? [{ first, part: ref.part, ref: readPartRefOf(ref) }] : [];
   });

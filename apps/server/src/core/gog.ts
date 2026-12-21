@@ -96,7 +96,7 @@ export function gogCall(
     );
   }
   const at = args.findIndex((a) => a.startsWith("-") && !isFlag(a));
-  if (at < 0) {
+  if (at === -1) {
     return [["gog", kind, ...args, ...own], { env }];
   }
   const rest = args.slice(at);

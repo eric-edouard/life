@@ -126,7 +126,7 @@ export const readHearingOutage = (store: Pick<Store, "cursor">) =>
 
 export const resumed = (store: Store, now: number) => {
   const pending: Pending = new Map(
-    readJson<[string, Hearing][]>(checkpoint(store)) ?? []
+    readJson<[string, Hearing][]>(checkpoint(store))
   );
   fold(pending, lastSeen(store, REPLAY_S), now);
   return pending;

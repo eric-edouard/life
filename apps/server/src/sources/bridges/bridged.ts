@@ -50,7 +50,7 @@ export function portalsOf(bridge: string, bridges = BRIDGES) {
           .map((p) => [p.igid, { other: p.other, room: p.room }] as const),
       BRIDGE_PORTAL_IGID_SHAPE,
       bridges
-    ) ?? []
+    )
   );
 }
 

@@ -38,7 +38,9 @@ const check = (body: string) =>
 test("merge-door-markdown-hardening: unresolved findings survive optional metadata", () => {
   for (const marker of ["-", "1."]) {
     expect(
-      check(`${review}\n## Follow-ups\n${marker} **P1**: broken check`).join()
+      check(`${review}\n## Follow-ups\n${marker} **P1**: broken check`).join(
+        ","
+      )
     ).toContain("unresolved blocking finding");
     expect(check(`## Follow-ups\n${marker} **Later**: polish #7001`)).toEqual(
       []
@@ -77,7 +79,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
     expect(
       checkRetiring(parseRetiringList(readRetiringAt(tree, f.dir)), (args) =>
         runGitGrep(args, { cwd: f.dir, ref: tree })
-      ).join()
+      ).join(",")
     ).toContain("rose to 1");
     f.write("apps/a.ts", "removed\n");
     f.write("tools/moved.ts", "retiredToken\n");
@@ -93,11 +95,11 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
     expect(
       checkRetiring(next, (args) => runGitGrep(args, { cwd: f.dir, ref: tree }))
     ).toEqual([]);
-    expect(broad().join()).toContain("without the same decrease");
+    expect(broad().join(",")).toContain("without the same decrease");
     f.write("tools/moved.ts", "removed\n");
     f.write("root-moved.ts", "retiredToken\n");
     tree = mergedTreeOf(base, f.commit(), f.dir);
-    expect(broad().join()).toContain("without the same decrease");
+    expect(broad().join(",")).toContain("without the same decrease");
     f.write("root-moved.ts", "removed\n");
     f.write("packages/ignored.test.ts", "retiredToken\n");
     tree = mergedTreeOf(base, f.commit(), f.dir);
@@ -129,7 +131,7 @@ test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and
         (side) => JSON.stringify(side === "base" ? old : next),
         () => ({ error: "failed", matches: [] }),
         () => true
-      ).errors.join()
+      ).errors.join(",")
     ).toContain("search failed");
   } finally {
     f.cleanup();
@@ -231,7 +233,7 @@ test("close command checks proof, keeps check-only read-only and closes with evi
       f
         .calls()
         .find((a) => a[1] === "issue" && a[2] === "close")
-        ?.join()
+        ?.join(",")
     ).toContain("Closure evidence");
     f.config.issue.body = "- [x] no proof";
     expect((await f.run("close-epic.ts", ["7000"])).exitCode).toBe(1);

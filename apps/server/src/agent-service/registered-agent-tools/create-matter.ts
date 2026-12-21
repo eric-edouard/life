@@ -110,10 +110,10 @@ export async function createMatter(
   }
   const truth = await loadTruth();
   const knownProjects = new Map(truth.projects.map((p) => [p.id, p]));
-  const asked = [...new Set(o.projects ?? [])];
+  const asked = [...new Set(o.projects)];
   const projects = asked.filter((id) => knownProjects.has(id));
   const unknownProjects = asked.filter((id) => !knownProjects.has(id));
-  const people = [...new Set(o.people ?? [])];
+  const people = [...new Set(o.people)];
   const matterId = newId("matter");
   const now = clock().toISOString();
   const written = appendMatterEvent({

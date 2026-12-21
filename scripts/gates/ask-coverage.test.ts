@@ -112,7 +112,7 @@ test("every ask kind is covered or listed in the manifest with its reason", () =
       if (now.length && !entry) {
         missing.push(`${shownKindOf(list, k)} lacks ${now}`);
       }
-      if (entry && entry.lacks.join() !== now.join()) {
+      if (entry && entry.lacks.join(",") !== now.join(",")) {
         stale.push(
           `${shownKindOf(list, k)}: manifest says ${entry.lacks}, now ${now}`
         );

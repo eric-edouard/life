@@ -72,7 +72,7 @@ export function runGitGrep(
   { cwd = LIFE_CODE_DIR, ref }: { cwd?: string; ref?: string } = {}
 ): GrepResult {
   const i = args.findIndex((a) => !a.startsWith("-"));
-  const pat = i >= 0 ? args[i] : undefined;
+  const pat = i !== -1 ? args[i] : undefined;
   if (!pat) {
     return { error: "retiring entry has no pattern", matches: [] };
   }

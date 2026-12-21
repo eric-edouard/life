@@ -227,7 +227,9 @@ export function memoryZoneProblemsOf(
         MEMORY_FOLDERS.includes(folderOfZone(name)) &&
         !name.startsWith("memory-allow-")
     );
-  if (folderZones.join() !== MEMORY_FOLDERS.map((f) => `memory-${f}`).join()) {
+  if (
+    folderZones.join(",") !== MEMORY_FOLDERS.map((f) => `memory-${f}`).join(",")
+  ) {
     problems.push(`folder zones out of order: ${folderZones.join(", ")}`);
   }
   for (const { allow, from } of rules) {
@@ -235,7 +237,7 @@ export function memoryZoneProblemsOf(
     if (
       !from.startsWith("memory-") ||
       from.startsWith("memory-allow-") ||
-      at < 0
+      at === -1
     ) {
       continue;
     }
@@ -257,7 +259,7 @@ export function memoryZoneProblemsOf(
       .filter((r) => r.path.startsWith(`${MEMORY}${folderOfZone(zone.name)}/`))
       .map((r) => r.path)
       .sort();
-    if (zone.patterns.toSorted().join() !== want.join()) {
+    if (zone.patterns.toSorted().join(",") !== want.join(",")) {
       problems.push(`${zone.name} is not its ${ZONES} rows`);
     }
   }

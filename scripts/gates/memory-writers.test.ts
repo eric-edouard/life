@@ -538,7 +538,7 @@ function deletionDoorProblemsOf(code: Code, importers: string[]) {
     .toSorted();
   return [
     ...built,
-    ...(using.join() === importers.toSorted().join()
+    ...(using.join(",") === importers.toSorted().join(",")
       ? []
       : [`deleteFromMemory's importers are ${using.join(", ")}`]),
   ];
@@ -657,7 +657,7 @@ test(".claude/rules/memory.md's writer table is WRITERS", () => {
   const doc = readFileSync(MEMORY_DOC, "utf8");
   const start = doc.indexOf(DOC_START);
   const end = doc.indexOf(DOC_END);
-  expect(start >= 0 && end > start).toBe(true);
+  expect(start !== -1 && end > start).toBe(true);
   expect(doc.slice(start, end + DOC_END.length)).toBe(writersDocOf(WRITERS));
 });
 

@@ -525,7 +525,7 @@ function* appointmentActsGen(
     before
   )) {
     titles ??= new Map(
-      readStoredAppointments()?.appointments.map((a) => [a.id, a.title]) ?? []
+      readStoredAppointments()?.appointments.map((a) => [a.id, a.title])
     );
     yield* resolveAppointmentInstant(group, deleted, titles);
   }

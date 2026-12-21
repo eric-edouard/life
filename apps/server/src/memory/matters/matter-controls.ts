@@ -112,7 +112,7 @@ function eventsOfControl(
             },
           ];
     case "reopen": {
-      const existing = new Set(current.rejectedClosures ?? []);
+      const existing = new Set(current.rejectedClosures);
       const added = [
         ...new Set(
           [
@@ -320,7 +320,7 @@ function logBackOf(
     return;
   }
   const at = current.events.findIndex((e) => e.id === anchor);
-  if (at < 0) {
+  if (at === -1) {
     return;
   }
   const ids = new Set(

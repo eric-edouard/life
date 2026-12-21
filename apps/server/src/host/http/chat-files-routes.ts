@@ -238,7 +238,7 @@ async function preparePlayableFile(
  */
 function wasJsonOf(zip: Buffer) {
   const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  if (end < 0) {
+  if (end === -1) {
     return;
   }
   const count = zip.readUInt16LE(end + 10);

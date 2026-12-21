@@ -154,7 +154,7 @@ function foldStepEnded(
     ? ("dropped" as const)
     : ("done" as const);
   if (e.by !== "owner") {
-    const rejected = new Set(m.rejectedClosures ?? []);
+    const rejected = new Set(m.rejectedClosures);
     if (e.refs.some((r) => rejected.has(r.ref))) {
       return next;
     }

@@ -325,7 +325,7 @@ export function newOn<T extends Observation & { refiled: boolean }>(
   observations: T[],
   seen: Pick<PageMeta, "offered" | "seen"> | null
 ) {
-  const offered = new Set(seen?.offered ?? []);
+  const offered = new Set(seen?.offered);
   return observations.filter(
     (o) =>
       !seen || o.madeBy.run > seen.seen || (o.refiled && !offered.has(o.id))

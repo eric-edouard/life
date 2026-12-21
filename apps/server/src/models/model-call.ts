@@ -25,7 +25,7 @@ export const failureOf = (failure: string, message: string) =>
 export function extractJson(text: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end < start) {
+  if (start === -1 || end < start) {
     throw failureOf("not_json", "no JSON object in the model's reply");
   }
   try {

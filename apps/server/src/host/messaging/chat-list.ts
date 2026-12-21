@@ -320,7 +320,7 @@ function rowOfEntry(fold: ChatFoldNow, entry: ChatEntry) {
     fold.filtering.caught
       .get(entry.ref)
       ?.map((m) => m.filter + m.why)
-      .join(),
+      .join(","),
     fold.pictures[entry.ref],
     handlePictureOf(entry, fold.handlePictures),
   ];

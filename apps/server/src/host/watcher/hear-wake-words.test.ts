@@ -1895,10 +1895,10 @@ describe("press attribution while the speaker is unknown", (): void => {
         await hear(store, "c1", "", settled);
         expect((await hearPress(store, press, settled)).heard).toBe(true);
         expect(readTasks().map((t) => t.ask.after.confidence)).toStrictEqual([
-          named || Date.parse(pressedAt) === AT + 22600 ? "low" : "high",
+          named || Date.parse(pressedAt) === AT + 22_600 ? "low" : "high",
         ]);
         expect(readTasks()[0]?.ask.instruction.quote).toBe(
-          !named && Date.parse(pressedAt) === AT + 22600
+          !named && Date.parse(pressedAt) === AT + 22_600
             ? ""
             : `${greeting} ${question}`
         );
@@ -2049,20 +2049,20 @@ for (const separate of [false, true]) {
         iso(10)
       );
       const from = separate ? iso(4) : "";
-      expect((await hear(store, "c1", from, AT + 11000)).heard).toBe(false);
+      expect((await hear(store, "c1", from, AT + 11_000)).heard).toBe(false);
       const quotes = () => readTasks().map((t) => t.ask.instruction.quote);
       expect(quotes()).toEqual([
         ...(separate ? ["Hey Life, check the list"] : []),
         "Hey Life, check the time",
       ]);
-      await hear(store, "c1", from, AT + 50000);
+      await hear(store, "c1", from, AT + 50_000);
       expect(quotes().at(-1)).toBe("");
       apply(
         store,
         pageFixture({ turns: [fed(1, iso(4), "p-me", "Me", "c1", true)] }),
         iso(51)
       );
-      await hear(store, "c1", "", AT + 52000);
+      await hear(store, "c1", "", AT + 52_000);
       expect(quotes().join(" ")).not.toContain("send it");
     } finally {
       server.close();
@@ -2106,9 +2106,9 @@ for (const [bundled, speaker] of [
         pageFixture({ turns: [fed(2, iso(8), NONE, NONE)] }),
         iso(602)
       );
-      const from = resumed(store, AT + 603000).get("c1")?.from ?? "";
+      const from = resumed(store, AT + 603_000).get("c1")?.from ?? "";
       expect(from).toBe(iso(4));
-      expect((await hear(store, "c1", from, AT + 603000)).heard).toBe(false);
+      expect((await hear(store, "c1", from, AT + 603_000)).heard).toBe(false);
       if (speaker !== "unknown") {
         apply(
           store,
@@ -2119,10 +2119,10 @@ for (const [bundled, speaker] of [
           }),
           iso(605)
         );
-        await hear(store, "c1", from, AT + 606000);
+        await hear(store, "c1", from, AT + 606_000);
       }
-      await hear(store, "c1", from, AT + 642000);
-      await hear(store, "c1", from, AT + 643000);
+      await hear(store, "c1", from, AT + 642_000);
+      await hear(store, "c1", from, AT + 643_000);
       expect(
         readTasks().map((t) => [
           t.ask.instruction.quote,

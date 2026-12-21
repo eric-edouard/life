@@ -188,7 +188,7 @@ const exchange = (
         await stream.recv.readToEnd(ANSWER_BYTES)
       ).toString();
       const end = raw.indexOf("\r\n\r\n");
-      if (end < 0) {
+      if (end === -1) {
         throw new Error(`${method} ${target.pathname}: no answer head`);
       }
       const [statusLine = "", ...fields] = raw.slice(0, end).split("\r\n");
