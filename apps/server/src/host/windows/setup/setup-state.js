@@ -167,7 +167,7 @@ export const live = () => {
   );
   if (
     S.explicitStep !== "" &&
-    OUTSIDE_STEPS.includes(S.explicitStep) &&
+    (OUTSIDE_STEPS.includes(S.explicitStep) || S.explicitStep === "far") &&
     !steps.includes(S.explicitStep)
   ) {
     steps.push(S.explicitStep);
@@ -175,8 +175,13 @@ export const live = () => {
   return steps;
 };
 
-/** Saving an answer can remove the current page before the next page is selected. Returns null past the last step. */
+/** Saving an answer can remove the current page before the next page is selected. Returns null past the last step.
+ * `far` stays inline inside the deferred source-connection flow (`sources -> far`) when sources are enabled and no
+ * historical range has been picked yet. */
 export function nextStep() {
+  if (S.current === "sources" && hasEnabledSources() && !isKnown("far")) {
+    return "far";
+  }
   const at = FIRST_RUN_STEPS.indexOf(S.current);
   if (at === -1) {
     return null;

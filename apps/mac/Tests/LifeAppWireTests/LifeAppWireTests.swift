@@ -200,7 +200,7 @@ func helperReadFailures() throws {
         }
     }
     let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
-    #expect(info.setup.firstRunPages.count == 10)
+    #expect(info.setup.firstRunPages == ["computer", "full_disk_access", "you", "ai", "pair"])
     #expect(info.setup.outsidePages.count == 10)
     #expect(info.fullDiskAccess == true)
 }

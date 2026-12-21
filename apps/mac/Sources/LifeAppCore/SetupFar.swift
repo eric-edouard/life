@@ -24,10 +24,17 @@ extension Setup {
     /// helper refused keeps the step, with its words.
     public func read(from day: String) async {
         far = day
-        let next = SetupStep.moved(from: step, by: 1, live: live)
+        let liveNow = live
+        let isLast = step == liveNow.last
+        let next = SetupStep.moved(from: step, by: 1, live: liveNow)
         guard await writeSetting("backfillFrom", day) else { return }
         await supervisor.refresh()
-        if let next { explicit = nil; keep(next) }
+        if isLast {
+            advance()
+        } else if let next {
+            explicit = nil
+            keep(next)
+        }
     }
 
     /// The answer names the range he picked, or Continue when no sources are turned on yet.

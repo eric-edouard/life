@@ -80,7 +80,7 @@ struct LangsStep: View {
                 }
                 PrivacyLine(
                     local
-                        ? "Your pendant's words are heard on this Mac. Nothing leaves it."
+                        ? "Your pendant’s audio is transcribed on this Mac. No audio leaves this Mac."
                         : "Sent to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
                 )
             }

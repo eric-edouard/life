@@ -497,7 +497,7 @@ export function createStepsUI(ctx) {
           })
         )
         .join("");
-      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life keeps its folder downloaded on this PC, so the copy never leaves it first.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
+      return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Choose a folder for nightly encrypted backups. The first backup runs overnight.</p><div class="opts">${cards}</div><div class="tile"><div class="say">Life writes an encrypted copy locally first, then your cloud folder syncs only the locked files.</div></div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div><div class="priv">Only a locked copy goes there. Its key stays with you.</div>${whyLine(S.saveWhy)}`;
     },
     computer() {
       const pc = S.computer;
@@ -689,6 +689,10 @@ export function createStepsUI(ctx) {
       const agentUnready =
         readiness?.agents?.kind === "memory_only" ||
         readiness?.agents?.kind === "not_ready";
+      const transcriptionNeeded =
+        S.app?.transcriptionStatus !== undefined
+          ? S.app.transcriptionStatus !== "done"
+          : !voice;
       const nextAction = !isPaired
         ? null
         : agentUnready
@@ -707,22 +711,30 @@ export function createStepsUI(ctx) {
                 step: "sources",
                 title: "Connect your sources",
               }
-            : !S.hasBackup
+            : transcriptionNeeded
               ? {
-                  actionLabel: "Set up backup",
+                  actionLabel: "Set up voice",
                   detail:
-                    "Keep an encrypted nightly copy in OneDrive or Google Drive.",
-                  step: "backup",
-                  title: "Turn on encrypted backup",
+                    "Choose how Life transcribes recordings from your pendant.",
+                  step: "langs",
+                  title: "Set up voice transcription",
                 }
-              : S.web?.canChange === true && !S.web?.pendingName
+              : !S.hasBackup
                 ? {
-                    actionLabel: "Web address",
-                    detail: "Keep your random address, or rename it once.",
-                    step: "address",
-                    title: "Choose a custom web address",
+                    actionLabel: "Set up backup",
+                    detail:
+                      "Keep an encrypted nightly copy in OneDrive or Google Drive.",
+                    step: "backup",
+                    title: "Turn on encrypted backup",
                   }
-                : null;
+                : S.web?.canChange === true && !S.web?.pendingName
+                  ? {
+                      actionLabel: "Web address",
+                      detail: "Keep your random address, or rename it once.",
+                      step: "address",
+                      title: "Choose a custom web address",
+                    }
+                  : null;
       const heading = isPaired ? "You’re connected" : "Almost ready";
       const lead = isPaired
         ? "Life is running on this PC and connected to your iPhone."
@@ -730,7 +742,10 @@ export function createStepsUI(ctx) {
       const phoneRow = isPaired
         ? ""
         : '<div class="kv"><span>iPhone</span><b class="flag">Not paired yet</b></div>';
-      const voiceNote = voice ? `<div class="say">${voiceWhere}</div>` : "";
+      const voiceNote =
+        voice && !transcriptionNeeded
+          ? `<div class="say">${voiceWhere}</div>`
+          : "";
       const nextChipClass = isPaired ? "chip sm" : "chip sm primary";
       const nextTile = nextAction
         ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="${nextChipClass}" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
@@ -738,7 +753,28 @@ export function createStepsUI(ctx) {
       const closeChip = isPaired
         ? ""
         : '<button type="button" class="chip sm quiet" data-close-page>Close for now</button>';
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}<button type="button" class="chip sm quiet" data-accounts>AI accounts</button><button type="button" class="chip sm quiet" data-web="open">Web address</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      const featuredStep = nextAction?.step;
+      const sourcesChip =
+        featuredStep === "sources"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-open-step="sources">Sources</button>';
+      const langsChip =
+        featuredStep === "langs"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-open-step="langs">Voice &amp; languages</button>';
+      const backupChip =
+        featuredStep === "backup"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-open-step="backup">Backup</button>';
+      const accountsChip =
+        featuredStep === "agents"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-accounts>AI accounts</button>';
+      const addressChip =
+        featuredStep === "address"
+          ? ""
+          : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const list = sources();
@@ -758,11 +794,13 @@ export function createStepsUI(ctx) {
       const google = integrationWithId("google")?.state;
       const googleConnected = google === "working";
       const retryGoogle = google === "broken" || google === "waiting_on_user";
+      const googleDisclosure =
+        '<div class="priv">Google may warn that Life isn’t verified: choose Advanced, then Go to Life. If you use Google Workspace, your admin may need to allow Life.</div>';
       const anotherGoogle =
         googleConnected || retryGoogle
-          ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
+          ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
           : S.picked.google
-            ? `<div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="email"></div>`
+            ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="email"></div>${googleDisclosure}</div>`
             : "";
       const sourceRows = /** @type {{ id: string, state: string }[]} */ (
         /** @type {unknown} */ (list)
@@ -772,7 +810,7 @@ export function createStepsUI(ctx) {
           /** @type {unknown} */ (S)
         );
       const hasTicked = sourceRows.some(
-        (x) => pickedSources[x.id] === true || x.state !== "off"
+        (x) => pickedSources[x.id] === true && x.state === "off"
       );
       const skip = hasTicked
         ? `<div class="chips"><button type="button" class="chip" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Skip for now</button></div>`

@@ -196,7 +196,10 @@ reverse it, change its entry here in the same commit.
   Pendant heard. No exception: the Pendant's button no longer sends anything to an AI.
 - **Dictation on the phone: the device that knows the clock decides (21 Nov 2026).** The iPhone drops pendant audio
   heard during a dictation (#802): it keeps the dictation as a local quiet range on its own clock, the clock that places
-  the pendant's audio, and excludes that interval from speech uploads. Omi has no clock anchors. Since 20 Dec 2026,
+  the pendant's audio, and excludes that interval from speech uploads. The same active dictation state and stored quiet
+  ranges also suppress live "Hey Life" wake detection, pre-roll/live words, and open continuation listening on the phone
+  (without consuming the detector's refractory window), so neither active nor delayed dictation pages can trigger a
+  duplicate ask while a genuine wake right after the quiet interval still fires promptly. Omi has no clock anchors. Since 20 Dec 2026,
   Life applies the padded ranges to the placed live and ring timestamps even after an earlier dictation. Clock error
   can leave some dictated speech outside that interval. The server never places a phone dictation on pendant audio itself:
   it would have to infer which remote clock stamped that audio, and three review rounds found that inference wrong (a

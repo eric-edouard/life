@@ -29,6 +29,10 @@ nonisolated private struct GateState: Sendable {
     /// Called with each page's loudness (0 to 1), when it ended, and, with the Pendant's clock, where it starts on it
     /// and each 100 ms frame's level (`HeyLifeSpeechEnd`), only while set: while a "Hey Life" ask listens.
     var onLevel: LiveLevel?
+    /// Non-blocking phone quiet/dictation guard for per-page live levels and wake candidate fast-path.
+    var isQuietNow: (@Sendable (_ range: Range<CaptureInstant>, _ now: Date) -> Bool)?
+    /// Full SQLite phone quiet/dictation guard checked only when a wake candidate passes `isQuietNow`.
+    var isQuiet: (@Sendable (_ range: Range<CaptureInstant>, _ now: Date) async -> Bool)?
     var active: Bool { isEnabled && isConnected }
 }
 
@@ -62,6 +66,18 @@ final class HeyLifeShadowDetector {
     /// `HeyLifeSpeechEnd`); nil stops it.
     nonisolated func setOnLevel(_ handler: LiveLevel?) {
         worker.gate.withLock { $0.onLevel = handler }
+    }
+
+    /// Sets the phone quiet/dictation guards: `now` runs synchronously on every live page (`onLevel`) and as the
+    /// wake-candidate fast path; `full` runs only when a wake candidate fires and `now` returned false.
+    nonisolated func setIsQuiet(
+        now: (@Sendable (_ range: Range<CaptureInstant>, _ now: Date) -> Bool)?,
+        full: (@Sendable (_ range: Range<CaptureInstant>, _ now: Date) async -> Bool)?
+    ) {
+        worker.gate.withLock {
+            $0.isQuietNow = now
+            $0.isQuiet = full
+        }
     }
 
     /// Updates the `voice.heyLife` switch state, optional synced threshold, optional active model SHA, and server client.
@@ -218,8 +234,6 @@ final class HeyLifeShadowDetector {
 }
 
 private actor ShadowWorker {
-    private static let refractoryMillis: Int64 = 2_000
-    private static let wakeSpanMillis: Int64 = 1_500
     private static let healthIntervalPages = 100
     private static let modelKey = "hey_life"
 
@@ -235,7 +249,7 @@ private actor ShadowWorker {
     private var modelName = "none"
     private var loadedSha = ""
     private var lastPageIndex: UInt64?
-    private var lastCandidateMillis: Int64?
+    private var wakeGate = HeyLifeWakeGate()
     private var windowStartMillis: Int64?
     private var windowEndMillis: Int64?
     private var pagesProcessed = 0
@@ -365,6 +379,7 @@ private actor ShadowWorker {
         decoder = nil
         loadedSha = ""
         lastPageIndex = nil
+        wakeGate.reset()
         windowStartMillis = nil
         windowEndMillis = nil
         if wasLoaded {
@@ -398,7 +413,7 @@ private actor ShadowWorker {
         clearCache()
     }
 
-    func process(_ page: StoredAudioPage) {
+    func process(_ page: StoredAudioPage) async {
         defer { gate.withLock { $0.isBusy = false } }
         guard let model, decoder != nil else { return }
         let started = ContinuousClock.now
@@ -425,13 +440,17 @@ private actor ShadowWorker {
             gate.withLock { $0.droppedPages += 1 }
             return
         }
-        if let onLevel = gate.withLock({ $0.onLevel }) {
-            let isClocked = page.deviceTimeMillis > ClockModel.earliestPlausibleMillis
+        let pageSpan = HeyLifeWakeGate.pageSpan(
+            deviceTimeMillis: page.deviceTimeMillis, packetCount: page.packets.count, receivedAt: page.receivedAt)
+        let (onLevel, isQuietNow) = gate.withLock { ($0.onLevel, $0.isQuietNow) }
+        if let onLevel, isQuietNow?(pageSpan.interval, .now) != true {
             onLevel(
                 HeyLifeSpeechEnd.level(of: pcm), page.receivedAt,
-                isClocked ? Date(timeIntervalSince1970: Double(page.deviceTimeMillis) / 1000) : nil,
+                pageSpan.hasValidDeviceClock
+                    ? Date(timeIntervalSince1970: Double(page.deviceTimeMillis) / 1000) : nil,
                 HeyLifeSpeechEnd.levels(of: pcm, sampleRate: Int(PendantAudio.sampleRate)), pcm)
         }
+        guard self.model != nil, gate.withLock({ $0.active && $0.isLoaded }) else { return }
         let score: Float
         do {
             let scores = try model.predict(pcm)
@@ -448,42 +467,63 @@ private actor ShadowWorker {
         totalWorkMillis += ms
         if ms > maxWorkMillis { maxWorkMillis = ms }
 
-        let (durationMs, mulOverflow) = Int64(page.packets.count).multipliedReportingOverflow(
-            by: DeviceKind.packetMillis)
-        let (pageEndMs, addOverflow) = page.deviceTimeMillis.addingReportingOverflow(durationMs)
-        let hasValidDeviceClock =
-            page.deviceTimeMillis > ClockModel.earliestPlausibleMillis && !mulOverflow && !addOverflow
-        if hasValidDeviceClock {
+        if pageSpan.hasValidDeviceClock {
             if windowStartMillis == nil { windowStartMillis = page.deviceTimeMillis }
-            windowEndMillis = pageEndMs
+            windowEndMillis = pageSpan.pageEndMillis
         }
 
-        let refractoryClear = lastCandidateMillis.map { page.deviceTimeMillis - $0 >= Self.refractoryMillis } ?? true
-        if score >= threshold, refractoryClear {
-            lastCandidateMillis = page.deviceTimeMillis
-            candidatesFound += 1
-            let endDate: Date =
-                hasValidDeviceClock
-                ? Date(timeIntervalSince1970: Double(pageEndMs) / 1000.0)
-                : page.receivedAt
-            let startDate = endDate.addingTimeInterval(-Double(Self.wakeSpanMillis) / 1000.0)
-            let startMs = Int64(startDate.timeIntervalSince1970 * 1000.0)
-            let endMs = Int64(endDate.timeIntervalSince1970 * 1000.0)
-            appEvent(
-                "hey_life.shadow.candidate",
-                [
-                    "page": "\(page.pageIndex)",
-                    "device_ms": "\(page.deviceTimeMillis)",
-                    "start_ms": "\(startMs)",
-                    "end_ms": "\(endMs)",
-                    "sha": loadedSha,
-                    "score": String(format: "%.4f", score),
-                    "threshold": String(format: "%.3f", threshold),
-                    "ms": String(format: "%.1f", ms),
-                    "rss_mb": String(format: "%.1f", Self.footprintMB()),
-                ])
-            let notify = gate.withLock { $0.active ? $0.onWakeCandidate : nil }
-            notify?(startDate, endDate)
+        if let candidate = wakeGate.candidate(
+            score: score,
+            threshold: threshold,
+            deviceTimeMillis: page.deviceTimeMillis,
+            packetCount: page.packets.count,
+            receivedAt: page.receivedAt)
+        {
+            let (isQuietNow, isQuiet, generation) = gate.withLock {
+                ($0.isQuietNow, $0.isQuiet, $0.pairingGeneration)
+            }
+            let shaBefore = loadedSha
+            let suppressed: Bool
+            if isQuietNow?(candidate.range, .now) == true {
+                suppressed = true
+            } else {
+                suppressed = await isQuiet?(candidate.range, .now) ?? false
+            }
+            guard self.model != nil, self.loadedSha == shaBefore,
+                gate.withLock({ $0.active && $0.isLoaded && $0.pairingGeneration == generation })
+            else { return }
+            if suppressed {
+                appEvent(
+                    "hey_life.shadow.candidate_suppressed",
+                    [
+                        "page": "\(page.pageIndex)",
+                        "device_ms": "\(page.deviceTimeMillis)",
+                        "start_ms": "\(candidate.range.lowerBound.millis)",
+                        "end_ms": "\(candidate.range.upperBound.millis)",
+                        "sha": loadedSha,
+                        "score": String(format: "%.4f", score),
+                        "threshold": String(format: "%.3f", threshold),
+                        "reason": "quiet",
+                    ])
+            } else {
+                wakeGate.accept(candidate)
+                candidatesFound += 1
+                appEvent(
+                    "hey_life.shadow.candidate",
+                    [
+                        "page": "\(page.pageIndex)",
+                        "device_ms": "\(page.deviceTimeMillis)",
+                        "start_ms": "\(candidate.range.lowerBound.millis)",
+                        "end_ms": "\(candidate.range.upperBound.millis)",
+                        "sha": loadedSha,
+                        "score": String(format: "%.4f", score),
+                        "threshold": String(format: "%.3f", threshold),
+                        "ms": String(format: "%.1f", ms),
+                        "rss_mb": String(format: "%.1f", Self.footprintMB()),
+                    ])
+                let notify = gate.withLock { $0.active && $0.isLoaded ? $0.onWakeCandidate : nil }
+                notify?(candidate.start, candidate.end)
+            }
         }
         if pagesProcessed % Self.healthIntervalPages == 0 {
             emitHealth()
@@ -510,7 +550,7 @@ private actor ShadowWorker {
         modelName = meta.name
         loadedSha = sha
         lastPageIndex = nil
-        lastCandidateMillis = nil
+        wakeGate.reset()
         windowStartMillis = nil
         windowEndMillis = nil
         pagesProcessed = 0

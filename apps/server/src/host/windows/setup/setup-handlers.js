@@ -58,8 +58,10 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
  *     leaveAddress: () => void,
  *     pickAi: (choice: string) => void,
+ *     readBackupCheck: () => Promise<void>,
  *     readFolders: () => Promise<void>,
  *     readFrom: () => Promise<void>,
+ *     readVoiceKey: () => Promise<void>,
  *     runFlow: (id: string) => Promise<void>,
  *     saveOrigin: () => Promise<void>,
  *     showCode: () => Promise<void>,
@@ -577,6 +579,8 @@ export function createSetupHandlers(rawCtx) {
       openExplicitStep(data.openStep);
       if (data.openStep === "backup") {
         void actions.readFolders();
+      } else if (data.openStep === "langs") {
+        void actions.readVoiceKey().then(draw);
       } else if (data.openStep === "pair") {
         enterPair(S.app);
         draw();

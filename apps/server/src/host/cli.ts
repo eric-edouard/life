@@ -557,7 +557,10 @@ export function buildProgram(
             v.neverSleep === undefined ? undefined : v.neverSleep === "true";
           await init({ email: v.email, name: v.name, phone: phones });
           await changeBySetup(
-            initialChangesOf(choice, before, v.language, neverSleep),
+            initialChangesOf(choice, before, v.language, neverSleep, {
+              capableLocalVoice:
+                !hostPlatform.windows && hostPlatform.isCapableHere(),
+            }),
             choice
           );
           console.log("Life: data ready");

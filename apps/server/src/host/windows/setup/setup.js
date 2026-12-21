@@ -168,7 +168,6 @@ async function readState(quick = false) {
     readJson("/settings").then((settings) => {
       if (settings) {
         S.settings = settings;
-        S.hasBackup = S.settings.backup !== undefined;
       }
     }),
     !quick &&
@@ -216,6 +215,7 @@ function takeApp(app) {
 }
 
 function go(by) {
+  let keepExplicit = "";
   if (by === 1) {
     const next = nextStep();
     if (next === null) {
@@ -223,14 +223,24 @@ function go(by) {
       return;
     }
     S.current = next;
+    if (next === "far") {
+      keepExplicit = "far";
+    }
+  } else if (by === -1 && S.current === "far") {
+    S.current = "sources";
+    keepExplicit = "sources";
   } else {
     const all = live();
     const at = Math.max(0, Math.min(all.length - 1, stepAt() + by));
     S.current = all[at] ?? "pair";
   }
   abortStreamsOutside(S.current);
-  S.explicitStep = "";
-  sessionStorage.removeItem("explicitStep");
+  S.explicitStep = keepExplicit;
+  if (keepExplicit !== "") {
+    sessionStorage.setItem("explicitStep", keepExplicit);
+  } else {
+    sessionStorage.removeItem("explicitStep");
+  }
   sessionStorage.setItem("step", S.current);
   reportStep(stepNow());
   if (S.current === "langs") {
@@ -282,12 +292,15 @@ function enterDrawnStep(step) {
     void loadAccounts();
   } else if (step === "ai" && S.app?.started === true) {
     void readAgents(true).then(draw);
+  } else if (step === "backup") {
+    void actions.readBackupCheck().then(draw);
   } else if (step === "done") {
     if (S.ints.length === 0) {
       void readState(false).then(draw);
     }
     if (S.app?.started === true) {
       void readAgents(true).then(draw);
+      void actions.readBackupCheck().then(draw);
     }
     if (S.app?.phonePaired === true) {
       void actions
@@ -318,7 +331,7 @@ function syncFooter() {
     S.flows.ai !== undefined &&
     S.flows.ai.running === true;
   back.hidden =
-    stepAt() <= 0 ||
+    (S.current !== "far" && stepAt() <= 0) ||
     claudeRunning ||
     (Boolean(S.busy) && !handlers.canLeaveSources()) ||
     S.done;
@@ -743,7 +756,11 @@ async function start() {
   draw();
   reportStep(stepNow());
   if (!pairing && !accounts) {
-    await Promise.all([readState(), actions.readVoiceKey()]);
+    await Promise.all([
+      readState(),
+      actions.readVoiceKey(),
+      actions.readBackupCheck(),
+    ]);
   } else {
     void actions
       .readVoiceKey()

@@ -484,8 +484,13 @@ h2.q {
 }
 
 .val[aria-pressed="true"] {
-  color: var(--on);
-  background: var(--fg);
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 18%, var(--tile));
+}
+
+.val[aria-pressed="true"]::before {
+  content: "✓ ";
+  color: var(--ok);
 }
 
 /* an option: a radio, the name, one line of facts, its cost */

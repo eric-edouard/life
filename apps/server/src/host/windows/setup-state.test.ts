@@ -689,29 +689,95 @@ describe("windows-setup-codex-management", (): void => {
   });
 });
 
-test("windows-answered-page: pair immediately follows AI, address is outside-only, and a refresh dropping a trailing step advances cleanly", () => {
+test("windows-answered-page: first-run ends at pair, deferred sources chains inline far only when enabled and unpicked, and outside steps stay directly openable", () => {
   S.app = { started: true };
   S.ai = "codex";
   S.current = "ai";
   expect(nextStep()).toBe("pair");
-  expect(live()).not.toContain("address");
+  expect(live()).toStrictEqual(["computer", "ai", "pair"]);
+  for (const deferred of ["langs", "sources", "far", "backup", "address"]) {
+    expect(live()).not.toContain(deferred);
+  }
+  S.current = "pair";
+  expect(nextStep()).toBeNull();
+
+  // Deferred sources -> inline far when a source is enabled and no range has been picked yet.
+  S.explicitStep = "sources";
+  S.current = "sources";
+  S.ints = [{ group: "sources", id: "google", state: "working" }];
+  expect(nextStep()).toBe("far");
+  S.ints = [
+    { group: "sources", id: "google", state: "working" },
+    { id: "ai", howFarBack: { picked: "sample" } },
+  ];
+  expect(nextStep()).toBeNull();
+
+  // Inline `far` stays live only while active and finishes cleanly afterward.
+  S.explicitStep = "far";
   S.current = "far";
-  S.ints = [{ id: "ai", howFarBack: { picked: "sample" } }];
-  expect(live()).not.toContain("far");
-  expect(nextStep()).toBe("backup");
-  S.hasBackup = true;
+  expect(live()).toContain("far");
   expect(nextStep()).toBeNull();
-  S.current = "backup";
-  S.backupKey = "sample";
-  expect(nextStep()).toBeNull();
-  S.backupKey = null;
-  expect(live()).not.toContain("backup");
-  expect(nextStep()).toBeNull();
+
   // Explicitly opening outside-only `address` keeps it live and active.
   S.explicitStep = "address";
   S.current = "address";
   expect(live()).toContain("address");
   expect(stepNow()).toBe("address");
+});
+
+test("D6 Windows sources disclose Google unverified/Workspace warning and closing state surfaces langs when voice is absent", () => {
+  const ui = createStepsUI({
+    aiIntegration: () => undefined,
+    aiPicks: () => [],
+    FAR: [],
+    hasEnabledSources: () => true,
+    integrationWithId: (id: string) =>
+      S.ints.find((x: { id: string }) => x.id === id),
+    LANGS,
+    phoneOriginProblem: () => "",
+    picked: () => null,
+    provider: () => "Life",
+    S,
+    sources: () =>
+      S.ints.filter((x: { group?: string }) => x.group === "sources"),
+  });
+  S.ints = [
+    {
+      group: "sources",
+      id: "google",
+      name: "Google",
+      privacy: "Local tokens.",
+      state: "off",
+    },
+  ];
+  S.picked = { google: true };
+  const initialGoogle = ui.sources();
+  expect(initialGoogle).toContain("Google may warn that Life isn’t verified");
+  expect(initialGoogle).toContain("Google Workspace");
+
+  S.ints = [
+    {
+      group: "sources",
+      id: "google",
+      name: "Google",
+      privacy: "Local tokens.",
+      state: "working",
+    },
+  ];
+  const extraGoogle = ui.sources();
+  expect(extraGoogle).toContain("Google may warn that Life isn’t verified");
+  expect(extraGoogle).toContain("Google Workspace");
+
+  // Paired Windows closing screen offers Set up voice transcription when transcriptionStatus is "needed"
+  // even if "voice" is already in sources, AND keeps persistent Sources & Backup chips reachable.
+  S.app = { phonePaired: true, started: true, transcriptionStatus: "needed" };
+  S.settings = { sources: ["voice"] };
+  const closingHtml = ui.done();
+  expect(closingHtml).toContain("Set up voice transcription");
+  expect(closingHtml).toContain('data-open-step="langs"');
+  expect(closingHtml).toContain('data-open-step="sources">Sources');
+  expect(closingHtml).toContain('data-open-step="backup">Backup');
+  expect(closingHtml).not.toContain('data-open-step="langs">Voice');
 });
 
 test("choosing local stops cloud first and stays local if activation fails", async () => {

@@ -157,6 +157,7 @@ public final class Setup {
     // The helper's settings: what step 7 skips on, and the sources step 5 adds to.
     public internal(set) var sources: [String] = []
     var explicit: SetupStep?
+    private var inSourceFlow = false
     private var current: SetupStep
     private var polling: Task<Void, Never>?
 
@@ -174,7 +175,16 @@ public final class Setup {
         pendingPageID = pageID
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
         let saved = host.defaults.string(forKey: Self.keptStep)
-        current = step ?? (saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:)) ?? .computer)
+        let keptStep = saved == "phone" ? .pair : saved.flatMap(SetupStep.init(rawValue:))
+        current = step ?? keptStep ?? .computer
+        if step == nil, host.defaults.bool(forKey: Self.returningFromSettings),
+            let keptStep, keptStep == .sources || keptStep == .messaging
+        {
+            explicit = keptStep
+            inSourceFlow = keptStep == .sources
+        } else {
+            inSourceFlow = step == .sources
+        }
         ticked = Set(host.defaults.stringArray(forKey: Self.keptTicked) ?? [])
         seedLanguages()
     }
@@ -195,6 +205,15 @@ public final class Setup {
     public var hasConnectedNonVoiceSources: Bool {
         sources.contains { $0 != "voice" }
             || supervisor.integrations.contains { $0.group == .sources && $0.isSwitchedOn }
+    }
+
+    /// Whether host voice transcription still requires setup (`transcriptionStepStatus` from `life app`, falling back to
+    /// missing `"voice"` source when older/minimal fixtures omit the field).
+    public var needsTranscriptionSetup: Bool {
+        if let status = supervisor.info?.transcriptionStatus {
+            return status != "done"
+        }
+        return !sources.contains("voice")
     }
 
     /// Deterministic next useful action over verified host state for the `"You're connected"` closing screen.
@@ -218,6 +237,14 @@ public final class Setup {
                 title: "Connect your sources",
                 detail: "Pick which notes, mail and chats Life should read on this Mac.",
                 button: "Connect sources"
+            )
+        }
+        if needsTranscriptionSetup {
+            return NextUsefulAction(
+                step: .langs,
+                title: "Set up voice transcription",
+                detail: "Choose how Life transcribes recordings from your pendant.",
+                button: "Set up voice"
             )
         }
         if !hasBackup {
@@ -294,6 +321,7 @@ public final class Setup {
     public func pause() {
         pendingPageID = nil
         explicit = nil
+        inSourceFlow = false
         polling?.cancel()
         polling = nil
         for task in flowTasks.values { task.cancel() }
@@ -450,7 +478,15 @@ public final class Setup {
 
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
-        guard closingState == nil, !(step == .pair && paired), let at = live.firstIndex(of: step) else { return false }
+        guard closingState == nil, !(step == .pair && paired) else { return false }
+        if inSourceFlow {
+            return step == .messaging || step == .far
+        }
+        let firstRun = catalog.map(SetupStep.firstRun) ?? []
+        if explicit != nil, !firstRun.contains(step) {
+            return false
+        }
+        guard let at = live.firstIndex(of: step) else { return false }
         return at > 0
     }
 
@@ -458,6 +494,7 @@ public final class Setup {
     public func jump(to step: SetupStep?) {
         closingState = nil
         explicit = step
+        inSourceFlow = step == .sources || (inSourceFlow && (step == .messaging || step == .far))
         if let step { keep(step) }
     }
 
@@ -467,10 +504,29 @@ public final class Setup {
     }
 
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
-    /// Required Full Disk Access blocks advancing until granted. Advancing past the last live step shows the closing screen.
+    /// Required Full Disk Access blocks advancing until granted. Deferred source setup chains
+    /// `sources -> messaging -> far` (when sources are enabled and no range is picked yet), then finishes cleanly.
     public func advance() {
         guard step != .fullDiskAccess || fullDiskAccess else { return }
+        let firstRun = catalog.map(SetupStep.firstRun) ?? []
+        if step == .sources, !firstRun.contains(.sources) {
+            inSourceFlow = true
+            explicit = .messaging
+            keep(.messaging)
+            return
+        }
+        if step == .messaging, !firstRun.contains(.messaging) {
+            if hasEnabledSources && !isKnown(.far) {
+                explicit = .far
+                keep(.far)
+                return
+            }
+            inSourceFlow = false
+            closingState = (paired || supervisor.info?.phonePaired == true) ? .connected : .pairLater
+            return
+        }
         if step == live.last {
+            inSourceFlow = false
             if paired || supervisor.info?.phonePaired == true {
                 closingState = .connected
             } else {
@@ -481,7 +537,21 @@ public final class Setup {
         move(1)
     }
 
-    public func back() { move(-1) }
+    public func back() {
+        if inSourceFlow {
+            if step == .far {
+                explicit = .messaging
+                keep(.messaging)
+                return
+            }
+            if step == .messaging {
+                explicit = .sources
+                keep(.sources)
+                return
+            }
+        }
+        move(-1)
+    }
 
     private func move(_ by: Int) {
         if let next = SetupStep.moved(from: step, by: by, live: live) {

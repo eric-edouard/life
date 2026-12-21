@@ -142,14 +142,13 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     @Test(
-        "setup-backup-closing: saving the key on the last step transitions cleanly to the closing state without bouncing to address"
+        "setup-backup-closing: saving the key on deferred backup transitions cleanly to the closing state without bouncing to address"
     )
     func savedBackupLeadsToClosingState() async throws {
         let replay = try Replay(paired: true)
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
-        replay.defaults.set("backup", forKey: Setup.keptStep)
-        let setup = replay.setup()
+        let setup = replay.setup(step: .backup)
         setup.backupKey = "sample"
         setup.hasBackup = true
         #expect(setup.step == .backup && !setup.live.contains(.address))
@@ -159,14 +158,15 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(setup.closingState == .connected)
     }
 
-    @Test("setup-flow-order: pair follows ai, address is outside-only, answered steps skip, and the place is kept")
+    @Test(
+        "setup-flow-order: first-run is 5 catalog pages (6 with closing), optional connections stay outside first-run")
     func stepsInOrderSkippedAndKept() async throws {
         let replay = try Replay()
         let setup = replay.setup()
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
-        // Started: "you" is answered; "address" and "power" are outside first-run. Pair immediately follows AI.
-        #expect(setup.live == [.computer, .ai, .pair, .langs, .sources, .messaging, .far, .backup])
+        // Started with FDA granted: "full_disk_access" and "you" are answered; optional connections are deferred outside first-run.
+        #expect(setup.live == [.computer, .ai, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -443,68 +443,109 @@ func waitsForCatalog() async throws {
     await setup.refresh()
     #expect(setup.langs == ["French"])
     setup.advance()
-    #expect(setup.step == .sources)
+    #expect(setup.closingState == .pairLater)
 }
 
-@MainActor @Test("setup-far-does-not-skip-backup: refresh may mark Far known before ordinary or explicit departure")
+@MainActor
+@Test(
+    "setup-far-inline-deferred: deferred source flow chains sources -> messaging -> far -> closing and keeps Far on refused write"
+)
 func farKeepsCapturedNextStep() async throws {
-    for explicit in [false, true] {
-        let replay = try Replay()
-        defer { replay.supervisor.stop() }
-        let file = URL(filePath: #filePath).deletingLastPathComponent()
-            .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
-        let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
-        let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] ?? []
-        var ai = try #require(rows.first { $0["id"] as? String == "ai" })
-        var far = ai["howFarBack"] as? [String: Any] ?? [:]
-        far["picked"] = NSNull()
-        ai["howFarBack"] = far
-        replay.integrations = try JSONDecoder.life().decode(
-            [Integration].self, from: JSONSerialization.data(withJSONObject: [ai]))
-        await replay.supervisor.refresh()
-        let setup = replay.setup(step: explicit ? .far : nil)
-        if !explicit {
-            replay.defaults.set("far", forKey: Setup.keptStep)
-            // Model initialization reads the persisted place, as Quit & Reopen does.
-        }
-        let flow = explicit ? setup : replay.setup()
-        #expect(flow.step == .far)
-        replay.replies["settings"] = (0, "{\"sources\":[]}", "")
-        replay.replies["backup check"] = (0, "{\"ready\":false}", "")
-        replay.afterWrite = {
-            var picked = far
-            picked["picked"] = "2026-01-01"
-            var changed = ai
-            changed["howFarBack"] = picked
-            do {
-                replay.integrations = try JSONDecoder.life().decode(
-                    [Integration].self,
-                    from: JSONSerialization.data(withJSONObject: [changed]))
-            } catch { Issue.record("invalid made-up integration fixture") }
-        }
-        await flow.read(from: "2026-01-01")
-        #expect(flow.step == .backup)
-        #expect(replay.defaults.string(forKey: Setup.keptStep) == "backup")
-        flow.advance()
-        #expect(flow.closingState == .pairLater)
-        flow.jump(to: .far)
-        replay.afterWrite = nil
-        let refused = ["settings", "set", "backfillFrom", try HelperRead.json("2026-02-01"), "--setup"].joined(
-            separator: " ")
-        replay.replies[refused] = (1, "", "Could not save")
-        await flow.read(from: "2026-02-01")
-        #expect(flow.step == .far && flow.saveWhy != nil)
-        replay.replies["settings"] = (0, "{\"sources\":[],\"host\":{\"neverSleep\":true}}", "")
-        await flow.readSettings()
-        await flow.read(from: "2026-02-15")
-        #expect(flow.step == .backup)
-        #expect(replay.defaults.string(forKey: Setup.keptStep) == "backup")
-        flow.jump(to: .far)
-        replay.replies["backup check"] = (0, "{\"ready\":true}", "")
-        await flow.readSettings()
-        await flow.read(from: "2026-03-01")
-        #expect(flow.step != .far)
+    let replay = try Replay(started: true, paired: true)
+    defer { replay.supervisor.stop() }
+    let file = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../fixtures/wire/life/read_integrations.json").standardized
+    let json = String(decoding: try Data(contentsOf: file), as: UTF8.self)
+    let rows = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] ?? []
+    var ai = try #require(rows.first { $0["id"] as? String == "ai" })
+    var far = ai["howFarBack"] as? [String: Any] ?? [:]
+    far["picked"] = NSNull()
+    ai["howFarBack"] = far
+    let whatsapp = try fixtureIntegration(
+        "network:telegram", ["id": "network:whatsapp", "state": "working", "bridgeLinked": true, "requirements": []])
+    let aiRow = try JSONDecoder.life().decode(Integration.self, from: JSONSerialization.data(withJSONObject: ai))
+    replay.integrations = [aiRow, whatsapp]
+    await replay.supervisor.refresh()
+
+    // Deferred source-connection flow from "Set up Life…" / "Connect sources": sources -> messaging -> far -> connected.
+    let flow = replay.setup(step: .sources)
+    #expect(flow.step == .sources && !flow.canGoBack)
+    flow.advance()
+    #expect(flow.step == .messaging && flow.canGoBack)
+    flow.back()
+    #expect(flow.step == .sources && !flow.canGoBack)
+    flow.advance()
+    #expect(flow.step == .messaging)
+    flow.advance()
+    #expect(flow.step == .far && flow.canGoBack && flow.canImportWhatsApp)
+    flow.back()
+    #expect(flow.step == .messaging)
+    flow.advance()
+    #expect(flow.step == .far)
+
+    // Refused backfillFrom keeps the step with saveWhy visible.
+    let refused = ["settings", "set", "backfillFrom", try HelperRead.json("2026-02-01"), "--setup"].joined(
+        separator: " ")
+    replay.replies[refused] = (1, "", "Could not save")
+    await flow.read(from: "2026-02-01")
+    #expect(flow.step == .far && flow.saveWhy != nil && flow.closingState == nil)
+
+    // Accepted backfillFrom marks Far known on refresh and transitions cleanly to `.connected`.
+    replay.replies["settings"] = (0, "{\"sources\":[\"voice\"]}", "")
+    replay.replies["backup check"] = (0, "{\"ready\":false}", "")
+    replay.afterWrite = {
+        var picked = far
+        picked["picked"] = "2026-01-01"
+        var changed = ai
+        changed["howFarBack"] = picked
+        do {
+            let updatedAI = try JSONDecoder.life().decode(
+                Integration.self, from: JSONSerialization.data(withJSONObject: changed))
+            replay.integrations = [updatedAI, whatsapp]
+        } catch { Issue.record("invalid made-up integration fixture") }
     }
+    await flow.read(from: "2026-01-01")
+    #expect(flow.closingState == .connected)
+
+    // Returning user via Imports -> Older WhatsApp chats… opens Messaging with WhatsAppHistoryTile and skips Far (already picked).
+    flow.openPage("messaging")
+    #expect(flow.step == .messaging && flow.showsWhatsAppHistoryInMessaging && !flow.canGoBack)
+    flow.advance()
+    #expect(flow.closingState == .connected)
+}
+
+@MainActor
+@Test(
+    "d6-next-useful-action-voice-trigger: server transcriptionStatus drives Set up voice transcription even when voice is in sources"
+)
+func closingStateSurfacesLangsWhenVoiceAbsent() async throws {
+    let replay = try Replay(started: true, paired: true)
+    defer { replay.supervisor.stop() }
+    replay.integrations = [
+        try fixtureIntegration("source:notes", ["id": "source:notes", "state": "working"])
+    ]
+    let raw = try Data(
+        contentsOf: URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../../fixtures/wire/life/life_app.json").standardized)
+    var obj = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+    obj["started"] = true
+    obj["phonePaired"] = true
+    obj["transcriptionStatus"] = "needed"
+    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    await replay.supervisor.refresh()
+    let setup = replay.setup()
+    // Even with "voice" in sources, server transcriptionStatus == "needed" -> surfaces `.langs`.
+    replay.replies["settings"] = (0, "{\"sources\":[\"notes\",\"voice\"]}", "")
+    replay.replies["backup check"] = (0, "{\"ready\":false}", "")
+    await setup.readSettings(refreshVoice: false)
+    #expect(setup.nextUsefulAction?.step == .langs)
+    #expect(setup.nextUsefulAction?.title == "Set up voice transcription")
+
+    // Once server reports transcriptionStatus == "done", closing state skips `.langs` and moves to `.backup`.
+    obj["transcriptionStatus"] = "done"
+    replay.info = try JSONDecoder().decode(Info.self, from: JSONSerialization.data(withJSONObject: obj))
+    await setup.refresh()
+    #expect(setup.nextUsefulAction?.step == .backup)
 }
 
 @MainActor
@@ -524,7 +565,7 @@ func languageFailureHasBothExits() async throws {
     #expect(setup.languageMode == nil && setup.languageWhy != nil)
     let before = replay.ran
     await setup.submitLangs()
-    #expect(setup.step == .sources && replay.ran == before)
+    #expect(setup.closingState == .pairLater && replay.ran == before)
     setup.jump(to: .langs)
     replay.languageResult = .success(.local)
     await setup.retryLanguages()

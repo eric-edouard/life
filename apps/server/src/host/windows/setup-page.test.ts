@@ -495,6 +495,7 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     let folderAttempt = 0;
     let codexFail = true;
+    let paired = false;
     const modelSelections: string[][] = [];
     const backupStarts: string[][] = [];
     const googleStarts: string[][] = [];
@@ -502,9 +503,11 @@ test.skipIf(!browser)(
     try {
       page.setDefaultTimeout(4000);
       await page.route("**/app", (route) =>
-        route.fulfill({ json: { started: false, phonePaired: false } })
+        route.fulfill({ json: { started: paired, phonePaired: paired } })
       );
-      await page.route("**/settings", (route) => route.fulfill({ json: {} }));
+      await page.route("**/settings", (route) =>
+        route.fulfill({ json: paired ? { sources: ["voice"] } : {} })
+      );
       await page.route("**/integrations", (route) =>
         route.fulfill({
           json: [
@@ -615,24 +618,44 @@ test.skipIf(!browser)(
       await page.goto(setupPageUrlOf(setup.url, "sources"));
       await page.locator('[data-src="google"]').click();
       await page.locator("#email").waitFor();
+      expect(await page.locator("#body").textContent()).toContain(
+        "Google may warn that Life isn’t verified"
+      );
       await page.locator("[data-skip-sources]").click();
-      await page.locator("h2.q", { hasText: "How far back" }).waitFor();
+      await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
       expect(googleStarts).toEqual([]);
 
       // 4. Backup step: loading state -> failed error -> Check again finds OneDrive -> empty rescan clears stale selection so Skip does not run backup start.
+      paired = true;
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [
+            {
+              group: "sources",
+              icon: "google",
+              id: "google",
+              name: "Google",
+              privacy: "Local tokens only.",
+              requirements: [],
+              state: "working",
+              value: { answer: "Mail and calendar", ask: "What's on today?" },
+            },
+          ],
+        })
+      );
       await page.goto(setupPageUrlOf(setup.url, "backup"));
       await page.getByText("Looking for cloud folders…").waitFor();
       folderGate.resolve();
       await page.getByText("Life couldn’t check your cloud folders.").waitFor();
       await page.locator("[data-refresh-folders]").click();
       await page.getByText("OneDrive", { exact: true }).waitFor();
-      // Navigate Back to Far and re-enter Backup in the same session so S.folder still held OneDrive before attempt 3 returns empty.
-      await page.locator("#back").click();
-      await page.locator("h2.q", { hasText: "How far back" }).waitFor();
-      await page.locator("#go").click();
+      // Skip to You're connected and re-enter Backup in the same session so S.folder still held OneDrive before attempt 3 returns empty.
+      await page.locator("[data-skip]").click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+      await page.locator('[data-open-step="backup"]').click();
       await page.locator("[data-refresh-folders]").waitFor();
       await page.locator("#go", { hasText: "Skip for now" }).click();
-      await page.locator("h2.q", { hasText: "Almost ready" }).waitFor();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
       expect(backupStarts).toEqual([]);
     } finally {
       folderGate.resolve();
@@ -1268,6 +1291,269 @@ test.skipIf(!browser)(
       await page
         .getByText("https://k7p2m9x4qa.hostedbyme.app", { exact: true })
         .waitFor({ timeout: 6000 });
+    } finally {
+      await page.close();
+    }
+  },
+  25_000
+);
+
+test.skipIf(!browser)(
+  "D6 Windows progressive setup: verified backup check, Google disclosure, inline sources -> far flow, and deferred langs entry",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    const captureDir = process.env.LIFE_CAPTURE_D6_DIR;
+    let backupReady = false;
+    let backupChecks = 0;
+    let savedBackfillFrom = "";
+    try {
+      page.setDefaultTimeout(5000);
+      await page.setViewportSize({ height: 820, width: 640 });
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            owner: { name: "Sam Example" },
+            phonePaired: true,
+            started: true,
+            transcriptionStatus: "needed",
+          },
+        })
+      );
+      // Settings already has a backup entry and "voice" source, simulating an incomplete restore/voice config.
+      await page.route("**/settings", (route) =>
+        route.fulfill({
+          json: {
+            backup: { repository: "C:\\Users\\demo\\OneDrive\\Life" },
+            engine: "claude",
+            sources: ["gmail", "voice"],
+          },
+        })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({
+          json: [
+            {
+              group: "ai",
+              howFarBack: {
+                choices: [
+                  { from: "2026-09-21", hours: 2, label: "The last 3 months" },
+                  {
+                    from: "2025-12-21",
+                    hours: 6,
+                    label: "The last year",
+                    pick: true,
+                  },
+                  { from: "2022-01-01", hours: 18, label: "Everything" },
+                ],
+                picked: savedBackfillFrom || undefined,
+              },
+              icon: "ai",
+              id: "ai",
+              name: "Claude",
+              privacy: "Your own account.",
+              requirements: [],
+              state: "working",
+            },
+            {
+              group: "sources",
+              holds: "1,240 emails",
+              icon: "google",
+              id: "google",
+              name: "Google",
+              privacy: "Reads Gmail and Calendar on this PC.",
+              requirements: [],
+              state: "working",
+              value: { answer: "Mail and calendar", ask: "What's on today?" },
+            },
+          ],
+        })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        if (args[0] === "computer") {
+          await route.fulfill({
+            body: `${JSON.stringify({
+              capable: false,
+              line: "16 GB · 210 GB free",
+              localLanguages: [
+                "English",
+                "French",
+                "German",
+                "Spanish",
+                "Italian",
+                "Portuguese",
+              ],
+              speech: { model: undefined },
+            })}\nexit: 0`,
+          });
+          return;
+        }
+        if (args[0] === "backup" && args[1] === "check") {
+          backupChecks += 1;
+          await route.fulfill({
+            body: `${JSON.stringify({ ready: backupReady })}\nexit: 0`,
+          });
+          return;
+        }
+        if (args[0] === "backup" && args[1] === "folders") {
+          await route.fulfill({
+            body: `${JSON.stringify([
+              { name: "OneDrive", path: "C:\\Users\\demo\\OneDrive" },
+            ])}\nexit: 0`,
+          });
+          return;
+        }
+        if (args[0] === "agent-service" && args[1] === "providers") {
+          await route.fulfill({
+            body: `${JSON.stringify([
+              {
+                canAddAccount: false,
+                canInstall: false,
+                canSignIn: false,
+                canSignOut: true,
+                canUpdate: false,
+                enabled: true,
+                instanceId: "claudeAgent",
+                label: "Claude",
+                ready: true,
+                signedIn: true,
+              },
+            ])}\nexit: 0`,
+          });
+          return;
+        }
+        if (args[0] === "voice" && args[1] === "status") {
+          await route.fulfill({
+            body: `${JSON.stringify({ openRouterKey: false })}\nexit: 0`,
+          });
+          return;
+        }
+        if (args[0] === "web-address" && args[1] === "status") {
+          await route.fulfill({
+            body: `${JSON.stringify({
+              address: "https://k7p2m9x4qa.hostedbyme.app",
+              canChange: true,
+              expires: "2027-03-01T00:00:00Z",
+            })}\nexit: 0`,
+          });
+          return;
+        }
+        if (
+          args[0] === "settings" &&
+          args[1] === "set" &&
+          args[2] === "backfillFrom"
+        ) {
+          savedBackfillFrom = JSON.parse(args[3] ?? '""');
+          await route.fulfill({ body: "exit: 0" });
+          return;
+        }
+        await route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      // 1. Tray landing screen (`You're connected`) checks `backup check` (never trusting settings.backup alone),
+      // surfaces `Set up voice transcription` from server `transcriptionStatus: "needed"` even when "voice" is in sources,
+      // and keeps persistent Sources and Backup chips visible without bypassing discovery via direct URLs.
+      await page.goto(setup.url);
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+      expect(backupChecks).toBeGreaterThan(0);
+      await page.getByText("Set up voice transcription").waitFor();
+      await page
+        .locator('[data-open-step="sources"]', { hasText: "Sources" })
+        .waitFor();
+      await page
+        .locator('[data-open-step="backup"]', { hasText: "Backup" })
+        .waitFor();
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/windows-connected-d6.png`,
+        });
+      }
+
+      // 2. Open deferred `langs` directly from the tray landing screen, then skip back to `You're connected`.
+      await page.locator('[data-open-step="langs"]').first().click();
+      await page
+        .locator("h2.q", { hasText: "Which languages are spoken around you?" })
+        .waitFor();
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/windows-langs.png`,
+        });
+      }
+      await page.locator("[data-skip]").click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+
+      // 3. Open deferred `sources` via its persistent chip on `You're connected` (even though Google is already working):
+      // shows Google unverified/Workspace disclosure, chains inline into `far`, Back returns to `sources`, saving `far` returns to `You're connected`.
+      await page
+        .locator('[data-open-step="sources"]', { hasText: "Sources" })
+        .click();
+      await page
+        .locator("h2.q", { hasText: "What should Life read?" })
+        .waitFor();
+      expect(await page.locator("#body").textContent()).toContain(
+        "Google may warn that Life isn’t verified"
+      );
+      expect(await page.locator("#body").textContent()).toContain(
+        "Google Workspace"
+      );
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/windows-sources-google.png`,
+        });
+      }
+      await page.locator("#go", { hasText: "Continue" }).click();
+      await page
+        .locator("h2.q", { hasText: "How far back should Life read?" })
+        .waitFor();
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/windows-far.png`,
+        });
+      }
+      // Back from inline `far` returns cleanly to `sources`.
+      await page.locator("#back").click();
+      await page
+        .locator("h2.q", { hasText: "What should Life read?" })
+        .waitFor();
+      await page.locator("#go", { hasText: "Continue" }).click();
+      await page
+        .locator("h2.q", { hasText: "How far back should Life read?" })
+        .waitFor();
+      await page.locator("#go", { hasText: "Read the last year" }).click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
+      expect(savedBackfillFrom).toBe("2025-12-21");
+
+      // 4. Open deferred `backup` via its persistent chip on `You're connected` (even while voice is still skipped):
+      // renders OneDrive folder cleanly; verified backupCheck=true removes backup action.
+      await page
+        .locator('[data-open-step="backup"]', { hasText: "Backup" })
+        .click();
+      await page
+        .locator("h2.q", { hasText: "Where should Life keep a copy?" })
+        .waitFor();
+      await page.getByText("OneDrive", { exact: true }).waitFor();
+      if (captureDir) {
+        await page.waitForTimeout(750);
+        await page.screenshot({
+          fullPage: true,
+          path: `${captureDir}/windows-backup.png`,
+        });
+      }
+      backupReady = true;
+      await page.locator("[data-skip]").click();
+      await page.locator("h2.q", { hasText: "You’re connected" }).waitFor();
     } finally {
       await page.close();
     }

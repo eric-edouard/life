@@ -218,21 +218,20 @@ struct MenuBar: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             HStack(spacing: Brand.Spacing.none) {
-                if Setup.canImportWhatsApp(supervisor.integrations) {
-                    Menu("Imports") {
+                Menu("Imports") {
+                    if Setup.canImportWhatsApp(supervisor.integrations) {
                         Button("Older WhatsApp chats…") {
                             SetupWindow.show(supervisor: supervisor, step: SetupStep.messaging.rawValue)
                         }
-                        Button("Voice recordings…") { Task { await archive("import") } }
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    Spacer()
+                    Button("Voice recordings…") { Task { await archive("import") } }
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                Spacer()
                 Menu("Voice") {
                     Button("Export recordings…") { Task { await archive("export") } }
-                    Button("Import recordings from an export…") { Task { await archive("import") } }
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -285,8 +284,7 @@ struct MenuBar: View {
             .menuRow()
     }
 
-    /// Recordings out, or a Life export in, as the helper makes them (`life voice export|import`): a folder, chosen in
-    /// the Mac's own panel.
+    /// The owner chooses a voice recordings folder in the Mac's own panel.
     private func archive(_ verb: String) async {
         let url: URL?
         if verb == "export" {

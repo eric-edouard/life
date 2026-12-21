@@ -60,9 +60,11 @@ struct MessagingStep: View {
             Integration.icon(integration.icon, size: Brand.Size.integrationIcon)
             VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
                 Text(integration.name).font(Brand.sans(Brand.TextSize.title, Brand.Weight.bold))
-                Text(Self.methodNote(for: integration))
-                    .font(Brand.sans(Brand.TextSize.line))
-                    .foregroundStyle(Brand.muted)
+                if integration.state != .working {
+                    Text(Self.methodNote(for: integration))
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.muted)
+                }
                 if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
                     Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                 } else {

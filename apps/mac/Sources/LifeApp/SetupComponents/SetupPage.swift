@@ -9,6 +9,8 @@ struct SetupPage<Parts: View>: View {
     let answer: String?
     /// Off while the answer can't be given yet (a name still being checked): drawn muted, not tappable.
     var isAnswerOn = true
+    /// Optional quiet disclosure pinned directly above the footer so the user always reads it before committing.
+    var footerNote: String?
     let act: () -> Void
     @ViewBuilder let parts: Parts
 
@@ -28,6 +30,11 @@ struct SetupPage<Parts: View>: View {
                     Spacer()
                 }
                 .accessibilityElement(children: .combine)
+            }
+            if let footerNote {
+                PrivacyLine(footerNote)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, Brand.Spacing.xs)
             }
             SetupFoot(setup: setup, answer: answer, isAnswerOn: isAnswerOn, act: act)
         }

@@ -6,9 +6,11 @@ import { SECOND } from "../../core/clock";
 import { checkCodexHome } from "../../core/codex-login";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { isMac } from "../../core/platform";
+import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { ensureManagedCodex } from "../../models/runtime-auth";
 import { readBackupTarget } from "../backups/backup";
+import { hostPlatform } from "../platform/host-platform";
 import {
   hasVoiceJobs,
   OWNER_KEYS,
@@ -23,13 +25,40 @@ import {
 } from "../processes/voice";
 import { exportRecordings } from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
+import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { ExitSlot } from "./cli-output";
 import { runCommander, setExit } from "./cli-output";
 
 const USAGE = `usage: life voice start [--refresh] | stop | status | key <${OWNER_KEYS.join("|")}> (value on stdin) | backup-password | sign-in-chatgpt | export <folder> | import <folder> | run <${VOICE_CHILDREN.join("|")}>`;
 
+/**
+ * Whether `voice start --refresh` should ensure voice jobs are running: always when jobs already exist, and on a
+ * capable Mac whose settings already enable local-only voice (`init` seeds this so pendant audio enters memory without
+ * first visiting `langs`). Pure.
+ */
+export const shouldStartVoiceOnRefreshOf = (
+  current: Pick<Settings, "sources" | "voice">,
+  capable: boolean,
+  windows: boolean,
+  hasJobs: boolean
+): boolean =>
+  hasJobs ||
+  (!windows &&
+    capable &&
+    current.sources.includes("voice") &&
+    effectiveVoiceTranscriberOf(current.voice?.transcriber, capable) ===
+      "local");
+
 async function startCommand(refresh: boolean): Promise<number> {
-  if (refresh && !hasVoiceJobs()) {
+  if (
+    refresh &&
+    !shouldStartVoiceOnRefreshOf(
+      settings(),
+      hostPlatform.isCapableHere(),
+      hostPlatform.windows,
+      hasVoiceJobs()
+    )
+  ) {
     console.log("voice: no jobs to refresh");
     return 0;
   }

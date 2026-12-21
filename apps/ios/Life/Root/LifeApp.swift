@@ -11,6 +11,7 @@ import AudioPipeline
 import ServerAPI
 import SwiftUI
 import Synchronization
+import Timeline
 import TipKit
 import UIKit
 
@@ -236,11 +237,38 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             capture.heyLifeShadow.resetForPairingChange()
             capture.heyLifeLiveWords.setEnabled(false)
         }
+        if let library {
+            capture.heyLifeShadow.setIsQuiet(
+                now: { range, now in library.isQuietOrDictatingNow(overlapping: range, at: now) },
+                full: { range, now in
+                    do {
+                        return try await library.isQuietOrDictating(overlapping: range, at: now)
+                    } catch {
+                        _ = report(error)
+                        return true
+                    }
+                })
+            capture.heyLifeLiveWords.setQuietGuard(
+                HeyLifeLiveWords.QuietGuard(
+                    isActiveDictation: { library.hasActiveDictation(at: $0) },
+                    quietRanges: { library.recentQuietRanges(overlapping: $0) }))
+        }
         capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
+                guard let self else { return }
+                if await self.isWakeSuppressed(start: start, end: end) {
+                    appEvent(
+                        "hey_life.wake_suppressed",
+                        [
+                            "start_ms": "\(CaptureInstant(start).millis)",
+                            "end_ms": "\(CaptureInstant(end).millis)",
+                            "reason": "quiet",
+                        ])
+                    return
+                }
                 let source = CaptureStore.deviceID
                 // The ask first, so its Live Activity starts at once in front and the wake's post says it shows.
-                let life = sync.feed.switches?.heyLife == true ? self?.life : nil
+                let life = sync.feed.switches?.heyLife == true ? self.life : nil
                 if let life, life.isPaired {
                     life.noteSpokenWake(start: start, end: end)
                     // Uploads already failing a while: this ask's words won't go either, until they do.
@@ -248,7 +276,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                         life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
                     }
                 }
-                let ask = self?.heyLifeOutside.ask(holding: start)
+                let ask = self.heyLifeOutside.ask(holding: start)
                 sync.wakeTriggered(
                     source: source, start: start, end: end, ask: ask?.id, hasActivity: ask?.isShowing ?? false
                 ) {
@@ -389,6 +417,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
             return
         }
+        guard library?.hasActiveDictation(at: .now) != true else { return }
         let initialAfter = max(wake.start, ask.speechCutoff ?? wake.start)
         let initialQuickAfter = max(wake.end, ask.speechCutoff ?? wake.end)
         speechEnd = (wake, HeyLifeSpeechEnd(after: initialAfter, quickAfter: initialQuickAfter))
@@ -415,10 +444,32 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Task { await askSmartTurn(asks, askId: ask.id, wake: wake, armAfter: armAfter) }
     }
 
-    /// One live page from the wake detector: updates the level meter unless the page ends at or before the active cut
-    /// or covered audio (a duplicate or stale page never re-arms `.transcribing`), then advances turn-end detection.
+    /// Re-checks phone dictation and quiet ranges on the main actor right before any wake side effect fires, closing
+    /// the async handoff window between the background detector and an opening dictation.
+    private func isWakeSuppressed(start: Date, end: Date) async -> Bool {
+        guard let library else { return false }
+        let span = CaptureInstant(min(start, end))..<CaptureInstant(max(start, end))
+        do {
+            return try await library.isQuietOrDictating(overlapping: span, at: .now)
+        } catch {
+            _ = report(error)
+            return true
+        }
+    }
+
+    /// One live page from the wake detector: updates the level meter unless the page overlaps quiet/dictation audio or
+    /// ends at or before the active cut or covered audio (a duplicate or stale page never re-arms `.transcribing`),
+    /// then advances turn-end detection.
     private func heardPage(level: Double, at: Date, start: Date?, frames: [Double], pcm: [Int16]) {
-        let pageEnd = start.map { $0.addingTimeInterval(Double(pcm.count) / Double(PendantAudio.sampleRate)) }
+        let duration = Double(pcm.count) / Double(PendantAudio.sampleRate)
+        let pageEnd = start.map { $0.addingTimeInterval(duration) }
+        let pageRange =
+            if let start, let pageEnd {
+                CaptureInstant(start)..<CaptureInstant(pageEnd)
+            } else {
+                CaptureInstant(at.addingTimeInterval(-duration))..<CaptureInstant(at)
+            }
+        if library?.isQuietOrDictatingNow(overlapping: pageRange, at: .now) == true { return }
         let activeCut = speechEnd?.end.ended ?? life.thread.heyLife.shown?.speechCutoff
         let isBeforeCut = activeCut.flatMap { ended in pageEnd.map { $0 <= ended } } ?? false
         if !isBeforeCut { life.thread.heardLevel(level, at: at) }

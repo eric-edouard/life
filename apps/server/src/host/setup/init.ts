@@ -77,16 +77,25 @@ export function engineChangesOf(
   ];
 }
 
-/** What `life init` changes once: the engine's, the zero-setup sources, the memory language, and an explicit always-on choice when given. */
+/**
+ * What `life init` changes once: the engine's, the zero-setup sources, the memory language, an explicit always-on
+ * choice when given, and on a capable Mac (`capableLocalVoice`) local-only voice (`voice.transcriber = "local"` and
+ * `"voice"` in `sources`, never writing inferred languages to `truth/people.yaml`).
+ */
 export function initialChangesOf(
   choice: EngineChoice,
-  before: Pick<Settings, "agentService" | "budget" | "sources">,
+  before: Pick<Settings, "agentService" | "budget" | "sources" | "voice">,
   language?: string,
-  neverSleep?: boolean
+  neverSleep?: boolean,
+  opts?: { capableLocalVoice?: boolean }
 ): SettingChange[] {
+  const capableLocalVoice = opts?.capableLocalVoice === true;
+  const seededSources: readonly SourceName[] = capableLocalVoice
+    ? [...DEFAULT_SOURCES, "voice"]
+    : DEFAULT_SOURCES;
   const sources = [
     ...before.sources,
-    ...DEFAULT_SOURCES.filter((s) => !before.sources.includes(s)),
+    ...seededSources.filter((s) => !before.sources.includes(s)),
   ];
   return [
     ...engineChangesOf(choice, before),
@@ -94,6 +103,9 @@ export function initialChangesOf(
     ...(neverSleep === undefined
       ? []
       : [{ key: "host.neverSleep", value: neverSleep }]),
+    ...(capableLocalVoice && before.voice?.transcriber === undefined
+      ? [{ key: "voice.transcriber", value: "local" }]
+      : []),
     { key: "sources", value: sources },
   ];
 }

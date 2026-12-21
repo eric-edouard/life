@@ -296,12 +296,17 @@ internal struct SetupRenderedUITests {
         defer { setup.pause() }
         await setup.refresh()
         #expect(Setup.canImportWhatsApp(supervisor.integrations))
-        #expect(setup.live.contains(.far) == !saved)
         if saved {
             setup.openPage(SetupStep.messaging.rawValue)
             #expect(setup.step == .messaging)
+            #expect(setup.showsWhatsAppHistoryInMessaging)
         } else {
-            setup.jump(to: .far)
+            // Unpicked range reaches Far inline through the deferred source-connection flow.
+            setup.openPage(SetupStep.sources.rawValue)
+            setup.advance()
+            #expect(setup.step == .messaging)
+            setup.advance()
+            #expect(setup.step == .far)
         }
         let hosting = NSHostingView(rootView: SetupView(setup: setup))
         let window = NSWindow(
@@ -494,6 +499,8 @@ internal struct SetupRenderedUITests {
 
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(visible.contains("Downloading semantic search"))
+        // Voice imports stay available even on a Mac with no WhatsApp link.
+        #expect(visible.contains("Imports"))
         #expect(RenderedSetupHarness.findButton(named: "Open Full Disk Access", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
 
@@ -941,6 +948,179 @@ internal struct SetupRenderedUITests {
             try RenderedSetupHarness.savePNG(
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-connected.png"))
         }
+    }
+
+    @Test("rendered-d6-progressive-setup-and-whatsapp-routes")
+    internal func renderedD6ProgressiveSetupAndWhatsAppRoutes() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.d6.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let decoder: JSONDecoder = .life()
+        let aiWorking: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"ai","group":"ai","name":"Claude","icon":"ai","state":"working","privacy":"Your own account.",\
+                "requirements":[],"howFarBack":{"choices":[\
+                {"from":"2026-09-21","label":"The last 3 months","hours":2},\
+                {"from":"2025-12-21","label":"The last year","hours":6,"pick":true},\
+                {"from":"2022-01-01","label":"Everything","hours":18}]}}
+                """.utf8))
+        let notes: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"source:notes","group":"sources","name":"Apple Notes","icon":"notes","state":"working",\
+                "holds":"310 notes","privacy":"Read locally on this Mac.","requirements":[]}
+                """.utf8))
+        let google: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"google","group":"sources","name":"Google","icon":"google","state":"off",\
+                "privacy":"Reads Gmail and Calendar on this Mac.","requirements":[{"kind":"sign_in","with":"google","done":false}],\
+                "value":{"ask":"What’s on today?","answer":"Mail and calendar"}}
+                """.utf8))
+        let whatsapp: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"network:whatsapp","group":"messaging","name":"WhatsApp","icon":"whatsapp","network":"whatsapp",\
+                "state":"working","bridgeLinked":true,"holds":"42 chats","privacy":"Runs locally on this Mac.","requirements":[]}
+                """.utf8))
+        let telegram: Integration = try decoder.decode(
+            Integration.self,
+            from: Data(
+                """
+                {"id":"network:telegram","group":"messaging","name":"Telegram","icon":"telegram","network":"telegram",\
+                "state":"off","privacy":"Runs locally on this Mac.","requirements":[]}
+                """.utf8))
+
+        let info: Info = try RenderedSetupHarness.makeInfo(
+            started: true, paired: true,
+            aiOverview: [
+                "at": "2026-12-21T22:30:00Z",
+                "memory": ["provider": "Claude"],
+                "agents": ["configured": "Claude", "effective": "Claude"],
+                "askLife": ["configured": "Claude", "effective": "Claude", "source": "configured"],
+            ],
+            transcriptionStatus: "needed")
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(
+            info: info, integrations: [aiWorking, notes, google, whatsapp, telegram])
+        defer { supervisor.stop() }
+        let computer: Computer = try JSONDecoder().decode(
+            Computer.self,
+            from: Data(
+                #"{"capable":true,"line":"Apple M3 Max · 64 GB · 420 GB free","localLanguages":["English","French","German","Spanish","Italian","Portuguese"]}"#
+                    .utf8))
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            computer: { .success(computer) },
+            languageMode: { _, _ in .success(.local) }
+        ) { args, _ in
+            if args == ["settings"] { return (0, #"{"engine":"claude","sources":["notes"]}"#, "") }
+            if args == ["backup", "check"] { return (0, #"{"ready":false}"#, "") }
+            if args == ["backup", "folders"] {
+                return (
+                    0,
+                    #"[{"name":"iCloud Drive","path":"/Users/demo/Library/Mobile Documents/com~apple~CloudDocs","free":"180 GB"}]"#,
+                    ""
+                )
+            }
+            if args == ["voice", "status"] { return (0, #"{"openRouterKey":false}"#, "") }
+            if args == ["archive", "whatsapp-history", "status"] {
+                return (0, #"{"phase":"ready","added":0}"#, "")
+            }
+            if args == ["agent-service", "providers"] {
+                return (
+                    0,
+                    #"[{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":true,"signedIn":true,"canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]"#,
+                    ""
+                )
+            }
+            return (0, "{}", "")
+        }
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } })
+        defer { setup.pause() }
+        await setup.start()
+        await setup.readAgents()
+        setup.jump(to: .pair)
+        setup.advance()
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        let captureDir: String? = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D6_DIR"]
+
+        func capture(_ filename: String) async throws {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            if let captureDir {
+                try RenderedSetupHarness.savePNG(
+                    of: hosting, to: URL(filePath: captureDir).appending(path: filename))
+            }
+        }
+
+        // 1. ConnectedStep with "Set up voice transcription" featured (suppresses duplicate quiet "Voice & languages" chip,
+        // while keeping persistent Sources and Backup chips reachable).
+        await RenderedSetupHarness.pump(hosting)
+        let connectedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(connectedText.contains("Set up voice transcription"))
+        #expect(RenderedSetupHarness.findButton(named: "Set up voice", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Sources", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Backup", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Voice & languages", in: hosting) == nil)
+        try await capture("mac-connected-d6.png")
+
+        // 2. Deferred SourcesStep with Google ticked -> shows consistent Google unverified & Workspace disclosure.
+        setup.openFromClosing(.sources)
+        setup.toggle(google)
+        await RenderedSetupHarness.pump(hosting)
+        let sourcesText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(sourcesText.contains("Google may warn that Life isn’t verified"))
+        #expect(sourcesText.contains("Google Workspace"))
+        try await capture("mac-sources-google.png")
+
+        // 3. Deferred MessagingStep (explicitly opened as Imports -> Older WhatsApp chats…): one-link WhatsApp + WhatsAppHistoryTile.
+        setup.openPage("messaging")
+        await RenderedSetupHarness.pump(hosting)
+        let messagingText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(messagingText.contains("Any messaging apps?"))
+        #expect(messagingText.contains("WhatsApp"))
+        #expect(setup.showsWhatsAppHistoryInMessaging)
+        try await capture("mac-messaging-whatsapp.png")
+
+        // 4. Inline FarStep with WhatsAppHistoryTile and ranges.
+        setup.advance()
+        await RenderedSetupHarness.pump(hosting)
+        let farText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(farText.contains("How far back should Life read?"))
+        #expect(setup.canImportWhatsApp)
+        try await capture("mac-far-whatsapp.png")
+
+        // 5. Deferred LangsStep.
+        setup.openFromClosing(.langs)
+        await setup.readLanguageMode()
+        await RenderedSetupHarness.pump(hosting)
+        let langsText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(langsText.contains("Which languages are spoken around you?"))
+        try await capture("mac-langs.png")
+
+        // 6. Deferred BackupStep.
+        setup.openFromClosing(.backup)
+        await setup.discoverFolders()
+        await RenderedSetupHarness.pump(hosting)
+        let backupText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(backupText.contains("Where should Life keep a copy?"))
+        #expect(backupText.contains("iCloud Drive"))
+        try await capture("mac-backup.png")
     }
 }
 

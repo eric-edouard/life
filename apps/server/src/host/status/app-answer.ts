@@ -20,6 +20,7 @@ import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { readFullDiskAccessBootstrap } from "../setup/mac-access";
+import { transcriptionStepStatus } from "../setup/mac-steps";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
@@ -58,6 +59,7 @@ const ownerInfo = () => {
  * the connector's `<origin>/mcp`, null while it is off or only this Mac reaches it), shown on `Pair an app…`.
  */
 export function appAnswer() {
+  const current = settings();
   const agentService = isOn("agentService");
   return {
     aiOverview: readAIAccountsOverview({
@@ -69,26 +71,27 @@ export function appAnswer() {
     gatewayCommand: [...GATEWAY_COMMAND],
     gatewayFingerprint: digest(
       "sha256",
-      JSON.stringify(settings().connector ?? {}),
+      JSON.stringify(current.connector ?? {}),
       64
     ),
     nightlyCommand: [...NIGHTLY_COMMAND],
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
-    openAtLogin: settings().openAtLogin !== false,
+    openAtLogin: current.openAtLogin !== false,
     owner: ownerInfo(),
     phonePaired: hasPairedPhone(),
     restartAfterSeconds: RESTART_AFTER_SECONDS,
-    settingsFingerprint: digest("sha256", JSON.stringify(settings()), 64),
+    settingsFingerprint: digest("sha256", JSON.stringify(current), 64),
     setup: setupCatalogOf(),
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
       agentService,
       canRunVoiceServer: canRunVoiceServer(),
-      useLocalSpeech: settings().voice?.transcriber !== "mai",
+      useLocalSpeech: current.voice?.transcriber !== "mai",
       windows: hostPlatform.windows,
     }),
-    updateChecks: settings().updateChecks !== false,
+    transcriptionStatus: transcriptionStepStatus(current),
+    updateChecks: current.updateChecks !== false,
   };
 }
 

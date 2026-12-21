@@ -87,8 +87,11 @@ extension LibraryStore {
     /// A dictation's stretch at its end (#802), stored and queued for the server in one write, so a reinstalled phone
     /// gets it back from the feed whatever happens after.
     public func closeDictation(_ range: Range<CaptureInstant>, at now: Date = .now) throws {
+        defer {
+            do { try refreshLocalQuietMirror() } catch { report(error) }
+        }
         try db.transaction {
-            try setQuiet(.dictation, range)
+            try writeQuiet(.dictation, range)
             try enqueue(.dictationQuiet(from: range.lowerBound.date, to: range.upperBound.date), at: now)
         }
     }

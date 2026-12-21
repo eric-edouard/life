@@ -237,7 +237,7 @@ extension Setup {
 
     /// Shown under the Google address before he connects: Google's own warning for an app it hasn't verified yet.
     public static let googleUnverifiedNote =
-        "Google may warn that Life isn't verified: choose Advanced, then Go to Life."
+        "Google may warn that Life isn’t verified: choose Advanced, then Go to Life. If you use Google Workspace, your admin may need to allow Life."
 
     /// Shown while `connect-google` waits on his browser, which can take minutes.
     public var googleSignInNote: String? {

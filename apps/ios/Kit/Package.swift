@@ -158,8 +158,8 @@ let package = Package(
         .testTarget(
             name: "UploadTests",
             dependencies: [
-                "AudioPipeline", "CaptureTypes", "Capture", "Glance", "Library", "MacLink", "PendantProtocol",
-                "ServerAPI", "SourceStore",
+                "AudioPipeline", "CaptureTypes", "Capture", "FieldDictation", "Glance", "Library", "MacLink",
+                "PendantProtocol", "ServerAPI", "SourceStore",
                 "Timeline", "Upload", .product(name: "Wire", package: "LifeWire"),
             ],
             swiftSettings: kSettings),
