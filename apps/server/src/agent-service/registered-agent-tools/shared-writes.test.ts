@@ -250,6 +250,12 @@ test("send-on-his-ask: `sendNow` is the main session's alone, on his words of th
         "rests on his words of this ask alone"
       );
     }
+    // His Stop: nothing is sent on that ask.
+    const state = turnsIn(agentService.db).get(turn);
+    if (state) state.isStopped = true;
+    expect(() =>
+      hisWordsOfThisTurn(agentService, turn, "Tell Kit I'm on my way")
+    ).toThrow("he stopped this ask");
   } finally {
     turnsIn(agentService.db).delete(turn);
   }

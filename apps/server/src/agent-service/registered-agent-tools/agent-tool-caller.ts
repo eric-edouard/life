@@ -145,6 +145,16 @@ export function agentToolCallerOf(
               kind: "requestForOwner",
               requestForOwner: String(asked.id),
             });
+            // His Stop while the card was asked holds it for his Send.
+            try {
+              hisWordsOfThisTurn(agentService, turn?.id, said);
+            } catch (error) {
+              return {
+                ...asked,
+                answered: false,
+                why: error instanceof Error ? error.message : String(error),
+              };
+            }
             return { ...asked, ...(await sendCardOnHisAsk(asked, call)) };
           },
         }

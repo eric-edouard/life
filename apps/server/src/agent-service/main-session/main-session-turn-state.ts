@@ -119,6 +119,9 @@ export function hisWordsOfThisTurn(
   if (!state) {
     throw notDone("the main session acts only on a turn of his words.");
   }
+  if (state.isStopped === true) {
+    throw notDone("he stopped this ask: nothing is sent on it.");
+  }
   const matched =
     said !== undefined && said.trim() !== ""
       ? hisWordMatchOf(state, said)
