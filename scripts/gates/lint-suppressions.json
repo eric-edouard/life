@@ -3854,13 +3854,13 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 2
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 14
+      "count": 11
     }
   },
   "apps/server/src/host/owner-requests/answer-undo.test.ts": {

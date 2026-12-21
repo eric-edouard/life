@@ -1,27 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 
-import {
-  assignmentOf,
-  assignmentOfOwnerRequest,
-  eventHeard,
-  readAgentServiceStore,
-} from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
-import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
+import { LIFE_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { cardMoved, notDone } from "../../core/refused";
-import { requestAnswerEventIdOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
-import type { ComputerHandoffSummary } from "../../memory/asks/computer-handoff";
-import {
-  ComputerHandoffSummarySchema,
-  computerHandoffShownLine,
-  handoffSummaryOf,
-  readComputerHandoff,
-} from "../../memory/asks/computer-handoff";
-import type { StoredDraft } from "../../memory/asks/draft";
-import { shownRecipientOf } from "../../memory/asks/draft";
 import type { MatterStepNow } from "../../memory/matters/matter-steps";
 import { readMatterBookAndRecords } from "../../memory/matters/matters";
 import type {
@@ -37,46 +21,34 @@ import type { EndByHisWord } from "../../memory/owner-requests/answer-submitted-
 import {
   STEP,
   sendLimitMs,
-  sendStepsOf,
 } from "../../memory/owner-requests/draft-send-parts";
 import type { BubbleEdit } from "../../memory/owner-requests/hand-edit";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { ADD_LIMIT_MS } from "../../memory/owner-requests/owner-request-add";
-import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import { resolveOptionClosureOf } from "../../memory/owner-requests/owner-request-context";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
   Answered,
-  SendFailed,
   SubmittedRequestForOwner,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
   doneSeenByOf,
-  doneSeenShownOf,
   eventIdsOf,
   isOwnerComposedMessage,
-  sentIdsOf,
-  shownOutcomeOf,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
   actDueOf,
   actOf,
   actOutcomeOf,
-  draftReplyOutcomeOf,
   LOOK_LIMIT_MS,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
-import {
-  readSubmittedRequestVersion,
-  readVersionClosures,
-} from "../../memory/owner-requests/submitted-request-version-reads";
+import { readVersionClosures } from "../../memory/owner-requests/submitted-request-version-reads";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { atOrganizationPairOf } from "../../memory/people/at-organization";
 import { readPeople } from "../../memory/people/read-people";
-import { samePersonPairOf } from "../../memory/people/same-person";
 import { dayNow } from "../../memory/time/zone-store";
 import {
   addDirectoryEntryByHisWord,
@@ -84,7 +56,6 @@ import {
 } from "../acts/change-directory-entry";
 import {
   changeRegisteredAgent,
-  START_STAGES,
   WAIT_MS,
 } from "../agents/change-registered-agent";
 import type { Caller, ProgressStep, ToolCall } from "../connector/tool-call";
@@ -105,6 +76,13 @@ import {
   checkMessagesAutomation,
   showMessagesAutomationOnComputer,
 } from "../setup/mac-access";
+import {
+  changedOf,
+  computerHandoffOfLines,
+  doneSeenOfLines,
+  planOf,
+  readOwnerRequestResult,
+} from "./answer-result-view";
 import { lookForDone } from "./done-seen";
 import { readOpenRequestForOwner } from "./inbox";
 import { addEventByHisWord } from "./owner-request-event-calendar";
@@ -119,143 +97,11 @@ const POLL_MS = 500;
 
 const at = () => clock().toISOString();
 
-/** Whether the agent service has the answer of request `d` queued for its registered agent (one read, no wait), else why not. */
-function askerOf(d: SubmittedRequestForOwner) {
-  // Not answered: a `not sent:` outcome reopened the card, and the asker hears only once it really settles.
-  if (!d.answer) {
-    return { name: d.asker, told: "not_told" };
-  }
-  const act = actDueOf(d);
-  if (act && !actOutcomeOf(d, act)) {
-    return { name: d.asker, told: "not_yet", why: `the ${act} has not ended` };
-  }
-  // He asked it himself: his answer is all there is to tell.
-  if (d.asker === OWNER_ASKER) {
-    return { name: d.asker, told: "recorded" };
-  }
-  const { agent } = d;
-  if (!agent) {
-    return { name: d.asker, told: "on_its_next_poll" };
-  }
-  const read = readAgentServiceStore(
-    (db) => {
-      const s = assignmentOf(db, assignmentOfOwnerRequest(db, d) ?? "");
-      const heard = eventHeard(db, s?.id ?? "", requestAnswerEventIdOf(d));
-      // Told to the agent whose turn took it, else the one holding its card now (after a fold or a move), whoever asked it.
-      return { holder: heard.by ?? s?.agent_id ?? agent, told: heard.told };
-    },
-    { holder: agent, told: "not_yet" as const }
-  );
-  if (read.state !== "ok") {
-    return {
-      agent,
-      name: d.asker,
-      told: "not_yet",
-      why: read.state === "off" ? "Run agents is off" : read.why,
-    };
-  }
-  return {
-    agent: read.value.holder,
-    at: at(),
-    name: d.asker,
-    told: read.value.told,
-    ...(read.value.told === "not_yet"
-      ? { why: "Life has not queued this answer for the agent yet" }
-      : {}),
-  };
-}
-
-/** The tap `key` made (the newest without a key): its answer, the outcome of its send or look, or the one that voided it. */
-function tapOf(d: SubmittedRequestForOwner, key?: string) {
-  if (d.answer && (!key || d.answer.answerKey === key)) {
-    return {
-      answer: d.answer,
-      doneSeen: d.doneSeen,
-      notSent: undefined,
-      send: d.send,
-    };
-  }
-  const v = key
-    ? d.voided?.find((x) => x.answer.answerKey === key)
-    : d.voided?.at(-1);
-  return {
-    answer: v?.answer,
-    doneSeen: v?.doneSeen,
-    notSent: v?.notSent,
-    send: undefined,
-  };
-}
-
-/** What a tap's send did, as the app shows it: none when it sends nothing. */
-async function buildSendResult(
-  d: SubmittedRequestForOwner,
-  tap: ReturnType<typeof tapOf>
-) {
-  if (tap.notSent) {
-    return { send: { ...notSentOf(d, tap.notSent), state: "not_sent" } };
-  }
-  if (!(tap.answer && d.draft && actDueOf(d) === "send")) {
-    return { send: null };
-  }
-  return {
-    send: draftSentOf(d.draft, tap.send),
-    ...(tap.send?.kind === "send-failed" && tap.send.stopped
-      ? { stopped: await buildStoppedResult(d.id, tap.send.stopped) }
-      : {}),
-  };
-}
-
-/**
- * A bubble run's stop as his phone reads it: `sent` of `of` bubbles went, `why` the rest stopped, and `remainder`, the
- * card holding the unsent ones (`remainderOf`), null when the next may have gone (no retry: he reads the chat first).
- */
-async function buildStoppedResult(
-  ref: string,
-  { of, sent, why }: NonNullable<SendFailed["stopped"]>
-) {
-  const remainder = [...readAll().values()].find((x) => x.remainderOf === ref);
-  return {
-    of,
-    remainder: remainder?.id ?? null,
-    remainderCardVersion: remainder
-      ? await readSubmittedRequestVersion(remainder)
-      : null,
-    sent,
-    why,
-  };
-}
-
 /** One request card by `ref` from the live list (including typed cards). */
 const questionOf = (ref: string) =>
   agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }).find(
     (x) => x.id === ref
   );
-
-/** A draft's send as the app shows it: sent, may have gone, or pending while it runs. */
-function draftSentOf(
-  draft: StoredDraft,
-  line?: SubmittedRequestForOwner["send"]
-) {
-  if (line?.kind === "sent") {
-    return {
-      at: line.at,
-      channel: draft.channel,
-      ...sentIdsOf(eventIdsOf(line)),
-      state: "sent",
-      to: shownRecipientOf(draft),
-    };
-  }
-  if (!line) {
-    return { state: "pending" };
-  }
-  // Each state a literal: the phone's contract test reads them (`LifesEnumsTests.swift`). A `not sent:` voids the answer (`tap.notSent`).
-  return {
-    at: line.at,
-    canRetry: false,
-    reason: line.error,
-    state: "may_have_gone",
-  };
-}
 
 /** The answer's proof for a request, composed from what is stored. */
 async function ownerRequestResult(ref: string, key?: string) {
@@ -266,141 +112,7 @@ async function ownerRequestResult(ref: string, key?: string) {
     await Bun.sleep(POLL_MS);
     d = questionOf(ref) as SubmittedRequestForOwner;
   }
-  const tap = tapOf(d, key);
-  // An end belongs to the answer that stands: one a `not sent:` outcome voided ended nothing.
-  const ended = tap.answer === d.answer ? d.end : undefined;
-  const added = tap.answer === d.answer ? d.added : undefined;
-  const outcome = tap.answer === d.answer ? draftReplyOutcomeOf(d) : undefined;
-  const handoff =
-    doneSeenByOf(d) === "access" ? readComputerHandoff(ref) : undefined;
-  const computerHandoff =
-    handoff === undefined ? undefined : handoffSummaryOf(handoff);
-  const rawDoneSeen = doneSeenShownOf(tap.doneSeen, d.needs);
-  const doneSeen =
-    rawDoneSeen !== null &&
-    computerHandoff !== undefined &&
-    rawDoneSeen.state === "not_found" &&
-    tap.doneSeen?.error === undefined
-      ? {
-          ...rawDoneSeen,
-          line:
-            computerHandoff.state === "shown"
-              ? computerHandoffShownLine()
-              : "Waiting for your computer…",
-        }
-      : rawDoneSeen;
-  return {
-    asker: askerOf(d),
-    changed: {
-      added: shownOutcomeOf(added, "eventId"),
-      ended: shownOutcomeOf(ended, null),
-      options: tap.answer?.options ?? [],
-      ...(outcome === undefined ? {} : { outcome }),
-      requestForOwner: ref,
-      state: d.state,
-    },
-    ...(computerHandoff === undefined ? {} : { computerHandoff }),
-    done: [
-      tap.answer,
-      tap.notSent,
-      tap.send,
-      tap.doneSeen,
-      ended,
-      added,
-    ].filter(Boolean),
-    doneSeen,
-    kind: "agent question",
-    ref,
-    ...(await buildSendResult(d, tap)),
-    start: null,
-  };
-}
-
-const VOICE_ANSWER: Record<string, string> = {
-  "is-them": "named",
-  media: "media",
-  "not-anyone-i-know": "not_anyone",
-  "not-relevant": "not_relevant",
-  "this-is": "named",
-};
-
-const untilOfDone = (entry: unknown): string | undefined => {
-  if (typeof entry !== "object" || entry === null) {
-    return undefined;
-  }
-  if ("until" in entry && typeof entry.until === "string") {
-    return entry.until;
-  }
-  if ("snoozedUntil" in entry && typeof entry.snoozedUntil === "string") {
-    return entry.snoozedUntil;
-  }
-  return undefined;
-};
-
-const isStepNotYetDone = (
-  entry: unknown
-): entry is { kind: "step-not-yet"; until: string } =>
-  typeof entry === "object" &&
-  entry !== null &&
-  "kind" in entry &&
-  entry.kind === "step-not-yet" &&
-  "until" in entry &&
-  typeof entry.until === "string";
-
-/** What each kind of check changed, from the check and his answer. */
-function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
-  if (a.options[0] === LATER) {
-    return {
-      answer: LATER,
-      until: untilOfDone(done[0]),
-    };
-  }
-  if (c.group === "ending") {
-    const held = done.find(isStepNotYetDone);
-    return {
-      ending: a.options[0] === "outdated" ? "done" : "reopened",
-      matter: c.matter,
-      step: c.ref,
-      ...(held === undefined ? {} : { until: held.until }),
-    };
-  }
-  if (c.group === "new matter") {
-    return {
-      answer: a.options[0],
-      matter: c.matter,
-    };
-  }
-  if (c.group === "your move") {
-    const until = a.options[0] === "not-yet" ? untilOfDone(done[0]) : undefined;
-    return {
-      answer: a.options[0],
-      matter: c.matter,
-      step: c.subject,
-      ...(until === undefined ? {} : { until }),
-    };
-  }
-  if (c.group === "fix") {
-    return { answer: a.options[0] };
-  }
-  if (c.group === "at organization") {
-    return { answer: a.options[0], ...atOrganizationPairOf(c.ref) };
-  }
-  if (c.group === "voice") {
-    const answered = done[0] as { personId?: string } | undefined;
-    return {
-      answer: VOICE_ANSWER[a.options[0] ?? ""],
-      person: answered?.personId ?? null,
-    };
-  }
-  return {
-    corrections: done.length,
-    names: c.about,
-    // A same person card's ref is the pair: its person is the other, whom the guess joins on "Same person".
-    person:
-      c.group === "same person"
-        ? samePersonPairOf(c.ref).other
-        : (a.person ?? c.ref),
-  };
+  return readOwnerRequestResult(d, ref, key);
 }
 
 /** A non-request answer's result by check and answer, kept in memory a while: a repeat after a dropped connection gets it, not "no open check". */
@@ -430,38 +142,6 @@ function rememberTap(key: string, result: Record<string, unknown>) {
     }
   }
   taps.set(key, { at: t, result });
-}
-
-/** The steps an answer will report, in order: a request's (and its send's, or its end's ticks), a new matter's Start (the agent service's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
-function planOf(
-  known: SubmittedRequestForOwner | undefined,
-  act: ReturnType<typeof actOf>,
-  closing: readonly MatterStepNow[],
-  starts: boolean,
-  isDropped: boolean
-): ProgressStep[] {
-  if (known) {
-    return [
-      "recorded",
-      ...(act === "send" ? sendStepsOf(known.draft) : []),
-      ...(act === "end" && closing.some((s) => s.kind === "todo_item")
-        ? [closedStepOf(isDropped)]
-        : []),
-      ...(act === "end" ? (["ended"] as const) : []),
-      ...(act === "look" ? (["looking", "done_seen"] as const) : []),
-      ...(act === "add" ? (["added"] as const) : []),
-    ];
-  }
-  if (starts) {
-    return [...START_STAGES, "recorded"];
-  }
-  // A your move's Mark step done or Drop: its ticks or removals, then the answer recorded.
-  return [
-    ...(closing.some((s) => s.kind === "todo_item")
-      ? [closedStepOf(isDropped)]
-      : []),
-    "recorded",
-  ];
 }
 
 /** Resolve the steps an option closes before planning, using the same `resolveOptionClosureOf` that populates pre-tap `closes` and `cardVersion`. */
@@ -633,6 +313,141 @@ function repeatOf(
     : undefined;
 }
 
+async function resolveMoveClosure(
+  open: RequestForOwner,
+  option: string | undefined
+) {
+  const isDropped = open.group === "your move" && option === "drop";
+  const isEndingDone = open.group === "ending" && option === "outdated";
+  const shouldClose =
+    (open.group === "your move" && (option === "done" || isDropped)) ||
+    isEndingDone;
+  if (!shouldClose) {
+    return {
+      closeWhole: true,
+      closing: [] as MatterStepNow[],
+      isDropped,
+      isEndingDone,
+      matterId: undefined as string | undefined,
+      problem: undefined as string | undefined,
+    };
+  }
+  const resolved = await moveClosingOf(open, option);
+  return { ...resolved, isDropped, isEndingDone };
+}
+
+function buildMoveEndHandlers(
+  open: RequestForOwner,
+  move: Awaited<ReturnType<typeof resolveMoveClosure>>,
+  wordsReadAt: string,
+  report: ToolCall["report"]
+) {
+  const endEnding =
+    move.isEndingDone && move.closing.length > 0
+      ? async () => {
+          const targetId = move.matterId ?? open.matter?.id ?? open.ref;
+          const ended = await endByHisWord(
+            move.closing,
+            `"Yes, done" on "${open.title}" (${open.ref})`,
+            (closed, of, key) =>
+              report({
+                at: at(),
+                done: closed,
+                key,
+                of,
+                step: closedStepOf(false),
+              }),
+            false,
+            targetId,
+            true
+          );
+          if (ended.length === 0) {
+            throw notDone(`no open ending question ${open.ref}.`);
+          }
+          return ended;
+        }
+      : undefined;
+  const endYourMove = () => {
+    // As a request's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
+    if (move.problem) {
+      throw new Error(move.problem);
+    }
+    return endByHisWord(
+      move.closing,
+      `"${move.isDropped ? "Drop" : "Mark step done"}" on "${open.title}" (${open.ref})`,
+      (closed, of, key) =>
+        report({
+          at: at(),
+          done: closed,
+          key,
+          of,
+          step: closedStepOf(move.isDropped),
+        }),
+      move.isDropped,
+      open.matter?.id,
+      move.closeWhole,
+      {
+        context: open.context,
+        ref: open.ref,
+        said: open.said,
+        title: open.title,
+        wordsReadAt,
+      }
+    );
+  };
+  return { endEnding, endYourMove };
+}
+
+function buildLifeAnswerResult(
+  ref: string,
+  check: RequestForOwner,
+  asRead: OwnerAnswer,
+  done: unknown[],
+  item: { voices: readonly { jobId: string }[] } | undefined,
+  recordedAs: string | undefined,
+  start: Awaited<ReturnType<typeof changeRegisteredAgent>> | null
+) {
+  const computerHandoff = computerHandoffOfLines(done);
+  return {
+    asker: { name: LIFE_ASKER, told: "recorded" },
+    changed: {
+      ...changedOf(check, asRead, done),
+      ...(recordedAs ? { recordedAs } : {}),
+      ...(item
+        ? {
+            conversations: new Set(item.voices.map((v) => v.jobId)).size,
+            voices: item.voices.length,
+          }
+        : {}),
+    },
+    ...(computerHandoff === undefined ? {} : { computerHandoff }),
+    done,
+    doneSeen: doneSeenOfLines(done),
+    kind: check.group,
+    ref,
+    send: null,
+    start,
+  };
+}
+
+function createAnswerStepReporter(
+  ref: string,
+  known: SubmittedRequestForOwner | undefined,
+  answerId: symbol,
+  report: ToolCall["report"]
+) {
+  return (step: ProgressStep, detail?: Record<string, unknown>) => {
+    if (
+      (step === STEP.handed || step === STEP.confirmed) &&
+      known?.draft &&
+      detail
+    ) {
+      noteCardPartSent(ref, known.draft, eventIdsOf(detail), answerId);
+    }
+    report({ at: at(), step, ...detail });
+  };
+}
+
 async function answer(
   ref: string,
   a: OwnerAnswer,
@@ -668,27 +483,11 @@ async function answer(
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";
   // A your move's Mark step done or Drop, or an ending's Yes done, closes its steps/matter, read before the plan so its limit counts the ticks.
-  const isDropped = open.group === "your move" && a.options[0] === "drop";
-  const isEndingDone = open.group === "ending" && a.options[0] === "outdated";
-  const noMoveClosing: MatterStepNow[] = [];
-  const {
-    closeWhole: moveClosesWhole,
-    closing: moveClosing,
-    matterId: moveMatterId,
-    problem: moveProblem,
-  } = (open.group === "your move" && (a.options[0] === "done" || isDropped)) ||
-  isEndingDone
-    ? await moveClosingOf(open, a.options[0])
-    : {
-        closeWhole: true,
-        closing: noMoveClosing,
-        matterId: undefined,
-        problem: undefined,
-      };
+  const move = await resolveMoveClosure(open, a.options[0]);
   report({
     limitSeconds: Math.ceil(
       (limitMs +
-        ticksLimitMsOf(moveClosing) +
+        ticksLimitMsOf(move.closing) +
         (starts ? WAIT_MS : 0) +
         QUICK_MS) /
         1000
@@ -696,9 +495,9 @@ async function answer(
     plan: planOf(
       known,
       act,
-      known ? closing : moveClosing,
+      known ? closing : move.closing,
       starts,
-      known ? requestIsDropped : isDropped
+      known ? requestIsDropped : move.isDropped
     ),
   });
   // A new matter's Start: the agent service's start, as `change_registered_agent` asks it; its own plan is in this one.
@@ -718,6 +517,12 @@ async function answer(
     );
     return { ask: "ask" in start ? start.ask : "" };
   };
+  const { endEnding, endYourMove } = buildMoveEndHandlers(
+    open,
+    move,
+    wordsReadAt,
+    report
+  );
   const {
     answer: asRead,
     check,
@@ -727,16 +532,7 @@ async function answer(
   } = await answerRequestForOwner(open, a, via, {
     // Each part handed or confirmed names its card on its chat page at once (`card-sends-in-flight.ts`), until the
     // send line does.
-    onStep: (step, detail) => {
-      if (
-        (step === STEP.handed || step === STEP.confirmed) &&
-        known?.draft &&
-        detail
-      ) {
-        noteCardPartSent(ref, known.draft, eventIdsOf(detail), answerId);
-      }
-      report({ at: at(), step, ...detail });
-    },
+    onStep: createAnswerStepReporter(ref, known, answerId, report),
     add: addEventByHisWord,
     addDirectoryEntry: (kind, name, fields) =>
       addDirectoryEntryByHisWord(kind, name, `New ${kind}: ${name}`, fields),
@@ -758,59 +554,8 @@ async function answer(
       ? showMessagesAutomationOnComputer
       : undefined,
     end,
-    endEnding:
-      isEndingDone && moveClosing.length > 0
-        ? async () => {
-            const targetId = moveMatterId ?? open.matter?.id ?? open.ref;
-            const ended = await endByHisWord(
-              moveClosing,
-              `"Yes, done" on "${open.title}" (${open.ref})`,
-              (closed, of, key) =>
-                report({
-                  at: at(),
-                  done: closed,
-                  key,
-                  of,
-                  step: closedStepOf(false),
-                }),
-              false,
-              targetId,
-              true
-            );
-            if (ended.length === 0) {
-              throw notDone(`no open ending question ${open.ref}.`);
-            }
-            return ended;
-          }
-        : undefined,
-    endYourMove: () => {
-      // As a request's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
-      if (moveProblem) {
-        throw new Error(moveProblem);
-      }
-      return endByHisWord(
-        moveClosing,
-        `"${isDropped ? "Drop" : "Mark step done"}" on "${open.title}" (${open.ref})`,
-        (closed, of, key) =>
-          report({
-            at: at(),
-            done: closed,
-            key,
-            of,
-            step: closedStepOf(isDropped),
-          }),
-        isDropped,
-        open.matter?.id,
-        moveClosesWhole,
-        {
-          context: open.context,
-          ref: open.ref,
-          said: open.said,
-          title: open.title,
-          wordsReadAt,
-        }
-      );
-    },
+    endEnding,
+    endYourMove,
     freshen: freshenChannel,
     isOwnerVerified:
       via === "connector" &&
@@ -831,27 +576,15 @@ async function answer(
     }
     return ownerRequestResult(ref, answerKey);
   }
-  const computerHandoff = computerHandoffOfLines(done);
-  const result = {
-    asker: { name: LIFE_ASKER, told: "recorded" },
-    changed: {
-      ...changedOf(check, asRead, done),
-      ...(recordedAs ? { recordedAs } : {}),
-      ...(item
-        ? {
-            conversations: new Set(item.voices.map((v) => v.jobId)).size,
-            voices: item.voices.length,
-          }
-        : {}),
-    },
-    ...(computerHandoff === undefined ? {} : { computerHandoff }),
-    done,
-    doneSeen: doneSeenOfLines(done),
-    kind: check.group,
+  const result = buildLifeAnswerResult(
     ref,
-    send: null,
-    start,
-  };
+    check,
+    asRead,
+    done,
+    item,
+    recordedAs,
+    start
+  );
   // A, B, A are three answers. A failed Start stays open. Only a retry with the same tap key reuses the result.
   // A late end of an answer his Undo or edit already replaced remembers nothing: the card's taps are the newer one's.
   if (isCurrentAnswerOf(ref, done)) {
@@ -879,36 +612,6 @@ const isCurrentAnswerOf = (ref: string, done: unknown[]) => {
     line === undefined || isDeepStrictEqual(readAll().get(ref)?.answer, line)
   );
 };
-
-/** A Life check's look on his computer (`CheckMessagesAutomation`, `showMessagesAutomationOnComputer`), as an agent's card gives it: what it saw and Life's words; null when it looked for nothing. */
-function doneSeenOfLines(done: unknown[]) {
-  const seen = done.find(
-    (l): l is { line: string; state: string } =>
-      (l as { kind?: string } | null)?.kind === "done-seen"
-  );
-  return seen ? { line: seen.line, state: seen.state } : null;
-}
-
-/** Extracts the computer handoff acknowledgement from a fix answer's `done` lines, when present. */
-function computerHandoffOfLines(
-  done: unknown[]
-): ComputerHandoffSummary | undefined {
-  for (const entry of done) {
-    if (
-      typeof entry === "object" &&
-      entry !== null &&
-      "computerHandoff" in entry
-    ) {
-      const parsed = ComputerHandoffSummarySchema.safeParse(
-        entry.computerHandoff
-      );
-      if (parsed.success) {
-        return parsed.data;
-      }
-    }
-  }
-  return undefined;
-}
 
 /** The answers, edits and Undos being recorded now: an agent's card's by check and what each says, any other check's by check alone. */
 const running = new Map<
