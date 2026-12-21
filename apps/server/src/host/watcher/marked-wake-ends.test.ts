@@ -107,6 +107,31 @@ test("case marked-wake-not-you: someone else's voice on a marked wake ends as no
   expect(JSON.stringify(a)).not.toMatch(/Ana|p-ana|c-mw/u);
 });
 
+// Live shape of 20 Dec 2026: a guest's "Hey Life" under his phone's mark, her turns unidentified (no person, not the
+// owner), no ask came of it and the bubble vanished. Synthetic replay.
+test("case marked-wake-voice-unknown: unidentified voices under a mark with no ask end as voiceUnknown, once, with no words", () => {
+  const { job, store } = marked("completed", ["unknown", "unknown"]);
+  endSilentMarkedWakes(store, new Map(), LATER);
+  endSilentMarkedWakes(store, new Map(), LATER + SECOND);
+  const a = readAskForRef(`wake:${job}`);
+  expect(a?.after.markedWakeEnd).toBe("voiceUnknown");
+  expect(a?.instruction?.quote).toBe("");
+  expect(linesOf(`wake:${job}`)).toBe(1);
+});
+
+test("the voice at the wake decides: a named other there is notYou, his own is noRequest, whoever spoke after", () => {
+  const other = marked("completed", ["other", "unknown"]);
+  endSilentMarkedWakes(other.store, new Map(), LATER);
+  expect(readAskForRef(`wake:${other.job}`)?.after.markedWakeEnd).toBe(
+    "notYou"
+  );
+  const his = marked("completed", ["me", "unknown"]);
+  endSilentMarkedWakes(his.store, new Map(), LATER);
+  expect(readAskForRef(`wake:${his.job}`)?.after.markedWakeEnd).toBe(
+    "noRequest"
+  );
+});
+
 test("case marked-wake-no-request: his voice on a marked wake that the hearing made no ask of ends as noRequest", () => {
   const { job, store } = marked("completed", ["me"]);
   endSilentMarkedWakes(store, new Map(), LATER);
@@ -181,16 +206,20 @@ test("an unmarked recording stays silent as today, whatever happened to it", () 
 test("after the hearing drops a marked wake (another voice, a misheard name), the pass ends it without their words", async () => {
   const other = marked("completed", ["other"]);
   const mine = marked("completed", ["me"]);
+  const guest = marked("completed", ["unknown"]);
   const server = voiceServer({
     [`/transcription-jobs/${other.job}/transcript`]: () => ({
       turns: [{ speakerId: "p-ana", text: "Hey Life, buy the red car" }],
+    }),
+    [`/transcription-jobs/${guest.job}/transcript`]: () => ({
+      turns: [{ speakerId: NONE, text: "Hey Lie, what's on tonight" }],
     }),
     [`/transcription-jobs/${mine.job}/transcript`]: () => ({
       turns: [{ speakerId: "p-me", text: "Hey Lyft, call the plumber" }],
     }),
   });
   try {
-    for (const c of [other, mine]) {
+    for (const c of [other, mine, guest]) {
       const out = await hear(c.store, c.conv, iso(0), LATER);
       expect(out.heard).toBe(true);
       expect(readAskForRef(turnRef(c.job, 0, iso(10)))).toBeUndefined();
@@ -205,4 +234,7 @@ test("after the hearing drops a marked wake (another voice, a misheard name), th
   expect(readAskForRef(`wake:${mine.job}`)?.after.markedWakeEnd).toBe(
     "noRequest"
   );
+  const guestEnd = readAskForRef(`wake:${guest.job}`);
+  expect(guestEnd?.after.markedWakeEnd).toBe("voiceUnknown");
+  expect(JSON.stringify(guestEnd)).not.toMatch(/on tonight/u);
 });

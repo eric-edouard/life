@@ -115,9 +115,12 @@ const endOf = (
     (t) => Date.parse(t.at) <= end && Date.parse(t.end ?? t.at) >= start
   );
   const heard = atWake.length > 0 ? atWake : turns;
-  return heard.length > 0 && heard.every((t) => whose(t) === "other")
-    ? "notYou"
-    : "noRequest";
+  const voices = new Set(heard.map((t) => whose(t)));
+  if (voices.size === 0 || voices.has("me")) {
+    return "noRequest";
+  }
+  // Someone the voice server named is not him; a voice it could not name may be his, so Life says it couldn't tell.
+  return voices.has("unknown") ? "voiceUnknown" : "notYou";
 };
 
 /**

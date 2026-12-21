@@ -338,7 +338,9 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
-    const ids = (["notYou", "noRequest", "wordsFailed"] as const).map((why) => {
+    const ids = (
+      ["notYou", "voiceUnknown", "noRequest", "wordsFailed"] as const
+    ).map((why) => {
       n += 1;
       return [
         why,
@@ -369,6 +371,7 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
       expect(d.entryOf(id)?.answered_at).toBeString();
     }
     expect(pushes.mock.calls.map(([p]) => p.kind)).toEqual([
+      "thread.failed",
       "thread.failed",
       "thread.failed",
       "thread.failed",

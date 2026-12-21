@@ -35,8 +35,9 @@ When a default runtime is set, a worker waits for its configured runtime, model 
   - A verified owner wake is high confidence. A misheard "hey live" is low confidence. Someone else's turn ends the span, as does a new wake or a pause over 15 seconds.
   - Every turn in a wake or follow-up must be his. Unidentified speech waits up to 40 seconds from arrival. On timeout, an empty low-confidence entry asks him to repeat without starting an agent turn. Later naming cannot reactivate it.
   - A wake his phone marked ("On it") never vanishes: when the hearing makes no ask of a marked recording, `endSilentMarkedWakes` (`host/watcher/marked-wake-ends.ts`, each poll, wakes from the last hour) records one ask with no words and its reason (`markedWakeEnd`, ref `wake:<job>`, its turns' refs as ids), which the intake ends at once with its line and no turn, pushed as `thread.failed`:
-    - `notYou`: every turn at the wake is someone else's. "That didn't sound like you, so Life didn't act on it."
-    - `noRequest`: any other recording that gave no ask: his voice or an unidentified one with no wake words heard (a misheard name, a greeting the hearing dropped), or no turns at all. "Life didn't catch a request. Say it again."
+    - `notYou`: every turn at the wake is a named other person's. "That didn't sound like you, so Life didn't act on it."
+    - `voiceUnknown`: no turn at the wake is his and at least one is a voice the voice server could not identify (a guest saying "Hey Life"). "Life only acts on your voice and couldn't tell this was you."
+    - `noRequest`: his voice at the wake with no ask (a misheard name, a greeting the hearing dropped), or no turns at all. "Life didn't catch a request. Say it again."
     - `wordsFailed`: the job's `state` is `failed`. "Your words couldn't be written down. Say it again."
   - It reads only the job's `state`, `wakeRange` and its turns' speakers, never their words. Unmarked speech stays silent.
   - A late re-credit (the voice server names his voice after the end was recorded) makes a real ask of the same turns, which still runs. If the intake has not shown the end yet, it drops it (`isOvertakenEnd`). If it already showed it, both stay: the end, then the answer.

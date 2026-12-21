@@ -135,8 +135,12 @@ export const isSpokenOrForwardedOwnerAsk = (a: LedgerEntry) =>
     a.after.trigger === "press" ||
     a.after.markedWakeEnd !== undefined);
 
-/** Why a wake his phone marked ended with no ask of his words (`host/watcher/marked-wake-ends.ts`): someone else's voice, no request after the wake, or its words never written down. */
-export type MarkedWakeEnd = "notYou" | "noRequest" | "wordsFailed";
+/** Why a wake his phone marked ended with no ask of his words (`host/watcher/marked-wake-ends.ts`): someone else's voice, a voice not identified as his, no request after the wake, or its words never written down. */
+export type MarkedWakeEnd =
+  | "notYou"
+  | "voiceUnknown"
+  | "noRequest"
+  | "wordsFailed";
 
 /** Instruction ref prefix for a follow-up told ask derived from a Start on an already-held matter (`startOnHisWords`). */
 export const START_HELD_REF_PREFIX = "start-held:";

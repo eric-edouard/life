@@ -158,6 +158,7 @@ export const TRANSCRIPT_UNAVAILABLE =
 export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
   noRequest: "Life didn't catch a request. Say it again.",
   notYou: "That didn't sound like you, so Life didn't act on it.",
+  voiceUnknown: "Life only acts on your voice and couldn't tell this was you.",
   wordsFailed: "Your words couldn't be written down. Say it again.",
 };
 
