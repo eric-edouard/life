@@ -3,7 +3,13 @@
     "contracts": {
       "n4-decision-payload": "ordinary-choice"
     },
-    "sha256": "8191255635a466aba84e968725911437642cc9e5b65e4d8db77389c81bb82713"
+    "sha256": "e3dd94d39829e581df7117ecdab3a0080476f14e0b5470522d7ffef8a16fb97d"
+  },
+  ".claude/rules/agent-service.md": {
+    "contracts": {
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "7cad530ee73bcefacbba4da87e02a26baf4fbbf9f706db0092dbbb15c60b56da"
   },
   ".claude/skills/score-borrowed/areas.md": {
     "contracts": {
@@ -16,6 +22,42 @@
       "n4-cost-fields": "ordinary-language-or-other-field"
     },
     "sha256": "df5829bdd7d5fc14dbfe0782256396885b416e5470a3db26ffe86ca5317367de"
+  },
+  "apps/ios/Kit/Sources/LifeReadState/HostUpdates.swift": {
+    "contracts": {
+      "n4-decision-payload": "ordinary-choice"
+    },
+    "sha256": "d0c082827150fcf286cf3e3f184e932a2f8affc5d9be68e271a3e404e9ace7d0"
+  },
+  "apps/ios/Kit/Sources/LifeTransport/HostUpdate.swift": {
+    "contracts": {
+      "n4-decision-payload": "ordinary-choice"
+    },
+    "sha256": "9138a114a8f15ef4165794525aa986b920bf375335a824fdf17466b94023574d"
+  },
+  "apps/ios/Kit/Sources/LifeTransport/MCPClient.swift": {
+    "contracts": {
+      "n4-decision-payload": "ordinary-choice"
+    },
+    "sha256": "c4d13863bc539c6214edf6adc8244e40e7be038de76942e5e9a9ff2f7498ff88"
+  },
+  "apps/ios/Kit/Tests/LifeConnectorTests/MCPClientTests.swift": {
+    "contracts": {
+      "n4-decision-payload": "ordinary-choice"
+    },
+    "sha256": "4331e16295a560feb4e8d5ab86bc6b128c562e943b97c333aa88b67a315b7ebc"
+  },
+  "apps/mac/Sources/LifeAppCore/SetupProgress.swift": {
+    "contracts": {
+      "n4-network-reach-ok": "non-network-status"
+    },
+    "sha256": "3afc7e5299942e63695b884d133f73452d866cd2a071cdfc2972d5dcf65fd56a"
+  },
+  "apps/server/src/agent-service-reads/handed-work-reads.ts": {
+    "contracts": {
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "9e96b9668e507aacd954365c78ee0cadd3ecf7aa788a603b2ddb594888ac654a"
   },
   "apps/server/src/agent-service-reads/store-copies.ts": {
     "contracts": {
@@ -42,11 +84,11 @@
     },
     "sha256": "93acba08e35f5f56daac3f0ff7de5c71c9921d2ef06a583c9b3403d361c50751"
   },
-  "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts": {
+  "apps/server/src/agent-service/registered-agent-tools/work-tools.ts": {
     "contracts": {
-      "n4-decision-payload": "stable-event-or-idempotency-key"
+      "n4-cost-fields": "ordinary-language-or-other-field"
     },
-    "sha256": "b1c6a98070afcf4e7b1cfdf1690ba27e09cd612dde5281cb250f7331bc52caf4"
+    "sha256": "c9b4bc5a9114402a3c4a1cf81db51ca1467662696486d5586854ec5f0302062d"
   },
   "apps/server/src/agent-service/runtimes/send-guard.test.ts": {
     "contracts": {
@@ -54,25 +96,11 @@
     },
     "sha256": "abfaeecec671c7ece1954cc1068b3e907a67bae990fdb42a9699c8496acd6857"
   },
-  "apps/server/src/agent-service/runtimes/tool-results.ts": {
+  "apps/server/src/agent-service/runtimes/t3/t3-client.ts": {
     "contracts": {
-      "n4-decision-payload": "provider-verdict"
+      "n4-decision-payload": "ordinary-choice"
     },
-    "sha256": "4de4f6a05023064337da752418a12a6f50ee8f2cb03c553220dd8a3e43bb52d4"
-  },
-  "apps/server/src/agent-service/store/store-step.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "2eea52bfbc3a460dc1c22f0b39d13124b6c702343903ca00c354b637e6d3ae74"
-  },
-  "apps/server/src/agent-service/store/store-step.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "04bdabfd5592b9b95501611e58073fe77f216ebd42b816ac70cde017de039b1a"
+    "sha256": "9b7196368f3ad6a1acb444376a6f08ab8fb6f6fae65086dbfeebc4a08d428ceb"
   },
   "apps/server/src/core/file-trigger.ts": {
     "contracts": {
@@ -80,24 +108,29 @@
     },
     "sha256": "3eeba8070f48047ac7e21d3609e56b3a862dc24033021e7ba8c1b142c8676b20"
   },
+  "apps/server/src/events/events.ts": {
+    "contracts": {
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "9218f4b0a5b1293ffed2b78974264ff149fd69231c509a6725f75c5a9d67d69b"
+  },
+  "apps/server/src/host/acts/change-todo-item.test.ts": {
+    "contracts": {
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "bf5bd0fc5c371ee3f6bd5babec6bd530febeee6954e79dd85ac61486b069b27b"
+  },
   "apps/server/src/host/backups/backup-results.test.ts": {
     "contracts": {
       "n4-network-reach-ok": "non-network-status"
     },
     "sha256": "56d020fc2344820d9dc32b481e238e90f1f79077eb2918e4d6ff93558e17b1ff"
   },
-  "apps/server/src/host/backups/export.test.ts": {
+  "apps/server/src/host/backups/backup-round-trip.test.ts": {
     "contracts": {
-      "desk-family": "refusal-or-source-comparison",
-      "n1-doors": "refusal-or-source-comparison"
+      "n4-network-reach-ok": "non-network-status"
     },
-    "sha256": "9d0738e354816d0454250512a8c3af14d2da5d88a4cd20f8ed5020940952f3d0"
-  },
-  "apps/server/src/host/backups/export.ts": {
-    "contracts": {
-      "desk-family": "refusal-or-source-comparison"
-    },
-    "sha256": "0efd971f54448ff9f82f7eb1481885139a17f8dcb1a08431ee3924aef628e9cd"
+    "sha256": "a318e920796b4201985317c5780f728c7da9ceae3ad396c3b96a849a53b34d79"
   },
   "apps/server/src/host/backups/restore.test.ts": {
     "contracts": {
@@ -117,29 +150,35 @@
     },
     "sha256": "6f5f34760e292b3e59194d5b28dd73e5b914574e0322ca911aaa8ec294168859"
   },
+  "apps/server/src/host/http/host-update-routes.ts": {
+    "contracts": {
+      "n4-decision-payload": "ordinary-choice"
+    },
+    "sha256": "9399e2cc656b93b23498eb1cfd79f996a2055a12f487a47b5f8bcebe577bac74"
+  },
+  "apps/server/src/host/matters/correct-matter.ts": {
+    "contracts": {
+      "n1-doors": "ordinary-language-or-other-field"
+    },
+    "sha256": "aa24a96ddbea0277c6946221ece75d7bcd98cb3f331874ac3a31ae183d2483be"
+  },
   "apps/server/src/host/night/processing-steps.ts": {
     "contracts": {
       "n4-network-reach-ok": "non-network-status"
     },
     "sha256": "f994f84cd4e8a58e8dfa2e8c8cbc68e82a807b489ceb8692aa0811011cac8101"
   },
-  "apps/server/src/host/status/spending-read.test.ts": {
-    "contracts": {
-      "n4-network-reach-ok": "non-network-status"
-    },
-    "sha256": "c9a3a3ace7cced5d95886aafa9b4538962e25ecb5b1f32fdec10fb1666b9c3f1"
-  },
-  "apps/server/src/host/owner-requests/inbox.ts": {
-    "contracts": {
-      "n4-network-reach-ok": "non-network-status"
-    },
-    "sha256": "9ac424b616d8e85bbc897098fe072ae2dd540e0d2ea9ce675f6f23c4ddef585b"
-  },
   "apps/server/src/host/owner-requests/life-thread.ts": {
     "contracts": {
       "n4-network-reach-ok": "non-network-status"
     },
-    "sha256": "d894991a2798a1e4d015e7cf0b6465a2662944d5932076aa6eaa9a9a27702f9a"
+    "sha256": "c89110e13e5fe978e9adaa1b254bfcd1a5736330dafefbb6cbac160791e6f9e5"
+  },
+  "apps/server/src/host/setup/setup-reporting.ts": {
+    "contracts": {
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "2f94ff755247fc662bfce3cc1aea9963650c21cb16c1ab8ad38f4644a420e064"
   },
   "apps/server/src/host/status/snapshot.ts": {
     "contracts": {
@@ -147,11 +186,23 @@
     },
     "sha256": "5c9d66b4ac2be3a7df6eba88b2912388e96cf1ac05a38f2f9367733ddeb799ec"
   },
+  "apps/server/src/host/status/spending-read.test.ts": {
+    "contracts": {
+      "n4-network-reach-ok": "non-network-status"
+    },
+    "sha256": "c9a3a3ace7cced5d95886aafa9b4538962e25ecb5b1f32fdec10fb1666b9c3f1"
+  },
   "apps/server/src/host/watcher/job-status.test.ts": {
     "contracts": {
       "n4-cost-fields": "ordinary-language-or-other-field"
     },
     "sha256": "af9734719839ac8439338a1b27874c713e683e1a17af5169c1d440329216848f"
+  },
+  "apps/server/src/host/windows/windows-recovery.test.ts": {
+    "contracts": {
+      "n4-decision-payload": "ordinary-choice"
+    },
+    "sha256": "fbdd6d7c573e152e8f8199299a7a0ed19c1259a0e587ee7947788bf59a5d740f"
   },
   "apps/server/src/memory/people/mentions.test.ts": {
     "contracts": {
@@ -163,7 +214,7 @@
     "contracts": {
       "n4-decision-payload": "ordinary-choice"
     },
-    "sha256": "8efafb38666ee47d375c8b5614509d64c3a0b9dfd23f0dc78740f7f7ebfef8cb"
+    "sha256": "d751a94efc70f56e76bc4473ab11973e4e5e31377b848baf95919929403c34e6"
   },
   "apps/server/src/memory/runs/spends.test.ts": {
     "contracts": {
@@ -205,7 +256,7 @@
     "contracts": {
       "d33-notification": "frozen-record"
     },
-    "sha256": "f7587f9e65f0ec88281e934f17d3d3efeadbf6177d060ed54c39b6d6f28a26d4"
+    "sha256": "7250bf39b7cfa515629b080e20e8a4bcbcdbb1cfd868a7c33ab841be4276c853"
   },
   "apps/voice-quiet/Sources/QuietCore/Helper.swift": {
     "contracts": {
@@ -285,11 +336,17 @@
     },
     "sha256": "4903ea1c27b0c00d352f74ad8421c52431db6aee26c0586960ecb32b3d058692"
   },
+  "apps/whatsapp-link/main_test.go": {
+    "contracts": {
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "503ba6d2ed2c264fe9add5e921496c6264b27c99014ec6c29919e39cb52d51d3"
+  },
   "docs/SCHEMA.md": {
     "contracts": {
       "n4-cost-fields": "observation-modality"
     },
-    "sha256": "9d4ef2bf56c5e4c5fb774fb5534431fbd754a18bc9c70c087b3af01e88fc9392"
+    "sha256": "cbd47d5b8da4c00aed6c8ae79383bcad08cfa3a3e894b55bb237f8e4652d4ebe"
   },
   "docs/architecture.md": {
     "contracts": {
@@ -308,7 +365,7 @@
       "n1-doors": "merge-scripts",
       "n4-cost-fields": "observation-modality"
     },
-    "sha256": "df9eff3701f3ad9237a727f52b503e516a2727e854e16566109c9be178dffd2a"
+    "sha256": "bc8d9eb061c21a70292b30b15d54eb7e45b1801e2dcc693af85d0ac9b75ebaa6"
   },
   "docs/prompts.md": {
     "contracts": {
@@ -320,7 +377,7 @@
     "contracts": {
       "n1-doors": "merge-scripts"
     },
-    "sha256": "548cb5da0c887af666304c4697ed18c2bdcf3e3373bd32390ccfcaa3d1308151"
+    "sha256": "af082d773bbcf7e0eb4af815fe374ade83895f163c2246a2dc9552b417809c16"
   },
   "docs/voice/processing.md": {
     "contracts": {
@@ -334,6 +391,12 @@
     },
     "sha256": "856d450f7b349c80f695c0cc8358ac9390944841c4a17827ce7483d33d7bb0ee"
   },
+  "docs/workflow.md": {
+    "contracts": {
+      "n1-doors": "merge-scripts"
+    },
+    "sha256": "a4c09a67d3e4e1d11f632e9daf23395fbb9a8d7fc02efa992b75f9b9a6f042f8"
+  },
   "packages/voice-db/src/migrations/20261120143939_legacy_scribe_sends.sql": {
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
@@ -346,7 +409,7 @@
     },
     "sha256": "692201273845e2ea7331b965f1e80de12479e2c03cc770f30ed1b5128dc36316"
   },
-  "prompts/memory-appointments.v2.md": {
+  "prompts/memory-appointments.v3.md": {
     "contracts": {
       "n4-cost-fields": "observation-modality"
     },
@@ -357,6 +420,12 @@
       "n4-cost-fields": "observation-modality"
     },
     "sha256": "a77d52b1d1047c6340aaad07ab1d5d32c7defbfea6913eb9f9038c2d7c1e9cf9"
+  },
+  "prompts/rechecks/memory-appointments.calls.json": {
+    "contracts": {
+      "n4-cost-fields": "frozen-record"
+    },
+    "sha256": "fa411ad6a082a2755d5a33ad9de17d263178da3040dae62c064c505e75a6a10c"
   },
   "scripts/doors/promotion-repair.ts": {
     "contracts": {
@@ -401,23 +470,17 @@
     },
     "sha256": "34981c1f3205199b0efd47bba3008c25d68ffea74707e2bf267e045d0a5f8a8a"
   },
-  "scripts/release/build-and-swap.test.ts": {
+  "scripts/release/release-platforms.ts": {
     "contracts": {
-      "desk-family": "refusal-or-source-comparison"
+      "n1-doors": "merge-scripts"
     },
-    "sha256": "d71033865c5c22d163a3065df1567584ae0e5054d5610ee5f24598214e37a8a4"
+    "sha256": "90775bb85fb830c148e6930b88de26c7dcbe69b0837e3246e0e9aca4b31c9eee"
   },
   "scripts/release/swap-life.test.ts": {
     "contracts": {
       "desk-family": "refusal-or-source-comparison"
     },
     "sha256": "2936fadc9b45715037ba01a7e1b6d0eac8223dd79286b43800e63c65c3264e36"
-  },
-  "tools/build-and-swap.sh": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "1eae5aae2b4b9523d73e38c23256a5adaee9951186d8a1cc451a8d0da8f5264d"
   },
   "tools/swap-life.sh": {
     "contracts": {

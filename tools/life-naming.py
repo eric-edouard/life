@@ -147,6 +147,23 @@ def other_finish(path, line):
         return "`finish`" in line and path.endswith((
             "/DrainCoordinator+Drain.swift", "/LiveWords.swift", "/MemoryAudioAssetTests.swift",
             "/DictationCapture.swift", "/Setup.swift"))
+    if path == "apps/mac/Sources/LifeAppCore/SetupProgress.swift":
+        return line.strip() in {
+            'recordLocal(step: "finish", outcome: "ok")',
+            '_ = await run(["settings", "setup-report", "finish"])',
+        }
+    if path == "apps/mac/Tests/LifeAppCoreTests/SetupProgressTests.swift":
+        return line.strip() in {
+            '#expect(events.count == 7 && events.last == ["finish"])',
+            '["finish"],',
+        }
+    if path == "apps/server/src/host/setup/setup-reporting.ts":
+        return line.strip() in {
+            '* Post-pair `address` / `web-address-read` events stay active until `finish` closes setup (or opt-out); any other',
+            'if (args.length === 1 && args[0] === "finish") {',
+        }
+    if path == "apps/server/src/host/setup/setup-reporting.test.ts":
+        return line.strip() == 'expect(reporter.mac(["finish"])).toBe("finished");'
     if path == "apps/server/src/host/http/mac-link.ts":
         return line.strip() == 'send: Pick<SendStream, "finish" | "reset" | "writeAll">;'
     if path == "apps/server/src/host/http/mac-link.test.ts":
@@ -228,10 +245,10 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "32a59ab6774d3b0c059143021eaa1db0fcde2195343d59c31ef0396e1c80fa28",
-    "verification fixtures": "bbf9bb9b7c607f530f8cd23260f33080853720ec701c3f933a3a5427d1e85c8c",
+    "history": "206573844c11438cb92ee5cd24301cc33ecb54a3f271309abc5bad05798c45c9",
+    "verification fixtures": "7a69842cbedb3f2d189870b116e413a4598650c74ec00df2f59477044fe81cdb",
     "persistent identity": "523eb49696214e12064814806499ee4a90f566bd712530ee7ab732d6bece91fa",
-    "unrelated literal": "abc0fbfe63872b146b8b7b7bb91e8cafc02a790d9b4b641a6d8e7ee6c36c359e",
+    "unrelated literal": "e8a33b22e2c3fecdf21a3d70cceb8d3ce897d4753ef0aa1c5e20b290702ea4fb",
 }
 
 
@@ -287,7 +304,10 @@ def retirement(pairs, paths, skipped):
     hits = collections.defaultdict(list)
     for path in paths:
         for m in pattern.finditer(path):
-            hits["active"].append((path, 0, m.start()+1, m[0]))
+            category = "history" if path.startswith(HISTORY) else "active"
+            hits[category].append((path, 0, m.start()+1, m[0]))
+            if category in records:
+                records[category].append((path, "<path>"))
         if path in skipped:
             continue
         text = Path(path).read_text()
@@ -312,11 +332,11 @@ def retirement(pairs, paths, skipped):
 
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
-    "history": "d6e20bc9142d89b7d5b7f820bde45d5288b256297ad60eeff359f461f1481e6a",
-    "immutable_evidence": "213270a5f6b2f0b352d061c15a4a580a418749ed6152f26d570bd4b844972bee",
-    "migration_input": "ffdaf8ac59137be88d81fe5daaa8d34feb82346e88ed4835a8f0b26e5e289d8b",
-    "negative_test": "eb7de88cc5fdee6f70ef7b733f6a71b2c59ccd1ecf989c6a8db41247daedaf26",
-    "unrelated_domain": "f5ab38d1cc3796610a0a97fbd22d1ed1021cc015f1f3b2341890b248991c8b60",
+    "history": "2e366465398be6e6b9c60c38b335739a760aa3b36be0ca95d8f3c9a2683d122a",
+    "immutable_evidence": "9d23b5b8fd752ed9c030a4ddea05f44ee2db53922a6093ef2fd2ce3e6f2e70ea",
+    "migration_input": "946374b821d24cecd97681190581d92d0857c179538fba97c43cee4490e9eec2",
+    "negative_test": "4acf073ce1786131ec7ba987a73f9f1186981f8392cf09d44bcb00168dc033c9",
+    "unrelated_domain": "07a755a377cea2e54ebae84e9900824c55157060dbc4e99c24454f9b872e677e",
 }
 
 

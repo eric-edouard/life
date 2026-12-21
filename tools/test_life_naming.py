@@ -81,6 +81,20 @@ class ToolNaming(unittest.TestCase):
             self.assertEqual(len(result["classified"]["unrelated verb"]), 1)
             self.assertEqual(len(script["retirement"](pairs, [str(path)], {str(path)})["unresolved"]), 1)
 
+    def test_retirement_classifies_history_paths_and_setup_finish(self):
+        from unittest.mock import patch
+        history_path = "plan/2026-12-18-finish-t3.md"
+        with patch.object(Path, "read_text", return_value="no tool here\n"):
+            result = script["retirement"](pairs, [history_path], set())
+        self.assertEqual(result["unresolved"], [])
+        self.assertEqual([(p, ln, tok) for p, ln, _, tok in result["classified"]["history"]], [(history_path, 0, "finish")])
+        setup_path = "apps/server/src/host/setup/setup-reporting.ts"
+        sample = 'if (args.length === 1 && args[0] === "finish") {\ncall("finish")\n'
+        with patch.object(Path, "read_text", return_value=sample):
+            result = script["retirement"](pairs, [setup_path], set())
+        self.assertEqual([(ln, tok) for _, ln, _, tok in result["unresolved"]], [(2, "finish")])
+        self.assertEqual([(ln, tok) for _, ln, _, tok in result["classified"]["unrelated literal"]], [(1, "finish")])
+
     def test_registration_count(self):
         from unittest.mock import patch
         root = "apps/server/src/agent-service/registered-agent-tools/"
