@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
+import { z } from "zod";
 
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
 import type { Admitted } from "./auth";
@@ -15,14 +16,14 @@ const KEY = `04${"ab".repeat(64)}`;
 /** The routes behind a made-up admission: who the token says it is. */
 const appAs = (extra: Record<string, unknown>) =>
   new Hono<Admitted>()
-    .use(async (c, next) => {
+    .use((c, next) => {
       c.set("auth", {
         clientId: "x",
         extra,
         scopes: [],
         token: "t",
       } as AuthInfo);
-      await next();
+      return next();
     })
     .route("/", unlockRoutes());
 
@@ -59,9 +60,8 @@ test("unlock-routes-checks: his phone's key is kept with its short code; anythin
   });
   const kept = await post({ phone: true }, "/unlock/key", { publicKey: KEY });
   expect(kept.status).toBe(200);
-  expect(await kept.json()).toMatchObject({
-    code: expect.stringMatching(/^\d{4}-\d{2}$/),
-  });
+  const { code } = z.object({ code: z.string() }).parse(await kept.json());
+  expect(code).toMatch(/^\d{4}-\d{2}$/);
   expect(
     (await post({ phone: true }, "/unlock/key", { publicKey: "04zz" })).status
   ).toBe(409);

@@ -8,6 +8,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { readJson, writeJson } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -43,11 +45,10 @@ export const unlockSudoersOf = (user: string) => {
   if (!/^[a-z_][A-Za-z0-9_.-]*$/.test(user)) {
     throw notDone(`"${user}" is not a user name sudoers can take.`);
   }
-  return (
-    SUDO_VERBS.map(
-      (verb) => `${user} ALL=(root) NOPASSWD: ${UNLOCK_HELPER} ${verb}`
-    ).join("\n") + "\n"
-  );
+  const lines = SUDO_VERBS.map(
+    (verb) => `${user} ALL=(root) NOPASSWD: ${UNLOCK_HELPER} ${verb}`
+  ).join("\n");
+  return `${lines}\n`;
 };
 
 const ruleDefinition = `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>class</key><string>evaluate-mechanisms</string><key>comment</key><string>Life: unlock from his iPhone</string><key>mechanisms</key><array><string>LifeUnlock:allow,privileged</string></array><key>shared</key><true/><key>tries</key><integer>1</integer></dict></plist>`;
@@ -210,7 +211,7 @@ const appHelpers = () => {
 };
 
 /** His Mac step: one admin prompt shows the pending key's short code, then trusts it. False when he declined. */
-export async function installUnlock() {
+export function installUnlock() {
   const key = readPendingKey();
   const helpers = appHelpers();
   if (key === undefined) {
@@ -233,16 +234,33 @@ export const removeUnlock = () =>
     "Life will stop your iPhone from unlocking this Mac."
   );
 
+/** What the helper prints: a challenge, an unlock outcome or why it refused. */
+const HelperAnswer = z
+  .object({
+    host: z.string().optional(),
+    nonce: z.string().optional(),
+    refused: z.string().optional(),
+    unlocked: z.boolean().optional(),
+  })
+  .passthrough();
+
+const jsonOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
 const helperJson = async (
   verb: (typeof SUDO_VERBS)[number],
   stdin?: string
 ) => {
   const r = await run(["sudo", "-n", UNLOCK_HELPER, verb], stdin);
-  try {
-    return JSON.parse(r.stdout) as Record<string, unknown>;
-  } catch {
-    return { refused: r.code === 0 ? "no answer" : "sudo refused" };
-  }
+  const parsed = HelperAnswer.safeParse(jsonOf(r.stdout));
+  return parsed.success
+    ? parsed.data
+    : { refused: r.code === 0 ? "no answer" : "sudo refused" };
 };
 
 /** A fresh challenge for his phone to sign: the nonce and this Mac's host id, hex. */
@@ -250,7 +268,7 @@ export async function unlockChallenge() {
   const out = await helperJson("challenge");
   if (typeof out.nonce !== "string" || typeof out.host !== "string") {
     throw notDone(
-      `no challenge: ${String(out.refused ?? "the helper didn't answer")}.`
+      `no challenge: ${out.refused ?? "the helper didn't answer"}.`
     );
   }
   return { host: out.host, nonce: out.nonce };
@@ -264,7 +282,7 @@ export async function unlockWithGrant(signatureHex: string) {
   const out = await helperJson("grant", `${signatureHex}\n`);
   if (typeof out.unlocked !== "boolean") {
     throw notDone(
-      `not unlocked: ${String(out.refused ?? "the helper didn't answer")}.`
+      `not unlocked: ${out.refused ?? "the helper didn't answer"}.`
     );
   }
   return { unlocked: out.unlocked };
