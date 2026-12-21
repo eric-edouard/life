@@ -24,6 +24,7 @@ import {
   retryBackoffMs,
   UNSENT_THREAD_PUSH_FOR_MS,
 } from "../store/thread-push-queue";
+import { heyLifeThreadEntryOf } from "../store/thread-writes";
 import { usageContextOf } from "./main-turn-end";
 
 // The thread's notifications: an opaque id and a kind, never his words (SECURITY.md, "What leaves the Mac"). His phone reads the
@@ -97,11 +98,7 @@ function heyLifePhaseOf(db: Store, e: HeyLifeEntry) {
  * once the voice server took it, or when no marked wake asked it. Never throws.
  */
 export async function pushHeyLifeState(db: Store, id: number) {
-  const e = db
-    .query<HeyLifeEntry, [number]>(
-      "select id, ask_key, words, answer, error, wake_start from thread_entry where id = ? and deleted_at is null"
-    )
-    .get(id);
+  const e = heyLifeThreadEntryOf(db, id);
   const wakeStart =
     e?.wake_start ??
     (!e || e.ask_key === null

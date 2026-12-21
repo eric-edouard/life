@@ -123,3 +123,11 @@ export function failResumedSession(
     markAssignmentDueNow(db, current, reason);
   }
 }
+
+/** Whether agent `agentId`'s latest completed agent-level move was pinned by an explicit ask (not a setting sync). */
+export const isAgentRuntimePinned = (db: Database, agentId: string): boolean =>
+  db
+    .query<{ pinned: number }, [string]>(
+      "select ask not like 'setting:%' as pinned from move where agent_id = ? and assignment_id is null and moved_at is not null and failed is null order by moved_at desc, rowid desc limit 1"
+    )
+    .get(agentId)?.pinned === 1;

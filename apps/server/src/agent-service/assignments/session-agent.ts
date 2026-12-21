@@ -30,6 +30,7 @@ import {
   agentToolConnectionOf,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { isAgentRuntimePinned } from "../store/move-writes";
 import { recordClaimedModel } from "../store/turn-writes";
 import { rulesOf } from "./agent-packet";
 import { readWorkerBrief } from "./role-agents";
@@ -182,11 +183,7 @@ export function sessionAgentFor(
     !settings().agentService?.roleSelections?.main &&
     !scopeSelectionOf(scope) &&
     selectionOf({})?.instanceId === a.runtime &&
-    db
-      .query<{ pinned: number }, [string]>(
-        "select ask not like 'setting:%' as pinned from move where agent_id = ? and assignment_id is null and moved_at is not null and failed is null order by moved_at desc, rowid desc limit 1"
-      )
-      .get(a.id)?.pinned !== 1;
+    !isAgentRuntimePinned(db, a.id);
   return {
     selection,
     ...(inherited
