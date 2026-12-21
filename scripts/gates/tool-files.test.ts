@@ -15,6 +15,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
   "agent-tools.ts": [
     "ask_life",
     "change_registered_agent",
+    "read_agent_work",
     "read_registered_agents",
   ],
   "appointment-tools.ts": [

@@ -132,12 +132,13 @@ test("versioned-read-if-not: a versioned read answers its version, only {version
   expect(changed.list).toStrictEqual(["a"]);
   expect(changed.version).not.toBe(first.version);
   expect(seen).toStrictEqual([{ limit: 3 }, { limit: 3 }, { limit: 3 }]);
-  // The four reads his apps keep in sync: a fixture dropping one fails here.
+  // The five reads his apps keep in sync: a fixture dropping one fails here.
   expect(
     CONNECTOR_TOOLS.filter((t) => t.versioned)
       .map((t) => t.name)
       .sort()
   ).toStrictEqual([
+    "read_agent_work",
     "read_instructions",
     "read_people_and_organizations",
     "read_registered_agents",
