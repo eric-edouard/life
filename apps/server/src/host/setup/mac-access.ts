@@ -27,7 +27,7 @@ import type { CheckMessagesAutomation } from "../../memory/owner-requests/answer
 import { SOURCES } from "../../memory/units/sources";
 import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";
-import { hostPlatform } from "../platform/host-platform";
+import { isWindowsHost } from "../platform/host-platform-os";
 import {
   clearComputerHandoff,
   placeComputerHandoff,
@@ -86,7 +86,7 @@ export const readFullDiskAccess = (): z.infer<typeof AccessStatus> =>
  * unavailable). Calls neither `life-eventkit` nor `gateway` and returns no protected file contents.
  */
 export const readFullDiskAccessBootstrap = (
-  windows = hostPlatform.windows,
+  windows = isWindowsHost,
   probe: () => ReturnType<typeof unreadable> = () => unreadable(TCC_DB, "no")
 ): boolean | null => {
   if (windows) {
