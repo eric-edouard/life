@@ -121,12 +121,12 @@ export function services(
     macAble: () => mac.able(),
     macStuckSince: () => mac.stuckSince(),
   });
+  const log = (what: string) => (error: unknown) =>
+    reportError(db, what, error);
   // A transcript stored, by whichever path (job-results.ts `complete`, after its turns and grouping): its
   // conversation's voices are read, its clean turns are cut and recognized, the phone hears of it,
   // and its state moves. The 5-minute sweeps catch what a crash cut off.
   worker.onCompleted(async (job, isWake) => {
-    const log = (what: string) => (error: unknown) =>
-      reportError(db, what, error);
     settlePendingPresses(db, mac.vouchedThrough());
     rolling.drain().catch(log("rolling"));
     excerpts.job(job.id, isWake).catch(log("excerpts"));
@@ -135,20 +135,18 @@ export function services(
   });
   // The wake job's voices are heard beside its MAI send (excerpts.ts `ahead`).
   worker.onWakeHeard((job, predicted) => {
-    excerpts.ahead(job.id, predicted);
+    excerpts.ahead(job.id, predicted).catch(log("excerpts"));
   });
   worker.onWakeSending((mark) => {
-    heyLife
-      .transcribing(mark.start)
-      .catch((error: unknown) => reportError(db, "heyLife", error));
+    heyLife.transcribing(mark.start).catch(log("heyLife"));
   });
   // The Mac woke up or came back: what waits for it runs now.
   mac.onAble(() => {
-    rolling.drain();
+    rolling.drain().catch(log("rolling"));
   });
   // A raw-page source regrouped: as after the iPhone's timeline.
   pages.onRegrouped(() => {
-    rolling.drain();
+    rolling.drain().catch(log("rolling"));
     states.refresh();
   });
   // The Mac's word can move its watermark: blocks and jobs held for it go now (cutter.ts, jobs.ts

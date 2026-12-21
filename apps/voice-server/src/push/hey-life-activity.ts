@@ -76,13 +76,13 @@ export function heyLifeActivities(
   const chains = new Map<string, Promise<unknown>>();
   const inOrder = <T>(askId: string, work: () => Promise<T>): Promise<T> => {
     const next = (chains.get(askId) ?? Promise.resolve()).then(work, work);
-    const tail = next.catch(() => undefined);
-    chains.set(askId, tail);
-    void tail.then(() => {
+    const cleanup = () => {
       if (chains.get(askId) === tail) {
         chains.delete(askId);
       }
-    });
+    };
+    const tail: Promise<void> = next.then(cleanup, cleanup);
+    chains.set(askId, tail);
     return next;
   };
 
@@ -167,7 +167,7 @@ export function heyLifeActivities(
   /** Flushes again after each of `retryMs` while Apple can't take an activity's owed state. */
   const flushUntilTaken = async (askId: string) => {
     for (const wait of retryMs) {
-      await new Promise((done) => setTimeout(done, wait));
+      await Bun.sleep(wait);
       if ((await inOrder(askId, () => flush(askId))).taken) {
         return;
       }
