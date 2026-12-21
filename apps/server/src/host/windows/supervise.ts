@@ -844,7 +844,8 @@ export async function superviseCommand(): Promise<number> {
   const clicking = readClicks(tray.stdout, {
     onClick: (click) => {
       if (click === "quit") {
-        // Never sleep's guard stops with Life: Life's own hold goes once its children have stopped (never refused).
+        // Never sleep's guard stops with Life: Life's own hold goes once its children have stopped (never refused; a
+        // stop that fails skips it, and the next start matches never sleep at once).
         quit(() => liftNeverSleep().then(() => undefined, failedAt("quit")));
       } else {
         page.open(trayStepOf(click));

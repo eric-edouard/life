@@ -137,8 +137,8 @@ test("sleep-now-stays-asleep: after Sleep now no tick holds again until his own 
     await reconcileNeverSleep(host.power);
   }
   expect(host.acts).toEqual(["lift", "sleep"]);
-  // He opens it and types: idle resets, held again.
-  host.power.read = () => Promise.resolve(at({ idleSeconds: 2 }));
+  // He opens it, clicks once and leaves it: the next tick reads more than at the tap, less than at the last tick.
+  host.power.read = () => Promise.resolve(at({ idleSeconds: 140 }));
   await reconcileNeverSleep(host.power);
   expect(host.acts).toEqual(["lift", "sleep", "hold"]);
   expect(isLeftAsleepOf(undefined, 3600)).toBe(false);

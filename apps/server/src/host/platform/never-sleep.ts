@@ -44,8 +44,8 @@ export const isNeverSleepWanted = () => settings().host?.neverSleep !== false;
 
 /**
  * Life's own record: whether the hold in place is Life's (Life lifts only its own; a hold he set by hand stays his), and
- * how long he had been idle when he put the host to sleep (`idleAtSleep`): no hold again until his own input after it,
- * so a dark wake stays asleep.
+ * how long he had been idle when he put the host to sleep, then at each tick since (`idleAtSleep`): no hold again until
+ * his own input after it, so a dark wake stays asleep.
  */
 interface Kept {
   held: boolean;
@@ -78,6 +78,8 @@ export async function reconcileNeverSleep(
   }
   const kept = readKept();
   if (isLeftAsleepOf(kept.idleAtSleep, now.idleSeconds)) {
+    // Each untouched tick keeps its own reading: his input anywhere after it reads lower at the next tick.
+    keep({ ...kept, idleAtSleep: now.idleSeconds ?? undefined });
     return state;
   }
   if (state === "on") {
