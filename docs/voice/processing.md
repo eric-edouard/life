@@ -239,14 +239,30 @@ Nothing holds or caps transcription: every admitted job goes. Spending counts ev
 
 ### Speakers
 
-The paired iPhone can check `GET /owner-voice` and explicitly save a first reference with
-`POST /owner-voice` (device token, Ogg Opus, 20 seconds and 1 MiB at most). On Mac and Windows,
-setup requires local speaker recognition. Nemotron checks for a single speaker before overlaps are
-resolved. MECT-B2 embeds at least eight seconds of that speaker's speech, excluding gaps.
-The server keeps only the reference in `owner_voice`, grouped like one conversation in the normal
-profile for that exact model and revision. It creates the owner if missing. Multiple owners block setup.
-A usable reference from earlier conversations or setup makes another save a no-op.
-No setup job, transcript or audio file is created. Wake and recognition thresholds stay the same.
+The paired iPhone can check `GET /owner-voice` (which returns `state` and the owner's `exemplars`
+count for the current model: setup rows plus distinct evidence conversations) and explicitly save
+references with `POST /owner-voice` (device token, Ogg Opus, 8 to 20 seconds and 1 MiB at most).
+On Mac and Windows, setup requires local speaker recognition. Nemotron checks for a single speaker
+before overlaps are resolved. MECT-B2 embeds at least eight seconds of that speaker's speech,
+excluding gaps. The server keeps each reference in `owner_voice`, grouped as its own exemplar in
+the normal profile for that exact model and revision. It creates the owner if missing, and blocks
+setup if multiple owners exist. Saving again when the owner already has evidence adds another
+reference; an identical retried upload adds nothing. No setup job, transcript or audio file is
+created. Wake and recognition thresholds stay the same.
+
+To recover recognition from existing history, `POST /owner-voice/candidates` (device token) unions
+caller-supplied turns (such as refused wakes) with the owner's unnamed "Maybe you" turns of the
+last 30 days, validates each turn (clean single-speaker turn of at least 3 s by `sampleRange`, not
+media, no quiet range in its block, playable stored audio, current model available, no owner answer
+yet, and ended at least 2 minutes ago), ranks them by recency then length, and returns at most 2
+per conversation and 8 overall, playable through `GET /transcripts/{jobId}/audio`.
+`POST /owner-voice/confirm` (device token) revalidates the same rules on one turn and refuses with
+a reason code (`too_short`, `overlap`, `media`, `quiet`, `no_audio`, `too_recent`, `answered`,
+`model_unavailable`, `identity_unavailable`) instead of silently adding nothing. When a confirmed
+turn's sample expired, the server cuts its `sampleRange` from the stored block Ogg and embeds it
+locally through `POST /embed-ranges` (a job with no live conversation is its own exemplar group),
+then runs the per-turn owner answer and evidence path and schedules speaker upkeep. Only explicit
+owner confirmation adds evidence; recognized turns never do, and nothing is written on refusal.
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes

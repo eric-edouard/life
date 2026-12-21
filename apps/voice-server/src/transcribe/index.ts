@@ -14,6 +14,7 @@ export {
   speechServiceSet,
 } from "./speech-service";
 export {
+  captureMillis,
   captureWordsOfJob,
   keptAt,
   type LoadedTurn,

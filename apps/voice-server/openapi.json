@@ -1355,12 +1355,77 @@
       "OwnerVoice": {
         "type": "object",
         "properties": {
+          "exemplars": {
+            "type": "integer",
+            "minimum": 0
+          },
           "state": {
             "type": "string",
             "enum": ["ready", "needed", "unavailable", "retry", "busy"]
           }
         },
-        "required": ["state"]
+        "required": ["exemplars", "state"]
+      },
+      "OwnerVoiceCandidates": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerVoiceCandidate"
+            }
+          }
+        },
+        "required": ["candidates"]
+      },
+      "OwnerVoiceCandidate": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "end": {
+            "type": "number"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "start": {
+            "type": "number"
+          },
+          "turnIndex": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["day", "end", "jobId", "start", "turnIndex"]
+      },
+      "OwnerVoiceConfirm": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": ["string", "null"],
+            "enum": [
+              "too_short",
+              "overlap",
+              "media",
+              "quiet",
+              "no_audio",
+              "too_recent",
+              "answered",
+              "model_unavailable",
+              "identity_unavailable",
+              null
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["added", "refused"]
+          }
+        },
+        "required": ["reason", "state"]
       },
       "WakeSeeds": {
         "type": "object",
@@ -4754,7 +4819,7 @@
         "x-scope": "device"
       },
       "post": {
-        "description": "Save the first owner reference from a confirmed Ogg Opus recording of at most 20 seconds. Audio is processed locally and discarded.",
+        "description": "Save an owner reference from a confirmed Ogg Opus recording of 8 to 20 seconds. Adds a sample when the owner already has evidence; an identical retry adds nothing. Audio is processed locally and discarded.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4783,6 +4848,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/owner-voice/candidates": {
+      "post": {
+        "description": "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. Playable via GET /transcripts/{jobId}/audio.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "turns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "turnIndex": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "required": ["jobId", "turnIndex"]
+                    },
+                    "maxItems": 500
+                  }
+                },
+                "required": ["turns"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validated candidate turns the owner can hear and confirm",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerVoiceCandidates"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/owner-voice/confirm": {
+      "post": {
+        "description": "Confirm a clean single-speaker turn as the owner's voice. Revalidates every rule, re-embeds an expired sample locally through /embed-ranges if needed, writes the owner's per-turn answer and evidence, and schedules upkeep.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "turnIndex": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": ["jobId", "turnIndex"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Outcome of confirming a turn as the owner's voice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerVoiceConfirm"
                 }
               }
             }

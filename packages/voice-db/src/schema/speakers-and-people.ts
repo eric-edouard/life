@@ -148,21 +148,15 @@ export interface Suggestion {
   }[];
 }
 
-// Explicit setup has no transcript. Keep one reference per owner and speaker model.
-export const ownerVoice = sqliteTable(
-  "owner_voice",
-  {
-    createdAt,
-    durationSeconds: real("duration_seconds").notNull(),
-    embedding: json<number[]>("embedding").notNull(),
-    id: uuid("id").primaryKey().$defaultFn(newId),
-    modelId: text("model_id").notNull(),
-    modelRevision: text("model_revision").notNull(),
-    personId: uuid("person_id")
-      .notNull()
-      .references(() => people.id),
-  },
-  (t) => [
-    unique("owner_voice_model").on(t.personId, t.modelId, t.modelRevision),
-  ]
-);
+// Explicit setup has no transcript. Each saved clip is its own exemplar for that model.
+export const ownerVoice = sqliteTable("owner_voice", {
+  createdAt,
+  durationSeconds: real("duration_seconds").notNull(),
+  embedding: json<number[]>("embedding").notNull(),
+  id: uuid("id").primaryKey().$defaultFn(newId),
+  modelId: text("model_id").notNull(),
+  modelRevision: text("model_revision").notNull(),
+  personId: uuid("person_id")
+    .notNull()
+    .references(() => people.id),
+});

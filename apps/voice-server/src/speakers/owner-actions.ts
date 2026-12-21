@@ -35,6 +35,55 @@ export type Target =
 // that came from that scope in this transcript moves to the new person, or is removed
 // when the target is unknown. Turns the owner corrected individually keep their own. Every
 // caller then calls `speakerUpkeep.soon()`: the sweep re-matches the rest, this transcript included.
+export function assignIn(
+  tx: Db,
+  input: {
+    jobId: string;
+    speakerLabel: string;
+    target: Target;
+    turnIndex: number | null;
+  }
+) {
+  const { jobId, speakerLabel, target, turnIndex } = input;
+  const turns = loadTranscript(tx, jobId)?.parsed.turns ?? [];
+  const exists =
+    turnIndex === null
+      ? turns.some((t) => t.speakerId === speakerLabel)
+      : turns[turnIndex]?.speakerId === speakerLabel;
+  if (!exists) {
+    return {
+      error: "not_found" as const,
+      message: "no such speaker or turn",
+    };
+  }
+  const personId = resolveTarget(tx, target);
+  if (personId === undefined) {
+    return { error: "not_found" as const, message: "no such person" };
+  }
+
+  const candidates = target.kind === "several" ? target.candidates : null;
+  const samples = writeOwnerAssignment(tx, {
+    ...input,
+    candidates,
+    personId,
+    status: statusOf(target, personId),
+  });
+  setEvidence(
+    tx,
+    samples.map((sample) => sample.id),
+    candidates ? null : personId
+  );
+  if (candidates) {
+    // Its turns decide among them before the summaries the phone asks for.
+    recognizeJob(tx, jobId, readProfiles(tx));
+  }
+  logChange(tx, "assignment", jobId);
+  if (personId && target.kind === "new") {
+    logChange(tx, "person", personId);
+  }
+  return jobAssignmentRows(tx, jobId);
+}
+
 export function assign(
   db: Db,
   input: {
@@ -44,46 +93,7 @@ export function assign(
     turnIndex: number | null;
   }
 ) {
-  const { jobId, speakerLabel, target, turnIndex } = input;
-  return inTransaction(db, (tx) => {
-    const turns = loadTranscript(tx, jobId)?.parsed.turns ?? [];
-    const exists =
-      turnIndex === null
-        ? turns.some((t) => t.speakerId === speakerLabel)
-        : turns[turnIndex]?.speakerId === speakerLabel;
-    if (!exists) {
-      return {
-        error: "not_found" as const,
-        message: "no such speaker or turn",
-      };
-    }
-    const personId = resolveTarget(tx, target);
-    if (personId === undefined) {
-      return { error: "not_found" as const, message: "no such person" };
-    }
-
-    const candidates = target.kind === "several" ? target.candidates : null;
-    const samples = writeOwnerAssignment(tx, {
-      ...input,
-      candidates,
-      personId,
-      status: statusOf(target, personId),
-    });
-    setEvidence(
-      tx,
-      samples.map((sample) => sample.id),
-      candidates ? null : personId
-    );
-    if (candidates) {
-      // Its turns decide among them before the summaries the phone asks for.
-      recognizeJob(tx, jobId, readProfiles(tx));
-    }
-    logChange(tx, "assignment", jobId);
-    if (personId && target.kind === "new") {
-      logChange(tx, "person", personId);
-    }
-    return jobAssignmentRows(tx, jobId);
-  });
+  return inTransaction(db, (tx) => assignIn(tx, input));
 }
 
 // His answer's status: a person's, else which kind of nobody.

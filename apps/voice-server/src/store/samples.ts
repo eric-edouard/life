@@ -4,11 +4,12 @@ import type { Db } from "@voice/db";
 import {
   speakerAssignments as assignments,
   conversationJobs,
+  conversations,
   transcripts,
   voiceProfiles,
   voiceSamples,
 } from "@voice/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte } from "drizzle-orm";
 
 import { speakerOf } from "./assignments";
 import { logChange } from "./change-log";
@@ -36,6 +37,55 @@ export const holdingConversations = (db: Db, jobId: string) =>
     .where(eq(conversationJobs.jobId, jobId))
     .all()
     .map((c) => c.id);
+
+export function holdingConversationForTurn(
+  db: Db,
+  jobId: string,
+  startAt: Date
+) {
+  const ids = holdingConversations(db, jobId);
+  if (ids.length <= 1) {
+    return ids[0] ?? null;
+  }
+  const match = db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(
+      and(
+        inArray(conversations.id, ids),
+        isNull(conversations.retiredAt),
+        lte(conversations.captureStartedAt, startAt),
+        gt(conversations.captureEndedAt, startAt)
+      )
+    )
+    .get();
+  return match?.id ?? ids[0] ?? null;
+}
+
+export const readTurnSample = (db: Db, jobId: string, turnIndex: number) =>
+  db
+    .select()
+    .from(voiceSamples)
+    .where(
+      and(eq(voiceSamples.jobId, jobId), eq(voiceSamples.turnIndex, turnIndex))
+    )
+    .get();
+
+export function replaceTurnSample(
+  tx: Db,
+  sample: typeof voiceSamples.$inferInsert
+) {
+  const existing = readTurnSample(tx, sample.jobId, sample.turnIndex);
+  if (existing) {
+    tx.delete(voiceProfiles)
+      .where(eq(voiceProfiles.sampleId, existing.id))
+      .run();
+    tx.delete(voiceSamples).where(eq(voiceSamples.id, existing.id)).run();
+  }
+  const inserted = tx.insert(voiceSamples).values(sample).returning().get();
+  logChange(tx, "job", sample.jobId);
+  return inserted;
+}
 
 // Stores the server's embeddings of a job's clean turns (excerpts.ts) and marks the job cut. A
 // turn already sampled, by the phone before the rebuild, keeps its sample.

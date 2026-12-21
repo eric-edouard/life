@@ -133,37 +133,68 @@ export function evidenceRows(db: Db): EvidenceRow[] {
   ];
 }
 
-// Status needs only one current reference, never decode an entire history of embeddings.
+export const readOwnerIds = (db: Db) =>
+  db
+    .select({ id: people.id })
+    .from(people)
+    .where(eq(people.isOwner, true))
+    .limit(2)
+    .all()
+    .map((r) => r.id);
+
+export function ensureOwnerPerson(tx: Db, personId?: string) {
+  if (personId !== undefined && personId !== "") {
+    return personId;
+  }
+  const created = tx
+    .insert(people)
+    .values({ isOwner: true, name: "Me" })
+    .returning()
+    .get();
+  logChange(tx, "person", created.id);
+  return created.id;
+}
+
+// Status needs only one current reference and the exemplar count, never decode an entire history of embeddings.
 export function readOwnerEvidence(
   db: Db,
   model: Pick<Clip, "modelId" | "modelRevision">,
   minimum: number
 ) {
-  const owners = db
-    .select({ id: people.id })
-    .from(people)
-    .where(eq(people.isOwner, true))
-    .limit(2)
-    .all();
+  const owners = readOwnerIds(db);
   if (owners.length > 1) {
     return null;
   }
-  const personId = owners[0]?.id;
+  const personId = owners[0];
   if (personId === undefined || personId === "") {
-    return { personId, reference: undefined };
+    return { exemplars: 0, personId, reference: undefined };
   }
-  const reference =
-    db
-      .select()
-      .from(ownerVoice)
-      .where(
-        and(
-          eq(ownerVoice.personId, personId),
-          eq(ownerVoice.modelId, model.modelId),
-          eq(ownerVoice.modelRevision, model.modelRevision)
-        )
+  const setupRows = db
+    .select()
+    .from(ownerVoice)
+    .where(
+      and(
+        eq(ownerVoice.personId, personId),
+        eq(ownerVoice.modelId, model.modelId),
+        eq(ownerVoice.modelRevision, model.modelRevision)
       )
-      .get() ??
+    )
+    .all();
+  const transcriptConversations = db
+    .selectDistinct({ conversationId: voiceSamples.conversationId })
+    .from(voiceProfiles)
+    .innerJoin(voiceSamples, eq(voiceSamples.id, voiceProfiles.sampleId))
+    .where(
+      and(
+        eq(voiceProfiles.personId, personId),
+        eq(voiceSamples.modelId, model.modelId),
+        eq(voiceSamples.modelRevision, model.modelRevision),
+        gte(voiceSamples.durationSeconds, minimum)
+      )
+    )
+    .all();
+  const reference =
+    setupRows[0] ??
     transcriptEvidence(db)
       .where(
         and(
@@ -175,8 +206,24 @@ export function readOwnerEvidence(
       )
       .limit(1)
       .get();
-  return { personId, reference };
+  const exemplars = new Set([
+    ...setupRows
+      .filter((row) => row.durationSeconds >= minimum)
+      .map((row) => row.id),
+    ...transcriptConversations.map((row) => row.conversationId),
+  ]).size;
+  return { exemplars, personId, reference };
 }
+
+const isSameOwnerClip = (
+  a: Pick<Clip, "durationSeconds" | "embedding">,
+  b: Pick<Clip, "durationSeconds" | "embedding">
+) =>
+  Math.abs(a.durationSeconds - b.durationSeconds) < 1e-3 &&
+  a.embedding.length === b.embedding.length &&
+  a.embedding.every(
+    (value, i) => Math.abs(value - (b.embedding[i] ?? 0)) < 1e-5
+  );
 
 export function saveOwnerVoice(
   tx: Db,
@@ -187,8 +234,26 @@ export function saveOwnerVoice(
     personId ??
     tx.insert(people).values({ isOwner: true, name: "Me" }).returning().get()
       .id;
+  const existing = tx
+    .select({
+      durationSeconds: ownerVoice.durationSeconds,
+      embedding: ownerVoice.embedding,
+    })
+    .from(ownerVoice)
+    .where(
+      and(
+        eq(ownerVoice.personId, id),
+        eq(ownerVoice.modelId, clip.modelId),
+        eq(ownerVoice.modelRevision, clip.modelRevision)
+      )
+    )
+    .all();
+  if (existing.some((row) => isSameOwnerClip(row, clip))) {
+    return { added: false, personId: id };
+  }
   tx.insert(ownerVoice)
     .values({ ...clip, personId: id })
     .run();
   logChange(tx, "person", id);
+  return { added: true, personId: id };
 }

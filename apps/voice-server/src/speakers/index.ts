@@ -7,7 +7,14 @@ export {
   soundsLikeOf,
 } from "./decide";
 export { isCalled, personRow, renamePerson } from "./named-people";
-export { assign, merge, type Target } from "./owner-actions";
+export { assign, assignIn, merge, type Target } from "./owner-actions";
+export {
+  type IdentityModel,
+  isValidEmbedding,
+  type OwnerVoiceIdentityConfig,
+  ownerVoiceSetup,
+  readIdentityModel,
+} from "./owner-voice";
 export {
   type ProfilesByModel,
   readProfiles,
@@ -18,4 +25,3 @@ export { RECOGNITION } from "./recognition";
 export { recognize } from "./recognize";
 export { cleanRunOf, sampleRange } from "./sample-quality";
 export { type VoiceUpkeep, voiceUpkeep } from "./upkeep";
-export { ownerVoiceSetup } from "./owner-voice";

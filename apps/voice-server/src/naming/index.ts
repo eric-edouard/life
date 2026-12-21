@@ -3,5 +3,10 @@ export { type ExcerptSampler, excerptSampler } from "./excerpts";
 export { cardsForJobs, type QueueCache, queueCache } from "./naming-cache";
 export { readClip } from "./naming-clips";
 export { answerTranscriptSpeaker, answerVoices } from "./naming-queue";
+export {
+  confirmOwnerVoiceTurn,
+  OWNER_VOICE_REFUSAL_REASONS,
+  ownerVoiceCandidates,
+} from "./owner-voice-recovery";
 export { readSpeakerVoices } from "./sounds-like";
 export { VOICE_SCOPES } from "./voice-map";

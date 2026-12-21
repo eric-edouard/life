@@ -493,3 +493,44 @@ export function clipTurnRefs(
     .limit(limit)
     .all();
 }
+
+// Non-expired samples of unnamed, open voices in [since, until) for one model, bounded on both sides by turns.start_at.
+export function openVoiceSamplesIn(
+  db: Db,
+  [since, until]: [Date, Date],
+  model: { modelId: string; modelRevision: string }
+) {
+  return db
+    .select({ sample: voiceSamples })
+    .from(voiceSamples)
+    .innerJoin(
+      turns,
+      and(
+        eq(turns.jobId, voiceSamples.jobId),
+        eq(turns.turnIndex, voiceSamples.turnIndex)
+      )
+    )
+    .where(
+      and(
+        gte(turns.startAt, since),
+        lt(turns.startAt, until),
+        eq(voiceSamples.modelId, model.modelId),
+        eq(voiceSamples.modelRevision, model.modelRevision),
+        speakerSample,
+        sql`not exists (
+          select 1 from ${assignments} a
+          where a.job_id = ${voiceSamples.jobId}
+            and a.speaker_label = ${voiceSamples.speakerLabel}
+            and a.turn_index is null
+            and (
+              a.person_id is not null
+              or a.source = 'owner'
+              or a.status in ('stranger', 'media')
+              or a.mixed = 1
+            )
+        )`
+      )
+    )
+    .all()
+    .map((r) => r.sample);
+}

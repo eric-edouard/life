@@ -6,6 +6,13 @@ export function jobTurns(db: Db, jobId: string) {
   return db.select().from(turnRows).where(eq(turnRows.jobId, jobId)).all();
 }
 
+export const readTurn = (db: Db, jobId: string, turnIndex: number) =>
+  db
+    .select()
+    .from(turnRows)
+    .where(and(eq(turnRows.jobId, jobId), eq(turnRows.turnIndex, turnIndex)))
+    .get();
+
 export function turnsIn(db: Db, start: Date, end: Date) {
   return db
     .select()

@@ -82,6 +82,8 @@ export const DEVICE = [
   "POST /location-history",
   "POST /naming-queue/answer",
   "POST /owner-voice",
+  "POST /owner-voice/candidates",
+  "POST /owner-voice/confirm",
   "POST /owner-voice/wake-seeds",
   "POST /people/{id}/merge",
   "POST /quiet-ranges",
@@ -154,6 +156,7 @@ const opening = (routes: string[]) => {
 // Writes that change nothing searchable: no search sweep after them.
 const UNSEARCHED = new Set([
   "/apple-health",
+  "/owner-voice/candidates",
   "/search",
   "/health/heartbeat",
   "/events",

@@ -22,6 +22,7 @@ export {
   jobAssignmentRows,
   liveConversationsIn,
   mergeSpeakerAssignments,
+  openVoiceSamplesIn,
   readJobAssignments,
   readNamedVoiceSamples,
   readOwnTurns,
@@ -264,12 +265,14 @@ export {
 } from "./presses";
 export {
   type Clip,
+  ensureOwnerPerson,
   type EvidenceRow,
   evidenceRows,
-  readOwnerEvidence,
-  saveOwnerVoice,
   profileInputsChanged,
+  readOwnerEvidence,
+  readOwnerIds,
   samplesOf,
+  saveOwnerVoice,
   strangerRows,
 } from "./profiles";
 export {
@@ -333,10 +336,13 @@ export {
   waitRunningRun,
 } from "./runs";
 export {
+  holdingConversationForTurn,
   holdingConversations,
   keepServerSamples,
   loadTranscript,
   modelKey,
+  readTurnSample,
+  replaceTurnSample,
   type Sample,
   setEvidence,
 } from "./samples";
@@ -366,6 +372,7 @@ export {
   jobTurns,
   listenedAtOf,
   newestTurns,
+  readTurn,
   RECENT_TURNS,
   storedTranscript,
   turnsIn,

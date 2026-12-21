@@ -1,5 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
+import {
+  confirmOwnerVoiceTurn,
+  OWNER_VOICE_REFUSAL_REASONS,
+  ownerVoiceCandidates,
+} from "../naming/index";
 import type { Services } from "../services";
 import { ownerVoiceSetup } from "../speakers/index";
 import {
@@ -20,10 +25,45 @@ import {
 const result = json(
   z
     .object({
+      exemplars: z.int().min(0),
       state: z.enum(["ready", "needed", "unavailable", "retry", "busy"]),
     })
     .openapi("OwnerVoice"),
   "Owner evidence for the current local speaker model"
+);
+
+const TurnRef = z.object({
+  jobId: z.uuid(),
+  turnIndex: z.int().min(0),
+});
+
+const OwnerVoiceCandidate = z
+  .object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    end: z.number(),
+    jobId: z.uuid(),
+    start: z.number(),
+    turnIndex: z.int().min(0),
+  })
+  .openapi("OwnerVoiceCandidate");
+
+const candidatesResult = json(
+  z
+    .object({
+      candidates: z.array(OwnerVoiceCandidate),
+    })
+    .openapi("OwnerVoiceCandidates"),
+  "Validated candidate turns the owner can hear and confirm"
+);
+
+const confirmResult = json(
+  z
+    .object({
+      reason: z.enum(OWNER_VOICE_REFUSAL_REASONS).nullable(),
+      state: z.enum(["added", "refused"]),
+    })
+    .openapi("OwnerVoiceConfirm"),
+  "Outcome of confirming a turn as the owner's voice"
 );
 
 const wakeSeedResult = json(
@@ -37,8 +77,15 @@ const wakeSeedResult = json(
   "Local wake-word personalization seed clips on this computer"
 );
 
-export function ownerVoiceRoutes({ config, db }: Services) {
-  const setup = ownerVoiceSetup(db, config);
+export function ownerVoiceRoutes({
+  audio,
+  config,
+  db,
+  mac,
+  queue,
+  speakerUpkeep,
+}: Services) {
+  const setup = ownerVoiceSetup(db, config, () => speakerUpkeep.soon());
   return router()
     .openapi(
       createRoute({
@@ -46,12 +93,12 @@ export function ownerVoiceRoutes({ config, db }: Services) {
         path: "/owner-voice",
         responses: { 200: result },
       }),
-      async (c) => c.json({ state: await setup(c.req.raw.signal) }, 200)
+      async (c) => c.json(await setup(c.req.raw.signal), 200)
     )
     .openapi(
       createRoute({
         description:
-          "Save the first owner reference from a confirmed Ogg Opus recording of at most 20 seconds. Audio is processed locally and discarded.",
+          "Save an owner reference from a confirmed Ogg Opus recording of 8 to 20 seconds. Adds a sample when the owner already has evidence; an identical retry adds nothing. Audio is processed locally and discarded.",
         method: "post",
         middleware: [sizeLimit(1024 * 1024)] as const,
         path: "/owner-voice",
@@ -67,9 +114,61 @@ export function ownerVoiceRoutes({ config, db }: Services) {
           seconds < 8 ||
           seconds > 20
         ) {
-          return c.json({ state: "retry" as const }, 200);
+          return c.json({ exemplars: 0, state: "retry" as const }, 200);
         }
-        return c.json({ state: await setup(c.req.raw.signal, bytes) }, 200);
+        return c.json(await setup(c.req.raw.signal, bytes), 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. Playable via GET /transcripts/{jobId}/audio.",
+        method: "post",
+        path: "/owner-voice/candidates",
+        request: {
+          body: {
+            content: {
+              "application/json": {
+                schema: z.object({ turns: z.array(TurnRef).max(500) }),
+              },
+            },
+            required: true,
+          },
+        },
+        responses: { 200: candidatesResult },
+      }),
+      async (c) => {
+        const { turns } = c.req.valid("json");
+        const candidates = await ownerVoiceCandidates(
+          { audio, config, db, mac },
+          turns,
+          c.req.raw.signal
+        );
+        return c.json({ candidates }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "Confirm a clean single-speaker turn as the owner's voice. Revalidates every rule, re-embeds an expired sample locally through /embed-ranges if needed, writes the owner's per-turn answer and evidence, and schedules upkeep.",
+        method: "post",
+        path: "/owner-voice/confirm",
+        request: {
+          body: {
+            content: { "application/json": { schema: TurnRef } },
+            required: true,
+          },
+        },
+        responses: { 200: confirmResult },
+      }),
+      async (c) => {
+        const ref = c.req.valid("json");
+        const outcome = await confirmOwnerVoiceTurn(
+          { audio, config, db, mac, queue, speakerUpkeep },
+          ref,
+          c.req.raw.signal
+        );
+        return c.json(outcome, 200);
       }
     )
     .openapi(

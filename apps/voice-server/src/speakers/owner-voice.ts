@@ -2,8 +2,8 @@ import type { Db } from "@voice/db";
 import { z } from "zod";
 
 import {
-  readOwnerEvidence,
   inTransaction,
+  readOwnerEvidence,
   saveOwnerVoice,
 } from "../store/index";
 import { RECOGNITION } from "./recognition";
@@ -12,16 +12,25 @@ const Model = z.object({
   modelId: z.string().min(1),
   modelRevision: z.string().min(1),
 });
+export type IdentityModel = z.infer<typeof Model>;
+
 const Embedding = z
   .array(z.number())
   .length(192)
   .refine((v) => Math.abs(Math.hypot(...v) - 1) < 0.001);
+export const isValidEmbedding = (value: unknown): boolean =>
+  Embedding.safeParse(value).success;
+
 const Sample = Model.extend({
   durationSeconds: z.number().min(8).max(20),
   embedding: Embedding,
 });
 const PostResult = z.union([Sample, z.object({ retry: z.literal(true) })]);
 type State = "needed" | "ready" | "busy" | "unavailable" | "retry";
+export interface OwnerVoiceResult {
+  exemplars: number;
+  state: State;
+}
 
 /** Identity fields read from the voice server environment (Config at wiring). */
 export interface OwnerVoiceIdentityConfig {
@@ -32,24 +41,21 @@ export interface OwnerVoiceIdentityConfig {
 
 function status(
   db: Db,
-  model: z.infer<typeof Model>,
-  sample?: z.infer<typeof Sample>
-): State {
+  model: IdentityModel
+): OwnerVoiceResult & { personId?: string } {
   const owner = readOwnerEvidence(db, model, RECOGNITION.minEvidenceSeconds);
   if (!owner) {
-    return "unavailable";
+    return { exemplars: 0, state: "unavailable" };
   }
   if (owner.reference) {
-    return owner.reference.durationSeconds >= RECOGNITION.minEvidenceSeconds &&
-      Embedding.safeParse(owner.reference.embedding).success
-      ? "ready"
-      : "unavailable";
+    const usable =
+      owner.reference.durationSeconds >= RECOGNITION.minEvidenceSeconds &&
+      isValidEmbedding(owner.reference.embedding);
+    return usable
+      ? { exemplars: owner.exemplars, personId: owner.personId, state: "ready" }
+      : { exemplars: 0, state: "unavailable" };
   }
-  if (!sample) {
-    return "needed";
-  }
-  saveOwnerVoice(db, owner.personId, sample);
-  return "ready";
+  return { exemplars: 0, personId: owner.personId, state: "needed" };
 }
 
 function identityTargetOf(
@@ -76,6 +82,31 @@ function identityTargetOf(
   return { secret, url };
 }
 
+export async function readIdentityModel(
+  config: OwnerVoiceIdentityConfig,
+  caller: AbortSignal
+): Promise<IdentityModel | null> {
+  const target = identityTargetOf(config);
+  if (!target) {
+    return null;
+  }
+  try {
+    const info = await fetch(target.url, {
+      headers: { "X-Identity-Secret": target.secret },
+      proxy: false,
+      redirect: "error",
+      signal: AbortSignal.any([caller, AbortSignal.timeout(3000)]),
+    });
+    if (!info.ok) {
+      return null;
+    }
+    const parsed = Model.safeParse(await info.json());
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 async function enrollOwnerSample(
   db: Db,
   url: URL,
@@ -85,9 +116,11 @@ async function enrollOwnerSample(
     readonly redirect: "error";
     readonly signal: AbortSignal;
   },
-  model: z.infer<typeof Model>,
-  audio: Uint8Array<ArrayBuffer>
-): Promise<State> {
+  model: IdentityModel,
+  exemplars: number,
+  audio: Uint8Array<ArrayBuffer>,
+  onAdded?: () => void
+): Promise<OwnerVoiceResult> {
   const response = await fetch(url, {
     ...options,
     body: audio,
@@ -95,17 +128,20 @@ async function enrollOwnerSample(
     method: "POST",
   });
   if (response.status === 400) {
-    return "retry";
+    return { exemplars, state: "retry" };
   }
   if (!response.ok) {
-    return response.status >= 500 ? "busy" : "unavailable";
+    return {
+      exemplars,
+      state: response.status >= 500 ? "busy" : "unavailable",
+    };
   }
   const result = PostResult.safeParse(await response.json());
   if (!result.success) {
-    return "unavailable";
+    return { exemplars, state: "unavailable" };
   }
   if ("retry" in result.data) {
-    return "retry";
+    return { exemplars, state: "retry" };
   }
   const sample = Sample.safeParse(result.data);
   if (
@@ -113,24 +149,46 @@ async function enrollOwnerSample(
     sample.data.modelId !== model.modelId ||
     sample.data.modelRevision !== model.modelRevision
   ) {
-    return "unavailable";
+    return { exemplars, state: "unavailable" };
   }
   options.signal.throwIfAborted();
-  return inTransaction(db, (tx) => status(tx, model, sample.data));
+  const outcome = inTransaction(db, (tx) => {
+    const before = status(tx, model);
+    if (before.state === "unavailable") {
+      return {
+        added: false,
+        result: { exemplars: 0, state: "unavailable" as const },
+      };
+    }
+    const saved = saveOwnerVoice(tx, before.personId, sample.data);
+    const after = status(tx, model);
+    return {
+      added: saved.added,
+      result: { exemplars: after.exemplars, state: after.state },
+    };
+  });
+  if (outcome.added) {
+    onAdded?.();
+  }
+  return outcome.result;
 }
 
-export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
+export function ownerVoiceSetup(
+  db: Db,
+  config: OwnerVoiceIdentityConfig,
+  onAdded?: () => void
+) {
   let saving = false;
   return async (
     caller: AbortSignal,
     audio?: Uint8Array<ArrayBuffer>
-  ): Promise<State> => {
+  ): Promise<OwnerVoiceResult> => {
     const target = identityTargetOf(config);
     if (!target) {
-      return "unavailable";
+      return { exemplars: 0, state: "unavailable" };
     }
     if (audio && saving) {
-      return "busy";
+      return { exemplars: 0, state: "busy" };
     }
     if (audio) {
       saving = true;
@@ -148,16 +206,27 @@ export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
     try {
       const info = await fetch(target.url, options);
       if (!info.ok) {
-        return info.status === 503 ? "busy" : "unavailable";
+        return {
+          exemplars: 0,
+          state: info.status === 503 ? "busy" : "unavailable",
+        };
       }
       const model = Model.parse(await info.json());
-      const state = status(db, model);
-      if (!audio || state !== "needed") {
-        return state;
+      const current = status(db, model);
+      if (!audio || current.state === "unavailable") {
+        return { exemplars: current.exemplars, state: current.state };
       }
-      return await enrollOwnerSample(db, target.url, options, model, audio);
+      return await enrollOwnerSample(
+        db,
+        target.url,
+        options,
+        model,
+        current.exemplars,
+        audio,
+        onAdded
+      );
     } catch {
-      return audio ? "busy" : "unavailable";
+      return { exemplars: 0, state: audio ? "busy" : "unavailable" };
     } finally {
       if (audio) {
         saving = false;
