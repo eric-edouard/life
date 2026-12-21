@@ -219,11 +219,11 @@ export const eventsDataOf = (
 /** An assignment's default wait: its old filters, 24 hours, flagged. */
 export const defaultWaitOf = (
   s: Pick<AssignmentRow, "wait_events">,
-  now: number
+  now: number,
+  reason = "default wait: the last turn ended with neither set_assignment_wake_conditions nor finish_assignment"
 ): AgentWait => ({
   events: filtersOf(s),
-  reason:
-    "default wait: the last turn ended with neither set_assignment_wake_conditions nor finish_assignment",
+  reason,
   until: iso(now + DEFAULT_WAIT),
 });
 

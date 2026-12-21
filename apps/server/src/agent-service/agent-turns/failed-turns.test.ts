@@ -116,3 +116,53 @@ test("W11c: a blocked runtime starts no turn, so no try is spent; his answer wak
   await wakeDue(agentService);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
 });
+
+// 21 Dec 2026: the embedded T3 threw before every turn began (an adapter capability read), and a Matter's standing
+// assignment was closed as "failed: released compute" after its retries, though its agent never ran once.
+test("W11d: a Matter's retries that never began keep its assignment open on a default wait saying why", async () => {
+  const { agentService, fake, seed, turns, waiting } = setup();
+  const id = await waiting();
+  const asg = asgOf(agentService, id);
+  seed.run("update assignment set matter_id = ? where id = ?", [
+    "matter_test_repair",
+    asg,
+  ]);
+  fake.isFailing = true;
+  for (const wait of [HOUR, 5 * MIN, 10 * MIN, 20 * MIN]) {
+    advance(wait);
+    await wakeDue(agentService);
+  }
+  expect(turns(id).slice(1)).toEqual([
+    { cause: "deadline", outcome: "failed" },
+    { cause: "retry", outcome: "failed" },
+    { cause: "retry", outcome: "failed" },
+    { cause: "retry", outcome: "failed" },
+  ]);
+  const s = currentAssignmentOf(agentService.db, id);
+  expect(s?.id).toBe(asg);
+  expect(s?.closed_at).toBeNull();
+  expect(s?.wait_is_default).toBe(1);
+  expect(s?.wait_reason).toContain("failed to start");
+});
+
+test("W11e: a Matter's retries that began and failed still release it", async () => {
+  const { agentService, end, seed, waiting } = setup();
+  const id = await waiting();
+  const asg = asgOf(agentService, id);
+  seed.run("update assignment set matter_id = ? where id = ?", [
+    "matter_test_repair",
+    asg,
+  ]);
+  for (const wait of [HOUR, 5 * MIN, 10 * MIN, 20 * MIN]) {
+    advance(wait);
+    await wakeDue(agentService);
+    await end(id, true);
+  }
+  const row = agentService.db
+    .query<{ closed_at: string | null; outcome: string | null }, [string]>(
+      "select closed_at, outcome from assignment where id = ?"
+    )
+    .get(asg);
+  expect(row?.closed_at).not.toBeNull();
+  expect(row?.outcome).toBe("failed: released compute without default timer");
+});
