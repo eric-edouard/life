@@ -79,12 +79,20 @@ export const codeOf = (url: URL, state: string) =>
 export const openRouterKeyName = () =>
   engineKeys().openrouter?.[0] ?? "OPENROUTER_API_KEY";
 
+/** Avoids TypeScript narrowing `signal.aborted` across awaits while still reading live abort state. */
+const isAborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
+
 /** The key the code mints, or none when OpenRouter refused the exchange. */
 async function exchangeSignInCode(
   code: string,
-  verifier: string
+  verifier: string,
+  signal?: AbortSignal
 ): Promise<string | undefined> {
+  if (isAborted(signal)) {
+    return undefined;
+  }
   try {
+    const timeout = AbortSignal.timeout(MIN);
     const answered = await fetch(OPENROUTER_KEYS, {
       body: JSON.stringify({
         code,
@@ -93,12 +101,15 @@ async function exchangeSignInCode(
       }),
       headers: { "content-type": "application/json" },
       method: "POST",
-      signal: AbortSignal.timeout(MIN),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     });
+    if (isAborted(signal)) {
+      return undefined;
+    }
     const key = (await answered.json()) as { key?: unknown };
     return typeof key.key === "string" && key.key ? key.key : undefined;
   } catch {
-    // A refused or timed-out exchange mints no key; the caller prints the failure.
+    // A refused, cancelled, or timed-out exchange mints no key; the caller prints the failure.
   }
   return undefined;
 }
@@ -108,7 +119,7 @@ export async function signInOpenRouter(
   open: (url: string) => void,
   signal?: AbortSignal
 ): Promise<SignInResult> {
-  if (signal?.aborted === true) {
+  if (isAborted(signal)) {
     return { ok: false };
   }
   const verifier = randomBytes(32).toString("base64url");
@@ -136,28 +147,31 @@ export async function signInOpenRouter(
     hostname: "127.0.0.1",
     port: 0,
   });
-  const { port } = server;
-  if (port === undefined) {
+  try {
+    const { port } = server;
+    if (port === undefined) {
+      return {
+        error: "OpenRouter: the loopback server didn't listen.",
+        ok: false,
+      };
+    }
+    open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
+    await answer.promise;
+  } finally {
     server.stop();
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
-    return {
-      error: "OpenRouter: the loopback server didn't listen.",
-      ok: false,
-    };
   }
-  open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
-  await answer.promise;
-  server.stop();
-  clearTimeout(timer);
-  signal?.removeEventListener("abort", onAbort);
-  if (signal?.aborted === true) {
+  if (isAborted(signal)) {
     return { ok: false };
   }
   if (!code) {
     return { error: "OpenRouter: no answer in 10 minutes.", ok: false };
   }
-  const key = await exchangeSignInCode(code, verifier);
+  const key = await exchangeSignInCode(code, verifier, signal);
+  if (isAborted(signal)) {
+    return { ok: false };
+  }
   if (!key) {
     return { error: "OpenRouter refused the key's exchange.", ok: false };
   }

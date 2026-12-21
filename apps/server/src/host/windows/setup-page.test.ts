@@ -928,6 +928,9 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     const ranCommands: string[][] = [];
     let claudeAgentReady = false;
+    let holdClaudeSignIn = false;
+    let releaseClaudeSignIn: (() => void) | undefined;
+    const claudeSignInStarted = Promise.withResolvers<void>();
     try {
       page.setDefaultTimeout(4000);
       await page.addInitScript(() => {
@@ -987,6 +990,19 @@ test.skipIf(!browser)(
           });
           return;
         }
+        if (
+          args[0] === "sign-in" &&
+          args[1] === "claude" &&
+          args.length === 2 &&
+          holdClaudeSignIn
+        ) {
+          claudeSignInStarted.resolve();
+          await new Promise<void>((resolve) => {
+            releaseClaudeSignIn = resolve;
+          });
+          await route.abort().catch(() => undefined);
+          return;
+        }
         if (args[0] === "agent-service" && args[1] === "providers") {
           const ask = agentAskOf(body?.input);
           if (ask?.op === "sign-in") {
@@ -1036,10 +1052,12 @@ test.skipIf(!browser)(
       expect(readinessText).toContain("Not ready");
       expect(readinessText).toContain("Sign in to Claude in AI accounts");
 
-      // 2. DeepSeek discloses memory-only & costs BEFORE running ai/init or sign-in openrouter.
+      // 2. DeepSeek discloses memory-only & costs BEFORE running ai/init or sign-in openrouter;
+      //    a second click on the DeepSeek card cannot bypass confirmation.
       await page.locator(".more-opts > summary").click();
       await page.locator('[data-ai="openrouter"]').click();
       await page.locator("[data-deepseek-disclosure]").waitFor();
+      await page.locator('[data-ai="openrouter"]').click();
       expect(
         ranCommands.some(
           (cmd) =>
@@ -1063,18 +1081,22 @@ test.skipIf(!browser)(
         .nth(1)
         .waitFor();
 
-      // 4. Reload during sign-in surfaces clean interrupted notice with Try again.
-      await page.evaluate(() => {
-        sessionStorage.setItem("step", "ai");
-        sessionStorage.setItem("explicitStep", "ai");
-        sessionStorage.setItem("aiPending", "claude");
-      });
+      // 4. Real reload during an active Claude sign-in surfaces clean interrupted notice and recovers on Try again.
+      holdClaudeSignIn = true;
+      await page.locator('[data-ai="claude"]').click();
+      await claudeSignInStarted.promise;
+      holdClaudeSignIn = false;
       await page.reload();
+      releaseClaudeSignIn?.();
       await page.locator("[data-ai-interrupted]").waitFor();
       expect(
         await page.locator("[data-ai-interrupted]").textContent()
       ).toContain("Sign-in was interrupted when this page reloaded.");
+      await page.locator("[data-resume-ai]").click();
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(await page.locator("[data-ai-interrupted]").count()).toBe(0);
     } finally {
+      releaseClaudeSignIn?.();
       await page.close();
     }
   },

@@ -362,11 +362,16 @@ export function createSetupActions(rawCtx) {
   }
 
   /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are.
+   * Reserves the tab without `noreferrer` (which returns null even on success) and clears `opener` before navigating.
    * @param {string} page */
   function openPage(page) {
     S.openedUrl = page;
-    const popup = window.open(page, "_blank", "noreferrer");
+    const popup = window.open("", "_blank");
     S.popupBlocked = popup === null;
+    if (popup !== null) {
+      popup.opener = null;
+      popup.location.href = page;
+    }
     draw();
   }
 
@@ -438,7 +443,7 @@ export function createSetupActions(rawCtx) {
         S.popupBlocked = false;
       },
     });
-    if (id === "ai") {
+    if (id === "ai" && S.unloading !== true) {
       sessionStorage.removeItem("aiPending");
       S.openedUrl = "";
       S.popupBlocked = false;
@@ -616,10 +621,15 @@ export function createSetupActions(rawCtx) {
     const alreadyOpenRouter =
       S.ai === "openrouter" ||
       (S.app?.started === true && S.settings?.engine === "openrouter");
-    if (choice === "openrouter" && !alreadyOpenRouter) {
-      S.confirmingDeepSeek = true;
-      draw();
-      return;
+    if (choice === "openrouter") {
+      if (S.confirmingDeepSeek === true) {
+        return;
+      }
+      if (!alreadyOpenRouter) {
+        S.confirmingDeepSeek = true;
+        draw();
+        return;
+      }
     }
     confirmAi(choice);
   }

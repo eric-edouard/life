@@ -75,6 +75,31 @@ extension Setup {
 
     private func agentReadiness(engine: String) -> AIReadiness.Status {
         let overview = supervisor.info?.aiOverview
+        // Follow the server's effective agent selection first whenever `aiOverview` is available.
+        if let overview {
+            if overview.askLife.source == .memoryOnly
+                || (engine == "openrouter" && overview.askLife.hasNoAccount == true)
+            {
+                return .memoryOnly(
+                    "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready."
+                )
+            }
+            if overview.askLife.source == .custom
+                || overview.askLife.source == .inheritedAgents
+                || overview.askLife.source == .handOver
+            {
+                if overview.askLife.hasNoAccount == true {
+                    return .notReady(
+                        overview.askLife.status ?? overview.agents.status
+                            ?? "No agent account is ready yet. Open AI accounts to sign in."
+                    )
+                }
+                if let status = overview.askLife.status ?? overview.agents.status {
+                    return .notReady(status)
+                }
+                return .ready(overview.askLife.effective)
+            }
+        }
         if let rows = agents {
             return agentReadinessFromRows(rows, engine: engine, overview: overview)
         }
@@ -82,12 +107,6 @@ extension Setup {
             return .notReady(why)
         }
         if engine == "openrouter" {
-            if let overview, overview.askLife.hasNoAccount != true, overview.askLife.source != .memoryOnly {
-                if let status = overview.askLife.status ?? overview.agents.status {
-                    return .notReady(status)
-                }
-                return .ready(overview.askLife.effective)
-            }
             return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
         }
         if let overview {
@@ -111,14 +130,6 @@ extension Setup {
         overview: AIAccountsOverview?
     ) -> AIReadiness.Status {
         if engine == "openrouter" {
-            if let readyRow = rows.first(where: { $0.enabled && $0.signedIn && $0.ready }) {
-                if let status = overview?.askLife.status ?? overview?.agents.status {
-                    return .notReady(status)
-                }
-                let effective =
-                    overview?.askLife.hasNoAccount == false ? overview?.askLife.effective : readyRow.label
-                return .ready(effective ?? readyRow.label)
-            }
             return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
         }
         let expectedId = engine == "codex" ? "codex" : "claudeAgent"
@@ -137,11 +148,6 @@ extension Setup {
                 return .notReady("Sign in to \(match.label) in AI accounts so Ask Life can run.")
             }
             return .notReady(match.note ?? "\(match.label) is not ready for agents yet.")
-        }
-        if let anyReady = rows.first(where: { $0.enabled && $0.signedIn && $0.ready }),
-            overview?.askLife.source == .custom
-        {
-            return .ready(overview?.askLife.effective ?? anyReady.label)
         }
         return .notReady("No ready agent account found yet. Open AI accounts to check status.")
     }

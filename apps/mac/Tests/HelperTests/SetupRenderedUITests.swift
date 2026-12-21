@@ -803,6 +803,18 @@ internal struct SetupRenderedUITests {
         #expect(disclosureText.contains("DeepSeek covers memory only"))
         #expect(disclosureText.contains("Continue with DeepSeek"))
         #expect(!ranInitOrOpenRouter)
+        // A second tap on the DeepSeek card while disclosure is pending must not bypass confirmation.
+        if let pendingCard = RenderedSetupHarness.accessibilityTree(of: hosting).first(where: {
+            $0.accessibilityRole?() == .button
+                && (($0.accessibilityLabel?() ?? "").contains("DeepSeek")
+                    || ($0.accessibilityTitle?() ?? "").contains("DeepSeek"))
+                && !($0.accessibilityLabel?() ?? "").contains("Continue with DeepSeek")
+                && !($0.accessibilityTitle?() ?? "").contains("Continue with DeepSeek")
+        }) {
+            _ = pendingCard.accessibilityPerformPress?()
+            await RenderedSetupHarness.pump(hosting)
+        }
+        #expect(!ranInitOrOpenRouter)
         if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D4_DIR"] {
             try? await Task.sleep(for: .milliseconds(700))
             await RenderedSetupHarness.pump(hosting)

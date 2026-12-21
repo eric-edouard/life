@@ -874,25 +874,16 @@ const memoryReadinessOf = (engine, overview, aiInt, flow) => {
 /** @param {string} engine
  * @param {AIOverview | undefined} overview */
 const agentsReadinessFromRowsOf = (engine, overview) => {
+  if (engine === "openrouter") {
+    return {
+      detail:
+        "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.",
+      kind: "memory_only",
+      label: "Memory only",
+    };
+  }
   const rows = AGENTS.rows ?? [];
   const status = overview?.askLife.status ?? overview?.agents.status;
-  if (engine === "openrouter") {
-    const readyRow = rows.find((r) => r.enabled && r.signedIn && r.ready);
-    if (readyRow === undefined) {
-      return {
-        detail:
-          "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.",
-        kind: "memory_only",
-        label: "Memory only",
-      };
-    }
-    return status !== undefined && status !== ""
-      ? { detail: status, kind: "not_ready", label: "Not ready" }
-      : {
-          kind: "ready",
-          label: `✓ ${overview?.askLife.hasNoAccount === false ? overview.askLife.effective : readyRow.label}`,
-        };
-  }
   const match = rows.find(
     (r) => r.instanceId === (engine === "codex" ? "codex" : "claudeAgent")
   );
@@ -923,23 +914,46 @@ const agentsReadinessFromRowsOf = (engine, overview) => {
 /** @param {string} engine
  * @param {AIOverview | undefined} overview */
 const agentsReadinessOf = (engine, overview) => {
+  const status = overview?.askLife.status ?? overview?.agents.status;
+  // Follow the server's effective agent selection first whenever `aiOverview` is available.
+  if (overview !== undefined) {
+    if (
+      overview.askLife.source === "memory_only" ||
+      (engine === "openrouter" && overview.askLife.hasNoAccount === true)
+    ) {
+      return {
+        detail:
+          "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.",
+        kind: "memory_only",
+        label: "Memory only",
+      };
+    }
+    if (
+      overview.askLife.source === "custom" ||
+      overview.askLife.source === "inherited_agents" ||
+      overview.askLife.source === "hand_over"
+    ) {
+      if (overview.askLife.hasNoAccount === true) {
+        return {
+          detail:
+            status ??
+            "No agent account is ready yet. Open AI accounts to sign in.",
+          kind: "not_ready",
+          label: "Not ready",
+        };
+      }
+      return status !== undefined && status !== ""
+        ? { detail: status, kind: "not_ready", label: "Not ready" }
+        : { kind: "ready", label: `✓ ${overview.askLife.effective}` };
+    }
+  }
   if (AGENTS.rows !== undefined) {
     return agentsReadinessFromRowsOf(engine, overview);
   }
   if (AGENTS.why !== "") {
     return { detail: AGENTS.why, kind: "not_ready", label: "Not ready" };
   }
-  const status = overview?.askLife.status ?? overview?.agents.status;
   if (engine === "openrouter") {
-    if (
-      overview !== undefined &&
-      overview.askLife.hasNoAccount !== true &&
-      overview.askLife.source !== "memory_only"
-    ) {
-      return status !== undefined && status !== ""
-        ? { detail: status, kind: "not_ready", label: "Not ready" }
-        : { kind: "ready", label: `✓ ${overview.askLife.effective}` };
-    }
     return {
       detail:
         "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.",

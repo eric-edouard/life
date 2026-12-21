@@ -6,6 +6,7 @@ import {
   AGENTS,
   agentLimitSummaryOf,
   agentsPage,
+  aiReadinessOf,
   createCodexActions,
 } from "./setup/setup-agents.js";
 import {
@@ -911,5 +912,101 @@ describe("D3 simplified YouStep and always-on power choice", () => {
 
     S.computer = {};
     expect(ui.you()).not.toContain("We found this name on your PC.");
+  });
+});
+
+describe("D4 independent AI readiness follows effective agent selection", () => {
+  test("DeepSeek stays memory-only despite unrelated signed-in row, and Claude memory + custom ChatGPT agent shows ready", () => {
+    const savedRows = AGENTS.rows;
+    try {
+      AGENTS.rows = [
+        {
+          canAddAccount: false,
+          canInstall: false,
+          canRemove: false,
+          canSignIn: false,
+          canSignOut: true,
+          canUpdate: false,
+          enabled: true,
+          instanceId: "codex",
+          label: "ChatGPT",
+          ready: true,
+          signedIn: true,
+        },
+        {
+          canAddAccount: false,
+          canInstall: false,
+          canRemove: false,
+          canSignIn: true,
+          canSignOut: false,
+          canUpdate: false,
+          enabled: true,
+          instanceId: "claudeAgent",
+          label: "Claude",
+          ready: false,
+          signedIn: false,
+        },
+      ];
+
+      // 1. DeepSeek with askLife.hasNoAccount: true must stay memory_only even when ChatGPT row is ready.
+      const deepSeek = aiReadinessOf(
+        {
+          ai: "openrouter",
+          app: {
+            aiOverview: {
+              agents: {
+                configured: "DeepSeek covers memory only",
+                effective: "No account",
+                hasNoAccount: true,
+              },
+              askLife: {
+                configured: "DeepSeek covers memory only",
+                effective: "No account",
+                hasNoAccount: true,
+                source: "memory_only",
+              },
+              at: "2026-12-21T22:30:00Z",
+              memory: { provider: "OpenRouter" },
+            },
+            started: true,
+          },
+          flows: { ai: { done: true, running: false } },
+          settings: { engine: "openrouter" },
+        },
+        { state: "working" }
+      );
+      expect(deepSeek?.memory.kind).toBe("ready");
+      expect(deepSeek?.agents.kind).toBe("memory_only");
+
+      // 2. Claude memory + custom ChatGPT agent must show ChatGPT ready even while Claude agent row is signed out.
+      const customAgent = aiReadinessOf(
+        {
+          ai: "claude",
+          app: {
+            aiOverview: {
+              agents: {
+                configured: "Chosen by you",
+                effective: "Codex",
+              },
+              askLife: {
+                configured: "Chosen by you",
+                effective: "Codex",
+                source: "custom",
+              },
+              at: "2026-12-21T22:30:00Z",
+              memory: { provider: "Claude" },
+            },
+            started: true,
+          },
+          flows: { ai: { done: true, running: false } },
+          settings: { engine: "claude" },
+        },
+        { state: "working" }
+      );
+      expect(customAgent?.memory.kind).toBe("ready");
+      expect(customAgent?.agents).toEqual({ kind: "ready", label: "✓ Codex" });
+    } finally {
+      AGENTS.rows = savedRows;
+    }
   });
 });

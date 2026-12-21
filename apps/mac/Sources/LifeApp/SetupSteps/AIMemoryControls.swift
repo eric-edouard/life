@@ -62,6 +62,7 @@ internal struct AIMemoryControls: View {
             let choices: [SetupCatalog.AIPick] = setup.catalog?.aiPicks ?? []
             if setup.confirmingDeepSeek, let deepSeek = choices.first(where: { $0.id == "openrouter" }) {
                 provider(deepSeek, chosenID: chosenID)
+                    .disabled(true)
             } else {
                 ForEach(choices.prefix(Self.primaryChoiceLimit), id: \.id) { card in
                     provider(card, chosenID: chosenID)
@@ -351,10 +352,13 @@ internal struct AIMemoryControls: View {
             guard let choice = AIPick(rawValue: card.id) else { return }
             advanced = false
             confirmingLink = false
-            if choice == .openrouter, chosenID != "openrouter" {
-                moreOptions = false
-                setup.confirmingDeepSeek = true
-                return
+            if choice == .openrouter {
+                if setup.confirmingDeepSeek { return }
+                if chosenID != "openrouter" {
+                    moreOptions = false
+                    setup.confirmingDeepSeek = true
+                    return
+                }
             }
             setup.confirmingDeepSeek = false
             Task { await setup.pick(choice) }

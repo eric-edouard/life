@@ -153,7 +153,10 @@ function abortStreamsOutside(page) {
     RUNNING.delete(running);
   }
 }
-addEventListener("pagehide", () => abortStreamsOutside(""));
+addEventListener("pagehide", () => {
+  S.unloading = true;
+  abortStreamsOutside("");
+});
 const codex = createCodexActions({ command, draw, json, readState, state: S });
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
