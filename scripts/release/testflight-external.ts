@@ -40,7 +40,8 @@ const owesExternalDelivery = (
 ): entry is ReleaseDelivery =>
   entry?.version !== undefined &&
   entry.external?.submittedAt === undefined &&
-  now.getTime() - Date.parse(entry.confirmedAt) < EXTERNAL_WINDOW;
+  now.getTime() - Date.parse(entry.adoptedAt ?? entry.confirmedAt) <
+    EXTERNAL_WINDOW;
 
 /** One pass of the external hop. Returns the new receipt; never throws. */
 const deliverExternally = async (
@@ -87,9 +88,10 @@ const deliverExternally = async (
   } catch (error: unknown) {
     return {
       ...entry.external,
-      error: maskCredentials(
-        error instanceof Error ? error.message : String(error)
-      ),
+      error:
+        maskCredentials(
+          error instanceof Error ? error.message : String(error)
+        ) || "unknown error",
       groupId,
       updatedAt,
     };

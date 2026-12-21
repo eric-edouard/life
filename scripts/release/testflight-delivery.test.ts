@@ -1360,6 +1360,39 @@ describe("A release build's hop to the pilots' external group", () => {
   );
 
   it(
+    "sends a manual build a release adopts, timing its 24 hours from the adoption",
+    async () => {
+      using ws = testWorkspace();
+      const { fx, repo, stateDir } = await releaseConfirmedInPilots(ws.path);
+      const state = await readTestFlightState(stateDir);
+      const manual = {
+        ...state.lastConfirmed!,
+        confirmedAt: "2026-12-18T09:00:00.000Z",
+        source: "manual" as const,
+        version: undefined,
+      };
+      await writeTestFlightState(stateDir, {
+        confirmed: [manual],
+        manualAttempts: [],
+      });
+      const adopted = await enqueueTestFlightOnPublication(fx.io, {
+        commit: manual.commit,
+        previous: "v0.9.0",
+        published: [...fx.published],
+        version: "v0.10.0",
+      });
+      expect(adopted.outcome).toBe("already-confirmed");
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(true);
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.ascState.externalBuilds).toStrictEqual(["build-1"]);
+      const after = await readTestFlightState(stateDir);
+      expect(after.lastConfirmed?.adoptedAt).toBe(fx.io.now().toISOString());
+      expect(after.lastConfirmed?.external?.submittedAt).toBeDefined();
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
     "leaves a manual build that no release adopted in Pilots only",
     async () => {
       using ws = testWorkspace();

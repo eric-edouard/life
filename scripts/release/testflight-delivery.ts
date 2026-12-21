@@ -1,6 +1,6 @@
 // Automated signing-Mac TestFlight delivery for newly published minor releases:
 //   bun scripts/release/testflight-delivery.ts run | needs-worker | status
-// Enqueues internal Pilots delivery only when iOS inputs changed since the last confirmed Pilots delivery
+// Enqueues Pilots delivery (then the external hop, `testflight-external.ts`) only when iOS inputs changed since the last confirmed Pilots delivery
 // (bootstrapping from the previous audited public tag), signs from an isolated detached worktree pinned to the
 // verified release tag commit on the trusted release lane, writes a durable attempted receipt before upload,
 // reconciles uncertain uploads against ASC, detects duplicate manual deliveries, and alerts on failure while
@@ -407,9 +407,11 @@ const adoptManualConfirmation = async (
   stateDir: string,
   state: TestFlightState,
   manualMatch: ConfirmedDelivery,
-  version: string
+  version: string,
+  adoptedAt: string
 ): Promise<ConfirmedDelivery> => {
-  const adopted: ConfirmedDelivery = { ...manualMatch, version };
+  // The external hop's 24 hours start at adoption, however old the manual upload is.
+  const adopted: ConfirmedDelivery = { ...manualMatch, adoptedAt, version };
   await writeTestFlightState(stateDir, {
     ...state,
     attempt: undefined,
@@ -576,7 +578,8 @@ const enqueueTestFlightOnPublication = async (
       stateDir,
       state,
       manualConfirmed,
-      verified.version
+      verified.version,
+      io.now().toISOString()
     );
     return {
       buildNumber: adopted.buildNumber,
@@ -854,7 +857,8 @@ const deliverQueuedAttempt = async (
       stateDir,
       state,
       manualMatch,
-      attempt.version
+      attempt.version,
+      io.now().toISOString()
     );
     return {
       buildNumber: adopted.buildNumber,

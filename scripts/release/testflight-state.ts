@@ -28,6 +28,7 @@ const ExternalDeliverySchema = z.strictObject({
 });
 
 const ConfirmedDeliverySchema = z.strictObject({
+  adoptedAt: z.string().min(1).optional(),
   appId: z.string().min(1),
   buildId: z.string().min(1),
   buildNumber: z.string().min(1),
