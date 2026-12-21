@@ -68,7 +68,7 @@ test("the main session discovers every block with checked examples on demand", a
     "ask/answer_blocks",
     undefined,
     undefined,
-    async () => "",
+    () => Promise.resolve(""),
     undefined,
     {},
     server.pages
@@ -464,9 +464,10 @@ test("a short answer can lead as a heading, with evidence and public verificatio
 
 describe("visual block", () => {
   test("streams visual blocks with verified refs kept, unverified refs dropped, and handles checkedTextOf", async () => {
-    const refs = spyOn(findRefs, "readRefsProblem").mockImplementation(
-      async (list) =>
+    const refs = spyOn(findRefs, "readRefsProblem").mockImplementation((list) =>
+      Promise.resolve(
         list.includes("msg:whatsapp|bad") ? "not found" : undefined
+      )
     );
     try {
       const payload = {

@@ -12,8 +12,8 @@ import {
 import type { Heard } from "../transcribe/index";
 import {
   hearVerifiedHeyLife,
-  heyLifeSamplesOf,
-  heyLifeVerdictOf,
+  heyLifeCandidatesOf,
+  heyLifeOwnerTextOf,
 } from "./hey-life-verified";
 
 // Made-up voices: unit vectors on one axis each (192 dims, the identity service's).
@@ -66,7 +66,7 @@ const turn = (speaker: string, start: number, end: number) => ({
   speaker,
   start,
 });
-/** Words one per second from `at`, each 0.3 s long. */
+/** Words spaced 0.5 s apart from `at`, each 0.3 s long. */
 const said = (at: number, text: string) =>
   text.split(" ").map((w, i) => spokenWord(at + i * 0.5, w));
 const heardOf = (turns: Heard["turns"], words: Heard["words"]): Heard => ({
@@ -86,12 +86,14 @@ const embedding = (vector: number[], durationSeconds = 4) => ({
   modelRevision: "r1",
 });
 
-describe("hey-life-verified: what the transcript alone decides", () => {
-  it("takes his words and one clean range per turn holding words", () => {
-    expect(heyLifeSamplesOf(HIS_ASK)).toEqual({
-      ranges: [[0, 4]],
-      text: "Hey Life, add test oat milk",
-    });
+const rangesOf = (heard: Heard) => {
+  const result = heyLifeCandidatesOf(heard);
+  return "why" in result ? result : result.candidates.map((c) => c.range);
+};
+
+describe("hey-life-verified: candidate turns and boundary jitter", () => {
+  it("takes one clean range per candidate turn holding words", () => {
+    expect(rangesOf(HIS_ASK)).toEqual([[0, 4]]);
   });
 
   for (const [what, words] of [
@@ -113,41 +115,20 @@ describe("hey-life-verified: what the transcript alone decides", () => {
     ],
   ] as const) {
     it(`gives no text for ${what}`, () => {
-      expect(heyLifeSamplesOf(heardOf([turn("0", 0, 8)], [...words]))).toEqual({
+      expect(
+        heyLifeCandidatesOf(heardOf([turn("0", 0, 8)], [...words]))
+      ).toEqual({
         why: "no_wake",
       });
     });
   }
 
-  it("strips preamble before the single anchored greeting while keeping all turns for voice verification", () => {
-    const sameTurn = heardOf(
-      [turn("0", 0, 5)],
-      said(0, "see you tomorrow Hey Life, add test oat milk")
-    );
-    expect(heyLifeSamplesOf(sameTurn)).toEqual({
-      ranges: [[0, 5]],
-      text: "Hey Life, add test oat milk",
-    });
-
-    const priorTurn = heardOf(
-      [turn("0", 0, 2.2), turn("0", 2.4, 5.5)],
-      [...said(0, "okay see you"), ...said(2.5, "Hey Life, add test oat milk")]
-    );
-    expect(heyLifeSamplesOf(priorTurn)).toEqual({
-      ranges: [
-        [0, 2.2],
-        [2.4, 5.5],
-      ],
-      text: "Hey Life, add test oat milk",
-    });
-  });
-
-  it("rejects a short unverified preamble turn and ambiguous split greetings across pauses or speakers", () => {
+  it("drops a short unverified interjection turn while keeping a clean wake turn, and rejects split greetings", () => {
     const shortPreamble = heardOf(
-      [turn("0", 0, 0.8), turn("0", 1, 4)],
+      [turn("0", 0, 0.8), turn("1", 1, 4)],
       [...said(0, "wait"), ...said(1, "Hey Life, add test oat milk")]
     );
-    expect(heyLifeSamplesOf(shortPreamble)).toEqual({ why: "no_clean_sample" });
+    expect(rangesOf(shortPreamble)).toEqual([[1, 4]]);
 
     const pausedSplit = heardOf(
       [turn("0", 0, 2), turn("0", 3.5, 6)],
@@ -159,7 +140,7 @@ describe("hey-life-verified: what the transcript alone decides", () => {
         spokenWord(4.8, "milk"),
       ]
     );
-    expect(heyLifeSamplesOf(pausedSplit)).toEqual({ why: "no_wake" });
+    expect(heyLifeCandidatesOf(pausedSplit)).toEqual({ why: "no_wake" });
 
     const crossSpeakerSplit = heardOf(
       [turn("0", 0, 2), turn("1", 2.1, 5)],
@@ -171,10 +152,20 @@ describe("hey-life-verified: what the transcript alone decides", () => {
         spokenWord(3.4, "milk"),
       ]
     );
-    expect(heyLifeSamplesOf(crossSpeakerSplit)).toEqual({ why: "no_wake" });
+    expect(heyLifeCandidatesOf(crossSpeakerSplit)).toEqual({ why: "no_wake" });
   });
 
-  it("never assigns a guest's last word to the previous speaker through timing slack", () => {
+  it("falls back when a post-wake turn is too short to verify, never silently dropping it or attaching it", () => {
+    // Same speaker trailing word in a short turn ("tomorrow") must not be silently truncated.
+    const shortTrailingOwner = heardOf(
+      [turn("0", 0, 3), turn("0", 3.2, 3.8)],
+      [...said(0, "Hey Life cancel my meeting"), spokenWord(3.3, "tomorrow")]
+    );
+    expect(heyLifeCandidatesOf(shortTrailingOwner)).toEqual({
+      why: "no_clean_sample",
+    });
+
+    // Short trailing turn from another speaker also falls back instead of guessing.
     const words = [...said(0, "Hey Life, send it"), spokenWord(4, "now")];
     const owner = turn("0", 0, 4);
     const guest = turn("1", 4, 4.4);
@@ -182,28 +173,24 @@ describe("hey-life-verified: what the transcript alone decides", () => {
       [owner, guest],
       [guest, owner],
     ]) {
-      expect(heyLifeSamplesOf(heardOf(turns, words))).toEqual({
+      expect(heyLifeCandidatesOf(heardOf(turns, words))).toEqual({
         why: "no_clean_sample",
       });
     }
-    for (const turns of [
-      [turn("0", 0, 4.3), guest],
-      [owner, turn("1", 4.3, 5)],
-    ]) {
-      expect(heyLifeSamplesOf(heardOf(turns, words))).toEqual({
-        why: "words_outside_turns",
-      });
-    }
-  });
-
-  it("is not verified when a turn of his is under 1.5 s of clean speech", () => {
-    const heard = heardOf([turn("0", 0, 1.2)], said(0, "Hey Life, go"));
-    expect(heyLifeSamplesOf(heard)).toEqual({ why: "no_clean_sample" });
-  });
-
-  it("is not verified when a word falls in no turn, or nothing was said", () => {
+    // Overlapping owner and guest turns leave no clean sample.
     expect(
-      heyLifeSamplesOf(
+      heyLifeCandidatesOf(heardOf([turn("0", 0, 4.3), guest], words))
+    ).toEqual({ why: "no_clean_sample" });
+  });
+
+  it("is not verified when the only turn is under 1.5 s of clean speech", () => {
+    const heard = heardOf([turn("0", 0, 1.2)], said(0, "Hey Life, go"));
+    expect(heyLifeCandidatesOf(heard)).toEqual({ why: "no_clean_sample" });
+  });
+
+  it("is not verified when a trailing word falls far outside all turns, or nothing was said", () => {
+    expect(
+      heyLifeCandidatesOf(
         heardOf(
           [turn("0", 0, 4)],
           [...said(0, "Hey Life, add milk"), spokenWord(8, "bread")]
@@ -212,86 +199,69 @@ describe("hey-life-verified: what the transcript alone decides", () => {
     ).toEqual({
       why: "words_outside_turns",
     });
-    expect(heyLifeSamplesOf(heardOf([turn("0", 0, 4)], []))).toEqual({
+    expect(heyLifeCandidatesOf(heardOf([turn("0", 0, 4)], []))).toEqual({
       why: "no_speech",
     });
   });
 
-  it("accepts a long boundary word whose span strictly overlaps a single turn, and rejects disjoint outer words", () => {
-    // A drawn-out opening "Hey" spanning [0.0, 0.9] has midpoint 0.45 (> 0.25 s before turn start 0.75)
-    // but strictly overlaps the verified turn [0.75, 4.0].
-    expect(
-      heyLifeSamplesOf(
-        heardOf(
-          [turn("0", 0.75, 4)],
-          [
-            { end: 0.9, start: 0, text: "Hey" },
-            ...said(1, "Life, add oat milk"),
-          ]
-        )
-      )
-    ).toEqual({
-      ranges: [[0.75, 4]],
-      text: "Hey Life, add oat milk",
-    });
+  it("absorbs 180 ms Parakeet-vs-Sortformer boundary jitter and expands the ECAPA sample range to verify it", () => {
+    // Leading "Hey" ends 180 ms before Sortformer's turn onset (live observed jitter).
+    const leadingJitter = heardOf(
+      [turn("0", 0.5, 4)],
+      [
+        { end: 0.32, start: 0.05, text: "Hey" },
+        ...said(0.6, "Life, add oat milk"),
+      ]
+    );
+    expect(rangesOf(leadingJitter)).toEqual([[0.05, 4]]);
 
-    // Disjoint leading "Hey Life" entirely before the owner's verified turn must be rejected.
-    expect(
-      heyLifeSamplesOf(
-        heardOf(
-          [turn("0", 1, 4)],
-          [
-            { end: 0.3, start: 0, text: "Hey" },
-            { end: 0.65, start: 0.35, text: "Life," },
-            ...said(1.1, "add oat milk"),
-          ]
-        )
-      )
-    ).toEqual({ why: "words_outside_turns" });
+    // Trailing word starts 180 ms after Sortformer's turn offset.
+    const trailingJitter = heardOf(
+      [turn("0", 0, 3)],
+      [
+        ...said(0.1, "Hey Life, add milk"),
+        { end: 3.45, start: 3.18, text: "please" },
+      ]
+    );
+    expect(rangesOf(trailingJitter)).toEqual([[0, 3.45]]);
 
-    // Disjoint trailing bystander words entirely after the owner's verified turn must be rejected.
+    // Long boundary word strictly overlapping a single turn expands its sample range too.
+    const longBoundary = heardOf(
+      [turn("0", 0.75, 4)],
+      [{ end: 0.9, start: 0, text: "Hey" }, ...said(1, "Life, add oat milk")]
+    );
+    expect(rangesOf(longBoundary)).toEqual([[0, 4]]);
+
+    // Words beyond BOUNDARY_SLACK (0.35 s) after the wake are still rejected as words_outside_turns.
     expect(
-      heyLifeSamplesOf(
+      heyLifeCandidatesOf(
         heardOf(
           [turn("0", 0, 3)],
           [
             ...said(0.1, "Hey Life, add milk"),
-            { end: 3.55, start: 3.35, text: "and" },
-            { end: 3.9, start: 3.6, text: "eggs" },
+            { end: 3.9, start: 3.5, text: "eggs" },
           ]
         )
       )
     ).toEqual({ why: "words_outside_turns" });
 
-    // Disjoint trailing bystander word even 50 ms after the owner's turn must be rejected.
+    // A word within BOUNDARY_SLACK of TWO competing turns (owner + bystander) is ambiguous and rejected.
     expect(
-      heyLifeSamplesOf(
+      heyLifeCandidatesOf(
         heardOf(
-          [turn("0", 0, 3)],
+          [turn("0", 0, 2), turn("1", 2.4, 4.5)],
           [
-            ...said(0.1, "Hey Life, add milk"),
-            { end: 3.25, start: 3.05, text: "now" },
+            ...said(0.1, "Hey Life, add"),
+            { end: 2.25, start: 2.1, text: "oat" },
+            ...said(2.5, "milk"),
           ]
         )
       )
     ).toEqual({ why: "words_outside_turns" });
 
-    // A word only touching a turn boundary with zero overlap must be rejected.
+    // A word straddling two turns is ambiguous and rejected.
     expect(
-      heyLifeSamplesOf(
-        heardOf(
-          [turn("0", 0, 3)],
-          [
-            ...said(0.1, "Hey Life, add milk"),
-            { end: 3.3, start: 3, text: "now" },
-          ]
-        )
-      )
-    ).toEqual({ why: "words_outside_turns" });
-
-    // A word straddling two turns (even with midpoint inside one turn) is ambiguous and rejected.
-    expect(
-      heyLifeSamplesOf(
+      heyLifeCandidatesOf(
         heardOf(
           [turn("0", 0, 2), turn("1", 2.1, 4.5)],
           [
@@ -305,18 +275,59 @@ describe("hey-life-verified: what the transcript alone decides", () => {
   });
 });
 
-describe("hey-life-verified: whose voice", () => {
-  it("is his only when every turn is his by the owner rule", () => {
+describe("hey-life-verified: owner filtering and voice verdict", () => {
+  const verdict = (
+    heard: Heard,
+    embeddings: (ReturnType<typeof embedding> | null)[],
+    profiles: ProfilesByModel
+  ) => {
+    const sampled = heyLifeCandidatesOf(heard);
+    if ("why" in sampled) return sampled;
+    return heyLifeOwnerTextOf(heard.turns, sampled, embeddings, profiles);
+  };
+
+  it("returns his words when his turn passes the owner rule", () => {
+    expect(verdict(HIS_ASK, [embedding(HIS)], voices("him and clara"))).toEqual(
+      { text: "Hey Life, add test oat milk" }
+    );
+  });
+
+  it("cuts out a bystander's turn and keeps only his verified words", () => {
+    const mixed = heardOf(
+      [turn("0", 0, 3), turn("1", 3.2, 6)],
+      [...said(0, "Hey Life, add test oat"), ...said(3.3, "no make it four")]
+    );
     expect(
-      heyLifeVerdictOf(1, [embedding(HIS)], voices("him and clara"))
-    ).toBeNull();
-    expect(
-      heyLifeVerdictOf(
-        2,
-        [embedding(HIS), embedding(CLARA)],
+      verdict(
+        mixed,
+        [embedding(HIS, 3), embedding(CLARA, 2.8)],
         voices("him and clara")
       )
-    ).toBe("not_his");
+    ).toEqual({ text: "Hey Life, add test oat" });
+  });
+
+  it("rejects when a bystander says Hey Life and the owner only speaks afterward", () => {
+    const bystanderWake = heardOf(
+      [turn("0", 0, 2.5), turn("1", 2.7, 5)],
+      [...said(0.1, "Hey Life, add"), ...said(2.8, "test oat milk")]
+    );
+    expect(
+      verdict(
+        bystanderWake,
+        [embedding(CLARA, 2.5), embedding(HIS, 2.3)],
+        voices("him and clara")
+      )
+    ).toEqual({ why: "no_wake" });
+  });
+
+  it("falls back when a post-wake turn returns a null embedding instead of silently dropping it", () => {
+    const twoOwnerTurns = heardOf(
+      [turn("0", 0, 3), turn("0", 3.2, 5.2)],
+      [...said(0, "Hey Life cancel my meeting"), spokenWord(3.5, "tomorrow")]
+    );
+    expect(
+      verdict(twoOwnerTurns, [embedding(HIS, 3), null], voices("him and clara"))
+    ).toEqual({ why: "no_clean_sample" });
   });
 
   it("refuses a stranger-like turn, and passes his short turn at the lone-profile bar", () => {
@@ -324,40 +335,46 @@ describe("hey-life-verified: whose voice", () => {
     const near = (h: number, s: number) =>
       HIS.map((x, i) => x * h + (STRANGER[i] ?? 0) * s);
     expect(
-      heyLifeVerdictOf(
-        1,
+      verdict(
+        HIS_ASK,
         [embedding(near(0.55, 0.83), 3)],
         voices("him", [STRANGER])
       )
-    ).toBe("not_his");
+    ).toEqual({ why: "not_his" });
     // A 3 s turn at 0.55 to him and 0.5 to Clara, his the only profile: his (the 0.5 bar, no lead needed).
     const short = HIS.map(
       (x, i) => x * 0.55 + (CLARA[i] ?? 0) * 0.5 + (i === 11 ? 0.669 : 0)
     );
-    expect(
-      heyLifeVerdictOf(1, [embedding(short, 3)], voices("him"))
-    ).toBeNull();
+    expect(verdict(HIS_ASK, [embedding(short, 3)], voices("him"))).toEqual({
+      text: "Hey Life, add test oat milk",
+    });
     // With Clara's profile too, it leads her by 0.05, under the 0.1 a short turn needs: not his.
     expect(
-      heyLifeVerdictOf(1, [embedding(short, 3)], voices("him and clara"))
-    ).toBe("not_his");
+      verdict(HIS_ASK, [embedding(short, 3)], voices("him and clara"))
+    ).toEqual({ why: "not_his" });
   });
 
-  it("is not verified with no profile of his for the model, or fewer vectors than turns", () => {
-    expect(heyLifeVerdictOf(1, [embedding(HIS)], voices("clara"))).toBe(
-      "no_profile"
-    );
+  it("is not verified with no profile of his for the model, or missing embeddings", () => {
+    expect(verdict(HIS_ASK, [embedding(HIS)], voices("clara"))).toEqual({
+      why: "no_profile",
+    });
     expect(
-      heyLifeVerdictOf(
-        1,
+      verdict(
+        HIS_ASK,
         [{ ...embedding(HIS), modelRevision: "r2" }],
         voices("him")
       )
-    ).toBe("no_profile");
-    expect(heyLifeVerdictOf(2, [embedding(HIS)], voices("him"))).toBe(
-      "no_clean_sample"
+    ).toEqual({ why: "no_profile" });
+    const twoTurns = heardOf(
+      [turn("0", 0, 2.2), turn("1", 2.4, 5.5)],
+      [...said(0, "see you later"), ...said(2.5, "Hey Life, add test oat milk")]
     );
-    expect(heyLifeVerdictOf(1, [null], voices("him"))).toBe("no_clean_sample");
+    expect(verdict(twoTurns, [embedding(HIS)], voices("him"))).toEqual({
+      why: "no_clean_sample",
+    });
+    expect(verdict(HIS_ASK, [null], voices("him"))).toEqual({
+      why: "no_clean_sample",
+    });
   });
 });
 
@@ -400,7 +417,7 @@ describe("hey-life-verified: heard on this computer", () => {
     }
   };
 
-  it("gives his words when every turn is his, heard and embedded at interactive priority", async () => {
+  it("gives his words when his turn is verified, heard and embedded at interactive priority", async () => {
     const { answer, events, speech } = await run(HIS_ASK, () => HIS);
     expect(answer).toEqual({ text: "Hey Life, add test oat milk" });
     expect(speech.priorities).toEqual(["interactive"]);
@@ -417,41 +434,43 @@ describe("hey-life-verified: heard on this computer", () => {
     expect(events[0]?.data).not.toMatch(/oat|milk/i);
   });
 
-  it("falls back on a mixed recording, never sending his part alone", async () => {
-    const mixed = heardOf(
+  it("cuts out a friend talking before or after his wake and sends only his verified words", async () => {
+    const friendAfter = heardOf(
       [turn("0", 0, 3), turn("1", 3.2, 6)],
       [...said(0, "Hey Life, add test oat"), ...said(3.3, "no make it four")]
     );
-    const { answer } = await run(mixed, ([start]) => (start < 3 ? HIS : CLARA));
-    expect(answer).toEqual({ why: "not_his" });
-  });
+    const after = await run(friendAfter, ([start]) =>
+      start < 3 ? HIS : CLARA
+    );
+    expect(after.answer).toEqual({ text: "Hey Life, add test oat" });
 
-  it("strips owner preamble while verifying the whole audio, and rejects a guest preamble", async () => {
-    const twoTurns = heardOf(
+    const friendBefore = heardOf(
       [turn("0", 0, 2.2), turn("1", 2.4, 5.5)],
       [...said(0, "see you later"), ...said(2.5, "Hey Life, add test oat milk")]
     );
-    const ownerPreamble = await run(twoTurns, () => HIS);
-    expect(ownerPreamble.answer).toEqual({
-      text: "Hey Life, add test oat milk",
-    });
-    expect(ownerPreamble.speech.ranges).toEqual([
-      [
-        [0, 2.2],
-        [2.4, 5.5],
-      ],
-    ]);
-
-    const guestPreamble = await run(twoTurns, ([start]) =>
+    const before = await run(friendBefore, ([start]) =>
       start < 2.3 ? CLARA : HIS
     );
-    expect(guestPreamble.answer).toEqual({ why: "not_his" });
-    expect(guestPreamble.speech.ranges).toEqual([
+    expect(before.answer).toEqual({ text: "Hey Life, add test oat milk" });
+    expect(before.speech.ranges).toEqual([
       [
         [0, 2.2],
         [2.4, 5.5],
       ],
     ]);
+  });
+
+  it("expands the ECAPA sample range to verify a boundary-jittered word", async () => {
+    const jittered = heardOf(
+      [turn("0", 0.5, 4)],
+      [
+        { end: 0.32, start: 0.05, text: "Hey" },
+        ...said(0.6, "Life, add test oat milk"),
+      ]
+    );
+    const { answer, speech } = await run(jittered, () => HIS);
+    expect(answer).toEqual({ text: "Hey Life, add test oat milk" });
+    expect(speech.ranges).toEqual([[[0.05, 4]]]);
   });
 
   it("asks no voice of the identity service when the transcript already fails", async () => {

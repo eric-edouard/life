@@ -28,9 +28,13 @@ private enum RichVisualHeightCache {
 /// Bundled local DM Sans `@font-face` CSS (zero network requests), loaded once from the app bundle.
 private enum RichVisualFont {
     static let css: String = {
-        guard let url = Bundle.main.url(forResource: "DMSans", withExtension: "ttf"),
-            let data = try? Data(contentsOf: url)
-        else { return "" }
+        guard let url = Bundle.main.url(forResource: "DMSans", withExtension: "ttf") else { return "" }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            return ""
+        }
         let b64 = data.base64EncodedString()
         return
             "@font-face{font-family:'DM Sans';src:url('data:font/ttf;base64,\(b64)') format('truetype');font-weight:200 800;font-style:normal;}"
@@ -41,6 +45,8 @@ private enum RichVisualFont {
 /// Enforces per-visual `.nonPersistent()` store, fail-closed `WKContentRuleList` + CSP + WebRTC lockdown,
 /// `.defaultClient` height & trusted-link bridges, and automatic fallback to `visual.fallback` on error/timeout.
 struct RichVisualView: View {
+    private static let watchdogTimeout: Duration = .seconds(2)
+
     let visual: LifeBlock.Visual
 
     @Environment(\.colorScheme) private var colorScheme
@@ -127,12 +133,19 @@ struct RichVisualView: View {
             ruleList = compiled
         }
         .task(id: "\(visual.html):\(lifecycle.reloadGeneration)") {
-            let generation = lifecycle.reloadGeneration
-            // Fail closed to plain-text fallback if initial load or post-Jetsam reload fails to paint within 2 s.
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled {
-                lifecycle.handleTimeout(for: generation)
-            }
+            await runWatchdog(for: lifecycle.reloadGeneration)
+        }
+    }
+
+    private func runWatchdog(for generation: Int) async {
+        // Fail closed to plain-text fallback if initial load or post-Jetsam reload fails to paint within 2 s.
+        do {
+            try await Task.sleep(for: Self.watchdogTimeout)
+        } catch {
+            return
+        }
+        if !Task.isCancelled {
+            lifecycle.handleTimeout(for: generation)
         }
     }
 }
@@ -215,11 +228,11 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             onTerminate()
         }
 
-        func webView(_: WKWebView, didFail _: WKNavigation!, withError _: any Error) {
+        func webView(_: WKWebView, didFail _: WKNavigation?, withError _: any Error) {
             onFailure()
         }
 
-        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError _: any Error) {
+        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError _: any Error) {
             onFailure()
         }
 
@@ -302,7 +315,9 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             context.coordinator.lastIsDark = isDark
             context.coordinator.lastTextScale = textScale
             let script = RichVisualWebKit.themeUpdateScript(isDark: isDark, textScale: textScale)
-            uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+            uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in
+                // Best-effort theme sync.
+            }
         }
     }
 }
