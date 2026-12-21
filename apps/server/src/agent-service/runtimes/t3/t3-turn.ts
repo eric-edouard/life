@@ -1,7 +1,9 @@
+import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
 import { readPreferences, settings } from "../../../core/settings";
+import { isReadingThisLife } from "../connector-reads";
 import type { Agent, Run, RunEnd, Update, Usage } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { READS_THREAD } from "../send-guard";
@@ -99,19 +101,21 @@ export interface RunningT3 {
 export interface T3TurnContext {
   active: Map<string, ActiveT3Turn>;
   deps: T3TurnDeps;
+  dirtyThreads: Set<string>;
   instructionsText: string;
+  lastKnownRuns: Map<string, string>;
   observed: (what: string) => (error: unknown) => void;
   projectId: string;
   projectTitle: string;
   r: RunningT3;
   retitle: (client: T3Client, threadId: string, title: string) => void;
   steerInto: (threadId: string, text: string) => Promise<boolean>;
-  stopLeftTasks: (client: T3Client, threadId: string) => Promise<void>;
+  stopLeftTasks: (client: T3Client, threadId: string) => Promise<boolean>;
   stopRun: (threadId: string) => Promise<void>;
   suggestionAborts: Map<string, () => void>;
   title: string;
   titles: Map<string, string>;
-  unload: (client: T3Client, threadId: string) => Promise<void>;
+  unload: (client: T3Client, threadId: string) => Promise<boolean>;
   unloading: Map<string, Promise<void>>;
 }
 
@@ -412,6 +416,45 @@ export async function runT3Turn(
   }
   armManagedT3Turn(deps, agent, threadId);
 
+  const hostDoors = (() => {
+    if (!agent.agentToolConnection.key.startsWith(TURN_CREDENTIAL_PREFIX)) {
+      return undefined;
+    }
+    try {
+      const urls = agentToolUrlsOf(
+        new URL(agent.agentToolConnection.url).origin,
+        agent.id
+      );
+      return {
+        agent_service: {
+          bearer: agent.agentToolConnection.key,
+          url: urls.mcp,
+        },
+        ...(isReadingThisLife()
+          ? {
+              life_connector: {
+                bearer: agent.agentToolConnection.key,
+                url: urls.reads,
+              },
+            }
+          : {}),
+      };
+    } catch {
+      return undefined;
+    }
+  })();
+
+  if (hostDoors !== undefined && r.client.armMcpDoors) {
+    try {
+      await r.client.armMcpDoors({ doors: hostDoors, threadId });
+    } catch (error) {
+      disarmT3Tools(threadId);
+      throw new PrePromptCancelled(
+        `the embedded T3 server did not arm the turn's MCP doors: ${whyOf(error)}`
+      );
+    }
+  }
+
   const messageId = deps.newId();
   const begun = Promise.withResolvers<void>();
   const ended = Promise.withResolvers<RunEnd>();
@@ -528,6 +571,7 @@ export async function runT3Turn(
     usdOf: (task, usage) => taskUsdOf(deps, task, usage),
   });
 
+  let sawUnexpectedPostTurnRun = false;
   const finish = (end: RunEnd) => {
     if (isEnded) {
       return;
@@ -540,7 +584,7 @@ export async function runT3Turn(
       new Error(end.why ?? "the run ended before its model answered")
     );
     const completedRunId = followers.at(-1)?.runId;
-    // Only completed non-continuation main-session turns wait briefly for T3's prompt suggestion before detaching;
+    // Only completed non-continuation main-session turns wait briefly for T3's prompt suggestion;
     // continuation runs emit no Claude suggestion and non-main turns never sample (patch 0010).
     const waitForSuggestion =
       agent.isMainSession === true &&
@@ -555,7 +599,12 @@ export async function runT3Turn(
       observed,
       onPromptSuggestion,
       setOnPostTurnRun: (cb) => {
-        onPostTurnRun = cb;
+        onPostTurnRun = cb
+          ? () => {
+              sawUnexpectedPostTurnRun = true;
+              cb();
+            }
+          : undefined;
       },
       suggestionAborts,
       threadId,
@@ -563,15 +612,39 @@ export async function runT3Turn(
       waitForSuggestion,
       waitMs: deps.promptSuggestionWaitMs ?? 5000,
     });
-    // A child's act during the Stop, or after a failed one, still counts under this turn: unlinked once it settled.
-    const done = ctx
-      .stopLeftTasks(r.client, threadId)
-      .then(() => {
+    // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then stop left tasks
+    // and keep healthy full-power main-session turns warm when quiescent.
+    const done = (
+      r.client.disarmMcpDoors
+        ? r.client.disarmMcpDoors(threadId).catch((error) => {
+            observed("disarm host mcp")(error);
+            ctx.dirtyThreads.add(threadId);
+            return { hadStrayWhileDisarmed: true, inFlightAtDisarm: 1 };
+          })
+        : Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 })
+    )
+      .then(async (quiescence) => {
+        const stopOk = await ctx.stopLeftTasks(r.client, threadId);
         tasks.unlink();
         deps.holdRecipients(threadId, undefined);
-        return awaitSuggestion();
+        await awaitSuggestion();
+        const canKeepWarm =
+          agent.isMainSession === true &&
+          agent.power === "full" &&
+          end.ok === true &&
+          !isStopping &&
+          stopOk &&
+          quiescence.inFlightAtDisarm === 0 &&
+          !quiescence.hadStrayWhileDisarmed &&
+          !sawUnexpectedPostTurnRun &&
+          !ctx.dirtyThreads.has(threadId) &&
+          completedRunId !== undefined;
+        if (canKeepWarm) {
+          ctx.lastKnownRuns.set(threadId, completedRunId);
+          return;
+        }
+        await unload(r.client, threadId);
       })
-      .then(() => unload(r.client, threadId))
       .finally(() => {
         if (unloading.get(threadId) === done) {
           unloading.delete(threadId);
@@ -718,6 +791,8 @@ export async function runT3Turn(
   } catch (error) {
     active.delete(threadId);
     disarmT3Tools(threadId);
+    void r.client.disarmMcpDoors?.(threadId).catch(observed("disarm"));
+    ctx.dirtyThreads.add(threadId);
     isEnded = true;
     // Refused by T3: nothing was dispatched. Lost on the way: T3 may have taken it, so it is never sent again.
     if (error instanceof T3CallFailed && error.kind === "refused") {
@@ -725,6 +800,7 @@ export async function runT3Turn(
         `the embedded T3 server refused the turn: ${error.message}`
       );
     }
+    void unload(r.client, threadId);
     throw error;
   }
 

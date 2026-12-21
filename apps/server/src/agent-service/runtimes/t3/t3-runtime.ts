@@ -58,7 +58,7 @@ import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
 import type { ActiveT3Turn, RunningT3, T3TurnDeps } from "./t3-turn";
 import { runT3Turn } from "./t3-turn";
 import { readT3Usage } from "./t3-usage";
-import { T3ProviderThread, t3RowsOf } from "./t3-wire";
+import { T3ProviderThread, T3Run, t3RowsOf } from "./t3-wire";
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
 // one executor of an agent's turn. T3 runs the agent on its own provider instances (native homes: his instruction
@@ -105,30 +105,29 @@ const SHIM = ["js", "ts"]
   )
   .find(existsSync);
 
-/** The two tool servers every session gets, by the names its tools take (`mcp__<name>__<tool>`), as T3's stdio MCP servers. Pure but for the bridge secret. */
+/** The two tool servers every session gets, by the names its tools take (`mcp__<name>__<tool>`), routed through T3's gateway under host-armed per-turn credentials (patch 0015). Pure. */
 export function toolBridgesOf(
-  shim: string,
+  _shim: string,
   claimUrl: string
 ): Record<string, unknown> {
-  const bridge = (door: T3ToolDoor) => ({
+  const origin = (() => {
+    try {
+      return new URL(claimUrl).origin;
+    } catch {
+      return `http://127.0.0.1:${AGENT_TOOL_PORT}`;
+    }
+  })();
+  const httpDoor = (door: T3ToolDoor) => ({
     enabled: true,
     transport: {
-      args: [shim],
-      command: process.execPath,
-      env: [
-        { name: "BUN_BE_BUN", value: "1" },
-        { name: T3_TOOL_ENV.claimUrl, value: claimUrl },
-        { name: T3_TOOL_ENV.door, value: door },
-        // Sensitive: T3 keeps it from every client, the owner's own T3 app included.
-        { name: T3_TOOL_ENV.secret, sensitive: true, value: t3BridgeSecret() },
-      ],
-      type: "stdio",
+      type: "http",
+      url: `${origin}/${door}/host-armed`,
     },
   });
   return {
-    agent_service: bridge("mcp"),
+    agent_service: httpDoor("mcp"),
     // The connector's reads only where the agent tool server serves them (a demo's made-up Life has none).
-    ...(isReadingThisLife() ? { life_connector: bridge("reads") } : {}),
+    ...(isReadingThisLife() ? { life_connector: httpDoor("reads") } : {}),
   };
 }
 
@@ -367,6 +366,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   /** Aborts a post-turn prompt-suggestion wait immediately when a new turn or stop begins. */
   const suggestionAborts = new Map<string, () => void>();
   /** The title Life last gave each thread in this process: a turn renames its thread only when its title differs. */
+  /** Threads whose last unload/cleanup failed or saw unexpected activity: must cleanly unload before arming again. */
+  const dirtyThreads = new Set<string>();
+  /** Latest known T3 run id of a warm main-session thread, to detect unexpected post-turn runs before rearming. */
+  const lastKnownRuns = new Map<string, string>();
   const titles = new Map<string, string>();
 
   /**
@@ -434,6 +437,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         });
         client.close();
         readT3With(undefined);
+        dirtyThreads.clear();
+        lastKnownRuns.clear();
         running = undefined;
         for (const abort of [...suggestionAborts.values()]) {
           abort();
@@ -455,48 +460,62 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 
   /**
-   * Unloads thread `threadId`'s Codex (`provider-session.detach`, one per provider session it was loaded in): T3 runs the
-   * unload before any later command's load of the thread, so the next turn's load starts a fresh tool bridge. Never
-   * throws: a thread left loaded keeps its old bridge, whose credential is revoked (it fails closed).
+   * Unloads thread `threadId` across all active provider sessions and revokes its MCP credentials (patch 0015's
+   * `host.unloadThread` when available, else `provider-session.detach` with `revokeMcpCredential: true`). Returns
+   * true only when unload succeeded; on failure marks the thread dirty so the next turn fails closed until cleaned.
    */
-  const unload = async (client: T3Client, threadId: string) => {
+  const unload = async (
+    client: T3Client,
+    threadId: string
+  ): Promise<boolean> => {
     try {
-      const threads = t3RowsOf(
-        T3ProviderThread,
-        (await client.projection(threadId)).providerThreads
-      );
-      const sessions = new Set(
-        threads.flatMap((t) =>
-          t.providerSessionId !== null ? [t.providerSessionId] : []
-        )
-      );
-      await Promise.all(
-        [...sessions].map((providerSessionId) =>
-          client.dispatch({
-            providerSessionId,
-            reason: "Life's turn ended",
-            threadId,
-            type: "provider-session.detach",
-          })
-        )
-      );
+      if (client.unloadThread) {
+        await client.unloadThread(threadId);
+      } else {
+        const threads = t3RowsOf(
+          T3ProviderThread,
+          (await client.projection(threadId)).providerThreads
+        );
+        const sessions = new Set(
+          threads.flatMap((t) =>
+            t.providerSessionId !== null ? [t.providerSessionId] : []
+          )
+        );
+        await Promise.all(
+          [...sessions].map((providerSessionId) =>
+            client.dispatch({
+              providerSessionId,
+              reason: "Life's turn ended",
+              revokeMcpCredential: true,
+              threadId,
+              type: "provider-session.detach",
+            })
+          )
+        );
+      }
+      dirtyThreads.delete(threadId);
+      lastKnownRuns.delete(threadId);
+      return true;
     } catch (error) {
+      dirtyThreads.add(threadId);
       log("agent-service.runtime", {
         runtime: "t3",
         thread: threadId,
         what: "t3.unload_failed",
         ...errorOf(error),
       });
+      return false;
     }
   };
 
   /**
-   * Stops whatever tasks thread `threadId` delegated once its turn ended (T3's Stop, which reaches them; a no-op when none
-   * run): a turn ends on its own only once no task owes it a result, so this acts after his Stop, the spending stop or a
-   * lost server; nothing works on, spends or wakes the thread without Life (the owner's ruling of 19 Dec 2026). Never
-   * throws: a failure is logged; such a child holds no Life authority anyway.
+   * Stops whatever tasks thread `threadId` delegated once its turn ended. Returns true when confirmed, false on error
+   * (callers treat false as non-quiescent and force an unload).
    */
-  const stopLeftTasks = async (client: T3Client, threadId: string) => {
+  const stopLeftTasks = async (
+    client: T3Client,
+    threadId: string
+  ): Promise<boolean> => {
     try {
       await client.dispatch({
         reason: "Life's turn ended",
@@ -504,8 +523,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         threadId,
         type: "thread.stop",
       });
+      return true;
     } catch (error) {
       observed("stop left tasks")(error);
+      return false;
     }
   };
 
@@ -586,6 +607,29 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     const modelSelection = await selectionForTurn(r.client, agent, projectId);
     if (ref !== null) {
       await unloading.get(ref);
+      // Detect unexpected post-turn runs outside the suggestion window before reusing a warm thread.
+      if (isNew !== true && lastKnownRuns.has(ref) && !dirtyThreads.has(ref)) {
+        try {
+          const runs = t3RowsOf(
+            T3Run,
+            (await r.client.projection(ref)).runs ?? []
+          ).toSorted((a, b) => a.ordinal - b.ordinal);
+          const latestRunId = runs.at(-1)?.id;
+          if (latestRunId !== lastKnownRuns.get(ref)) {
+            dirtyThreads.add(ref);
+          }
+        } catch {
+          dirtyThreads.add(ref);
+        }
+      }
+      if (dirtyThreads.has(ref)) {
+        const cleaned = await unload(r.client, ref);
+        if (!cleaned) {
+          throw new PrePromptCancelled(
+            `the thread ${ref} could not be unloaded cleanly before starting a new turn`
+          );
+        }
+      }
     }
     if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
@@ -598,10 +642,12 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       {
         active,
         deps,
+        dirtyThreads,
         instructionsText: instructionsOf(
           agent,
           Object.keys(toolBridgesOf("", ""))
         ),
+        lastKnownRuns,
         observed,
         projectId,
         projectTitle: lifeTitleOf(basename(agent.folder) || "Life"),
@@ -812,8 +858,15 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       steer: (ref, text) => steerInto(ref, text),
       stop: async (ref) => {
         suggestionAborts.get(ref)?.();
+        dirtyThreads.add(ref);
         await stopRun(ref).catch(observed("stop"));
         await unloading.get(ref);
+        if (dirtyThreads.has(ref) && running !== undefined) {
+          const r = await running.catch(() => undefined);
+          if (r) {
+            await unload(r.client, ref);
+          }
+        }
       },
       talk,
     };

@@ -1,0 +1,829 @@
+diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
+index 9cf1a3bc..192d4d70 100644
+--- a/apps/server/src/auth/RpcAuthorization.ts
++++ b/apps/server/src/auth/RpcAuthorization.ts
+@@ -228,6 +228,9 @@ export const RPC_REQUIRED_SCOPES = {
+   // The handlers also refuse every session but the desktop-bootstrap one.
+   [WS_METHODS.hostSetThreadInstructions]: AuthOrchestrationOperateScope,
+   [WS_METHODS.hostClearThreadInstructions]: AuthOrchestrationOperateScope,
++  [WS_METHODS.hostArmMcpDoors]: AuthOrchestrationOperateScope,
++  [WS_METHODS.hostDisarmMcpDoors]: AuthOrchestrationOperateScope,
++  [WS_METHODS.hostUnloadThread]: AuthOrchestrationOperateScope,
+   [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
+   [WS_METHODS.subscribeVcsBranch]: AuthOrchestrationReadScope,
+   [WS_METHODS.vcsRefreshBranch]: AuthOrchestrationReadScope,
+diff --git a/apps/server/src/mcp/McpGateway.ts b/apps/server/src/mcp/McpGateway.ts
+index eca44294..38d1ba76 100644
+--- a/apps/server/src/mcp/McpGateway.ts
++++ b/apps/server/src/mcp/McpGateway.ts
+@@ -34,6 +34,8 @@ interface ThreadBinding {
+   readonly candidates: ReadonlyMap<string, McpGatewayUpstream>;
+   /** The subset the session was pointed at the gateway for. */
+   readonly routed: ReadonlySet<string>;
++  /** Subset of `routed` served by host-armed loopback credentials (`host.armMcpDoors`). */
++  readonly hostArmed: ReadonlySet<string>;
+   /** Upstream MCP session ids each routed server issued to this credential. */
+   readonly sessions: Map<string, Set<string>>;
+   /** Routed servers T3 holds no usable grant for, as the relay last found. */
+@@ -42,8 +44,32 @@ interface ThreadBinding {
+   readonly revoked: Deferred.Deferred<void>;
+ }
+ 
++export interface HostMcpDoor {
++  readonly url: string;
++  readonly bearer: string;
++}
++
++interface HostArmedState {
++  readonly doors: ReadonlyMap<string, HostMcpDoor>;
++  readonly armedRuns: ReadonlySet<string> | undefined;
++  readonly revoked: Deferred.Deferred<void>;
++  inFlight: number;
++  hadStrayWhileDisarmed: boolean;
++}
++
++export interface HostArmedDoorGrant {
++  readonly door: HostMcpDoor;
++  readonly rootThreadId: ThreadId;
++  readonly armedRuns: ReadonlySet<string> | undefined;
++  readonly revoked: Effect.Effect<void>;
++  readonly active: Effect.Effect<boolean>;
++  readonly beginRequest: () => void;
++  readonly endRequest: () => void;
++}
++
+ export interface McpGatewayRouteInput {
+   readonly enabled: boolean;
++  readonly hostArmedServers?: ReadonlyArray<string>;
+   readonly providerInstanceId: ProviderInstanceId;
+   readonly threadId: ThreadId;
+   readonly credentialId: string;
+@@ -55,6 +81,8 @@ export interface McpGatewayRouteInput {
+ 
+ export interface McpGatewayRoute {
+   readonly upstream: McpGatewayUpstream;
++  /** True when this upstream is a host-armed loopback door rather than an OAuth upstream. */
++  readonly isHostArmed?: boolean;
+   /** Completes when the route stops being authorized: revoked, replaced, or settings changed. */
+   readonly ended: Effect.Effect<void>;
+   /** False once `ended` has completed. */
+@@ -85,6 +113,23 @@ export class McpGateway extends Context.Service<
+       scope: McpThreadInvocationScope,
+       name: string,
+     ) => Effect.Effect<McpGatewayRoute | undefined>;
++    /** Arms host-managed loopback MCP doors for `threadId` for one turn. */
++    readonly armHostDoors: (input: {
++      readonly threadId: ThreadId;
++      readonly doors: Readonly<Record<string, HostMcpDoor>>;
++      readonly armedRuns?: ReadonlyArray<string>;
++    }) => Effect.Effect<void, string>;
++    /** Disarms host-managed doors for `threadId`, aborting open relays and reporting quiescence. */
++    readonly disarmHostDoors: (
++      threadId: ThreadId,
++    ) => Effect.Effect<{ readonly inFlightAtDisarm: number; readonly hadStrayWhileDisarmed: boolean }>;
++    /** Resolves an armed host door for `rootThreadId` and server `name`; undefined when disarmed. */
++    readonly hostDoorGrant: (
++      rootThreadId: ThreadId,
++      name: string,
++    ) => Effect.Effect<HostArmedDoorGrant | undefined>;
++    /** Records that a tool execution arrived while `threadId` was disarmed. */
++    readonly recordStrayWhileDisarmed: (threadId: ThreadId) => Effect.Effect<void>;
+     /** Whether the thread's routed server waits on a T3 sign-in. */
+     readonly signInRequired: (threadId: ThreadId, name: string) => Effect.Effect<boolean>;
+     /** Whether the thread's current route sends this server through the gateway. */
+@@ -100,6 +145,15 @@ export class McpGateway extends Context.Service<
+   }
+ >()("t3/mcp/McpGateway") {}
+ 
++const isLoopbackHttpUrl = (raw: string): boolean => {
++  try {
++    const parsed = new URL(raw);
++    return parsed.protocol === "http:" && parsed.hostname === "127.0.0.1";
++  } catch {
++    return false;
++  }
++};
++
+ const asUpstream = (server: ResolvedMcpServer): McpGatewayUpstream | undefined =>
+   server.transport.type === "http" && parseCredentialDestination(server.transport.url) !== undefined
+     ? { name: server.name, transport: server.transport }
+@@ -120,6 +174,8 @@ const withoutConfiguredSecret = (server: ResolvedMcpServer): ResolvedMcpServer =
+ const make = Effect.gen(function* () {
+   const oauth = yield* McpClientOAuth.McpClientOAuth;
+   const bindings = yield* Ref.make(new Map<ThreadId, ThreadBinding>());
++  const hostArmedByThread = yield* Ref.make(new Map<ThreadId, HostArmedState>());
++  const strayByThread = yield* Ref.make(new Set<ThreadId>());
+   const policyEpoch = yield* Ref.make(yield* Deferred.make<void>());
+   const serverEpochs = yield* Ref.make(new Map<string, Deferred.Deferred<void>>());
+   const serverEpoch = Effect.fnUntraced(function* (name: string) {
+@@ -152,14 +208,34 @@ const make = Effect.gen(function* () {
+     );
+ 
+   const route = Effect.fn("McpGateway.route")(function* (input: McpGatewayRouteInput) {
+-    if (!input.enabled) {
++    const hostArmedNames = new Set(input.hostArmedServers ?? []);
++    if (!input.enabled && hostArmedNames.size === 0) {
+       yield* removeWhere((threadId) => threadId === input.threadId);
+       return input.tools;
+     }
+     const candidates = new Map<string, McpGatewayUpstream>();
+     const routed = new Set<string>();
++    const hostArmed = new Set<string>();
+     const servers: Array<ResolvedMcpServer> = [];
+     for (const server of input.tools.servers) {
++      if (hostArmedNames.has(server.name) && server.transport.type === "http") {
++        candidates.set(server.name, { name: server.name, transport: server.transport });
++        routed.add(server.name);
++        hostArmed.add(server.name);
++        servers.push({
++          name: server.name,
++          transport: {
++            type: "http",
++            url: `${input.endpoint}/up/${server.name}`,
++            headers: [{ name: "Authorization", value: input.authorizationHeader, sensitive: true }],
++          },
++        });
++        continue;
++      }
++      if (!input.enabled) {
++        servers.push(server);
++        continue;
++      }
+       const upstream = asUpstream(server);
+       if (upstream === undefined) {
+         servers.push(withoutConfiguredSecret(server));
+@@ -187,13 +263,16 @@ const make = Effect.gen(function* () {
+         previous !== undefined &&
+         previous.credentialId === input.credentialId &&
+         previous.providerInstanceId === input.providerInstanceId &&
+-        sameUpstreams(previous, candidates, routed);
++        sameUpstreams(previous, candidates, routed) &&
++        previous.hostArmed.size === hostArmed.size &&
++        [...hostArmed].every((n) => previous.hostArmed.has(n));
+       if (same) return [undefined, map] as const;
+       const binding: ThreadBinding = {
+         credentialId: input.credentialId,
+         providerInstanceId: input.providerInstanceId,
+         candidates,
+         routed,
++        hostArmed,
+         sessions: new Map(),
+         signInRequired: new Set(),
+         revoked: freshRevoked,
+@@ -235,6 +314,7 @@ const make = Effect.gen(function* () {
+     binding.sessions.set(name, sessions);
+     return {
+       upstream: target,
++      isHostArmed: binding.hostArmed.has(name),
+       ended: Effect.raceAll([
+         Deferred.await(binding.revoked),
+         Deferred.await(epoch),
+@@ -259,10 +339,99 @@ const make = Effect.gen(function* () {
+     yield* Deferred.succeed(ended, undefined);
+   });
+ 
++  const armHostDoors = Effect.fn("McpGateway.armHostDoors")(function* (input: {
++    readonly threadId: ThreadId;
++    readonly doors: Readonly<Record<string, HostMcpDoor>>;
++    readonly armedRuns?: ReadonlyArray<string>;
++  }) {
++    const entries = Object.entries(input.doors);
++    for (const [doorName, door] of entries) {
++      if (!isLoopbackHttpUrl(door.url)) {
++        return yield* Effect.fail(`host MCP door ${doorName} must target 127.0.0.1 over http`);
++      }
++    }
++    const revoked = yield* Deferred.make<void>();
++    const nextState: HostArmedState = {
++      doors: new Map(entries),
++      armedRuns: input.armedRuns === undefined ? undefined : new Set(input.armedRuns),
++      revoked,
++      inFlight: 0,
++      hadStrayWhileDisarmed: false,
++    };
++    const prior = yield* Ref.modify(hostArmedByThread, (map) => {
++      const prev = map.get(input.threadId);
++      return [prev, new Map(map).set(input.threadId, nextState)] as const;
++    });
++    if (prior !== undefined) {
++      yield* Deferred.succeed(prior.revoked, undefined);
++    }
++    yield* Ref.update(strayByThread, (set) => {
++      if (!set.has(input.threadId)) return set;
++      const next = new Set(set);
++      next.delete(input.threadId);
++      return next;
++    });
++  });
++
++  const disarmHostDoors = Effect.fn("McpGateway.disarmHostDoors")(function* (threadId: ThreadId) {
++    const removed = yield* Ref.modify(hostArmedByThread, (map) => {
++      const prev = map.get(threadId);
++      if (prev === undefined) return [undefined, map] as const;
++      const next = new Map(map);
++      next.delete(threadId);
++      return [prev, next] as const;
++    });
++    const hadStray = yield* Ref.modify(strayByThread, (set) => {
++      if (!set.has(threadId)) return [false, set] as const;
++      const next = new Set(set);
++      next.delete(threadId);
++      return [true, next] as const;
++    });
++    if (removed !== undefined) {
++      yield* Deferred.succeed(removed.revoked, undefined);
++    }
++    return {
++      inFlightAtDisarm: removed?.inFlight ?? 0,
++      hadStrayWhileDisarmed: hadStray || removed?.hadStrayWhileDisarmed === true,
++    };
++  });
++
++  const hostDoorGrant = Effect.fn("McpGateway.hostDoorGrant")(function* (
++    rootThreadId: ThreadId,
++    name: string,
++  ) {
++    const state = (yield* Ref.get(hostArmedByThread)).get(rootThreadId);
++    const door = state?.doors.get(name);
++    if (state === undefined || door === undefined) return undefined;
++    return {
++      door,
++      rootThreadId,
++      armedRuns: state.armedRuns,
++      revoked: Deferred.await(state.revoked),
++      active: Deferred.isDone(state.revoked).pipe(Effect.map((done) => !done)),
++      beginRequest: () => {
++        state.inFlight += 1;
++      },
++      endRequest: () => {
++        state.inFlight = Math.max(0, state.inFlight - 1);
++      },
++    } satisfies HostArmedDoorGrant;
++  });
++
++  const recordStrayWhileDisarmed = Effect.fn("McpGateway.recordStrayWhileDisarmed")(function* (
++    threadId: ThreadId,
++  ) {
++    yield* Ref.update(strayByThread, (set) => new Set(set).add(threadId));
++  });
++
+   return McpGateway.of({
+     route,
+     signInTarget,
+     upstream,
++    armHostDoors,
++    disarmHostDoors,
++    hostDoorGrant,
++    recordStrayWhileDisarmed,
+     signInRequired: Effect.fn("McpGateway.signInRequired")(function* (
+       threadId: ThreadId,
+       name: string,
+diff --git a/apps/server/src/mcp/McpGatewayHttp.ts b/apps/server/src/mcp/McpGatewayHttp.ts
+index e71686a6..608f1b8e 100644
+--- a/apps/server/src/mcp/McpGatewayHttp.ts
++++ b/apps/server/src/mcp/McpGatewayHttp.ts
+@@ -81,12 +81,28 @@ const readBounded = (request: HttpServerRequest.HttpServerRequest) =>
+ const decodeMethod = Schema.decodeUnknownOption(
+   Schema.fromJsonString(Schema.Struct({ method: Schema.String })),
+ );
+-/** The messages a client opens a session with, before it calls anything. */
++/** The messages a client opens a session or lists tools with, allowed while a run is `starting` or `running`. */
++const isDiscovery = (body: Uint8Array) => {
++  const message = decodeMethod(new TextDecoder().decode(body));
++  return (
++    Option.isSome(message) &&
++    [
++      "initialize",
++      "notifications/initialized",
++      "tools/list",
++      "ping",
++      "server/discover",
++    ].includes(message.value.method)
++  );
++};
++
+ const isHandshake = (body: Uint8Array) => {
+   const message = decodeMethod(new TextDecoder().decode(body));
+   return Option.isSome(message) && ["initialize", "server/discover"].includes(message.value.method);
+ };
+ 
++const MAX_SUBAGENT_DEPTH = 8;
++
+ const makeHandler = Effect.gen(function* () {
+   const settings = yield* ServerSettings.ServerSettingsService;
+   const registry = yield* McpSessionRegistry.McpSessionRegistry;
+@@ -146,13 +162,162 @@ const makeHandler = Effect.gen(function* () {
+       );
+     }
+     const route = yield* gateway.upstream(scope, name);
+-    const allowed =
+-      route !== undefined && (yield* stillAllowed(scope.thread.threadId, route.upstream));
+-    if (route === undefined || !allowed) {
++    if (route === undefined) {
++      yield* Effect.logWarning("mcp-gateway.refused", {
++        threadId: scope.thread.threadId,
++        server: name,
++        reason: "not_routed",
++      });
++      return HttpServerResponse.empty({ status: 404 });
++    }
++    if (route.isHostArmed === true) {
++      let body: Uint8Array | undefined;
++      if (method === "POST") {
++        const declared = Number(request.headers["content-length"] ?? "0");
++        if (declared > MAX_REQUEST_BYTES) return HttpServerResponse.empty({ status: 413 });
++        const read = yield* readBounded(request).pipe(
++          Effect.asSome,
++          Effect.catchTags({ RequestTooLarge: () => Effect.succeedNone }),
++        );
++        if (Option.isNone(read)) return HttpServerResponse.empty({ status: 413 });
++        body = read.value;
++      }
++      const discovery = body !== undefined && isDiscovery(body);
++      // Resolve root thread + verify subagent lineage and armedRuns when delegated.
++      const resolveGrant = Effect.gen(function* () {
++        const own = yield* gateway.hostDoorGrant(scope.thread.threadId, name);
++        if (own !== undefined) return { grant: own, isChild: false as const };
++        if (scope.thread.subagent !== true) return undefined;
++        let child: ThreadId = scope.thread.threadId;
++        for (let depth = 0; depth < MAX_SUBAGENT_DEPTH; depth++) {
++          const ownThread = yield* projections.getThread(child).pipe(Effect.orElseSucceed(() => undefined));
++          const parent = ownThread?.lineage.parentThreadId;
++          if (ownThread?.lineage.relationshipToParent !== "subagent" || parent === null || parent === undefined) {
++            return undefined;
++          }
++          const parentRecords = yield* projections
++            .getThreadRecords(parent, ["subagents"])
++            .pipe(Effect.orElseSucceed(() => undefined));
++          const task = parentRecords?.subagents.find((s) => s.childThreadId === child);
++          if (task === undefined) return undefined;
++          const rootGrant = yield* gateway.hostDoorGrant(parent, name);
++          if (rootGrant !== undefined) {
++            if (
++              rootGrant.armedRuns !== undefined &&
++              (task.runId === null || !rootGrant.armedRuns.has(task.runId))
++            ) {
++              return undefined;
++            }
++            return { grant: rootGrant, isChild: true as const };
++          }
++          child = parent;
++        }
++        return undefined;
++      });
++      const resolved = yield* resolveGrant;
++      if (resolved === undefined) {
++        if (!discovery) {
++          yield* gateway.recordStrayWhileDisarmed(scope.thread.threadId);
++        }
++        return refuse(401, "host_mcp_disarmed", "This turn's authority has ended.");
++      }
++      const { grant, isChild } = resolved;
++      // Gate by active run status: discovery allowed during `starting` or `running`, tool execution only while `running`.
++      const runStatusOk = yield* projections
++        .getThreadRecords(grant.rootThreadId, ["runs"])
++        .pipe(
++          Effect.map(({ runs }) =>
++            runs.some((r) =>
++              discovery
++                ? r.status === "starting" || r.status === "running" || r.status === "preparing"
++                : r.status === "running",
++            ),
++          ),
++          Effect.orElseSucceed(() => false),
++        );
++      if (!runStatusOk) {
++        if (!discovery) {
++          yield* gateway.recordStrayWhileDisarmed(grant.rootThreadId);
++        }
++        return refuse(401, "host_mcp_not_running", "No active turn to run tools.");
++      }
++      const forwarded: Record<string, string> = {};
++      for (const [header, value] of Object.entries(request.headers)) {
++        // Strip mcp-session-id across turns (Life's servedOnce is stateless).
++        if (value !== undefined && isForwardedRequestHeader(header)) forwarded[header] = value;
++      }
++      if (isChild) {
++        forwarded["x-t3-child-thread"] = scope.thread.threadId;
++      }
++      const http = HttpClient.withScope(client);
++      const ended = Effect.raceFirst(route.ended, grant.revoked);
++      const isStillLive = Effect.gen(function* () {
++        const current = yield* registry.resolve(bearer);
++        return (
++          current?.thread.providerSessionId === scope.thread.providerSessionId &&
++          current.thread.threadId === scope.thread.threadId &&
++          (yield* route.active) &&
++          (yield* grant.active)
++        );
++      });
++      if (!(yield* isStillLive)) {
++        return refuse(401, "host_mcp_revoked", "This turn's authority has ended.");
++      }
++      return yield* Effect.acquireUseRelease(
++        Effect.sync(() => grant.beginRequest()),
++        () =>
++          Effect.gen(function* () {
++            let outgoing = HttpClientRequest.make(method)(grant.door.url).pipe(
++              HttpClientRequest.setHeaders(forwarded),
++              HttpClientRequest.bearerToken(grant.door.bearer),
++            );
++            if (body !== undefined) {
++              outgoing = HttpClientRequest.bodyUint8Array(
++                outgoing,
++                body,
++                request.headers["content-type"] ?? "application/json",
++              );
++            }
++            const sent = yield* Effect.raceFirst(
++              http
++                .execute(outgoing)
++                .pipe(
++                  Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
++                  Effect.provideService(HttpClient.TracerPropagationEnabled, false),
++                  Effect.provideService(HttpClient.TracerDisabledWhen, () => true),
++                  Effect.map((value) => ({ value })),
++                ),
++              ended.pipe(Effect.as(undefined)),
++            );
++            if (sent === undefined) {
++              return refuse(401, "host_mcp_revoked", "This turn's authority has ended.");
++            }
++            const response = sent.value;
++            // Zero 401 retry: fail closed immediately.
++            if (response.status === 401) {
++              return refuse(401, "host_mcp_unauthorized", "This turn's authority has ended.");
++            }
++            const headers: Record<string, string> = {
++              "cache-control": "no-store, no-transform",
++            };
++            for (const [header, value] of Object.entries(response.headers)) {
++              if (value !== undefined && isForwardedResponseHeader(header)) headers[header] = value;
++            }
++            return HttpServerResponse.stream(response.stream.pipe(Stream.interruptWhen(ended)), {
++              status: response.status,
++              headers,
++              ...(headers["content-type"] ? { contentType: headers["content-type"] } : {}),
++            });
++          }),
++        () => Effect.sync(() => grant.endRequest()),
++      );
++    }
++    const allowed = yield* stillAllowed(scope.thread.threadId, route.upstream);
++    if (!allowed) {
+       yield* Effect.logWarning("mcp-gateway.refused", {
+         threadId: scope.thread.threadId,
+         server: name,
+-        reason: route === undefined ? "not_routed" : "not_allowed",
++        reason: "not_allowed",
+       });
+       return HttpServerResponse.empty({ status: 404 });
+     }
+diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
+index 30384b27..73f0f6a5 100644
+--- a/apps/server/src/observability/RpcInstrumentation.ts
++++ b/apps/server/src/observability/RpcInstrumentation.ts
+@@ -241,6 +241,9 @@ const RPC_AGGREGATES = {
+   [WS_METHODS.mcpAppsUpdateModelContext]: "provider",
+   [WS_METHODS.hostSetThreadInstructions]: "provider",
+   [WS_METHODS.hostClearThreadInstructions]: "provider",
++  [WS_METHODS.hostArmMcpDoors]: "provider",
++  [WS_METHODS.hostDisarmMcpDoors]: "provider",
++  [WS_METHODS.hostUnloadThread]: "provider",
+   [WS_METHODS.mcpAppsReadResource]: "provider",
+   [WS_METHODS.subscribeVcsStatus]: "vcs",
+   [WS_METHODS.subscribeVcsBranch]: "vcs",
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+index 53665bb3..0426980f 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -302,8 +302,13 @@ export interface ProviderSessionManagerV2Shape {
+     readonly threadId: ThreadId;
+     readonly detail?: string;
+     readonly revokeMcpCredential?: boolean;
++    readonly strictUnload?: boolean;
+     readonly handoffProviderThread?: OrchestrationV2ProviderThread;
+   }) => Effect.Effect<void, ProviderSessionManagerV2Error>;
++  /** Detaches all active provider sessions for `threadId`, revoking MCP credentials and propagating unload errors. */
++  readonly unloadThreadStrict: (
++    threadId: ThreadId,
++  ) => Effect.Effect<void, ProviderSessionManagerV2Error>;
+   /**
+    * Holds the session busy for the run's turn while `effect` runs, so a start still waiting on
+    * its checkpoint baseline is not released as idle.
+@@ -844,7 +849,13 @@ export const layerWithOptions = (
+             Effect.map((settings) => settings.mcpGatewayEnabled),
+             Effect.orElseSucceed(() => false),
+           );
+-      /** Labs: points servers T3 signed in to at /mcp/up/<name>; anything else is unchanged. */
++      const hostArmedMcpServers = Option.isNone(serverSettings)
++        ? Effect.succeed([] as ReadonlyArray<string>)
++        : serverSettings.value.getSettings.pipe(
++            Effect.map((settings) => settings.hostArmedMcpServers),
++            Effect.orElseSucceed(() => [] as ReadonlyArray<string>),
++          );
++      /** Labs: points servers T3 signed in to (and host-armed loopback doors) at /mcp/up/<name>; anything else is unchanged. */
+       const routeThroughGateway = Effect.fn("ProviderSessionManagerV2.routeThroughGateway")(
+         function* (
+           threadId: ThreadId,
+@@ -859,6 +870,7 @@ export const layerWithOptions = (
+           if (Option.isNone(mcpGateway)) return tools;
+           return yield* mcpGateway.value.route({
+             enabled: yield* mcpGatewayEnabled,
++            hostArmedServers: yield* hostArmedMcpServers,
+             providerInstanceId,
+             threadId,
+             credentialId: credential.providerSessionId,
+@@ -911,7 +923,8 @@ export const layerWithOptions = (
+               Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
+               Effect.orElseSucceed(() => false),
+             );
+-            const existing = yield* mcpSessions.read(threadId);
++            const hostArmed = yield* hostArmedMcpServers;
++            const existing = hostArmed.length > 0 ? undefined : yield* mcpSessions.read(threadId);
+             if (existing !== undefined) {
+               // Reserve before async validation so release cannot revoke between validation and reservation.
+               reserveMcpCredential(threadId, existing.providerSessionId);
+@@ -2581,6 +2594,7 @@ export const layerWithOptions = (
+         readonly providerThreads: ReadonlyArray<OrchestrationV2ProviderThread>;
+         /** Unloading kills background terminals, so a handoff keeps a busy child loaded. */
+         readonly keepWithPendingWork: boolean;
++        readonly strictUnload?: boolean;
+       }) {
+         const unloadThread = input.unloadThread;
+         if (unloadThread === undefined) return;
+@@ -2628,12 +2642,14 @@ export const layerWithOptions = (
+                     : Effect.fail(cause),
+                 ),
+                 Effect.catchCause((cause) =>
+-                  Effect.logWarning("orchestration-v2.driver-session.detach-unload-failed", {
+-                    providerSessionId: input.providerSessionId,
+-                    threadId: ownerThreadId,
+-                    providerThreadId: providerThread.id,
+-                    cause,
+-                  }),
++                  input.strictUnload === true
++                    ? Effect.failCause(cause)
++                    : Effect.logWarning("orchestration-v2.driver-session.detach-unload-failed", {
++                        providerSessionId: input.providerSessionId,
++                        threadId: ownerThreadId,
++                        providerThreadId: providerThread.id,
++                        cause,
++                      }),
+                 ),
+               );
+             }),
+@@ -4310,6 +4326,7 @@ export const layerWithOptions = (
+                   (providerThread) => providerThread.id !== handoff?.id,
+                 ),
+                 keepWithPendingWork: handoff !== undefined,
++                ...(input.strictUnload === true ? { strictUnload: true } : {}),
+               });
+             }
+             yield* scheduleIdleRelease(input.providerSessionId);
+@@ -4327,6 +4344,102 @@ export const layerWithOptions = (
+               ),
+             ),
+         ),
++        unloadThreadStrict: Effect.fn("ProviderSessionManager.unloadThreadStrict")(function* (
++          threadId: ThreadId,
++        ) {
++          const live = yield* Ref.get(sessions);
++          const sessionIds = new Set<ProviderSessionId>();
++          for (const entry of live.values()) {
++            if (entry.attachedThreadIds.has(threadId)) {
++              sessionIds.add(entry.providerSessionId);
++            }
++          }
++          const proj = yield* Effect.option(
++            projectionStore.getThreadRecords(threadId, ["providerThreads"]),
++          );
++          if (Option.isSome(proj)) {
++            for (const pt of proj.value.providerThreads) {
++              if (pt.providerSessionId !== null) {
++                sessionIds.add(pt.providerSessionId);
++              }
++            }
++          }
++          for (const providerSessionId of sessionIds) {
++            const key = sessionKey(providerSessionId);
++            const currentEntry = (yield* Ref.get(sessions)).get(key);
++            if (currentEntry === undefined) continue;
++            let detachedProviderThreads: ReadonlyArray<OrchestrationV2ProviderThread> = [];
++            if (currentEntry.supportsMultipleProviderThreads === true && Option.isSome(proj)) {
++              detachedProviderThreads = proj.value.providerThreads.filter(
++                (t) => t.providerSessionId === providerSessionId,
++              );
++            }
++            yield* Ref.modify(sessions, (current) => {
++              const entry = current.get(key);
++              if (entry === undefined) return [undefined, current] as const;
++              const attachedThreadIds = new Set(entry.attachedThreadIds);
++              attachedThreadIds.delete(threadId);
++              const loadedProviderThreadKeyByThread = new Map(
++                entry.loadedProviderThreadKeyByThread,
++              );
++              loadedProviderThreadKeyByThread.delete(threadId);
++              const mcpCredentialIdByThread = new Map(entry.mcpCredentialIdByThread);
++              mcpCredentialIdByThread.delete(threadId);
++              const updated = new Map(current);
++              updated.set(key, {
++                ...entry,
++                attachedThreadIds,
++                loadedProviderThreadKeyByThread,
++                mcpCredentialIdByThread,
++              });
++              return [entry, updated] as const;
++            });
++            if (currentEntry.supportsMultipleProviderThreads) {
++              yield* unloadUnattachedProviderThreads({
++                providerSessionId,
++                threadId,
++                runtime: currentEntry.runtime,
++                unloadThread: currentEntry.exposedRuntime.unloadThread,
++                providerThreads: detachedProviderThreads,
++                keepWithPendingWork: false,
++                strictUnload: true,
++              }).pipe(
++                Effect.catchCause((cause) =>
++                  Effect.fail(
++                    new ProviderSessionReleaseError({
++                      providerSessionId,
++                      reason: "manual_shutdown",
++                      cause,
++                    }),
++                  ),
++                ),
++              );
++            } else {
++              yield* releaseEntry({
++                providerSessionId,
++                reason: "manual_shutdown",
++                detail: "Life strict unload",
++                detachedThreadId: threadId,
++              }).pipe(
++                Effect.catchCause((cause) =>
++                  Effect.fail(
++                    new ProviderSessionReleaseError({
++                      providerSessionId,
++                      reason: "manual_shutdown",
++                      cause,
++                    }),
++                  ),
++                ),
++              );
++            }
++            yield* scheduleIdleRelease(providerSessionId);
++          }
++          yield* clearMcpSession(threadId);
++          yield* mcpSessionRegistry.revokeThread(threadId);
++          if (Option.isSome(mcpGateway)) {
++            yield* mcpGateway.value.forgetThread(threadId);
++          }
++        }),
+         forgetLoadedProviderThread: (input) =>
+           Ref.update(sessions, (current) => {
+             const key = sessionKey(input.providerSessionId);
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index a59298df..a6ffc905 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -163,6 +163,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
+ import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
+ import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
+ import * as HostThreadInstructions from "./orchestration-v2/HostThreadInstructions.ts";
++import * as McpGateway from "./mcp/McpGateway.ts";
+ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
+ import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
+ import * as McpSignIn from "./mcpApps/McpSignIn.ts";
+@@ -3389,6 +3390,7 @@ const layerWsRpc = (
+         const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
+         const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
+         const hostThreadInstructions = yield* HostThreadInstructions.HostThreadInstructions;
++        const mcpGateway = yield* McpGateway.McpGateway;
+         const requireHost = HostThreadInstructions.requireHost(currentSession);
+         const mcpSignIn = yield* McpSignIn.McpSignIn;
+         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
+@@ -4164,6 +4166,31 @@ const layerWsRpc = (
+               Effect.andThen(hostThreadInstructions.clear(input.threadId)),
+               Effect.as({}),
+             ),
++          [WS_METHODS.hostArmMcpDoors]: (input) =>
++            requireHost.pipe(
++              Effect.andThen(
++                mcpGateway.armHostDoors(input).pipe(
++                  Effect.mapError((message) => new HostThreadInstructionsError({ message })),
++                ),
++              ),
++              Effect.as({ ok: true as const }),
++            ),
++          [WS_METHODS.hostDisarmMcpDoors]: (input) =>
++            requireHost.pipe(Effect.andThen(mcpGateway.disarmHostDoors(input.threadId))),
++          [WS_METHODS.hostUnloadThread]: (input) =>
++            requireHost.pipe(
++              Effect.andThen(
++                providerSessionManager.unloadThreadStrict(input.threadId).pipe(
++                  Effect.mapError(
++                    (cause) =>
++                      new HostThreadInstructionsError({
++                        message: cause instanceof Error ? cause.message : String(cause),
++                      }),
++                  ),
++                ),
++              ),
++              Effect.as({ ok: true as const }),
++            ),
+           [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
+           [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
+           [WS_METHODS.mcpGatewayServers]: (input) => mcpSignIn.gatewayServers(input),
+diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
+index a01b7c76..3e667354 100644
+--- a/packages/contracts/src/rpc.ts
++++ b/packages/contracts/src/rpc.ts
+@@ -578,6 +578,9 @@ export const WS_METHODS = {
+ 
+   hostSetThreadInstructions: "host.setThreadInstructions",
+   hostClearThreadInstructions: "host.clearThreadInstructions",
++  hostArmMcpDoors: "host.armMcpDoors",
++  hostDisarmMcpDoors: "host.disarmMcpDoors",
++  hostUnloadThread: "host.unloadThread",
+ 
+   providerUploadFeedback: "provider.uploadFeedback",
+   providerMcpSignInStart: "provider.mcpSignIn.start",
+@@ -2031,6 +2034,48 @@ const WsHostClearThreadInstructionsRpc = Rpc.make(WS_METHODS.hostClearThreadInst
+   error: Schema.Union([HostThreadInstructionsError, EnvironmentAuthorizationError]),
+ });
+ 
++const HostMcpDoorTarget = Schema.Struct({
++  url: Schema.String,
++  bearer: Schema.String,
++});
++
++const HostArmMcpDoorsInput = Schema.Struct({
++  threadId: ThreadId,
++  doors: Schema.Record(Schema.String, HostMcpDoorTarget),
++  armedRuns: Schema.optional(Schema.Array(Schema.String)),
++});
++
++const HostDisarmMcpDoorsInput = Schema.Struct({
++  threadId: ThreadId,
++});
++
++const HostDisarmMcpDoorsResult = Schema.Struct({
++  inFlightAtDisarm: Schema.Number,
++  hadStrayWhileDisarmed: Schema.Boolean,
++});
++
++const HostUnloadThreadInput = Schema.Struct({
++  threadId: ThreadId,
++});
++
++const WsHostArmMcpDoorsRpc = Rpc.make(WS_METHODS.hostArmMcpDoors, {
++  payload: HostArmMcpDoorsInput,
++  success: Schema.Struct({ ok: Schema.Literal(true) }),
++  error: Schema.Union([HostThreadInstructionsError, EnvironmentAuthorizationError]),
++});
++
++const WsHostDisarmMcpDoorsRpc = Rpc.make(WS_METHODS.hostDisarmMcpDoors, {
++  payload: HostDisarmMcpDoorsInput,
++  success: HostDisarmMcpDoorsResult,
++  error: Schema.Union([HostThreadInstructionsError, EnvironmentAuthorizationError]),
++});
++
++const WsHostUnloadThreadRpc = Rpc.make(WS_METHODS.hostUnloadThread, {
++  payload: HostUnloadThreadInput,
++  success: Schema.Struct({ ok: Schema.Literal(true) }),
++  error: Schema.Union([HostThreadInstructionsError, EnvironmentAuthorizationError]),
++});
++
+ const WsMcpAppsReadResourceRpc = Rpc.make(WS_METHODS.mcpAppsReadResource, {
+   payload: McpAppReadResourceInput,
+   success: McpAppReadResourceResult,
+@@ -2992,6 +3037,9 @@ export const WsRpcGroup = RpcGroup.make(
+   WsMcpAppsUpdateModelContextRpc,
+   WsHostSetThreadInstructionsRpc,
+   WsHostClearThreadInstructionsRpc,
++  WsHostArmMcpDoorsRpc,
++  WsHostDisarmMcpDoorsRpc,
++  WsHostUnloadThreadRpc,
+   WsProviderUploadFeedbackRpc,
+   WsProviderMcpSignInStartRpc,
+   WsProviderMcpSignInCompleteRpc,
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 7b4771d1..2140ea36 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1781,6 +1781,13 @@ export const ServerSettings = Schema.Struct({
+   promptSuggestionsOnThreads: Schema.NullOr(Schema.Array(Schema.String)).pipe(
+     Schema.withDecodingDefault(Effect.succeed(null)),
+   ),
++  /**
++   * Configured HTTP MCP server names routed through T3's gateway under host-armed per-turn
++   * credentials (`host.armMcpDoors` / `host.disarmMcpDoors`), even when `mcpGatewayEnabled` is off.
++   */
++  hostArmedMcpServers: Schema.Array(Schema.String).pipe(
++    Schema.withDecodingDefault(Effect.succeed([])),
++  ),
+   /**
+    * Provider driver names allowed to run background compaction when `backgroundCompactionEnabled`
+    * is true; null allows every driver (upstream default). Edit in settings.json.

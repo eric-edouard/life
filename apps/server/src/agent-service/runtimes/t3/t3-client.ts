@@ -165,6 +165,18 @@ export interface T3Client {
    * holds a later one.
    */
   setInstructions: (instructions: T3Instructions) => Promise<void>;
+  /** Life's patch 0015: arms host-managed loopback MCP doors for `threadId` for one turn. */
+  armMcpDoors?: (input: {
+    armedRuns?: string[];
+    doors: Record<string, { bearer: string; url: string }>;
+    threadId: string;
+  }) => Promise<void>;
+  /** Life's patch 0015: disarms host-managed MCP doors, aborting open relays and reporting quiescence. */
+  disarmMcpDoors?: (
+    threadId: string
+  ) => Promise<{ hadStrayWhileDisarmed: boolean; inFlightAtDisarm: number }>;
+  /** Life's patch 0015: strictly unloads `threadId` across all active provider sessions, revoking MCP credentials and propagating errors. */
+  unloadThread?: (threadId: string) => Promise<void>;
   /**
    * Watches `threadId`'s ephemeral prompt suggestion (`orchestration.subscribePromptSuggestion`). Does not reconnect on
    * socket loss: notifies `{ kind: "ended" }` instead so a post-turn wait gives up and detaches cleanly.
@@ -570,6 +582,20 @@ export function t3ClientOf(
         text,
         threadId,
       });
+    },
+    async armMcpDoors(input) {
+      await call(T3_METHODS.armMcpDoors, input);
+    },
+    async disarmMcpDoors(threadId) {
+      return z
+        .object({
+          hadStrayWhileDisarmed: z.boolean(),
+          inFlightAtDisarm: z.number(),
+        })
+        .parse(await call(T3_METHODS.disarmMcpDoors, { threadId }));
+    },
+    async unloadThread(threadId) {
+      await call(T3_METHODS.unloadThread, { threadId });
     },
     async projection(threadId) {
       return T3Projection.parse(

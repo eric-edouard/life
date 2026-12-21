@@ -25,7 +25,7 @@ import {
 } from "./t3-runtime";
 import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
 
-test("every session gets the agent tool server's bridge, by the names its tools take", () => {
+test("every session gets the agent tool server's host-armed HTTP door, by the names its tools take", () => {
   const bridges = toolBridgesOf(
     "/bridge.js",
     "http://127.0.0.1:9/t3-tools/claim"
@@ -34,23 +34,12 @@ test("every session gets the agent tool server's bridge, by the names its tools 
     .object({
       enabled: z.literal(true),
       transport: z.object({
-        args: z.array(z.string()),
-        env: z.array(z.unknown()),
-        type: z.literal("stdio"),
+        type: z.literal("http"),
+        url: z.string(),
       }),
     })
     .parse(bridges.agent_service);
-  expect(agentService.transport.args).toEqual(["/bridge.js"]);
-  expect(agentService.transport.env).toContainEqual({
-    name: "LIFE_T3_TOOLS_DOOR",
-    value: "mcp",
-  });
-  // Sensitive, so T3 blanks it for every client, the owner's own T3 app included.
-  expect(agentService.transport.env).toContainEqual({
-    name: "LIFE_T3_TOOLS_SECRET",
-    sensitive: true,
-    value: t3BridgeSecret(),
-  });
+  expect(agentService.transport.url).toBe("http://127.0.0.1:9/mcp/host-armed");
 });
 
 test("a read-only turn runs on a thread the send guard holds to Life's tools: a full thread is never resumed by it, its own is (its reminder), and a full turn never resumes it", async () => {
@@ -432,8 +421,8 @@ test("prompt suggestions: completed main-session turn ignores stale replay, capt
   expectOneDispatch(f, "provider-session.detach", { threadId: r.ref });
 });
 
-test("prompt suggestions: timeout, stop, unexpected new run, and socket loss all detach cleanly; non-main turns never subscribe", async () => {
-  // Timeout detaches cleanly.
+test("prompt suggestions: timeout keeps healthy main turn warm; unexpected new run and non-main turns detach cleanly", async () => {
+  // Healthy main-session turn timeout ends suggestion wait without detaching (warm reuse).
   const fTimeout = fakeT3({ promptSuggestionWaitMs: 25 });
   const rtTimeout = t3RuntimeOf(fTimeout.deps);
   const r1 = await rtTimeout.talk(
@@ -449,7 +438,7 @@ test("prompt suggestions: timeout, stop, unexpected new run, and socket loss all
   fTimeout.run(r1.ref, "id_2", "completed");
   await r1.ended;
   await Bun.sleep(50);
-  expectOneDispatch(fTimeout, "provider-session.detach", { threadId: r1.ref });
+  expect(dispatched(fTimeout, "provider-session.detach")).toHaveLength(0);
 
   // Unexpected new run aborts wait immediately and detaches.
   const fNewRun = fakeT3({ promptSuggestionWaitMs: 5000 });
@@ -487,6 +476,96 @@ test("prompt suggestions: timeout, stop, unexpected new run, and socket loss all
     fWorker.calls.filter((c) => c.kind === "watchPromptSuggestion")
   ).toHaveLength(0);
   expectOneDispatch(fWorker, "provider-session.detach", { threadId: rw.ref });
+});
+
+test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm, unexpected post-turn run, and failed unload all fail closed", async () => {
+  const f = fakeT3({ promptSuggestionWaitMs: 50 });
+  let disarmResult = { hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 };
+  let unloadShouldFail = false;
+  let unloadCalls = 0;
+  let projectedRuns: Record<string, unknown>[] = [];
+  const origClientOf = f.deps.clientOf;
+  f.deps.clientOf = (ep) => {
+    const c = origClientOf(ep);
+    return {
+      ...c,
+      armMcpDoors: async () => undefined,
+      disarmMcpDoors: async () => disarmResult,
+      projection: async (threadId) => ({
+        ...(await c.projection(threadId)),
+        runs: projectedRuns,
+      }),
+      unloadThread: async () => {
+        unloadCalls += 1;
+        if (unloadShouldFail) {
+          throw new Error("unload failed");
+        }
+      },
+    };
+  };
+  const rt = t3RuntimeOf(f.deps);
+
+  // 1. Healthy quiescent main turn stays warm (0 unloads).
+  const r1 = await rt.talk(agent(), null, "Hi", () => undefined);
+  f.run(r1.ref, "id_2", "running");
+  f.run(r1.ref, "id_2", "completed");
+  await r1.ended;
+  await Bun.sleep(10);
+  expect(unloadCalls).toBe(0);
+
+  // 2. Projection still shows run_1 as latest -> warm reuse without unload, then non-quiescent disarm forces unload.
+  projectedRuns = [
+    {
+      activeAttemptId: null,
+      id: "run_1",
+      ordinal: 1,
+      startedAt: "2026-12-21T00:00:00.000Z",
+      status: "completed",
+      threadId: r1.ref,
+      userMessageId: "id_2",
+    },
+  ];
+  disarmResult = { hadStrayWhileDisarmed: false, inFlightAtDisarm: 1 };
+  const r2 = await rt.talk(agent(), r1.ref, "Next", () => undefined);
+  expect(unloadCalls).toBe(0);
+  f.run(r2.ref, "id_3", "running");
+  f.run(r2.ref, "id_3", "completed");
+  await r2.ended;
+  await Bun.sleep(10);
+  expect(unloadCalls).toBe(1);
+
+  // 3. Unexpected post-turn run outside suggestion window forces unload before next turn arms.
+  disarmResult = { hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 };
+  const r2b = await rt.talk(agent(), r2.ref, "Warm again", () => undefined);
+  f.run(r2b.ref, "id_4", "running", 2);
+  f.run(r2b.ref, "id_4", "completed", 2);
+  await r2b.ended;
+  await Bun.sleep(10);
+  expect(unloadCalls).toBe(1);
+  // T3 ran an unexpected run_99 while idle.
+  projectedRuns = [
+    {
+      activeAttemptId: null,
+      id: "run_99",
+      ordinal: 99,
+      startedAt: "2026-12-21T00:01:00.000Z",
+      status: "completed",
+      threadId: r2b.ref,
+      userMessageId: "stray",
+    },
+  ];
+  // 4. Failed unload marks thread dirty and refuses next turn until unload succeeds.
+  unloadShouldFail = true;
+  await expect(
+    rt.talk(agent(), r2b.ref, "Blocked by failed unload", () => undefined)
+  ).rejects.toThrow("could not be unloaded cleanly");
+  expect(unloadCalls).toBe(2);
+  unloadShouldFail = false;
+  const r4 = await rt.talk(agent(), r2b.ref, "Recovered", () => undefined);
+  expect(unloadCalls).toBe(3);
+  f.run(r4.ref, "id_5", "running", 3);
+  f.run(r4.ref, "id_5", "completed", 3);
+  await r4.ended;
 });
 
 test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {

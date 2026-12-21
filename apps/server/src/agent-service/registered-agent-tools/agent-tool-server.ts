@@ -403,6 +403,21 @@ export function agentToolRequestHandler(agentService: AgentService) {
     if (!auth.ok) {
       return text("unauthorized", 401);
     }
+    // Life's T3 patch 0015: a delegated child validated by T3's McpGatewayHttp carries its root's live `trn_` token
+    // plus `x-t3-child-thread`; bind its request to a child credential revoked with the root turn.
+    const childThread = req.headers.get("x-t3-child-thread")?.trim();
+    let effectiveGrant = auth.grant;
+    if (childThread !== undefined && childThread !== "") {
+      const childKey = issueChildTurnCredential(agentService.db, given);
+      const childAuth =
+        childKey === undefined
+          ? { ok: false as const }
+          : authenticateAgentRequest(agentService, id, childKey);
+      if (!childAuth.ok) {
+        return text("unauthorized", 401);
+      }
+      effectiveGrant = childAuth.grant;
+    }
     // A cold inbox or matter read can wait on a shared projection for tens of seconds.
     // Keep only authenticated reads connected. Never replay a disconnected call.
     if (path === "reads") {
@@ -412,7 +427,7 @@ export function agentToolRequestHandler(agentService: AgentService) {
     if (path === "mcp") {
       server?.timeout(req, MCP_IDLE_S);
     }
-    return await serve(req, id, auth.grant);
+    return await serve(req, id, effectiveGrant);
   };
 }
 

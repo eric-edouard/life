@@ -94,6 +94,11 @@
       "file": "0014-pi-openrouter-flash.patch",
       "purpose": "Constrain Pi OpenRouter payloads to Flash 1214 on approved zero-retention hosts, even for inherited models. Remove when the T3 provider supports host routing restrictions directly.",
       "sha256": "df62c2a65c14f2fcc432bc8c383d6b37f86359864c08812e96d578aa0e3de5b2"
+    },
+    {
+      "file": "0015-warm-host-mcp-gateway.patch",
+      "purpose": "Route host-armed loopback MCP doors (hostArmedMcpServers) through T3's McpGateway with per-load fresh McpSessionRegistry credentials, host-only host.armMcpDoors/host.disarmMcpDoors/host.unloadThread RPCs, starting-vs-running discovery/execution gating, subagent armedRuns lineage validation, zero 401 retry, quiescence reporting, and strict error-propagating unload so healthy full-power main-session turns can stay warm across turns without per-provider plumbing. Remove when upstream T3 supports host-armed per-turn MCP doors and strict unload.",
+      "sha256": "94a6296585ac2a87263de0606df085ce67838b56aa0664d5d4ebbebac2b2a513"
     }
   ],
   "production": {

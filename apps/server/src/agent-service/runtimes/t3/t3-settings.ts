@@ -38,9 +38,11 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   enablePreviewTunnel: false,
   // No OTLP export: no traces, metrics or logs address (`packages/contracts/src/settings.ts:1121-1125`).
   observability: { otlpLogsUrl: "", otlpMetricsUrl: "", otlpTracesUrl: "" },
-  // No guest sharing or MCP gateway (lines 1603, 1622).
+  // No guest sharing or OAuth MCP gateway (lines 1603, 1622).
   guestSharingEnabled: false,
   mcpGatewayEnabled: false,
+  // Life's T3 patch 0015: route Life's two loopback MCP doors through T3's gateway under host-armed per-turn credentials.
+  hostArmedMcpServers: ["agent_service", "life_connector"],
   // Prevent Claude's resume_return AskUserQuestion dialog (which Life does not answer) while leaving native auto-compaction intact.
   idleCompaction: "off",
   // Hold an OS sleep inhibitor while any run is active (upstream default; explicitly held).

@@ -16,6 +16,10 @@ export const T3_METHODS = {
   launchThread: "orchestration.launchThread",
   /** Life's patch 0003 (`scripts/packaging/embedded-t3-patches/`): a thread's own instructions, from the host session alone. */
   setThreadInstructions: "host.setThreadInstructions",
+  /** Life's patch 0015: host-armed loopback MCP doors + verified strict unload. */
+  armMcpDoors: "host.armMcpDoors",
+  disarmMcpDoors: "host.disarmMcpDoors",
+  unloadThread: "host.unloadThread",
   subscribePromptSuggestion: "orchestration.subscribePromptSuggestion",
   subscribeThread: "orchestration.subscribeThread",
 } as const;
