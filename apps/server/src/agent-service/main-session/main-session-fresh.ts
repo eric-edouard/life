@@ -11,7 +11,7 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
-import { receiptOfStored } from "../../wire/main-session-wire";
+import { confirmedChangesOf } from "../../wire/main-session-wire";
 import { readMainBrief } from "../assignments/agent-packet";
 import type { Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
@@ -31,7 +31,7 @@ const EXCHANGES_READ = 200;
 
 const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
   const answer = e.answer ?? "";
-  const changed = receiptOfStored(e.acts)?.changes;
+  const changed = confirmedChangesOf(e.acts);
   if (e.words === null) {
     return JSON.stringify({
       entry: e.id,

@@ -161,6 +161,26 @@ test("a write that landed keeps its receipt when the turn then fails", async () 
   expect(actsOf(entry)).toHaveLength(1);
 });
 
+test("Continue knows that a memory write landed without repeating its contents", async () => {
+  const { answer } = await askedOf(t, "Remember the last note", (r) =>
+    t.fake.exit(r, false, { why: "stream lost" })
+  );
+  const entry =
+    "entry" in answer && typeof answer.entry === "number" ? answer.entry : -1;
+  const savedWords = "Avery stores the spare key by the gate.";
+  keepThreadEntryAct(t.agentService.db, entry, {
+    kind: "done",
+    savedWords,
+    what: "Saved to memory",
+  });
+  await askedOf(t, { words: "Continue", continues: entry }, (r) =>
+    t.fake.hear(r, { kind: "words", text: "Saved." })
+  );
+  const message = t.fake.said.at(-1)?.message;
+  expect(message).toContain("Saved to memory");
+  expect(message).not.toContain(savedWords);
+});
+
 test("Continue omits an interrupted ask and its receipt after deletion", async () => {
   const { answer } = await askedOf(t, WORDS, (r) =>
     t.fake.exit(r, false, { why: "stream lost" })

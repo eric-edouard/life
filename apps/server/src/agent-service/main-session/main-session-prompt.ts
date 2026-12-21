@@ -28,7 +28,7 @@ import type {
 import {
   hisOwnWordsOf,
   isInterrupted,
-  receiptOfStored,
+  confirmedChangesOf,
 } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { mainSessionHealthAt } from "./main-session-health";
@@ -196,7 +196,7 @@ const interruptedBefore = (
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
       asked: e.words,
-      changed: receiptOfStored(e.acts)?.changes,
+      changed: confirmedChangesOf(e.acts),
       ended: e.error,
       entry: e.id,
       handed: handedWorkOfEntry(db, e.id).map((h) => ({

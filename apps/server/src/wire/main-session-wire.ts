@@ -261,6 +261,13 @@ export function receiptOfStored(acts: string) {
   return Array.isArray(stored) ? receiptOf(stored.filter(isAct)) : undefined;
 }
 
+/** A returning session needs proof of each save, without recopying the saved words into its context. */
+export function confirmedChangesOf(acts: string) {
+  const receipt = receiptOfStored(acts);
+  if (!receipt) return undefined;
+  return [...receipt.changes, ...receipt.words.map(() => "Saved to memory")];
+}
+
 export const MAIN_SESSION_ACT_KINDS = Object.keys(
   ACTS
 ) as MainSessionAct["kind"][];
