@@ -4,6 +4,7 @@ import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
 import { InstanceId, ModelSelection } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
+import { UsageWindow } from "../core/usage-window";
 
 // What the owner can pick his agents to run on: T3's ready, signed-in instances as its catalog lists them now
 // (`agentChoicesOf`, `agent-service/runtimes/t3/t3-catalog.ts`), written by the agent service, read by his settings and
@@ -41,13 +42,8 @@ export const AgentChoice = z.object({
 });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
-/** Only the window T3 confirms is blocking work. No allowance calculations or account details. */
-export const UsageWindow = z.object({
-  kind: z.enum(["session", "weekly", "monthly", "other"]),
-  resetsAt: z.iso.datetime({ offset: true }),
-  windowDurationMins: z.number().int().positive().optional(),
-});
-export type UsageWindow = z.infer<typeof UsageWindow>;
+export { UsageWindow } from "../core/usage-window";
+
 export const AccountUsage = z.object({
   instanceId: InstanceId,
   limit: UsageWindow.optional(),
