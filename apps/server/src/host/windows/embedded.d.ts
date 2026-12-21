@@ -26,6 +26,16 @@ declare module "*/setup.js" {
   export default path;
 }
 
+declare module "*/setup-actions.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/setup-handlers.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/setup-run.js" {
   const path: string;
   export default path;

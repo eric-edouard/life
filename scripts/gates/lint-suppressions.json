@@ -4684,26 +4684,23 @@
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
-    "no-promise-executor-return": {
-      "count": 1
-    },
     "promise/catch-or-return": {
       "count": 1
     },
     "typescript/no-floating-promises": {
-      "count": 12
+      "count": 5
     },
     "typescript/no-unsafe-argument": {
-      "count": 9
+      "count": 2
     },
     "typescript/no-unsafe-assignment": {
-      "count": 34
+      "count": 18
     },
     "typescript/no-unsafe-call": {
-      "count": 16
+      "count": 10
     },
     "typescript/no-unsafe-member-access": {
-      "count": 67
+      "count": 18
     },
     "typescript/no-unsafe-return": {
       "count": 4
@@ -4712,10 +4709,10 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 28
+      "count": 13
     },
     "typescript/strict-void-return": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/windows/speech-windows.ts": {

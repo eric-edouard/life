@@ -33,7 +33,9 @@ import {
 } from "./children";
 import { hasPhoneLink } from "./phone-link";
 import setupHtml from "./setup/index.html" with { type: "file" };
+import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
 import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
+import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
 import setupRunJs from "./setup/setup-run.js" with { type: "file" };
 import setupStateJs from "./setup/setup-state.js" with { type: "file" };
 import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
@@ -76,6 +78,14 @@ const STATIC: Record<string, { file: string; type: string }> = {
   },
   "/setup-agents.js": {
     file: setupAgentsJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-actions.js": {
+    file: setupActionsJs,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/setup-handlers.js": {
+    file: setupHandlersJs,
     type: "text/javascript; charset=utf-8",
   },
   "/setup-whatsapp.js": {

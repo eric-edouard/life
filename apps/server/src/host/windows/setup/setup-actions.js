@@ -1,0 +1,647 @@
+// Async setup step actions (web address, sources, backup, AI/voice flows, phone pairing) for the Windows setup page (`setup.js`).
+
+import {
+  aiCommand,
+  aiIntegration,
+  aiPicks,
+  creditsDone,
+  OPENROUTER_CREDITS,
+  phoneOriginProblem,
+  picked,
+  sources,
+  started,
+  stepNow,
+} from "./setup-state.js";
+import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
+
+/**
+ * @typedef {{ code: number, error?: string, out: string }} CommandOut
+ * @typedef {{
+ *   address?: string | null,
+ *   canChange?: boolean,
+ *   customPick?: string | boolean | null,
+ *   name?: string | null,
+ *   pendingName?: string | null,
+ *   refused?: string | null,
+ *   renewFailed?: string | null
+ * }} SetupWeb
+ * @typedef {{ path: string, name?: string }} SetupFolder
+ * @typedef {{
+ *   ai: string | null,
+ *   app: { started?: boolean } | null,
+ *   backupKey: string | null,
+ *   backupWhy: string,
+ *   checkedFolders: boolean,
+ *   checkedName: string,
+ *   checkingFolders: boolean,
+ *   code: string,
+ *   codeTimer: number,
+ *   email: string,
+ *   explicitStep: string,
+ *   extraGoogle: string,
+ *   flows: Record<string, { at: number, cancellable?: boolean, done: boolean, lines: unknown[], running: boolean, why: string } | undefined>,
+ *   folder: SetupFolder | null,
+ *   folders: SetupFolder[],
+ *   hasBackup: boolean,
+ *   key: string,
+ *   link: string,
+ *   needsAI: boolean,
+ *   openedUrl: string,
+ *   origin: string,
+ *   originWhy: string,
+ *   pairSince: number,
+ *   picked: Record<string, boolean>,
+ *   rowWhy: Record<string, string | undefined>,
+ *   saveWhy: string,
+ *   settings: { sources?: string[] },
+ *   voiceKeySet: boolean,
+ *   web: SetupWeb | null,
+ *   webMessage: string,
+ *   webName: string
+ * }} SetupActionsState
+ * @typedef {{
+ *   S: SetupActionsState,
+ *   codex: { codexLines: () => unknown[] },
+ *   command: (args: string[], input?: string, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<CommandOut>,
+ *   draw: () => void,
+ *   finish: () => void,
+ *   go: (by: number) => void,
+ *   isFinished: (app: unknown) => boolean,
+ *   json: (text: string) => unknown,
+ *   readState: (quick?: boolean) => Promise<void>
+ * }} SetupActionsCtx
+ */
+
+/** @param {string} name */
+const isValidWebName = (name) =>
+  /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(name) && !name.includes("--");
+
+/** @param {unknown} value
+ * @returns {value is SetupFolder[]} */
+const isFolderList = (value) => Array.isArray(value);
+
+/** @param {unknown} rawCtx */
+export function createSetupActions(rawCtx) {
+  const ctx = /** @type {SetupActionsCtx} */ (rawCtx);
+  const { S, codex, command, draw, finish, go, isFinished, json, readState } =
+    ctx;
+
+  async function readWebStatus() {
+    const result = await command(["web-address", "status"]);
+    const parsed = result.code === 0 ? json(result.out) : null;
+    S.web =
+      typeof parsed === "object" && parsed !== null
+        ? /** @type {SetupWeb} */ (parsed)
+        : null;
+    if (S.web === null) {
+      S.webMessage =
+        "Life couldn’t read the address. Reopen setup to try again.";
+    }
+  }
+
+  function leaveAddress() {
+    if (S.explicitStep === "address" && isFinished(S.app)) {
+      finish();
+    } else {
+      go(1);
+    }
+  }
+
+  /** @param {string} name
+   * @param {{ status?: string, suggestions?: string[] } | null} reply */
+  function applyWebCheckReply(name, reply) {
+    const status = reply?.status ?? "";
+    if (status === "free" && S.webName === name) {
+      S.checkedName = name;
+    }
+    const suggestions = reply?.suggestions?.join(", ") ?? "";
+    S.webMessage =
+      S.checkedName !== ""
+        ? "Available. Confirm to use this name."
+        : `Name unavailable (${status}). ${suggestions}`;
+  }
+
+  /** @param {{ done?: string | boolean, error?: string, refused?: string, waiting?: string | boolean } | null} reply */
+  function applyWebMutationReply(reply) {
+    if (Boolean(reply?.done) || Boolean(reply?.waiting)) {
+      S.webMessage = "";
+      if (stepNow() === "address") {
+        leaveAddress();
+      }
+      return;
+    }
+    const message = [reply?.refused, reply?.error].find(
+      (value) => typeof value === "string" && value !== ""
+    );
+    S.webMessage =
+      message ?? "Life couldn’t confirm this name. Try again later.";
+  }
+
+  /** @param {string} action */
+  async function webAction(action) {
+    const name = S.webName;
+    const random = action === "random";
+    if (!random && !isValidWebName(name)) {
+      S.webMessage =
+        "Use 3 to 30 lowercase letters or digits, with single hyphens between them.";
+      return;
+    }
+    if (action === "use" && S.checkedName !== name) {
+      return;
+    }
+    const hasAddress = (S.web?.address ?? "") !== "";
+    if (action === "save" && hasAddress) {
+      return;
+    }
+    const checking = action === "check";
+    const op = checking ? "check" : hasAddress ? "change" : "pick";
+    const result = await command([
+      "web-address",
+      op,
+      ...(random ? [] : [name]),
+    ]);
+    const lastLine = result.out.trim().split("\n").at(-1) ?? "";
+    const parsed = json(lastLine);
+    const reply =
+      typeof parsed === "object" && parsed !== null
+        ? /** @type {{ done?: string | boolean, error?: string, refused?: string, status?: string, suggestions?: string[], waiting?: string | boolean }} */ (
+            parsed
+          )
+        : null;
+    S.checkedName = "";
+    if (checking && (reply?.status ?? "") !== "") {
+      applyWebCheckReply(name, reply);
+      return;
+    }
+    if (!checking) {
+      await readWebStatus();
+    }
+    applyWebMutationReply(reply);
+  }
+
+  /** One setting changed through the helper's gate, which keeps its defaults; what it said when it refused is kept for the step that asked.
+   * @param {string} key
+   * @param {unknown} value */
+  async function writeSetting(key, value) {
+    const wrote = await command([
+      "settings",
+      "set",
+      key,
+      JSON.stringify(value),
+      "--setup",
+    ]);
+    await readState(true);
+    if (wrote.code !== 0) {
+      const detail = wrote.error ?? "";
+      S.saveWhy =
+        detail !== ""
+          ? `Life couldn't save that: ${detail}`
+          : "Life couldn't save that.";
+      return false;
+    }
+    S.saveWhy = "";
+    return true;
+  }
+
+  /** "Connect": Google's consent first, then every other ticked row becomes a source the helper reads.
+   * @param {AbortSignal | undefined} signal */
+  async function connectAll(signal) {
+    const list = /** @type {{ id: string, state: string }[]} */ (sources());
+    const on = list.filter((x) => S.picked[x.id] && x.state === "off");
+    /** @type {string[]} */
+    const added = [];
+    for (const x of on) {
+      if (x.id === "google") {
+        const email = S.email.trim();
+        if (email === "") {
+          S.rowWhy.google =
+            "Life needs your email address to sign in to Google.";
+          return;
+        }
+        const signedIn = await command(
+          ["connect-google", email],
+          undefined,
+          undefined,
+          signal
+        );
+        if (signal?.aborted === true) {
+          return;
+        }
+        S.picked.google = false;
+        if (signedIn.code !== 0) {
+          const err = signedIn.error ?? "";
+          S.rowWhy.google =
+            err !== ""
+              ? err
+              : "Google sign-in didn’t finish. You can try again later.";
+          return;
+        }
+        S.rowWhy.google = undefined;
+        // `connect-google` already enabled gmail, appointmentsCalendar and todoList.
+      } else if (x.id.startsWith("source:")) {
+        added.push(x.id.slice("source:".length));
+      }
+    }
+    if (added.length > 0) {
+      const current = S.settings.sources ?? [];
+      await writeSetting("sources", [
+        ...current,
+        ...added.filter((a) => !current.includes(a)),
+      ]);
+    }
+    void readState()
+      .then(draw)
+      .catch(() => undefined);
+  }
+
+  /** Signs in one more Google account after the first is connected.
+   * @param {AbortSignal | undefined} signal */
+  async function connectAnotherGoogle(signal) {
+    const address = S.extraGoogle.trim();
+    if (!address.includes("@")) {
+      S.rowWhy.google = "Enter a Google email address to connect.";
+      draw();
+      return;
+    }
+    const signedIn = await command(
+      ["connect-google", address],
+      undefined,
+      undefined,
+      signal
+    );
+    if (signal?.aborted === true) {
+      return;
+    }
+    if (signedIn.code !== 0) {
+      const err = signedIn.error ?? "";
+      S.rowWhy.google = err !== "" ? err : "Google sign-in didn't finish.";
+      draw();
+      return;
+    }
+    S.rowWhy.google = undefined;
+    S.extraGoogle = "";
+    void readState()
+      .then(draw)
+      .catch(() => undefined);
+  }
+
+  /** "How far back" answered: the day he picked goes into the settings, which the night reads from there on. */
+  async function readFrom() {
+    const choice = /** @type {{ from?: string } | null | undefined} */ (
+      picked()
+    );
+    const from = choice?.from ?? "";
+    if (from === "") {
+      return;
+    }
+    if (!(await writeSetting("backfillFrom", from))) {
+      draw();
+      return;
+    }
+    go(1);
+  }
+
+  /** Where a cloud copy could go (`backup folders`), the first one picked. */
+  async function readFolders() {
+    if (S.checkingFolders) {
+      return;
+    }
+    S.checkingFolders = true;
+    S.backupWhy = "";
+    draw();
+    const out = await command(["backup", "folders"]);
+    S.checkingFolders = false;
+    S.checkedFolders = true;
+    if (out.code === 0) {
+      const parsed = json(out.out);
+      S.folders = isFolderList(parsed) ? parsed : [];
+      S.backupWhy = "";
+    } else {
+      S.folders = [];
+      S.backupWhy =
+        "Life couldn’t check your cloud folders. Check drive access and try again.";
+    }
+    S.folder =
+      S.folders.find((f) => f.path === S.folder?.path) ??
+      S.folders.at(0) ??
+      null;
+    draw();
+  }
+
+  /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
+  async function startBackup() {
+    if (S.folder === null) {
+      go(1);
+      return;
+    }
+    const made = await command(["backup", "start", S.folder.path]);
+    if (made.code !== 0) {
+      const err = made.error ?? "";
+      S.saveWhy = err !== "" ? err : "Life couldn't make its copy there.";
+      draw();
+      return;
+    }
+    S.saveWhy = "";
+    S.backupKey = made.out.trim();
+    S.hasBackup = true;
+    draw();
+  }
+
+  /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are.
+   * @param {string} page */
+  function openPage(page) {
+    S.openedUrl = page;
+    window.open(page, "_blank", "noreferrer");
+  }
+
+  /** Waits for `test` to hold, reading again every 3 seconds: the credits' balance, then DeepSeek's first word.
+   * @param {() => boolean} test
+   * @param {number} seconds */
+  async function waitFor(test, seconds) {
+    for (let waited = 0; waited < seconds; waited += 3) {
+      await readState();
+      if (test()) {
+        return true;
+      }
+      await new Promise((done) => {
+        setTimeout(() => {
+          done(undefined);
+        }, 3000);
+      });
+    }
+    return false;
+  }
+
+  /** Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again.
+   * @param {string} id */
+  async function runFlow(id) {
+    const flow = S.flows[id];
+    if (flow === undefined) {
+      return;
+    }
+    await runFlowSteps(flow, {
+      before:
+        id === "ai" && S.needsAI
+          ? async () => {
+              const args = /** @type {string[] | null} */ (
+                /** @type {unknown} */ (aiCommand())
+              );
+              const begun =
+                args !== null
+                  ? await command(args)
+                  : { code: -1, error: "", out: "" };
+              if (begun.code !== 0) {
+                const err = begun.error ?? "";
+                return err !== "" ? err : "Life couldn't start on this PC.";
+              }
+              S.needsAI = false;
+              await readState();
+              return "";
+            }
+          : undefined,
+      draw,
+      onStartLine: () => {
+        S.openedUrl = "";
+      },
+    });
+    await readState();
+    draw();
+  }
+
+  /** @param {string} choice */
+  function aiLines(choice) {
+    if (choice === "codex") {
+      return codex.codexLines();
+    }
+    if (choice === "claude") {
+      return createClaudeLines({ command, draw });
+    }
+    const lines = [];
+    if (choice === "openrouter") {
+      lines.push(
+        {
+          fix: "Try again",
+          run: async () =>
+            (await command(["sign-in", "openrouter"])).code === 0,
+          t: "Sign in to OpenRouter, or make an account",
+          wait: "Waiting for you to allow Life…",
+          why: "You didn't allow Life on OpenRouter.",
+        },
+        {
+          fix: "Open the payment again",
+          run: async () => {
+            openPage(OPENROUTER_CREDITS);
+            return await waitFor(() => Boolean(creditsDone()), 600);
+          },
+          t: "Add $10 of credits to start",
+          wait: "Waiting for your credits…",
+          why: "No credits yet: the payment didn't go through.",
+        }
+      );
+      lines.push({
+        fix: "Try again",
+        run: () =>
+          waitFor(() => {
+            const aiInt = /** @type {{ state?: string } | undefined} */ (
+              /** @type {unknown} */ (aiIntegration())
+            );
+            return aiInt?.state === "working";
+          }, 120),
+        t: "A first word with DeepSeek",
+        wait: "Asking…",
+        why: "DeepSeek didn't answer yet.",
+      });
+    }
+    return lines;
+  }
+
+  /** He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes nothing.
+   * @param {string} choice */
+  function pickAi(choice) {
+    const picks = /** @type {{ id: string }[]} */ (
+      /** @type {unknown} */ (aiPicks())
+    );
+    if (
+      (S.flows.ai !== undefined && S.flows.ai.running) ||
+      picks.every((pick) => pick.id !== choice)
+    ) {
+      return;
+    }
+    S.openedUrl = "";
+    S.ai = choice;
+    S.needsAI = true;
+    S.flows.ai = {
+      at: 0,
+      cancellable: choice === "codex",
+      done: false,
+      lines: aiLines(choice),
+      running: false,
+      why: "",
+    };
+    void runFlow("ai");
+  }
+
+  /** What voice says of itself (`life voice status`): whether an OpenRouter key is configured and ready to reuse. */
+  async function readVoiceKey() {
+    const out = await command(["voice", "status"]);
+    const parsed = json(out.out);
+    const hasKey =
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "openRouterKey" in parsed &&
+      parsed.openRouterKey === true;
+    S.voiceKeySet = hasKey;
+    if (S.voiceKeySet) {
+      S.flows.voiceDone = {
+        at: 1,
+        done: true,
+        lines: [
+          {
+            t: "OpenRouter key ready (reusing your existing OpenRouter key)",
+            wait: "",
+          },
+        ],
+        running: false,
+        why: "",
+      };
+    }
+  }
+
+  /** "Connect OpenRouter": runs Life's existing OpenRouter sign-in/key flow (`sign-in openrouter`), even on Claude/Codex. */
+  function startVoiceFlow() {
+    S.flows.voice = {
+      at: 0,
+      done: false,
+      lines: [
+        {
+          fix: "Try again",
+          run: async () => {
+            const signedIn = await command(["sign-in", "openrouter"]);
+            if (signedIn.code !== 0) {
+              return false;
+            }
+            await readVoiceKey();
+            return S.voiceKeySet;
+          },
+          t: "Sign in to OpenRouter, or make an account",
+          wait: "Waiting for you to allow Life…",
+          why: "You didn't allow Life on OpenRouter.",
+        },
+      ],
+      running: false,
+      why: "",
+    };
+    void runFlow("voice");
+  }
+
+  /** Validates and saves a remote HTTPS connector origin so the phone QR becomes reachable. */
+  async function saveOrigin() {
+    const raw = S.origin.trim();
+    let parsed;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      S.originWhy =
+        "Enter a full https:// address, like https://life.example.com.";
+      draw();
+      return;
+    }
+    if (parsed.protocol !== "https:") {
+      S.originWhy =
+        "Use a reachable https:// address (not http:// or 127.0.0.1).";
+      draw();
+      return;
+    }
+    S.originWhy = "";
+    const out = await command([
+      "settings",
+      "set",
+      "connector.origin",
+      JSON.stringify(parsed.origin),
+      "--setup",
+    ]);
+    if (out.code !== 0) {
+      const err = out.error ?? "";
+      S.originWhy = err !== "" ? err : "Life couldn't save that address.";
+      draw();
+      return;
+    }
+    S.origin = parsed.origin;
+    await readState();
+    draw();
+  }
+
+  function hideCode() {
+    clearTimeout(S.codeTimer);
+    S.link = "";
+    S.code = "";
+    draw();
+  }
+
+  /** A fresh pairing link (`pair --link`) on his tap: its QR, the code in it, and gone after its 5 minutes. */
+  async function showCode() {
+    if (!Boolean(started())) {
+      return;
+    }
+    const rawProblem = /** @type {unknown} */ (phoneOriginProblem());
+    const problem = typeof rawProblem === "string" ? rawProblem : "";
+    if (problem !== "") {
+      S.saveWhy = problem;
+      draw();
+      return;
+    }
+    const out = await command(["pair", "--link"]);
+    const link = out.out.trim();
+    if (out.code !== 0 || link === "") {
+      const err = out.error ?? "";
+      S.saveWhy = err !== "" ? err : "Life couldn't make a code.";
+      draw();
+      return;
+    }
+    S.saveWhy = "";
+    // A fresh code starts the wait again: the "Not paired yet" help comes 3 minutes after it.
+    S.pairSince = pageNow();
+    S.link = link;
+    S.code = new URL(link).searchParams.get("code") ?? "";
+    draw();
+    clearTimeout(S.codeTimer);
+    S.codeTimer = Number(setTimeout(hideCode, 300_000));
+  }
+
+  /** The QR itself, drawn by the page's own server (`GET /qr`, behind the key): creams between the squares. */
+  async function showQr() {
+    /** @type {HTMLElement | null} */
+    const box = document.querySelector("#qr");
+    if (box === null || box.firstChild !== null) {
+      return;
+    }
+    const reply = await fetch(`/qr?text=${encodeURIComponent(S.link)}`, {
+      headers: { authorization: `Bearer ${S.key}` },
+    });
+    if (reply.ok) {
+      box.innerHTML = await reply.text();
+    }
+  }
+
+  return {
+    connectAll,
+    connectAnotherGoogle,
+    hideCode,
+    leaveAddress,
+    pickAi,
+    readFolders,
+    readFrom,
+    readVoiceKey,
+    readWebStatus,
+    runFlow,
+    saveOrigin,
+    showCode,
+    showQr,
+    startBackup,
+    startVoiceFlow,
+    webAction,
+    writeSetting,
+  };
+}
+
+export default null;
