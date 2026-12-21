@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
+
+import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
+import type { People } from "../people/read-people";
+import { voiceConfirmationRefOf } from "../people/voice-guesses";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
+import type { OwnerAnswer } from "./answer-owner-request";
+import { answerRequestForOwner as answerWith } from "./answer-owner-request";
+import { NO_SAID } from "./owner-request-context";
+import { isLaterOptions } from "./owner-request-version";
+import type { RequestForOwner } from "./requests-for-owner";
+import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
+
+const speakers =
+  await import("../../sources/voice-server/voice-server-speakers");
+const readPeopleModule = await import("../people/read-people");
+const VER = "0000000000000000";
+const DANA_ID = "00000000-0000-4000-8000-000000000001";
+const resolveDana = (s: string): string | null =>
+  s === DANA_ID ? "person:dana" : null;
+const item: NamingQueueItem = {
+  clips: [],
+  conversations: 1,
+  evidence: [],
+  id: "v1",
+  isLikely: false,
+  kind: "new_person",
+  likely: [DANA_ID],
+  name: null,
+  personId: null,
+  voices: [{ conversationId: "c1", jobId: "job-1", speakerLabel: "A" }],
+  words: 9,
+};
+const peopleWith = (
+  base: People,
+  nameOf: People["nameOf"],
+  resolve: (s: string) => string | null
+): People => ({
+  ...base,
+  nameOf,
+  names: new Map([["person:dana", "Dana"]]),
+  refOf: (r: string) => r,
+  resolve,
+  truth: { ...base.truth, people: [] },
+});
+const voiceRequest = (base: People, lookup = resolveDana): RequestForOwner => ({
+  ...NO_SAID,
+  about: [],
+  asker: "life",
+  at: null,
+  cardVersion: VER,
+  clips: [],
+  confirm: [],
+  context: "",
+  deadline: null,
+  draft: null,
+  goal: null,
+  group: "voice",
+  kind: "voice",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [...LIFE_OWNER_REQUESTS.voice.options],
+  question: "Who is this?",
+  ref: voiceConfirmationRefOf(
+    peopleWith(base, () => "Dana", lookup),
+    item
+  ),
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  since: null,
+  subject: null,
+  title: "Voice",
+});
+const answerRequest = (c: RequestForOwner, a: OwnerAnswer) =>
+  answerWith(
+    c,
+    isLaterOptions(a.options, c.group)
+      ? a
+      : { cardVersion: c.cardVersion, ...a },
+    "session"
+  );
+
+beforeEach(() => {
+  rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+});
+afterEach(() => {
+  rmSync(CORRECTIONS, { force: true });
+  rmSync(MATTER_LOG, { force: true });
+});
+
+test("someone else, named as a person lifelog knows by an id the card does not list, is assigned that id (life#963)", async () => {
+  const KOFI_ID = "00000000-0000-4000-8000-000000000002";
+  const base = await readPeopleModule.readPeople();
+  const resolve = (s: string) =>
+    ({ [DANA_ID]: "person:dana", Kofi: "person:kofi" })[s] ?? null;
+  const voice = voiceRequest(base, resolve);
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const names = spyOn(speakers, "readVoiceNames").mockResolvedValue({
+    [KOFI_ID]: "Kofi",
+  });
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    peopleWith(base, () => "Kofi", resolve)
+  );
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
+    personId: "p",
+  });
+  try {
+    await answerRequest(voice, { options: ["this-is"], person: "person:kofi" });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "assign", personId: KOFI_ID },
+      ],
+    ]);
+  } finally {
+    queue.mockRestore();
+    names.mockRestore();
+    people.mockRestore();
+    send.mockRestore();
+  }
+});
+
+// His report of 22 Nov: a voice that was his own could not be named him. Naming him assigns the voice server's owner id, never
+// a new person by his directory name.
+test("a voice named him is assigned to lifelog's owner, and refused before lifelog has heard him", async () => {
+  const base = await readPeopleModule.readPeople();
+  const voice = voiceRequest(base);
+  const queue = spyOn(speakers, "readNamingQueueNow").mockResolvedValue([item]);
+  const owner = spyOn(speakers, "readOwnerVoiceId").mockResolvedValue(
+    "owner-id"
+  );
+  const people = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    peopleWith(base, () => "Test Owner", resolveDana)
+  );
+  const send = spyOn(speakers, "answerNamingQueue").mockResolvedValue({
+    personId: "owner-id",
+  });
+  try {
+    await answerRequest(voice, { options: ["this-is"], person: "person:me" });
+    expect(send.mock.calls).toEqual([
+      [
+        [{ jobId: "job-1", speakerLabel: "A" }],
+        { kind: "assign", personId: "owner-id" },
+      ],
+    ]);
+    owner.mockResolvedValueOnce(undefined);
+    await expect(
+      answerRequest(voice, { options: ["this-is"], person: "person:me" })
+    ).rejects.toThrow("has not heard you");
+    expect(send.mock.calls.length).toBe(1);
+  } finally {
+    queue.mockRestore();
+    owner.mockRestore();
+    people.mockRestore();
+    send.mockRestore();
+  }
+});

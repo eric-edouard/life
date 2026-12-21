@@ -5641,7 +5641,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 17
+      "count": 15
     }
   },
   "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
@@ -6928,7 +6928,7 @@
   },
   "apps/server/src/memory/reads/your-move.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 12
+      "count": 11
     }
   },
   "apps/server/src/memory/reads/your-move.ts": {

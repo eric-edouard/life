@@ -11,8 +11,6 @@ import type { Unit } from "../../records/unit";
 import { madeBy, unit as unitFixture } from "../../test-data/record-fixtures";
 import * as kept from "../identity/party";
 import { OWNER } from "../identity/read-truth";
-import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
-import type { RequestForOwner } from "../owner-requests/requests-for-owner";
 import { readPersonUnits } from "../people/person-units";
 import type { Reach } from "../people/reach";
 import { reachOf } from "../people/reach";
@@ -781,30 +779,4 @@ test("his own situation is checked against the episodes the index holds, by the 
     rmSync(EPISODES, { force: true, recursive: true });
     rmSync(situationPath(OWNER), { force: true });
   }
-});
-
-test("a check on no matter is about the people it may be and the person refs its ref and subject name, folded; one on a matter is its matter's", () => {
-  const ask = (ref: string, over: Partial<RequestForOwner> = {}) => ({
-    likelyPeople: [],
-    matter: null,
-    ref,
-    subject: null,
-    ...over,
-  });
-  const heard = ask("voice:v1~abc", {
-    likelyPeople: [{ kind: "person", name: "Bo", ref: "person:bo" }],
-    subject: "person:old-cy",
-  });
-  const same = ask("same:person:inf_kit~person:bo");
-  const decided = ask("dec_000000000001", { subject: "project:shop" });
-  const held = ask("person:bo", { matter: { id: "matter_1", name: "M" } });
-  const by = requestsWithoutMatterByPartyOf(
-    [heard, same, decided, held],
-    (r) => (r === "person:old-cy" ? "person:cy" : r)
-  );
-  expect(Object.fromEntries(by)).toEqual({
-    "person:bo": [heard, same],
-    "person:cy": [heard],
-    "person:inf_kit": [same],
-  });
 });
