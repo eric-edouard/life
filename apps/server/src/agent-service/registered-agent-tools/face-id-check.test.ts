@@ -531,6 +531,46 @@ describe("request_owner_face_id wait loop, outcomes, ref resume, undo, and unava
     expect(afterUndo.status).toBe("pending");
   });
 
+  test("a second Face ID card on the same subject never reads the first card's verified answer", async () => {
+    const now = clock();
+    const askOn = async (why: string) => {
+      const { id } = await submitOwnerRequest(
+        OWNER_ASKER,
+        {
+          ...faceIdRequestOf(why, "Asked from Ask Life.", now),
+          subject: "project:home",
+        },
+        now,
+        undefined,
+        { verifiesOwner: true }
+      );
+      return id;
+    };
+    const first = await askOn("Read personal medical note");
+    const open = await readOpenRequestForOwner(first);
+    await answerWithResult(
+      first,
+      {
+        cardVersion: open.cardVersion,
+        options: ["confirm"],
+        ownerVerified: true,
+      },
+      answerCall(true)
+    );
+    const second = await askOn("Read bank balance");
+    const waited = await requestOwnerFaceId(
+      { ref: second },
+      ownerConnectorCaller(),
+      {
+        hasPhone: () => true,
+        pollMs: 50,
+        sleep: () => Promise.resolve(),
+        waitMs: 50,
+      }
+    );
+    expect(waited).toMatchObject({ ref: second, status: "pending" });
+  });
+
   test("returns answered_without_face_id for words-only, declined for plain no, withdrawn, and expired", async () => {
     const caller = ownerConnectorCaller();
     const baseNow = clock();

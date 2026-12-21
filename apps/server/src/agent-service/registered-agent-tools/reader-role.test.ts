@@ -27,7 +27,6 @@ const READER_TOOLS = [
   "read_assignment_question",
   "read_forwarded_owner_ask",
   "replace_matter_work_notes",
-  "request_owner_face_id",
   "set_assignment_wake_conditions",
   "submit_request_for_owner",
 ];

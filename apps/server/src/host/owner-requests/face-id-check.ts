@@ -2,7 +2,7 @@ import { clock, MIN } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
-import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { hasPairedPhone } from "../connector/oauth-store";
 
 // Generic Face ID confirmation tool (`request_owner_face_id`): asks one fixed card with the internal `verifiesOwner`
@@ -147,7 +147,7 @@ export async function waitForFaceId(
 ): Promise<Exclude<FaceIdResult, { status: "unavailable" }>> {
   const endMs = now().getTime() + waitMs;
   let current = now();
-  let d = readSubmittedRequestsByIds([id], current)[0];
+  let d = readSubmittedRequestById(id, current);
   if (!d) {
     throw notDone(`no Face ID check ${id}.`);
   }
@@ -156,7 +156,7 @@ export async function waitForFaceId(
     const remaining = endMs - current.getTime();
     await sleep(Math.min(pollMs, remaining));
     current = now();
-    d = readSubmittedRequestsByIds([id], current)[0];
+    d = readSubmittedRequestById(id, current);
     if (!d) {
       throw notDone(`no Face ID check ${id}.`);
     }
@@ -183,7 +183,7 @@ export async function requestOwnerFaceId(
   const now = opts.now ?? clock;
   const hasPhone = opts.hasPhone ?? hasPairedPhone;
   if (ref !== undefined) {
-    const d = readSubmittedRequestsByIds([ref], now())[0];
+    const d = readSubmittedRequestById(ref, now());
     if (d?.options.some((o) => o.verifiesOwner === true) !== true) {
       throw notDone(`${ref} is no Face ID check.`);
     }

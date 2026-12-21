@@ -100,7 +100,8 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
  */
 export const REQUEST_OWNER_FACE_ID = sharedWrite({
   access: "reversible",
-  allowedAgentRoles: ["main", "reader", "worker"],
+  // Never a stranger-started read-only turn: its card skips the gate (`submitOwnerRequest`).
+  allowedAgentRoles: ["main", "worker"],
   input: z
     .object({
       ref: z
@@ -127,7 +128,7 @@ export const REQUEST_OWNER_FACE_ID = sharedWrite({
     "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone: pass `why` (what is being confirmed), or `ref` to keep waiting. Off by default: use only when he asked; ending or changing that instruction is itself personal. Waits ~50 s; only `verified` is proof.",
     [
       "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired iPhone and waits ~50 s per call. Returns `status`: `verified` (confirmed with Face ID on his iPhone; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without Face ID; not proof), `withdrawn`, `expired`, `unavailable` (no paired iPhone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired iPhone and waits ~50 s per call. Returns `status`: `verified` (confirmed with Face ID on his iPhone; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without Face ID; not proof), `withdrawn`, `expired`, `unavailable` (no paired iPhone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,
