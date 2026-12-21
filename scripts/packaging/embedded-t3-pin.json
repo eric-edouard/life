@@ -73,7 +73,7 @@
     {
       "file": "0010-prompt-suggestions-allowlist.patch",
       "purpose": "The host-held setting promptSuggestionsOnThreads (thread-id prefixes, null for upstream default) scopes T3 prompt suggestions to matching threads only across single-thread adapters and Codex's shared session, so Life's main-session threads predict follow-ups while worker and read-only threads never fire post-turn sampling calls. Remove when upstream T3 supports per-thread prompt suggestion gating.",
-      "sha256": "f97cf246c9fa373fbd5f8920be2cd479d4733868ab813390dc9c6a856c92edb6"
+      "sha256": "3613f3e52290c3750fdb7b70dd20b003374861a25517eb3e0f82ab20253ab6d4"
     }
   ],
   "production": {

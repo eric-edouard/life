@@ -1,5 +1,5 @@
 diff --git a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
-index a2a879d7..e0a788f1 100644
+index a2a879d73..e0a788f14 100644
 --- a/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 +++ b/apps/server/src/orchestration-v2/Adapters/CodexAdapter.ts
 @@ -3178,6 +3178,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
@@ -22,7 +22,7 @@ index a2a879d7..e0a788f1 100644
              ) {
                return;
 diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
-index c89b61c9..ebce7ef0 100644
+index c89b61c93..5b128081e 100644
 --- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 +++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
 @@ -572,6 +572,21 @@ export const layerWithOptions = (
@@ -61,19 +61,37 @@ index c89b61c9..ebce7ef0 100644
              })),
            );
        // Read per turn, so the feedback instruction follows the setting without a restart.
-@@ -3806,7 +3823,9 @@ export const layerWithOptions = (
+@@ -3761,6 +3778,16 @@ export const layerWithOptions = (
+                   cause: `Provider ${adapter.driver} does not run the settings' tool hooks.`,
+                 });
+               }
++              const adapterCapabilities = yield* adapter.getCapabilities().pipe(
++                Effect.mapError(
++                  (cause) =>
++                    new ProviderSessionOpenError({
++                      instanceId: input.modelSelection.instanceId,
++                      providerSessionId: input.providerSessionId,
++                      cause,
++                    }),
++                ),
++              );
+               const prepared = yield* prepareMcpSession(
+                 input.threadId,
+                 input.modelSelection.instanceId,
+@@ -3806,7 +3833,10 @@ export const layerWithOptions = (
                      providerSessionId: input.providerSessionId,
                      modelSelection: input.modelSelection,
                      runtimePolicy: input.runtimePolicy,
 -                    promptSuggestions: promptSuggestionsEnabled,
-+                    promptSuggestions: adapter.capabilities.supportsMultipleProviderThreadsPerSession
++                    promptSuggestions: adapterCapabilities.sessions
++                      .supportsMultipleProviderThreadsPerSession
 +                      ? promptSuggestionsEnabled
 +                      : promptSuggestionsFor(input.threadId),
                      backgroundCompaction: backgroundCompactionEnabled,
                      toolHooks: sessionToolHooks,
                      ...(yield* hostSettings.pipe(
 diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
-index 6a083672..60f343c8 100644
+index 6a083672a..60f343c81 100644
 --- a/packages/contracts/src/settings.ts
 +++ b/packages/contracts/src/settings.ts
 @@ -1774,6 +1774,13 @@ export const ServerSettings = Schema.Struct({
@@ -91,7 +109,7 @@ index 6a083672..60f343c8 100644
      Schema.withDecodingDefault(Effect.succeed([])),
    ),
 diff --git a/packages/provider-core/src/server/ProviderAdapter.ts b/packages/provider-core/src/server/ProviderAdapter.ts
-index 1da4bf9b..5f577ee0 100644
+index 1da4bf9b6..5f577ee02 100644
 --- a/packages/provider-core/src/server/ProviderAdapter.ts
 +++ b/packages/provider-core/src/server/ProviderAdapter.ts
 @@ -604,6 +604,8 @@ export interface ProviderAdapterOpenSessionInput {
