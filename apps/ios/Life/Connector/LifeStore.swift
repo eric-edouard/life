@@ -118,6 +118,8 @@ final class LifeStore {
     private(set) var pairedOrigin: URL?
     /// Nonsecret identifier of the active pairing (`endpoint.clientID`), distinguishing Mac Link Macs on loopback.
     private(set) var pairedClientID: String?
+    /// Latest Live Activity push-to-start token from iOS, kept so fresh pairing or re-pairing submits it immediately.
+    @ObservationIgnored private var lastLiveActivityStartToken: String?
     /// Since when the newest reads have found Life out of reach.
     private(set) var lostSince: Date?
     /// When this phone first saw Life out of reach (`noteReach`): a path that is gone makes no read to date it.
@@ -688,6 +690,9 @@ final class LifeStore {
         await refresh()
         await refreshDesignCatalog()
         Task { await proveWebAddress() }
+        if let startToken = lastLiveActivityStartToken {
+            Task { await setLiveActivityToken(startToken, askId: nil) }
+        }
     }
 
     internal func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
@@ -702,6 +707,7 @@ final class LifeStore {
     /// Registers a Hey Life Live Activity token through Life's OAuth gateway (`PUT /live-activity-token`), bound to
     /// this phone's revocable OAuth client. A short background wake is enough.
     internal func setLiveActivityToken(_ hex: String, askId: UUID?) async {
+        if askId == nil { lastLiveActivityStartToken = hex }
         guard pairedOrigin != nil else { return }
         let taskID = Awake()
         taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-token") { taskID.end() }

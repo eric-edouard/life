@@ -685,3 +685,21 @@ test("unattributed pre-migration rows (client_id IS NULL) are dropped without se
   expect(pushed()).toEqual([]);
   expect(owedTokensOf(env.db, ASK, 99)).toEqual([]);
 });
+
+test("push-to-start retries with a fresh pairing check when Life is temporarily unavailable, sending to paired B and dropping revoked A on recovery", async () => {
+  const a = activities([10, 50]);
+  await a.tokenStored(PHONE, undefined, CLIENT_A);
+  await a.tokenStored(OTHER_PHONE, undefined, CLIENT_B);
+
+  pairStatus = () => "unavailable";
+  await mark(a, WAKE, false, ASK);
+  // Initial try failed closed: zero pushes sent, both start tokens retained for retry.
+  expect(pushed()).toEqual([]);
+  expect(listStartTokens(env.db).length).toBe(2);
+
+  // Life recovers reporting A revoked and B still paired; bounded retry delivers to B and drops A.
+  pairStatus = (clientId) => (clientId === CLIENT_A ? "revoked" : "paired");
+  await Bun.sleep(40);
+  expect(pushed()).toEqual(["start:listening@cc"]);
+  expect(listStartTokens(env.db).map((r) => r.token)).toEqual([OTHER_PHONE]);
+});

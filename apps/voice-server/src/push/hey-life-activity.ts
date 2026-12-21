@@ -242,6 +242,73 @@ export function heyLifeActivities(
     return status;
   };
 
+  /** Sends one push-to-start to an attributed token; returns `"retry"` only when Life auth is unavailable. */
+  const sendStartTo = async (
+    clientId: string | null,
+    token: string,
+    push: HeyLifeActivityPush,
+    wakeStart: number
+  ): Promise<"done" | "retry"> => {
+    const auth = await authorizeToken(
+      clientId,
+      token,
+      push.state.phase,
+      wakeStart
+    );
+    if (auth === "revoked") {
+      deleteStartToken(db, token);
+      return "done";
+    }
+    if (auth === "unavailable") {
+      return "retry";
+    }
+    if ((await sendTo(token, push, wakeStart)) === "gone") {
+      deleteStartToken(db, token);
+    }
+    return "done";
+  };
+
+  /** Retries push-to-start tokens blocked by an unavailable Life auth check while the ask is still listening. */
+  const retryStartPushes = async (
+    askId: string,
+    wakeStart: number,
+    push: HeyLifeActivityPush,
+    initial: readonly { clientId: string | null; token: string }[]
+  ) => {
+    let pending = [...initial];
+    for (const wait of retryMs) {
+      await Bun.sleep(wait);
+      const ask = readHeyLifeAsk(db, askId);
+      const latest = latestPushOf(ask?.latest);
+      if (
+        ask?.isOver === true ||
+        !latest ||
+        !("listening" in latest.state.phase)
+      ) {
+        return;
+      }
+      const nextPending: { clientId: string | null; token: string }[] = [];
+      await Promise.all(
+        pending.map(async (entry) => {
+          if (
+            (await sendStartTo(
+              entry.clientId,
+              entry.token,
+              push,
+              wakeStart
+            )) === "retry"
+          ) {
+            nextPending.push(entry);
+          }
+        })
+      );
+      pending = nextPending;
+      if (pending.length === 0) {
+        return;
+      }
+    }
+  };
+
   /** Sends ask `askId`'s latest state to each activity still owed it, or holds it for the first activity's token. */
   const flush = async (askId: string): Promise<HeyLifeTold> => {
     const ask = readHeyLifeAsk(db, askId);
@@ -571,26 +638,30 @@ export function heyLifeActivities(
         });
         return;
       }
+      const retryTokens: { clientId: string | null; token: string }[] = [];
       await Promise.all(
-        tokens.map(async ({ clientId, token }) => {
-          const auth = await authorizeToken(
-            clientId,
-            token,
-            push.state.phase,
-            wake.start
-          );
-          if (auth === "revoked") {
-            deleteStartToken(db, token);
-            return;
-          }
-          if (auth === "unavailable") {
-            return;
-          }
-          if ((await sendTo(token, push, wake.start)) === "gone") {
-            deleteStartToken(db, token);
+        tokens.map(async (entry) => {
+          if (
+            (await sendStartTo(
+              entry.clientId,
+              entry.token,
+              push,
+              wake.start
+            )) === "retry"
+          ) {
+            retryTokens.push(entry);
           }
         })
       );
+      if (retryTokens.length > 0 && retryMs.length > 0) {
+        void retryStartPushes(askId, wake.start, push, retryTokens).catch(
+          (error: unknown) =>
+            record(db, "apns.failed", {
+              about: "heyLife",
+              error: String(error),
+            })
+        );
+      }
     },
     /** The recording that holds the wake went to transcription: no more speech joins the ask. */
     transcribing(wakeStart: number): Promise<HeyLifeTold> {

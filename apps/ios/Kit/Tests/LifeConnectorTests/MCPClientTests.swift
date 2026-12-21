@@ -544,3 +544,39 @@ private func header(_ seen: Seen, _ name: String) -> String? {
     }
     await #expect(throws: URLError.self) { _ = try await tamperedClient.readArtifactPreview(ref, for: target) }
 }
+
+@Test func liveActivityTokenUsesPairedOAuthBearerAndFailsNotPairedOnRevoke() async throws {
+    let host = newHost()
+    let seen = Mutex<[(method: String, path: String, auth: String?, body: [String: String]?)]>([])
+    let mcp = client(host: host) { request in
+        let auth = request.headers.first { $0.key.lowercased() == "authorization" }?.value
+        seen.withLock {
+            $0.append((request.method, request.url.path, auth, request.json as? [String: String]))
+        }
+        return .json(#"{"stored":true}"#)
+    }
+    let api = MCPLifeAPI(client: mcp)
+    let token = String(repeating: "ab", count: 32)
+    let askId = try #require(UUID(uuidString: "11111111-2222-4333-8444-555555555555"))
+    try await api.setLiveActivityToken(token, askId: nil)
+    try await api.setLiveActivityToken(token, askId: askId)
+
+    let calls = seen.withLock { $0 }
+    #expect(calls.count == 2)
+    #expect(calls[0].method == "PUT")
+    #expect(calls[0].path == "/live-activity-token")
+    #expect(calls[0].auth == "Bearer access-1")
+    #expect(calls[0].body == ["token": token])
+    #expect(calls[1].body == ["askId": askId.uuidString, "token": token])
+
+    // Revoked phone receives 401 on the route and invalid_grant on token refresh -> MCPError.notPaired.
+    let revokedHost = newHost()
+    let revokedMcp = client(host: revokedHost) { request in
+        request.url.path.hasSuffix("/token")
+            ? Reply.json(#"{"error":"invalid_grant"}"#, status: 400)
+            : Reply(status: 401)
+    }
+    await #expect(throws: MCPError.notPaired) {
+        try await MCPLifeAPI(client: revokedMcp).setLiveActivityToken(token, askId: nil)
+    }
+}
