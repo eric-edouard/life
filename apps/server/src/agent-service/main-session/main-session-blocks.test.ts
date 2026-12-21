@@ -500,6 +500,20 @@ describe("visual block", () => {
         text: `Here is your breakdown.\n${fenced("visual", expectedBody)}`.trim(),
       });
 
+      // Buffered single-chunk visuals (both trailing newline and EOF without trailing newline) must emit `block`
+      // without flashing a transient `block_loading` signal.
+      const checkBuffered = async (buffered: string) => {
+        const res = await asked("Show buffered visual", (r) => {
+          t.fake.hear(r, { kind: "words", text: buffered });
+        });
+        expect(res.lines.filter((l) => l.kind === "block_loading")).toEqual([]);
+        expect(res.lines.filter((l) => l.kind === "block")).toEqual([
+          { block: expectedBody, kind: "block", type: "visual" },
+        ]);
+      };
+      await checkBuffered(`${fenced("visual", payload)}\n`);
+      await checkBuffered(fenced("visual", payload).trimEnd());
+
       // Also verify non-streaming checkedTextOf (used by follow-ups & delegated late replies).
       const late = await checkedTextOf(
         t.agentService.db,

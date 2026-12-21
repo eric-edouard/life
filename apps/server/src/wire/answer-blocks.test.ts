@@ -416,4 +416,62 @@ describe("visual block", () => {
       )
     ).toStrictEqual({ error: "shape" });
   });
+
+  test("blockSplitter suppresses opening for buffered single-chunk blocks (trailing newline or EOF) and emits once when streaming", () => {
+    const run = (chunks: string[]) => {
+      const events: string[] = [];
+      const s = blockSplitter({
+        block: (b) => {
+          events.push(`block:${b.kind}`);
+        },
+        opening: (kind) => {
+          events.push(`opening:${kind}`);
+        },
+        words: (w) => {
+          if (w.trim()) events.push(`words:${w.trim()}`);
+        },
+      });
+      for (const c of chunks) {
+        s.push(c);
+      }
+      s.end();
+      return events;
+    };
+
+    const body = JSON.stringify({ fallback: "ok", html: "<p>hi</p>" });
+
+    // Buffered single chunk with trailing newline: never flashes opening.
+    expect(run([`\`\`\`life:visual\n${body}\n\`\`\`\n`])).toStrictEqual([
+      "block:visual",
+    ]);
+
+    // Buffered single chunk with closing fence at EOF (no trailing newline): never flashes opening.
+    expect(run([`\`\`\`life:visual\n${body}\n\`\`\``])).toStrictEqual([
+      "block:visual",
+    ]);
+
+    // Streamed across chunks: emits opening once when the fence stays open, then block when closed.
+    expect(
+      run([
+        "```life:visual\n",
+        body.slice(0, 12),
+        `${body.slice(12)}\n`,
+        "```\n",
+      ])
+    ).toStrictEqual(["opening:visual", "block:visual"]);
+
+    // Chunk that closes block 1 and opens still-streaming block 2 emits opening once for block 2.
+    expect(
+      run([
+        "```life:visual\n",
+        `${body}\n\`\`\`\n\`\`\`life:visual\n`,
+        `${body}\n\`\`\`\n`,
+      ])
+    ).toStrictEqual([
+      "opening:visual",
+      "block:visual",
+      "opening:visual",
+      "block:visual",
+    ]);
+  });
 });

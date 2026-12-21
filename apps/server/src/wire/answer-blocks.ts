@@ -538,7 +538,12 @@ export function blockSplitter(on: {
 }) {
   let line = "";
   let isLineStart = true;
-  let fence: { body: string[]; close: RegExp; kind: string } | null = null;
+  let fence: {
+    body: string[];
+    close: RegExp;
+    kind: string;
+    notified: boolean;
+  } | null = null;
   /** A line of words, unless it holds a `life:` fence's marker (a block never passes unchecked). */
   const words = (text: string) => {
     if (text && !LIFE_FENCE.test(text)) {
@@ -561,8 +566,7 @@ export function blockSplitter(on: {
       const [, marks = "```", kind = ""] = open;
       // Closed by the same character, at least as many, alone on its line.
       const close = new RegExp(`^ {0,3}\\${marks[0]}{${marks.length},}\\s*$`);
-      fence = { body: [], close, kind };
-      on.opening?.(kind);
+      fence = { body: [], close, kind, notified: false };
     } else {
       words(`${whole}\n`);
     }
@@ -598,6 +602,16 @@ export function blockSplitter(on: {
       const all = line + rest;
       if (fence || (isLineStart && MAY_OPEN.test(all))) {
         line = all;
+        // Fire `opening` only when a fence remains genuinely open after this chunk (never for a buffered complete
+        // block, including one whose closing fence sits at EOF without a trailing newline).
+        if (
+          fence &&
+          !fence.notified &&
+          !fence.close.test(line.replace(QUOTE, ""))
+        ) {
+          fence.notified = true;
+          on.opening?.(fence.kind);
+        }
         return;
       }
       // Mid-line words stream up to a fence character; from it, the line waits for its end, so a marker split across

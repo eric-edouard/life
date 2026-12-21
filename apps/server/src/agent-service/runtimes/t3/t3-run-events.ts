@@ -205,6 +205,9 @@ export function runFollowerOf(
       if (i.messageId) {
         itemOfMessage.set(i.messageId, i.id);
       }
+      if (!published.has(i.id)) {
+        published.set(i.id, "");
+      }
       words(i.id, i.text ?? "");
       return;
     }

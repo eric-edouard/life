@@ -349,3 +349,103 @@ test("a run's todo_list item is its plan; another run's is ignored", () => {
     ],
   ]);
 });
+
+// Regression: an assistant_message item created with empty text must still register its offset (0) so subsequent
+// text-delta chunks stream immediately instead of being dropped until a full turn-item.updated arrives.
+test("empty-start assistant_message streams text-delta chunks from offset 0 without breaking snapshot dedup", () => {
+  const chunks: string[] = [];
+  const follower = runFollowerOf("msg_user", {
+    begun: () => undefined,
+    ended: () => undefined,
+    toolStarted: () => undefined,
+    update: (u) => {
+      if (u.kind === "words") {
+        chunks.push(u.text);
+      }
+    },
+    used: () => undefined,
+  });
+
+  follower.hear({
+    event: {
+      payload: {
+        activeAttemptId: "att_1",
+        id: "run_1",
+        ordinal: 1,
+        startedAt: null,
+        status: "running",
+        threadId: "thr_1",
+        userMessageId: "msg_user",
+      },
+      type: "run.updated",
+    },
+    kind: "event",
+    sequence: 1,
+  });
+
+  // Unregistered delta before the item exists is ignored (ownership unverified).
+  follower.hear({
+    chunk: "ignored",
+    id: "item_1",
+    kind: "text-delta",
+    offset: 0,
+    sequence: 2,
+    target: "turn-item",
+  });
+  expect(chunks).toEqual([]);
+
+  // Empty-start assistant_message registers both item_1 and message_1 at offset 0.
+  const emptyItem = {
+    id: "item_1",
+    messageId: "message_1",
+    providerTurnId: "pturn_1",
+    runId: "run_1",
+    status: "running",
+    text: "",
+    type: "assistant_message",
+  };
+  follower.hear({
+    event: { payload: emptyItem, type: "turn-item.updated" },
+    kind: "event",
+    sequence: 3,
+  });
+
+  // Both turn-item and message target deltas advance monotonically from offset 0.
+  follower.hear({
+    chunk: "```life:visual\n",
+    id: "item_1",
+    kind: "text-delta",
+    offset: 0,
+    sequence: 4,
+    target: "turn-item",
+  });
+  follower.hear({
+    chunk: '{"fallback":"ok","html":"<p>hi</p>"}',
+    id: "message_1",
+    kind: "text-delta",
+    offset: 15,
+    sequence: 5,
+    target: "message",
+  });
+
+  // A stale/duplicate empty snapshot after partial output must NOT reset the published offset.
+  follower.hear({
+    event: { payload: emptyItem, type: "turn-item.updated" },
+    kind: "event",
+    sequence: 6,
+  });
+  follower.hear({
+    chunk: "\n```",
+    id: "item_1",
+    kind: "text-delta",
+    offset: 51,
+    sequence: 7,
+    target: "turn-item",
+  });
+
+  expect(chunks).toEqual([
+    "```life:visual\n",
+    '{"fallback":"ok","html":"<p>hi</p>"}',
+    "\n```",
+  ]);
+});
