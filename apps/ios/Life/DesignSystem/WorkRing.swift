@@ -45,8 +45,7 @@ struct WorkRing: View {
 
     @ViewBuilder private var center: some View {
         if work.endedAt != nil {
-            Image(systemName: work.isDone ? "checkmark" : "xmark")
-                .font(.system(size: markSize * 0.95, weight: .bold))
+            Glyph(work.isDone ? .tick : .close, size: markSize)
                 .foregroundStyle(work.isDone ? Palette.ok : Palette.muted)
         } else {
             ProviderMark(driver: work.runsOn?.driver, size: markSize)
