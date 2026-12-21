@@ -229,7 +229,7 @@ private func entry(
         let p = HeyLifePresentation(HeyLifeState(wakes: [wake(0)], phase: phase, joinsUntil: t0))
         return (p.title, p.subline, p.glyph, p.action)
     }
-    #expect(shown(.listening) == ("Listening…", "You can keep talking.", .listening, nil))
+    #expect(shown(.listening) == ("Life is listening…", "You can keep talking.", .listening, nil))
     #expect(shown(.transcribing) == ("Transcribing…", nil, .transcribing, nil))
     #expect(shown(.answering(entry: 1, step: "Reading mail")) == ("Life is answering", "Reading mail", .answering, nil))
     #expect(

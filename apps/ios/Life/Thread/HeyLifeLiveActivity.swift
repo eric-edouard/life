@@ -49,8 +49,8 @@ final class HeyLifeLiveActivity {
             appEvent("hey_life.activity", ["outcome": "started", "state": Self.name(ask)])
             // The start draws silently: the alert lights the screen and sounds once, as the wake's notification did.
             let alert = AlertConfiguration(
-                title: "Hey Life", body: LocalizedStringResource(stringLiteral: HeyLifePresentation(ask).title),
-                sound: .default)
+                title: LocalizedStringResource(stringLiteral: HeyLifePresentation.heard),
+                body: LocalizedStringResource(stringLiteral: HeyLifePresentation(ask).title), sound: .default)
             let first = content(ask)
             Self.apply(.update(first, alert: alert), to: started.id)
         } catch {

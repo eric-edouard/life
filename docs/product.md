@@ -118,7 +118,7 @@ that safe.
 ### A "Hey Life" ask outside Life
 
 From the wake on, one Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the
-phone has one): Listening (the pendant's live level; "You can keep talking." only while Life would still join his
+phone has one): "Life is listening…" (after the owner's "Hey Life request heard" alert; the pendant's live level; "You can keep talking." only while Life would still join his
 speech), Transcribing…, Life is answering (its latest step), Life answered you (the answer's first line), or ended with
 the reason in full and its one action. One mark carries it, changing form: level bars, one writing line, Life's L
 breathing, a calm tick, or the flag. A tap opens the answer's entry, the action's screen, or the thread. An answer

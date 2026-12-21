@@ -416,8 +416,10 @@ enum HeyLifeLocalFeedback {
         }
         let shown = HeyLifePresentation(ask)
         let content = UNMutableNotificationContent()
-        content.title = shown.title
-        content.body = shown.subline ?? "Hey Life"
+        // Listening says what the wake's instant notification always said (the owner's words, 21 Dec 2026).
+        (content.title, content.body) =
+            ask.phase == .listening
+            ? (HeyLifePresentation.heard, HeyLifePresentation.listening) : (shown.title, shown.subline ?? "Hey Life")
         if isFirst {
             content.sound = .default
             content.interruptionLevel = .timeSensitive

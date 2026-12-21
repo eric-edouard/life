@@ -147,7 +147,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
         switch state.phase {
         case .listening:
             (title, subline, glyph, action, word) = (
-                "Listening…", "You can keep talking.", .listening, nil, "Listening"
+                Self.listening, "You can keep talking.", .listening, nil, "Listening"
             )
             entry = nil
         case .transcribing:
@@ -173,6 +173,10 @@ public struct HeyLifePresentation: Hashable, Sendable {
         level = glyph == .listening ? state.level : nil
         link = Self.link(entry: entry, action: action)
     }
+
+    /// The owner's words for a wake just heard (21 Dec 2026): the notification's title, and the listening line.
+    public static let heard = "Hey Life request heard"
+    public static let listening = "Life is listening…"
 
     static func link(entry: Int?, action: Action?) -> URL {
         let screen =
