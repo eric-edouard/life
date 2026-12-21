@@ -263,6 +263,20 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
 
     public func differs(_ shown: SettingValue) -> Bool { shown == value ? isChanged : shown != self.default }
 
+    /// Named choices for a structured value replace its raw editor or inline catalog.
+    public var menuChoices: [Choice]? {
+        guard let choices, !choices.isEmpty else { return nil }
+        guard
+            control == .page
+                || (control == .pills
+                    && choices.contains(where: {
+                        if case .record = $0.value { return true }
+                        return false
+                    }))
+        else { return nil }
+        return choices
+    }
+
     /// A value in words: a choice's label, a number with its unit, on or off, a list's items. Nil when not set.
     public func words(_ value: SettingValue) -> String? {
         if let choice = choices?.first(where: { $0.value == value }) { return choice.label }

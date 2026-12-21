@@ -2465,6 +2465,13 @@
       "value": null
     },
     {
+      "caption": "Optional. Ask Life follows Agents run on unless you choose a different model here.",
+      "choices": [
+        {
+          "label": "Use Agents run on",
+          "value": null
+        }
+      ],
       "control": {
         "editor": {
           "items": {
@@ -2532,14 +2539,14 @@
       },
       "default": null,
       "info": {
-        "default": "Every role follows Agents run on.",
+        "default": "Follows Agents run on.",
         "effect": "For example, keep Ask Life quick on a lighter model while other agents use a deeper one.",
-        "title": "Per role",
-        "what": "Overrides what a standing agent runs on, such as Ask Life's."
+        "title": "Ask Life model",
+        "what": "Choose a different model just for Ask Life. Other agents keep their usual model."
       },
       "isChanged": false,
       "key": "agentService.roleSelections",
-      "label": "Per role",
+      "label": "Ask Life model",
       "rules": ["leaves"],
       "section": "agents",
       "value": null

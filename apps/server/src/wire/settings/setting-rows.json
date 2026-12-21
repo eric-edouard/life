@@ -1333,14 +1333,14 @@
   },
   {
     "key": "agentService.roleSelections",
-    "label": "Per role",
+    "label": "Ask Life model",
     "section": "agents",
     "rules": ["leaves"],
     "info": {
-      "title": "Per role",
-      "what": "Overrides what a standing agent runs on, such as Ask Life's.",
+      "title": "Ask Life model",
+      "what": "Choose a different model just for Ask Life. Other agents keep their usual model.",
       "effect": "For example, keep Ask Life quick on a lighter model while other agents use a deeper one.",
-      "default": "Every role follows Agents run on."
+      "default": "Follows Agents run on."
     }
   },
   {

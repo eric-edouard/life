@@ -3,7 +3,9 @@ import { z } from "zod";
 import {
   readAgentChoices,
   selectionChoicesOf,
+  selectionLabelOf,
 } from "../../agent-service-reads/agent-choices";
+import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { SECOND } from "../../core/clock";
 import { gogJson } from "../../core/gog";
 import { isOn, off } from "../../core/outputs";
@@ -541,9 +543,15 @@ const readOpenRouterOverlay = (
     : undefined;
 };
 
+const hasAgentChoices = (d: SettingDefinition) =>
+  d.key === "agentService.defaultSelection" ||
+  d.key === "agentService.roleSelections";
+
 const overlayRowOf = (
   d: SettingDefinition,
-  overlay: OpenRouterOverlay | undefined
+  overlay: OpenRouterOverlay | undefined,
+  service: Settings["agentService"],
+  catalog: ReturnType<typeof readAgentChoices>
 ): {
   caption: string | undefined;
   choices: readonly { label: string; value: unknown }[] | undefined;
@@ -554,23 +562,50 @@ const overlayRowOf = (
   if (overlay && d.key === "openrouter.speed") {
     return { caption: overlay.speedCaption, choices: d.choices };
   }
-  if (d.key === "agentService.defaultSelection") {
-    // What T3 offers now (`AgentChoices`), never a list of Life's.
+  if (hasAgentChoices(d)) {
+    const provider = service?.setupProvider;
+    const setup =
+      provider === "codex"
+        ? "ChatGPT from setup"
+        : provider === "claudeAgent"
+          ? "Claude from setup"
+          : "None";
+    const choices = selectionChoicesOf(catalog);
+    if (d.key === "agentService.roleSelections") {
+      // Ask Life is the only standing role. Keep the existing page and write rules, including reset confirmation.
+      const inherited =
+        service?.defaultSelection || setup === "None"
+          ? "Use Agents run on"
+          : `Use ${setup}`;
+      const selected = selectionOf({ role: "main" });
+      const model =
+        selected?.model &&
+        catalog?.instances.some(
+          (i) =>
+            i.instanceId === selected.instanceId &&
+            i.models.some((m) => m.id === selected.model)
+        )
+          ? selectionLabelOf(selected, catalog)
+          : undefined;
+      return {
+        caption: model
+          ? `Selected model: ${model}. Change it here for Ask Life only.`
+          : "Optional. Ask Life follows Agents run on unless you choose a different model here.",
+        choices: [
+          { label: inherited, value: null },
+          ...choices.map(({ label, value }) => ({
+            label,
+            value: { main: value },
+          })),
+        ],
+      };
+    }
     return {
-      caption: d.caption,
-      choices: [
-        ...(d.choices ?? []).map((choice) => {
-          const provider = settings().agentService?.setupProvider;
-          if (!provider || provider === "none" || choice.value !== null)
-            return choice;
-          return {
-            ...choice,
-            label:
-              provider === "codex" ? "ChatGPT from setup" : "Claude from setup",
-          };
-        }),
-        ...selectionChoicesOf(readAgentChoices()),
-      ],
+      caption:
+        provider === "none" && !service?.defaultSelection
+          ? "Your memory account doesn’t cover agents. Connect an account in AI accounts on your computer, then choose it here."
+          : d.caption,
+      choices: [{ label: setup, value: null }, ...choices],
     };
   }
   return { caption: d.caption, choices: d.choices };
@@ -684,12 +719,15 @@ export async function readSettingsView(
       choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
     ],
   ]);
+  const catalog = defs.some(hasAgentChoices) ? readAgentChoices() : undefined;
   const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
     const { caption: rawCaption, choices: rawChoices } = overlayRowOf(
       d,
-      openRouterOverlay
+      openRouterOverlay,
+      current.agentService,
+      catalog
     );
     const caption =
       destinationCaptions.get(d.key) ??

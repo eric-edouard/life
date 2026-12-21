@@ -69,7 +69,11 @@ struct LiveSettingEditor: View {
                     change(.null)
                 }
             }
-            editor
+            if let choices = setting.menuChoices {
+                SettingChoices(setting: setting, choices: choices, value: setting.value) { change($0) }
+            } else {
+                editor
+            }
             if let failure { Text(failure).font(.line).foregroundStyle(Palette.flag) }
         }
         .disabled(life.isOutOfReach || setting.isUnavailable)

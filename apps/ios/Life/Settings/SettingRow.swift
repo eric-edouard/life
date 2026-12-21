@@ -17,6 +17,9 @@ struct SettingRow: View {
                     heading()
                     Text(GlanceCopy.unavailable).font(.line).foregroundStyle(Palette.muted)
                 }
+            } else if let choices = setting.menuChoices {
+                heading()
+                SettingChoices(setting: setting, choices: choices, value: value, change: change)
             } else {
                 control
             }
@@ -82,11 +85,28 @@ struct SettingRow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             SettingName(title: setting.label, info: setting.info, showInfo: showInfo)
             if showsCaption { caption }
-            DefaultLine(word: setting.words(setting.default) ?? Self.notSet, differs: differs) { change(.null) }
+            if setting.menuChoices == nil || differs {
+                DefaultLine(word: setting.words(setting.default) ?? Self.notSet, differs: differs) { change(.null) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// A value that is not set, in words.
     static let notSet = "Not set"
+}
+
+/// Match by the whole value. Different accounts can have the same model label.
+struct SettingChoices: View {
+    let setting: Setting
+    let choices: [Setting.Choice]
+    let value: SettingValue
+    let change: (SettingValue) -> Void
+
+    var body: some View {
+        let options = choices.map { ($0.value, $0.label) }
+        let current: [(SettingValue, String)] =
+            choices.contains { $0.value == value } ? [] : [(value, GlanceCopy.unavailable)]
+        RowMenu(title: setting.label, choices: current + options, selection: value, set: change)
+    }
 }
