@@ -61,6 +61,8 @@ struct LifeApp: App {
                 OmiUpdateStates()
             } else if HeyLifeStates.isSelected {
                 HeyLifeStates().stores(of: appDelegate)
+            } else if let ownerVoice = OwnerVoiceDemo.selected {
+                OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate)
             } else if let demo = PendantDemo.selected {
                 PendantDemo(state: demo).stores(of: appDelegate)
             } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {

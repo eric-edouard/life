@@ -74,6 +74,15 @@ import Testing
     checks.reset()
     checks.resolve(oldServer, hasProfile: true)
     #expect(checks.hasProfile == nil)
+    #expect(!checks.isThin)
+
+    let thinTicket = checks.begin()
+    checks.resolve(thinTicket, hasProfile: true, isThin: true)
+    #expect(checks.hasProfile == true)
+    #expect(checks.isThin)
+    let fullTicket = checks.begin()
+    checks.resolve(fullTicket, hasProfile: true, isThin: false)
+    #expect(!checks.isThin)
 }
 
 @Test func preflightOnlyReusesTheFreshLinkedDevice() throws {

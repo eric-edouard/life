@@ -12,6 +12,10 @@ struct ReadAlong: View {
     var isDimmedBeforePlay = true
     /// Circular 44 pt Play disc with inline playback progress and controls beside the transcript.
     var isVoiceCard = false
+    /// Start playback automatically when this clip appears (used by the owner voice clip sheet).
+    var autoplays = false
+    /// Fallback label shown beside the Play disc when a clip has audio but no transcript text.
+    var audioOnlyLabel: String?
     /// Optional action to cycle to another clip of the same voice.
     var anotherMoment: (() -> Void)?
     /// Reads a chat note's bytes (`MessagingStore.readChatFile(token:form: .playable)`); a clip needs none.
@@ -52,11 +56,18 @@ struct ReadAlong: View {
                     precedingLine(before)
                 }
 
-                ReadAlongWords(
-                    source: source, isCurrent: isCurrent, isDimmedBeforePlay: isDimmedBeforePlay
-                ) { begin(at: $0) }
-                .font(isVoiceCard ? .threadBody : .body15)
-                .padding(.top, isVoiceCard ? Metrics.Spacing.optical : Metrics.Spacing.s)
+                if !source.text.isEmpty {
+                    ReadAlongWords(
+                        source: source, isCurrent: isCurrent, isDimmedBeforePlay: isDimmedBeforePlay
+                    ) { begin(at: $0) }
+                    .font(isVoiceCard ? .threadBody : .body15)
+                    .padding(.top, isVoiceCard ? Metrics.Spacing.optical : Metrics.Spacing.s)
+                } else if let audioOnlyLabel {
+                    Text(isPlaying ? "Playing clip…" : audioOnlyLabel)
+                        .font(.bodyStrong)
+                        .foregroundStyle(isCurrent ? Palette.fg : Palette.muted)
+                        .padding(.top, Metrics.Spacing.s)
+                }
 
                 if isVoiceCard, isCurrent {
                     Rectangle()
@@ -87,6 +98,9 @@ struct ReadAlong: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: id) {
+            if autoplays, source.audio != nil, !isCurrent { begin(at: 0) }
         }
         .onDisappear {
             fetch?.cancel()
