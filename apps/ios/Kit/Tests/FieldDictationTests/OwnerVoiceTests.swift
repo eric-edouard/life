@@ -237,8 +237,8 @@ import Testing
     #expect(session.totalExemplars == 2)
     #expect(!session.isReady)
     #expect(session.isStillLearning)
-    #expect(session.endHeadline == "Life is still learning your voice.")
-    #expect(session.endDetail == "When Life asks if a recording is yours, let it know.")
+    #expect(session.endHeadline == "Needs more clips")
+    #expect(session.endDetail == "Confirm a few more when prompted.")
 
     // One source of truth: ready vs still-learning both come from the verified total, not this run's confirmations.
     // Starting at 2 and confirming 1 clip reaches verified total 3 -> Ready.
@@ -253,8 +253,8 @@ import Testing
     #expect(oneConfirmToReady.totalExemplars == 3)
     #expect(oneConfirmToReady.isReady)
     #expect(!oneConfirmToReady.isStillLearning)
-    #expect(oneConfirmToReady.endHeadline == "Life knows your voice better.")
-    #expect(oneConfirmToReady.endDetail == "Try saying “Hey Life” and asking a question.")
+    #expect(oneConfirmToReady.endHeadline == "Voice updated")
+    #expect(oneConfirmToReady.endDetail == "Try saying “Hey Life”.")
 
     // If final GET /owner-voice fails (nil) or omits exemplars, never show a count or claim anything was saved.
     var offlineEnd = OwnerVoiceClipSession(clips: Array(clips.prefix(3)), initialExemplars: 1)
@@ -270,8 +270,8 @@ import Testing
     #expect(offlineEnd.totalExemplars == nil)
     #expect(!offlineEnd.isReady)
     #expect(offlineEnd.isStillLearning)
-    #expect(offlineEnd.endHeadline == "Life is still learning your voice.")
-    #expect(offlineEnd.endDetail == "When Life asks if a recording is yours, let it know.")
+    #expect(offlineEnd.endHeadline == "Needs more clips")
+    #expect(offlineEnd.endDetail == "Confirm a few more when prompted.")
 
     // Request failure during confirm skips silently without counting; 0 confirmations goes straight to `.finished`
     // and never implies anything was saved.
@@ -286,8 +286,8 @@ import Testing
     #expect(failedConfirm.totalExemplars == 1)
     #expect(!failedConfirm.isReady)
     #expect(failedConfirm.isStillLearning)
-    #expect(failedConfirm.endHeadline == "Life is still learning your voice.")
-    #expect(failedConfirm.endDetail == "When Life asks if a recording is yours, let it know.")
+    #expect(failedConfirm.endHeadline == "Needs more clips")
+    #expect(failedConfirm.endDetail == "Confirm a few more when prompted.")
 }
 
 @Test func wakeSeedRequiresASeparateBoundedSaveOnThePairedComputer() throws {

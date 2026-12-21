@@ -116,7 +116,7 @@ struct OwnerVoiceClipsSheet: View {
         case .finishing:
             VStack(spacing: Metrics.Spacing.m) {
                 Spinner()
-                Text("Updating your voice samples…")
+                Text("Saving…")
                     .font(.line)
                     .foregroundStyle(secondaryInk)
             }
@@ -258,8 +258,7 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     private func heardLine(for clip: OwnerVoiceCandidate) -> String {
-        let day = Self.formatDay(clip.day)
-        return day.isEmpty ? "" : "Heard \(day)"
+        Self.formatDay(clip.day)
     }
 
     private static func formatDay(_ raw: String) -> String {

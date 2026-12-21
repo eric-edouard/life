@@ -232,13 +232,13 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
     public var isStillLearning: Bool { !isReady }
 
     public var endHeadline: String {
-        isReady ? "Life knows your voice better." : "Life is still learning your voice."
+        isReady ? "Voice updated" : "Needs more clips"
     }
 
     public var endDetail: String {
         isReady
-            ? "Try saying “Hey Life” and asking a question."
-            : "When Life asks if a recording is yours, let it know."
+            ? "Try saying “Hey Life”."
+            : "Confirm a few more when prompted."
     }
 
     @discardableResult

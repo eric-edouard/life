@@ -70,11 +70,11 @@ private struct VoiceOffer: View {
             }
             if offersSetup {
                 if isThinOffer {
-                    Text("Teach Life your voice").font(.heading)
-                    Text("Listen to a few short clips or add a sample so Life recognizes you.")
+                    Text("Confirm your voice").font(.heading)
+                    Text("Confirm a few clips or record one with your pendant.")
                         .font(.line).foregroundStyle(Palette.muted)
                     HStack {
-                        Button("Teach voice") {
+                        Button("Review clips") {
                             status = nil
                             door.open(.settings(.ownerVoice))
                         }.buttonStyle(.pill(.filled, size: .row))
@@ -449,15 +449,13 @@ private struct OwnerVoiceSetup: View {
         let hasEnoughClips = candidates.count >= OwnerVoiceCandidate.minimumToOffer
         VStack(spacing: Metrics.Spacing.xl) {
             VStack(spacing: Metrics.Spacing.m) {
-                Text("Teach Life your voice")
+                Text("Confirm your voice")
                     .font(.onboardingTitle)
                     .accessibilityIdentifier("ownerVoice.thinTitle")
-                Text(
-                    "Life sometimes misses your requests. Help it recognize you by confirming which recordings are yours."
-                )
-                .font(.onboardingLead)
-                .foregroundStyle(thinSecondaryInk)
-                .fixedSize(horizontal: false, vertical: true)
+                Text("Confirm a few clips so Life recognizes you.")
+                    .font(.onboardingLead)
+                    .foregroundStyle(thinSecondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, Metrics.Spacing.s)
 
@@ -465,11 +463,11 @@ private struct OwnerVoiceSetup: View {
                 if checkingCandidates {
                     HStack(spacing: Metrics.Spacing.s) {
                         Spinner(size: .small)
-                        Text("Checking recent requests…").font(.line).foregroundStyle(thinSecondaryInk)
+                        Text("Checking recent clips…").font(.line).foregroundStyle(thinSecondaryInk)
                     }
                 }
                 if hasEnoughClips {
-                    Button("Review recordings") {
+                    Button("Review clips") {
                         openClipsSheet()
                     }
                     .buttonStyle(.pill(.filled))
@@ -483,7 +481,7 @@ private struct OwnerVoiceSetup: View {
                     .accessibilityIdentifier("ownerVoice.addPendantSample")
                 }
                 if !checkingCandidates && !hasEnoughClips && !hasKnownPendant {
-                    Text("When Life asks if a recording is yours, let it know.")
+                    Text("Confirm a few more clips when prompted.")
                         .font(.line).foregroundStyle(thinSecondaryInk)
                 }
             }
@@ -491,7 +489,7 @@ private struct OwnerVoiceSetup: View {
             if hasKnownPendant {
                 VStack(spacing: Metrics.Spacing.m) {
                     if feedbackEnabled {
-                        Text("Your iPhone shows when Life hears “Hey Life”.")
+                        Text("Instant feedback is on.")
                             .font(.line)
                             .foregroundStyle(thinSecondaryInk)
                             .fixedSize(horizontal: false, vertical: true)
