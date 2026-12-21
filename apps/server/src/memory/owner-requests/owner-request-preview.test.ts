@@ -331,7 +331,9 @@ test("requestShownOf mirrors phone hiding of put-off options, recommended orderi
       undefined,
       "tap"
     )
-  ).toContain("Footer: Add: it goes in your calendar with these reminders.");
+  ).toContain(
+    "Footer: Add blocks busy time with popup reminders. No guests or email."
+  );
 });
 
 test("submitOwnerRequest without previewed returns shown matching requestShownOf", async () => {
