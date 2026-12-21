@@ -227,11 +227,11 @@
   },
   {
     "after": [
-      "[\"deviceToken\",\"lifeToken\",\"macToken\",\"identitySecret\"]"
+      "[\"deviceToken\",\"lifeToken\",\"macToken\",\"identitySecret\",\"pairedPhoneCheckToken\"]"
     ],
     "before": ["[\"deviceToken\",\"macToken\",\"identitySecret\"]"],
     "key": "const:MINTED",
-    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1)"
+    "ruling": "approved Round-1 change 7: voice auth through the scoped lifeToken (H1). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added pairedPhoneCheckToken for loopback /paired-phones/:clientId revocation check."
   },
   {
     "after": null,
@@ -1189,12 +1189,12 @@
     "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then the owner's word on Hey Life (19 Dec 2026): \"that should be a user preference anyways\"; `heyLife` is off by default. And on how a Hey Life clip is transcribed (19 Dec 2026): \"hey life on local stt vs MAI is user preference\"; `heyLifeTranscriber` is `local` by default."
   },
   {
-    "after": ["sha256:a6b58b3746affba5"],
+    "after": ["sha256:d85e0f8aa867295c"],
     "before": [
       "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/live-words/token\",\"/switches\"]"
     ],
     "key": "const:UNSEARCHED",
-    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store). Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated unsearched voice server routes at batch snapshot 6fcba10323. On 21 Dec 2026 the owner also approved skipping search reindexing after /owner-voice/candidates and /dictation/hey-life/verified requests (#4351, #4340)."
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store). Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated unsearched voice server routes at batch snapshot 6fcba10323. On 21 Dec 2026 the owner also approved skipping search reindexing after /owner-voice/candidates and /dictation/hey-life/verified requests (#4351, #4340). Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added /notifications/live-activity-tokens to UNSEARCHED because APNs token deletion stores nothing searchable."
   },
   {
     "after": null,
@@ -1964,10 +1964,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out."
   },
   {
-    "after": ["4"],
+    "after": ["5"],
     "before": ["2"],
     "key": "const:CATALOG",
-    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4."
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4. Owner locked decisions in plan/2026-12-21-generative-ui.md on 2026-12-21 (PR #4496): added visual answer block and bumped CATALOG from 4 to 5."
   },
   {
     "after": ["[\"alert\",\"sensitive\"]"],
@@ -3187,10 +3187,10 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
   },
   {
-    "after": ["sha256:3f408d57e4296f6e"],
+    "after": ["sha256:2543732be89d219b"],
     "before": ["sha256:10886c8ca1444f39"],
     "key": "const:VOICE_SERVER_WRITES",
-    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs."
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs. Owner approved plan/2026-12-21-revoke-live-activity-tokens.md Option A on 2026-12-21 (PR #4497): added PUT /notifications/live-activity-token and DELETE /notifications/live-activity-tokens to VOICE_SERVER_WRITES."
   },
   {
     "after": null,
