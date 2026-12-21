@@ -459,6 +459,19 @@ const nextLookOf = (
   };
 };
 
+const hasAnswerWordTitleOrGoal = (a: MutateAction): boolean =>
+  (a.title !== undefined && isAnswerWord(a.title)) ||
+  (a.goal !== undefined && isAnswerWord(a.goal));
+
+const nextMutateFieldsOf = (a: MutateAction, existing?: MatterNow) => ({
+  goal: a.goal ?? existing?.goal,
+  nextStep: a.nextStep ?? existing?.nextStep,
+  steps: a.steps,
+  title: a.title ?? existing?.title,
+  unknowns: a.unknowns,
+  watch: a.watch ?? existing?.watch,
+});
+
 function validateMutateAction(
   a: MutateAction,
   ctx: BuildContext
@@ -478,10 +491,7 @@ function validateMutateAction(
   if (unread.length > 0) {
     return reject("unverified_sources", existing?.id, { missing: unread });
   }
-  if (
-    (a.title !== undefined && isAnswerWord(a.title)) ||
-    (a.goal !== undefined && isAnswerWord(a.goal))
-  ) {
+  if (hasAnswerWordTitleOrGoal(a)) {
     return reject("answer_word_title", existing?.id);
   }
   const replyRejection = replyRejectionOf(a, existing, sources, ctx.items);
@@ -491,14 +501,7 @@ function validateMutateAction(
   const bad = unsupportedOf(sources, ctx.readInRun, {
     at: ctx.at,
     existing,
-    next: {
-      goal: a.goal ?? existing?.goal,
-      nextStep: a.nextStep ?? existing?.nextStep,
-      steps: a.steps,
-      title: a.title ?? existing?.title,
-      unknowns: a.unknowns,
-      watch: a.watch ?? existing?.watch,
-    },
+    next: nextMutateFieldsOf(a, existing),
   });
   return bad
     ? reject(bad.reason, existing?.id, bad)
@@ -590,12 +593,11 @@ function buildMutateDrafts(
   return drafts;
 }
 
-function targetOf(
+function primarySourceOf(
   a: MutateAction,
   existing: MatterNow | undefined,
-  sources: readonly RawRef[],
-  { at, items }: Pick<BuildContext, "at" | "items">
-) {
+  sources: readonly RawRef[]
+): RawRef {
   const primaryRef = a.action === "open" ? a.primary : undefined;
   const primary =
     existing?.primary ??
@@ -604,26 +606,36 @@ function targetOf(
   if (!primary) {
     throw new Error("matter action has no primary source");
   }
-  let watchNow = existing?.watch;
-  if (a.watch !== undefined) {
-    watchNow = a.watch ? { ...a.watch, since: at } : undefined;
+  return primary;
+}
+
+function watchNowOf(
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  at: string
+) {
+  if (a.watch === undefined) {
+    return existing?.watch;
   }
+  return a.watch ? { ...a.watch, since: at } : undefined;
+}
+
+function targetOf(
+  a: MutateAction,
+  existing: MatterNow | undefined,
+  sources: readonly RawRef[],
+  { at, items }: Pick<BuildContext, "at" | "items">
+) {
+  const primary = primarySourceOf(a, existing, sources);
+  const matterKey = a.matterKey ?? existing?.matterKey;
+  const inferredPeople = replyPeopleOf(matterKey, existing, sources, items);
   return {
     matterId:
       existing?.id ?? matterIdOf(a.matterKey ?? primary.ref, primary.ref),
-    people:
-      replyPeopleOf(
-        a.matterKey ?? existing?.matterKey,
-        existing,
-        sources,
-        items
-      ) ??
-      a.people ??
-      existing?.people ??
-      [],
+    people: inferredPeople ?? a.people ?? existing?.people ?? [],
     primary,
     projects: a.projects ?? existing?.projects ?? [],
-    watchNow,
+    watchNow: watchNowOf(a, existing, at),
   };
 }
 

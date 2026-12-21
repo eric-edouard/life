@@ -314,14 +314,9 @@ export function readPeriodEvents(
   return { events: events.filter(isPeopleEvent), failed };
 }
 
-/**
- * Reads only the sources and monthly slices needed for `monthsByChat` (`source|chat` -> months),
- * discarding unrelated chats after each one-month slice so multi-year reads stay bounded in memory.
- */
-export function readPeriodEventsForChats(
-  monthsByChat: ReadonlyMap<string, Iterable<string>>,
-  deps: PeriodDeps = livePeriodDeps()
-) {
+function groupMonthsBySource(
+  monthsByChat: ReadonlyMap<string, Iterable<string>>
+): Map<string, { chats: Set<string>; months: Set<string> }> {
   const bySource = new Map<
     string,
     { chats: Set<string>; months: Set<string> }
@@ -342,6 +337,41 @@ export function readPeriodEventsForChats(
       entry.months.add(m);
     }
   }
+  return bySource;
+}
+
+function readSourceChatEvents(
+  sourceName: Parameters<PeriodDeps["read"]>[0],
+  entry: { chats: Set<string>; months: Set<string> },
+  deps: PeriodDeps
+): SourceEvent[] {
+  const seenIds = new Set<string>();
+  const kept: SourceEvent[] = [];
+  for (const slice of monthSlicesOf(entry.months)) {
+    for (const e of deps.read(sourceName, slice.since, slice.before)) {
+      if (!(isPeopleEvent(e) && entry.chats.has(`${e.source}|${e.chat}`))) {
+        continue;
+      }
+      const dedupKey = `${e.chat}\0${e.id}`;
+      if (seenIds.has(dedupKey)) {
+        continue;
+      }
+      seenIds.add(dedupKey);
+      kept.push(e);
+    }
+  }
+  return kept;
+}
+
+/**
+ * Reads only the sources and monthly slices needed for `monthsByChat` (`source|chat` -> months),
+ * discarding unrelated chats after each one-month slice so multi-year reads stay bounded in memory.
+ */
+export function readPeriodEventsForChats(
+  monthsByChat: ReadonlyMap<string, Iterable<string>>,
+  deps: PeriodDeps = livePeriodDeps()
+) {
+  const bySource = groupMonthsBySource(monthsByChat);
   const failed: string[] = [];
   const events: SourceEvent[] = [];
   for (const s of deps.sources()) {
@@ -349,24 +379,8 @@ export function readPeriodEventsForChats(
     if (!entry || entry.months.size === 0) {
       continue;
     }
-    const slices = monthSlicesOf(entry.months);
-    const seenIds = new Set<string>();
-    const kept: SourceEvent[] = [];
     try {
-      for (const slice of slices) {
-        for (const e of deps.read(s.name, slice.since, slice.before)) {
-          if (!(isPeopleEvent(e) && entry.chats.has(`${e.source}|${e.chat}`))) {
-            continue;
-          }
-          const dedupKey = `${e.chat}\0${e.id}`;
-          if (seenIds.has(dedupKey)) {
-            continue;
-          }
-          seenIds.add(dedupKey);
-          kept.push(e);
-        }
-      }
-      for (const e of kept) {
+      for (const e of readSourceChatEvents(s.name, entry, deps)) {
         events.push(e);
       }
     } catch {

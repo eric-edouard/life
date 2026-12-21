@@ -123,22 +123,19 @@ type RevisedControl = (
   source?: OwnerInstruction
 ) => OwnerInstruction["effect"];
 
-const revisedControlOf: RevisedControl = (
-  r: Request,
-  source?: OwnerInstruction
-): OwnerInstruction["effect"] => {
-  if (r.effect === undefined) {
-    return source?.effect;
-  }
-  if (r.effect === "none") {
+const alertSpecOf = (r: Request, source?: OwnerInstruction) => {
+  if (r.effect !== "alert") {
     return undefined;
   }
   const supplied = r.restore === undefined ? r.alert : undefined;
-  const spec =
-    r.effect === "alert" ? (supplied ?? source?.effect?.spec) : undefined;
-  if (r.effect === "alert" && !spec && r.until !== "now") {
+  const spec = supplied ?? source?.effect?.spec;
+  if (!spec && r.until !== "now") {
     throw notDone("An alert needs a matching filter. Ask Life to set it up.");
   }
+  return spec;
+};
+
+const controlTimingOf = (r: Request, source?: OwnerInstruction) => {
   // Its timing is the request's when it names any, else (an edit that restates the effect, or a restore) the line it
   // replaces, like an alert's spec; a `batch` with none (Settings' "Group into one" tap) is one daily bundle.
   const named =
@@ -155,6 +152,21 @@ const revisedControlOf: RevisedControl = (
         ? timing?.times
         : undefined;
   const home = r.effect === "later" ? timing?.home : undefined;
+  return { home, times };
+};
+
+const revisedControlOf: RevisedControl = (
+  r: Request,
+  source?: OwnerInstruction
+): OwnerInstruction["effect"] => {
+  if (r.effect === undefined) {
+    return source?.effect;
+  }
+  if (r.effect === "none") {
+    return undefined;
+  }
+  const spec = alertSpecOf(r, source);
+  const { home, times } = controlTimingOf(r, source);
   return {
     about: r.about ?? r.scope,
     kind: r.effect,
