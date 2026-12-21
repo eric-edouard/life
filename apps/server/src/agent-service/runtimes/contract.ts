@@ -20,6 +20,7 @@ export class PrePromptCancelled extends Error {}
 
 /** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used, failed or not (none when the runtime can't say). */
 export interface RunEnd {
+  failure?: "provider" | "stream" | "host";
   /** Its session no longer fits its model's window, and the runtime could not compact it. */
   isContextFull?: boolean;
   ok: boolean;

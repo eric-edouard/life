@@ -2,7 +2,12 @@ import { SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { lifeRefsOf } from "../../memory/refs/refs";
 import type { MainSessionAnswer } from "../../wire/main-session-wire";
-import { COULD_NOT_FINISH, errorAnswerOf } from "../../wire/main-session-wire";
+import {
+  COULD_NOT_FINISH,
+  NO_ANSWER,
+  RUN_FAILURE,
+  errorAnswerOf,
+} from "../../wire/main-session-wire";
 import type { Run, RunEnd, Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
@@ -21,7 +26,7 @@ export const COULD_NOT_START =
 /** What he sees on an ask his Stop ended. */
 export const STOPPED = "You stopped this.";
 /** How long a cancelled run has to end before its session is stopped, then how long that has. */
-const STOP_WAIT = 10 * SECOND;
+export const STOP_WAIT = 10 * SECOND;
 
 /** Logs a runtime's refused cancel or stop: the wait after it goes on either way. */
 export const notEnded = (what: "cancel" | "stop") => (error: unknown) =>
@@ -40,7 +45,8 @@ export async function settleMainSessionAnswer(
   heard: ReturnType<typeof hearAnswer>,
   state: TurnState,
   entry: number,
-  isOwnFailure = false
+  isOwnFailure = false,
+  isStoppedByOwner = false
 ): Promise<{
   answer: MainSessionAnswer;
   write: (txDb: AgentService["db"]) => void;
@@ -50,7 +56,7 @@ export async function settleMainSessionAnswer(
     write: (txDb: AgentService["db"]) => endEntryWith(txDb, entry, why, true),
   });
   if (!end.ok) {
-    if (end.why === "cancelled") {
+    if (isStoppedByOwner) {
       return failed(STOPPED);
     }
     if (end.why === COULD_NOT_START) {
@@ -61,7 +67,13 @@ export async function settleMainSessionAnswer(
       what: "main.failed",
       why: end.why ?? "no reason",
     });
-    return failed(isOwnFailure ? COULD_NOT_START : COULD_NOT_FINISH);
+    return failed(
+      end.failure
+        ? RUN_FAILURE[end.failure]
+        : isOwnFailure
+          ? COULD_NOT_START
+          : COULD_NOT_FINISH
+    );
   }
   const words = await heard.text();
   // A reaction has no text of its own. A spoken notification needs a settled preview.
@@ -69,8 +81,8 @@ export async function settleMainSessionAnswer(
     state.words[0]?.isSpoken && heard.reaction && !words.trim()
       ? `Life replied with ${heard.reaction}.`
       : words;
-  if (!(text || heard.reaction)) {
-    return failed("Life gave no answer.");
+  if (!(text.trim() || heard.reaction)) {
+    return failed(NO_ANSWER);
   }
   const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
   return {

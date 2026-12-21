@@ -445,7 +445,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           abort();
         }
         for (const a of active.values()) {
-          a.cut({ ok: false, why: `the embedded T3 server ended (${code})` });
+          a.cut({
+            failure: "host",
+            ok: false,
+            why: `the embedded T3 server ended (${code})`,
+          });
         }
       });
       return r;
@@ -1042,6 +1046,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       // A lost stream ends the turn once, whatever its runs or tasks owe (Life stops what is left).
       if (item.kind === "ended") {
         finish({
+          failure: "stream",
           ok: false,
           why: `the embedded T3 server ended the thread's stream: ${item.why}`,
         });

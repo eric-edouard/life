@@ -251,10 +251,15 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     try await until { thread.entries.first?.phase == .failed }
     let first = try #require(life.askedRequests.withLock { $0.first })
     #expect(thread.entries.first?.isInterrupted == true)
+    let failed =
+        #"{"id":4,"at":"2026-03-01T10:00:00Z","words":"Compare the two offers","error":"Interrupted","canContinue":true,"handed":[{"kind":"research","running":false}],"refs":[],"reactions":[]}"#
+    thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(failed.utf8))])
+    #expect(thread.entries.first?.handed?.first?.presentation == .assigned)
     thread.askAgain(cut, screen: MainSessionScreen())
     #expect(thread.entries.map(\.phase) == [.failed])
     life.asked = { _ in reply }
     thread.continueAsk(cut, screen: MainSessionScreen())
+    thread.continueAsk(cut, screen: MainSessionScreen())  // A second tap before redraw.
     try await until { thread.entries.last?.phase == .answered }
     let next = try #require(life.askedRequests.withLock { $0.last })
     #expect(first.continues == nil && next.continues == 4 && next.words == "Continue")

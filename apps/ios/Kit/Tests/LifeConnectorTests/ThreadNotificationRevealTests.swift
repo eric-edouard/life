@@ -108,7 +108,9 @@ private func entryJSON(
                 {"kind": "reply", "running": false, "matter": "mat_2", "matterStatus": "waiting_on_someone"},
                 {"kind": "lookup", "running": false, "matter": "mat_3", "matterStatus": "done"},
                 {"kind": "research", "running": false, "matter": "mat_4", "matterStatus": "stuck"},
-                {"kind": "other", "running": false, "matter": null}
+                {"kind": "other", "running": false, "matter": null},
+                {"kind": "other", "running": false, "activity": "failed"},
+                {"kind": "other", "running": false, "activity": "reported"}
               ],
               "reactions": [],
               "refs": []
@@ -122,8 +124,10 @@ private func entryJSON(
         handed.map(\.presentation) == [
             .underWay,
             .waitingOnSomeone("Waiting on someone"),
-            .settled("Done"),
+            .status("Matter closed"),
             .status("Needs attention"),
+            .assigned,
+            .status("Agent run failed"),
             nil,
         ])
 }

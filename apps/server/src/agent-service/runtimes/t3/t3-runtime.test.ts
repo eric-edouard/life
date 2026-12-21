@@ -621,6 +621,7 @@ test("waiting-turn-stream-end-loops: a lost stream ends a turn whose task still 
     Bun.sleep(1000).then(() => "hung" as const),
   ]);
   expect(end).toMatchObject({
+    failure: "stream",
     ok: false,
     why: "the embedded T3 server ended the thread's stream: socket closed",
   });
@@ -1395,6 +1396,7 @@ test("a lost T3 server cuts the turn it ran, and the next talk starts it again",
   f.exited.resolve(1);
   const end: RunEnd = await r.ended;
   expect(end).toMatchObject({
+    failure: "host",
     ok: false,
     why: "the embedded T3 server ended (1)",
   });

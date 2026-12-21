@@ -202,6 +202,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// non-running handed work backed by a Matter shows its current grounded Matter status.
     public enum HandedPresentation: Equatable, Sendable {
         case underWay
+        case assigned
         case waitingOnSomeone(String)
         case settled(String)
         case status(String)
@@ -226,16 +227,21 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         public let matter: String?
         /// Current Matter status when known (`open`, `waiting_on_someone`, `closed`, etc.).
         public var matterStatus: String?
+        public var activity: String?
 
         public var presentation: HandedPresentation? {
             if running == true { return .underWay }
-            guard let raw = matterStatus?.wordsOrNil else { return nil }
+            if activity == "reported" { return nil }  // The follow-up carries the outcome.
+            if activity == "failed" { return .status("Agent run failed") }
+            guard let raw = matterStatus?.wordsOrNil else {
+                return activity == "unknown" ? .status("Outcome unknown") : .assigned
+            }
             return switch raw {
             case "waiting_on_someone": .waitingOnSomeone("Waiting on someone")
-            case "done", "closed", "settled": .settled("Done")
+            case "done", "closed", "settled": .status("Matter closed")
             case "closing": .status("Wrapping up")
             case "stuck": .status("Needs attention")
-            case "moving": .status("In progress")
+            case "moving": .assigned
             case "dormant": .status("Quiet")
             default: .status(raw.replacingOccurrences(of: "_", with: " ").capitalized)
             }
@@ -243,6 +249,17 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
 
         /// Its row's title: what is being done, its agent's words, else its kind's; never his ask again.
         public var title: String {
+            if running != true {
+                return switch kind {
+                case .booking: "Booking"
+                case .lookup: "Lookup"
+                case .research: "Research"
+                case .reply: "Reply"
+                case .redraft: "Redraft"
+                case .project: "Project"
+                case .other, .unknown: "Agent task"
+                }
+            }
             if let doing = doing?.wordsOrNil { return doing }
             return switch kind {
             case .booking: "Booking it"

@@ -255,7 +255,10 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
       entry,
       "Too late."
     );
-    await stopMainSession(t.agentService, "compare");
+    await stopMainSession(
+      t.agentService,
+      isRequestsOnly ? "flight" : "compare"
+    );
     await expect(late).rejects.toThrow("Not done");
     expect(await compare.end).toMatchObject({ what: STOPPED });
     expect(await flight.end).toMatchObject({ what: STOPPED });

@@ -53,6 +53,7 @@ export function fakeRuntime() {
       ref: string,
       ok = true,
       {
+        failure,
         isBegunLate = false,
         isContextFull,
         usage,
@@ -63,7 +64,7 @@ export function fakeRuntime() {
       if (s) {
         s.running = false;
       }
-      runs.get(ref)?.({ isContextFull, ok, usage, why });
+      runs.get(ref)?.({ failure, isContextFull, ok, usage, why });
       if (isBegunLate) {
         begins.get(ref)?.ok();
       } else {

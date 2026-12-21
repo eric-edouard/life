@@ -92,12 +92,25 @@ const PhoneChanges = z
   );
 
 /** What he sees when an ask's turn ended before its answer because its runtime failed. */
-export const COULD_NOT_FINISH = "I couldn't finish that.";
+export const COULD_NOT_FINISH =
+  "Life was interrupted. Continue to check what finished.";
+export const NO_ANSWER =
+  "Life ended without an answer. Continue to pick up here.";
+export const RUN_FAILURE = {
+  provider: "The model provider failed to answer. Continue in a moment.",
+  stream:
+    "Life lost the connection to the reply. Continue to check what finished.",
+  host: "Life’s agent server stopped. Continue once it’s back.",
+};
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
 /** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
 export const isInterrupted = (error: string | null | undefined): boolean =>
-  error === COULD_NOT_FINISH || error === CUT_BY_RESTART;
+  !!error &&
+  (error === COULD_NOT_FINISH ||
+    error === CUT_BY_RESTART ||
+    error === NO_ANSWER ||
+    Object.values(RUN_FAILURE).includes(error));
 
 /** The most files one ask carries. */
 export const MAX_ASK_FILES = 10;

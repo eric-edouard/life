@@ -39,6 +39,7 @@ import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { ask as recordAsk, GAP_MS, readAskForRef } from "./asks";
 import {
   itemStateOf,
@@ -339,6 +340,16 @@ it("a correction to an entry's event zone refreshes the thread version", async (
   expect(next.version).not.toBe(first.version);
 });
 
+it("the phone can continue a failed diagnostic ask from history", async () => {
+  entry("Check recording settings", []);
+  db.run("update thread_entry set answer = null, error = ?", [
+    RUN_FAILURE.stream,
+  ]);
+  expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+    items: [{ id: 1, canContinue: true, error: RUN_FAILURE.stream }],
+  });
+});
+
 it("an agent's late reply is an entry of its own that follows his ask", async () => {
   entry("How is the boiler going?", []);
   db.run(
@@ -375,7 +386,10 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, 'asg_a', 'research', ?), (1, 'asg_b', 'reply', ?)",
     [at, at]
   );
-  // The reply's agent finished its first turn after the hand-over; the research is still going.
+  db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values ('agt_a', 'asg_a', 'start', ?, ?)",
+    [at, at]
+  );
   db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values ('agt_b', 'asg_b', 'start', ?, ?)",
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
@@ -398,14 +412,14 @@ it("an entry carries its handed work (kind, estimate, whether it runs, its matte
   );
 });
 
-it("a project's handed work runs until its assignment closes, and shows its agent's quiet line: what it does now, its eta as the time from the hand-over", async () => {
+it("handed work runs only during a begun turn, and shows its agent's quiet line: what it does now, its eta as the time from the hand-over", async () => {
   entry("Tidy my made-up garden photos", []);
   const at = new Date(Date.now() - 60_000).toISOString();
   db.run(
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (1, 'asg_p', 'project', ?)",
     [at]
   );
-  // Its first look ended: a project still runs.
+  // Its first look ended. An open assignment alone is not running.
   db.run(
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values ('agt_p', 'asg_p', 'start', ?, ?)",
     [at, new Date().toISOString()]
@@ -427,6 +441,13 @@ it("a project's handed work runs until its assignment closes, and shows its agen
         }[];
       }
     ).items[0]?.handed[0];
+  expect(await handed()).toMatchObject({ running: false, doing: null });
+  db.run(
+    "insert into turn (agent_id, assignment_id, cause, started_at) values ('agt_p','asg_p','start',?)",
+    [at]
+  );
+  expect((await handed())?.running).toBe(false);
+  db.run("update turn set begun_at = ? where ended_at is null", [at]);
   expect(await handed()).toMatchObject({
     doing: "Sorting 2023",
     estimateMs: 7_200_000,
@@ -479,7 +500,19 @@ it("a project's handed work runs until its assignment closes, and shows its agen
   db.run("update assignment set closed_at = ? where id = 'asg_p'", [
     new Date().toISOString(),
   ]);
-  expect((await handed())?.running).toBe(false);
+  expect(await handed()).toMatchObject({ running: false, activity: "unknown" });
+  db.run(
+    "update turn set ended_at = ?, outcome = 'failed' where ended_at is null",
+    [new Date().toISOString()]
+  );
+  expect(await handed()).toMatchObject({ running: false, activity: "failed" });
+  db.run("insert into cursor (name,value) values ('work:1:asg_p',?)", [
+    JSON.stringify({ deliveredAt: at }),
+  ]);
+  expect(await handed()).toMatchObject({
+    running: false,
+    activity: "reported",
+  });
 });
 
 it("an entry his deletion names is hidden at read, before the agent service blanks it", async () => {

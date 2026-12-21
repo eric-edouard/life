@@ -97,7 +97,9 @@ struct ThreadView: View {
                     thread.scroll.go(.entry(origin.id))
                 }
             } else if let response = turn.response {
-                EntryView(entry: response, thread: thread, isLatest: isLatest, actions: actions)
+                // A late report on another task must not hide Continue on his last ask.
+                EntryView(
+                    entry: response, thread: thread, isLatestAsk: entry.id == thread.entries.last?.id, actions: actions)
             }
         }
     }
@@ -259,7 +261,7 @@ struct ThreadView: View {
 private struct EntryView: View {
     let entry: ThreadEntry
     let thread: LifeThread
-    let isLatest: Bool
+    let isLatestAsk: Bool
     let actions: BlockActions
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(LifeStore.self) private var life
@@ -282,6 +284,7 @@ private struct EntryView: View {
             let style: (state: ItemState, line: String?) =
                 switch presentation {
                 case .underWay: (.underWay(progress: line(of: work).0, estimate: line(of: work).1), nil)
+                case .assigned: (.queued, "Assigned")
                 case .waitingOnSomeone(let label): (.waitingOnSomeone, label)
                 case .settled(let label): (.settled, label)
                 case .status(let label): (.needsYou, label)
@@ -355,15 +358,9 @@ private struct EntryView: View {
                             ]
                         }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
-                    // Running work counts down each minute; settled or waiting Matters render their grounded current state.
-                    if hasRunningHanded {
-                        TimelineView(.everyMinute) { _ in handedRows }
-                    } else if !handedItems.isEmpty {
-                        handedRows
-                    }
                 } else if entry.phase == .failed {
                     Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
-                    if isLatest, entry.isInterrupted {
+                    if isLatestAsk, entry.isInterrupted {
                         Button {
                             thread.continueAsk(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
                         } label: {
@@ -377,6 +374,11 @@ private struct EntryView: View {
                     StepsLine(verb: entry.progress?.verb, what: entry.progress?.what ?? "", stage: .thinking)
                         .appears(Motion.fade)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if hasRunningHanded {
+                    TimelineView(.everyMinute) { _ in handedRows }
+                } else if !handedItems.isEmpty {
+                    handedRows
                 }
             }
         }

@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
-import { MAIN_ASK } from "./agent-service-read";
+import { AGENT_SERVICE_RUN, MAIN_ASK } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
@@ -208,6 +208,37 @@ export const handedWorkOfEntry = (db: Database, entry: number) =>
       `select h.kind, h.handed_at, h.assignment_id, s.matter_id as matter, ${HANDED_END} is null as running from handed_work h ${HANDED_END_JOINS} where h.entry_id = ? group by h.entry_id, h.assignment_id order by h.handed_at`
     )
     .all(entry);
+
+/** The phone needs a begun turn, not the estimate window used for handed work. A delivered update remains visible after later turns. */
+export function handedActivityOf(
+  db: Database,
+  entry: number,
+  assignment: string,
+  since: string
+) {
+  return (
+    db
+      .query<
+        {
+          activity: "reported" | "running" | "failed" | "unknown" | "assigned";
+        },
+        [string, number, string]
+      >(
+        `select case
+      when json_extract(c.value, '$.result.isFailure') = 1 then 'failed'
+      when json_extract(c.value, '$.deliveredAt') is not null then 'reported'
+      when t.outcome in ('failed','cut') then 'failed'
+      when s.closed_at is not null then 'unknown'
+      when t.begun_at is not null and t.ended_at is null then 'running'
+      else 'assigned' end as activity
+    from assignment s
+    left join cursor c on c.name = 'work:' || ?2 || ':' || s.id
+    left join turn t on t.id = (select id from turn where assignment_id = ?1 and started_at >= ?3 and ${AGENT_SERVICE_RUN} order by id desc limit 1)
+    where s.id = ?1`
+      )
+      .get(assignment, entry, since)?.activity ?? "unknown"
+  );
+}
 
 /** Whether a queued event `base` (or one matching `glob`) is neither consumed nor dropped yet. */
 export const hasPendingEventMatching = (

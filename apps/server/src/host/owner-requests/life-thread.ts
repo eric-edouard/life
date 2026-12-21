@@ -7,6 +7,7 @@ import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestio
 import type { ThreadEntryRow } from "../../agent-service-reads/thread-reads";
 import {
   deletedThreadEntriesOf,
+  handedActivityOf,
   handedWorkOfEntry,
   hasPendingEventMatching,
   hasThreadEntryBefore,
@@ -235,7 +236,14 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
       wakeStart: e.askKey === null ? undefined : wakeStarts.get(e.askKey),
       files: shownAskFilesOf(db, e.id),
       handed: handedWorkOfEntry(db, e.id).map((h) => {
-        const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
+        const activity = handedActivityOf(
+          db,
+          e.id,
+          h.assignment_id,
+          h.handed_at
+        );
+        const running = activity === "running";
+        const q = running ? quietLineOf(db, h.assignment_id) : undefined;
         const line = q && q.at >= h.handed_at ? q : undefined;
         const etaMs = line?.eta
           ? Date.parse(line.eta) - Date.parse(h.handed_at)
@@ -248,7 +256,10 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
               : estimateOf(db, h.kind),
           kind: h.kind,
           matter: h.matter,
-          running: Boolean(h.running),
+          running,
+          ...(activity !== "running" && activity !== "assigned"
+            ? { activity }
+            : {}),
           since: h.handed_at,
         };
       }),

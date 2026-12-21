@@ -33,7 +33,11 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { readToldLife } from "../../memory/units/told-life";
 import type { AgentChange } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
-import { COULD_NOT_FINISH } from "../../wire/main-session-wire";
+import {
+  COULD_NOT_FINISH,
+  NO_ANSWER,
+  RUN_FAILURE,
+} from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -256,11 +260,39 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   expect(a && s && agentWaitOf(a, s)).toBeNull();
 });
 
+test("diagnostic failures keep a safe Continue outcome under the original key, including cancellation without Stop", async () => {
+  for (const failure of ["provider", "host", "stream", undefined] as const) {
+    const ask = {
+      key: failure ?? "cancel",
+      words: "Check my recording settings",
+    };
+    const run = askLife(t.agentService, ask, () => undefined);
+    await flush();
+    const count = t.fake.said.length;
+    t.fake.exit(t.fake.said.at(-1)?.ref ?? "", false, {
+      failure,
+      why: failure ? "private detail" : "cancelled",
+    });
+    const answer = await run;
+    expect(answer).toMatchObject({
+      kind: "error",
+      code: "interrupted",
+      what: failure ? RUN_FAILURE[failure] : COULD_NOT_FINISH,
+    });
+    expect(await askLife(t.agentService, ask, () => undefined)).toEqual(answer);
+    expect(t.fake.said.length).toBe(count);
+  }
+});
+
 test("a failed run answers a plain line, its raw reason only in the log, and ends its turn failed; a run with no words answers that it gave none", async () => {
   const { answer } = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "thinking" })
   );
-  expect(answer).toMatchObject({ kind: "error", what: "Life gave no answer." });
+  expect(answer).toMatchObject({
+    kind: "error",
+    code: "interrupted",
+    what: NO_ANSWER,
+  });
   const failing = askLife(t.agentService, { words: "Again" }, () => undefined);
   await flush();
   const logged = spyOn(lifeLog, "log");

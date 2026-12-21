@@ -477,10 +477,10 @@ public final class LifeThread {
                         && ((entryNumber != nil && record.id == entryNumber
                             && (record.askKey == nil || record.askKey == askKey))
                             || (!askKey.isEmpty && record.askKey == askKey))
-                }),
-                let receipt = record.memoryReceipt
+                })
             else { continue }
-            pending[index].memoryReceipt = receipt
+            pending[index].handed = record.handed
+            if let receipt = record.memoryReceipt { pending[index].memoryReceipt = receipt }
         }
         for e in pending where e.phase == .answered {
             if let number = e.entry, numbers.contains(number) { rowIDs[number] = e.id }
@@ -728,7 +728,11 @@ public final class LifeThread {
 
     /// Takes up an ask that was interrupted while Life worked on it: new words naming it, so nothing it did runs twice.
     public func continueAsk(_ id: UUID, screen: MainSessionScreen) {
-        guard let interrupted = entries.first(where: { $0.id == id }), interrupted.isInterrupted else { return }
+        guard let interrupted = entries.first(where: { $0.id == id }), interrupted.isInterrupted,
+            !pending.contains(where: {
+                $0.continues == interrupted.entry && ($0.phase == .sending || $0.phase == .waiting)
+            })
+        else { return }
         ask("Continue", screen: screen, matter: interrupted.matter, continues: interrupted.entry)
     }
 

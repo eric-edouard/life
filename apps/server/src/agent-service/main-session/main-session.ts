@@ -23,6 +23,8 @@ import type {
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import {
+  COULD_NOT_FINISH,
+  NO_ANSWER,
   CUT_BY_RESTART,
   errorAnswerOf,
   hisOwnWordsOf,
@@ -61,6 +63,7 @@ import {
 import {
   COULD_NOT_START,
   endOfMainTurn,
+  STOP_WAIT,
   STOPPED,
   settleMainSessionAnswer,
 } from "./main-turn-end";
@@ -191,7 +194,12 @@ async function steerIntoTurn(
       asked();
       say({ entry, kind: "thinking", replyEntry: running.entry });
       handle.phase = "running";
-      handle.cancelRun = running.cancelRun;
+      const sharedTurn = running;
+      handle.cancelRun = async () => {
+        // Stop on a steered ask stops the shared turn, too. Runtime fences never abort this owner signal.
+        sharedTurn.abort.abort();
+        await sharedTurn.cancelRun?.();
+      };
       // A Stop that came while the steer was on its way stops the turn it went into.
       if (handle.abort.signal.aborted) {
         await handle.cancelRun?.();
@@ -428,6 +436,7 @@ async function answerNow(
     (emoji) => lifeReacts(agentService, entry, emoji, say),
     () => turnTraceId
   );
+  let isDispatched = false;
   let answerResult: MainSessionAnswer | undefined;
   try {
     const result = await runAgentTurn(agentService, {
@@ -440,6 +449,7 @@ async function answerNow(
         entry,
         mode: "ask",
         onDispatched: () => {
+          isDispatched = true;
           asked();
           const brief = readMainBrief();
           if (a.brief !== brief) {
@@ -452,7 +462,8 @@ async function answerNow(
             heard,
             state,
             entry,
-            isOwnFailure
+            isOwnFailure && !isDispatched,
+            handle.abort.signal.aborted
           );
           recordMainTurnSpan(
             "main-session.turn.settle",
@@ -552,6 +563,7 @@ async function answerNow(
           await Promise.race([
             runtime.cancel(run.ref).catch(() => undefined),
             run.ended,
+            Bun.sleep(STOP_WAIT),
           ]);
         };
         handle.phase = "running";
@@ -598,7 +610,10 @@ async function answerNow(
       what: "main.failed",
       why: `no answer settled (${result.kind})`,
     });
-    return failed(COULD_NOT_START);
+    return errorAnswerOf(
+      entry,
+      isDispatched ? COULD_NOT_FINISH : COULD_NOT_START
+    );
   } finally {
     if (claimedTurn !== undefined) {
       turnsIn(db).delete(claimedTurn);
@@ -636,7 +651,7 @@ export function storedAnswerOf(
     return { entry: e.id };
   }
   return e.answer === null
-    ? errorAnswerOf(e.id, e.error ?? "Life gave no answer.")
+    ? errorAnswerOf(e.id, e.error ?? NO_ANSWER)
     : {
         acts: [],
         entry: e.id,
@@ -772,13 +787,14 @@ export function askLife(
         ok: false,
         what: "main.failed",
       });
+      const what = isAsked ? COULD_NOT_FINISH : COULD_NOT_START;
       endEntryWith(
         agentService.db,
         entry,
-        COULD_NOT_START,
+        what,
         isAsked || ask.spoken !== undefined
       );
-      return { entry, kind: "error", what: COULD_NOT_START };
+      return errorAnswerOf(entry, what);
     })
     .then((answered) => {
       handle.phase = "settled";

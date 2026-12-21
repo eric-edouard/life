@@ -21,7 +21,11 @@ import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { settings } from "../../core/settings";
 import type { TurnOutcome } from "../../records/registered-agent";
-import { COULD_NOT_FINISH, CUT_BY_RESTART } from "../../wire/main-session-wire";
+import {
+  COULD_NOT_FINISH,
+  CUT_BY_RESTART,
+  NO_ANSWER,
+} from "../../wire/main-session-wire";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
 import { isHoldingNews } from "../assignments/held-news";
@@ -269,7 +273,11 @@ export function closeTurnInTx(
   for (const entry of endUnansweredEntriesOfTurn(
     db,
     t.id,
-    outcome === "cut" ? CUT_BY_RESTART : COULD_NOT_FINISH,
+    outcome === "cut"
+      ? CUT_BY_RESTART
+      : outcome === "failed"
+        ? COULD_NOT_FINISH
+        : NO_ANSWER,
     at
   )) {
     oweThreadPush(db, "thread.failed", entry, clock());

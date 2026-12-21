@@ -138,6 +138,7 @@ export function runFollowerOf(
   const turns = new Map<string, Usage>();
   const live = new Map<string, LiveTurn>();
   const settled = new Set<string>();
+  let isProviderError = false;
   let lastError: string | undefined;
 
   /** The item whose words were published last: another's start a new paragraph. */
@@ -175,6 +176,7 @@ export function runFollowerOf(
       return;
     }
     if (i.type === "error") {
+      isProviderError = !!i.providerTurnId;
       lastError =
         i.text ??
         (typeof i.message === "string" ? i.message : undefined) ??
@@ -260,6 +262,9 @@ export function runFollowerOf(
           : "cancelled";
     on.ended({
       ok: r.status === "completed",
+      ...(r.status === "failed" && isProviderError
+        ? { failure: "provider" as const }
+        : {}),
       ...(usage ? { usage } : {}),
       ...(why ? { why } : {}),
     });
@@ -276,6 +281,7 @@ export function runFollowerOf(
       if (item.kind === "ended") {
         isEnded = true;
         on.ended({
+          failure: "stream",
           ok: false,
           why: `the embedded T3 server ended the thread's stream: ${item.why}`,
         });

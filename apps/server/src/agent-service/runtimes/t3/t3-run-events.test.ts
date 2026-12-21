@@ -126,46 +126,51 @@ test("completed-snapshot-usage: a run that ended while away settles with the usa
   expect(used).toEqual([60_000]);
 });
 
-test("a run T3 failed before its model ends with T3's failure in words", () => {
-  const ends: RunEnd[] = [];
-  runFollowerOf("msg_test", {
-    begun: () => undefined,
-    ended: (end) => {
-      ends.push(end);
-    },
-    toolStarted: () => undefined,
-    update: () => undefined,
-    used: () => undefined,
-  }).hear({
-    kind: "snapshot",
-    projection: {
-      messages: [],
-      providerThreads: [],
-      providerTurns: [],
-      runs: [
-        {
-          activeAttemptId: "att_test",
-          id: "run_test",
-          ordinal: 1,
-          startedAt: null,
-          status: "failed",
-          threadId: "thr_test",
-          userMessageId: "msg_test",
-        },
-      ],
-      turnItems: [
-        {
-          failure: { message: "Failed to open codex provider session." },
-          id: "item_test",
-          runId: "run_test",
-          status: "failed",
-          type: "error",
-        },
-      ],
-    },
-    sequence: 9,
-  });
-  expect(ends.map((e) => e.why)).toEqual([
-    "Failed to open codex provider session.",
-  ]);
-});
+test.each([true, false])(
+  "a failed run names the provider only with a provider error item (%s)",
+  (provider) => {
+    const ends: RunEnd[] = [];
+    runFollowerOf("msg_test", {
+      begun: () => undefined,
+      ended: (end) => {
+        ends.push(end);
+      },
+      toolStarted: () => undefined,
+      update: () => undefined,
+      used: () => undefined,
+    }).hear({
+      kind: "snapshot",
+      projection: {
+        messages: [],
+        providerThreads: [],
+        providerTurns: [],
+        runs: [
+          {
+            activeAttemptId: "att_test",
+            id: "run_test",
+            ordinal: 1,
+            startedAt: null,
+            status: "failed",
+            threadId: "thr_test",
+            userMessageId: "msg_test",
+          },
+        ],
+        turnItems: [
+          {
+            ...(provider ? { providerTurnId: "provider_test" } : {}),
+            failure: { message: "Failed to open codex provider session." },
+            id: "item_test",
+            runId: "run_test",
+            status: "failed",
+            type: "error",
+          },
+        ],
+      },
+      sequence: 9,
+    });
+    expect(ends[0]?.failure).toBe(provider ? "provider" : undefined);
+    expect(ends.map((e) => e.why)).toEqual([
+      "Failed to open codex provider session.",
+    ]);
+  }
+);
