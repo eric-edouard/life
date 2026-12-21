@@ -10,7 +10,11 @@ import { laneEnv, memoryShims } from "../gates/heavy-job-fixture";
 import { withScratchDir } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import { otaTargetsOf, parseCliArgs } from "./install-phone-ota";
-import { inTreeAt, phoneArchiveCommand } from "./phone-archive";
+import {
+  archiveFailureOf,
+  inTreeAt,
+  phoneArchiveCommand,
+} from "./phone-archive";
 import {
   archivePhoneOnGitHub,
   archiveWithFallback,
@@ -285,4 +289,18 @@ echo "total = 0M used = \${swap}M free = 0M"
     },
     30_000
   );
+});
+
+describe("archiveFailureOf", () => {
+  it("names the compiler's error from stdout, not only stderr's placeholder noise (7ea2225c1)", () => {
+    const stdout =
+      "/x/LifeStore+Settings.swift:105:69: error: main actor-isolated static method 'sign' cannot be called from outside of the actor\n";
+    const stderr =
+      "2026-12-21 11:09:36.546 xcodebuild[66250:51933376] [MT] IDESchemeActionsInvocationRecord: Device <DVTiPhonePlaceholder> is missing operatingSystemVersion.\n** ARCHIVE FAILED **\n";
+    const message = archiveFailureOf(stdout, stderr);
+    expect(message.split("\n")[1]).toContain(
+      "LifeStore+Settings.swift:105:69: error: main actor-isolated"
+    );
+    expect(message).toContain("** ARCHIVE FAILED **");
+  });
 });

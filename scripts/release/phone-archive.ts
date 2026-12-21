@@ -3,7 +3,7 @@ import { join } from "node:path";
 import process from "node:process";
 
 import { buildNumber } from "@life/server/src/core/clock";
-import { execOk } from "@life/server/src/core/proc";
+import { exec, execOk, TimedOut } from "@life/server/src/core/proc";
 
 import {
   parseScriptArgs,
@@ -65,12 +65,33 @@ const archivePhone = async (archive: PhoneArchive): Promise<void> => {
   );
   await mkdir(archive.derived, { recursive: true });
   await rm(archive.archivePath, { force: true, recursive: true });
-  await timedStep(`archive (${PHONE_SCHEME}, ${archive.configuration})`, () =>
-    execOk(phoneArchiveCommand(archive), {
-      cwd: archive.ios,
-      timeout: ARCHIVE_LIMIT,
-    })
+  await timedStep(
+    `archive (${PHONE_SCHEME}, ${archive.configuration})`,
+    async () => {
+      const r = await exec(phoneArchiveCommand(archive), {
+        cwd: archive.ios,
+        timeout: ARCHIVE_LIMIT,
+      });
+      if (r.code !== 0) {
+        throw new (r.timedOut ? TimedOut : Error)(
+          archiveFailureOf(r.stdout, r.stderr)
+        );
+      }
+    }
   );
+};
+
+/** Why an archive failed: xcodebuild -quiet prints the compiler's errors on stdout, under a stderr tail of noise. */
+const archiveFailureOf = (stdout: string, stderr: string): string => {
+  const errors = `${stdout}\n${stderr}`
+    .split("\n")
+    .filter((line) => /\berror:/.test(line) && !line.includes("xcodebuild["))
+    .slice(0, 10);
+  return [
+    "xcodebuild archive failed",
+    ...errors,
+    stderr.trim().slice(-400),
+  ].join("\n");
 };
 
 /** A detached worktree of `commit` for the length of `fn`, so a checkout that moves on can't change what compiles. */
@@ -120,4 +141,4 @@ if (import.meta.main) {
 }
 
 export type { PhoneArchive };
-export { archivePhone, inTreeAt, phoneArchiveCommand };
+export { archiveFailureOf, archivePhone, inTreeAt, phoneArchiveCommand };
