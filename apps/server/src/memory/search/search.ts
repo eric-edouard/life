@@ -386,6 +386,19 @@ function textCandidates(
   };
 }
 
+/** Per-phase timings emitted from `search` into `search.worker.roundtrip` span counters. */
+export interface SearchPhases {
+  embedMs?: number;
+  formatMs?: number;
+  indexMs?: number;
+  passagesMs?: number;
+  syncMs?: number;
+  vectorMs?: number;
+  voiceMs?: number;
+}
+
+const roundMs = (ms: number) => Math.round(ms * 10) / 10;
+
 /**
  * `from`/`to` (local days, both included) bound every section. Each ranks by meaning and by words, fused (`fuse`).
  * Every section leaves out what he deleted (`deletionsNow`), the same for every reader.
@@ -393,8 +406,10 @@ function textCandidates(
 export async function search(
   words: string,
   asked: DayRange & { busyMs?: number },
-  extraSituationRefs: (ref: string) => readonly string[]
+  extraSituationRefs: (ref: string) => readonly string[],
+  onPhases?: (phases: SearchPhases) => void
 ) {
+  const phases: SearchPhases = {};
   const busyMs = asked.busyMs ?? EPISODE_SYNC_BUSY_MS;
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
@@ -405,9 +420,17 @@ export async function search(
       : asked;
   const ranges = dayRanges(o.from, o.to);
   const holds = holdsAll(words);
-  const voice = voiceHits(words, ranges);
+  const voiceStarted = performance.now();
+  const voice = voiceHits(words, ranges).then((lines) => {
+    phases.voiceMs = roundMs(performance.now() - voiceStarted);
+    return lines;
+  });
+  const embedStarted = performance.now();
   const [{ note, vector }, summaries] = await Promise.all([
-    embedQuery(words),
+    embedQuery(words).then((res) => {
+      phases.embedMs = roundMs(performance.now() - embedStarted);
+      return res;
+    }),
     // Conversation summaries are of recorded conversations alone: they hide with voice.
     (isSourceHidden("voice")
       ? Promise.resolve([])
@@ -418,6 +441,7 @@ export async function search(
     ),
   ]);
   const corrections = readCorrections();
+  const syncStarted = performance.now();
   const rangedEpisodes = hasDayBound(o)
     ? readEpisodesOverlapping(
         { from: o.from ?? "0000-01-01", to: o.to ?? "9999-12-31" },
@@ -429,11 +453,13 @@ export async function search(
   if (!rangedEpisodes) {
     syncSearchedEpisodes(corrections, INDEX, busyMs);
   }
+  phases.syncMs = roundMs(performance.now() - syncStarted);
   const spoken =
     typeof summaries === "string"
       ? []
       : summaries.filter((h) => daysMeet(o, localDate(h.at)));
   const d = deletionsNow();
+  const indexStarted = performance.now();
   const allCandidates = withIndex((db) => {
     const isUnbounded = !hasDayBound(o);
     if (isUnbounded && vector !== undefined) {
@@ -488,8 +514,10 @@ export async function search(
     };
   });
   if (typeof allCandidates === "string") {
+    onPhases?.(phases);
     return allCandidates;
   }
+  phases.indexMs = roundMs(performance.now() - indexStarted);
   // What he hid from memory leaves after ranking's inputs are read (their caches stay whole) and before any is ranked.
   const gone = withIndex((db) => hiddenIdsIn(db));
   const candidates =
@@ -504,6 +532,7 @@ export async function search(
           summaries: allCandidates.summaries,
           units: withoutIds(allCandidates.units, gone.units),
         };
+  const passagesStarted = performance.now();
   const chat = readPassageCandidates(
     words,
     o,
@@ -518,6 +547,8 @@ export async function search(
     undefined,
     vector !== undefined
   );
+  phases.passagesMs = roundMs(performance.now() - passagesStarted);
+  const vectorStarted = performance.now();
   const near = readNearestGroups(vector, {
     chats: chat.hashes,
     episodes: candidates.episodes.hashes,
@@ -526,6 +557,8 @@ export async function search(
     summaries: candidates.summaries.hashes,
     units: candidates.units.hashes,
   });
+  phases.vectorMs = roundMs(performance.now() - vectorStarted);
+  const formatStarted = performance.now();
   const ranked = fuse([near.episodes, candidates.episodes.held]).map(
     ([id]) => id
   );
@@ -553,7 +586,7 @@ export async function search(
     chatHits(words, o, vector, { candidates: chat, near: near.chats }),
     mailHits(words, o, vector, { candidates: mail, near: near.mail }),
   ]);
-  return withIndex((db) => [
+  const lines = withIndex((db) => [
     ...(note === undefined ? [] : [note, ""]),
     ...situations,
     ...(found.length > 0
@@ -594,6 +627,9 @@ export async function search(
     `Mail (no newsletters: the best ${MAIL_HITS} thread-days; each its unit, \`fetch <unit>\` for the thread):`,
     ...mailLines,
   ]);
+  phases.formatMs = roundMs(performance.now() - formatStarted);
+  onPhases?.(phases);
+  return lines;
 }
 
 /**

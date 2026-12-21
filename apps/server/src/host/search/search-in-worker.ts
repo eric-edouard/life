@@ -4,11 +4,12 @@ import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { newTraceId, recordSpan } from "../../core/trace";
+import type { SearchPhases } from "../../memory/search/search";
 import type { DayRange } from "../../memory/time/zone-time";
 
 type Reply =
-  | { id: number; result: string; workerMs?: number }
-  | { id: number; error: string; workerMs?: number };
+  | { id: number; phases?: SearchPhases; result: string; workerMs?: number }
+  | { error: string; id: number; phases?: SearchPhases; workerMs?: number };
 
 /** Concurrent read-only search workers, so parallel searches do not queue behind one slow query. */
 const POOL_SIZE = 3;
@@ -46,6 +47,7 @@ function spawnSlot(): Slot {
           ...(typeof data.workerMs === "number"
             ? { workerMs: Math.round(data.workerMs * 100) / 100 }
             : {}),
+          ...data.phases,
         },
         ok: !("error" in data),
         traceId: call.traceId,

@@ -339,6 +339,54 @@ export async function changeSetting(...a: Parameters<typeof changeSettingOf>) {
   return (await changeSettingOf(...a)).map(({ changed: _, ...now }) => now);
 }
 
+/** Display-only live probes cached briefly per scope and settings generation; writes invalidate immediately. */
+const DISPLAY_PROBE_TTL_MS = 15_000;
+const DISPLAY_PROBE_MAX_ENTRIES = 64;
+let settingsProbeGeneration = 0;
+const displayProbeClearers: (() => void)[] = [];
+
+const makeDisplayProbeCache = <T>() => {
+  const entries = new Map<string, { at: number; value: T }>();
+  displayProbeClearers.push(() => {
+    entries.clear();
+  });
+  return (key: string, load: () => Promise<T>): Promise<T> => {
+    const now = clock().getTime();
+    const hit = entries.get(key);
+    if (hit !== undefined && now - hit.at < DISPLAY_PROBE_TTL_MS) {
+      return Promise.resolve(hit.value);
+    }
+    return load().then((value) => {
+      if (entries.size >= DISPLAY_PROBE_MAX_ENTRIES) {
+        entries.clear();
+      }
+      entries.set(key, { at: clock().getTime(), value });
+      return value;
+    });
+  };
+};
+
+const clearDisplayProbes = () => {
+  settingsProbeGeneration += 1;
+  for (const clear of displayProbeClearers) {
+    clear();
+  }
+};
+
+const cachedStepsProbe =
+  makeDisplayProbeCache<Awaited<ReturnType<typeof readMacStepStatuses>>>();
+const cachedOpenRouterProbe = makeDisplayProbeCache<
+  OpenRouterOverlay | undefined
+>();
+const cachedHostProbe =
+  makeDisplayProbeCache<Awaited<ReturnType<typeof defaultReadHost>>>();
+
+const defaultReadHost = async (windows: boolean) => ({
+  hostPower: await readHostPower(hostPlatformFor(windows).power),
+  // Unlock from iPhone is a Mac's alone.
+  ...(isMac && !windows ? { hostUnlock: await readUnlock() } : {}),
+});
+
 /** The one writer of a setting (see `changeSetting`), also saying of each whether its value moved. */
 export async function changeSettingOf(
   changes: readonly SettingChange[],
@@ -467,6 +515,7 @@ export async function changeSettingOf(
           : `${def.key} set to ${shownOf(after[i])} (was ${was})`,
     });
   }
+  clearDisplayProbes();
   return checked.map(({ def }, i) => ({
     // Whether its value moved: a write receipt names only these.
     changed: shownOf(before[i]) !== shownOf(after[i]),
@@ -783,14 +832,10 @@ export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
   windows = hostPlatform.windows,
-  readHost: () => Promise<{
+  readHost?: () => Promise<{
     hostPower: unknown;
     hostUnlock?: unknown;
-  }> = async () => ({
-    hostPower: await readHostPower(hostPlatformFor(windows).power),
-    // Unlock from iPhone is a Mac's alone.
-    ...(isMac && !windows ? { hostUnlock: await readUnlock() } : {}),
-  })
+  }>
 ) {
   const platform = hostPlatformFor(windows);
   const { words } = platform;
@@ -812,10 +857,19 @@ export async function readSettingsView(
   const current = settings();
   const reason = autoAddReason(defs) ?? null;
   const choicesNow = reminderChoices(windows);
+  const scopeKey = `${settingsProbeGeneration}:${windows ? 1 : 0}:${q.key ?? ""}:${q.section ?? ""}:${JSON.stringify(current)}`;
   const [values, statuses, openRouterOverlay, access] = await Promise.all([
     readValuesNow(defs, current, reason),
-    steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
-    readOpenRouterOverlay(defs, current),
+    steps.length > 0
+      ? readStatuses === readMacStepStatuses
+        ? cachedStepsProbe(scopeKey, () =>
+            readStatuses(steps, undefined, current)
+          )
+        : readStatuses(steps, undefined, current)
+      : new Map(),
+    cachedOpenRouterProbe(scopeKey, () =>
+      Promise.resolve(readOpenRouterOverlay(defs, current))
+    ),
     readDestinationAccess(q.key, windows),
   ]);
   const listOn =
@@ -930,7 +984,10 @@ export async function readSettingsView(
     ...(includes("sources") &&
       hiddenFromMemory !== undefined && { hiddenFromMemory }),
     // What never sleep is doing now (Your Mac / Your PC's live line).
-    ...(includes("host") && (await readHost())),
+    ...(includes("host") &&
+      (readHost
+        ? await readHost()
+        : await cachedHostProbe(scopeKey, () => defaultReadHost(windows)))),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||
