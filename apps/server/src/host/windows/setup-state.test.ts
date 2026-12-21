@@ -504,11 +504,15 @@ const handleFakeCodexCommand = async (opts: {
     return await handleFakeSignInCodex(opts);
   }
   if (key === "sign-in codex models") {
+    const models = JSON.stringify([
+      { id: "gpt-6.1-sol", name: "gpt-6.1-sol · Mid list price" },
+      { id: "gpt-6.3-astra", name: "gpt-6.3-astra · High list price" },
+    ]);
     return {
       code: 0,
       error: "",
-      lines: ['["gpt-6.1-sol","gpt-6.3-astra"]'],
-      out: '["gpt-6.1-sol","gpt-6.3-astra"]',
+      lines: [models],
+      out: models,
     };
   }
   if (key === "sign-in codex update") {
@@ -631,8 +635,16 @@ describe("windows-setup-codex-install", (): void => {
       line.wait,
       ui.ai().includes('data-codex-model="gpt-6.1-sol"'),
       ui.ai().includes('data-codex-model="gpt-6.3-astra"'),
+      ui.ai().includes("gpt-6.3-astra · High list price"),
       ui.ai().includes("Automatic update checks are off in Settings."),
-    ]).toStrictEqual([{ ok: true }, "Waiting for sign-in…", true, true, true]);
+    ]).toStrictEqual([
+      { ok: true },
+      "Waiting for sign-in…",
+      true,
+      true,
+      true,
+      true,
+    ]);
   });
 });
 

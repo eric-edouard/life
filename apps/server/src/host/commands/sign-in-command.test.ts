@@ -180,7 +180,7 @@ describe("sign-in codex models", (): void => {
     const selected: string[] = [];
     const auth: ManagedCodexAuth = {
       listManagedCodexModels: (): Promise<string[]> =>
-        Promise.resolve(["gpt-6.1-sol", "gpt-6.3-astra"]),
+        Promise.resolve(["gpt-6.1-sol", "gpt-6.3-astra", "unknown-model"]),
       selectManagedCodexModel: (model: string): Promise<void> => {
         selected.push(model);
         return Promise.resolve();
@@ -190,7 +190,13 @@ describe("sign-in codex models", (): void => {
     expect(await runCodexCli(["codex", "models"], auth)).toStrictEqual({
       code: 0,
       err: [],
-      out: ['["gpt-6.1-sol","gpt-6.3-astra"]'],
+      out: [
+        JSON.stringify([
+          { id: "gpt-6.1-sol", name: "gpt-6.1-sol · Mid list price" },
+          { id: "gpt-6.3-astra", name: "gpt-6.3-astra · High list price" },
+          { id: "unknown-model", name: "unknown-model" },
+        ]),
+      ],
     });
     expect(
       await runCodexCli(["codex", "model", "gpt-6.3-astra"], auth)

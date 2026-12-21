@@ -183,9 +183,9 @@ internal struct AIMemoryControls: View {
             if !setup.codexModels.isEmpty {
                 GroupHeading(words: "Available models")
                 WrapLayout(spacing: Brand.Spacing.s) {
-                    ForEach(setup.codexModels, id: \.self) { model in
-                        LanguagePill(language: model, on: setup.selectedCodexModel == model) {
-                            Task { await setup.selectCodexModel(model) }
+                    ForEach(setup.codexModels) { model in
+                        LanguagePill(language: model.name, on: setup.selectedCodexModel == model.id) {
+                            Task { await setup.selectCodexModel(model.id) }
                         }
                     }
                 }

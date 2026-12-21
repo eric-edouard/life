@@ -35,7 +35,7 @@ public final class Setup {
     /// Engine configured in `settings.json`, when read.
     public internal(set) var configuredEngine: String?
     /// Compatible models reported by the managed Codex binary.
-    public internal(set) var codexModels: [String] = []
+    public internal(set) var codexModels: [CodexMemoryModel] = []
     /// Model currently selected by the owner during Codex setup.
     public internal(set) var selectedCodexModel: String?
     /// Managed Codex operation currently running, if any.

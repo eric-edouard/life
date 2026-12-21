@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { modelLabelerOf } from "../../agent-service-reads/agent-choices";
 import { linkedCodexHome } from "../../core/codex-login";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
@@ -256,7 +257,15 @@ const runCodexModels = (
       if (listed === undefined || listed.aborted) {
         return EXIT_FAILED;
       }
-      writeOut(JSON.stringify(listed.value));
+      const label = modelLabelerOf();
+      writeOut(
+        JSON.stringify(
+          listed.value.map((id) => ({
+            id,
+            name: label("codex", id, id),
+          }))
+        )
+      );
       return EXIT_OK;
     },
     deps,

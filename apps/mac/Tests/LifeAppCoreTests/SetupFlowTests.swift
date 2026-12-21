@@ -669,6 +669,11 @@ internal func retryFirstSetup() async throws {
     #expect(setup.aiAnswer == "Continue")
 }
 
+private let codexChoices = """
+    [{"id":"gpt-6.1-sol","name":"gpt-6.1-sol · Mid list price"},
+     {"id":"gpt-6.3-astra","name":"gpt-6.3-astra · High list price"}]
+    """
+
 @MainActor @Test("A missing ChatGPT login opens sign-in before retrying models")
 internal func retryModelLogin() async throws {
     let replay = try Replay()
@@ -679,10 +684,10 @@ internal func retryModelLogin() async throws {
     replay.replies["sign-in codex models"] = (1, "", "Sign in to Codex to refresh models.\n")
     await setup.loadCodexModels()
     #expect(setup.lastFailedCodexAction == .signingIn)
-    replay.replies["sign-in codex models"] = (0, #"["model-a"]"#, "")
+    replay.replies["sign-in codex models"] = (0, #"[{"id":"model-a","name":"model-a"}]"#, "")
     await setup.retryCodexAction()
     #expect(replay.streamed == [["sign-in", "codex"]])
-    #expect(setup.codexModels == ["model-a"] && setup.codexWhy == nil)
+    #expect(setup.codexModels.map(\.id) == ["model-a"] && setup.codexWhy == nil)
     replay.replies["sign-in codex models"] = (1, "", "private-key")
     await setup.loadCodexModels()
     #expect(setup.codexWhy == "Couldn’t load models.")
@@ -755,7 +760,7 @@ internal func codexInstallCancelAndRetry() async throws {
     await setup.refresh()
     #expect(setup.catalog?.aiPicks.contains { $0.id == "codex" } == true)
     #expect(setup.codexUpdateChecksEnabled == replay.info.updateChecks)
-    replay.replies["sign-in codex models"] = (0, #"["gpt-6.1-sol","gpt-6.3-astra"]"#, "")
+    replay.replies["sign-in codex models"] = (0, codexChoices, "")
 
     let firstPick: Task<Void, Never> = Task { await setup.pick(.codexCLI) }
     try await eventually { setup.flows["ai"]?.lines.first?.wait == "Installing Codex…" }
@@ -771,7 +776,7 @@ internal func codexInstallCancelAndRetry() async throws {
     #expect(setup.aiAnswer == "Continue" && setup.showsCodexControls)
     #expect(!replay.ran.contains(["sign-in", "codex", "models"]))
     await setup.loadCodexModels()
-    #expect(setup.codexModels == ["gpt-6.1-sol", "gpt-6.3-astra"])
+    #expect(setup.codexModels.map(\.id) == ["gpt-6.1-sol", "gpt-6.3-astra"])
 }
 
 @MainActor @Test("claude-sign-in-cancel: a Claude sign-in keeps its page to open again, and Cancel frees the cards")
@@ -811,7 +816,7 @@ internal func codexUpdateRemoveAndModels() async throws {
     }
     defer { replay.supervisor.stop(); setup.pause() }
     await setup.refresh()
-    replay.replies["sign-in codex models"] = (0, #"["gpt-6.1-sol","gpt-6.3-astra"]"#, "")
+    replay.replies["sign-in codex models"] = (0, codexChoices, "")
     replay.replies["sign-in codex model gpt-6.3-astra"] = (0, "selected: gpt-6.3-astra\n", "")
     replay.replies["sign-in codex model gpt-6.1-sol"] = (1, "", "Model unavailable")
 
@@ -822,10 +827,16 @@ internal func codexUpdateRemoveAndModels() async throws {
     #expect(setup.selectedCodexModel == "gpt-6.3-astra" && setup.codexWhy == "Model unavailable")
     #expect(setup.lastFailedCodexAction == .selectingModel("gpt-6.1-sol"))
 
-    replay.replies["sign-in codex models"] = (0, #"["gpt-6.3-astra","gpt-6.4-next"]"#, "")
+    let refreshed = """
+        [{"id":"gpt-6.3-astra","name":"gpt-6.3-astra · High list price"},
+         {"id":"gpt-6.4-next","name":"gpt-6.4-next"}]
+        """
+    replay.replies["sign-in codex models"] = (0, refreshed, "")
     await setup.updateCodex()
     #expect(setup.codexStatus == "Updated Codex to 0.52.0.")
-    #expect(setup.codexModels == ["gpt-6.3-astra", "gpt-6.4-next"] && setup.selectedCodexModel == "gpt-6.3-astra")
+    #expect(setup.codexModels.first?.name == "gpt-6.3-astra · High list price")
+    #expect(setup.codexModels.map(\.id) == ["gpt-6.3-astra", "gpt-6.4-next"])
+    #expect(setup.selectedCodexModel == "gpt-6.3-astra")
 
     await setup.removeCodex()
     #expect(setup.codexModels.isEmpty && setup.selectedCodexModel == nil)

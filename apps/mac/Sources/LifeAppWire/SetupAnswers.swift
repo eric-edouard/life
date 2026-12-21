@@ -115,6 +115,12 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
     }
 }
 
+/// A compatible memory model. Only its ID goes back to Codex when selected.
+public struct CodexMemoryModel: Decodable, Identifiable, Sendable, Equatable {
+    public let id: String
+    public let name: String
+}
+
 /// One agent account on the embedded T3 (`life agent-service providers`, `t3-provider-setup.ts`'s `ProviderRow`): T3's
 /// words for it and what T3 says can be done with it now. Life names no provider: what it can do is T3's.
 public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {

@@ -31,10 +31,21 @@ const CODEX_BUSY_LABELS = {
   updating: "Updating Codex…",
 };
 
+/** @typedef {{ id: string, name: string }} CodexMemoryModel */
+
+/** @param {unknown} item */
+const isCodexModel = (item) =>
+  typeof item === "object" &&
+  item !== null &&
+  "id" in item &&
+  typeof item.id === "string" &&
+  "name" in item &&
+  typeof item.name === "string";
+
 /** @param {unknown} value
- * @returns {value is string[]} */
-const isStringList = (value) =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
+ * @returns {value is CodexMemoryModel[]} */
+const isCodexModelList = (value) =>
+  Array.isArray(value) && value.every(isCodexModel);
 
 /**
  * @typedef {{ kind: "models" | "remove" | "update" } | { kind: "select", model: string }} CodexAction
@@ -43,7 +54,7 @@ const isStringList = (value) =>
  *   app?: { started?: boolean, updateChecks?: boolean } | null,
  *   codexBusy?: string,
  *   codexLastAction?: CodexAction,
- *   codexModels?: string[],
+ *   codexModels?: CodexMemoryModel[],
  *   codexSelectedModel?: string,
  *   codexStatus?: string,
  *   codexWhy?: string,
@@ -72,7 +83,7 @@ const codexBodyHtml = (S) => {
       ? `<div class="vals">${models
           .map(
             (model) =>
-              `<button type="button" class="val" data-codex-model="${esc(model)}" aria-pressed="${String(S.codexSelectedModel === model)}">${esc(model)}</button>`
+              `<button type="button" class="val" data-codex-model="${esc(model.id)}" aria-pressed="${String(S.codexSelectedModel === model.id)}">${esc(model.name)}</button>`
           )
           .join("")}</div>`
       : '<div class="say">No compatible models loaded yet.</div>';
@@ -206,7 +217,7 @@ const loadCodexModels = async (ctx) => {
     return false;
   }
   const parsed = ctx.json(out.out);
-  if (!isStringList(parsed)) {
+  if (!isCodexModelList(parsed)) {
     recordCodexFailure(
       ctx,
       { kind: "models" },
@@ -215,7 +226,9 @@ const loadCodexModels = async (ctx) => {
     return false;
   }
   const currentModel = ctx.state.codexSelectedModel ?? "";
-  const kept = parsed.includes(currentModel) ? currentModel : "";
+  const kept = parsed.some((model) => model.id === currentModel)
+    ? currentModel
+    : "";
   finishCodexAction(ctx, {
     codexLastAction: undefined,
     codexModels: parsed,

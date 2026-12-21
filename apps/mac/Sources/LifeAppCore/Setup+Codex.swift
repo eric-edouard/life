@@ -117,10 +117,10 @@ extension Setup {
                 lastFailedCodexAction = nil
                 return
             }
-            switch HelperRead.parse([String].self, code: answer.code, out: answer.out) {
+            switch HelperRead.parse([CodexMemoryModel].self, code: answer.code, out: answer.out) {
             case .success(let models):
                 codexModels = models
-                if let current = selectedCodexModel, !models.contains(current) {
+                if let current = selectedCodexModel, !models.contains(where: { $0.id == current }) {
                     selectedCodexModel = nil
                 }
                 codexWhy = nil
