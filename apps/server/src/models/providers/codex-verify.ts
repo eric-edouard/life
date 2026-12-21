@@ -105,7 +105,7 @@ const CATALOG_REJECTION =
 const PROBE_TIMEOUT_MS = 20_000;
 const CONFIG_DIGEST_HEX_LEN = 16;
 
-const toml = (s: string): string => JSON.stringify(s).replaceAll("\u007f", "");
+const toml = (s: string): string => JSON.stringify(s).replaceAll("\u007F", "");
 
 const parseTurnUsage = (line: string): Record<string, unknown>[] => {
   try {

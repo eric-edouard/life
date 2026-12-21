@@ -249,7 +249,7 @@ export const BEGIN_WITHIN_MS = 5 * MIN;
 export const isBeginLate = (t: TurnRow, now: number) =>
   !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
 
-const AT_ONCE = [
+const AT_ONCE = new Set([
   ASSIGNMENT_RESUMED,
   ...OWNER_REQUEST_EVENTS,
   DRAFT_CONTESTED,
@@ -259,7 +259,7 @@ const AT_ONCE = [
   MATTER_HANDED_BACK,
   REPLY_REACTED,
   WORK_REPORTED,
-];
+]);
 
 /**
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
@@ -299,7 +299,7 @@ const causeOf = (
   if (e.name === WORK_REPORTED) {
     return "event";
   }
-  return AT_ONCE.includes(e.name) || !isDirect(e) ? "answer" : "event";
+  return AT_ONCE.has(e.name) || !isDirect(e) ? "answer" : "event";
 };
 
 const isMatterDeadlineEvent = (e: EventRow): boolean => {
@@ -383,7 +383,7 @@ export function nextWakeOf(
   const floored = (w: { at: number; cause: WakeCause } | null) =>
     w === null ? null : { ...w, at: Math.max(w.at, spent) };
   const answer =
-    events.find((e) => AT_ONCE.includes(e.name)) ?? events.find(isDirect);
+    events.find((e) => AT_ONCE.has(e.name)) ?? events.find(isDirect);
   if (answer) {
     return {
       at: Math.max(at(answer.received_at), spent),
@@ -438,7 +438,10 @@ const turnGapOf = (
 export type IsDirect = ReturnType<typeof readIsDirect>;
 
 /** The events of his own answer to a card: they wake its agent first. */
-const HIS_ANSWER = [OWNER_REQUEST_ANSWERED, OWNER_REQUEST_REVISION_ASKED];
+const HIS_ANSWER = new Set([
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+]);
 
 const wakeRank = (
   events: EventRow[],
@@ -446,7 +449,7 @@ const wakeRank = (
   isFirst: boolean,
   move: string | null
 ): 0 | 1 | 2 => {
-  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
+  if (events.some((e) => HIS_ANSWER.has(e.name))) {
     return 0;
   }
   return cause === "answer" || isFirst || move !== null ? 1 : 2;

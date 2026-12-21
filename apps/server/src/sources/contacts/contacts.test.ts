@@ -85,7 +85,7 @@ test("Contacts keys: a phone by its national digits whatever its country code or
 
 test("a contact key of unknown kind: an address, or a number written with its +; a bare number only where numbers are phones", () => {
   expect(writtenContactKeyOf("+33 6 11 11 11 11")).toBe("611111111");
-  expect(writtenContactKeyOf("\u202d+33 6 11 11 11 11\u202c")).toBe(
+  expect(writtenContactKeyOf("\u202D+33 6 11 11 11 11\u202C")).toBe(
     "611111111"
   );
   expect(writtenContactKeyOf("Claire@Example.COM")).toBe("claire@example.com");
@@ -142,10 +142,10 @@ test("Contacts records: read whole (work, birthday, addresses, family, profiles,
         company: "Acme",
         first: "Claire",
         // A phone app's invisible direction marks around the number.
-        handles: ["\u202d+33 6 11 11 11 11\u202c", "claire@example.com"],
+        handles: ["\u202D+33 6 11 11 11 11\u202C", "claire@example.com"],
         // A label Contacts names, and one he typed.
         labels: {
-          "\u202d+33 6 11 11 11 11\u202c": "_$!<Mobile>!$_",
+          "\u202D+33 6 11 11 11 11\u202C": "_$!<Mobile>!$_",
           "claire@example.com": "Studio",
         },
         title: "Designer",

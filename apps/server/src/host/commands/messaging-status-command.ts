@@ -11,7 +11,7 @@ import {
 
 const mark = (ok: boolean, color: boolean): string => {
   const sign = ok ? "✓" : "✗";
-  return color ? `\x1b[${ok ? 32 : 31}m${sign}\x1b[0m` : sign;
+  return color ? `\u001B[${ok ? 32 : 31}m${sign}\u001B[0m` : sign;
 };
 
 /** Prints one line per messaging integration; exits 1 when one is ✗. */

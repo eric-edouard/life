@@ -201,7 +201,7 @@ function pageCommits() {
     "--",
     "memory/pages",
   ]).stdout.toString();
-  return out.split("\x01").flatMap((block) => {
+  return out.split("\u0001").flatMap((block) => {
     const [head = "", ...paths] = block.trim().split("\n");
     const [sha, at, subject] = head.split("\t");
     return paths
@@ -226,7 +226,7 @@ export function pageDiffs(shas: string[]) {
     "--",
     "memory/pages",
   ]).stdout.toString();
-  for (const block of text.split("\x01").slice(1)) {
+  for (const block of text.split("\u0001").slice(1)) {
     const [sha = "", ...rest] = block.split("\n");
     for (const file of rest.join("\n").split(DIFF_FILE).slice(1)) {
       const path = A_PATH.exec(file)?.[1] ?? "";

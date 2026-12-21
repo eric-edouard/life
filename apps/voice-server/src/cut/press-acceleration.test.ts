@@ -47,7 +47,7 @@ const JSON_HEADERS: Record<string, string> = {
   ...AUTH_HEADERS,
   "content-type": "application/json",
 };
-const NONE: null = null;
+const NONE = null;
 
 const dir: URL = new URL("../../../../fixtures/fragments/", import.meta.url);
 const fixture: {

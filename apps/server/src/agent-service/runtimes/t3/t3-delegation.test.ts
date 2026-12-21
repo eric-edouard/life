@@ -443,8 +443,8 @@ const agent = (key: string): Agent => ({
   title: "Delegating agent",
 });
 
-const LIVE = ["preparing", "starting", "running"];
-const isLive = (r: unknown) => LIVE.includes(statusOf(r) ?? "");
+const LIVE = new Set(["preparing", "starting", "running"]);
+const isLive = (r: unknown) => LIVE.has(statusOf(r) ?? "");
 
 /** Waits up to `ms` for `isDone`. */
 async function until(isDone: () => boolean | Promise<boolean>, ms: number) {

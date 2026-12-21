@@ -88,7 +88,7 @@ const KEPT_OUT_END = [".bak", ".lock", ".tmp"];
 /** A store's files beside it: its copy (`copyDb`) is one whole file, and a rollback journal left beside it would be rolled onto that copy at its first open. */
 const DB_SIDE_FILES = ["-wal", "-shm", "-journal"];
 // SQLite file format sections 3 and 4.1. A project may also have a plain file named like a journal.
-const WAL_MAGIC: readonly number[] = [0x37_7f_06_82, 0x37_7f_06_83];
+const WAL_MAGIC: ReadonlySet<number> = new Set([0x37_7f_06_82, 0x37_7f_06_83]);
 const JOURNAL_MAGIC = 0xd9_d5_05_f9_20_a1_63_d7n;
 const HEADER_SIZE = 16;
 const readHeader = (file: string, size = HEADER_SIZE): Buffer => {
@@ -109,8 +109,7 @@ const isProjectJournal = (file: string): boolean => {
   accessSync(file, constants.R_OK);
   if (file.endsWith("-wal")) {
     return (
-      stat.size >= WAL_HEADER &&
-      WAL_MAGIC.includes(readHeader(file).readUInt32BE())
+      stat.size >= WAL_HEADER && WAL_MAGIC.has(readHeader(file).readUInt32BE())
     );
   }
   return isRollbackJournal(file, stat.size);

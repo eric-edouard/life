@@ -40,11 +40,11 @@ const EXTRA_DIRS = [
   "apps/mac/Sources",
 ];
 // The two drawings that paint the pendant (AGENTS.md's colour exception) and the previews.
-const EXEMPT_FILES = [
+const EXEMPT_FILES = new Set([
   "HALLens.swift",
   "LightGuide.swift",
   "PendantPreviews.swift",
-];
+]);
 
 const NUMBER = String.raw`-?\d+(?:\.\d+)?`;
 const RULES: Record<string, RegExp> = {
@@ -242,7 +242,7 @@ listedTest(
           EXEMPT_DIRS.some((d) => path.startsWith(d)) ||
           SYSTEM_DIRS.some((d) => path.startsWith(d)) ||
           TOKEN_FILES.has(basename(path)) ||
-          EXEMPT_FILES.includes(basename(path))
+          EXEMPT_FILES.has(basename(path))
         )
     );
     const counts = Object.fromEntries(
@@ -300,7 +300,7 @@ test("gates-ii-ratchets: Swift rules count literal sleeps and block radii withou
 // The design system's parts, one file each. A part is shared by several screens; a piece one screen uses belongs in its
 // feature folder. Adding one is the builder's call, made here in the diff; its gallery sample is checked by
 // catalog-gallery.test.ts.
-const APPLE_PRIMITIVES = [
+const APPLE_PRIMITIVES = new Set([
   "ActionPill",
   "Caps",
   "CheckLine",
@@ -336,7 +336,7 @@ const APPLE_PRIMITIVES = [
   "View+box",
   "View+groupedRow",
   "View+readingWidth",
-];
+]);
 const nonPrivateViews = (text: string) =>
   [...text.matchAll(NON_PRIVATE_VIEW)].length;
 const viewShapeErrors = (files: Record<string, string>) =>
@@ -350,7 +350,7 @@ const viewShapeErrors = (files: Record<string, string>) =>
     }
     if (
       file.includes("/DesignSystem/") &&
-      !APPLE_PRIMITIVES.includes(basename(file, ".swift"))
+      !APPLE_PRIMITIVES.has(basename(file, ".swift"))
     ) {
       errors.push(
         `${file}: feature in primitives (move it to its feature folder, or list it in APPLE_PRIMITIVES if several screens share it)`

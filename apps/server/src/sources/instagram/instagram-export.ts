@@ -28,8 +28,6 @@ export const SAME_WITHIN = 2000;
 export const SAME_CHAT_AT = 3;
 /** What the export writes where a reaction was: no message. */
 const REACTION_TEXT = /^(Liked a message|Reacted .+ to your message ?)$/;
-/** What it writes beside a share or a file: the share or the file says it. */
-const ATTACHMENT_TEXT = / sent an attachment\.$/;
 
 const Media = z.array(z.looseObject({ uri: z.string() })).default([]);
 const Message = z.looseObject({
@@ -149,7 +147,7 @@ function messageOf(
     })
   );
   const text = [
-    ATTACHMENT_TEXT.test(said) ? "" : said,
+    said.endsWith(" sent an attachment.") ? "" : said,
     decoded(raw.share?.share_text ?? ""),
     raw.share?.link ?? "",
   ]

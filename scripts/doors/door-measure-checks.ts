@@ -77,7 +77,6 @@ const MAX_LINE_LENGTH = 240;
 const WHITESPACE = /\s+/gu;
 const LINE_BREAK = /\r?\n/u;
 const COMMAND_ECHO = /^\$\s+/u;
-const SWIFT_EXT = /\.swift$/u;
 const DOC_OR_RULE =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|SECURITY\.md|\.claude\/rules\/|docs\/)/u;
 const WHAT_LEAVES_PATH =
@@ -260,7 +259,7 @@ const addDocGatesFor = (selected: Set<string>, file: string): void => {
 
 const addGatesForPath = (selected: Set<string>, file: string): void => {
   addAll(selected, NON_IMPORT_EDGES[file] ?? []);
-  if (SWIFT_EXT.test(file)) {
+  if (file.endsWith(".swift")) {
     selected.add("./scripts/gates/swift-suppressions.test.ts");
   }
   if (WHAT_LEAVES_PATH.test(file)) {

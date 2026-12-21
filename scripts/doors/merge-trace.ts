@@ -138,11 +138,11 @@ export function readMainCommits(cwd: string, ref: string): MainCommit[] {
     "--format=%H%x1f%s%x1f%b%x1e",
     `${added}..${ref}`,
   ])
-    .split("\x1e")
+    .split("\u001E")
     .map((record) => record.trim())
     .filter(Boolean)
     .map((record) => {
-      const [sha = "", subject = "", body = ""] = record.split("\x1f");
+      const [sha = "", subject = "", body = ""] = record.split("\u001F");
       return { body, sha, subject };
     });
 }

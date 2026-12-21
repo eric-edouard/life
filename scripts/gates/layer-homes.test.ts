@@ -197,7 +197,7 @@ const CONSTANT = /^[A-Z][A-Z_]*$/u;
 const EXPORTED = /^export (?:const|function|async function) (\w+)/gmu;
 const folderOfZone = (zone: string) => zone.replace(ZONE_PREFIX, "");
 /** The folders whose `memory-allow-*` zone B-MEMORY retired (#3005): one coming back is a wrong-way import again. */
-const RETIRED_ALLOWANCES = [
+const RETIRED_ALLOWANCES = new Set([
   "refs",
   "runs",
   "units",
@@ -207,7 +207,7 @@ const RETIRED_ALLOWANCES = [
   "observations",
   "pages",
   "communication-styles",
-];
+]);
 
 /**
  * What is wrong with memory's zones: one `memory-<folder>` zone per stage folder in `MEMORY_FOLDERS`' order, each
@@ -250,7 +250,7 @@ export function memoryZoneProblemsOf(
   const dated = rows.filter((r) => r.gate === ZONES);
   const allowZones = zones.filter((z) => z.name.startsWith("memory-allow-"));
   for (const zone of allowZones) {
-    if (RETIRED_ALLOWANCES.includes(folderOfZone(zone.name))) {
+    if (RETIRED_ALLOWANCES.has(folderOfZone(zone.name))) {
       problems.push(`${zone.name} is retired`);
     }
     const want = dated

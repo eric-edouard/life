@@ -68,7 +68,7 @@ describe("voice sign-in-chatgpt", (): void => {
       codexHome: string | undefined;
       path: string;
     }[] = [];
-    const verifiedBinary: string = "/managed/versions/abc/codex";
+    const verifiedBinary = "/managed/versions/abc/codex";
     await signInVoiceChatgpt({
       codexHome,
       ensureCodex: (): Promise<string> => Promise.resolve(verifiedBinary),

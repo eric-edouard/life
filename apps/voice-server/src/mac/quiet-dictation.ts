@@ -32,13 +32,13 @@ const DICTATION_APPS = [
   "com.openai.codex",
   "claude",
 ];
-const NOT_VOICE = ["com.openai.codex.system-audio-spectrum"];
+const NOT_VOICE = new Set(["com.openai.codex.system-audio-spectrum"]);
 
 // A Windows helper names a process by its image, `*.exe`, matched case-insensitively against this
 // table only (no prefix rule: "claude.exe" is here on purpose). Over-matching holds audio, which is
 // the safe side of "dictation is never processed"; under-matching processes dictation. So an app
 // that may be voice input is in. Each name: verify on a real Windows PC.
-const WINDOWS_DICTATION_APPS = [
+const WINDOWS_DICTATION_APPS = new Set([
   "claude.exe", // Claude desktop's voice input; Claude Code's `/voice` too.
   "chatgpt.exe", // ChatGPT desktop's voice input.
   "codex.exe", // Codex desktop and CLI.
@@ -47,7 +47,7 @@ const WINDOWS_DICTATION_APPS = [
   "superwhisper.exe", // Superwhisper, if its Windows build exists.
   "handy.exe", // Handy.
   "textinputhost.exe", // Windows' own voice typing.
-];
+]);
 
 // The phone's copy of its own dictation (#802), kept only so a reinstalled phone gets it back from the
 // feed: the phone already left that audio out by its own clock, so the server's processing never reads
@@ -57,8 +57,8 @@ const WINDOWS_DICTATION_APPS = [
 
 export const isDictationApp = (name: string) =>
   name.toLowerCase().endsWith(".exe")
-    ? WINDOWS_DICTATION_APPS.includes(name.toLowerCase())
-    : !NOT_VOICE.includes(name) &&
+    ? WINDOWS_DICTATION_APPS.has(name.toLowerCase())
+    : !NOT_VOICE.has(name) &&
       DICTATION_APPS.some((app) => name === app || name.startsWith(`${app}.`));
 
 // What the Mac reports, times in epoch ms: the processes capturing (bundle ids, or names for

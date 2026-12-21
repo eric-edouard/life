@@ -283,7 +283,7 @@ const MAX_VISIBLE_PEEK = 256;
 
 const normalizeSpaces = (text: string): string =>
   text
-    .replaceAll(/[ \t\u00a0]+/gu, " ")
+    .replaceAll(/[ \t\u00A0]+/gu, " ")
     .replaceAll(/\s*\n\s*/gu, "\n")
     .trim();
 

@@ -67,7 +67,7 @@ export const EXPORT_SLICE = 8;
 
 /** The lines as WhatsApp writes them: without its invisible marks, its BOM and its narrow no-break spaces. */
 const BOM = /\uFEFF/gu;
-const NARROW = /[\u202f\u00a0]/g;
+const NARROW = /[\u202F\u00A0]/g;
 const LINES = /\r?\n/;
 const linesOf = (text: string): string[] =>
   stripDirectionMarks(text)

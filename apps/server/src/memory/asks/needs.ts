@@ -423,7 +423,7 @@ const AMOUNT = new RegExp(
   "g"
 );
 
-const SPACES = /[\s\u00a0]/g;
+const SPACES = /[\s\u00A0]/g;
 const GROUPS = /[.,]/g;
 const DECIMALS = /[.,](\d{1,2})$/;
 

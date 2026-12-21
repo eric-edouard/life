@@ -183,7 +183,11 @@ const rules: Record<string, Rule> = {
   "no-async-xOf": {
     create: (context) => ({
       FunctionDeclaration(node) {
-        if (node.async === true && node.id && /Of$/u.test(node.id.name ?? "")) {
+        if (
+          node.async === true &&
+          node.id &&
+          (node.id.name ?? "").endsWith("Of")
+        ) {
           context.report({
             message: "An xOf function is pure and synchronous",
             node: node.id,
@@ -376,7 +380,7 @@ const rules: Record<string, Rule> = {
           fn?.type === "FunctionDeclaration" &&
           fn.async === true &&
           fn.id &&
-          /^send/u.test(fn.id.name ?? "") &&
+          (fn.id.name ?? "").startsWith("send") &&
           !textOfAll(context, fn.params).includes("AnsweredSend")
         ) {
           context.report({

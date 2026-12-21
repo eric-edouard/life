@@ -10,7 +10,7 @@ export const normalize = (s: string) =>
   withoutMarks(s).toLowerCase().replace(NON_ALNUM, " ").trim();
 
 // Latin accents and variation selectors (the emoji "❤️" is two characters): dropped; other scripts' marks tell words apart.
-const DROPPED_MARKS = /[\u0300-\u036f\ufe00-\ufe0f]/g;
+const DROPPED_MARKS = /[\u0300-\u036F\uFE00-\uFE0F]/g;
 const NOT_NAME = /[^\p{L}\p{N}\p{M}]+/gu;
 
 /**

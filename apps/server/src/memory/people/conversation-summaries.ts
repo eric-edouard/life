@@ -255,13 +255,13 @@ const taintedAtOf = (
 ): string | undefined => {
   const ref = turnRef(t.jobId, t.turnIndex, t.at);
   if (isGone(ref, d) || isCut(ref, d)) {
-    return deletedAtOf(ref, d) ?? "\uffff";
+    return deletedAtOf(ref, d) ?? "\uFFFF";
   }
   if (!hasDeletedUnit) {
     return undefined;
   }
   const unit = unitOf(t);
-  return isGone(unit, d) ? (deletedAtOf(unit, d) ?? "\uffff") : undefined;
+  return isGone(unit, d) ? (deletedAtOf(unit, d) ?? "\uFFFF") : undefined;
 };
 
 /** Maps each spoken conversation id to the `(orderIndex, deletedAt)` pairs of its deleted or cut turns. */

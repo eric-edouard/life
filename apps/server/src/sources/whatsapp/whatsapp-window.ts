@@ -139,7 +139,7 @@ export function readWhatsappPage(
   const page = db.query<WhatsappRow, (string | number | null)[]>(
     whatsappPageSqlOf(db, side)
   );
-  const farDefault = side.direction === "before" ? "" : "\uffff";
+  const farDefault = side.direction === "before" ? "" : "\uFFFF";
   const combined = keys.flatMap((key) => {
     for (let reach = limit; ; reach *= 2) {
       const far = probe.get(key, side.cursor?.at ?? null, reach - 1)?.at;

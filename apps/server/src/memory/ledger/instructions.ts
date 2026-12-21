@@ -377,18 +377,18 @@ export const policyHashOf = (
     16
   );
 
-const MATTER_OVERRIDES: readonly Effect[] = [
+const MATTER_OVERRIDES: ReadonlySet<Effect> = new Set([
   "offer",
   "private",
   "high-impact",
   "low-impact",
   "direct",
   "no-direct",
-];
+]);
 /** His overrides of a matter's delivery (`offer`, `private`), importance (`high-impact`, `low-impact`) and pace (`direct`, `no-direct`) in force now, applied at read (`withOverridesOf`). */
 export const matterOverridesNow = (now = clock()) =>
   instructionsNow(now).filter(
-    (i) => i.effect !== undefined && MATTER_OVERRIDES.includes(i.effect.kind)
+    (i) => i.effect !== undefined && MATTER_OVERRIDES.has(i.effect.kind)
   );
 
 /** Those code-effect lines of `list` on `subject`, in its order: about a subject it names (`all` always). Pure. */
@@ -470,7 +470,7 @@ export function effectOf(
   refusal: Effect
 ): boolean | undefined {
   const deciding: Ranked[] = decidingOf(
-    DIRECT_MEANS.includes(grant) ? withDirectOf(list, grant) : list,
+    DIRECT_MEANS.has(grant) ? withDirectOf(list, grant) : list,
     [grant, refusal]
   );
   return deciding.length === 0
@@ -483,7 +483,11 @@ export function effectOf(
  * `no-direct`: its matters interrupt (`offer`, `high-impact`), its cards go at once (`interrupt`), and its events wake
  * their agent at once (`readIsDirect`, `matter-direct.ts`). Never a send: a card's draft still waits for his answer.
  */
-const DIRECT_MEANS: readonly Effect[] = ["interrupt", "offer", "high-impact"];
+const DIRECT_MEANS: ReadonlySet<Effect> = new Set([
+  "interrupt",
+  "offer",
+  "high-impact",
+]);
 
 /** Whether his `direct` holds among `list` (one subject's), over `no-direct` (`effectOf`). Pure. */
 export const isDirectOn = (list: readonly Ranked[]) =>

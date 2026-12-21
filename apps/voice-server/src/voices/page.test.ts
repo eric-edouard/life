@@ -13,12 +13,17 @@ test("voice-reader-route-contract: every voices page answer kind is accepted by 
     spec.paths["/naming-queue/answer"].post.requestBody.content[
       "application/json"
     ].schema.properties;
-  const kinds = answer.oneOf.map(
+  const mapped: unknown = answer.oneOf.map(
     (branch: { properties: { kind: { enum: string[] } } }) =>
       branch.properties.kind.enum[0]
   );
+  const kinds = new Set(
+    Array.isArray(mapped)
+      ? mapped.filter((kind): kind is string => typeof kind === "string")
+      : []
+  );
   const unsupported = (source: string) =>
-    kindsOf(source).filter((kind) => !kinds.includes(kind));
+    kindsOf(source).filter((kind) => kind === undefined || !kinds.has(kind));
   expect(kindsOf(page).length).toBeGreaterThanOrEqual(5);
   expect(kindsOf(page)).toContain("stranger");
   expect(unsupported(page)).toEqual([]);

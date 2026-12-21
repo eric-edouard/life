@@ -59,7 +59,7 @@ export function llmOverride(
     );
   }
   const [engine = "", ...rest] = set.split("/");
-  const effort = EFFORTS.includes(rest.at(-1) ?? "") ? rest.pop() : undefined;
+  const effort = EFFORTS.has(rest.at(-1) ?? "") ? rest.pop() : undefined;
   if (rest.length === 0) {
     throw new Error(`LIFE_LLM is engine/model[/effort], not ${set}`);
   }
@@ -70,7 +70,15 @@ export function llmOverride(
 export const llmSpec = (l: Llm) =>
   [l.engine, l.model, l.effort].filter(Boolean).join("/");
 
-const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+const EFFORTS = new Set([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
 
 /** Read once at the start of a run, so the engine cannot change halfway through it. */
 export function llmFor(tier: Tier, engine = readEngine()): Llm {

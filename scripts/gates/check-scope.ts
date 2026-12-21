@@ -176,8 +176,6 @@ export const isVendoredSkill = (f: string) =>
 
 /** The gates' own code: a diff here runs lint, types and the gate tests. */
 const TS = /\.tsx?$/u;
-// The Python the check compiles: the identity service.
-const PYTHON_APPS = /^apps\/voice-identity\//u;
 const LINTABLE = /\.(?:tsx?|json)$/u;
 const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 const SWIFT_GATE_CONFIG =
@@ -549,7 +547,13 @@ const productionScope = (f: string): TestScope | null => {
     };
   }
   const changed = CODE_FILE.test(f);
-  if (!(changed || PYTHON_APPS.test(f) || PRODUCTION_ASSET.test(f))) {
+  if (
+    !(
+      changed ||
+      f.startsWith("apps/voice-identity/") ||
+      PRODUCTION_ASSET.test(f)
+    )
+  ) {
     return null;
   }
   return {
@@ -637,7 +641,8 @@ export const scopedSteps = (
     openapi:
       inputs.some((f) => f.startsWith("apps/voice-server/")) && steps.openapi,
     "py compile":
-      inputs.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
+      inputs.some((f) => f.startsWith("apps/voice-identity/")) &&
+      steps["py compile"],
     // Run whole-repo static tests in a bounded parallel pool beside the affected suite.
     "static tests": hasStaticTests(scope) && testStep(scope.extra, "static"),
     test: scope.changed

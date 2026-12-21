@@ -122,12 +122,12 @@ export const refusalClassOf = (text: string) => {
     return kind;
   }
   const head = text.split(":")[0] ?? "";
-  return REFUSALS.includes(head) ? head : "error";
+  return REFUSALS.has(head) ? head : "error";
 };
-const REFUSALS = [
+const REFUSALS = new Set([
   "forbidden",
   "invalid",
   "invalid_arguments",
   "not_done",
   "rejected",
-];
+]);

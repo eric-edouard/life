@@ -477,7 +477,7 @@ export const foundQuotesAt = <M extends { at: string; text: string }>(
 
 /** A number of three digits or more, thousands separators dropped: an amount, a reference, a phone number, a year. */
 const LONG_NUMBER = /\d{3,}/g;
-const THOUSANDS = /(?<=\d)[,.\u00a0\u202f ](?=\d{3}(?!\d))/g;
+const THOUSANDS = /(?<=\d)[,.\u00A0\u202F ](?=\d{3}(?!\d))/g;
 const longNumbersOf = (s: string) =>
   s.replace(THOUSANDS, "").match(LONG_NUMBER) ?? [];
 

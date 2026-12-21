@@ -474,7 +474,7 @@ export const claimForSpeech = (
   tx: Db,
   at: Date,
   go: { id: string }[],
-  transcriber: "speech" = "speech"
+  transcriber: "speech"
 ) =>
   tx
     .update(jobs)

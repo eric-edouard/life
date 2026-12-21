@@ -224,7 +224,7 @@ const EXCLUSION = /^!/u;
 const SHOWN_STRICT_PATHS = 3;
 const strictGlobs = policy.strict.map((pattern: string) => ({
   glob: new Bun.Glob(pattern.replace(EXCLUSION, "")),
-  isExclusion: EXCLUSION.test(pattern),
+  isExclusion: pattern.startsWith("!"),
 }));
 
 /** A path `.work-on-code.json` marks strict; the last matching pattern wins, so a later `!pattern` excludes it. */

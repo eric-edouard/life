@@ -283,9 +283,9 @@ export function heldDaysOf(
   stored: Unit[],
   { failed, skipped }: Pick<Evidence, "failed" | "skipped">
 ) {
-  const waiting = [...skipped, ...failed];
+  const waiting = new Set([...skipped, ...failed]);
   return new Set(
-    stored.filter((u) => waiting.includes(u.source)).map((u) => u.date)
+    stored.filter((u) => waiting.has(u.source)).map((u) => u.date)
   );
 }
 

@@ -65,7 +65,7 @@ const EXTENSIONS: Record<string, string> = {
   "video/quicktime": "mov",
 };
 
-const CONTROL = /[\u0000-\u001f]/g;
+const CONTROL = /[\u0000-\u001F]/g;
 const LEADING_DOTS = /^\.+/;
 
 /** A name safe on disk that keeps his file's own: its last part, no control character, no leading dot, an extension from `type` when it has none (the send reads the type from it). */

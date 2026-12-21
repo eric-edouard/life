@@ -40,11 +40,11 @@ const PAIRS: readonly (readonly [Effect, Effect])[] = [
   ["send-on-ask", "ask-before-send"],
 ];
 /** Effects their readers take all of, none beating another (`exactAlertsNow`, the gate's `sensitive`). */
-const ADDITIVE: readonly Effect[] = ["alert", "sensitive"];
+const ADDITIVE: ReadonlySet<Effect> = new Set(["alert", "sensitive"]);
 
 /** The effects a line of effect `e` competes with: its pair, or its own; none for an additive one. */
 const rivalsOf = (e: Effect): readonly Effect[] =>
-  ADDITIVE.includes(e) ? [] : (PAIRS.find((p) => p.includes(e)) ?? [e]);
+  ADDITIVE.has(e) ? [] : (PAIRS.find((p) => p.includes(e)) ?? [e]);
 
 type Coded = OwnerInstruction & {
   effect: NonNullable<OwnerInstruction["effect"]>;
@@ -56,7 +56,7 @@ type Coded = OwnerInstruction & {
  */
 function holdsAmong(i: Coded, on: readonly OwnerInstruction[]) {
   const e = i.effect.kind;
-  if (ADDITIVE.includes(e)) {
+  if (ADDITIVE.has(e)) {
     return true;
   }
   if (!decidingOf(on, rivalsOf(e)).includes(i)) {

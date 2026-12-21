@@ -263,7 +263,7 @@ const RETRY_STATUS = 200;
 const MintedCode: z.ZodObject<{ code: z.ZodString; expiresAt: z.ZodString }> =
   z.object({ code: z.string(), expiresAt: z.string() });
 const OAUTH_ORIGIN = "https://life.example.test";
-const OAUTH_RESOURCE: string = `${OAUTH_ORIGIN}/mcp`;
+const OAUTH_RESOURCE = `${OAUTH_ORIGIN}/mcp`;
 const ASSISTANT_REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 
 const registerAssistant = async (

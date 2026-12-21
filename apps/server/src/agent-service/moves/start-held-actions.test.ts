@@ -225,13 +225,13 @@ const readConsumerSummary = async (
     throw new Error(`expected day parts, got: ${day}`);
   }
   const nightActions = listedActionsForNight(f.ledger, new Date(NIGHT_ISO));
-  const logRefs = readActionLog({ limit: ACTION_LOG_LIMIT }).acts.map(
-    (a) => a.ref
+  const logRefs = new Set(
+    readActionLog({ limit: ACTION_LOG_LIMIT }).acts.map((a) => a.ref)
   );
   return {
-    actionLogHasDerived: logRefs.includes(f.derivedAsk.id),
-    actionLogHasOrdinary: logRefs.includes(f.ordinaryId),
-    actionLogHasStart: logRefs.includes(f.startAsk.id),
+    actionLogHasDerived: logRefs.has(f.derivedAsk.id),
+    actionLogHasOrdinary: logRefs.has(f.ordinaryId),
+    actionLogHasStart: logRefs.has(f.startAsk.id),
     dayIds: day.actions.map((a) => a.id),
     forwardedCount,
     forwardedWords,

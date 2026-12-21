@@ -14,8 +14,8 @@ import { codexHostName, hostPlatform, targetTripleOf } from "./codex-binary";
 // No login, machine identifier, Life data, redirect or package install script.
 const REGISTRY = "https://registry.npmjs.org/@openai%2fcodex/";
 const MIB = 1_048_576;
-const MAX_DOWNLOAD: number = 268_435_456;
-const MAX_EXPANDED: number = 805_306_368;
+const MAX_DOWNLOAD = 268_435_456;
+const MAX_EXPANDED = 805_306_368;
 const MAX_ENTRIES = 2048;
 const DOWNLOAD_MINUTES = 5;
 const DEADLINE: number = DOWNLOAD_MINUTES * MIN;

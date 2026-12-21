@@ -227,7 +227,6 @@ const FENCE =
   /```|^(\+\+\+|---|@@) |^diff --git|Traceback \(most recent call last\)|^\s+at .+:\d+:\d+\)?$/m;
 const STRUCTURED = /^\s*(#{1,6} |[-*] |\d+\. |\|)/gm;
 const TAG_LED = /^\s*<[a-z][\w-]*>/;
-const BRIEF = /^Background \(from the session/;
 
 /**
  * Whether a message of his is kept (the scope's measured rules): no code, diffs, stack traces or logs; nothing over
@@ -240,7 +239,7 @@ export function kept(text: string) {
     text.length > 6000 ||
     FENCE.test(text) ||
     TAG_LED.test(text) ||
-    BRIEF.test(text)
+    text.startsWith("Background (from the session")
   ) {
     return false;
   }

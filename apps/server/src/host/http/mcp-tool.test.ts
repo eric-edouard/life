@@ -390,8 +390,8 @@ describe("connector-budget-cursor-no-skip", () => {
 });
 
 const malformed = {
-  text: "before \ud835 after \udfff",
-  nested: ["\ud835", "😀"],
+  text: "before \uD835 after \uDFFF",
+  nested: ["\uD835", "😀"],
 };
 const wellFormed = { text: "before � after �", nested: ["�", "😀"] };
 describe("mcp-json-well-formed-surrogates", () => {
@@ -416,7 +416,7 @@ describe("mcp-json-well-formed-surrogates", () => {
     }
   );
   it("sanitizes plain words and budget cuts too", () => {
-    expect(withinBudgetOf("\ud835", WORDS_BUDGET)).toBe("�");
+    expect(withinBudgetOf("\uD835", WORDS_BUDGET)).toBe("�");
     expect(
       withinBudgetOf(
         { items: Array.from({ length: 20 }, () => malformed) },

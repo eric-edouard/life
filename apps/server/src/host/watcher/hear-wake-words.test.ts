@@ -49,7 +49,7 @@ test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idi
   }
 });
 
-const NONE: null = null;
+const NONE = null;
 const AT = Date.parse("2026-10-19T10:00:00.000Z");
 const iso = (s: number): string => new Date(AT + s * SECOND).toISOString();
 /** A turn spoken at `s` s, lasting `long` s, brought by the feed 60 s after it started. */

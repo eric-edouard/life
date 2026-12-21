@@ -142,12 +142,12 @@ it("every add-on belongs to the single personal/personal-add-ons.ts inventory an
   expect(layout).toContain(
     "on: (section: SwitchedSection) => boolean = isSectionOn"
   );
-  const pageSections: string[] = ADD_ON_ENTRIES.flatMap(([, spec]) =>
-    "sections" in spec ? [...spec.sections] : []
+  const pageSections: ReadonlySet<string> = new Set(
+    ADD_ON_ENTRIES.flatMap(([, spec]) =>
+      "sections" in spec ? [...spec.sections] : []
+    )
   );
-  expect(callsOf(layout, "on").every((s) => pageSections.includes(s))).toBe(
-    true
-  );
+  expect(callsOf(layout, "on").every((s) => pageSections.has(s))).toBe(true);
   for (const [key, spec] of ADD_ON_ENTRIES) {
     if ("sections" in spec) {
       expect([

@@ -26,12 +26,12 @@ const manualStampsOf = (source: string) => {
     if (node.type !== "ObjectExpression" || shapes.has(node)) {
       return false;
     }
-    const keys = (node.properties as unknown[]).map((property) =>
-      codeNameOf(nodeOf(property)?.key)
+    const keys = new Set(
+      (node.properties as unknown[]).map((property) =>
+        codeNameOf(nodeOf(property)?.key)
+      )
     );
-    return ["engine", "model", "prompt", "run"].every((key) =>
-      keys.includes(key)
-    );
+    return ["engine", "model", "prompt", "run"].every((key) => keys.has(key));
   }).length;
 };
 

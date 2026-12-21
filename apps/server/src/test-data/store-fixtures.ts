@@ -81,7 +81,7 @@ export function whatsappFixture() {
     "create table ZWAGROUPMEMBER (Z_PK integer, ZMEMBERJID text, ZCONTACTNAME text)"
   );
   wa.run(
-    "insert into ZWACHATSESSION values (1, '120@g.us', '\u202aTeam\u202c')"
+    "insert into ZWACHATSESSION values (1, '120@g.us', '\u202ATeam\u202C')"
   );
   wa.run("insert into ZWAGROUPMEMBER values (1, '777@lid', null)");
   const contacts = new Database(join(source, "ContactsV2.sqlite"));

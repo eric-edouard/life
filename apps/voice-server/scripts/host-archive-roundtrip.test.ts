@@ -17,9 +17,6 @@ const EXPORTED = [
   /^audio\/blocks\/omi-pendant\/\d+-[0-9a-f]{64}\.ogg$/u,
   /^audio\/pages\/omi-pendant\/0-[0-9a-f]{64}\.bin$/u,
 ];
-const BLOCK = /^blocks\//u;
-const FRAGMENT = /^fragments\//u;
-const PART = /\.part$/u;
 const CLOSE_WAIT_MS = 20_000;
 const CLOSE_POLL_MS = 100;
 const byPath = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
@@ -185,8 +182,10 @@ test("bundled voice-server runs via compiled helper (BUN_BE_BUN=1) isolated from
         async () => {
           const files = await filesIn(join(dir, "audio"));
           const isClosed =
-            files.some((f) => BLOCK.test(f)) &&
-            files.every((f) => !(FRAGMENT.test(f) || PART.test(f)));
+            files.some((f) => f.startsWith("blocks/")) &&
+            files.every(
+              (f) => !(f.startsWith("fragments/") || f.endsWith(".part"))
+            );
           return isClosed ? files : undefined;
         },
         "the block's close",

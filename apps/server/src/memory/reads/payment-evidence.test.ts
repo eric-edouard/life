@@ -604,7 +604,7 @@ const partialProblemsForSep = (
 describe("payment-deleted-whatsapp-account-blocked: separator boundaries", () => {
   it("rejects partial account matches across every supported separator", async () => {
     await withWhatsappEnv(() => {
-      const seps = [" ", "\t", "\u00a0", "-", "."];
+      const seps = [" ", "\t", "\u00A0", "-", "."];
       const problems = seps.flatMap((sep, index) =>
         partialProblemsForSep(sep, index)
       );

@@ -18,64 +18,62 @@ interface ProseMatch {
 
 const IBAN_PREFIX_LEN = 4;
 
-const UNICODE_DASHES: RegExp = /[\u2010-\u2015\u2212\ufe58\ufe63\uff0d]/gu;
-const UNICODE_SPACES: RegExp =
-  /[\t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/gu;
-const IBAN_SEP_TO_SPACE: RegExp =
-  /(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*[-\u2010-\u2015\u2212\ufe58\ufe63\uff0d][ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*|[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|\.)+/gu;
-const NON_ALNUM: RegExp = /[^A-Za-z0-9]/gu;
-const LINE_SPLIT: RegExp = /\r?\n/u;
-const TOKEN_RE: RegExp = /[A-Za-z0-9]+|[^A-Za-z0-9]+/gu;
-const ALNUM_TOKEN: RegExp = /^[A-Za-z0-9]+$/u;
-const HAS_DIGIT: RegExp = /\d/u;
+const UNICODE_DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/gu;
+const UNICODE_SPACES = /[\t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/gu;
+const IBAN_SEP_TO_SPACE =
+  /(?:[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D][ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*|[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|\.)+/gu;
+const NON_ALNUM = /[^A-Za-z0-9]/gu;
+const LINE_SPLIT = /\r?\n/u;
+const TOKEN_RE = /[A-Za-z0-9]+|[^A-Za-z0-9]+/gu;
+const ALNUM_TOKEN = /^[A-Za-z0-9]+$/u;
+const HAS_DIGIT = /\d/u;
 
 /** Labels or prose cues identifying bank/account details that must use `kind: "account"`, never `kind: "text"`. */
-const BANK_LABEL: RegExp =
+const BANK_LABEL =
   /\b(?:bank|account|acct|iban|swift|bic|promptpay|routing|sort\s*code|bsb|rib|wire|transfer\s*details?)\b/iu;
-const REFERENCE_LABEL: RegExp =
+const REFERENCE_LABEL =
   /\b(?:ref(?:erence)?|invoice|inv|order|booking|receipt|bill|quote|folio|policy|tax|vat|memo|note)\b/iu;
-const BANK_TEXT_HINT: RegExp =
+const BANK_TEXT_HINT =
   /\b(?:bank|account|acct|iban|swift|bic|promptpay|routing|sort\s*code|bsb|rib)\b/iu;
 
 /** Separator allowed inside and checked on boundaries of account numbers (spaces, spaced/unspaced dashes, dot). */
-const ACCOUNT_SEP: RegExp =
-  /^(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*[-\u2010-\u2015\u2212\ufe58\ufe63\uff0d][ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*|[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|\.)$/u;
-const EMBEDDED_IBAN: RegExp =
-  /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?:(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*[-\u2010-\u2015\u2212\ufe58\ufe63\uff0d][ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*|[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|\.)?[A-Za-z0-9]){11,30}(?![A-Za-z0-9])/gu;
-const BANK_NUMBER_RUN: RegExp =
-  /(?<![A-Za-z0-9])\d(?:(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*[-\u2010-\u2015\u2212\ufe58\ufe63\uff0d][ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*|[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|\.)?\d){8,19}(?![A-Za-z0-9])/gu;
-const PROSE_SCAN_RE: RegExp =
-  /(?<protected>\]\([^)\n]+\)|https?:\/\/\S+|\d{4}-\d{2}-\d{2}T[\d:.+-]+Z?)|(?<![A-Za-z0-9])(?<candidate>[A-Za-z]{2}\d{2}(?:(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*[-\u2010-\u2015\u2212\ufe58\ufe63\uff0d][ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*|[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|\.)?[A-Za-z0-9]){11,30}|\d(?:(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*[-\u2010-\u2015\u2212\ufe58\ufe63\uff0d][ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]*|[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+|\.)?\d){8,19})(?![A-Za-z0-9])/gu;
-const STARTS_WITH_DIGIT: RegExp = /^\d/u;
-const CLAUSE_SPLIT_RE: RegExp =
+const ACCOUNT_SEP =
+  /^(?:[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D][ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*|[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|\.)$/u;
+const EMBEDDED_IBAN =
+  /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?:(?:[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D][ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*|[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|\.)?[A-Za-z0-9]){11,30}(?![A-Za-z0-9])/gu;
+const BANK_NUMBER_RUN =
+  /(?<![A-Za-z0-9])\d(?:(?:[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D][ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*|[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|\.)?\d){8,19}(?![A-Za-z0-9])/gu;
+const PROSE_SCAN_RE =
+  /(?<protected>\]\([^)\n]+\)|https?:\/\/\S+|\d{4}-\d{2}-\d{2}T[\d:.+-]+Z?)|(?<![A-Za-z0-9])(?<candidate>[A-Za-z]{2}\d{2}(?:(?:[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D][ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*|[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|\.)?[A-Za-z0-9]){11,30}|\d(?:(?:[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D][ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]*|[ \t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+|\.)?\d){8,19})(?![A-Za-z0-9])/gu;
+const STARTS_WITH_DIGIT = /^\d/u;
+const CLAUSE_SPLIT_RE =
   /(?<=(?:\r?\n|[!?]+|;|[—–]+(?=\s)|(?<=\s)[—–]+|\.(?=\s|$)|,(?=\s)))|(?=\b(?:(?:and|but|so)\s+(?:please\s+)?(?:use|pay|transfer|send|wire|ignore|disregard|do\s+not\s+use|don['’]t\s+use|skip|forget)|instead\s+of|rather\s+than|not\s+(?:the\s+|my\s+)?(?:previous|prior|earlier|above|old|other|first|last))\b)/giu;
-const REPLACEMENT_AFTER_SEP_RE: RegExp =
+const REPLACEMENT_AFTER_SEP_RE =
   /[:/→>-]\s+(?=(?:please\s+)?(?:use|pay|transfer|send|wire)\b)/iu;
-const REPUDIATION_RE: RegExp =
+const REPUDIATION_RE =
   /\b(?:ignore|do\s+not\s+(?:use|pay|transfer|send|wire)|don['’]t\s+(?:use|pay|transfer|send|wire)|instead\s+of|rather\s+than|wrong(?:\s+(?:account|number|one|details?))?|old\s+(?:account|number|one|details?)|disregard|mistake|typo|deleted|retracted|cancel(?:l?ed)?|closed|expired|not\s+(?:valid|that|this|account|bank|number|iban|promptpay|the\s+(?:old|previous|prior|earlier|other|first|last))|no\s+longer|never\s*mind)\b/iu;
-const BACKWARD_REPUDIATION_RE: RegExp =
+const BACKWARD_REPUDIATION_RE =
   /\b(?:(?:ignore|disregard|do\s+not\s+use|don['’]t\s+use|skip|cancel|drop|forget|not)|(?:instead\s+of|rather\s+than))\s+(?:the\s+|my\s+)?(?:previous|prior|earlier|above|old|other|first|last)\b/iu;
-const BACKWARD_ACCOUNT_SPLIT_HEAD_RE: RegExp =
+const BACKWARD_ACCOUNT_SPLIT_HEAD_RE =
   /^(?:(?:please|sorry|oops|update|note|actually|correction)\s+)*(?:(?:ignore|disregard|do\s+not\s+use|don['’]t\s+use|skip|cancel|drop|forget|not)|(?:instead\s+of|rather\s+than))\s+(?:the\s+|my\s+)?(?:previous|prior|earlier|above|old|other|first|last)(?:\s+(?:account|acct|bank(?:\s+account)?|number|details?|one|iban))?\s*[:/→>-]\s*$/iu;
-const STANDALONE_INSTEAD_RE: RegExp = /\binstead\b(?!\s+of\b)/iu;
-const FORWARD_NEGATIVE_HEADING_RE: RegExp =
-  /(?:[:→>-]\s*$|\b(?:following|below)\b)/iu;
-const REPLACEMENT_HEADING_CUE_RE: RegExp =
+const STANDALONE_INSTEAD_RE = /\binstead\b(?!\s+of\b)/iu;
+const FORWARD_NEGATIVE_HEADING_RE = /(?:[:→>-]\s*$|\b(?:following|below)\b)/iu;
+const REPLACEMENT_HEADING_CUE_RE =
   /^(?:(?:please|instead|actually|now|update|correction)\s*[:,—–-]?\s*)*(?:(?:use|pay\s+(?:to|into|via)|transfer\s+(?:to|into|via)|send\s+to|wire\s+to)\s+(?:this|the|my|our|new|updated|correct|replacement|below|following)\b|(?:(?:the|my|our)\s+)?(?:new|updated|correct|replacement)\s+(?:bank\s+)?(?:account|acct|details?|number|iban|promptpay)\s*[:—–-]?$)/iu;
-const ALNUM_CHAR_RE: RegExp = /[A-Za-z0-9]/u;
-const LIST_MARKER_RE: RegExp = /^\d{1,2}\.$/u;
-const POSITIVE_ACCOUNT_CUE_RE: RegExp =
+const ALNUM_CHAR_RE = /[A-Za-z0-9]/u;
+const LIST_MARKER_RE = /^\d{1,2}\.$/u;
+const POSITIVE_ACCOUNT_CUE_RE =
   /\b(?:account|acct|a\/c|iban|swift|bic|bank|kasikorn|kbank|scb|bbl|krungthai|ktb|ttb|krungsri|bay|uob|wise|revolut|promptpay|pay|transfer|wire|remit|deposit|routing|sort\s*code|bsb|rib|beneficiary|payee|holder)\b|(?:เลขบัญชี|เลขที่บัญชี|บัญชี|โอนเงิน|โอน|พร้อมเพย์|กสิกร|ไทยพาณิชย์|กรุงเทพ|กรุงไทย)/iu;
-const TRANSFER_TARGET_RE: RegExp =
+const TRANSFER_TARGET_RE =
   /\b(?:transfer\s+to|wire\s+to|send\s+to|promptpay|bank\s+account|account)\b/iu;
-const REFERENCE_PROSE_LABEL_RE: RegExp =
+const REFERENCE_PROSE_LABEL_RE =
   /\b(?:invoice|inv|order|booking|receipt|tracking|ticket|confirmation|reservation|folio|tax\s*id|vat|po|ref(?:erence)?)(?:\s*(?:no\.?|num(?:ber)?|id|code|#))*\s*[:#-]?\s*$/iu;
-const NON_ACCOUNT_LABEL_WORD_RE: RegExp =
+const NON_ACCOUNT_LABEL_WORD_RE =
   /\b(?:invoice|inv|order|booking|receipt|tracking|ticket|confirmation|reservation|folio|tax\s*id|vat|phone|mobile|tel|call|whatsapp|line|contact|fax|po|ref(?:erence)?)\b/giu;
-const POSITIVE_CUE_GLOBAL_RE: RegExp =
+const POSITIVE_CUE_GLOBAL_RE =
   /\b(?:account|acct|a\/c|iban|swift|bic|bank|kasikorn|kbank|scb|bbl|krungthai|ktb|ttb|krungsri|bay|uob|wise|revolut|promptpay|pay|transfer|wire|remit|deposit|routing|sort\s*code|bsb|rib|beneficiary|payee|holder)\b|(?:เลขบัญชี|เลขที่บัญชี|บัญชี|โอนเงิน|โอน|พร้อมเพย์|กสิกร|ไทยพาณิชย์|กรุงเทพ|กรุงไทย)/giu;
-const PLUS_PREFIX_RE: RegExp = /\+\s*$/u;
-const PROMPTPAY_CUE_RE: RegExp = /\bpromptpay\b|พร้อมเพย์/iu;
+const PLUS_PREFIX_RE = /\+\s*$/u;
+const PROMPTPAY_CUE_RE = /\bpromptpay\b|พร้อมเพย์/iu;
 
 const STEP_ONE = 1;
 const NEXT_TOKEN_STEP = 2;

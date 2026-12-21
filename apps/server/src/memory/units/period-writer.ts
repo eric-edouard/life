@@ -305,7 +305,7 @@ function forgetPeriodConsumer(consumer: string, path = PERIOD_CURSORS) {
       db.run("delete from period_cursors where consumer = ?", [consumer]);
       db.run("delete from projection_cursors where path >= ? and path < ?", [
         `${consumer}:`,
-        `${consumer}:\uffff`,
+        `${consumer}:\uFFFF`,
       ]);
     }).immediate();
   } finally {

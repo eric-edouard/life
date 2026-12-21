@@ -80,8 +80,6 @@ export const pinFromInstructions = (
 ): string | undefined => PIN.exec(instructions ?? "")?.[1];
 /** The LINE bridge polls for his confirmation about 2 minutes (its 120 s poll); the PIN leaves the card when it ends. */
 const PIN_LASTS = 3 * MIN;
-/** A login error the LINE bridge reports without LINE's own reason: a failed call (offline, a 5xx), never a refusal. */
-const FAILED_CALL = /^Error when logging in: Login failed:/;
 /** Between two sign-ins Life starts while he hasn't confirmed: the network shows each on his phone. */
 // ponytail: a fixed 3 hours, a backoff if an unanswered PIN every 3 hours proves too many.
 const RETRY_EVERY = 3 * HOUR;
@@ -109,7 +107,11 @@ export const submitRememberedForm = async (
   setStarted(n.name, { retryAt: now + 10 * MIN });
   const next = await submitLoginStep(n.name, first, form);
   if (next.step_id === n.remembersForm) {
-    if (FAILED_CALL.test(next.instructions ?? "")) {
+    if (
+      (next.instructions ?? "").startsWith(
+        "Error when logging in: Login failed:"
+      )
+    ) {
       setStarted(n.name, { retryAt: now + FAILED_CALL_RETRY });
       return { outcome: "transient" };
     }
@@ -162,7 +164,11 @@ async function startWith(
     const wait = await submitLoginStep(n.name, first, form);
     // The LINE bridge answers a refused password with its form again (an error step), not a 4xx; a failed call too.
     if (wait.step_id === n.remembersForm) {
-      if (FAILED_CALL.test(wait.instructions ?? "")) {
+      if (
+        (wait.instructions ?? "").startsWith(
+          "Error when logging in: Login failed:"
+        )
+      ) {
         setStarted(n.name, { retryAt: now + FAILED_CALL_RETRY });
       } else {
         forgetForm(n.name);

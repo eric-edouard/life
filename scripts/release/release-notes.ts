@@ -487,8 +487,8 @@ const readPrTitlesFromGitHub = (
 };
 
 const refField = (name: string): string => `%(${name})`;
-const COMMIT_FORMAT: string = `--format=${["%H", "%h", "%s"].join("%x1f")}`;
-const TAG_FORMAT: string = `--format=${[
+const COMMIT_FORMAT = `--format=${["%H", "%h", "%s"].join("%x1f")}`;
+const TAG_FORMAT = `--format=${[
   refField("refname:short"),
   refField("*objectname"),
   refField("objectname"),
@@ -504,7 +504,7 @@ const commitsIn = (cwd: string, range: string): ReleaseCommit[] => {
     .split("\n")
     .filter(Boolean)
     .map((line: string): ReleaseCommit => {
-      const [hash = "", shortHash = "", subject = ""] = line.split("\x1f");
+      const [hash = "", shortHash = "", subject = ""] = line.split("\u001F");
       return { hash, shortHash, subject };
     });
 };

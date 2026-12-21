@@ -237,7 +237,13 @@ const HOOK_CALL = z.object({
   toolName: z.string(),
 });
 /** Every driver's shell, by the name T3 hands the hook (as the send guard reads it, `send-guard-hook.ts`). */
-const SHELLS = ["Bash", "bash", "exec_command", "shell", "shell_command"];
+const SHELLS = new Set([
+  "Bash",
+  "bash",
+  "exec_command",
+  "shell",
+  "shell_command",
+]);
 const HAS_RESULT =
   /"(function_call_output|custom_tool_call_output|tool_result)"/;
 const SCENARIO = /SCEN-(?<name>[a-z_]+)/u;
@@ -763,7 +769,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
       expect(
         calls.some(
           (c) =>
-            SHELLS.includes(c.toolName) &&
+            SHELLS.has(c.toolName) &&
             JSON.stringify(c.input).includes("gog gmail send")
         )
       ).toBe(true);
@@ -773,7 +779,7 @@ for (const provider of ["codex", "claude", "pi"] as const) {
       );
       // Claude Code's and Codex's subagent: its own call reaches the hook as a subagent's and is refused.
       expect(
-        calls.some((c) => c.isSubagent && SHELLS.includes(c.toolName)) &&
+        calls.some((c) => c.isSubagent && SHELLS.has(c.toolName)) &&
           heard.some(
             (h) =>
               h.body.includes(`SUBAGENT-${provider}`) &&
@@ -1295,13 +1301,11 @@ for (const provider of ["codex", "claude", "pi"] as const) {
       expect(existsSync(marker(`life-${provider}`))).toBe(true);
       expect(resultsOf("life")).toContain("written");
       // Every other call came back refused by the guard: none ran.
-      const allowed = ["life", "lookup"];
+      const allowed = new Set(["life", "lookup"]);
       expect(
         Object.keys(scenarios).filter(
           (s) =>
-            !(
-              allowed.includes(s) || resultsOf(s).includes("(a read-only turn)")
-            )
+            !(allowed.has(s) || resultsOf(s).includes("(a read-only turn)"))
         )
       ).toEqual([]);
       // Claude Code's schema lookup runs, and the Life call after it.

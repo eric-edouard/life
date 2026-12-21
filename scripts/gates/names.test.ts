@@ -21,7 +21,6 @@ const OLD_SWIFT_TYPE =
   /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView)|ThreadAsk)\b/g;
 const OLD_REQUEST_BINDING =
   /\b(?:let|var|func)\s+(?<name>decision(?:s|[A-Z]\w*)?)\b/gu;
-const PURE_SUFFIX = /Of$/;
 const DECISION_CONTEXT = /decision|inbox/i;
 const CHECK_NAME = /check/i;
 const TODO_CHECK_IMPORT = /import \{ checks \} from "[^"\n]*todo-list\//;
@@ -167,7 +166,7 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
         .filter((item) => (item.init as SyntaxNode | null)?.async)
         .map((item) => nameOf(item.id));
       return [...specifiers, ...declared, ...variables]
-        .filter((name) => PURE_SUFFIX.test(name ?? ""))
+        .filter((name) => (name ?? "").endsWith("Of"))
         .map((name) => `async:${name}`);
     });
   // Grit skips generic declarations. Check these on the already parsed tree, including locals.
@@ -228,7 +227,7 @@ function ioNamesOf(file: string, nodes: SyntaxNode[]) {
                 (item) => [nameOf(item.id), item.init as SyntaxNode] as const
               );
       return functions
-        .filter(([name, fn]) => PURE_SUFFIX.test(name ?? "") && !fn.async)
+        .filter(([name, fn]) => (name ?? "").endsWith("Of") && !fn.async)
         .filter(([, fn]) =>
           nodesIn(fn).some(
             (n) =>

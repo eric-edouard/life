@@ -130,7 +130,7 @@ test("the real README opens on a prototype, and every entry it lists exists", as
 });
 
 test("each file's newest commit, from git log", () => {
-  const log = "\x00300\n\na.html\n\x00200\n\na.html\nlab/x.css\n";
+  const log = "\u0000300\n\na.html\n\u0000200\n\na.html\nlab/x.css\n";
   expect(newestCommitsOf(log)).toEqual([
     ["a.html", 300],
     ["lab/x.css", 200],

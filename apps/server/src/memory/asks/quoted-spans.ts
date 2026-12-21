@@ -1,12 +1,12 @@
 // Atomic quoted-span detection and masking (double, guillemet, curly/straight single quotes)
 // that preserves embedded contractions (`Don't`, `Don’t`) and plural possessives (`clients’`).
 
-const DOUBLE_OR_OPEN_QUOTE_RE: RegExp = /["“”«»‘]/u;
-const LETTER_CHAR_RE: RegExp = /\p{L}/u;
-const WORD_CHAR_RE: RegExp = /[\p{L}\d]/u;
-const POSSESSIVE_FOLLOW_RE: RegExp = /[\s,]/u;
-const OPEN_PUNCT_RE: RegExp = /[\s([{:;,-]/u;
-const QUOTE_PLACEHOLDER_RE: RegExp = /\uE000(?<idx>\d+)\uE001/gu;
+const DOUBLE_OR_OPEN_QUOTE_RE = /["“”«»‘]/u;
+const LETTER_CHAR_RE = /\p{L}/u;
+const WORD_CHAR_RE = /[\p{L}\d]/u;
+const POSSESSIVE_FOLLOW_RE = /[\s,]/u;
+const OPEN_PUNCT_RE = /[\s([{:;,-]/u;
+const QUOTE_PLACEHOLDER_RE = /\uE000(?<idx>\d+)\uE001/gu;
 const STEP_ONE = 1;
 
 const DOUBLE_QUOTE_CLOSE: Readonly<Record<string, string>> = {

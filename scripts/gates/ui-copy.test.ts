@@ -146,7 +146,6 @@ test("the phone's words never send anyone to Omi's or Limitless's app", () => {
 // Their pre-existing protocol/error wording is covered by the auth move proof, never rewritten during this split.
 const frozenAuthentication =
   /\/LifeTransport\/(?:OAuth|LifeToken|Credentials|WebAddressProof)\.swift$/;
-const messagingCopy = /\.swift$/;
 const straightApostrophe = /[A-Za-z]'[A-Za-z]/;
 test("phone-ui-copy-curly-apostrophes: shown words use curly apostrophes", () => {
   expect(straightApostrophe.test("It isn't here")).toBe(true);
@@ -163,7 +162,7 @@ test("phone-ui-copy-curly-apostrophes: shown words use curly apostrophes", () =>
   )
     .filter(
       (file) =>
-        messagingCopy.test(file) &&
+        file.endsWith(".swift") &&
         !notShown.test(file) &&
         !frozenAuthentication.test(file)
     )

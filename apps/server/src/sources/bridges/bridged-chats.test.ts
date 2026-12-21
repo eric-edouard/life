@@ -274,7 +274,7 @@ test("the list: each chat once with its newest message, newest incoming and memb
   const db = openBridged("line", archive);
   db.run(
     `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
-     values (1, 'export:1', 'export-chat', '\u202bOld Ana\u202c', 'ana_old', 'Ana', 0, ?, 'm.text', 'from the export', 0, ?)`,
+     values (1, 'export:1', 'export-chat', '\u202BOld Ana\u202C', 'ana_old', 'Ana', 0, ?, 'm.text', 'from the export', 0, ?)`,
     [at(0), at(0)]
   );
   db.close();

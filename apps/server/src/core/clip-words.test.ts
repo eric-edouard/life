@@ -23,7 +23,7 @@ describe("sliceWellFormedOf", () => {
     expect(sliceWellFormedOf(sample, MID_SURROGATE)).toBe("ab");
     expect(sliceWellFormedOf(sample, AFTER_SURROGATE)).toBe("ab𝒓");
     expect(
-      sliceWellFormedOf("ab\ud835cd", AFTER_SURROGATE).isWellFormed()
+      sliceWellFormedOf("ab\uD835cd", AFTER_SURROGATE).isWellFormed()
     ).toBe(true);
   });
 });

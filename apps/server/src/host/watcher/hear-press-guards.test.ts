@@ -33,7 +33,7 @@ const TAIL_END_MS = 2900;
 const CUT_DIGEST_LEN = 16;
 const CUT_PREFIX_LEN = 17;
 const LAST_PAGE = 4;
-const NONE: null = null;
+const NONE = null;
 
 const uniformWords = (text: string): [number, number, number][] => {
   const parts = text.match(/\S+\s*/gu) ?? [];

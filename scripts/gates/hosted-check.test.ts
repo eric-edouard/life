@@ -26,7 +26,7 @@ import {
 import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
 
 const EXECUTABLE_MODE = 0o755;
-const expr = (body: string): string => `$\u007b{ ${body} }}`;
+const expr = (body: string): string => `$\u007B{ ${body} }}`;
 
 const unsafeConfig =
   /secrets\.|environment:|self-hosted|pull_request_target|persist-credentials: true/u;
