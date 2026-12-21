@@ -43,7 +43,7 @@ Deliver all three speed + token-savings tracks cleanly at T3's shared interface 
 
 ### Why T3's `McpGateway` + `McpSessionRegistry` solves all 3 Round 2 blockers cleanly
 
-Inspected `~/Work/t3code/apps/server/src/mcp/McpGateway.ts`, `McpGatewayHttp.ts`, `McpSessionRegistry.ts`, and `ProviderSessionManager.ts`:
+Inspected upstream T3 (`apps/server/src/mcp/McpGateway.ts`, `McpGatewayHttp.ts`, `McpSessionRegistry.ts`, and `ProviderSessionManager.ts`):
 - `McpSessionRegistry.issue()` ALREADY mints a **cryptographically random `uuidV4` `credentialId`** + 32-byte Bearer token per thread load (`McpSessionRegistry.ts:127`) — distinct from the instance-scoped `providerSessionId` on multi-thread providers!
 - `McpGateway.route()` ALREADY routes HTTP MCP servers through T3's `/mcp/up/<name>` for **all** providers (Codex, Claude, Pi, Cursor, ACP, and HTTP-only Muse!) and immediately aborts open relays (`Deferred.succeed(binding.revoked)`) when a binding is replaced or revoked (`McpGateway.ts:204`, `ProviderSessionManager.ts:979,4132`).
 - `McpGatewayHttp.ts` intercepts every single MCP HTTP request in-process inside T3 before forwarding to the upstream.
