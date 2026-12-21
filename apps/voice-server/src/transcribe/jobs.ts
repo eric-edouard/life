@@ -401,10 +401,12 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
 }
 
 // Drains eligible jobs without waiting for a slower sibling to finish before reusing a freed slot.
+// A wake's cut (`cutRequested`) wakes it too, so a marked block never waits behind a long send.
 async function drainPool(
   w: Worker,
   sendable: () => boolean,
-  pendingCut: () => Promise<void> | undefined
+  pendingCut: () => Promise<void> | undefined,
+  cutRequested: () => Promise<void>
 ) {
   const inFlight = new Set<Promise<void>>();
   const inFlightIds = new Set<string>();
@@ -473,7 +475,7 @@ async function drainPool(
     if (inFlight.size === 0) {
       break;
     }
-    await Promise.race(inFlight);
+    await Promise.race([...inFlight, cutRequested()]);
   }
 }
 
@@ -562,6 +564,14 @@ export function jobWorker(
   // The blocks that are due close first, and the worker wakes when the next may; a failure there
   // (the audio store down) is logged and never holds back a send.
   let needsCut = false;
+  // Resolves the drain's wait when a wake asks for a cut; already resolved if one is asked.
+  let onCutRequest = () => undefined as void;
+  const cutRequested = () =>
+    needsCut
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          onCutRequest = resolve;
+        });
   async function closeDue() {
     needsCut = false;
     try {
@@ -581,13 +591,19 @@ export function jobWorker(
   const work = singleFlight(async () => {
     await closeDue();
     releaseAuthorizedCreditWaits();
-    await drainPool(w, sendable, () => (needsCut ? closeDue() : undefined));
+    await drainPool(
+      w,
+      sendable,
+      () => (needsCut ? closeDue() : undefined),
+      cutRequested
+    );
     settlePendingPresses(db, w.vouched(), new Date(now()));
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {
     if (w.mark()) {
       needsCut = true;
+      onCutRequest();
     }
     work().catch((error: unknown) => reportError(db, "job worker", error));
   };

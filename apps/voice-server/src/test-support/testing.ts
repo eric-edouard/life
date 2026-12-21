@@ -282,7 +282,7 @@ export function fakeMai() {
 // A stand-in for apps/identity. The "excerpt" is a JSON vector, returned as its embedding. For
 // /embed-ranges, `cut` says what each range holds (null: unusable), and `ranges` records every call.
 // /transcribe answers `heard` (500 while `failing`, a 200 cut off mid-body while `cutOff`), after
-// `meanwhile`; `blocks` counts its calls.
+// `meanwhile` settles; `blocks` counts its calls.
 const LOCAL_CODES = new Set(["en", "fr", "de", "es", "it", "pt"]);
 
 const inferDictateLanguage = (
@@ -349,7 +349,7 @@ export function fakeSpeechService() {
     busy: boolean;
     cutOff: boolean;
     failing: boolean;
-    meanwhile: () => void;
+    meanwhile: () => void | Promise<void>;
     cut: (range: [number, number]) => {
       durationSeconds: number;
       embedding: number[];
@@ -391,7 +391,7 @@ export function fakeSpeechService() {
       if (new URL(req.url).pathname === "/transcribe") {
         fake.blocks += 1;
         fake.priorities.push(req.headers.get("X-Priority") ?? "ordinary");
-        fake.meanwhile();
+        await fake.meanwhile();
         if (fake.cutOff) {
           return new Response(JSON.stringify(fake.heard).slice(0, 20), {
             headers: { "Content-Type": "application/json" },

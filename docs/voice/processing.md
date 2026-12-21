@@ -42,7 +42,8 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    hint is kept in memory. A restart loses the acceleration and leaves normal processing intact.
    A marked block closes early once sent-through and the next fragment, if present, prove two
    seconds without kept speech. It still needs Mac proof and passes the quiet checks. This short
-   pause never sets `endedOnSilence` or creates a button press.
+   pause never sets `endedOnSilence` or creates a button press. The cut runs as soon as the mark or
+   a later fragment arrives, even while other sends are under way.
 
    A mark inside kept audio puts its eligible job first among recordings, and so does a pending
    button press for every job on its source it waits on, from 120 s before `pressedAt` (`claimDueJobs`:

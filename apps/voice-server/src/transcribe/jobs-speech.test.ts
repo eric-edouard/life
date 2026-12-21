@@ -366,6 +366,50 @@ test("marked speech goes next without expanding cloud authority", async () => {
   ]);
 });
 
+test("a wake's block is cut while a long send is still under way", async () => {
+  const app = appWith(withSpeech);
+  setSwitches(env.db, { heyLife: true });
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  await admitFragment(app, speechAudio(5), 1);
+  const at = T0 + 1_200_000;
+  await keep(app, speechAudio(5, 2), 21, [[at, at + 5000]]);
+  const { worker } = app.s;
+  const markedJob = () =>
+    env.db
+      .select()
+      .from(transcriptionJobs)
+      .all()
+      .find((j) => j.captureStart?.getTime() === at);
+  let cutDuringSend = false;
+  // The first send stays open until the marked block has its job, or 2 s pass.
+  speech.meanwhile = async () => {
+    speech.meanwhile = () => undefined;
+    const through = new Date(at + 7000);
+    env.db
+      .insert(sources)
+      .values({ id: SOURCE, heardThrough: through, sentThrough: through })
+      .onConflictDoUpdate({
+        target: sources.id,
+        set: { heardThrough: through, sentThrough: through },
+      })
+      .run();
+    worker.markWake({ end: at + 700, sourceId: SOURCE, start: at + 100 });
+    worker.poke();
+    for (let waited = 0; waited < 2000 && !markedJob(); waited += 20) {
+      await Bun.sleep(20);
+    }
+    cutDuringSend = markedJob() !== undefined;
+  };
+  await worker.work();
+  expect(cutDuringSend).toBe(true);
+  expect(markedJob()?.state).toBe("completed");
+});
+
 // One 5 s block heard locally ("Before" at 1 s, "Local" at 3 s), marked 2 s in: its wake clip is [2, 5].
 async function markedBlock(overrides: Record<string, string | undefined>) {
   const app = appWith(overrides);
