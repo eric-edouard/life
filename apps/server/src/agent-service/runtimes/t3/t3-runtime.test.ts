@@ -665,7 +665,7 @@ test("queued steer already running before first run ends does not drop immediate
     dispatched(f, "message.dispatch").at(-1)?.messageId
   );
 
-  // `run_2` is already observed as `running` AND emits its answer BEFORE `run_1` completes.
+  // `run_2` emits both its answer AND its completion BEFORE `run_1` completes.
   f.run("life-main-id_1", steeredMessageId, "running", 2);
   f.item("life-main-id_1", {
     id: "w1",
@@ -678,8 +678,8 @@ test("queued steer already running before first run ends does not drop immediate
     text: "Early second.",
     type: "assistant_message",
   });
-  f.run("life-main-id_1", "id_2", "completed");
   f.run("life-main-id_1", steeredMessageId, "completed", 2);
+  f.run("life-main-id_1", "id_2", "completed");
 
   const end = await run.ended;
   expect(end.ok).toBe(true);

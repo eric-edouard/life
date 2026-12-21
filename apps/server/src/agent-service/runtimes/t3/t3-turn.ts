@@ -605,13 +605,25 @@ export async function runT3Turn(
         if (nextQueuedSteerRun() === undefined) {
           pendingSteerItems.length = 0;
         }
+        // Bind the run non-terminally first so buffered words/usage replay before any terminal status ends the follower.
         follower.hear({
-          event: { payload: queuedRun, type: "run.updated" },
+          event: {
+            payload: IS_RUN_END.has(queuedRun.status)
+              ? { ...queuedRun, status: "running" }
+              : queuedRun,
+            type: "run.updated",
+          },
           kind: "event",
         });
         for (const buffered of replay) {
           if (follower.ended) break;
           follower.hear(buffered);
+        }
+        if (!follower.ended && IS_RUN_END.has(queuedRun.status)) {
+          follower.hear({
+            event: { payload: queuedRun, type: "run.updated" },
+            kind: "event",
+          });
         }
       } else if (nextQueuedSteerRun() === undefined) {
         pendingSteerItems.length = 0;
