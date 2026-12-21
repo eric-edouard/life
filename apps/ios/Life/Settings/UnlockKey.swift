@@ -7,8 +7,9 @@ import MacLink
 /// His phone's unlock key: a P-256 key made in this iPhone's Secure Enclave, usable only after Face ID with today's
 /// enrolled faces (`.biometryCurrentSet`), never leaving the phone. The Keychain keeps only the enclave's wrapped
 /// handle (`dataRepresentation`), useless on any other device. His Mac trusts its public half once, by his admin
-/// prompt showing its short code (plan/2026-12-21-your-host-and-your-data.md, Part 4).
-enum UnlockKey {
+/// prompt showing its short code (plan/2026-12-21-your-host-and-your-data.md, Part 4). Nonisolated: `sign` waits on Face
+/// ID off the main actor (`LifeStore.unlockHostOutcome`).
+nonisolated enum UnlockKey {
     private static let account = "app.life.unlock.key"
 
     static var isAvailable: Bool { SecureEnclave.isAvailable }
