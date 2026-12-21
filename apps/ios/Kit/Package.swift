@@ -189,7 +189,7 @@ let package = Package(
             name: "LifeThreadState",
             dependencies: [
                 .product(name: "Wire", package: "LifeWire"),
-                "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
+                "Glance", "LifeActions", "LifeNavigation", "LifeReadState", "LifeCache", "LifeTransport",
                 .product(name: "LifeWire", package: "LifeWire"),
             ],
             swiftSettings: kSettings),
@@ -202,7 +202,8 @@ let package = Package(
             name: "LifeConnectorTests",
             dependencies: [
                 "LifeOnboarding", "LifeActions", "LifeMessaging", "LifeNavigation", "LifeReadState", "LifeThreadState",
-                "LifeCache", "LifeTransport", .product(name: "LifeWire", package: "LifeWire"), "MacLink", "ServerAPI",
+                "Glance", "LifeCache", "LifeTransport", .product(name: "LifeWire", package: "LifeWire"), "MacLink",
+                "ServerAPI",
                 .product(name: "Wire", package: "LifeWire"),
             ],
             resources: [.copy("Fixtures")], swiftSettings: kSettings),

@@ -17,6 +17,7 @@ import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,
   AGENT_SERVICE_STORE,
@@ -38,6 +39,7 @@ import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { ask as recordAsk, ASK_JOIN_GAP_MS, readAskForRef } from "./asks";
 import {
   itemStateOf,
   readLifeConversation,
@@ -123,6 +125,63 @@ describe("recovering a disconnected ask", () => {
     expect(
       JSON.stringify(await readLifeConversation({ isHisPhone: true }))
     ).toContain(askKey);
+  });
+});
+
+describe("a spoken ask's wake", () => {
+  it("carries the start of the phone's own wake mark it matched, on the page and on its push's read", async () => {
+    const marked = "job-a:0@2026-10-19T10:02:01.000Z";
+    const unmarked = "job-b:0@2026-10-19T10:09:01.000Z";
+    const spoken = (ref: string, wakeStart?: string) =>
+      recordAsk(
+        {
+          at: "2026-10-19T10:02:01.000Z",
+          quote: "Hey Life, water the plants",
+          ref,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv_a",
+          turns: [0],
+          ...(wakeStart === undefined ? {} : { wakeStart }),
+        },
+        "watch",
+        "heard its wake"
+      );
+    spoken(marked, "2026-10-19T10:02:00.500Z");
+    spoken(unmarked);
+    const keyOf = (ref: string) => readAskForRef(ref)?.id ?? "";
+    entry("Hey Life, water the plants", []);
+    entry("Hey Life, check the mail", []);
+    entry("Typed, never spoken", []);
+    db.run("update thread_entry set ask_key = ? where id = 1", [keyOf(marked)]);
+    db.run("update thread_entry set ask_key = ? where id = 2", [
+      keyOf(unmarked),
+    ]);
+    const page = await readLifeConversation({ isHisPhone: true });
+    const wakeOf = (read: unknown) =>
+      z
+        .object({
+          items: z.array(
+            z.object({
+              id: z.number().optional(),
+              wakeStart: z.string().optional(),
+            })
+          ),
+        })
+        .parse(read)
+        .items.flatMap((i) =>
+          i.id === undefined ? [] : [[i.id, i.wakeStart ?? null]]
+        );
+    expect(wakeOf(page)).toStrictEqual([
+      [1, "2026-10-19T10:02:00.500Z"],
+      [2, null],
+      [3, null],
+    ]);
+    expect(page).toMatchObject({ askJoinGapMs: ASK_JOIN_GAP_MS });
+    const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
+    expect(wakeOf(pushed)).toStrictEqual([[1, "2026-10-19T10:02:00.500Z"]]);
   });
 });
 

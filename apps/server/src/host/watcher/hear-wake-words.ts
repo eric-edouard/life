@@ -33,6 +33,7 @@ import {
 } from "../../sources/voice-server/voice-turns";
 import {
   ask,
+  ASK_JOIN_GAP_MS,
   readAskForRef,
   readLatestSpokenAsk,
 } from "../owner-requests/asks";
@@ -79,8 +80,6 @@ export const wakes = () => ({
   isName: (word: string) => NAMES.has(asHeard(word)),
   wake: WAKE,
 });
-/** A pause longer than this between two of his turns (one's end to the next's start) closes the ask. */
-const GAP_MS = 15_000;
 /** Boundary jitter tolerance when matching an on-device wake interval to a turn whose "Hey" was clipped by overlapping speech. */
 const WAKE_OVERLAP_TOLERANCE_MS = 500;
 
@@ -120,12 +119,14 @@ const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
   t.who !== "other" &&
   next !== undefined &&
   next.who !== "other" &&
-  Date.parse(next.at) - Date.parse(t.end) <= GAP_MS &&
+  Date.parse(next.at) - Date.parse(t.end) <= ASK_JOIN_GAP_MS &&
   TRAILING_GREETING.test(t.text) &&
   LEADING_NAME.test(next.text);
 
 /** True when `t`'s capture span overlaps its job's on-device wake interval (within boundary tolerance). */
-const overlapsWakeRange = (t: Turn | undefined): boolean => {
+const overlapsWakeRange = (
+  t: Turn | undefined
+): t is Turn & { wake: { end: string; start: string } } => {
   if (!t?.wake) {
     return false;
   }
@@ -168,7 +169,7 @@ export const spansIn = (turns: Turn[], from: string) =>
         wakeOf(n) !== undefined ||
         isSplitWake(n, rest[k + 1]) ||
         (!(isSplitRoot && k === 0) && isWakeMarkedLeadingName(n)) ||
-        Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
+        Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > ASK_JOIN_GAP_MS
     );
     const span = turns.slice(i, cut === -1 ? turns.length : i + 1 + cut);
     return [
@@ -224,7 +225,7 @@ const continuationStart = (
       !prev ||
       !next ||
       prev.who !== "me" ||
-      Date.parse(next.at) - Date.parse(prev.end) > GAP_MS
+      Date.parse(next.at) - Date.parse(prev.end) > ASK_JOIN_GAP_MS
     ) {
       return undefined;
     }
@@ -243,7 +244,11 @@ const continuationStart = (
     for (let j = firstAtFrom; j < turns.length; j += 1) {
       const t = turns[j];
       const before = turns[j - 1];
-      if (!t || !before || Date.parse(t.at) - Date.parse(before.end) > GAP_MS)
+      if (
+        !t ||
+        !before ||
+        Date.parse(t.at) - Date.parse(before.end) > ASK_JOIN_GAP_MS
+      )
         return undefined;
       if (Date.parse(t.end) > end) return j;
       if (t.who !== "me" || readAskForRef(t.ref)) return undefined;
@@ -255,7 +260,7 @@ const continuationStart = (
 
 /**
  * Continuation span for turns starting at `firstAtFrom` when he kept speaking after a fast-cut
- * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= GAP_MS).
+ * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= ASK_JOIN_GAP_MS).
  * Excludes any turn with wake words (including unattributed misheard wakes like "hey live") so the
  * misheard-wake naming safeguard is never bypassed.
  */
@@ -277,7 +282,8 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
       wakeWords(n).length > 0 ||
       isSplitWake(n, rest[k + 1]) ||
       isWakeMarkedLeadingName(n) ||
-      Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) > GAP_MS
+      Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) >
+        ASK_JOIN_GAP_MS
   );
   const span = turns.slice(
     firstAtFrom,
@@ -477,9 +483,12 @@ export const hear = async (
     const firstIdx = a.turns[0] ?? -1;
     const firstTurn = turns[firstIdx];
     const secondTurn = turns[firstIdx + 1];
-    const isWakeMarked =
-      overlapsWakeRange(firstTurn) ||
-      (isSplitWake(firstTurn, secondTurn) && overlapsWakeRange(secondTurn));
+    // The phone's own wake mark this ask matched: its `start` is the key the phone shows the ask's state by.
+    const wakeTurn = overlapsWakeRange(firstTurn)
+      ? firstTurn
+      : isSplitWake(firstTurn, secondTurn) && overlapsWakeRange(secondTurn)
+        ? secondTurn
+        : undefined;
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
       {
@@ -487,7 +496,7 @@ export const hear = async (
         confidence: a.confidence,
         conversation,
         turns: a.turns,
-        ...(isWakeMarked ? { wakeMarked: true } : {}),
+        ...(wakeTurn ? { wakeStart: wakeTurn.wake.start } : {}),
       },
       "watch",
       "heard its wake",
@@ -834,7 +843,7 @@ const pressSpanOf = (
       prev.text === "" ||
       prev.boundedEndMs <= prevPressMs ||
       curr.trimmedStart ||
-      Date.parse(curr.at) - prev.boundedEndMs > GAP_MS
+      Date.parse(curr.at) - prev.boundedEndMs > ASK_JOIN_GAP_MS
     ) {
       break;
     }
@@ -1004,7 +1013,10 @@ const matchPress = (
   if (speech === "fresh") {
     return registered.after.trigger === "press" ? "unmatched" : "matched";
   }
-  if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
+  if (
+    Date.parse(press.pressedAt) - Date.parse(registered.at) <=
+    ASK_JOIN_GAP_MS
+  ) {
     return "matched";
   }
   const read = readAgentServiceStore(
@@ -1030,7 +1042,7 @@ const previousPressMsOf = (store: Store, press: PressEvent): number => {
 /**
  * Hears one settled short button press: extracts the trailing coherent verified owner request
  * on `press.sourceId` ending at/just before `pressedAt` (including continuations and corrections
- * separated by <= GAP_MS since the prior handled press on that source).
+ * separated by <= ASK_JOIN_GAP_MS since the prior handled press on that source).
  */
 export const hearPress = async (
   store: Store,
@@ -1061,7 +1073,7 @@ export const hearPress = async (
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
   const tail = bounded[endIdx];
   const age = tail ? pressedMs - tail.boundedEndMs : Number.POSITIVE_INFINITY;
-  const status = age <= GAP_MS ? "fresh" : "stale";
+  const status = age <= ASK_JOIN_GAP_MS ? "fresh" : "stale";
   const speech = tail ? status : "empty";
   if (speech !== "fresh" || Number.isFinite(prevPressMs)) {
     const context = Number.isFinite(prevPressMs)

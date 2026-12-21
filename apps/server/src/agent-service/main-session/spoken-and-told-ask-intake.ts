@@ -229,13 +229,13 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     (line) => recordSpokenStepProgress(db, a.id, line)
   );
   // Receipt push fires only once the thread entry is durably registered.
-  // When the phone's on-device wake detector already showed instant local "On it." (`wakeMarked`),
+  // When the phone's on-device wake detector already showed instant local "On it." (`wakeStart`, its mark's start),
   // skip the redundant server `thread.heard` push (avoiding a duplicate banner) and mark receipt
   // satisfied for spoken-health.
   const registeredId = askEntryOf(db, a.id)?.id;
   let heard: Promise<void> | undefined;
   if (!before && registeredId !== undefined) {
-    if (a.after.wakeMarked === true) {
+    if (typeof a.after.wakeStart === "string") {
       log("spoken.direct", { askId: a.id, entryId: registeredId });
     } else {
       heard = sendThreadReceipt(db, registeredId);

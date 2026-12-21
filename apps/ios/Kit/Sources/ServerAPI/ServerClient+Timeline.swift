@@ -21,9 +21,16 @@ extension ServerClient {
         let end: Date
     }
 
+    private struct WakeReply: Decodable, Sendable {
+        let accepted: Bool
+    }
+
     /// Best-effort hint that the on-phone detector heard "Hey Life" (`POST /sources/{sourceId}/wakes`). Accelerates
-    /// block closure and transcription priority only; the transcript still confirms the phrase.
-    public func postWake(source: String, start: Date, end: Date) async throws {
-        _ = try await send("sources/\(source)/wakes", method: "POST", WakeBody(start: start, end: end))
+    /// block closure and transcription priority only; the transcript still confirms the phrase. False when the
+    /// server refused it (its `heyLife` switch is off).
+    @discardableResult
+    public func postWake(source: String, start: Date, end: Date) async throws -> Bool {
+        let data = try await send("sources/\(source)/wakes", method: "POST", WakeBody(start: start, end: end))
+        return try decode(WakeReply.self, data).accepted
     }
 }

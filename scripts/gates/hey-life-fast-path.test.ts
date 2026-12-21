@@ -48,7 +48,7 @@ describe("hey-life-fast-path regression gate", () => {
   test("on-device wake triggers instant local feedback + pending bubble, and NotificationService clears & caches handoff", () => {
     const app = read("apps/ios/Life/Root/LifeApp.swift");
     expect(app).toContain("HeyLifeLocalFeedback.notify()");
-    expect(app).toContain("life.noteSpokenWake(at: start)");
+    expect(app).toContain("life.noteSpokenWake(start: start, end: end)");
     const ext = read("apps/ios/NotificationService/NotificationService.swift");
     expect(ext).toContain("ThreadNotificationCache.keep(");
     expect(ext).toContain("ThreadNotification.localWakeId");
@@ -154,7 +154,7 @@ describe("hey-life-fast-path regression gate", () => {
     const intake = read(
       "apps/server/src/agent-service/main-session/spoken-and-told-ask-intake.ts"
     );
-    expect(intake).toContain("a.after.wakeMarked === true");
+    expect(intake).toContain('typeof a.after.wakeStart === "string"');
     expect(intake).toContain('log("spoken.direct"');
   });
 });

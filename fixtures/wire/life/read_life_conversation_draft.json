@@ -119,5 +119,6 @@
       }
     ]
   },
+  "askJoinGapMs": 15000,
   "version": "fixed"
 }

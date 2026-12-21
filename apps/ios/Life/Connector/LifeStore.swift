@@ -221,7 +221,7 @@ final class LifeStore {
             thread.setPromptSuggestion(value.promptSuggestion)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
-        thread.onPendingSpokenWakeCleared = {
+        thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         }
         cards.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
@@ -313,9 +313,10 @@ final class LifeStore {
     private var tapReads = 0
 
     /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "On it." (even on cold launch)
-    /// opens straight to a live pending bubble.
-    func noteSpokenWake(at start: Date) {
-        thread.noteSpokenWake(at: start)
+    /// opens straight to its live state. With Life out of reach now, no answer comes of it until Life is back.
+    func noteSpokenWake(start: Date, end: Date) {
+        thread.noteSpokenWake(start: start, end: end)
+        if isOutOfReach { thread.endSpokenWake(isOffline ? .offline : .macNotAnswering, wakeStart: start) }
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(
                 PendingSpokenWakeRecord(
@@ -342,8 +343,7 @@ final class LifeStore {
                 origin: endpoint.origin, clientID: endpoint.clientID,
                 from: AppGroup.defaults, now: now())
         {
-            let remaining = max(1, ThreadNotificationCache.pendingWakeTTL - now().timeIntervalSince(wake.at))
-            thread.noteSpokenWake(at: wake.at, ttl: remaining)
+            thread.noteSpokenWake(start: wake.at, end: wake.at)
             thread.scroll.go(.bottom)
         }
     }
@@ -386,6 +386,7 @@ final class LifeStore {
         if outcome == .succeeded, let asked = cards.read.loadedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
             thread.seedHistoryCursor(from: read)
+            if let gap = read.askJoinGapMs { thread.askJoinGap = TimeInterval(gap) / 1000 }
             thread.adopt(read.entries)
             thread.setPromptSuggestion(read.promptSuggestion)
             let open = Set(read.cards.compactMap(\.openPushId))

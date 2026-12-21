@@ -663,7 +663,7 @@ struct RootView: View {
         .accessibilityLabel(
             hasOnlyPhone
                 ? GlanceCopy.settings
-                : thread.hasPendingSpokenWake
+                : thread.heyLifeBeforeEntry != nil
                     ? "Pendant, listening to Hey Life"
                     : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
@@ -679,7 +679,7 @@ struct RootView: View {
 
     private var pendantMark: some View {
         Group {
-            if thread.hasPendingSpokenWake {
+            if thread.heyLifeBeforeEntry != nil {
                 StateDot(color: Palette.ai, isLit: true)
             } else if isRecording {
                 StateDot(color: Palette.fg, isLit: true)

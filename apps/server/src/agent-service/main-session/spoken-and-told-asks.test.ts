@@ -1134,7 +1134,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
         confidence: "high",
         conversation: `conv_${n}`,
         turns: [0],
-        wakeMarked: true,
+        wakeStart: "2026-10-19T10:00:00.000Z",
       },
       "watch",
       "heard its wake"

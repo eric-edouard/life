@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import LifeCache
 import LifeMessaging
 import LifeNavigation
@@ -106,11 +107,11 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     let calendar = Calendar(identifier: .gregorian)
     #expect(thread.timeline(calendar: calendar).lines.isEmpty)
 
-    thread.noteSpokenWake(at: t0)
-    let wakeID = try #require(thread.pendingSpokenWake?.id)
+    thread.noteSpokenWake(start: t0, end: t0)
+    let wakeID = try #require(thread.heyLifeBeforeEntry?.id)
     #expect(thread.timeline(calendar: calendar).lines == [.spokenWake(wakeID)])
 
-    thread.clearPendingSpokenWake()
+    thread.endSpokenWake(.wakeRefused, wakeStart: t0)
     #expect(thread.timeline(calendar: calendar).lines.isEmpty)
 }
 

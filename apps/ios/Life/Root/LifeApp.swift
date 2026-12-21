@@ -222,14 +222,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
                 let source = CaptureStore.deviceID
-                sync.wakeTriggered(source: source, start: start, end: end)
+                sync.wakeTriggered(source: source, start: start, end: end) { [weak self] in
+                    self?.life?.thread.endSpokenWake(.wakeRefused, wakeStart: start)
+                }
                 if CaptureStore.pairedKind == .omi {
                     Task { await capture.syncNow() }
                 }
                 if sync.feed.switches?.heyLife == true {
                     HeyLifeLocalFeedback.notify()
                     if let life = self?.life, life.isPaired {
-                        life.noteSpokenWake(at: start)
+                        life.noteSpokenWake(start: start, end: end)
                         await life.thread.keepWarm()
                     }
                 }

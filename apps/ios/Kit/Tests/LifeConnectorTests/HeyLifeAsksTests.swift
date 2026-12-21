@@ -1,0 +1,199 @@
+import Foundation
+import Glance
+import Synchronization
+import Testing
+import Wire
+@testable import LifeThreadState
+@testable import LifeWire
+
+// Replays of "Hey Life" asks with made-up entries: each a sequence of events with its own time.
+
+private let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
+
+private func wake(_ at: TimeInterval, heard: TimeInterval = 1) -> HeyLifeState.Wake {
+    .init(start: t0.addingTimeInterval(at), end: t0.addingTimeInterval(at + heard))
+}
+
+/// A thread entry as Life reads it, its times seconds after `t0`.
+private func entry(
+    _ id: Int, at: TimeInterval, wakeStart: TimeInterval? = nil, answer: String? = nil, error: String? = nil,
+    canContinue: Bool = false, step: (String, String)? = nil
+) throws -> ThreadWireEntry {
+    var json: [String: Any] = [
+        "id": id, "at": t0.addingTimeInterval(at).timeIntervalSinceReferenceDate, "words": "Made-up ask",
+        "handed": [], "reactions": [], "refs": [],
+    ]
+    if let wakeStart { json["wakeStart"] = t0.addingTimeInterval(wakeStart).timeIntervalSinceReferenceDate }
+    if let answer { json["answer"] = answer }
+    if let error { json["error"] = error }
+    if canContinue { json["canContinue"] = true }
+    if let step { json["progress"] = ["verb": step.0, "what": step.1] }
+    return try JSONDecoder.json().decode(ThreadWireEntry.self, from: JSONSerialization.data(withJSONObject: json))
+}
+
+// MARK: The reducer
+
+@Test func aWakeListensUntilLifesJoinGapClosesThenTranscribesThenEndsWithNoNews() {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    #expect(asks.shown?.phase == .listening)
+    #expect(asks.nextChange == t0.addingTimeInterval(16))
+    asks.advance(to: t0.addingTimeInterval(15.9))
+    #expect(asks.shown?.phase == .listening)
+    asks.advance(to: t0.addingTimeInterval(16))
+    #expect(asks.shown?.phase == .transcribing)
+    #expect(asks.nextChange == t0.addingTimeInterval(1 + HeyLifeState.noNewsAfter))
+    asks.advance(to: t0.addingTimeInterval(1 + HeyLifeState.noNewsAfter))
+    #expect(asks.shown?.phase == .ended(.noNews))
+    #expect(asks.nextChange == nil)
+}
+
+@Test func aWakeInsideTheJoinGapExtendsTheAskAndOneOutsideStartsANewOneShownNewest() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(wake(10), joinGap: 15)
+    #expect(asks.asks.count == 1)
+    #expect(asks.shown?.wakes.count == 2)
+    #expect(asks.shown?.joinsUntil == t0.addingTimeInterval(26))
+    // The same wake posted twice joins nothing new.
+    asks.heard(wake(10), joinGap: 15)
+    #expect(asks.shown?.wakes.count == 2)
+    asks.heard(wake(40), joinGap: 15)
+    #expect(asks.asks.count == 2)
+    let newest = try #require(asks.shown)
+    #expect(newest.wakes == [wake(40)])
+    // The first ask's entry, matched by its second wake, moves the first ask alone; the newest still listens.
+    asks.received([try entry(1, at: 30, wakeStart: 10)])
+    #expect(asks.asks[0].phase == .answering(entry: 1, step: nil))
+    #expect(asks.shown?.id == newest.id)
+    #expect(asks.shown?.phase == .listening)
+}
+
+@Test func anEntryMovesItsAskThroughAnsweringToAnsweredOrToItsOwnEndedLine() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.received([try entry(7, at: 20, wakeStart: 0, step: ("Checking", "the calendar"))])
+    #expect(asks.shown?.phase == .answering(entry: 7, step: "Checking the calendar"))
+    asks.received([try entry(7, at: 20, wakeStart: 0, answer: "Dinner is at 8.\nTable for two.")])
+    #expect(asks.shown?.phase == .answered(entry: 7, firstLine: "Dinner is at 8."))
+
+    asks.heard(wake(100), joinGap: 15)
+    asks.received([try entry(8, at: 120, wakeStart: 100, error: "Life couldn't finish that.", canContinue: true)])
+    #expect(asks.shown?.phase == .entryEnded(entry: 8, line: "Life couldn't finish that.", canContinue: true))
+    // Time never moves an ask Life has an entry for.
+    asks.advance(to: t0.addingTimeInterval(10_000))
+    #expect(asks.shown?.phase == .entryEnded(entry: 8, line: "Life couldn't finish that.", canContinue: true))
+}
+
+@Test func aPhoneEndEndsOnlyItsOwnWakeAndLifesEntryStillBeatsIt() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(wake(40), joinGap: 15)
+    asks.ended(.wakeRefused, wakeStart: t0)
+    #expect(asks.asks[0].phase == .ended(.wakeRefused))
+    #expect(asks.shown?.phase == .listening)
+    // With no wake named, the newest ask still waiting on its entry ends.
+    asks.ended(.macNotAnswering)
+    #expect(asks.shown?.phase == .ended(.macNotAnswering))
+    // The Mac was only slow: its entry lands and wins.
+    asks.received([try entry(3, at: 60, wakeStart: 40, answer: "Done.")])
+    #expect(asks.shown?.phase == .answered(entry: 3, firstLine: "Done."))
+    // A phone end never overrides what Life said.
+    asks.ended(.offline, wakeStart: t0.addingTimeInterval(40))
+    #expect(asks.shown?.phase == .answered(entry: 3, firstLine: "Done."))
+}
+
+/// Regression case: hey-life-listening-bubble-cleared
+/// (audit 2026-12-20, F3): an older entry landing 0.068 s, then 6.3 s, after a newer wake cleared its "Listening…"
+/// bubble; and a 30 s timer claimed listening with no evidence. Only the entry carrying this wake's start moves it,
+/// and its end is a reason, never a silent disappearance.
+@MainActor @Test func heyLifeListeningBubbleClearedOnlyByItsOwnWakesEntry() throws {
+    let clock = Mutex(t0)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { clock.withLock { $0 } })
+    var settled = 0
+    thread.onSpokenWakeSettled = { settled += 1 }
+    let calendar = Calendar(identifier: .gregorian)
+    // An earlier spoken ask (its own wake 40 s before) is still on its way.
+    thread.adopt([try entry(1, at: -38, wakeStart: -40)])
+
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let bubble = try #require(thread.heyLifeBeforeEntry?.id)
+    #expect(thread.timeline(calendar: calendar).lines.last == .spokenWake(bubble))
+
+    // 0.068 s later: a new entry of the earlier wake, and a typed ask, land. Neither is this wake's.
+    clock.withLock { $0 = t0.addingTimeInterval(0.068) }
+    thread.adopt([
+        try entry(1, at: -38, wakeStart: -40), try entry(2, at: -2, wakeStart: -40, answer: "Earlier answer."),
+        try entry(3, at: -1),
+    ])
+    #expect(thread.heyLifeBeforeEntry?.id == bubble)
+    // 6.3 s later: the earlier ask's answer lands.
+    clock.withLock { $0 = t0.addingTimeInterval(6.3) }
+    thread.adopt([try entry(1, at: -38, wakeStart: -40, answer: "Earlier.")])
+    #expect(thread.heyLifeBeforeEntry?.id == bubble)
+    #expect(thread.heyLifeBeforeEntry?.phase == .listening)
+    #expect(settled == 0)
+
+    // Past Life's join gap it no longer claims listening, and still waits for its entry.
+    clock.withLock { $0 = t0.addingTimeInterval(30) }
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    #expect(thread.heyLifeBeforeEntry?.phase == .transcribing)
+
+    // Its own entry lands: the bubble gives way to the entry's row.
+    thread.adopt([try entry(4, at: 25, wakeStart: 0)])
+    #expect(thread.heyLifeBeforeEntry == nil)
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 4, step: nil))
+    #expect(settled == 1)
+    #expect(!thread.timeline(calendar: calendar).lines.contains(.spokenWake(bubble)))
+}
+
+@MainActor @Test func aStalledWakeEndsWithNoNewsAndForgetsItsPairing() throws {
+    let clock = Mutex(t0)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { clock.withLock { $0 } })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    clock.withLock { $0 = t0.addingTimeInterval(1 + HeyLifeState.noNewsAfter) }
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    #expect(thread.heyLife.shown?.phase == .ended(.noNews))
+    #expect(thread.heyLifeBeforeEntry == nil)
+    thread.startOver()
+    #expect(thread.heyLife.shown == nil)
+}
+
+// MARK: The wire
+
+@Test func aThreadReadCarriesEachSpokenEntrysWakeStartAndLifesJoinGap() throws {
+    let read = try ThreadRead.parsed(
+        #"{"askJoinGapMs":15000,"items":[{"kind":"entry","id":4,"at":"2026-10-19T10:02:01.000Z","words":"Hey Life","handed":[],"reactions":[],"refs":[],"wakeStart":"2026-10-19T10:02:00.500Z"},{"kind":"entry","id":5,"at":"2026-10-19T10:03:01.000Z","words":"Typed","handed":[],"reactions":[],"refs":[]}]}"#
+    )
+    #expect(read.askJoinGapMs == 15000)
+    #expect(read.entries.map(\.wakeStart) == [Date(wire: "2026-10-19T10:02:00.500Z"), nil])
+}
+
+// MARK: The presentation
+
+@Test func everyStateHasItsWordsGlyphAndAtMostOneAction() {
+    typealias Shown = (title: String, subline: String?, glyph: HeyLifePresentation.Glyph, HeyLifePresentation.Action?)
+    let shown = { (phase: HeyLifeState.Phase) -> Shown in
+        let p = HeyLifePresentation(HeyLifeState(wakes: [wake(0)], phase: phase, joinsUntil: t0))
+        return (p.title, p.subline, p.glyph, p.action)
+    }
+    #expect(shown(.listening) == ("Listening…", "You can keep talking.", .listening, nil))
+    #expect(shown(.transcribing) == ("Transcribing…", nil, .transcribing, nil))
+    #expect(shown(.answering(entry: 1, step: "Reading mail")) == ("Life is answering", "Reading mail", .answering, nil))
+    #expect(
+        shown(.answered(entry: 1, firstLine: "Done.")) == (
+            "Life answered you", "Done.", .answered, .openAnswer(entry: 1)
+        ))
+    #expect(
+        shown(.entryEnded(entry: 2, line: "Life couldn't finish that.", canContinue: true))
+            == ("Life couldn't finish that.", nil, .ended, .continueAsk(entry: 2)))
+    #expect(shown(.entryEnded(entry: 2, line: "You stopped this.", canContinue: false)).3 == nil)
+    for end in HeyLifeEnd.allCases {
+        let ended = shown(.ended(end))
+        #expect(ended.glyph == .ended)
+        #expect(ended.title.hasSuffix("."), "\(end): a whole sentence")
+        #expect(!ended.title.contains("—") && !ended.title.contains(" - "), "\(end): no dashes")
+    }
+    #expect(shown(.ended(.pendantDropped)).3 == .openPendant)
+    #expect(shown(.ended(.transcriptionOff)).3 == .turnOnTranscription)
+}

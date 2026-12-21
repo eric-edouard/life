@@ -54,7 +54,7 @@ struct ThreadNotificationCacheTests {
                 pushId: "p1", origin: originA, clientID: "c1", from: defaults, now: now) == nil)
     }
 
-    @Test("pending spoken wake record respects pairing scope and 30 s TTL")
+    @Test("pending spoken wake record respects pairing scope and lasts as long as a wake waits for news")
     func pendingWakeScopeAndTTL() {
         let defaults = freshDefaults()
         let origin = URL(string: "https://a.example")!
@@ -75,6 +75,10 @@ struct ThreadNotificationCacheTests {
         #expect(
             ThreadNotificationCache.readPendingWake(
                 origin: origin, clientID: "c1", from: defaults,
-                now: now.addingTimeInterval(31)) == nil)
+                now: now.addingTimeInterval(179)) != nil)
+        #expect(
+            ThreadNotificationCache.readPendingWake(
+                origin: origin, clientID: "c1", from: defaults,
+                now: now.addingTimeInterval(181)) == nil)
     }
 }

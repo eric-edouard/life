@@ -1,3 +1,4 @@
+import Glance
 import LifeCache
 import Wire
 import LifeReadState
@@ -114,24 +115,24 @@ public final class LifeThread {
     private var deletedKeys: Set<String> = []
     @ObservationIgnored public var evictFile: (ThreadFile) -> Void = { _ in }
 
-    /// Optimistic bubble shown right after an on-device "Hey Life" wake until the real spoken ask arrives or expires.
-    public struct PendingSpokenWake: Equatable, Sendable {
-        public let id: UUID
-        public let startedAt: Date
-        public init(id: UUID = UUID(), startedAt: Date) {
-            self.id = id
-            self.startedAt = startedAt
-        }
-    }
-    public static let pendingSpokenWakeTTL: TimeInterval = 30
-    public private(set) var pendingSpokenWake: PendingSpokenWake? {
+    /// His "Hey Life" asks, from each on-device wake to Life's answer or why none came (`HeyLifeAsks`).
+    public private(set) var heyLife = HeyLifeAsks() {
         didSet {
-            if pendingSpokenWake?.id != oldValue?.id { invalidateTimeline() }
+            let (was, isNow) = (oldValue.shown.flatMap(Self.beforeEntry), heyLifeBeforeEntry)
+            if was?.id != isNow?.id { invalidateTimeline() }
+            if was != nil, isNow == nil { onSpokenWakeSettled?() }
+            scheduleHeyLifeChange()
         }
     }
-    public var hasPendingSpokenWake: Bool { pendingSpokenWake != nil }
-    @ObservationIgnored public var onPendingSpokenWakeCleared: (() -> Void)?
-    @ObservationIgnored private var pendingSpokenWakeExpiry: Task<Void, Never>?
+    /// The newest "Hey Life" ask while Life has no entry for it: what the thread's bubble and the listening toast
+    /// stand in for. Once its entry lands, the entry's own row shows it.
+    public var heyLifeBeforeEntry: HeyLifeState? { heyLife.shown.flatMap(Self.beforeEntry) }
+    private static func beforeEntry(_ ask: HeyLifeState) -> HeyLifeState? { ask.isBeforeEntry ? ask : nil }
+    /// Life's join gap for a spoken ask (`askJoinGapMs` on its thread read): speech within it joins the same ask.
+    public var askJoinGap: TimeInterval = 15
+    /// The newest ask no longer waits on its entry: its entry landed or it ended.
+    @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
+    @ObservationIgnored private var heyLifeChange: Task<Void, Never>?
 
     public var scroll = ThreadScroll()
     /// Whether `ThreadView` is currently scrolled to the bottom of the conversation.
@@ -193,7 +194,12 @@ public final class LifeThread {
     private var sendingWaitingPairing: (Int, Int)?
     private var pending: [ThreadEntry] { didSet { invalidateTimeline() } }
     /// Retained history, reconciled by entry id.
-    private var wire: [ThreadWireEntry] { didSet { invalidateTimeline() } }
+    private var wire: [ThreadWireEntry] {
+        didSet {
+            invalidateTimeline()
+            heyLife.received(wire)
+        }
+    }
     /// His reactions given since the last read, by entry: shown until Life's record says them.
     private var reacted: [Int: String] = [:] { didSet { invalidateTimeline() } }
     /// Failed entries of Life's record asked again as new asks: the old one is no longer shown.
@@ -244,7 +250,7 @@ public final class LifeThread {
         epoch += 1
         deletedIDs.removeAll()
         deletedKeys.removeAll()
-        clearPendingSpokenWake()
+        heyLife = HeyLifeAsks()
         for key in traces.keys { endTrace(key, .reset) }
         (
             pending, wire, reacted, live, stopped, retried, changes, known, rowIDs, exchangeReveal, pinnedEntryID,
@@ -360,7 +366,7 @@ public final class LifeThread {
         if let (heldCalendar, timeline) = timelineCache, heldCalendar == calendar { return timeline }
         let timeline = ThreadTimeline(
             entries: entries, lateReplies: lateReplies(to:), calendar: calendar,
-            pendingSpokenWakeID: pendingSpokenWake?.id)
+            pendingSpokenWakeID: heyLifeBeforeEntry?.id)
         timelineCache = (calendar, timeline)
         return timeline
     }
@@ -439,7 +445,6 @@ public final class LifeThread {
         if hasNewBottom && !isAtBottom { keepsBottomOnGrowth = false }
         wire = (wire.filter { !numbers.contains($0.id) } + refreshed)
             .sorted { $0.at < $1.at }
-        reconcilePendingSpokenWake(incoming: refreshed, previouslyKnownIDs: existingIDs)
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
         for ask in pending where !flying.contains(ask.id) && (ask.phase == .sending || ask.phase == .waiting) {
             guard let record = read.first(where: { $0.askKey == ask.key && ($0.answer != nil || $0.error != nil) })
@@ -537,45 +542,28 @@ public final class LifeThread {
         _ = revealEntry(entryId, calendar: calendar)
     }
 
-    /// Records an on-device "Hey Life" wake so tapping "On it." shows an immediate pending bubble.
-    /// Repeated wakes refresh the timestamp and extend the 30 s auto-expiry cleanly.
-    public func noteSpokenWake(at: Date? = nil, ttl: TimeInterval = LifeThread.pendingSpokenWakeTTL) {
-        let startedAt = at ?? now()
-        if let existing = pendingSpokenWake {
-            pendingSpokenWake = PendingSpokenWake(id: existing.id, startedAt: max(existing.startedAt, startedAt))
-        } else {
-            pendingSpokenWake = PendingSpokenWake(startedAt: startedAt)
-        }
-        pendingSpokenWakeExpiry?.cancel()
-        let currentID = pendingSpokenWake?.id
-        pendingSpokenWakeExpiry = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(max(0.1, ttl)))
-            guard !Task.isCancelled, self?.pendingSpokenWake?.id == currentID else { return }
-            self?.clearPendingSpokenWake()
-        }
+    /// An on-device "Hey Life" wake this phone posted: listening at once, until Life's entry for it (by its `start`)
+    /// or an end. `start` and `end` as posted.
+    public func noteSpokenWake(start: Date, end: Date) {
+        heyLife.heard(.init(start: start, end: max(start, end)), joinGap: askJoinGap)
+        heyLife.advance(to: now())
     }
 
-    public func clearPendingSpokenWake() {
-        let hadWake = pendingSpokenWake != nil
-        pendingSpokenWakeExpiry?.cancel()
-        pendingSpokenWakeExpiry = nil
-        pendingSpokenWake = nil
-        if hadWake { onPendingSpokenWakeCleared?() }
+    /// The phone knows no answer will come of this wake (`wakeStart`), or of the newest ask when it has none.
+    public func endSpokenWake(_ end: HeyLifeEnd, wakeStart: Date? = nil) {
+        heyLife.ended(end, wakeStart: wakeStart)
     }
 
-    /// Clears the optimistic wake bubble once a newly arrived server-originated spoken ask lands.
-    private func reconcilePendingSpokenWake(
-        incoming: [ThreadWireEntry], previouslyKnownIDs: Set<Int>
-    ) {
-        guard let wake = pendingSpokenWake else { return }
-        let localPendingKeys = Set(pending.map(\.key))
-        let matched = incoming.contains { entry in
-            !previouslyKnownIDs.contains(entry.id)
-                && entry.follows == nil
-                && entry.at >= wake.startedAt.addingTimeInterval(-10)
-                && (entry.askKey.map { !localPendingKeys.contains($0) } ?? true)
+    /// One wake-up at the next instant the asks change by time alone (a join gap closing, a wake with no news).
+    private func scheduleHeyLifeChange() {
+        heyLifeChange?.cancel()
+        guard let next = heyLife.nextChange else { return }
+        let delay = max(0.05, next.timeIntervalSince(now()))
+        heyLifeChange = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.heyLife.advance(to: self.now())
         }
-        if matched { clearPendingSpokenWake() }
     }
 
     /// Merges a cached notification snapshot onto an existing entry without ever losing a more-settled
@@ -605,7 +593,6 @@ public final class LifeThread {
         entries incomingEntries: [ThreadWireEntry], matchedEntryId: Int?, calendar: Calendar = .current
     ) {
         restoreIfNeeded()
-        let existingIDs = Set(wire.map(\.id))
         let existingByID = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
         let merged = incomingEntries.compactMap { entry -> ThreadWireEntry? in
             guard !deletedIDs.contains(entry.id) else { return nil }
@@ -623,7 +610,6 @@ public final class LifeThread {
         if !merged.isEmpty {
             let incomingIDs = Set(merged.map(\.id))
             wire = (wire.filter { !incomingIDs.contains($0.id) } + merged).sorted { $0.at < $1.at }
-            reconcilePendingSpokenWake(incoming: merged, previouslyKnownIDs: existingIDs)
             save()
         }
         _ = revealEntry(targetID, calendar: calendar)
@@ -631,7 +617,6 @@ public final class LifeThread {
 
     /// Merges a targeted single-exchange read without discarding the cache, then reveals and scrolls to it.
     public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
-        let existingIDs = Set(wire.map(\.id))
         let incoming = read.entries.filter { !deletedIDs.contains($0.id) }
         let pendingID: Int? = if case .entry(let id) = exchangeReveal { id } else { nil }
         let targetID: Int? = read.matchedEntryId ?? pendingID ?? incoming.first { $0.follows == nil }?.id
@@ -639,7 +624,6 @@ public final class LifeThread {
         if !incoming.isEmpty {
             let incomingIDs: Set<Int> = Set(incoming.map(\.id))
             wire = (wire.filter { !incomingIDs.contains($0.id) } + incoming).sorted { $0.at < $1.at }
-            reconcilePendingSpokenWake(incoming: incoming, previouslyKnownIDs: existingIDs)
             save()
         }
         if revealEntry(targetID, calendar: calendar) || pendingID == nil { exchangeReveal = nil }

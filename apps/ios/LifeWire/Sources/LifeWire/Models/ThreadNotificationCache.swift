@@ -44,7 +44,8 @@ public enum ThreadNotificationCache {
     public static let pendingWakeKey = "pendingSpokenWake"
     public static let maxExchanges = 5
     public static let exchangeTTL: TimeInterval = 600
-    public static let pendingWakeTTL: TimeInterval = 30
+    /// As long as a wake waits for news before it ends (`HeyLifeState.noNewsAfter`): a cold tap restores its state.
+    public static let pendingWakeTTL: TimeInterval = 180
 
     public static func keep(
         _ exchange: CachedThreadExchange, in defaults: UserDefaults, now: Date = .now

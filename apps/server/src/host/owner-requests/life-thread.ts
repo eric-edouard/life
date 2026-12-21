@@ -43,6 +43,7 @@ import {
   iconNow,
   readIconPicks,
 } from "../../memory/ledger/icon-picks";
+import { readLedgerAsksByIds } from "../../memory/ledger/ledger-store";
 import { isMoveEndBack } from "../../memory/matters/matter-controls";
 import type { MatterView } from "../../memory/matters/matters";
 import {
@@ -76,6 +77,7 @@ import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
 import { isInterrupted, receiptOfStored } from "../../wire/main-session-wire";
 import { undoOf } from "./answer-undo";
+import { ASK_JOIN_GAP_MS } from "./asks";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -183,6 +185,7 @@ function wireThreadEntryOf(
     reactions: JSON.parse(e.reactions) as unknown[],
     refs: JSON.parse(e.refs) as string[],
     timeZone: readEventZone(e.asked_at),
+    wakeStart: e.wakeStart,
     words: e.words,
   };
 }
@@ -192,8 +195,28 @@ const UNDER_WAY_FOR = 10 * 60_000;
 /** The error an ask past `UNDER_WAY_FOR` with no answer reads with. */
 export const STALLED = "Life did not answer.";
 
+/**
+ * Each spoken entry's matched on-device wake start (`wakeStart` on its ask, `hear-wake-words.ts`): the key his phone
+ * ends that wake's "Listening…" by, so an older entry landing after a newer wake never clears it.
+ */
+function wakeStartsOf(rows: readonly ThreadEntryRow[]) {
+  const keys = rows.flatMap((e) =>
+    e.askKey !== null && SPOKEN_KEY.test(e.askKey) ? [e.askKey] : []
+  );
+  const starts = new Map<string, string>();
+  // Newest line first: an ask's own line wins over any later reading of it.
+  for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
+    const start = a.after.wakeStart;
+    if (typeof start === "string" && !starts.has(a.id)) {
+      starts.set(a.id, start);
+    }
+  }
+  return starts;
+}
+
 /** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
 function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
+  const wakeStarts = wakeStartsOf(rows);
   return rows.map((e) => {
     const error =
       e.error ??
@@ -209,6 +232,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
+      wakeStart: e.askKey === null ? undefined : wakeStarts.get(e.askKey),
       files: shownAskFilesOf(db, e.id),
       handed: handedWorkOfEntry(db, e.id).map((h) => {
         const q = h.running ? quietLineOf(db, h.assignment_id) : undefined;
@@ -609,6 +633,7 @@ export async function readLifeConversation(
     items: items.map(withFiles),
     opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
     ...(promptSuggestion ? { promptSuggestion } : {}),
+    askJoinGapMs: ASK_JOIN_GAP_MS,
     version,
   };
 }

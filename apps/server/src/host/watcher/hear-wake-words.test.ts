@@ -1214,10 +1214,11 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
       "Life, how's the weather today in Toulouse?",
       "Hey Life, remind me to call the bank",
     ]);
-    // Both overlapping wake-marked asks set wakeMarked: true; a later "Hey Life" 20 s outside wakeRange must NOT.
-    expect(readTasks().map((t) => t.ask.after.wakeMarked)).toStrictEqual([
-      true,
-      true,
+    // Both overlapping wake-marked asks carry their own mark's start (the phone's key for its ask's state); a later
+    // "Hey Life" 20 s outside wakeRange must NOT.
+    expect(readTasks().map((t) => t.ask.after.wakeStart)).toStrictEqual([
+      "2026-10-19T10:00:09.800Z",
+      "2026-10-19T10:02:00.500Z",
     ]);
     const lateWakeServer = voiceServer({
       "/transcription-jobs/job-far-wake/transcript": () => ({
@@ -1282,7 +1283,7 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
       expect(readTasks().at(-1)?.ask.instruction.quote).toBe(
         "Hey Life, check my mail"
       );
-      expect(readTasks().at(-1)?.ask.after.wakeMarked).toBeUndefined();
+      expect(readTasks().at(-1)?.ask.after.wakeStart).toBeUndefined();
     } finally {
       lateWakeServer.close();
     }

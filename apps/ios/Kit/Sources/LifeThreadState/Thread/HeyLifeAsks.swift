@@ -1,0 +1,107 @@
+import Foundation
+import Glance
+import LifeWire
+
+/// The one reducer of his "Hey Life" asks (`HeyLifeState`): pure, every input an event with its own time, so a replay
+/// of the same events always lands in the same state.
+///
+/// - A state moves only on its own wake's events: an entry moves an ask only when its `wakeStart` is one of the ask's
+///   wakes (an older entry landing after a newer wake leaves the newer wake as it is; audit F3).
+/// - No timer claims "Listening": only a wake does, and the join gap ends it (`advance`).
+/// - Every wake ends in an entry's outcome or an end reason; with no news at all, `noNews` after
+///   `HeyLifeState.noNewsAfter`.
+public struct HeyLifeAsks: Equatable, Sendable {
+    /// How far a returned wake start may sit from the one posted: the server keeps it to the millisecond.
+    static let matchTolerance: TimeInterval = 0.5
+    /// How many asks it keeps: the newest is the one shown.
+    static let kept = 8
+
+    /// His asks, oldest first.
+    public private(set) var asks: [HeyLifeState] = []
+
+    public init(asks: [HeyLifeState] = []) { self.asks = asks }
+
+    /// The ask every surface shows: the newest.
+    public var shown: HeyLifeState? { asks.last }
+
+    /// A wake this phone posted. Inside the newest ask's join gap (Life would join that speech) it extends that ask;
+    /// otherwise it starts a new one.
+    public mutating func heard(_ wake: HeyLifeState.Wake, joinGap: TimeInterval) {
+        let joinsUntil = wake.end.addingTimeInterval(joinGap)
+        if var last = asks.last, last.isBeforeEntry, wake.start <= last.joinsUntil {
+            if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) { last.wakes.append(wake) }
+            last.joinsUntil = max(last.joinsUntil, joinsUntil)
+            last.phase = .listening
+            asks[asks.count - 1] = last
+            return
+        }
+        guard !asks.contains(where: { $0.wakes.contains { Self.isSame($0.start, wake.start) } }) else { return }
+        asks.append(HeyLifeState(wakes: [wake], joinsUntil: joinsUntil))
+        asks = Array(asks.suffix(Self.kept))
+    }
+
+    /// Life's entries as read: each moves only the ask holding its wake start, and only forward from what the phone
+    /// guessed (an entry's outcome beats a phone-local end).
+    public mutating func received(_ entries: [ThreadWireEntry]) {
+        for entry in entries {
+            guard let start = entry.wakeStart,
+                let index = asks.firstIndex(where: { $0.wakes.contains { Self.isSame($0.start, start) } })
+            else { continue }
+            asks[index].phase = Self.phase(of: entry)
+        }
+    }
+
+    /// The phone knows this wake's ask will get no answer now (`wakeStart`), or, without one, the ask still waiting
+    /// on its entry. An ask Life already has an entry for keeps that entry's state.
+    public mutating func ended(_ end: HeyLifeEnd, wakeStart: Date? = nil) {
+        let index =
+            wakeStart.map { start in asks.lastIndex { $0.wakes.contains { Self.isSame($0.start, start) } } }
+            ?? asks.indices.last
+        guard let index, asks[index].isBeforeEntry else { return }
+        asks[index].phase = .ended(end)
+    }
+
+    /// Time passed: a closed join gap ends "Listening", and a wake with no news past `HeyLifeState.noNewsAfter`
+    /// ends in `noNews`.
+    public mutating func advance(to now: Date) {
+        for index in asks.indices where asks[index].isBeforeEntry {
+            let lastWake = asks[index].wakes.map(\.end).max() ?? asks[index].joinsUntil
+            if now >= lastWake.addingTimeInterval(HeyLifeState.noNewsAfter) {
+                asks[index].phase = .ended(.noNews)
+            } else if now >= asks[index].joinsUntil {
+                asks[index].phase = .transcribing
+            }
+        }
+    }
+
+    /// The next instant `advance` would change something, for the one wake-up its owner schedules.
+    public var nextChange: Date? {
+        asks.flatMap { ask -> [Date] in
+            guard ask.isBeforeEntry else { return [] }
+            let lastWake = ask.wakes.map(\.end).max() ?? ask.joinsUntil
+            let noNews = lastWake.addingTimeInterval(HeyLifeState.noNewsAfter)
+            return ask.phase == .listening ? [ask.joinsUntil, noNews] : [noNews]
+        }.min()
+    }
+
+    static func isSame(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) <= matchTolerance }
+
+    /// What an entry says of its ask: answered, ended with its own line, or still under way with its latest step.
+    static func phase(of entry: ThreadWireEntry) -> HeyLifeState.Phase {
+        if let answer = words(entry.answer) {
+            let first = words(answer.split(whereSeparator: \.isNewline).first.map(String.init))
+            return .answered(entry: entry.id, firstLine: first)
+        }
+        if let error = words(entry.error) {
+            return .entryEnded(entry: entry.id, line: error, canContinue: entry.canContinue == true)
+        }
+        let step = [entry.progress?.verb, entry.progress?.what].compactMap(words).joined(separator: " ")
+        return .answering(entry: entry.id, step: words(step))
+    }
+
+    /// The words, trimmed; nil when there are none.
+    private static func words(_ text: String?) -> String? {
+        let words = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return words.isEmpty ? nil : words
+    }
+}

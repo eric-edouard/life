@@ -1,4 +1,5 @@
 import Foundation
+import Glance
 import Synchronization
 import Testing
 import Wire
@@ -51,32 +52,32 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     #expect(!thread.hasPendingExchangeReveal)
 }
 
-@MainActor @Test func pendingSpokenWakeReconcilesNewSpokenAskAndInvokesClearCallback() throws {
+@MainActor @Test func spokenWakeSettlesOnItsOwnEntryAndInvokesTheSettledCallback() throws {
     let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
     let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
     var clearedCount = 0
-    thread.onPendingSpokenWakeCleared = { clearedCount += 1 }
+    thread.onSpokenWakeSettled = { clearedCount += 1 }
 
     let oldEntry = try decodeWireEntry(
         #"{"id":1,"at":787924800,"words":"Old ask","answer":"Old","answeredAt":787924805,"handed":[],"reactions":[],"refs":[]}"#
     )
     thread.adopt([oldEntry])
 
-    thread.noteSpokenWake(at: t0)
-    #expect(thread.hasPendingSpokenWake)
+    thread.noteSpokenWake(start: t0, end: t0)
+    #expect(thread.heyLifeBeforeEntry != nil)
 
     // Re-adopting an already-known entry does NOT clear the wake bubble.
     thread.adopt([oldEntry])
-    #expect(thread.hasPendingSpokenWake)
+    #expect(thread.heyLifeBeforeEntry != nil)
     #expect(clearedCount == 0)
 
-    // A newly arrived spoken ask clears both in-memory wake and triggers persistence cleanup,
+    // Its own spoken ask (carrying this wake's start) settles the wake and triggers persistence cleanup,
     // and exposes `activityID` immediately so the normal thinking indicator renders while in-flight.
     let newSpoken = try decodeWireEntry(
-        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","handed":[],"reactions":[],"refs":[]}"#
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","handed":[],"reactions":[],"refs":[],"wakeStart":787924900}"#
     )
     thread.adopt([oldEntry, newSpoken])
-    #expect(!thread.hasPendingSpokenWake)
+    #expect(thread.heyLifeBeforeEntry == nil)
     #expect(clearedCount == 1)
     let spokenRow = try #require(thread.entries.first { $0.entry == 2 })
     #expect(thread.activityID == spokenRow.id)

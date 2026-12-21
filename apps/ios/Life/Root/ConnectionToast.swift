@@ -1,3 +1,4 @@
+import Glance
 import LifeNavigation
 import LifeUI
 import SwiftUI
@@ -109,7 +110,7 @@ extension View {
 private struct SpokenListeningToast: ViewModifier {
     private enum Status: Equatable {
         case idle
-        case listening
+        case listening(String)
         case working(String?)
     }
 
@@ -123,8 +124,8 @@ private struct SpokenListeningToast: ViewModifier {
 
     private var status: Status {
         guard isAwayFromThread else { return .idle }
-        if life.thread.hasPendingSpokenWake {
-            return .listening
+        if let ask = life.thread.heyLifeBeforeEntry {
+            return .listening(HeyLifePresentation(ask).title)
         }
         if let id = life.thread.activityID,
             let entry = life.thread.entries.first(where: { $0.id == id })
@@ -149,10 +150,10 @@ private struct SpokenListeningToast: ViewModifier {
         switch next {
         case .idle:
             toasts.withdraw(.spokenListening)
-        case .listening:
+        case .listening(let title):
             let toast = Toast(
                 mark: .wave,
-                title: "Listening…",
+                title: title,
                 detail: "Hey Life",
                 action: Toast.Action(label: "Open") { door?.closeAll(in: .life) },
                 accessibilityID: "toast.spokenListening")

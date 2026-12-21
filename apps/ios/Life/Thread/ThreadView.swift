@@ -1,3 +1,4 @@
+import Glance
 import LifeThreadState
 import LifeWire
 import LifeUI
@@ -68,7 +69,8 @@ struct ThreadView: View {
                 ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
                 HStack(spacing: Metrics.Spacing.xs) {
                     ProgressView().controlSize(.mini).tint(Palette.muted)
-                    Text("Listening…").font(.threadCaption).foregroundStyle(Palette.muted)
+                    Text(thread.heyLifeBeforeEntry.map { HeyLifePresentation($0).title } ?? "Listening…")
+                        .font(.threadCaption).foregroundStyle(Palette.muted)
                 }
             }
             .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -230,7 +232,7 @@ struct ThreadView: View {
                 jumpToEntry(id, token: jump.token)
             }
         }
-        .onChange(of: thread.pendingSpokenWake, initial: true) { _, wake in
+        .onChange(of: thread.heyLifeBeforeEntry, initial: true) { _, wake in
             guard wake != nil else { return }
             thread.keepsBottomOnGrowth = true
             position.scrollTo(edge: .bottom)

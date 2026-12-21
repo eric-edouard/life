@@ -145,7 +145,8 @@ final class SyncStore {
 
     /// Best-effort live wake hint from the on-phone detector: accelerates uploads while the request finishes and posts
     /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
-    func wakeTriggered(source: String, start: Date, end: Date) {
+    /// `refused`: the voice server turned the mark down (Hey Life is off on the Mac), so no ask comes of it.
+    func wakeTriggered(source: String, start: Date, end: Date, refused: @escaping @MainActor () -> Void) {
         guard feed.switches?.heyLife == true else { return }
         lastWakeHeardAt = .now
         // Keep trailing question + post-speech silence pages bypassing the 15 s background audioGap.
@@ -153,7 +154,7 @@ final class SyncStore {
         if let client {
             Task {
                 do {
-                    try await client.postWake(source: source, start: start, end: end)
+                    if try await !client.postWake(source: source, start: start, end: end) { await refused() }
                 } catch {
                     appEvent("wake.post_failed", ["error": "\(error)"])
                 }
