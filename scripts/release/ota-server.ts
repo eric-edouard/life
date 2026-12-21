@@ -362,8 +362,8 @@ const announceTo = async (
     title: "New Life build",
   });
   // His tap on the page is the only way a build installs, and this push is what asks for it: say whether it went.
-  console.log(
-    `${new Date().toISOString()} build ${latest.build} announced: ${sent} push service(s) accepted it`
+  process.stdout.write(
+    `${new Date().toISOString()} build ${latest.build} announced: ${sent} push service(s) accepted it\n`
   );
   return sent;
 };
