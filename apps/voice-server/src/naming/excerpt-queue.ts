@@ -6,11 +6,13 @@ import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 
 import { recognize } from "../speakers/index";
-import type { Job } from "../store/index";
+import type { ExcerptJobMeta } from "../store/index";
 import {
   holdingConversations,
-  jobsInConversations,
-  readJobsByIds,
+  jobsSharingLiveConversation,
+  readExcerptJob,
+  readFollowingSampledPeers,
+  readPrecedingWakePeers,
   record,
   reportError,
   sampledTurnIndexes,
@@ -34,9 +36,9 @@ export interface ExcerptSamplerOptions {
 
 interface PendingEntry {
   enqueuedAt: number;
-  isWake: boolean;
-  lastBusyPriority: ExcerptPriority | null;
+  meta: ExcerptJobMeta | null;
   notBefore: number;
+  priority: ExcerptPriority;
   retries: number;
   skipRecorded: Set<BusyReason>;
 }
@@ -61,15 +63,10 @@ const defaultSchedule = (fn: () => void, ms: number) => {
   return () => clearTimeout(timer);
 };
 
-const isMarkedWake = (
-  job: Pick<Job, "id" | "settings">,
-  markedWakes: ReadonlySet<string>
-) => job.settings.wake !== undefined || markedWakes.has(job.id);
-
 // Potential continuation: same source, capture starts at or after the marked job and within the join gap of its speech end.
 const followsMarkedWake = (
-  candidate: Pick<Job, "captureEnd" | "captureStart" | "id" | "sourceId">,
-  marked: Pick<Job, "captureEnd" | "captureStart" | "id" | "sourceId">
+  candidate: ExcerptJobMeta,
+  marked: ExcerptJobMeta
 ) => {
   if (
     candidate.id === marked.id ||
@@ -90,20 +87,18 @@ const followsMarkedWake = (
   return cStart >= wStart && cEnd >= wEnd && cStart - wEnd <= ASK_JOIN_GAP_MS;
 };
 
-function conversationPeers(db: Db, jobId: string) {
-  const [current] = readJobsByIds(db, [jobId]);
-  if (!current) {
-    return null;
+// Upgrades a pending entry's priority without resetting its retry budget.
+const promote = (entry: PendingEntry, next: ExcerptPriority, at: number) => {
+  if (PRIORITY_RANK[next] <= PRIORITY_RANK[entry.priority]) {
+    return false;
   }
-  const holders = holdingConversations(db, jobId);
-  if (holders.length === 0) {
-    return { current, peers: [] as Job[] };
+  const wasOrdinary = entry.priority === "ordinary";
+  entry.priority = next;
+  if (wasOrdinary && entry.notBefore > at) {
+    entry.notBefore = 0;
   }
-  const peerIds = jobsInConversations(db, holders)
-    .map((r) => r.id)
-    .filter((id) => id !== jobId);
-  return { current, peers: readJobsByIds(db, peerIds) };
-}
+  return true;
+};
 
 export function excerptQueue(
   db: Db,
@@ -125,44 +120,24 @@ export function excerptQueue(
 ) {
   const busy = new Map<string, Promise<number | null>>();
   const pending = new Map<string, PendingEntry>();
-  const markedWakes = new Set<string>();
-  const activeWakes = new Set<string>();
+  const markedWakes = new Map<string, ExcerptJobMeta | null>();
   let interactiveBusy: string | null = null;
   let wakeJob: string | undefined;
   let clearRetry: (() => void) | null = null;
   let retryDueAt: number | null = null;
 
-  const rememberWake = (jobId: string) => {
+  const rememberWake = (jobId: string, meta: ExcerptJobMeta | null) => {
     wakeJob = jobId;
+    const prev = markedWakes.get(jobId) ?? null;
     markedWakes.delete(jobId);
-    markedWakes.add(jobId);
+    markedWakes.set(jobId, meta ?? prev);
     if (markedWakes.size > QUEUE_DEFAULTS.maxMarkedWakes) {
-      const oldest = markedWakes.values().next().value;
+      const oldest = markedWakes.keys().next().value;
       if (oldest !== undefined) {
         markedWakes.delete(oldest);
       }
     }
   };
-
-  function priorityOf(jobId: string, isWake = false): ExcerptPriority {
-    if (isWake || markedWakes.has(jobId)) {
-      return "wake";
-    }
-    const found = conversationPeers(db, jobId);
-    if (!found) {
-      return "ordinary";
-    }
-    if (isMarkedWake(found.current, markedWakes)) {
-      return "wake";
-    }
-    return found.peers.some(
-      (peer) =>
-        isMarkedWake(peer, markedWakes) &&
-        followsMarkedWake(found.current, peer)
-    )
-      ? "continuation"
-      : "ordinary";
-  }
 
   // Bounded concurrency: at most one ordinary slot and one interactive slot (never ordinary beside interactive).
   const canStart = (priority: ExcerptPriority) =>
@@ -197,21 +172,25 @@ export function excerptQueue(
     if (pending.size < maxPending) {
       return true;
     }
-    let victim: { enqueuedAt: number; id: string; rank: number } | null = null;
-    for (const [id, entry] of pending) {
-      const rank = PRIORITY_RANK[priorityOf(id, entry.isWake)];
+    let victim: [string, PendingEntry] | null = null;
+    for (const pair of pending) {
+      const rank = PRIORITY_RANK[pair[1].priority];
+      const victimRank = victim ? PRIORITY_RANK[victim[1].priority] : 0;
       if (
         victim === null ||
-        rank < victim.rank ||
-        (rank === victim.rank && entry.enqueuedAt < victim.enqueuedAt)
+        rank < victimRank ||
+        (rank === victimRank && pair[1].enqueuedAt < victim[1].enqueuedAt)
       ) {
-        victim = { enqueuedAt: entry.enqueuedAt, id, rank };
+        victim = pair;
       }
     }
-    if (victim === null || victim.rank > PRIORITY_RANK[incomingPriority]) {
+    if (
+      victim === null ||
+      PRIORITY_RANK[victim[1].priority] > PRIORITY_RANK[incomingPriority]
+    ) {
       return false;
     }
-    pending.delete(victim.id);
+    pending.delete(victim[0]);
     return true;
   };
 
@@ -253,32 +232,64 @@ export function excerptQueue(
     );
   };
 
-  const promoteContinuations = () => {
-    const at = now();
+  const rememberAndPromote = (
+    jobId: string,
+    wake: ExcerptJobMeta | null,
+    at: number
+  ) => {
+    rememberWake(jobId, wake);
+    if (!wake || pending.size === 0) {
+      return false;
+    }
+    const candidates: string[] = [];
     for (const [id, entry] of pending) {
       if (
-        entry.lastBusyPriority === "ordinary" &&
-        entry.notBefore > at &&
-        priorityOf(id, entry.isWake) !== "ordinary"
+        entry.priority === "ordinary" &&
+        entry.meta !== null &&
+        followsMarkedWake(entry.meta, wake)
       ) {
-        entry.notBefore = 0;
-        entry.retries = 0;
+        candidates.push(id);
       }
     }
+    if (candidates.length === 0) {
+      return false;
+    }
+    let promoted = false;
+    for (const id of jobsSharingLiveConversation(db, wake.id, candidates)) {
+      const entry = pending.get(id);
+      if (entry && promote(entry, "continuation", at)) {
+        promoted = true;
+      }
+    }
+    return promoted;
+  };
+
+  const followsRememberedWake = (meta: ExcerptJobMeta) => {
+    for (const wake of markedWakes.values()) {
+      if (
+        wake !== null &&
+        followsMarkedWake(meta, wake) &&
+        jobsSharingLiveConversation(db, wake.id, [meta.id]).has(meta.id)
+      ) {
+        return true;
+      }
+    }
+    return false;
   };
 
   const onIdentityBusy = (
     jobId: string,
     priority: ExcerptPriority,
     spell: PendingEntry | undefined,
+    meta: ExcerptJobMeta | null,
     fromSweep: boolean
   ) => {
     const at = now();
     const entry: PendingEntry = spell ?? {
       enqueuedAt: at,
-      isWake: priority === "wake",
-      lastBusyPriority: null,
+      meta,
       notBefore: 0,
+      priority,
       retries: 0,
       skipRecorded: new Set(),
     };
@@ -286,55 +297,29 @@ export function excerptQueue(
     if (fromSweep || !isEnabled()) {
       return;
     }
+    const promotedInFlight =
+      entry.priority === "ordinary" &&
+      entry.meta !== null &&
+      followsRememberedWake(entry.meta) &&
+      promote(entry, "continuation", at);
     const scheduleMs =
-      priority === "ordinary" ? ordinaryRetryMs : interactiveRetryMs;
+      entry.priority === "ordinary" ? ordinaryRetryMs : interactiveRetryMs;
     const waitMs = scheduleMs[entry.retries];
     if (waitMs === undefined || at - entry.enqueuedAt >= pendingTtlMs) {
       return;
     }
     entry.retries += 1;
-    entry.lastBusyPriority = priority;
-    entry.notBefore = at + Math.max(1, waitMs);
-    if (evictIfFull(priority, at)) {
+    entry.notBefore = promotedInFlight ? 0 : at + Math.max(1, waitMs);
+    if (evictIfFull(entry.priority, at)) {
       pending.set(jobId, entry);
     }
   };
-
-  async function executeJob(
-    jobId: string,
-    priority: ExcerptPriority,
-    spell: PendingEntry | undefined,
-    fromSweep: boolean
-  ): Promise<number | null> {
-    let wasIdentityBusy = false;
-    try {
-      const outcome = await runCut(jobId, priority);
-      if (outcome.kind === "done") {
-        return outcome.stored;
-      }
-      if (outcome.kind === "identity_busy") {
-        wasIdentityBusy = true;
-        onIdentityBusy(jobId, outcome.priority, spell, fromSweep);
-      }
-      return null;
-    } finally {
-      const wasWake = priority === "wake" || activeWakes.has(jobId);
-      activeWakes.delete(jobId);
-      busy.delete(jobId);
-      if (interactiveBusy === jobId) {
-        interactiveBusy = null;
-      }
-      if (wasWake && !wasIdentityBusy) {
-        promoteContinuations();
-      }
-      drain();
-    }
-  }
 
   const startJob = (
     jobId: string,
     priority: ExcerptPriority,
     spell: PendingEntry | undefined,
+    meta: ExcerptJobMeta | null,
     fromSweep: boolean
   ): Promise<number | null> => {
     const run = Promise.withResolvers<number | null>();
@@ -342,10 +327,24 @@ export function excerptQueue(
     if (priority !== "ordinary") {
       interactiveBusy = jobId;
     }
-    void executeJob(jobId, priority, spell, fromSweep).then(
-      run.resolve,
-      run.reject
-    );
+    void (async () => {
+      try {
+        const outcome = await runCut(jobId, priority);
+        if (outcome.kind === "done") {
+          return outcome.stored;
+        }
+        if (outcome.kind === "identity_busy") {
+          onIdentityBusy(jobId, outcome.priority, spell, meta, fromSweep);
+        }
+        return null;
+      } finally {
+        busy.delete(jobId);
+        if (interactiveBusy === jobId) {
+          interactiveBusy = null;
+        }
+        drain();
+      }
+    })().then(run.resolve, run.reject);
     return run.promise;
   };
 
@@ -358,35 +357,28 @@ export function excerptQueue(
     const at = now();
     pruneStale(at);
     while (pending.size > 0) {
-      let best: {
-        enqueuedAt: number;
-        id: string;
-        priority: ExcerptPriority;
-        rank: number;
-      } | null = null;
-      for (const [id, entry] of pending) {
-        if (busy.has(id) || entry.notBefore > at) {
+      let best: [string, PendingEntry] | null = null;
+      for (const pair of pending) {
+        const [id, entry] = pair;
+        if (busy.has(id) || entry.notBefore > at || !canStart(entry.priority)) {
           continue;
         }
-        const priority = priorityOf(id, entry.isWake);
-        if (!canStart(priority)) {
-          continue;
-        }
-        const rank = PRIORITY_RANK[priority];
+        const rank = PRIORITY_RANK[entry.priority];
+        const bestRank = best ? PRIORITY_RANK[best[1].priority] : -1;
         if (
           best === null ||
-          rank > best.rank ||
-          (rank === best.rank && entry.enqueuedAt < best.enqueuedAt)
+          rank > bestRank ||
+          (rank === bestRank && entry.enqueuedAt < best[1].enqueuedAt)
         ) {
-          best = { enqueuedAt: entry.enqueuedAt, id, priority, rank };
+          best = pair;
         }
       }
       if (best === null) {
         break;
       }
-      const spell = pending.get(best.id);
-      pending.delete(best.id);
-      void startJob(best.id, best.priority, spell, false).catch(
+      const [id, spell] = best;
+      pending.delete(id);
+      void startJob(id, spell.priority, spell, spell.meta, false).catch(
         (error: unknown) => reportError(db, "excerpts", error)
       );
     }
@@ -398,52 +390,67 @@ export function excerptQueue(
     isWake: boolean,
     fromSweep: boolean
   ): Promise<number | null> => {
-    if (isWake) {
-      rememberWake(jobId);
-    }
     if (!isEnabled()) {
+      if (isWake) {
+        rememberWake(jobId, null);
+      }
       return null;
     }
+    const at = now();
     const active = busy.get(jobId);
     if (active) {
-      if (isWake) {
-        activeWakes.add(jobId);
+      if (isWake && rememberAndPromote(jobId, readExcerptJob(db, jobId), at)) {
+        drain();
       }
       return await active;
     }
-    const at = now();
+
     const existing = pending.get(jobId);
     if (existing) {
-      existing.isWake ||= isWake;
-      const priority = priorityOf(jobId, existing.isWake);
-      if (
-        existing.lastBusyPriority === "ordinary" &&
-        priority !== "ordinary" &&
-        existing.notBefore > at
-      ) {
-        existing.notBefore = 0;
-        existing.retries = 0;
+      if (isWake) {
+        promote(existing, "wake", at);
+        rememberAndPromote(
+          jobId,
+          existing.meta ?? readExcerptJob(db, jobId),
+          at
+        );
       }
-      if (fromSweep && priority !== "ordinary" && existing.notBefore > at) {
-        return null;
-      }
-      if (fromSweep || (existing.notBefore <= at && canStart(priority))) {
-        if (fromSweep && !canStart(priority)) {
-          recordSkipOnce(existing, jobId, priority, "job_busy");
-          return null;
-        }
+      const { priority } = existing;
+      const ready = fromSweep
+        ? priority === "ordinary" || existing.notBefore <= at
+        : existing.notBefore <= at;
+      if (ready && canStart(priority)) {
         pending.delete(jobId);
-        return await startJob(jobId, priority, existing, fromSweep);
+        return await startJob(
+          jobId,
+          priority,
+          existing,
+          existing.meta,
+          fromSweep
+        );
       }
-      if (existing.notBefore <= at) {
+      if (ready) {
         recordSkipOnce(existing, jobId, priority, "job_busy");
       }
       scheduleRetry();
       return null;
     }
-    const priority = priorityOf(jobId, isWake);
+
+    const meta = readExcerptJob(db, jobId);
+    let priority: ExcerptPriority = "ordinary";
+    if (isWake || markedWakes.has(jobId) || meta?.hasWake === true) {
+      priority = "wake";
+      rememberAndPromote(jobId, meta, at);
+    } else if (
+      meta !== null &&
+      readPrecedingWakePeers(db, meta, ASK_JOIN_GAP_MS, [...markedWakes.keys()])
+        .length > 0
+    ) {
+      priority = "continuation";
+    }
+
     if (canStart(priority)) {
-      return await startJob(jobId, priority, undefined, fromSweep);
+      return await startJob(jobId, priority, undefined, meta, fromSweep);
     }
     if (fromSweep) {
       recordSkipOnce(undefined, jobId, priority, "job_busy");
@@ -451,9 +458,9 @@ export function excerptQueue(
     }
     const entry: PendingEntry = {
       enqueuedAt: at,
-      isWake,
-      lastBusyPriority: null,
+      meta,
       notBefore: 0,
+      priority,
       retries: 0,
       skipRecorded: new Set(),
     };
@@ -477,17 +484,20 @@ export function excerptQueue(
     ) {
       targets.add(wakeJob);
     }
-    const found = conversationPeers(db, jobId);
-    if (found) {
-      const wakeSelf = isMarkedWake(found.current, markedWakes);
-      for (const peer of found.peers) {
-        const linked = wakeSelf
-          ? followsMarkedWake(peer, found.current)
-          : isMarkedWake(peer, markedWakes) &&
-            followsMarkedWake(found.current, peer);
-        if (linked && sampledTurnIndexes(db, peer.id).size > 0) {
-          targets.add(peer.id);
-        }
+    const current = readExcerptJob(db, jobId);
+    if (current) {
+      const wakeSelf = current.hasWake || markedWakes.has(current.id);
+      const peers = wakeSelf
+        ? readFollowingSampledPeers(db, current, ASK_JOIN_GAP_MS)
+        : readPrecedingWakePeers(
+            db,
+            current,
+            ASK_JOIN_GAP_MS,
+            [...markedWakes.keys()],
+            { sampledOnly: true }
+          );
+      for (const peer of peers) {
+        targets.add(peer.id);
       }
     }
     for (const target of targets) {

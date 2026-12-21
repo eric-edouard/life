@@ -316,8 +316,13 @@ export {
   writeStoreMacHeard,
 } from "./quiet-ranges";
 export {
+  type ExcerptJobMeta,
   jobsInConversations,
+  jobsSharingLiveConversation,
   nearbyAssignmentSamples,
+  readExcerptJob,
+  readFollowingSampledPeers,
+  readPrecedingWakePeers,
   sampledLiveJobs,
   unnamedAssignmentSamples,
 } from "./recognition";
