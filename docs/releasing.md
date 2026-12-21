@@ -358,16 +358,17 @@ voice server only through that contract, and an older installed server refuses t
 
 A cold Mac build takes about 30 minutes; a warm one about 3. `.github/workflows/release-cache.yml` runs on `main`
 (nightly, by hand, and after each production push) but checks out and builds only `production`'s tip, unsigned and
-with no secret, on the release job's toolchain. It saves `~/Library/Caches/app.life.build` as
-`release-mac-build-<commit>` and the staged Windows T3 as `release-windows-t3-<commit>`, then keeps the newest two of
-each (the repository's caches sit near GitHub's 10 GB cap). The release restores the build cache of its own commit,
+with no secret, on the release job's toolchain, from a cold start so the folder never grows. It saves `~/Library/Caches/app.life.build` as
+`release-mac-build-<commit>` and the staged Windows T3 as `release-windows-t3-<commit>`, then keeps only the newest
+of each (the repository's caches sit near GitHub's 10 GB cap). The release restores the build cache of its own commit,
 else the newest earlier one, before its keychain exists; `app.ts` rebuilds any entry whose pin or inputs changed and
 hashes every pinned download again before use (`apps/server/src/core/pinned.ts`). On an exact Windows hit `stage` is
 skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026).
 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
 running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
-about to reach. Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
+about to reach, or any newer `release-mac-build-` key at all, which the release's prefix fallback takes whenever its
+own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
 T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
 what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
 `release-*` keys (`gh cache delete`) before the release: it then builds cold.

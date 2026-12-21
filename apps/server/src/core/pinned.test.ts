@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -69,7 +69,7 @@ describe("pinned build downloads", () => {
     await expect(
       download({ ...pin(), url: "http://127.0.0.1:1/gone" }, file)
     ).rejects.toThrow();
-    expect(Bun.file(file).size).toBe(0);
+    expect(existsSync(file)).toBe(false);
   });
 
   test("a cached download is filed under its pin's sha256", async () => {

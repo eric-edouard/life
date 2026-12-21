@@ -61,7 +61,7 @@ jobs:
       - if: steps.mac-saved.outputs.cache-hit != 'true' || steps.windows-saved.outputs.cache-hit != 'true'
         run: bun install --frozen-lockfile --ignore-scripts
 
-      # The Mac app: starts from the newest earlier warm-up (app.ts keys each entry by its pin and inputs).
+      # The Mac app, built cold: the saved folder holds only what this commit needs, never older builds piling up.
       - if: steps.mac-saved.outputs.cache-hit != 'true'
         uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
@@ -71,13 +71,6 @@ jobs:
         run: |
           test "$(go env GOVERSION)" = go1.27.4
           HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
-      - if: steps.mac-saved.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/app.life.build
-          key: ${{ steps.keys.outputs.mac }}
-          restore-keys: |
-            release-mac-build-
       - name: Build unsigned Life.app
         if: steps.mac-saved.outputs.cache-hit != 'true'
         run: bun scripts/packaging/app.ts "$RUNNER_TEMP/dist"
@@ -100,7 +93,7 @@ jobs:
           key: ${{ steps.keys.outputs.windows }}
           enableCrossOsArchive: true
 
-  # No checkout. The repository's caches sit near GitHub's 10 GB cap: keep the newest two of each release key on main.
+  # No checkout. The repository's caches sit near GitHub's 10 GB cap: keep only the newest of each release key on main.
   prune:
     name: Prune old release caches
     needs: warm
@@ -118,7 +111,7 @@ jobs:
           for prefix in release-mac-build- release-windows-t3-; do
             ids=$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "$prefix" \
               --sort created_at --order desc --limit 100 --json id,key,ref \
-              --jq "[.[] | select(.ref == \"refs/heads/main\" and (.key | startswith(\"$prefix\")))] | .[2:] | .[].id")
+              --jq "[.[] | select(.ref == \"refs/heads/main\" and (.key | startswith(\"$prefix\")))] | .[1:] | .[].id")
             while IFS= read -r id; do
               [[ -n "$id" ]] || continue
               if err=$(gh cache delete "$id" --repo "$GITHUB_REPOSITORY" 2>&1); then
