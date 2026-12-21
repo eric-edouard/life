@@ -262,7 +262,7 @@ export function dictationRoutes({
       method: "post",
       middleware: [shortOggLimit] as const,
       path: "/dictation/hey-life/verified",
-      request: { body: ShortOggBody, query: heyLifeQuery },
+      request: { body: ShortOggBody, query: heyLifePreviewQuery },
       responses: {
         200: json(HeyLifeVerifiedWords, "His words, or null and why not"),
         ...shortOggRefusals,
@@ -274,7 +274,7 @@ export function dictationRoutes({
       },
     }),
     async (c) => {
-      const { from, to } = c.req.valid("query");
+      const { continuation, from, to } = c.req.valid("query");
       const span: [number, number] = [Date.parse(from), Date.parse(to)];
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       const seconds = shortOggSecondsOf(bytes);
@@ -289,7 +289,9 @@ export function dictationRoutes({
         { config, db },
         bytes,
         span,
-        c.req.raw.signal
+        c.req.raw.signal,
+        undefined,
+        { continuation: continuation === "1" }
       );
       if ("text" in said) {
         return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);

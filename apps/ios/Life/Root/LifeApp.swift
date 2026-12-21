@@ -593,6 +593,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask with their exact submitted audio
     /// bounds (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:audioStart:audioEnd:)`).
     private func sendVerifiedWords(ask: UUID, speechEnd: Date) async {
+        let isContinuation = life.thread.heyLife.shown?.isContinuation == true
         let why = VerdictWhy()
         let verify: HeyLifeLiveWords.Verify = { [sync] ogg, from, to in
             guard let client = sync.client else {
@@ -600,7 +601,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 return nil
             }
             do {
-                let verdict = try await client.heyLifeVerifiedWords(ogg, from: from, to: to)
+                let verdict = try await client.heyLifeVerifiedWords(
+                    ogg, from: from, to: to, isContinuation: isContinuation)
                 why.set(verdict.why)
                 return verdict.text
             } catch ServerClient.ClientError.server(_, let code?, _) {

@@ -5540,6 +5540,15 @@
           {
             "schema": {
               "type": "string",
+              "enum": ["1"]
+            },
+            "required": false,
+            "name": "continuation",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
               "format": "date-time"
             },
             "required": true,

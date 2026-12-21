@@ -614,6 +614,29 @@ public struct HeyLifeAsks: Equatable, Sendable {
         return true
     }
 
+    /// Owner-verified follow-up speech for an active continuation interval (`isContinuation == true`, no second wake
+    /// phrase): clears `.transcribing` and records speech coverage so the batch path doesn't double-send it.
+    public mutating func sentVerifiedContinuation(
+        ask: UUID, words: String, speechEnd: Date, audioStart: Date, audioEnd: Date, localKey: String? = nil
+    ) -> Bool {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty,
+            let index = tracked.firstIndex(where: { $0.id == ask }),
+            let active = tracked[index].active, active.isContinuation,
+            active.kind == .transcribing,
+            active.activeSpeechEnd == speechEnd
+        else { return false }
+        let end = max(audioStart, audioEnd)
+        tracked[index].entries.append(
+            TrackedEntry(
+                entryId: nil, localKey: localKey, wakeStart: nil, phase: .transcribing, words: words,
+                coverage: SpeechInterval(start: audioStart, end: end), isTapOrVerified: true, sendHeld: nil))
+        tracked[index].lastWords = words
+        tracked[index].active = nil
+        rebuildProjected()
+        return true
+    }
+
     /// What his question row says while the words his tap/verified send submitted for `wakeStart` are not on their way
     /// (`held`; nil while sending). Updates only that exact local submission, never clearing newer active speech.
     public mutating func sendHeld(_ held: String?, wakeStart: Date, localKey: String? = nil) {

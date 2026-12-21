@@ -446,7 +446,7 @@ public final class HeyLifeLiveWords: Sendable {
     public func verifiedWords(ask: UUID, within: Duration, verify: @escaping Verify) async -> VerifiedWords? {
         let quiet = quietGuard.withLock { $0 }
         let snapshot = state.withLock { state -> VerifySnapshot? in
-            guard state.isEnabled, var now = state.listened, now.ask == ask, !now.isContinuation,
+            guard state.isEnabled, var now = state.listened, now.ask == ask,
                 !now.isStopped, !now.hadQuietDrop
             else { return nil }
             let packets = Self.nonQuiet(now.packets, guard: quiet)

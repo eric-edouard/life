@@ -162,7 +162,8 @@ export interface HeyLifeCandidates {
  * crossing neighbouring turns), and checks that the candidate turns contain a valid wake before calling ECAPA.
  */
 export function heyLifeCandidatesOf(
-  heard: Pick<Heard, "turns" | "words">
+  heard: Pick<Heard, "turns" | "words">,
+  { continuation = false }: { continuation?: boolean } = {}
 ): HeyLifeCandidates | { why: NotVerified } {
   const words = heard.words.filter((w) => w.text.trim() !== "");
   if (words.length === 0) {
@@ -270,6 +271,23 @@ export function heyLifeCandidatesOf(
       keptOriginalIdx.push(idx);
     }
   }
+  if (continuation) {
+    const joined = keptWords.map((w) => w.text.trim()).join(" ");
+    if (!LETTER_OR_DIGIT.test(joined)) {
+      return { why: "no_speech" };
+    }
+    const firstOrig = keptOriginalIdx[0] ?? 0;
+    for (const owner of owners.slice(firstOrig)) {
+      if (owner === null) {
+        return { why: "words_outside_turns" };
+      }
+      if (!candidateSet.has(owner)) {
+        return { why: "no_clean_sample" };
+      }
+    }
+    return { candidates, owners, words };
+  }
+
   const preWake = anchoredWakeOf(keptWords, keptOwners, heard.turns);
   if (preWake === null) {
     return { why: "no_wake" };
@@ -295,7 +313,8 @@ export function heyLifeOwnerTextOf(
   turns: Pick<Heard, "turns">["turns"],
   sampled: HeyLifeCandidates,
   embeddings: (Embedding | null)[],
-  profiles: ProfilesByModel
+  profiles: ProfilesByModel,
+  { continuation = false }: { continuation?: boolean } = {}
 ): { text: string } | { why: NotVerified } {
   if (embeddings.length !== sampled.candidates.length) {
     return { why: "no_clean_sample" };
@@ -334,6 +353,22 @@ export function heyLifeOwnerTextOf(
       ownerIndices.push(owner);
       ownerOriginalIdx.push(idx);
     }
+  }
+  if (continuation) {
+    const text = ownerWords.map((w) => w.text.trim()).join(" ");
+    if (!LETTER_OR_DIGIT.test(text)) {
+      return { why: "no_speech" };
+    }
+    const firstOrig = ownerOriginalIdx[0] ?? 0;
+    for (const owner of sampled.owners.slice(firstOrig)) {
+      if (owner === null) {
+        return { why: "words_outside_turns" };
+      }
+      if (!embeddedTurns.has(owner)) {
+        return { why: "no_clean_sample" };
+      }
+    }
+    return { text };
   }
   const anchored = anchoredWakeOf(ownerWords, ownerIndices, turns);
   if (anchored === null) {
@@ -389,7 +424,8 @@ export async function hearVerifiedHeyLife(
   bytes: Uint8Array,
   [from, to]: [number, number],
   signal?: AbortSignal,
-  profilesOf: (db: Db) => ProfilesByModel = readProfiles
+  profilesOf: (db: Db) => ProfilesByModel = readProfiles,
+  { continuation = false }: { continuation?: boolean } = {}
 ): Promise<{ text: string } | { why: NotVerified } | Unanswered> {
   const start = performance.now();
   const told = (
@@ -422,7 +458,7 @@ export async function hearVerifiedHeyLife(
     // A turn in a language the local model doesn't hear: the spoken path sends it to MAI; this never does.
     return told({ why: "language" }, turns);
   }
-  const sampled = heyLifeCandidatesOf(said.heard);
+  const sampled = heyLifeCandidatesOf(said.heard, { continuation });
   if ("why" in sampled) {
     return told(
       sampled,
@@ -448,7 +484,8 @@ export async function hearVerifiedHeyLife(
       said.heard.turns,
       sampled,
       embedded.embeddings,
-      profilesOf(db)
+      profilesOf(db),
+      { continuation }
     ),
     turns
   );

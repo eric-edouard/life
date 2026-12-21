@@ -599,7 +599,27 @@ private struct EntryView: View {
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                         } else {
-                            Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
+                            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                                Glyph(.alert, size: 14)
+                                    .foregroundStyle(Palette.muted)
+                                Text(entry.failure)
+                                    .font(.line)
+                                    .foregroundStyle(Palette.muted)
+                                if isLatestAsk, !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                                    !entry.isInterrupted, entry.failureAction == nil
+                                {
+                                    Spacer(minLength: Metrics.Spacing.xs)
+                                    QuietChip("Try again") {
+                                        _ = thread.ask(
+                                            entry.words, screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
+                                    }
+                                    .fixedSize()
+                                }
+                            }
+                            .padding(.horizontal, Metrics.Spacing.m)
+                            .padding(.vertical, Metrics.Spacing.s)
+                            .background(
+                                Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
                         }
                     }
                     if isLatestAsk, entry.isInterrupted {

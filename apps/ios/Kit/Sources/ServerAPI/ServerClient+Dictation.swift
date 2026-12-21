@@ -66,13 +66,20 @@ extension ServerClient {
     }
 
     /// Asks the paired computer to verify the pendant's Ogg Opus from `from` to `to` (`POST /dictation/hey-life/verified`).
-    /// A 503 (`held`, `transcription_off`, `identity_busy`) throws: nothing goes by itself.
-    public func heyLifeVerifiedWords(_ ogg: Data, from: Date, to: Date) async throws -> HeyLifeVerified {
+    /// Pass `isContinuation: true` when verifying follow-up speech after an active wake (verifies owner voice without
+    /// requiring a second "Hey Life" greeting). A 503 (`held`, `transcription_off`, `identity_busy`) throws.
+    public func heyLifeVerifiedWords(
+        _ ogg: Data, from: Date, to: Date, isContinuation: Bool = false
+    ) async throws -> HeyLifeVerified {
         var request = try request("dictation/hey-life/verified", method: "POST")
-        request.url?.append(queryItems: [
+        var items = [
             URLQueryItem(name: "from", value: from.formatted(.wire)),
             URLQueryItem(name: "to", value: to.formatted(.wire)),
-        ])
+        ]
+        if isContinuation {
+            items.append(URLQueryItem(name: "continuation", value: "1"))
+        }
+        request.url?.append(queryItems: items)
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 30
         return try decode(HeyLifeVerified.self, try await send(request, body: ogg))

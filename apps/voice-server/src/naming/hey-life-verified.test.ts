@@ -330,6 +330,35 @@ describe("hey-life-verified: owner filtering and voice verdict", () => {
     ).toEqual({ why: "no_clean_sample" });
   });
 
+  it("verifies owner-only continuations without a second wake phrase while still rejecting bystanders", () => {
+    const cont = heardOf(
+      [turn("0", 0, 2.5)],
+      said(0, "My voice I meant please")
+    );
+    const sampled = heyLifeCandidatesOf(cont, { continuation: true });
+    expect("why" in sampled).toBe(false);
+    if (!("why" in sampled)) {
+      expect(
+        heyLifeOwnerTextOf(
+          cont.turns,
+          sampled,
+          [embedding(HIS, 2.5)],
+          voices("him and clara"),
+          { continuation: true }
+        )
+      ).toEqual({ text: "My voice I meant please" });
+      expect(
+        heyLifeOwnerTextOf(
+          cont.turns,
+          sampled,
+          [embedding(CLARA, 2.5)],
+          voices("him and clara"),
+          { continuation: true }
+        )
+      ).toEqual({ why: "not_his" });
+    }
+  });
+
   it("refuses a stranger-like turn, and passes his short turn at the lone-profile bar", () => {
     // 0.55 to him, 0.83 to the strangers: more like them.
     const near = (h: number, s: number) =>
