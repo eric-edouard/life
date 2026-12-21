@@ -18,7 +18,7 @@ struct ProviderMark: View {
             case "claudeAgent": Image("claude.mark").resizable().scaledToFit().foregroundStyle(ink)
             case "codex": Image("openai.mark").resizable().scaledToFit().foregroundStyle(ink)
             case "antigravity": Image("provider.antigravity").resizable().scaledToFit()
-            default: Image(systemName: "sparkle").resizable().scaledToFit().foregroundStyle(Palette.muted)
+            default: Glyph(.sparkle, size: size).foregroundStyle(Palette.muted)
             }
         }
         .frame(width: size, height: size)
