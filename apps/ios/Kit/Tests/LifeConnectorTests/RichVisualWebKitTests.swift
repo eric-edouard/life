@@ -106,6 +106,7 @@ import Testing
         var cancelledNavigations: [String] = []
         var popupRequests = 0
         var allowedRefs: Set<String>
+        private(set) var didFinishLoad = false
 
         init(allowedRefs: Set<String>) {
             self.allowedRefs = allowedRefs
@@ -144,6 +145,28 @@ import Testing
         ) -> WKWebView? {
             popupRequests += 1
             return nil
+        }
+
+        func webView(_: WKWebView, didFinish _: WKNavigation?) {
+            didFinishLoad = true
+        }
+
+        func waitUntilReady(
+            in webView: WKWebView,
+            readyExpression: String,
+            timeout: Duration = .seconds(10)
+        ) async throws -> Bool {
+            let deadline = ContinuousClock.now + timeout
+            while ContinuousClock.now < deadline {
+                if didFinishLoad,
+                    let ready = try await webView.evaluateJavaScript(readyExpression) as? Bool,
+                    ready
+                {
+                    return true
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return false
         }
 
         deinit {
@@ -316,6 +339,12 @@ import Testing
         let wrapped = RichVisualWebKit.wrappedHTML(fragment: fragment, isDark: true)
         webView.loadHTMLString(wrapped, baseURL: nil)
 
+        let loaded = try await delegate.waitUntilReady(
+            in: webView,
+            readyExpression: "window.__results?.localJs === 'ok'"
+        )
+        try #require(loaded, "Timed out waiting for rich-visual isolation test document to finish loading")
+
         // Wait for WebKit layout, ResizeObserver, and any attempted network/UDP probes to settle.
         try await Task.sleep(for: .milliseconds(900))
 
@@ -370,7 +399,11 @@ import Testing
             isDark: false
         )
         webView.loadHTMLString(html, baseURL: nil)
-        try await Task.sleep(for: .milliseconds(500))
+        let loaded = try await delegate.waitUntilReady(
+            in: webView,
+            readyExpression: "document.getElementById('t') !== null"
+        )
+        try #require(loaded, "Timed out waiting for rich-visual trusted-click test document to finish loading")
 
         // Synthetic click must still be ignored.
         _ = try await webView.evaluateJavaScript("document.getElementById('t').click(); true;")
