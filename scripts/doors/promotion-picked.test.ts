@@ -3,7 +3,11 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 
 import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
-import { PICK_TRAILER, PICKED_REF } from "./promotion-candidate";
+import {
+  heldCaseFixesOf,
+  PICK_TRAILER,
+  PICKED_REF,
+} from "./promotion-candidate";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   APPROVAL_TOKEN,
@@ -329,5 +333,138 @@ describe("promotion rehearsal: picked recheck, refused push", () => {
       candidate: refused.candidate,
       phase: "hosted",
     });
+  });
+});
+
+const heldLineOf = (id: string, sha: string): string =>
+  `${id}.json: its test apps/server/src/a.test.ts is not in apps/server/src/, or no test there names it; main already names it there since ${sha}: this checkout lacks that commit`;
+const casesLogOf = (...problems: string[]): string =>
+  [
+    "listed: naming: noise",
+    "$ bun lint",
+    "✗ cases (full log: derived/check/running/cases.log)",
+    ...problems,
+    "",
+  ].join("\n");
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+
+describe("cases main already holds: the commits a failed local check names", () => {
+  it("names each commit once when every problem of the lone cases failure is held on main", () => {
+    expect(
+      heldCaseFixesOf(
+        casesLogOf(
+          heldLineOf("one", SHA_A),
+          heldLineOf("two", SHA_A),
+          heldLineOf("three", SHA_B)
+        )
+      )
+    ).toStrictEqual([SHA_A, SHA_B]);
+  });
+  it.each([
+    ["a passing log", "synthetic private checks"],
+    [
+      "another step failing",
+      casesLogOf(heldLineOf("one", SHA_A)).replace("✗ cases", "✗ scrub"),
+    ],
+    [
+      "a problem main does not hold",
+      casesLogOf(
+        heldLineOf("one", SHA_A),
+        "two.json: its audit file is missing"
+      ),
+    ],
+    [
+      "a held case with no commit named",
+      casesLogOf(heldLineOf("one", SHA_A).replace(` since ${SHA_A}`, "")),
+    ],
+    ["a short sha", casesLogOf(heldLineOf("one", SHA_A.slice(0, 12)))],
+    [
+      "a multi-line schema problem",
+      casesLogOf(
+        heldLineOf("one", SHA_A),
+        "two.json: ✖ Invalid input",
+        "  → at status"
+      ),
+    ],
+    [
+      "a second failed step",
+      casesLogOf(heldLineOf("one", SHA_A), "✗ scrub (full log: x)"),
+    ],
+    ["no problem line", casesLogOf()],
+  ])("names none for %s", (_name: string, log: string) => {
+    expect(heldCaseFixesOf(log)).toStrictEqual([]);
+  });
+});
+
+/** One step whose local private checks fail with this log. */
+const failLocal = (r: Rehearsal, log: string): ReturnType<typeof step> =>
+  stepPromotion(
+    { ...ioOf(r), localCheck: () => Promise.resolve({ isPassed: false, log }) },
+    { isNow: false }
+  );
+
+/** A batch whose hosted run passed and whose test for a live case landed on main after it, behind broken work. */
+const batchBehindItsCase = async (
+  r: Rehearsal
+): Promise<{ batch: string; held: string }> => {
+  await landReviewed(r, "feature.md", "feature");
+  advance(r);
+  const batch = (await step(r)).candidate ?? "";
+  await landReviewed(r, "broken-1.md", "broken");
+  const held = await landReviewed(r, "case.test.md", "names the case");
+  await landReviewed(r, "broken-2.md", "broken");
+  finishRun(r, "success");
+  return { batch, held };
+};
+
+describe("promotion rehearsal: cases main already holds", () => {
+  it("picks the commit the cases gate names and promotes with no coordinator", async () => {
+    await using r = await rehearsalOf();
+    const { batch, held } = await batchBehindItsCase(r);
+    const recheck = await failLocal(r, casesLogOf(heldLineOf("one", held)));
+    const picked = recheck.candidate ?? "";
+    expect(recheck).toMatchObject({ infra: 0, phase: "hosted", pinned: batch });
+    expect(recheck.repair?.rounds).toBe(0);
+    expect(git(r.trusted, "diff", "--name-only", batch, picked)).toBe(
+      "case.test.md"
+    );
+    finishRun(r, "success");
+    await step(r);
+    expect(tip(r, "production")).toBe(picked);
+    expect(r.agents).toHaveLength(0);
+  });
+
+  it("hands a case still failing after its pick to one coordinator, as round 1", async () => {
+    await using r = await rehearsalOf();
+    const { held } = await batchBehindItsCase(r);
+    const log = casesLogOf(heldLineOf("one", held));
+    await failLocal(r, log);
+    finishRun(r, "success");
+    const still = await failLocal(r, log);
+    expect(still.phase).toBe("repairing");
+    expect(repairs(r)).toHaveLength(1);
+    expect(repairs(r)[0]).toContain(`round 1 of at most ${MAX_ROUNDS}`);
+    expect(repairs(r)[0]).toContain(held);
+  });
+
+  it("hands a named commit main does not hold to a coordinator", async () => {
+    await using r = await rehearsalOf();
+    await batchBehindItsCase(r);
+    const failed = await failLocal(r, casesLogOf(heldLineOf("one", SHA_A)));
+    expect(failed.phase).toBe("repairing");
+    expect(failed.recheck).toBeUndefined();
+    expect(repairs(r)).toHaveLength(1);
+  });
+
+  it("hands a failure with any other problem to a coordinator", async () => {
+    await using r = await rehearsalOf();
+    const { held } = await batchBehindItsCase(r);
+    const failed = await failLocal(
+      r,
+      casesLogOf(heldLineOf("one", held), "two.json: its audit file is missing")
+    );
+    expect(failed.phase).toBe("repairing");
+    expect(repairs(r)).toHaveLength(1);
   });
 });

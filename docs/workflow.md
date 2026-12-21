@@ -133,7 +133,8 @@ stateDiagram-v2
 
 A healthy batch costs no model call except the verifier approval. A runner fault or a failed dispatch retries the same
 snapshot without a model, twice at most, then mails. A failed batch stops tracking main: its recheck takes its own
-snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. The details, including versions and the bootstrap, are in
+snapshot plus only its fixes, picked from main, so main's newer breakage waits for the next batch. A regression case
+whose test landed on main after the snapshot is picked the same way without a model. The details, including versions and the bootstrap, are in
 [Releasing, Promotion](releasing.md#promotion).
 
 ## When something goes red
@@ -214,6 +215,7 @@ in its final message, and the thread settles.
 | 21 Dec | A repair report whose fixed cause names a commit main does not hold is refused at once, instead of ending the round with that cause counted failed: a mistyped sha cost batch 9db7ca48 a round. | `scripts/doors/promotion-repair.ts` `refuseFixesNotOnMain` |
 | 21 Dec | A release may start from a bounded build cache: production's tip built unsigned without secrets on main, keyed by its commit, pinned downloads re-hashed on restore. The residual risk is written in releasing.md. | `plan/2026-12-21-faster-public-release.md` R1 |
 | 21 Dec | The owner: his word "release" is the approval of that tag's `release-tags` jobs; the agent he said it to approves them after verifying the tag, its safe audit and the tag's own run. The iPhone build goes to internal Pilots as soon as that run's `prepare` succeeds, beside the desktops; the external group still waits for publication. | `plan/2026-12-21-faster-public-release.md` D4, D5; `scripts/release/release-run.ts` |
+| 21 Dec | A batch failing only on regression cases main already holds picks the commits the cases gate names and rechecks without a coordinator, each commit once; new cases landing during a recheck can repeat it, off the 8-round cap. Batch 9db7ca48 spent three of six rounds naming such commits. | `plan/2026-12-21-held-cases-recheck.md`, `heldCasesRecheckOf` |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

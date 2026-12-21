@@ -1,4 +1,4 @@
-# A case main already holds is picked without a coordinator [READY]
+# A case main already holds is picked without a coordinator [REVIEWING]
 
 Created: 2026-12-21
 Branch: promoter-held-cases
@@ -43,9 +43,18 @@ as today.
 - `scripts/doors/promotion.ts` `runLocal`: try it before `fail` on a check failure.
 - `docs/workflow.md`: one sentence in the repair section and a decisions row.
 
+## Plan review folded in
+
+- "Already a fix" compares by prefix: a coordinator may report a short sha, and a miss would recheck forever.
+- The new path resets `infra`, and a fresh repair keeps the local log as its evidence.
+- D2, precisely: the gate's bar is unchanged (a test in the tree names the case). `git log -S` names the newest commit
+  that changed the mentions, #4285's choice.
+- D4, precisely: per commit, not per batch. New cases landing during each recheck repeat it without counting a round.
+- Built as `heldCaseFixesOf` and `heldCasesRecheckOf` in `promotion-candidate.ts`, called from `failCandidate`.
+
 ## Check
 
-Rehearsal tests (`promotion-repair.test.ts`): a local failure with the hint rechecks the pin plus the commit and
+Rehearsal tests (`promotion-picked.test.ts`): a local failure with the hint rechecks the pin plus the commit and
 promotes with no agent; the same hint again after the pick starts one coordinator; a mixed log, a commit off main
 and a hint-less line start a coordinator. Parser cases beside them.
 
@@ -55,6 +64,6 @@ The promoter runs production's code, so this acts from the first batch promoted 
 
 ## Milestones
 
-- [ ] Plan review · M1
-- [ ] Build and tests · M2
+- [x] Plan review · M1 (passes, revision 868a7c01, fresh Fable reviewer)
+- [x] Build and tests · M2
 - [ ] Strict PR review and landing · M3

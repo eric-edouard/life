@@ -98,6 +98,9 @@ as a repair.
 1. **Deterministic fixes first.** The promoter runs `bun fmt` and `swift format` (formatters only: lint fixes can change meaning) on the files the batch
    changed, at main's tip, without credentials. If they change anything, it lands that diff through main's door and
    rechecks the verified main squash immediately. This happens once per batch lineage.
+   A local failure of the cases gate alone, where every case it lists is one main already holds (the gate names the
+   commit, `heldOnMainOf`), also needs no model: those commits become the batch's fixes and it rechecks, each commit
+   once (`heldCasesRecheckOf`). A case still failing after its pick goes to a coordinator.
    **Evidence.** For what remains, the promoter writes the evidence locally beside `life-promotion.json`: the failure,
    each failed job's own log and the changed files.
 2. **One coordinator.** It launches ONE coordinator per batch through the private launcher (`LIFE_PROMOTION_AGENT`,

@@ -24,6 +24,7 @@ import {
 } from "./promotion-approval";
 import {
   dropPickedRef,
+  heldCaseFixesOf,
   pinCandidate,
   promotionRecheckOf,
   pushCandidate,
@@ -101,8 +102,10 @@ const fail = (
   state: PromotionState,
   why: string,
   detail: string,
-  kind: FailureKind = "check"
-): Promise<PromotionState> => failCandidate(io, state, why, detail, kind);
+  kind: FailureKind = "check",
+  heldCaseFixes: string[] = []
+): Promise<PromotionState> =>
+  failCandidate(io, state, why, detail, kind, heldCaseFixes);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
 const PUBLICATION_RECORDS: Record<string, string> = {
@@ -260,7 +263,8 @@ const runLocal = async (
         ? "could not prepare the candidate checkout"
         : "local private checks failed",
       logPath,
-      local.isInfra === true ? "infra" : "check"
+      local.isInfra === true ? "infra" : "check",
+      heldCaseFixesOf(local.log)
     );
   }
   const evidencePath = join(evidenceDir(io), `${candidate}.json`);

@@ -52,6 +52,93 @@ const firstFixedSnapshot = (
   return firstParentLineOf(io, pin, main).find(hasAllFixes);
 };
 
+const HELD_CASE =
+  /\.json: .*; main already names it there since ([0-9a-f]{40}): this checkout lacks that commit$/u;
+
+/**
+ * The main commits a failed local check names, when the cases gate is its only failure and every problem it prints is
+ * a case main already holds (`heldOnMainOf`, scripts/gates/cases-check.ts). Anything else names none.
+ */
+const heldCaseFixesOf = (log: string): string[] => {
+  const lines = log
+    .split("\n")
+    .map((line: string): string => line.trimEnd())
+    .filter(Boolean);
+  const failed = lines.findIndex((line: string): boolean =>
+    line.startsWith("✗ ")
+  );
+  if (lines[failed]?.startsWith("✗ cases (") !== true) {
+    return [];
+  }
+  const named = lines
+    .slice(failed + 1)
+    .map((line: string): string => HELD_CASE.exec(line)?.[1] ?? "");
+  return named.length > 0 && named.every(Boolean) ? [...new Set(named)] : [];
+};
+
+/**
+ * A batch whose only failure is cases main already holds takes those commits as its fixes and rechecks, without a
+ * coordinator: the pinned snapshot plus its fixes, as after a repair round. The log is the candidate's own output, so a
+ * named commit counts only on main. Each commit is taken once: a case still failing after its pick, or nothing to
+ * recheck, is undefined and a coordinator looks.
+ */
+const heldCasesRecheckOf = (
+  io: Io,
+  state: PromotionState,
+  named: string[],
+  evidence: string
+): PromotionState | undefined => {
+  const main = io.git(["rev-parse", "refs/remotes/origin/main"]);
+  const earlier = state.repair?.causes ?? [];
+  // A coordinator may have reported a fix by a short sha: a prefix match errs towards the coordinator.
+  const isTaken = (sha: string): boolean =>
+    fixesOf(earlier).some((fix: string): boolean =>
+      sha.startsWith(fix.toLowerCase())
+    );
+  if (
+    named.length === 0 ||
+    named.some(
+      (sha: string): boolean =>
+        isTaken(sha) || !io.gitOk(["merge-base", "--is-ancestor", sha, main])
+    )
+  ) {
+    return undefined;
+  }
+  const causes = [
+    ...earlier,
+    ...named.map((sha: string): RepairCause => ({
+      attempts: 0,
+      failed: 0,
+      id: `case-held-on-main-${sha.slice(0, SHORT_SHA)}`,
+      landed: [sha],
+      status: "fixed",
+    })),
+  ];
+  const pinned = state.pinned ?? state.candidate;
+  const recheck = firstFixedSnapshot(io, causes, pinned, main);
+  if (recheck === undefined) {
+    return undefined;
+  }
+  return {
+    ...state,
+    infra: 0,
+    note: "cases main already holds picked; combined recheck due",
+    phase: "idle",
+    pinned,
+    recheck,
+    repair: {
+      ...(state.repair ?? {
+        batch: state.candidate ?? "",
+        evidence,
+        launchedAt: 0,
+        launches: 0,
+        rounds: 0,
+      }),
+      causes,
+    },
+  };
+};
+
 /** A hotfix may arrive even after the repair was pinned. Keep that pin as a lower
  * bound and take the first fold containing production, leaving later landings out. */
 const recheckWithProduction = (
@@ -246,6 +333,8 @@ const pinCandidate = async (
 export {
   dropPickedRef,
   firstFixedSnapshot,
+  heldCaseFixesOf,
+  heldCasesRecheckOf,
   PICK_TRAILER,
   PICKED_REF,
   pinCandidate,

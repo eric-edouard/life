@@ -16,7 +16,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
 import { execSyncResult } from "../shared/script-cli";
-import { firstFixedSnapshot } from "./promotion-candidate";
+import { firstFixedSnapshot, heldCasesRecheckOf } from "./promotion-candidate";
 import type { Io } from "./promotion-io";
 import { commandOf, loggerOf } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
@@ -280,7 +280,8 @@ const failCandidate = async (
   state: PromotionState,
   why: string,
   detail: string,
-  kind: FailureKind
+  kind: FailureKind,
+  heldCaseFixes: string[] = []
 ): Promise<PromotionState> => {
   deleteBranch(io, state.branch);
   await io.log(`FAILED ${shortOf(state.candidate)} (${kind}): ${why}`);
@@ -304,6 +305,14 @@ const failCandidate = async (
     });
   }
   const failed = { ...state, infra: 0, note: why };
+  // Cases main already holds need no model: their commits are picked like a round's fixes.
+  const held = heldCasesRecheckOf(io, failed, heldCaseFixes, detail);
+  if (held !== undefined) {
+    await io.log(
+      `cases main already holds (${heldCaseFixes.map(shortOf).join(", ")}): rechecking ${shortOf(state.candidate)} without a coordinator`
+    );
+    return save(io, held);
+  }
   // Deterministic fixes first, once per batch lineage, without a model: a landed autofix gets an immediate recheck.
   const fix =
     state.autofixedFrom === undefined
