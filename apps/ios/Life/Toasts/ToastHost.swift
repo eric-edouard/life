@@ -24,7 +24,7 @@ struct ToastHost: View {
         GlassEffectContainer(spacing: Metrics.Spacing.s) {
             VStack(spacing: Metrics.Spacing.s) {
                 ForEach(toasts.stack.shown) { entry in
-                    ToastView(entry: entry).appears(AnyTransition(ToastTravel()))
+                    ToastView(entry: entry).appears(AnyTransition(GlassTravel(edge: .top)))
                 }
             }
             .frame(maxWidth: .infinity)
@@ -38,13 +38,5 @@ struct ToastHost: View {
         .onChange(of: toasts.arrival) { _, arrival in
             if let arrival { AccessibilityNotification.Announcement(arrival.toast.spoken).post() }
         }
-    }
-}
-
-/// How a toast comes and goes: its glass forms and dissolves by itself (`glassEffectTransition`), never a faded pane, as
-/// it settles the last few points down into place, or lifts off them.
-private struct ToastTravel: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content.offset(y: phase.isIdentity ? 0 : -Metrics.Spacing.l).opacity(phase.isIdentity ? 1 : 0)
     }
 }

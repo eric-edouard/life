@@ -391,6 +391,8 @@ const V0_14_0_HOST_CONTRACT: Record<
 const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
   sleep_host:
     "added in #4277 (Settings' Sleep now); an older host answers an unknown tool and the phone shows the failure.",
+  read_agent_work:
+    "added with the agent work overview; an older host answers an unknown tool and the phone shows no pill.",
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {

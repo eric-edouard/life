@@ -5,9 +5,10 @@ import {
   eventRefOf,
   handedCountOf,
 } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
 import type { TurnOutcome } from "../../records/registered-agent";
-import type { Usage } from "../runtimes/contract";
-import { runWrite } from "./agent-service-writes";
+import type { PlanStep, Usage } from "../runtimes/contract";
+import { runWrite, withAgentServiceStore } from "./agent-service-writes";
 
 // Store write transitions for `turn`, `turn_input`, `spending_stop_request`, and turn-linked `session` context.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
@@ -283,3 +284,35 @@ export const upsertSpendingStopRequestLink = (
 /** Marks turn `turnId` as stopped for spending in-turn. */
 export const markTurnStoppedSpending = (db: Database, turnId: number) =>
   runWrite(db, "update turn set stopped_spending = 1 where id = ?", [turnId]);
+
+/**
+ * Keeps agent `agentId`'s open turn's task list (`turn_plan`) as its run last wrote it: how many steps are done, of how
+ * many, and the step it runs now. Each turn its own row: a later turn on the same thread starts with none.
+ */
+export const recordTurnPlan = (
+  db: Database,
+  agentId: string,
+  steps: readonly PlanStep[],
+  at: string
+) =>
+  runWrite(
+    db,
+    "insert or replace into turn_plan (turn_id, done, total, running, at) select id, ?, ?, ?, ? from turn where agent_id = ? and ended_at is null",
+    [
+      steps.filter((s) => s.status === "completed").length,
+      steps.length,
+      steps.find((s) => s.status === "running")?.text.slice(0, 160) ?? null,
+      at,
+      agentId,
+    ]
+  );
+
+/** `recordTurnPlan` on the agent service's own store, opened and closed for this one write. */
+export const recordTurnPlanInStore = (
+  agentId: string,
+  steps: readonly PlanStep[]
+) => {
+  withAgentServiceStore((db) =>
+    recordTurnPlan(db, agentId, steps, clock().toISOString())
+  );
+};

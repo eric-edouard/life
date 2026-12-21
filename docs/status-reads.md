@@ -117,6 +117,16 @@ most one month: its day files, live days and the agent service's turns ended in 
 gives each agent its current session's `spending` (`since`, `tokens`, `estimatedListPriceCost`, `provider`), `read_matter` its
 agents' turns' (`tokens`, `estimatedListPriceCost`).
 
+## agent work
+
+`read_agent_work`, his token only, versioned (`ifNot`): the phone's overview of agents' work (`agentWorkOf`,
+`host/agents/agent-work.ts`). `running`, every worker's open turn (never the main session's: his Life tab is its
+conversation), and `finished`, workers' turns ended in the last 10 minutes. Each: its `title` (its matter's, else his words
+for it, else its quiet line), `doing` (its task list's running step, else its quiet line), `steps` (`{done, total}` from the
+turn's own task list, `turn_plan`; null when it wrote none this turn), `eta`, `since`, `isStarting`, `isSilent`, `matter`,
+and for finished turns `endedAt` and `outcome`. Each also carries `runsOn`: the T3 provider kind (`driver`), its catalog label and the model, as T3 names them, so the phone draws the provider's mark. A slim read of the agent service's
+store for a poll: no people, matter book or spending.
+
 ## integrations
 
 `read_integrations`, his token only (an agent's is refused; the tokenless server has none), and `/status/integrations`

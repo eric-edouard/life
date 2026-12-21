@@ -59,6 +59,8 @@ enum OutsideThread {
     case pairOtherOptions
     /// The component gallery, as its own screen (Settings › Developer tools).
     case gallery
+    /// "Working on": what his agents are doing now, zoomed out of the agents' pill (`AgentWorkPage`).
+    case agentWork
 
     struct Confirmation {
         let title: String
@@ -93,7 +95,7 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding: true
+        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork: true
         default: false
         }
     }
@@ -247,6 +249,7 @@ struct OverlayPage: View {
             case .archivedChats: ArchivedChats()
             case .chatPage(let presentation): ChatPage(presentation: presentation)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
+            case .agentWork: AgentWorkPage()
             default: EmptyView()
             }
         }
@@ -362,7 +365,7 @@ private struct ModalLevel: ViewModifier {
             MessageVersionsSheet(message: message).fittedSheet()
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .confirm,
+        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .confirm,
             .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }

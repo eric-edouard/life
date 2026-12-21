@@ -19,6 +19,7 @@ import {
   isAskOf,
   MainSessionAskFields,
 } from "../../../wire/main-session-wire";
+import { readAgentWork } from "../../agents/agent-work";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
@@ -190,6 +191,19 @@ export const AGENT_TOOLS = [
         "`health` on each agent and on the answer (the agent service's own): `verdict` `fine`, `attention` or `broken`, and `why`, plain lines, broken first: its runtime can't run, it never started, failed turns, not listening (events unheard); for",
         "the agent service: off, its helper down, the main session missing. `agentService` says whether the agent service is on and readable, `helper` whether it runs. What waits on him: `read_pending_owner_requests`.",
       ].join(" "),
+    ],
+    surfaces: ["connector", "reads"],
+    versioned: true,
+  }),
+  connectorTool({
+    access: "read",
+    input: z.object({}),
+    isHisOnly: true,
+    name: "read_agent_work",
+    run: () => Promise.resolve({ ...readAgentWork() }),
+    says: [
+      "What his agents are working on now, besides Ask Life's own conversation (JSON): each worker's turn under way and those ended in the last 10 minutes, with its task list's progress. Who runs them: `read_registered_agents`.",
+      "`running`, each worker's turn under way (oldest first), and `finished`, those that ended in the last 10 minutes (newest first). Each: `turn`, `title` (its matter's, else his words for it), `doing` (its task list's running step, else its quiet line), `steps` (`done` of `total` from its task list; null: none this turn), `eta`, `since`, `isStarting` (its model not answering yet), `isSilent` (no call heard for over an hour), `matter` (to open), `endedAt` and `outcome` (finished only), `runsOn` (`driver`, `label`, `model`: T3's names for where it runs).",
     ],
     surfaces: ["connector", "reads"],
     versioned: true,

@@ -508,6 +508,7 @@ test.skipIf(!(BUILT && CODEX && CLAUDE))(
       clearSessionFiles: () => undefined,
       holdRecipients: () => undefined,
       holdTurnSession: () => true,
+      keepTurnPlan: () => undefined,
       linkRootSession: (child, root) =>
         linkRootSession(join(dir, "roots.json"), child, root),
       newId: randomUUID,

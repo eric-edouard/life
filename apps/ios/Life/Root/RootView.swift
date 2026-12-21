@@ -206,6 +206,11 @@ struct RootView: View {
         ) {
             _, front in life.messaging.follow(isActive: front.isActive, tab: front.tab)
         }
+        // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
+        .task(id: scenePhase == .active && life.isPaired) {
+            guard scenePhase == .active, life.isPaired else { return }
+            await life.followAgentWork()
+        }
         .onChange(of: keptFileIDs, initial: true) { _, ids in life.dropFiles(except: ids) }
         // Another pairing (even at the same URL): unsent words, attachments, open overlays, and confirmations belong to
         // the last one.
@@ -395,6 +400,7 @@ struct RootView: View {
     /// 17 Dec 2026).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
+            agentWorkPill(under: page)
             // A file or artifact preview fills its page: nothing to ask there.
             switch page {
             case .file?, .artifact?: EmptyView()
@@ -402,6 +408,25 @@ struct RootView: View {
             }
             CompactTabsSlot()
         }
+    }
+
+    /// The agents' pill (`AgentWorkPill`): on the Life tab alone, over its thread and the pages pushed on it, while any
+    /// worker runs a turn; never over a preview or "Working on" itself, and out of the way while he types.
+    @ViewBuilder private func agentWorkPill(under page: OutsideThread?) -> some View {
+        let isShownHere: Bool =
+            switch page {
+            case .file?, .artifact?, .agentWork?: false
+            default: door.selectedTab == .life && !isAsking
+            }
+        Group {
+            if isShownHere, let now = life.agentWork.value, !now.running.isEmpty {
+                AgentWorkPill(now: now) { zoomFrom in door.open(.agentWork, zoomFrom: zoomFrom) }
+                    .padding(.bottom, Metrics.Spacing.xs)
+                    .appears(AnyTransition(GlassTravel(edge: .bottom)))
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .motion(Motion.toast, value: isShownHere && !(life.agentWork.value?.running.isEmpty ?? true))
     }
 
     private func askRef(of page: OutsideThread, fallbackAskPages: [UUID] = []) -> String? {
@@ -763,7 +788,9 @@ struct RootView: View {
         suggestionFollowUpTask = Task {
             async let design: Void = life.refreshDesignCatalog()
             async let asks: Void = life.refreshItems()
-            _ = await (design, asks)
+            // An answer may have handed work on: a worker's turn starts, and the agents' pill shows it.
+            async let work: Void = life.refreshAgentWork()
+            _ = await (design, asks, work)
             // T3 samples prompt suggestions asynchronously after turn completion (5 s server bound).
             for delay in Self.promptSuggestionRecheckDelays {
                 guard !Task.isCancelled, thread.offeredPromptSuggestion == nil, !thread.isWorking, text.isEmpty else {

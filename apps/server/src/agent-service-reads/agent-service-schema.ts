@@ -203,6 +203,14 @@ create table if not exists quiet_line (
   at text not null,
   rev text not null
 );
+-- A running turn's task list as its run last wrote it (\`recordTurnPlan\`): steps done, of how many, the one it runs now.
+create table if not exists turn_plan (
+  turn_id integer primary key,
+  done integer not null,
+  total integer not null,
+  running text,
+  at text not null
+);
 create table if not exists move (
   ask text primary key,
   agent_id text not null,

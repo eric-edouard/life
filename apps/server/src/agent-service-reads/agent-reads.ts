@@ -12,6 +12,7 @@ import {
   openAssignmentsOf,
   standingAgents,
 } from "./agent-service-read";
+import { hasTable } from "./agent-service-shape";
 import { moveOn } from "./move-read";
 import {
   isClosedSubject,
@@ -381,3 +382,22 @@ export const recoverableAgentTurns = (
       "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in (select value from json_each(?)))"
     )
     .all(JSON.stringify(cutCauses));
+
+/** A turn's task list as its run last wrote it (`recordTurnPlan`): steps done, of how many, the one it runs now; none before its first. */
+export const turnPlanOf = (db: Database, turnId: number) =>
+  hasTable(db, "turn_plan")
+    ? (db
+        .query<
+          { done: number; running: string | null; total: number },
+          [number]
+        >("select done, total, running from turn_plan where turn_id = ?")
+        .get(turnId) ?? undefined)
+    : undefined;
+
+/** The turns that ended at or after `since` (ISO), newest first, `limit` at most: of every agent, the main session's too. */
+export const turnsEndedSince = (db: Database, since: string, limit: number) =>
+  db
+    .query<TurnRow, [string, number]>(
+      `select * from turn where ended_at is not null and unixepoch(ended_at) >= unixepoch(?) and ${AGENT_SERVICE_RUN} order by id desc limit ?`
+    )
+    .all(since, limit);

@@ -1,0 +1,140 @@
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// "Working on" (glossary, "agent work overview"): each worker's turn under way, then "Just finished" for ten minutes.
+/// One list keyed by turn, so a turn that ends glides from its place to the top of "Just finished", its ring closing
+/// in `ok`; a new one rises in; nothing jumps. Each row: its ring (its provider's mark inside), what it's about (opening
+/// its matter, in `ai` with `↗`), its step in its own words, where it stands, and what runs it (mark, provider, model),
+/// all in T3's and the agent's words. Read on the same poll as the pill.
+struct AgentWorkPage: View {
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @State private var zoomScope = UUID()
+
+    private enum Line: Identifiable, Equatable {
+        case work(AgentWork)
+        case finishedHeading
+        case empty
+
+        var id: String {
+            switch self {
+            case .work(let work): "turn.\(work.turn)"
+            case .finishedHeading: "finished"
+            case .empty: "empty"
+            }
+        }
+    }
+
+    private var lines: [Line] {
+        guard let now = life.agentWork.value else { return [] }
+        if now.running.isEmpty && now.finished.isEmpty { return [.empty] }
+        return now.running.map(Line.work) + (now.finished.isEmpty ? [] : [.finishedHeading])
+            + now.finished.map(Line.work)
+    }
+
+    var body: some View {
+        PageShell {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                Text("Working on")
+                    .font(.largeTitle)
+                    .foregroundStyle(Palette.fg)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(AID.agentWorkPage)
+                    .padding(.bottom, Metrics.Spacing.m)
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        ForEach(lines) { line in
+                            row(line, at: context.date)
+                                .appears()
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(Motion.toast, value: lines.map(\.id))
+        }
+        .task { await life.refreshAgentWork() }
+    }
+
+    @ViewBuilder private func row(_ line: Line, at now: Date) -> some View {
+        switch line {
+        case .empty:
+            Text("Nothing running.")
+                .font(.body15)
+                .foregroundStyle(Palette.muted)
+                .padding(.vertical, Metrics.Spacing.m)
+        case .finishedHeading:
+            MatterSectionHeading("Just finished")
+                .padding(.top, Metrics.Spacing.xl)
+                .padding(.bottom, Metrics.Spacing.xs)
+        case .work(let work):
+            WorkRow(work: work, now: now, zoomScope: zoomScope)
+        }
+    }
+}
+
+/// One turn on "Working on": its ring, then its words.
+private struct WorkRow: View {
+    let work: AgentWork
+    let now: Date
+    let zoomScope: UUID
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+
+    var body: some View {
+        Button(action: openMatter) {
+            HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+                WorkRing(work: work, size: 30)
+                    .padding(.top, Metrics.Spacing.optical)
+                VStack(alignment: .leading, spacing: Metrics.Spacing.tight) {
+                    title
+                    if work.endedAt == nil, let doing = work.doing, doing != work.title {
+                        Text(doing)
+                            .font(.line)
+                            .foregroundStyle(Palette.fg.opacity(0.85))
+                            .lineLimit(2)
+                            .contentTransition(.interpolate)
+                    }
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        Text(work.meta(at: now)).contentTransition(.numericText())
+                        if let runsOn = work.runsOn {
+                            Text("·")
+                            ProviderMark(driver: runsOn.driver, size: 10)
+                            Text(runsOn.words).lineLimit(1)
+                        }
+                    }
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+                    .padding(.top, Metrics.Spacing.optical)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, Metrics.Spacing.m)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(work.matter == nil)
+        .pageZoomSource(zoomID(zoomScope, work.matter ?? "turn.\(work.turn)"))
+        .animation(Motion.toast, value: work)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// What it's about: a link to its matter in `ai`, the `↗` glued to its last word; plain when it has none.
+    private var title: some View {
+        Text(work.matter == nil ? work.title : "\(work.title)\u{00A0}↗")
+            .font(.rowTitle)
+            .foregroundStyle(work.matter == nil ? Palette.fg : Palette.ai)
+            .lineLimit(2)
+    }
+
+    private func openMatter() {
+        guard let matter = work.matter else { return }
+        door?.open(
+            .matter(
+                MatterPresentation(
+                    matterId: matter, title: work.title, origin: life.pairedOrigin?.absoluteString,
+                    client: life.pairedClientID, pairing: life.cards.pairing)),
+            zoomFrom: zoomID(zoomScope, matter))
+    }
+}

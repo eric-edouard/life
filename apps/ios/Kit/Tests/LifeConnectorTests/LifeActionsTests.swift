@@ -94,6 +94,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
         try await VersionedReadResponse.decoded("{}", parse: RegisteredAgents.parsed)
     }
+    func readAgentWork(ifNot _: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
+        try await VersionedReadResponse.decoded(#"{"running":[],"finished":[]}"#, parse: AgentWorkNow.parsed)
+    }
     func changeRegisteredAgent(_: AgentSettingChange) -> String { "{}" }
     func deleteInstruction(_: String, said _: String) -> String { "{}" }
     var matterOrigins: [URL?] = []

@@ -15,6 +15,9 @@ enum AID {
     static let faceIDLine = "thread.faceID"
     static let faceIDTryAgain = "thread.faceID.tryAgain"
     static let inboxTab = "inbox.tab"
+    /// The agents' pill above the Life tab's field, and the "Working on" page it opens (`AgentWorkPill`, `AgentWorkPage`).
+    static let agentWorkPill = "agentWork.pill"
+    static let agentWorkPage = "agentWork.page"
     static let messagingTab = "messaging.tab"
     static let messagingList = "messaging.list"
     static func chatReconnect(_ source: String) -> String { "messaging.reconnect.\(source)" }

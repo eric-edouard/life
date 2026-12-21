@@ -288,6 +288,16 @@ export const STORE_STEPS: readonly StoreStep[] = [
         )
         .get() !== null,
   },
+  {
+    // A running turn's task list, for the phone's overview of agents' work (21 Dec 2026): a new table, nothing converted.
+    change: (db) => {
+      db.run(
+        "create table if not exists turn_plan (turn_id integer primary key, done integer not null, total integer not null, running text, at text not null)"
+      );
+    },
+    id: "turn-plan",
+    isBefore: (db) => !hasTable(db, "turn_plan"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

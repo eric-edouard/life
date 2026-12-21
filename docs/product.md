@@ -179,6 +179,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   empty field shows Stop; with words, Send steers the answer under way. Each accepted follow-up keeps its own
   bubble. The turn’s one activity line and response follow the last bubble, including on reload. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
+- While any of Life's workers runs a turn (never the main session's own), a glass pill floats just above the Life tab's
+  field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
+  steps done, else the time since it started over its own estimate (never past 90 %), else a turning arc; still when no
+  call was heard from it for an hour. A small mark of its provider sits inside each ring (Claude, OpenAI, Antigravity
+  for Gemini, as T3 draws them); the page adds the provider and model, quietly, on each row's meta line. Its label is that one turn's step or what it's about, or "N agents working". It
+  rises in and sinks away with the toasts' spring, hides while he types, and opens "Working on" by zooming out of
+  itself: each turn's title (opening its matter), its step and "Step 3 of 5 · 6 min", then "Just finished" for ten
+  minutes; "Nothing running." when empty. The owner's design of 21 Dec 2026.
 - Photos and files go with an ask from the field's + (Camera, Current screen, Photos, Files); Current screen attaches
   a picture of the screen he is on, for feedback without a screenshot (his ask of 6 Dec 2026), shown only while
   Settings › Developer tools' Screen capture in composer is on (off by default, his pick of 19 Dec 2026). Send waits until all are up, and his sent

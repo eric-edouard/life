@@ -184,6 +184,7 @@ export function fakeT3Runtime(
     clientOf: () => client,
     holdRecipients: () => undefined,
     holdTurnSession: () => true,
+    keepTurnPlan: () => undefined,
     linkRootSession: () => undefined,
     newId: () => `id_${++n}`,
     prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),

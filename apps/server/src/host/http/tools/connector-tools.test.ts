@@ -61,6 +61,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_life_conversation",
     "answer_request_for_owner",
     "read_registered_agents",
+    "read_agent_work",
     "ask_life",
     "read_instructions",
     "read_settings",

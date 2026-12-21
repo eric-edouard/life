@@ -643,6 +643,15 @@ import LifeTransport
             }
         }
 
+        /// A made-up read's times as now: `"@-6m"` six minutes ago, `"@+20m"` in twenty (`fixtures/e2e/agent_work.json`).
+        private static func relativeTimes(_ text: String) -> String {
+            let pattern = /"@([+-])(\d+)m"/
+            return text.replacing(pattern) { match in
+                let minutes = (Double(match.2) ?? 0) * (match.1 == "-" ? -60 : 60)
+                return "\"\(Date().addingTimeInterval(minutes).ISO8601Format())\""
+            }
+        }
+
         /// One `tools/call`.
         private func tool(
             held: Held, step: Int, steps: [E2EScenario.Step], log: ([String: Any]) -> Void
@@ -753,7 +762,8 @@ import LifeTransport
                     log(["tool": tool, "outcome": "blocked"])
                     return ended("Blocked in inert E2E mode.", isError: true)
                 }
-                let read = path.map { fixture($0, in: held) } ?? "{}"
+                var read = path.map { fixture($0, in: held) } ?? "{}"
+                if tool == "read_agent_work" { read = Self.relativeTimes(read) }
                 let caught = steps.reversed().compactMap { $0.reads?["read_chat_list.filter"] }.first
                 let text =
                     tool == "read_chat_list"

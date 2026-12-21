@@ -217,7 +217,7 @@ describe("the old shape", () => {
   });
 
   it("turn-delegated-usd gives a v16 store's turns a null delegated_usd, keeping every turn, at schema parity", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 3);
+    const { dir, path } = freshAt(STORE_VERSION - 4);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "insert into turn (id, agent_id, assignment_id, cause, started_at, tokens_in) values (1, 'agt_a', 'asg_a', 'tick', '2026-12-01T00:00:00Z', 10)"
@@ -243,7 +243,7 @@ describe("the old shape", () => {
   });
 
   it("drop-native-session drops the runtimes' own session ids, keeping every turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 4);
+    const { dir, path } = freshAt(STORE_VERSION - 5);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       "create table native_session (native_id text primary key, session text not null, seen_at text not null)"
@@ -271,7 +271,7 @@ describe("the old shape", () => {
   });
 
   it("drop-retired-runtimes drops the Claude and pi runtime blocks and turn.search_usd, keeping every turn, the open one untouched", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 8);
+    const { dir, path } = freshAt(STORE_VERSION - 9);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table turn add column search_usd real");
     db.run(
@@ -315,7 +315,7 @@ describe("the old shape", () => {
   // Regression case t3-cached-input-counted-twice: turns T3 ran on Codex before the fix stored their cache reads in
   // `tokens_in` too. Made-up agents, sessions and counts.
   it("t3-cache-counted-once takes the cache reads out of the input of T3 Codex turns before the fix, and of no other turn", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 6);
+    const { dir, path } = freshAt(STORE_VERSION - 7);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into session (agent_id, runtime, ref, link, started_at) values
@@ -380,7 +380,7 @@ describe("the old shape", () => {
   // Regression case shared-instructions-identity: sessions opened while every agent's brief shared one provider file
   // never resume. Made-up agents and sessions.
   it("end-shared-instruction-sessions ends every open session and clears each agent's, once, behind its own copy", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 5);
+    const { dir, path } = freshAt(STORE_VERSION - 6);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run(
       `insert into agent (id, brief, runtime, folder, session, link, status, created_at) values
@@ -439,7 +439,7 @@ describe("the old shape", () => {
   // Regression case selection-not-runtime: a v16 store's runtime names become T3 instance ids, an effort that
   // instance's option, and the fallback's table goes. Made-up agents; the open turn gets only its own row's rename.
   it("selections-from-runtimes maps runtime names to T3 instances and efforts to options, sends the fallback's agents home, and drops the fallback", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 2);
+    const { dir, path } = freshAt(STORE_VERSION - 3);
     const db = openWritable(path, WAIT_MS, { strict: true });
     db.run("alter table agent drop column options");
     db.run("alter table agent add column effort text");
@@ -569,7 +569,7 @@ describe("the old shape", () => {
 
   it("openAgentServiceStore refuses a store below STORE_VERSION, and opens it once stamped", () => {
     const { path } = fresh();
-    stamp(path, STORE_VERSION - 1);
+    stamp(path, STORE_VERSION - 2);
     const below = isRefused(path);
     stamp(path, STORE_VERSION);
     expect([below, isRefused(path)]).toStrictEqual([true, false]);
@@ -630,9 +630,33 @@ describe("the old shape", () => {
     }
   });
 
+  // The phone's overview of agents' work (21 Dec 2026): a store before it gets its `turn_plan` table, nothing else.
+  it("turn-plan adds the running turns' task list table to a v19 store, keeping every turn", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const seed = openWritable(path, WAIT_MS, { strict: true });
+    seed.run("drop table turn_plan");
+    seed.run(
+      "insert into turn (agent_id, assignment_id, cause, started_at) values ('agt_w', 'asg_w', 'event', '2026-12-21T00:00:00Z')"
+    );
+    seed.close();
+
+    runStoreSteps(path, dir);
+
+    const db = openAgentServiceStore(path);
+    try {
+      expect(storeVersionOf(db)).toBe(STORE_VERSION);
+      expect(hasTable(db, "turn_plan")).toBe(true);
+      expect(db.query("select count(*) as n from turn").get()).toEqual({
+        n: 1,
+      });
+    } finally {
+      db.close();
+    }
+  });
+
   // The owner's ruling of 19 Dec 2026: Siri's asks are the main session's; the `siri` role and its agent retire.
   it("retire-siri ends the Siri session's agent, its assignment and session, and leaves the main session and his thread as they are", () => {
-    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const { dir, path } = freshAt(STORE_VERSION - 2);
     const seed = openWritable(path, WAIT_MS, { strict: true });
     seed.run(
       "insert into agent (id, brief, runtime, folder, session, link, status, role, created_at) values ('agt_siri', 'b', 'codex', '/tmp', 'thr_s', 't3-thread:thr_s', 'active', 'siri', '2026-12-17T00:00:00Z'), ('agt_main', 'b', 'codex', '/tmp', null, null, 'active', 'main', '2026-12-17T00:00:00Z')"

@@ -47,6 +47,8 @@ public protocol LifeAPI: Sendable {
     /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
     func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String
     func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
+    /// What his workers are doing now, besides Ask Life (`read_agent_work`): the pill and its page.
+    func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow>
     func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
 
     /// His answer, to the Life it was decided for (`target`) and no other.
@@ -262,6 +264,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await VersionedReadResponse.decoded(
             try await readPages("read_registered_agents", field: "agents", ifNot: ifNot), parse: RegisteredAgents.parsed
         )
+    }
+    public func readAgentWork(ifNot: String?) async throws -> VersionedReadResponse<AgentWorkNow> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_agent_work", ReadPageRequest(ifNot: ifNot)), parse: AgentWorkNow.parsed)
     }
     public func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String {
         try await client.call("change_registered_agent", change)

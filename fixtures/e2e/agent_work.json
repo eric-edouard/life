@@ -1,0 +1,75 @@
+{
+  "version": "aw1",
+  "running": [
+    {
+      "turn": 41,
+      "title": "Car for Saturday",
+      "doing": "Comparing the last two quotes",
+      "steps": { "done": 3, "total": 5 },
+      "eta": null,
+      "since": "@-6m",
+      "isStarting": false,
+      "isSilent": false,
+      "matter": "mat_e2e_car",
+      "runsOn": {
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "model": "Opus 5.5"
+      },
+      "endedAt": null,
+      "outcome": null
+    },
+    {
+      "turn": 42,
+      "title": "Flat lease",
+      "doing": "Checking the signed pages",
+      "steps": null,
+      "eta": "@+20m",
+      "since": "@-22m",
+      "isStarting": false,
+      "isSilent": false,
+      "matter": "mat_e2e_lease",
+      "runsOn": { "driver": "codex", "label": "Codex", "model": "GPT 6.3" },
+      "endedAt": null,
+      "outcome": null
+    },
+    {
+      "turn": 43,
+      "title": "Tax receipts",
+      "doing": null,
+      "steps": null,
+      "eta": null,
+      "since": "@-1m",
+      "isStarting": false,
+      "isSilent": false,
+      "matter": null,
+      "runsOn": {
+        "driver": "antigravity",
+        "label": "Gemini",
+        "model": "Gemini 4 Neon"
+      },
+      "endedAt": null,
+      "outcome": null
+    }
+  ],
+  "finished": [
+    {
+      "turn": 40,
+      "title": "Gym membership",
+      "doing": null,
+      "steps": { "done": 4, "total": 4 },
+      "eta": null,
+      "since": "@-14m",
+      "isStarting": false,
+      "isSilent": false,
+      "matter": null,
+      "runsOn": {
+        "driver": "claudeAgent",
+        "label": "Claude",
+        "model": "Sonnet 5.5"
+      },
+      "endedAt": "@-2m",
+      "outcome": "done"
+    }
+  ]
+}

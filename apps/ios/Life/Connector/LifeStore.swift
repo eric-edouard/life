@@ -84,6 +84,12 @@ final class LifeStore {
         get { agentsStore[""] }
         set { agentsStore.replace(newValue) }
     }
+    /// What his workers are doing now (`read_agent_work`): the pill above the field and "Working on".
+    private let agentWorkStore: ReadStore<AgentWorkNow>
+    var agentWork: ReadState<AgentWorkNow> {
+        get { agentWorkStore[""] }
+        set { agentWorkStore.replace(newValue) }
+    }
     /// Everyone the reads name, and their pictures.
     let parties: PartyBook
     /// The Messaging tab's reads, noted in this store's one `LifeConnection` through the reach seam.
@@ -169,6 +175,7 @@ final class LifeStore {
         settingsStore = ReadStore(generation: parties.generation)
         instructionsStore = ReadStore(generation: parties.generation)
         agentsStore = ReadStore(generation: parties.generation)
+        agentWorkStore = ReadStore(generation: parties.generation)
 
         let chatCache = Self.chatListCache(tokens)
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
@@ -501,6 +508,20 @@ final class LifeStore {
         await read(agentsStore) { [api] in try await api.readRegisteredAgents(ifNot: $0) }
     }
 
+    func refreshAgentWork() async {
+        await read(agentWorkStore) { [api] in try await api.readAgentWork(ifNot: $0) }
+    }
+
+    /// Reads his workers' progress while the app is in front: every 10 s while one runs, every 30 s otherwise. Never in
+    /// the background (the caller's task ends there).
+    func followAgentWork() async {
+        while !Task.isCancelled {
+            await refreshAgentWork()
+            let isRunning = agentWork.value.map { !$0.running.isEmpty } ?? false
+            try? await Task.sleep(for: .seconds(isRunning ? 10 : 30))
+        }
+    }
+
     @discardableResult
     private func read<Value: Sendable & NamesParties>(
         _ store: ReadStore<Value>, keep: (@MainActor (String, Date) async -> Void)? = nil,
@@ -637,6 +658,7 @@ final class LifeStore {
         settingsStore.startOver()
         instructionsStore.startOver()
         agentsStore.startOver()
+        agentWorkStore.startOver()
         (connection, lost, lostSince) = (LifeConnection(), nil, nil)
         parties.startOver()
         messaging.startOver(cache: Self.chatListCache(tokens))

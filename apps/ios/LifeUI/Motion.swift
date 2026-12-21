@@ -259,3 +259,20 @@ extension Motion {
         .allSet: .milliseconds(750),
     ]
 }
+
+/// How floating glass comes and goes (a toast from the top, the agents' pill from the bottom): its glass forms and
+/// dissolves by itself, never a faded pane, as it settles the last few points into place from `edge`, or leaves that
+/// way. Give it with `appears` (a cross-fade under Reduce Motion) on `Motion.toast`.
+public struct GlassTravel: Transition {
+    public let edge: VerticalEdge
+    public init(edge: VerticalEdge) { self.edge = edge }
+
+    public func body(content: Content, phase: TransitionPhase) -> some View {
+        let away: CGFloat = edge == .top ? -16 : 16
+        return
+            content
+            .offset(y: phase.isIdentity ? 0 : away)
+            .scaleEffect(phase.isIdentity ? 1 : 0.94, anchor: edge == .top ? .top : .bottom)
+            .opacity(phase.isIdentity ? 1 : 0)
+    }
+}

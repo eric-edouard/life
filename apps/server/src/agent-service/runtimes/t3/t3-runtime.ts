@@ -19,8 +19,9 @@ import { WINDOWS, isMac } from "../../../core/platform";
 import { settings } from "../../../core/settings";
 import { AGENT_TOOL_PORT } from "../../../host/connector/connector-http";
 import { holdTurnSessionInStore } from "../../store/agent-session-writes";
+import { recordTurnPlanInStore } from "../../store/turn-writes";
 import { isReadingThisLife } from "../connector-reads";
-import type { Agent, Runtime } from "../contract";
+import type { Agent, PlanStep, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
@@ -64,6 +65,8 @@ export interface T3RuntimeDeps extends T3TurnDeps {
   /** Forgets every child's root session and every turn's recipients: no task or turn is followed before T3 starts. */
   clearSessionFiles: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
+  /** Keeps agent `agentId`'s open turn's task list as its run last wrote it (`recordTurnPlan`), for the phone's overview. */
+  keepTurnPlan: (agentId: string, steps: PlanStep[]) => void;
   /** What the server runs for Life (its tool bridges and the guard's hooks), prepared once per server start. */
   prepare: () => Promise<T3LifeSettings>;
   /** Interval in ms to sync changed Life settings to a running idle T3 server (default 5 s). */
@@ -144,6 +147,7 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
   clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
   newId: randomUUID,
   holdTurnSession: holdTurnSessionInStore,
+  keepTurnPlan: recordTurnPlanInStore,
   clearSessionFiles: () => {
     clearRootSessions(ROOT_SESSIONS);
     rmSync(TURN_RECIPIENTS, { force: true });
@@ -579,6 +583,18 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
   };
 
+  /** A worker turn's listener: keeps its task list, never failing the turn when the store can't take it. */
+  const planKeeperOf = (agentId: string) => (u: Update) => {
+    if (u.kind !== "plan") {
+      return;
+    }
+    try {
+      deps.keepTurnPlan(agentId, u.steps);
+    } catch (error) {
+      observed("turnPlan")(error);
+    }
+  };
+
   const byInstance = new Map<string, Runtime>();
   const runtime = (instanceId: string): Runtime => {
     const known = byInstance.get(instanceId);
@@ -605,10 +621,12 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
     },
     cancel: (ref) => stopRun(ref),
-    // A worker's turn is a talk no one follows live: a new thread for its first, its own thread after.
-    send: (agent, ref, message) => talk(agent, ref, message, () => undefined),
+    // A worker's turn is a talk no one follows live but for its task list: a new thread for its first, its own thread
+    // after.
+    send: (agent, ref, message) =>
+      talk(agent, ref, message, planKeeperOf(agent.id)),
     start: (agent, brief) =>
-      talk(agent, null, brief, () => undefined, undefined, true),
+      talk(agent, null, brief, planKeeperOf(agent.id), undefined, true),
     state: async (ref) => {
       if (active.has(ref)) {
         return "running";

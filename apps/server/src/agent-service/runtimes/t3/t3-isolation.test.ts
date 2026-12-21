@@ -178,6 +178,7 @@ for (const provider of ["codex", "claude"] as const) {
         ...REAL_T3_RUNTIME_DEPS,
         clientOf: (endpoint) => t3ClientOf(endpoint, REAL_T3_CLIENT_DEPS),
         holdTurnSession: () => true,
+        keepTurnPlan: () => undefined,
         // An agent runs only with tool hooks on (`readT3Refusal`): Life's real send guard, on every platform.
         prepare: () =>
           Promise.resolve({

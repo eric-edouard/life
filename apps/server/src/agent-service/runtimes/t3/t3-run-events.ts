@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { RunEnd, Update, Usage } from "../contract";
 import type {
   T3ProviderTurn,
@@ -16,6 +18,14 @@ import {
 // One Life turn's run as T3's thread stream tells it (`t3-runtime.ts` feeds it): which run is the turn's (its user
 // message, the one Life dispatched), what its agent says and does as the contract's `Update`s, what it used and how it
 // ended. It maps, never decides: no stream text is read for meaning. Pure but for the callbacks it is given.
+
+/** A `todo_list` turn item's steps (`OrchestrationV2PlanStep`), as far as Life reads them. */
+const PlanSteps = z.array(
+  z.object({
+    status: z.enum(["completed", "pending", "running"]),
+    text: z.string(),
+  })
+);
 
 /** What a run's turn items are to Life's progress: a tool's title as Life names tools (`stepOf`), none for words. */
 const TOOL_TITLES: Record<string, string> = {
@@ -200,6 +210,13 @@ export function runFollowerOf(
       if (!thinking.has(i.id)) {
         thinking.add(i.id);
         on.update({ kind: "thinking" });
+      }
+      return;
+    }
+    if (i.type === "todo_list") {
+      const steps = PlanSteps.safeParse(i.steps);
+      if (steps.success) {
+        on.update({ kind: "plan", steps: steps.data });
       }
       return;
     }
