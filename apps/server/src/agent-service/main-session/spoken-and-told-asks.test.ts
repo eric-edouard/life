@@ -1649,6 +1649,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       );
       expect(again).toMatchObject({
         entry: t.entry?.id,
+        code: "wake_already_asked",
         kind: "error",
         what: WAKE_ALREADY_ASKED,
       });
@@ -1678,6 +1679,7 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       );
       expect(answer).toMatchObject({
         entry: d.entryOf(spokenId)?.id,
+        code: "wake_already_asked",
         kind: "error",
         what: WAKE_ALREADY_ASKED,
       });

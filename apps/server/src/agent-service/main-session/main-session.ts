@@ -757,7 +757,11 @@ export function askLife(
       : undefined;
   if (wakeEntry !== undefined) {
     log("spoken.direct", { entryId: wakeEntry, what: "wake already asked" });
-    return Promise.resolve(errorAnswerOf(wakeEntry, WAKE_ALREADY_ASKED));
+    // Its own code: his phone then drops the tap's row and shows that wake's entry, never on another error.
+    return Promise.resolve({
+      ...errorAnswerOf(wakeEntry, WAKE_ALREADY_ASKED),
+      code: "wake_already_asked",
+    });
   }
   if (stored?.kind) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).

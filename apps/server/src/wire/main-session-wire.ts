@@ -681,7 +681,8 @@ export type MainSessionAnswer =
         | "agent_service_off"
         | "agent_service_unreachable"
         | "interrupted"
-        | "blocked";
+        | "blocked"
+        | "wake_already_asked";
       entry?: number;
       kind: "error";
       what: string;
