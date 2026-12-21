@@ -398,6 +398,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
+  "ask_life.wakeStart":
+    "v0.14.0 MainSessionAskFields was .strict() and rejected wakeStart; sent only when tapping Send on a Hey Life live bubble (#4327/#4332, omitted when nil); an older host rejects that tap with invalid arguments while normal asks are unaffected.",
   "read_registered_agents.cursor":
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
   "read_registered_agents.limit":
