@@ -85,7 +85,7 @@ const footerLineOf = (
   isPaymentLookedFor: boolean
 ): string | undefined => {
   if (ask.options.some((o) => o.adds)) {
-    return "Footer: Add: it goes in your calendar with these reminders.";
+    return "Footer: Add blocks busy time with popup reminders. No guests or email.";
   }
   return isPaymentLookedFor
     ? "Footer: I watch your bank and close this when the transfer shows."

@@ -90,7 +90,7 @@ test("requestShownOf stays aligned with iOS option hiding, footers, and bank app
     Parameters<typeof requestShownOf>[2],
   ][] = [
     [
-      "Add: it goes in your calendar with these reminders.",
+      "Add blocks busy time with popup reminders. No guests or email.",
       { ...base, options: [{ adds: true, id: "add", label: "Add" }] },
       "tap",
     ],
