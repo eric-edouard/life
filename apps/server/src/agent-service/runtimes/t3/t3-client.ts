@@ -170,6 +170,7 @@ export interface T3Client {
     armedRuns?: string[];
     doors: Record<string, { bearer: string; url: string }>;
     threadId: string;
+    updateRunsOnly?: boolean;
   }) => Promise<void>;
   /** Life's patch 0015: disarms host-managed MCP doors, aborting open relays and reporting quiescence. */
   disarmMcpDoors?: (

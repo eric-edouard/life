@@ -446,9 +446,15 @@ export async function runT3Turn(
 
   if (hostDoors !== undefined && r.client.armMcpDoors) {
     try {
-      await r.client.armMcpDoors({ doors: hostDoors, threadId });
+      // Arm initially with empty armedRuns (fail closed for delegated children until this turn's runId is adopted).
+      await r.client.armMcpDoors({
+        armedRuns: [],
+        doors: hostDoors,
+        threadId,
+      });
     } catch (error) {
       disarmT3Tools(threadId);
+      ctx.dirtyThreads.add(threadId);
       throw new PrePromptCancelled(
         `the embedded T3 server did not arm the turn's MCP doors: ${whyOf(error)}`
       );
@@ -865,8 +871,30 @@ export async function runT3Turn(
           : [];
       ownTasks(item);
       // A run's end may follow the next run: each follower, one pushed while it is heard too, hears it.
+      const beforeRuns = followers.flatMap((f) =>
+        f.runId !== undefined ? [f.runId] : []
+      );
       for (const f of followers) {
         f.hear(item);
+      }
+      const afterRuns = followers.flatMap((f) =>
+        f.runId !== undefined ? [f.runId] : []
+      );
+      if (
+        hostDoors !== undefined &&
+        r.client.armMcpDoors &&
+        afterRuns.length > 0 &&
+        (afterRuns.length !== beforeRuns.length ||
+          afterRuns.some((id, idx) => id !== beforeRuns[idx]))
+      ) {
+        void r.client
+          .armMcpDoors({
+            armedRuns: afterRuns,
+            doors: hostDoors,
+            threadId,
+            updateRunsOnly: true,
+          })
+          .catch(observed("sync armed runs"));
       }
       ownTasks(item);
     } finally {

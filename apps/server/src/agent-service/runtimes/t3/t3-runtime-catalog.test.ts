@@ -568,6 +568,74 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
   await r4.ended;
 });
 
+test("warm main-session arming: starts with empty armedRuns, syncs adopted runIds, and marks dirty when T3 refuses rearm after stray", async () => {
+  const f = fakeT3({ promptSuggestionWaitMs: 50 });
+  const armCalls: { armedRuns?: string[]; updateRunsOnly?: boolean }[] = [];
+  let refuseArmOnce = false;
+  let unloadCalls = 0;
+  const origClientOf = f.deps.clientOf;
+  f.deps.clientOf = (ep) => {
+    const c = origClientOf(ep);
+    return {
+      ...c,
+      armMcpDoors: async (input) => {
+        armCalls.push({
+          armedRuns: input.armedRuns,
+          updateRunsOnly: input.updateRunsOnly,
+        });
+        if (refuseArmOnce && !input.updateRunsOnly) {
+          refuseArmOnce = false;
+          throw new Error("thread saw stray MCP traffic while disarmed");
+        }
+      },
+      disarmMcpDoors: async () => ({
+        hadStrayWhileDisarmed: false,
+        inFlightAtDisarm: 0,
+      }),
+      projection: async (threadId) => ({
+        ...(await c.projection(threadId)),
+        runs: [
+          {
+            activeAttemptId: null,
+            id: "run_1",
+            ordinal: 1,
+            startedAt: "2026-12-21T00:00:00.000Z",
+            status: "completed",
+            threadId,
+            userMessageId: "id_2",
+          },
+        ],
+      }),
+      unloadThread: async () => {
+        unloadCalls += 1;
+      },
+    };
+  };
+  const rt = t3RuntimeOf(f.deps);
+  const r1 = await rt.talk(agent(), null, "Hello", () => undefined);
+  f.run(r1.ref, "id_2", "running");
+  f.run(r1.ref, "id_2", "completed");
+  await r1.ended;
+  // Initial arm passed empty armedRuns (fail closed for children); adopting run_1 synced armedRuns: ["run_1"].
+  expect(armCalls[0]).toEqual({ armedRuns: [], updateRunsOnly: undefined });
+  expect(armCalls).toContainEqual({
+    armedRuns: ["run_1"],
+    updateRunsOnly: true,
+  });
+
+  // If T3 refuses rearm because of a recorded stray, the turn is cancelled AND the thread is marked dirty so the next turn unloads first.
+  refuseArmOnce = true;
+  await expect(
+    rt.talk(agent(), r1.ref, "After stray", () => undefined)
+  ).rejects.toThrow("did not arm the turn's MCP doors");
+  expect(unloadCalls).toBe(0);
+  const r2 = await rt.talk(agent(), r1.ref, "After unload", () => undefined);
+  expect(unloadCalls).toBe(1);
+  f.run(r2.ref, "id_3", "running", 2);
+  f.run(r2.ref, "id_3", "completed", 2);
+  await r2.ended;
+});
+
 test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {
   const beforeSettings = readSettings(SETTINGS);
   try {
