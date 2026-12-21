@@ -54,9 +54,7 @@ final class HeyLifeLiveActivity {
     init() {
         let (stream, changes) = AsyncStream<Job>.makeStream()
         self.changes = changes
-        Task.detached {
-            for await job in stream { await job.change.apply(to: job.id) }
-        }
+        Task { await Self.drain(stream) }
         run(outside.launched())
         Task { [weak self] in
             for await data in Activity<HeyLifeActivityAttributes>.pushToStartTokenUpdates {
@@ -168,7 +166,11 @@ final class HeyLifeLiveActivity {
             case .expireAt(let at):
                 expiring?.cancel()
                 expiring = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow)))
+                    do {
+                        try await Task.sleep(for: .seconds(max(0, at.timeIntervalSinceNow)))
+                    } catch {
+                        return
+                    }
                     guard !Task.isCancelled, let self else { return }
                     self.run(self.outside.expire(now: .now))
                 }
@@ -214,6 +216,10 @@ final class HeyLifeLiveActivity {
 
     private func content(_ ask: HeyLifeState) -> ActivityContent<HeyLifeState> {
         ActivityContent(state: ask, staleDate: ask.staleAt(now: .now))
+    }
+
+    @concurrent nonisolated private static func drain(_ stream: AsyncStream<Job>) async {
+        for await job in stream { await job.change.apply(to: job.id) }
     }
 
     private static func state(of id: String) -> HeyLifeState? {

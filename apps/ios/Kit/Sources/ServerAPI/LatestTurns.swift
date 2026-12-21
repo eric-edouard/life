@@ -160,6 +160,7 @@ extension HeyLifeEnd {
     /// How a "Hey Life" ask just posted ends, from what holds the voice server's words (`read`): a final end at once; a
     /// delay (`macBehind`) only if a second read `HeyLifeEnd.holds` later (`wait`) still says it, since the Mac may be
     /// catching up already. Nil when nothing holds them.
+    @preconcurrency
     public static func confirmed(
         read: @Sendable () async throws -> LatestTurns.Wordless.Blocker?,
         wait: @Sendable (TimeInterval) async throws -> Void

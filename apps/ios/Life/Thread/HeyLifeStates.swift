@@ -78,19 +78,25 @@
                 .padding(Metrics.gutter)
             }
             .background(Palette.bg)
-            .task {
-                guard let at = CommandLine.arguments.firstIndex(of: "-heyLifeActivity"),
-                    at + 1 < CommandLine.arguments.count,
-                    let sample = Self.samples.first(where: { $0.name == CommandLine.arguments[at + 1] })
-                else { return }
-                // One ask, started listening as a wake starts it, then moved to the state asked for.
-                var ask = Self.ask(.listening, level: 0.7)
-                outside.follow(ask)
-                guard sample.phase != .listening else { return }
-                try? await Task.sleep(for: .seconds(2))
-                (ask.phase, ask.level) = (sample.phase, sample.level)
-                outside.follow(ask)
+            .task { await startPreviewActivity() }
+        }
+
+        private func startPreviewActivity() async {
+            guard let at = CommandLine.arguments.firstIndex(of: "-heyLifeActivity"),
+                at + 1 < CommandLine.arguments.count,
+                let sample = Self.samples.first(where: { $0.name == CommandLine.arguments[at + 1] })
+            else { return }
+            // One ask, started listening as a wake starts it, then moved to the state asked for.
+            var ask = Self.ask(.listening, level: 0.7)
+            outside.follow(ask)
+            guard sample.phase != .listening else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+            } catch {
+                return
             }
+            (ask.phase, ask.level) = (sample.phase, sample.level)
+            outside.follow(ask)
         }
     }
 #endif
