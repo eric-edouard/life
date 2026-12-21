@@ -19,6 +19,7 @@ import {
 const SECONDS = 3;
 const HTTP_OK = 200;
 const HTTP_HELD = 503;
+const HTTP_INVALID = 400;
 const FROM = "2026-01-05T10:00:00.000Z";
 const TO = "2026-01-05T10:00:03.000Z";
 
@@ -49,11 +50,12 @@ const world = async (
 
 const postPreview = (
   services: ReturnType<typeof speechServices>,
-  mac: Partial<ReturnType<typeof speechServices>["mac"]> = {}
+  mac: Partial<ReturnType<typeof speechServices>["mac"]> = {},
+  to = TO
 ): Promise<Response> =>
   Promise.resolve(
     createApp({ ...services, mac: { ...services.mac, ...mac } }).request(
-      `/dictation/hey-life?from=${FROM}&to=${TO}`,
+      `/dictation/hey-life?from=${FROM}&to=${to}`,
       {
         body: new Blob([pendantOgg(SECONDS).slice()]),
         headers: {
@@ -97,6 +99,24 @@ describe("Hey Life live words", (): void => {
       const res = await postPreview(services);
       expect(res.status).toBe(HTTP_HELD);
       expect(await res.json()).toMatchObject({ error: "held" });
+      expect(speech.dictates).toBe(0);
+    });
+  });
+
+  it("holds audio longer than the stretch it names", async (): Promise<void> => {
+    // 3 s of audio stamped as 1 s: a late burst whose stamps can't bound what it holds.
+    await world(async (_, speech, services): Promise<void> => {
+      const res = await postPreview(services, {}, "2026-01-05T10:00:01.000Z");
+      expect(res.status).toBe(HTTP_HELD);
+      expect(await res.json()).toMatchObject({ error: "held" });
+      expect(speech.dictates).toBe(0);
+    });
+  });
+
+  it("refuses a stretch over 10 minutes", async (): Promise<void> => {
+    await world(async (_, speech, services): Promise<void> => {
+      const res = await postPreview(services, {}, "2026-01-05T10:10:00.001Z");
+      expect(res.status).toBe(HTTP_INVALID);
       expect(speech.dictates).toBe(0);
     });
   });

@@ -63,18 +63,27 @@ const HEY_LIFE_DESCRIPTION =
 // How long a preview waits for the Mac's fresh proof (`requestProof`): a round trip on a live socket.
 const PROOF_WAIT_MS = 1000;
 const PROOF_POLL_MS = 50;
+// The longest stretch one preview names: the 10 minutes a short Ogg holds.
+const MAX_SPAN_MS = 10 * 60_000;
+// How much longer than `from`..`to` its audio may run (Opus framing, clock rounding) before the
+// stamps can't be trusted to bound it.
+const SPAN_SLACK_MS = 1000;
 
 // Why a preview of the pendant's `from`..`to` may not reach the speech service now, or null: the pipeline's own
 // rule (mac-socket.ts `vouchedThrough`, quiet-ranges.ts `heldBack`), so dictation to the Mac is never heard.
+// Audio longer than `from`..`to` is held too: its stamps would not bound what it holds.
 async function heyLifePreviewHeld(
   db: Services["db"],
   mac: Pick<MacSocket, "requestProof" | "vouchedThrough">,
-  from: number,
-  to: number
+  [from, to]: [number, number],
+  seconds: number | null
 ): Promise<{ error: "held" | "transcription_off"; message: string } | null> {
   const { heyLife, transcription } = switches();
   if (!(heyLife && transcription)) {
     return { error: "transcription_off", message: "Hey Life is off" };
+  }
+  if (seconds !== null && seconds * 1000 > to - from + SPAN_SLACK_MS) {
+    return { error: "held", message: "its audio runs past from..to" };
   }
   if (mac.vouchedThrough().getTime() < to && mac.requestProof()) {
     const until = performance.now() + PROOF_WAIT_MS;
@@ -168,22 +177,32 @@ export function dictationRoutes({
         body: ShortOggBody,
         query: z
           .object({ from: OffsetInstant, to: OffsetInstant })
-          .refine((q) => Date.parse(q.from) <= Date.parse(q.to), {
-            message: "from is after to",
-          }),
+          .refine(
+            (q) =>
+              Date.parse(q.from) <= Date.parse(q.to) &&
+              Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
+            { message: "from must be before to, at most 10 minutes" }
+          ),
       },
-      responses: REMOTE_DICTATION_RESPONSES,
+      responses: {
+        ...REMOTE_DICTATION_RESPONSES,
+        503: json(
+          ApiError,
+          "No words this time, nothing kept: `held` (it may be dictation to the Mac, or its audio " +
+            "runs past from..to), `transcription_off`, or `identity_busy` (no local speech service)"
+        ),
+      },
     }),
     async (c) => {
       const { from, to } = c.req.valid("query");
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
       const said =
-        (await heyLifePreviewHeld(db, mac, Date.parse(from), Date.parse(to))) ??
-        (await handleDictation(
-          composer,
-          new Uint8Array(await c.req.arrayBuffer()),
-          true,
-          c.req.raw.signal
-        ));
+        (await heyLifePreviewHeld(
+          db,
+          mac,
+          [Date.parse(from), Date.parse(to)],
+          shortOggSecondsOf(bytes)
+        )) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
       if ("text" in said) {
         return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
       }

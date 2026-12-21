@@ -5014,7 +5014,7 @@
             }
           },
           "503": {
-            "description": "Not now, nothing charged: say it again",
+            "description": "No words this time, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), `transcription_off`, or `identity_busy` (no local speech service)",
             "content": {
               "application/json": {
                 "schema": {
