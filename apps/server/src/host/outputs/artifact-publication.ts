@@ -178,6 +178,188 @@ export function engageArtifactEmergencyDisable(
   };
 }
 
+type AuthFailure = Extract<ArtifactAuthorizationResult, { ok: false }>;
+
+const checkAuthorizationEnvelope = (
+  state: ArtifactPublicationState,
+  payload: SignedArtifactAuthorization["payload"],
+  expectedOrigin: string,
+  connectorOriginHost?: string
+): AuthFailure | undefined => {
+  if (payload.origin.toLowerCase() !== expectedOrigin) {
+    return {
+      code: "origin_mismatch",
+      error:
+        "Authorization origin does not match the dedicated publishing hostname.",
+      ok: false,
+    };
+  }
+  if (
+    connectorOriginHost !== undefined &&
+    connectorOriginHost !== "" &&
+    payload.origin.toLowerCase() === connectorOriginHost.toLowerCase()
+  ) {
+    return {
+      code: "connector_origin_forbidden",
+      error:
+        "Publishing origin must be dedicated and separate from the connector.",
+      ok: false,
+    };
+  }
+  if (
+    state.emergencyDisabled &&
+    payload.operation !== "disable" &&
+    payload.operation !== "withdraw"
+  ) {
+    return {
+      code: "emergency_disabled",
+      error:
+        "Artifact hosting is emergency-disabled; reactivation is not permitted through publication operations.",
+      ok: false,
+    };
+  }
+  if (state.usedNonces.includes(payload.nonce)) {
+    return {
+      code: "replayed_nonce",
+      error: "Authorization nonce was already consumed.",
+      ok: false,
+    };
+  }
+  const priorVersion = state.highestVersionByArtifact[payload.artifactId] ?? 0;
+  if (payload.version <= priorVersion) {
+    return {
+      code: "stale_version",
+      error: `Authorization version ${payload.version} is not newer than ${priorVersion}.`,
+      ok: false,
+    };
+  }
+  return undefined;
+};
+
+const applyWithdrawal = (
+  state: ArtifactPublicationState,
+  signed: SignedArtifactAuthorization,
+  nextVersions: Record<string, number>,
+  nextNonces: string[]
+): ArtifactAuthorizationResult => {
+  const { payload } = signed;
+  const existing = state.recordsByPath[payload.path];
+  if (!existing || existing.artifactId !== payload.artifactId) {
+    return {
+      code: "not_published",
+      error: "No active published record matches the withdrawal target.",
+      ok: false,
+    };
+  }
+  const retired = new Set([...state.retiredPaths, payload.path]);
+  const nextRecords = {
+    ...state.recordsByPath,
+    [payload.path]: {
+      ...existing,
+      authorization: signed,
+      status: "withdrawn" as const,
+      version: payload.version,
+    },
+  };
+  return {
+    ok: true,
+    record: nextRecords[payload.path],
+    state: {
+      ...state,
+      highestVersionByArtifact: nextVersions,
+      recordsByPath: nextRecords,
+      retiredPaths: [...retired].slice(-MAX_RETIRED_PATHS),
+      usedNonces: nextNonces,
+    },
+  };
+};
+
+const checkPublishSnapshot = (
+  payload: SignedArtifactAuthorization["payload"],
+  now: Date,
+  snapshot?: StoredArtifactRevision
+): AuthFailure | undefined => {
+  if (
+    payload.expiresAt !== null &&
+    Date.parse(payload.expiresAt) <= now.getTime()
+  ) {
+    return {
+      code: "already_expired",
+      error: "Authorization expiry is already in the past.",
+      ok: false,
+    };
+  }
+  if (!snapshot) {
+    return {
+      code: "missing_snapshot",
+      error: "Immutable snapshot bytes are required for publication.",
+      ok: false,
+    };
+  }
+  const matches =
+    snapshot.manifest.artifactId === payload.artifactId &&
+    snapshot.manifest.revisionId === payload.revisionId &&
+    snapshot.manifest.digest === payload.contentDigest &&
+    snapshot.manifest.wrapperDigest === payload.wrapperDigest &&
+    sha256Hex(snapshot.wrapperHtml) === snapshot.manifest.wrapperDigest &&
+    sha256Hex(snapshot.documentHtml) === snapshot.manifest.documentDigest;
+  if (!matches) {
+    return {
+      code: "digest_mismatch",
+      error: "Snapshot bytes do not match the owner-authorized digest.",
+      ok: false,
+    };
+  }
+  return undefined;
+};
+
+const checkPublishTargetPath = (
+  state: ArtifactPublicationState,
+  payload: SignedArtifactAuthorization["payload"]
+): AuthFailure | undefined => {
+  if (state.retiredPaths.includes(payload.path)) {
+    return {
+      code: "retired_path",
+      error: "Retired or withdrawn paths can never be reused or restored.",
+      ok: false,
+    };
+  }
+  const existingAtPath = state.recordsByPath[payload.path];
+  if (
+    existingAtPath &&
+    (existingAtPath.artifactId !== payload.artifactId ||
+      payload.operation !== "replace")
+  ) {
+    return {
+      code: "path_collision",
+      error:
+        "Target path is already occupied; use replace for the same artifact or rotate to a fresh path.",
+      ok: false,
+    };
+  }
+  if (payload.operation === "replace" && !existingAtPath) {
+    return {
+      code: "replace_missing_target",
+      error: "Replace requires an existing active record at the target path.",
+      ok: false,
+    };
+  }
+  return undefined;
+};
+
+const withdrawRotatedRecords = (
+  records: Record<string, PublishedArtifactRecord>,
+  retired: Set<string>,
+  artifactId: string
+): void => {
+  for (const [existingPath, rec] of Object.entries(records)) {
+    if (rec.artifactId === artifactId && rec.status === "active") {
+      records[existingPath] = { ...rec, status: "withdrawn" };
+      retired.add(existingPath);
+    }
+  }
+};
+
 /**
  * Applies one phone-signed publication authorization atomically to an immutable state copy.
  * On any check failure, returns `{ ok: false }` and leaves the prior state untouched.
@@ -204,56 +386,14 @@ export function applySignedArtifactAuthorization(
   const { payload } = signed;
   const now = options.now ?? clock();
   const expectedOrigin = options.expectedOrigin.toLowerCase();
-
-  if (payload.origin.toLowerCase() !== expectedOrigin) {
-    return {
-      code: "origin_mismatch",
-      error:
-        "Authorization origin does not match the dedicated publishing hostname.",
-      ok: false,
-    };
-  }
-  if (
-    options.connectorOriginHost !== undefined &&
-    options.connectorOriginHost !== "" &&
-    payload.origin.toLowerCase() === options.connectorOriginHost.toLowerCase()
-  ) {
-    return {
-      code: "connector_origin_forbidden",
-      error:
-        "Publishing origin must be dedicated and separate from the connector.",
-      ok: false,
-    };
-  }
-
-  if (
-    state.emergencyDisabled &&
-    payload.operation !== "disable" &&
-    payload.operation !== "withdraw"
-  ) {
-    return {
-      code: "emergency_disabled",
-      error:
-        "Artifact hosting is emergency-disabled; reactivation is not permitted through publication operations.",
-      ok: false,
-    };
-  }
-
-  if (state.usedNonces.includes(payload.nonce)) {
-    return {
-      code: "replayed_nonce",
-      error: "Authorization nonce was already consumed.",
-      ok: false,
-    };
-  }
-
-  const priorVersion = state.highestVersionByArtifact[payload.artifactId] ?? 0;
-  if (payload.version <= priorVersion) {
-    return {
-      code: "stale_version",
-      error: `Authorization version ${payload.version} is not newer than ${priorVersion}.`,
-      ok: false,
-    };
+  const envelopeFailure = checkAuthorizationEnvelope(
+    state,
+    payload,
+    expectedOrigin,
+    options.connectorOriginHost
+  );
+  if (envelopeFailure !== undefined) {
+    return envelopeFailure;
   }
 
   const nextNonces = [...state.usedNonces, payload.nonce].slice(
@@ -275,111 +415,30 @@ export function applySignedArtifactAuthorization(
       },
     };
   }
-
   if (payload.operation === "withdraw") {
-    const existing = state.recordsByPath[payload.path];
-    if (!existing || existing.artifactId !== payload.artifactId) {
-      return {
-        code: "not_published",
-        error: "No active published record matches the withdrawal target.",
-        ok: false,
-      };
-    }
-    const retired = new Set([...state.retiredPaths, payload.path]);
-    const nextRecords = {
-      ...state.recordsByPath,
-      [payload.path]: {
-        ...existing,
-        authorization: signed,
-        status: "withdrawn" as const,
-        version: payload.version,
-      },
-    };
-    return {
-      ok: true,
-      record: nextRecords[payload.path],
-      state: {
-        ...state,
-        highestVersionByArtifact: nextVersions,
-        recordsByPath: nextRecords,
-        retiredPaths: [...retired].slice(-MAX_RETIRED_PATHS),
-        usedNonces: nextNonces,
-      },
-    };
+    return applyWithdrawal(state, signed, nextVersions, nextNonces);
   }
 
   // Publish, replace or rotate: requires immutable snapshot matching the exact signed digest.
-  if (
-    payload.expiresAt !== null &&
-    Date.parse(payload.expiresAt) <= now.getTime()
-  ) {
-    return {
-      code: "already_expired",
-      error: "Authorization expiry is already in the past.",
-      ok: false,
-    };
+  const snapshotFailure = checkPublishSnapshot(payload, now, options.snapshot);
+  if (snapshotFailure !== undefined || options.snapshot === undefined) {
+    return (
+      snapshotFailure ?? {
+        code: "missing_snapshot",
+        error: "Immutable snapshot bytes are required for publication.",
+        ok: false,
+      }
+    );
   }
-
-  const snapshot = options.snapshot;
-  if (!snapshot) {
-    return {
-      code: "missing_snapshot",
-      error: "Immutable snapshot bytes are required for publication.",
-      ok: false,
-    };
-  }
-  if (
-    snapshot.manifest.artifactId !== payload.artifactId ||
-    snapshot.manifest.revisionId !== payload.revisionId ||
-    snapshot.manifest.digest !== payload.contentDigest ||
-    snapshot.manifest.wrapperDigest !== payload.wrapperDigest ||
-    sha256Hex(snapshot.wrapperHtml) !== snapshot.manifest.wrapperDigest ||
-    sha256Hex(snapshot.documentHtml) !== snapshot.manifest.documentDigest
-  ) {
-    return {
-      code: "digest_mismatch",
-      error: "Snapshot bytes do not match the owner-authorized digest.",
-      ok: false,
-    };
+  const pathFailure = checkPublishTargetPath(state, payload);
+  if (pathFailure !== undefined) {
+    return pathFailure;
   }
 
   const retired = new Set(state.retiredPaths);
-  const existingAtPath = state.recordsByPath[payload.path];
-  if (retired.has(payload.path)) {
-    return {
-      code: "retired_path",
-      error: "Retired or withdrawn paths can never be reused or restored.",
-      ok: false,
-    };
-  }
-  if (
-    existingAtPath &&
-    (existingAtPath.artifactId !== payload.artifactId ||
-      payload.operation !== "replace")
-  ) {
-    return {
-      code: "path_collision",
-      error:
-        "Target path is already occupied; use replace for the same artifact or rotate to a fresh path.",
-      ok: false,
-    };
-  }
-  if (payload.operation === "replace" && !existingAtPath) {
-    return {
-      code: "replace_missing_target",
-      error: "Replace requires an existing active record at the target path.",
-      ok: false,
-    };
-  }
-
   const nextRecords = { ...state.recordsByPath };
   if (payload.operation === "rotate") {
-    for (const [existingPath, rec] of Object.entries(nextRecords)) {
-      if (rec.artifactId === payload.artifactId && rec.status === "active") {
-        nextRecords[existingPath] = { ...rec, status: "withdrawn" };
-        retired.add(existingPath);
-      }
-    }
+    withdrawRotatedRecords(nextRecords, retired, payload.artifactId);
   }
 
   const record: PublishedArtifactRecord = {
@@ -398,8 +457,8 @@ export function applySignedArtifactAuthorization(
     status: "active",
     urlMode: payload.urlMode,
     version: payload.version,
-    wrapperDigest: snapshot.manifest.wrapperDigest,
-    wrapperHtml: snapshot.wrapperHtml,
+    wrapperDigest: options.snapshot.manifest.wrapperDigest,
+    wrapperHtml: options.snapshot.wrapperHtml,
   };
   nextRecords[payload.path] = record;
 
