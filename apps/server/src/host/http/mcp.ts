@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { constants, createGzip } from "node:zlib";
 
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
@@ -103,6 +104,175 @@ export function buildServer(
   return server;
 }
 
+const MIN_GZIP_BYTES = 1024;
+
+/** True when `accept-encoding` explicitly allows `gzip` (or `*`) with q > 0. */
+export function acceptsGzip(header: string | null): boolean {
+  if (header === null || header === "") {
+    return false;
+  }
+  let gzipQ: number | undefined;
+  let wildcardQ: number | undefined;
+  for (const part of header.toLowerCase().split(",")) {
+    const [rawName, ...params] = part.trim().split(";");
+    const name = rawName?.trim();
+    if (name !== "gzip" && name !== "*") {
+      continue;
+    }
+    let q = 1;
+    for (const p of params) {
+      const [k, v] = p.trim().split("=");
+      if (k?.trim() === "q" && v !== undefined) {
+        const parsed = Number(v.trim());
+        q = Number.isFinite(parsed) ? parsed : 0;
+      }
+    }
+    if (name === "gzip") {
+      gzipQ = q;
+    } else {
+      wildcardQ = q;
+    }
+  }
+  return (gzipQ ?? wildcardQ ?? 0) > 0;
+}
+
+const withVaryAcceptEncoding = (headers: Headers) => {
+  const existing = headers.get("vary");
+  if (existing === null || existing === "") {
+    headers.set("vary", "Accept-Encoding");
+    return;
+  }
+  const has = existing
+    .split(",")
+    .some((t) => t.trim().toLowerCase() === "accept-encoding");
+  if (!has) {
+    headers.set("vary", `${existing}, Accept-Encoding`);
+  }
+};
+
+const gzipSseBody = (body: ReadableStream<Uint8Array>) => {
+  const gzip = createGzip();
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array>({
+    cancel: async (reason) => {
+      gzip.destroy();
+      await reader.cancel(reason);
+    },
+    start: (controller) => {
+      let closed = false;
+      gzip.on("data", (chunk: Buffer) => {
+        if (!closed) {
+          controller.enqueue(new Uint8Array(chunk));
+        }
+      });
+      gzip.on("end", () => {
+        if (!closed) {
+          closed = true;
+          controller.close();
+        }
+      });
+      gzip.on("error", (err) => {
+        if (!closed) {
+          closed = true;
+          controller.error(err);
+        }
+      });
+      const pump = async (): Promise<void> => {
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+              if (!gzip.destroyed) {
+                gzip.end();
+              }
+              return;
+            }
+            if (value.byteLength > 0 && !gzip.destroyed) {
+              // Flush each SSE frame immediately so progress notifications never stall.
+              await new Promise<void>((resolve, reject) => {
+                gzip.write(value, (err) => {
+                  if (err) {
+                    reject(err);
+                    return;
+                  }
+                  if (gzip.destroyed) {
+                    resolve();
+                    return;
+                  }
+                  gzip.flush(constants.Z_SYNC_FLUSH, () => {
+                    resolve();
+                  });
+                });
+              });
+            }
+          }
+        } catch (err) {
+          gzip.destroy(err instanceof Error ? err : new Error(String(err)));
+        }
+      };
+      void pump();
+    },
+  });
+};
+
+/** Compresses eligible `/mcp` JSON (buffered >= 1 KiB) and SSE (`Z_SYNC_FLUSH` streaming) responses when negotiated. */
+export async function maybeGzipMcpResponse(
+  req: Request,
+  res: Response
+): Promise<Response> {
+  if (
+    req.method === "HEAD" ||
+    res.status === 204 ||
+    res.status === 304 ||
+    res.body === null ||
+    res.headers.has("content-encoding")
+  ) {
+    return res;
+  }
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  const isSse = contentType.includes("text/event-stream");
+  const isJson =
+    contentType.includes("application/json") ||
+    contentType.includes("text/plain");
+  if (!(isSse || isJson)) {
+    return res;
+  }
+  const headers = new Headers(res.headers);
+  withVaryAcceptEncoding(headers);
+  if (!acceptsGzip(req.headers.get("accept-encoding"))) {
+    return new Response(res.body, {
+      headers,
+      status: res.status,
+      statusText: res.statusText,
+    });
+  }
+  if (isSse) {
+    headers.set("content-encoding", "gzip");
+    headers.delete("content-length");
+    return new Response(gzipSseBody(res.body), {
+      headers,
+      status: res.status,
+      statusText: res.statusText,
+    });
+  }
+  const raw = new Uint8Array(await res.arrayBuffer());
+  if (raw.byteLength < MIN_GZIP_BYTES) {
+    return new Response(raw, {
+      headers,
+      status: res.status,
+      statusText: res.statusText,
+    });
+  }
+  const compressed = Bun.gzipSync(raw);
+  headers.set("content-encoding", "gzip");
+  headers.set("content-length", String(compressed.byteLength));
+  return new Response(compressed, {
+    headers,
+    status: res.status,
+    statusText: res.statusText,
+  });
+}
+
 /**
  * The connector's routes: `/mcp` (behind the port's admission, `admittedPort`), the protected-resource metadata
  * (naming `issuer`) and the icons.
@@ -121,11 +291,14 @@ export function createMcp(issuer: string) {
       scopes_supported: SCOPES,
     });
   const app = new Hono<Admitted>()
-    .all("/mcp", (c) => {
+    .all("/mcp", async (c) => {
       const req = c.req.raw;
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout?.(req, 255);
-      return handler.fetch(req, { authInfo: c.get("auth") });
+      return await maybeGzipMcpResponse(
+        req,
+        await handler.fetch(req, { authInfo: c.get("auth") })
+      );
     })
     .all("/.well-known/oauth-protected-resource", resourceMetadata)
     .all("/.well-known/oauth-protected-resource/mcp", resourceMetadata);

@@ -37,7 +37,7 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import { requestsForReaderOf } from "../owner-requests/inbox";
-import { buildServer } from "./mcp";
+import { acceptsGzip, buildServer, maybeGzipMcpResponse } from "./mcp";
 import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
@@ -816,4 +816,129 @@ test("read_agent_work returns the versioned agent-work overview for his token an
     unchanged: true,
     version: parsed.version,
   });
+});
+
+test("acceptsGzip honors tokens, wildcards, and q=0", () => {
+  expect(acceptsGzip("gzip, deflate, br")).toBe(true);
+  expect(acceptsGzip("br, gzip;q=0.8")).toBe(true);
+  expect(acceptsGzip("*")).toBe(true);
+  expect(acceptsGzip("gzip;q=0")).toBe(false);
+  expect(acceptsGzip("gzip;q=0.000, *;q=1")).toBe(false);
+  expect(acceptsGzip("*;q=0")).toBe(false);
+  expect(acceptsGzip("x-gzip")).toBe(false);
+  expect(acceptsGzip("identity")).toBe(false);
+  expect(acceptsGzip(null)).toBe(false);
+});
+
+test("maybeGzipMcpResponse compresses large JSON byte-for-byte and skips small, HEAD, 204, pre-encoded, and q=0", async () => {
+  const payload = JSON.stringify({
+    asks: Array.from({ length: 40 }, (_, i) => ({
+      options: [
+        { id: "do", label: "Do it" },
+        { id: "skip", label: "Skip" },
+      ],
+      ref: `move:m_${i}`,
+    })),
+  });
+  const req = (ae?: string, method = "POST") =>
+    new Request("http://localhost/mcp", {
+      headers: ae === undefined ? {} : { "accept-encoding": ae },
+      method,
+    });
+  const jsonRes = () =>
+    new Response(payload, {
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+
+  const gz = await maybeGzipMcpResponse(req("gzip, br"), jsonRes());
+  expect(gz.headers.get("content-encoding")).toBe("gzip");
+  expect(gz.headers.get("vary")).toContain("Accept-Encoding");
+  const raw = new Uint8Array(await gz.arrayBuffer());
+  expect(raw.byteLength).toBeLessThan(payload.length / 4);
+  expect(new TextDecoder().decode(Bun.gunzipSync(raw))).toBe(payload);
+
+  const denied = await maybeGzipMcpResponse(req("gzip;q=0"), jsonRes());
+  expect(denied.headers.get("content-encoding")).toBeNull();
+  expect(denied.headers.get("vary")).toContain("Accept-Encoding");
+  expect(await denied.text()).toBe(payload);
+
+  const small = await maybeGzipMcpResponse(
+    req("gzip"),
+    new Response('{"ok":true}', {
+      headers: { "content-type": "application/json" },
+    })
+  );
+  expect(small.headers.get("content-encoding")).toBeNull();
+  expect(small.headers.get("vary")).toContain("Accept-Encoding");
+
+  const already = await maybeGzipMcpResponse(
+    req("gzip"),
+    new Response(Bun.gzipSync(Buffer.from(payload)), {
+      headers: {
+        "content-encoding": "gzip",
+        "content-type": "application/json",
+      },
+    })
+  );
+  expect(already.headers.get("content-encoding")).toBe("gzip");
+
+  const head = await maybeGzipMcpResponse(req("gzip", "HEAD"), jsonRes());
+  expect(head.headers.get("content-encoding")).toBeNull();
+
+  const noContent = await maybeGzipMcpResponse(
+    req("gzip"),
+    new Response(null, { status: 204 })
+  );
+  expect(noContent.headers.get("content-encoding")).toBeNull();
+});
+
+test("maybeGzipMcpResponse streams SSE frames immediately via Z_SYNC_FLUSH without buffering", async () => {
+  let send!: (text: string) => void;
+  let close!: () => void;
+  const sse = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      const enc = new TextEncoder();
+      send = (text) => controller.enqueue(enc.encode(text));
+      close = () => controller.close();
+    },
+  });
+  const res = await maybeGzipMcpResponse(
+    new Request("http://localhost/mcp", {
+      headers: { "accept-encoding": "gzip" },
+      method: "POST",
+    }),
+    new Response(sse, {
+      headers: { "content-type": "text/event-stream", vary: "Origin" },
+    })
+  );
+  expect(res.headers.get("content-encoding")).toBe("gzip");
+  expect(res.headers.get("content-length")).toBeNull();
+  expect(res.headers.get("vary")).toBe("Origin, Accept-Encoding");
+
+  if (res.body === null) {
+    throw new Error("Expected SSE response body");
+  }
+  const gunzip = res.body.pipeThrough(new DecompressionStream("gzip"));
+  const reader = gunzip.getReader();
+  const dec = new TextDecoder();
+
+  const frame1 = 'event: message\ndata: {"step":1}\n\n';
+  send(frame1);
+  const first = await reader.read();
+  expect(first.done).toBe(false);
+  expect(dec.decode(first.value)).toBe(frame1);
+
+  const frame2 = `event: message\ndata: {"big":"${"x".repeat(2048)}"}\n\n`;
+  send(frame2);
+  close();
+  let rest = "";
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) {
+      break;
+    }
+    rest += dec.decode(chunk.value, { stream: true });
+  }
+  rest += dec.decode();
+  expect(rest).toBe(frame2);
 });
