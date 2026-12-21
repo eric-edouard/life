@@ -81,7 +81,7 @@ describe("Hey Life live words", (): void => {
       setSwitches(env.db, { heyLife: false });
       const res = await postPreview(services);
       expect(res.status).toBe(HTTP_HELD);
-      expect((await res.json()).error).toBe("transcription_off");
+      expect(await res.json()).toMatchObject({ error: "transcription_off" });
       expect(speech.dictates).toBe(0);
     });
   });
@@ -96,7 +96,7 @@ describe("Hey Life live words", (): void => {
       });
       const res = await postPreview(services);
       expect(res.status).toBe(HTTP_HELD);
-      expect((await res.json()).error).toBe("held");
+      expect(await res.json()).toMatchObject({ error: "held" });
       expect(speech.dictates).toBe(0);
     });
   });
