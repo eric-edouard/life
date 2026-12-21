@@ -34,6 +34,9 @@ struct SettingsSectionParts: View {
             .buttonStyle(.groupedRow())
             .padding(.horizontal, -Metrics.gutter)
             .accessibilityIdentifier("pendant.settings.lightGuide")
+        case ("sources", true):
+            // First on the page: what Life holds from each source, read or once read.
+            YourDataRows()
         case ("host", true):
             // First on the page: what his computer is doing now, and Sleep now.
             if let power = view?.hostPower { HostPowerRows(power: power) }

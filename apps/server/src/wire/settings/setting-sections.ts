@@ -9,7 +9,7 @@ export const SETTING_SECTIONS = [
   { id: "todosAndCalendar", title: "To-dos and calendar" },
   { id: "payments", title: "Payments" },
   { id: "pendant", title: "Pendant and voice" },
-  { id: "sources", title: "Sources" },
+  { id: "sources", title: "Your data" },
   { id: "ai", title: "AI" },
   { id: "agents", title: "Agents" },
   { id: "profile", title: "Profile" },
