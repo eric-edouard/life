@@ -6,14 +6,8 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { cliEnv } from "../../core/cli-env";
-import {
-  checkCodexHome,
-  hasPriorCodexHome,
-  linkedCodexHome,
-  linkCodexHome,
-  memoryCodexHome,
-} from "../../core/codex-login";
-import { isMac, isOwnLife, MACHINE_DIR } from "../../core/platform";
+import { checkCodexHome, memoryCodexHome } from "../../core/codex-login";
+import { isMac } from "../../core/platform";
 import { exec, firstLine } from "../../core/proc";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
 import { AI_VALUE, failureOf } from "../model-call";
@@ -30,6 +24,8 @@ import {
   managedModelOf,
   resolveManagedCodex,
 } from "./codex-component";
+import type { SignInCodexDeps } from "./codex-sign-in";
+import { codexLoginEnvOf, loginWithCodex } from "./codex-sign-in";
 import { duringCodexUse } from "./codex-use";
 import type {
   CodexFailureKind,
@@ -204,17 +200,6 @@ const codexQuota = async (): Promise<Quota | undefined> =>
       ? await codexQuotaWith(resolved.binary.stagedPath)
       : undefined;
   });
-
-/** His CLI uses its own login. A second Life and the memory engine share Life's private home. */
-type LoginEnv = Record<string, string>;
-export const codexLoginEnvOf: (
-  isOwn: boolean,
-  env?: LoginEnv,
-  codexHome?: string
-) => LoginEnv = (isOwn, env = cliEnv(), codexHome = CODEX_HOME): LoginEnv =>
-  isOwn && linkedCodexHome() === undefined
-    ? env
-    : { ...env, CODEX_HOME: codexHome };
 
 const LOGIN_ERROR_CHARS = 200;
 const LOGIN_STATUS_TIMEOUT_MS = 5000;
@@ -512,169 +497,11 @@ const readCodexReadiness = async (
     : readinessOfVerificationFailure(report);
 };
 
-type SignInExec = (
-  cmd: string[],
-  opts?: {
-    env?: Record<string, string | undefined>;
-    group?: boolean;
-    signal?: AbortSignal;
-    timeout?: number;
-  }
-) => Promise<{
-  code: number;
-  timedOut: boolean;
-  stdout?: string;
-  stderr?: string;
-}>;
-
-interface SignInCodexDeps {
-  mode?: "setup" | "link";
-  onLinked?: () => void;
-  // Fixture paths never reach the real login.
-  mac?: { root: string; personal: string };
-  codexHome?: string;
-  isOwn?: boolean;
-  /** Called before a second browser sign-in (Life's own Codex home, apart from his), so setup can say so. */
-  onSecondSignIn?: () => void;
-  resolveBinary?: () => Promise<CodexResolveResult>;
-  runExec?: SignInExec;
-  signal?: AbortSignal;
-}
-
-const SIGN_IN_STATUS_TIMEOUT_MS = 15_000;
-const SIGN_IN_FLOW_TIMEOUT_MS = 600_000;
-const PRIVATE_HOME_MODE = 0o700;
-
-const isSignalAborted = (signal?: AbortSignal): boolean =>
-  signal?.aborted === true;
-
-const isCodexHomeSignedIn = async (
-  cli: string,
-  isOwn: boolean,
-  codexHome: string,
-  runExec: SignInExec,
-  signal?: AbortSignal,
-  beforeLogin?: () => void
-): Promise<boolean> => {
-  if (isSignalAborted(signal)) {
-    return false;
-  }
-  const env = codexLoginEnvOf(isOwn, cliEnv(), codexHome);
-  const status = await runExec([cli, "login", "status"], {
-    env,
-    group: true,
-    signal,
-    timeout: SIGN_IN_STATUS_TIMEOUT_MS,
-  });
-  if (isSignalAborted(signal) || status.timedOut) {
-    return false;
-  }
-  if (status.code === 0) {
-    return true;
-  }
-  beforeLogin?.();
-  return (
-    (
-      await runExec([cli, "login"], {
-        env,
-        group: true,
-        signal,
-        timeout: SIGN_IN_FLOW_TIMEOUT_MS,
-      })
-    ).code === 0
-  );
-};
-
-const resolveSignInClis = async (
-  resolveBinary?: () => Promise<CodexResolveResult>
-): Promise<{ agentCli: string; memoryCli: string } | undefined> => {
-  const resolved = await (resolveBinary ?? resolveManagedCodex)();
-  return resolved.ok
-    ? {
-        agentCli: resolved.binary.stagedPath,
-        memoryCli: resolved.binary.stagedPath,
-      }
-    : undefined;
-};
-
 /** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
 export const signInCodex: (deps?: SignInCodexDeps) => Promise<0 | 1> = async (
   deps: SignInCodexDeps = {}
 ): Promise<0 | 1> =>
   await duringCodexUse(CODEX_COMPONENT_ROOT, () => loginWithCodex(deps));
-const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
-  if (isSignalAborted(deps.signal)) {
-    return 1;
-  }
-  const codexHome = deps.codexHome ?? CODEX_HOME;
-  const runExec = deps.runExec ?? exec;
-  const isOwn = deps.isOwn ?? isOwnLife();
-  const clis = await resolveSignInClis(deps.resolveBinary);
-  if (clis === undefined || isSignalAborted(deps.signal)) {
-    return 1;
-  }
-  const root = deps.mac?.root ?? MACHINE_DIR;
-  const eligible =
-    deps.mac !== undefined || (isMac && isOwn && codexHome === CODEX_HOME);
-  if (!eligible && deps.mode) return 1;
-  const linked = linkedCodexHome(root, eligible);
-  const wantsLink =
-    deps.mode === "link" ||
-    (deps.mode === "setup" && !hasPriorCodexHome(root, deps.mac?.personal));
-  await mkdir(codexHome, { mode: PRIVATE_HOME_MODE, recursive: true });
-  if (eligible) checkCodexHome(codexHome);
-  if (linked !== undefined || wantsLink) {
-    if (codexHome !== join(root, "codex")) return 1;
-    if (
-      !(await isCodexHomeSignedIn(
-        clis.memoryCli,
-        false,
-        codexHome,
-        runExec,
-        deps.signal
-      )) ||
-      isSignalAborted(deps.signal)
-    )
-      return 1;
-    // A CLI can be signed in with an API key. Only link a confirmed ChatGPT subscription login.
-    const check = await runExec([clis.memoryCli, "login", "status"], {
-      env: codexLoginEnvOf(false, cliEnv(), codexHome),
-      group: true,
-      signal: deps.signal,
-      timeout: SIGN_IN_STATUS_TIMEOUT_MS,
-    });
-    if (
-      check.code !== 0 ||
-      check.timedOut ||
-      isSignalAborted(deps.signal) ||
-      ![check.stdout, check.stderr].some(
-        (text) => text?.trim() === "Logged in using ChatGPT"
-      )
-    )
-      return 1;
-    checkCodexHome(codexHome);
-    if (linked === undefined) linkCodexHome(root);
-    deps.onLinked?.();
-    return 0;
-  }
-  return (await isCodexHomeSignedIn(
-    clis.agentCli,
-    isOwn,
-    codexHome,
-    runExec,
-    deps.signal
-  )) &&
-    (await isCodexHomeSignedIn(
-      clis.memoryCli,
-      false,
-      codexHome,
-      runExec,
-      deps.signal,
-      isOwn ? deps.onSecondSignIn : undefined
-    ))
-    ? 0
-    : 1;
-};
 
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {

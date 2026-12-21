@@ -25,10 +25,10 @@ import {
   checkNativeBinaryFormat,
   discoverCodexCandidates,
 } from "./codex-binary";
+import { verifyOsPublisherSignature } from "./codex-signature";
 import {
   resolveTrustedCodexBinary,
   stageAndVerifyCodexBinary,
-  verifyOsPublisherSignature,
 } from "./codex-trust";
 import { publishWindowsStage } from "./codex-windows-stage";
 
