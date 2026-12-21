@@ -5,6 +5,7 @@ export { readClip } from "./naming-clips";
 export { answerTranscriptSpeaker, answerVoices } from "./naming-queue";
 export {
   confirmOwnerVoiceTurn,
+  exactOwnerVoiceCandidates,
   OWNER_VOICE_REFUSAL_REASONS,
   ownerVoiceCandidates,
 } from "./owner-voice-recovery";

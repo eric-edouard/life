@@ -83,11 +83,16 @@ export interface ValidatedTurn {
 
 export type Validation =
   | { ok: true; value: ValidatedTurn }
-  | { ok: false; reason: OwnerVoiceRefusalReason };
+  | { ok: false; reason: OwnerVoiceRefusalReason; transient?: boolean };
 
 export type EmbedOutcome =
   | { fresh: FreshSample; ok: true }
-  | { ok: false; reason: OwnerVoiceRefusalReason; serviceDown: boolean };
+  | {
+      ok: false;
+      reason: OwnerVoiceRefusalReason;
+      serviceDown: boolean;
+      transient: boolean;
+    };
 
 const MIN_TURN_AGE_MS = 2 * MIN;
 const RANGE_TOLERANCE_SECONDS = 0.05;
@@ -352,6 +357,19 @@ function hasSampleReady(
   );
 }
 
+function quietBlockRefusal(
+  db: Db,
+  job: { captureEnd: Date | null; map: JobMap },
+  vouched: () => Date
+): { ok: false; reason: "quiet"; transient: boolean } | null {
+  if (touchesQuiet(db, job.map)) {
+    return { ok: false, reason: "quiet", transient: false };
+  }
+  return heldBack(db, job, vouched) !== null
+    ? { ok: false, reason: "quiet", transient: true }
+    : null;
+}
+
 export function validateTurnDb(
   db: Db,
   vouched: () => Date,
@@ -361,7 +379,7 @@ export function validateTurnDb(
 ): Validation {
   const owners = readOwnerIds(db);
   if (owners.length > 1) {
-    return { ok: false, reason: "model_unavailable" };
+    return { ok: false, reason: "model_unavailable", transient: true };
   }
   const quality = checkTurnQuality(db, ref, owners, minSamples);
   if (!quality.ok) {
@@ -371,8 +389,9 @@ export function validateTurnDb(
   if (!job?.map) {
     return { ok: false, reason: "no_audio" };
   }
-  if (touchesQuiet(db, job.map) || heldBack(db, job, vouched) !== null) {
-    return { ok: false, reason: "quiet" };
+  const quiet = quietBlockRefusal(db, { ...job, map: job.map }, vouched);
+  if (quiet) {
+    return quiet;
   }
   const turnRow = readTurn(db, ref.jobId, ref.turnIndex);
   const startMs =
@@ -386,7 +405,7 @@ export function validateTurnDb(
     return { ok: false, reason: "no_audio" };
   }
   if (clock().getTime() - endMs < MIN_TURN_AGE_MS) {
-    return { ok: false, reason: "too_recent" };
+    return { ok: false, reason: "too_recent", transient: true };
   }
   if (job.objectKey === null || job.objectKey === "") {
     return { ok: false, reason: "no_audio" };
@@ -403,7 +422,7 @@ export function validateTurnDb(
     return { ok: false, reason: "quiet" };
   }
   if (!hasUsableSample && !switches().transcription) {
-    return { ok: false, reason: "identity_unavailable" };
+    return { ok: false, reason: "identity_unavailable", transient: true };
   }
   return {
     ok: true,
@@ -445,30 +464,53 @@ export async function embedCleanRange(
     { localOnly: true, signal }
   );
   if (result === null) {
-    return { ok: false, reason: "quiet", serviceDown: false };
+    return {
+      ok: false,
+      reason: "quiet",
+      serviceDown: false,
+      transient: !touchesQuiet(db, job.map),
+    };
   }
   if (!("embeddings" in result)) {
+    const serviceDown = result.error !== "invalid_audio";
     return {
       ok: false,
       reason: "identity_unavailable",
-      serviceDown: result.error !== "invalid_audio",
+      serviceDown,
+      transient: serviceDown,
     };
   }
   const embedded = result.embeddings[0];
+  if (!embedded || !isValidEmbedding(embedded.embedding)) {
+    return {
+      ok: false,
+      reason: "identity_unavailable",
+      serviceDown: false,
+      transient: false,
+    };
+  }
   if (
-    !embedded ||
     embedded.modelId !== model.modelId ||
-    embedded.modelRevision !== model.modelRevision ||
-    !isValidEmbedding(embedded.embedding)
+    embedded.modelRevision !== model.modelRevision
   ) {
-    return { ok: false, reason: "identity_unavailable", serviceDown: false };
+    return {
+      ok: false,
+      reason: "identity_unavailable",
+      serviceDown: false,
+      transient: true,
+    };
   }
   const durationSeconds = Math.min(
     embedded.durationSeconds,
     identityClipSeconds(range[0], range[1])
   );
   if (durationSeconds < RECOGNITION.minEvidenceSeconds) {
-    return { ok: false, reason: "too_short", serviceDown: false };
+    return {
+      ok: false,
+      reason: "too_short",
+      serviceDown: false,
+      transient: false,
+    };
   }
   return {
     fresh: {

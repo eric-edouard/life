@@ -1374,6 +1374,23 @@
             "items": {
               "$ref": "#/components/schemas/OwnerVoiceCandidate"
             }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "turnIndex": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": ["jobId", "turnIndex"]
+            }
           }
         },
         "required": ["candidates"]
@@ -4886,7 +4903,7 @@
     },
     "/owner-voice/candidates": {
       "post": {
-        "description": "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. Playable via GET /transcripts/{jobId}/audio.",
+        "description": "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4894,6 +4911,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "exact": {
+                    "type": "boolean"
+                  },
                   "turns": {
                     "type": "array",
                     "items": {

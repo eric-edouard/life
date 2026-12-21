@@ -263,7 +263,13 @@ dropping any clip whose embedding fails or misses the deadline). It returns at m
 conversation and 8 overall, each with its clean `[start, end]` seconds in
 `GET /transcripts/{jobId}/audio` and the transcript `words` inside that range for read-along
 highlighting. If the model or identity service is unavailable, unembedded clips are dropped
-(returning an empty list when the model is unavailable). `POST /owner-voice/confirm` (device token,
+(returning an empty list when the model is unavailable). Passing `exact: true` (at most 50 turns)
+skips the "Maybe you" union and the 2-per-conversation / 8-total caps, returning verdicts for only
+the requested turns as `{ candidates, unavailable }`: `unavailable` lists only turns definitively
+ineligible under the same rules, while turns not evaluated because the model/identity service is
+unavailable, transcription is paused, audio storage is unreachable, a turn is too recent or
+unvouched, or the 20 s embed budget ran out appear in neither list so the client retries later.
+`POST /owner-voice/confirm` (device token,
 required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at least 48,000
 samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms, else
 recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`, `someone_else`,

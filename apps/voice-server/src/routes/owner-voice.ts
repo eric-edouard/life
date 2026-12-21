@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 
 import {
   confirmOwnerVoiceTurn,
+  exactOwnerVoiceCandidates,
   OWNER_VOICE_REFUSAL_REASONS,
   ownerVoiceCandidates,
 } from "../naming/index";
@@ -37,6 +38,16 @@ const TurnRef = z.object({
   turnIndex: z.int().min(0),
 });
 
+const CandidatesBody = z
+  .object({
+    exact: z.boolean().optional(),
+    turns: z.array(TurnRef).max(500),
+  })
+  .refine((body) => !(body.exact === true && body.turns.length > 50), {
+    message: "exact lookup accepts at most 50 turns",
+    path: ["turns"],
+  });
+
 const ConfirmBody = TurnRef.extend({
   end: z.number().min(0),
   start: z.number().min(0),
@@ -65,6 +76,7 @@ const candidatesResult = json(
   z
     .object({
       candidates: z.array(OwnerVoiceCandidate),
+      unavailable: z.array(TurnRef).optional(),
     })
     .openapi("OwnerVoiceCandidates"),
   "Validated candidate turns the owner can hear and confirm"
@@ -136,14 +148,14 @@ export function ownerVoiceRoutes({
     .openapi(
       createRoute({
         description:
-          "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. Playable via GET /transcripts/{jobId}/audio.",
+          "Validate candidate turns (missed wakes joined with recent 'Maybe you' turns of the last 30 days), ranked by recency then length, capped at 2 per conversation and 8 total. With exact: true (up to 50 turns), evaluates only the requested turns with no recent-guess union or caps and also returns definitively ineligible turns in unavailable (leaving transient or budget-exhausted turns unlisted). Playable via GET /transcripts/{jobId}/audio.",
         method: "post",
         path: "/owner-voice/candidates",
         request: {
           body: {
             content: {
               "application/json": {
-                schema: z.object({ turns: z.array(TurnRef).max(500) }),
+                schema: CandidatesBody,
               },
             },
             required: true,
@@ -152,7 +164,17 @@ export function ownerVoiceRoutes({
         responses: { 200: candidatesResult },
       }),
       async (c) => {
-        const { turns } = c.req.valid("json");
+        const { exact = false, turns } = c.req.valid("json");
+        if (exact) {
+          return c.json(
+            await exactOwnerVoiceCandidates(
+              { audio, config, db, mac },
+              turns,
+              c.req.raw.signal
+            ),
+            200
+          );
+        }
         const candidates = await ownerVoiceCandidates(
           { audio, config, db, mac },
           turns,

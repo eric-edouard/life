@@ -74,6 +74,11 @@ export interface OwnerVoiceCandidate {
   words: OwnerVoiceWord[];
 }
 
+export interface ExactOwnerVoiceCandidates {
+  candidates: OwnerVoiceCandidate[];
+  unavailable: OwnerVoiceTurnRef[];
+}
+
 export type OwnerVoiceConfirmResult =
   | { reason: null; state: "added" }
   | { reason: OwnerVoiceRefusalReason; state: "refused" };
@@ -81,6 +86,7 @@ export type OwnerVoiceConfirmResult =
 const CANDIDATE_WINDOW_DAYS = 30;
 const CANDIDATES_EMBED_BUDGET_MS = 20_000;
 const MAX_CANDIDATES = 8;
+const MAX_EXACT_TURNS = 50;
 const MAX_INPUT_TURNS = 500;
 const MAX_MAYBE_YOU_SAMPLES = 200;
 const MAX_PER_CONVERSATION = 2;
@@ -145,11 +151,12 @@ function maybeYouTurns(
 
 function deduplicateTurns(
   inputTurns: OwnerVoiceTurnRef[],
-  extraTurns: OwnerVoiceTurnRef[]
+  extraTurns: OwnerVoiceTurnRef[],
+  inputCap: number
 ): OwnerVoiceTurnRef[] {
   const seen = new Set<string>();
   const union: OwnerVoiceTurnRef[] = [];
-  for (const ref of [...inputTurns.slice(0, MAX_INPUT_TURNS), ...extraTurns]) {
+  for (const ref of [...inputTurns.slice(0, inputCap), ...extraTurns]) {
     const key = `${ref.jobId}:${ref.turnIndex}`;
     if (!seen.has(key)) {
       seen.add(key);
@@ -159,34 +166,57 @@ function deduplicateTurns(
   return union;
 }
 
+type AudioDurationOutcome =
+  | { ok: true; seconds: number }
+  | { ok: false; transient: boolean };
+
+type AudioLoadOutcome =
+  | { bytes: Uint8Array; ok: true; seconds: number }
+  | { ok: false; transient: boolean };
+
 interface CandidateAudioCache {
-  durationOf: (objectKey: string) => Promise<number | null>;
-  load: (
-    objectKey: string
-  ) => Promise<{ bytes: Uint8Array; seconds: number } | null>;
+  durationOf: (objectKey: string) => Promise<AudioDurationOutcome>;
+  load: (objectKey: string) => Promise<AudioLoadOutcome>;
 }
 
 function createAudioCache(audio: AudioStore): CandidateAudioCache {
-  const durationCache = new Map<string, number | null>();
-  const load = async (objectKey: string) => {
-    if (durationCache.get(objectKey) === null) {
-      return null;
+  const durationCache = new Map<string, AudioDurationOutcome>();
+  const load = async (objectKey: string): Promise<AudioLoadOutcome> => {
+    const cached = durationCache.get(objectKey);
+    if (cached && !cached.ok) {
+      return cached;
     }
-    const bytes = await audio.get(objectKey).catch(() => null);
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await audio.get(objectKey);
+    } catch {
+      const outcome: AudioDurationOutcome = { ok: false, transient: true };
+      durationCache.set(objectKey, outcome);
+      return outcome;
+    }
     const seconds = bytes ? oggOpusSeconds(bytes) : null;
-    durationCache.set(objectKey, seconds);
-    return bytes && seconds !== null ? { bytes, seconds } : null;
+    if (!(bytes && seconds !== null)) {
+      const outcome: AudioDurationOutcome = { ok: false, transient: false };
+      durationCache.set(objectKey, outcome);
+      return outcome;
+    }
+    durationCache.set(objectKey, { ok: true, seconds });
+    return { bytes, ok: true, seconds };
   };
   return {
     durationOf: async (objectKey: string) => {
       const cached = durationCache.get(objectKey);
-      return cached !== undefined
-        ? cached
-        : ((await load(objectKey))?.seconds ?? null);
+      if (cached) {
+        return cached;
+      }
+      const loaded = await load(objectKey);
+      return loaded.ok ? { ok: true, seconds: loaded.seconds } : loaded;
     },
     load,
   };
 }
+
+type PrepareVerdict = "ready" | "transient" | "unavailable";
 
 async function prepareCandidate(
   deps: Pick<OwnerVoiceRecoveryDeps, "config" | "db">,
@@ -194,25 +224,31 @@ async function prepareCandidate(
   model: IdentityModel,
   audioCache: CandidateAudioCache,
   item: ValidatedTurn,
-  budget: { attempts: number; identityDown: boolean },
+  budget: { attempts: number; identityDown: boolean; maxAttempts: number },
   embedSignal: AbortSignal
-): Promise<boolean> {
+): Promise<PrepareVerdict> {
   if (item.hasUsableSample) {
-    return coversRange(
-      await audioCache.durationOf(item.job.objectKey),
-      item.clipped
-    );
+    const duration = await audioCache.durationOf(item.job.objectKey);
+    if (!duration.ok) {
+      return duration.transient ? "transient" : "unavailable";
+    }
+    return coversRange(duration.seconds, item.clipped)
+      ? "ready"
+      : "unavailable";
   }
   if (
     embedSignal.aborted ||
     budget.identityDown ||
-    budget.attempts >= MAX_CANDIDATES
+    budget.attempts >= budget.maxAttempts
   ) {
-    return false;
+    return "transient";
   }
   const loaded = await audioCache.load(item.job.objectKey);
-  if (!loaded || !coversRange(loaded.seconds, item.clipped)) {
-    return false;
+  if (!loaded.ok) {
+    return loaded.transient ? "transient" : "unavailable";
+  }
+  if (!coversRange(loaded.seconds, item.clipped)) {
+    return "unavailable";
   }
   budget.attempts += 1;
   const embedded = await embedCleanRange(
@@ -229,7 +265,7 @@ async function prepareCandidate(
     if (embedded.serviceDown) {
       budget.identityDown = true;
     }
-    return false;
+    return embedded.transient ? "transient" : "unavailable";
   }
   rememberPreparedSample(
     model,
@@ -238,7 +274,18 @@ async function prepareCandidate(
     item.clipped,
     embedded.fresh
   );
-  return true;
+  return "ready";
+}
+
+function toCandidate(item: ValidatedTurn): OwnerVoiceCandidate {
+  return {
+    day: ownerClock(item.startAt).date,
+    end: item.clipped[1],
+    jobId: item.jobId,
+    start: item.clipped[0],
+    turnIndex: item.turnIndex,
+    words: item.words,
+  };
 }
 
 export interface OwnerVoiceRecoveryDeps {
@@ -249,7 +296,7 @@ export interface OwnerVoiceRecoveryDeps {
   mac: Pick<MacSocket, "vouchedThrough">;
 }
 
-export async function ownerVoiceCandidates(
+async function resolveCandidates(
   {
     audio,
     config,
@@ -258,25 +305,36 @@ export async function ownerVoiceCandidates(
     mac,
   }: OwnerVoiceRecoveryDeps,
   inputTurns: OwnerVoiceTurnRef[],
-  signal: AbortSignal
-): Promise<OwnerVoiceCandidate[]> {
+  signal: AbortSignal,
+  exact: boolean
+): Promise<ExactOwnerVoiceCandidates> {
   const model = await readIdentityModel(config, signal);
   if (!model) {
-    return [];
+    return { candidates: [], unavailable: [] };
   }
   const vouched = () => mac.vouchedThrough();
-  const union = deduplicateTurns(inputTurns, maybeYouTurns(db, model, clock()));
-  const eligible = union
-    .flatMap((ref) => {
-      const check = validateTurnDb(
-        db,
-        vouched,
-        model,
-        ref,
-        MIN_OFFERED_CLIP_SAMPLES
-      );
-      return check.ok ? [check.value] : [];
-    })
+  const union = deduplicateTurns(
+    inputTurns,
+    exact ? [] : maybeYouTurns(db, model, clock()),
+    exact ? MAX_EXACT_TURNS : MAX_INPUT_TURNS
+  );
+  const unavailable: OwnerVoiceTurnRef[] = [];
+  const validated: ValidatedTurn[] = [];
+  for (const ref of union) {
+    const check = validateTurnDb(
+      db,
+      vouched,
+      model,
+      ref,
+      MIN_OFFERED_CLIP_SAMPLES
+    );
+    if (check.ok) {
+      validated.push(check.value);
+    } else if (exact && check.transient !== true) {
+      unavailable.push({ jobId: ref.jobId, turnIndex: ref.turnIndex });
+    }
+  }
+  const eligible = validated
     .map((item) => ({
       ...item,
       conversationGroup:
@@ -294,39 +352,54 @@ export async function ownerVoiceCandidates(
   const audioCache = createAudioCache(audio);
   const perConversation = new Map<string, number>();
   const picked: OwnerVoiceCandidate[] = [];
-  const budget = { attempts: 0, identityDown: false };
+  const budget = {
+    attempts: 0,
+    identityDown: false,
+    maxAttempts: exact ? MAX_EXACT_TURNS : MAX_CANDIDATES,
+  };
   const deadlineSignal = AbortSignal.timeout(embedBudgetMs);
   const embedSignal = AbortSignal.any([signal, deadlineSignal]);
   for (const item of eligible) {
-    if (picked.length >= MAX_CANDIDATES || embedSignal.aborted) {
+    if ((!exact && picked.length >= MAX_CANDIDATES) || embedSignal.aborted) {
       break;
     }
     const used = perConversation.get(item.conversationGroup) ?? 0;
-    if (
-      used >= MAX_PER_CONVERSATION ||
-      !(await prepareCandidate(
-        { config, db },
-        vouched,
-        model,
-        audioCache,
-        item,
-        budget,
-        embedSignal
-      ))
-    ) {
+    if (!exact && used >= MAX_PER_CONVERSATION) {
       continue;
     }
-    perConversation.set(item.conversationGroup, used + 1);
-    picked.push({
-      day: ownerClock(item.startAt).date,
-      end: item.clipped[1],
-      jobId: item.jobId,
-      start: item.clipped[0],
-      turnIndex: item.turnIndex,
-      words: item.words,
-    });
+    const verdict = await prepareCandidate(
+      { config, db },
+      vouched,
+      model,
+      audioCache,
+      item,
+      budget,
+      embedSignal
+    );
+    if (verdict === "ready") {
+      perConversation.set(item.conversationGroup, used + 1);
+      picked.push(toCandidate(item));
+    } else if (exact && verdict === "unavailable") {
+      unavailable.push({ jobId: item.jobId, turnIndex: item.turnIndex });
+    }
   }
-  return picked;
+  return { candidates: picked, unavailable };
+}
+
+export async function ownerVoiceCandidates(
+  deps: OwnerVoiceRecoveryDeps,
+  inputTurns: OwnerVoiceTurnRef[],
+  signal: AbortSignal
+): Promise<OwnerVoiceCandidate[]> {
+  return (await resolveCandidates(deps, inputTurns, signal, false)).candidates;
+}
+
+export function exactOwnerVoiceCandidates(
+  deps: OwnerVoiceRecoveryDeps,
+  inputTurns: OwnerVoiceTurnRef[],
+  signal: AbortSignal
+): Promise<ExactOwnerVoiceCandidates> {
+  return resolveCandidates(deps, inputTurns, signal, true);
 }
 
 function commitConfirmedTurn(
