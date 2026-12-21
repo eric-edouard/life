@@ -1332,6 +1332,7 @@
     }
   },
   {
+    "hasLiveDefault": true,
     "key": "agentService.roleSelections",
     "label": "Ask Life model",
     "section": "agents",

@@ -869,6 +869,41 @@ test("Ask Life inherits setup and only changes through a confirmed catalog choic
     expect(readSettings().agentService?.roleSelections).toEqual({
       main: agent,
     });
+    await expect(
+      changeSetting([{ key, value: null }], "test", "tap")
+    ).rejects.toThrow("Are you sure?");
+    choices.mockReturnValue({
+      at: "2026-01-01T11:00:00Z",
+      instances: [
+        {
+          instanceId: "codex",
+          driver: "codex",
+          label: "Codex",
+          models: [
+            {
+              id: "small",
+              name: "Small",
+              options: [
+                {
+                  id: "effort",
+                  type: "select",
+                  label: "Effort",
+                  role: "reasoning",
+                  values: [{ id: "medium", label: "Medium" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const inherited = await readSettingsView({ key }, () =>
+      Promise.resolve(new Map())
+    );
+    expect(inherited.settings[0]?.choices?.[1]).toEqual({
+      label: "Codex · Small · Default effort",
+      value: { main: agent },
+    });
     await set(key, null);
     expect(readSettings().agentService).toEqual({ setupProvider: "codex" });
   } finally {

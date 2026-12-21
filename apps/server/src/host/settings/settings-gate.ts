@@ -571,6 +571,26 @@ const overlayRowOf = (
           ? "Claude from setup"
           : "None";
     const choices = selectionChoicesOf(catalog);
+    // A saved model can inherit effort even when the menu only offers explicit efforts.
+    const saved =
+      d.key === "agentService.roleSelections"
+        ? service?.roleSelections?.main
+        : service?.defaultSelection;
+    if (
+      saved?.model &&
+      !saved.options?.length &&
+      choices.some(
+        ({ value }) =>
+          value.instanceId === saved.instanceId &&
+          value.model === saved.model &&
+          ("options" in value || saved.options !== undefined)
+      )
+    ) {
+      choices.unshift({
+        label: `${selectionLabelOf(saved, catalog)} · Default effort`,
+        value: { ...saved, model: saved.model },
+      });
+    }
     if (d.key === "agentService.roleSelections") {
       // Ask Life is the only standing role. Keep the existing page and write rules, including reset confirmation.
       const inherited =

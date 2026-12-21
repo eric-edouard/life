@@ -2545,6 +2545,7 @@
         "what": "Choose a different model just for Ask Life. Other agents keep their usual model."
       },
       "isChanged": false,
+      "hasLiveDefault": true,
       "key": "agentService.roleSelections",
       "label": "Ask Life model",
       "rules": ["leaves"],
