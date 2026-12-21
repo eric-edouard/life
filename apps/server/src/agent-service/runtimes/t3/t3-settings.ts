@@ -1,0 +1,155 @@
+import { existsSync, readFileSync } from "node:fs";
+
+import { z } from "zod";
+
+import { writePrivate } from "../../../core/secret";
+import { READS_THREAD } from "../send-guard";
+
+// The settings Life holds in the embedded T3 server's own settings file (`<base>/userdata/settings.json`, T3's server settings file,
+// `apps/server/src/config.ts` at the pin): each upstream feature that would start work without a turn Life authorized,
+// or reach the network at idle beyond provider upkeep, kept off by configuration (no patch). Written before every launch
+// over whatever the file holds, so no client of the server can leave one on. Citations are to
+// `packages/contracts/src/settings.ts` at the pin (`ServerSettings`) unless named. Provider instances, their checks and
+// updates are T3's own (the owner's direction of 19 Dec 2026: T3 owns setup, sign-in, installs, updates and the
+// catalog): Life writes none of them; he turns instances on or off, signs in and updates from setup's Agents page
+// (`t3-provider-setup.ts`), through T3's own calls.
+
+/** Thread id prefix of Life's main-session threads: the only threads T3 predicts prompt suggestions for (patch 0010). */
+export const MAIN_THREAD = "life-main-";
+
+/** Each key Life sets, and why. */
+export const T3_SETTINGS_LIFE_HOLDS = {
+  // Usage-limit recovery never restarts a thread on its own (line 1586).
+  autoResumeLimitedThreads: false,
+  // No `git fetch` in the background: the battery-saver profile sets its interval to 0
+  // (`packages/shared/src/backgroundActivitySettings.ts:46-49`).
+  backgroundActivity: { profile: "battery-saver" },
+  // Compact Codex context asynchronously beside turns (scoped to Codex only by patch 0011).
+  backgroundCompactionDrivers: ["codex"],
+  backgroundCompactionEnabled: true,
+  // A run cut by a restart is never continued by T3 (line 1503, on by default upstream).
+  continueThreadsAfterServerUpdate: false,
+  // No authenticated client reaches other loopback ports through T3 (line 1515, on by default upstream).
+  enablePreviewTunnel: false,
+  // No OTLP export: no traces, metrics or logs address (`packages/contracts/src/settings.ts:1121-1125`).
+  observability: { otlpLogsUrl: "", otlpMetricsUrl: "", otlpTracesUrl: "" },
+  // No guest sharing or MCP gateway (lines 1603, 1622).
+  guestSharingEnabled: false,
+  mcpGatewayEnabled: false,
+  // Prevent Claude's resume_return AskUserQuestion dialog (which Life does not answer) while leaving native auto-compaction intact.
+  idleCompaction: "off",
+  // Hold an OS sleep inhibitor while any run is active (upstream default; explicitly held).
+  keepAwakeWhileAgentsWork: true,
+  // Predict the owner's next prompt on main-session threads only (line 1616; scoped by Life's T3 patch 0010).
+  promptSuggestionsEnabled: true,
+  promptSuggestionsOnThreads: [MAIN_THREAD],
+  // No workflow runs (line 1610).
+  workflowsEnabled: false,
+  // Life's T3 patch 0006: no hook or plugin of his own Claude Code, Codex or Pi home runs in an agent's session; his
+  // instruction files, skills and MCP servers stay (the owner's rulings of 17 Dec 2026 for Codex, 18 Dec for Claude).
+  personalHooksAndPlugins: false,
+  // Life's T3 patch 0006: a `reads` turn's thread runs with Codex's hosted web search off: its open-page fetch would let
+  // work a stranger's words started send what it read to any address (Claude's reads turn refuses its WebSearch too).
+  hostedWebSearchOffThreads: [READS_THREAD],
+} as const;
+
+/** What the server stored: any object; anything else is replaced whole. */
+const storedSettings = z.record(z.string(), z.unknown());
+
+/**
+ * What Life runs on the server beyond keeping features off (`t3-runtime.ts` gives it): the MCP servers every session
+ * gets (T3's `McpServers`) and the send guard as T3's tool hooks (`settings.toolHooks`, Life's T3 patch 0004).
+ */
+export interface T3LifeSettings {
+  autoUpdateProviders?: boolean;
+  backgroundCompaction?: boolean;
+  keepAwake?: boolean;
+  mcpServers: Record<string, unknown>;
+  promptSuggestions?: boolean;
+  toolHooks: unknown[];
+}
+
+/**
+ * The keys a project's override never sets: Life's holds and its MCP servers (T3's `mcpServers` is project-scoped:
+ * an override could switch Life's bridges off). T3 reads `toolHooks` from the server's settings alone.
+ */
+const PROJECT_HELD_KEYS = new Set([
+  ...Object.keys(T3_SETTINGS_LIFE_HOLDS),
+  "mcpServers",
+]);
+
+/**
+ * `overrides` (T3's `projectSettingsOverrides`) without any key Life holds in any project: a project's override
+ * could otherwise undo a hold, like switching Life's MCP servers off or continuing runs cut by a restart
+ * (`PROJECT_SCOPED_SERVER_SETTING_KEYS`; the owner's app may write project settings, `T3_OWNER_PAIRING_SCOPES`). Pure.
+ */
+const projectOverridesOf = (overrides: unknown): unknown => {
+  const parsed = storedSettings.safeParse(overrides);
+  if (!parsed.success) {
+    return overrides;
+  }
+  return Object.fromEntries(
+    Object.entries(parsed.data).map(([project, o]) => {
+      const each = storedSettings.safeParse(o);
+      if (!each.success) {
+        return [project, o];
+      }
+      return [
+        project,
+        Object.fromEntries(
+          Object.entries(each.data).filter(
+            ([key]) => !PROJECT_HELD_KEYS.has(key)
+          )
+        ),
+      ];
+    })
+  );
+};
+
+/** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own). Pure. */
+export function t3SettingsOf(
+  current: unknown,
+  life: T3LifeSettings = { mcpServers: {}, toolHooks: [] }
+): Record<string, unknown> {
+  const parsed = storedSettings.safeParse(current);
+  const stored: Record<string, unknown> = parsed.success ? parsed.data : {};
+  return {
+    ...stored,
+    ...("projectSettingsOverrides" in stored
+      ? {
+          projectSettingsOverrides: projectOverridesOf(
+            stored.projectSettingsOverrides
+          ),
+        }
+      : {}),
+    ...T3_SETTINGS_LIFE_HOLDS,
+    ...(life.autoUpdateProviders === undefined
+      ? {}
+      : { autoUpdateProviders: life.autoUpdateProviders }),
+    backgroundCompactionEnabled:
+      life.backgroundCompaction ??
+      T3_SETTINGS_LIFE_HOLDS.backgroundCompactionEnabled,
+    keepAwakeWhileAgentsWork:
+      life.keepAwake ?? T3_SETTINGS_LIFE_HOLDS.keepAwakeWhileAgentsWork,
+    promptSuggestionsEnabled:
+      life.promptSuggestions ?? T3_SETTINGS_LIFE_HOLDS.promptSuggestionsEnabled,
+    mcpServers: life.mcpServers,
+    toolHooks: life.toolHooks,
+  };
+}
+
+/** Writes Life's settings into the server's settings file `file`, private to this user. */
+export function writeT3Settings(file: string, life?: T3LifeSettings) {
+  let current: unknown = {};
+  if (existsSync(file)) {
+    try {
+      current = JSON.parse(readFileSync(file, "utf-8"));
+    } catch {
+      current = {};
+    }
+  }
+  writePrivate(
+    file,
+    `${JSON.stringify(t3SettingsOf(current, life), null, 2)}\n`
+  );
+}
