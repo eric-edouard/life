@@ -80,7 +80,8 @@ type LogKind =
   | "sync.pull"
   | "trigger.missed"
   | "voice.write"
-  | "watch.exact_alerts";
+  | "watch.exact_alerts"
+  | "windows.never-sleep.restore-failed";
 
 /** A run event's line (`run.start`, `run.entered`, `run.end`, `run.error`): every one names its step. */
 export interface LogEvent {
