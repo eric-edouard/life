@@ -510,6 +510,15 @@ public final class LifeThread {
                             || (!askKey.isEmpty && record.askKey == askKey))
                 })
             else { continue }
+            // The same failed ask can become resumable after a reset, or blocked again.
+            // Keep its local identity and never turn it into a fresh send.
+            if pending[index].phase == .failed, let error = record.error,
+                record.isBlocked == true || record.canContinue == true
+            {
+                pending[index].entry = record.id
+                pending[index].why = error
+                pending[index].code = record.isBlocked == true ? .blocked : .interrupted
+            }
             pending[index].handed = record.handed
             if let receipt = record.memoryReceipt { pending[index].memoryReceipt = receipt }
         }

@@ -301,6 +301,11 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
         #"{"id":12,"at":"2026-03-01T10:00:00Z","words":"Check calendar","error":"Codex reached its 5-hour limit until today at 18:00. Continue to try again.","canContinue":true,"handed":[],"refs":[],"reactions":[]}"#
     thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(unlockedJson.utf8))])
     #expect(thread.entries.first?.isBlocked == false && thread.entries.first?.isInterrupted == true)
+    #expect(thread.entries.first?.id == askId)
+    #expect(thread.entries.first?.failure.contains("Continue to try again") == true)
+    thread.adopt([blockedWire])
+    #expect(thread.entries.first?.isBlocked == true && thread.entries.first?.canAskAgain == false)
+    #expect(life.askedRequests.withLock(\.count) == 1)
 }
 
 @MainActor @Test func deletionBeforeIdentityDropsLateReplyAndKeepsUnsentNeighbor() async throws {

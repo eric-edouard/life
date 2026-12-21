@@ -112,7 +112,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             "fix",
             "agent", "setting", "status", "face_id",
         ])
-    #expect(try quoted("wire/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
+    #expect(try quoted("wire/main-session-wire.ts", /code\?:\s+([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/outputs/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)

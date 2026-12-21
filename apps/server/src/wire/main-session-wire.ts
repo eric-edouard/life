@@ -666,7 +666,6 @@ export type MainSessionAnswer =
       text: string;
     }
   | {
-      // oxfmt-ignore -- keep single-line space after `code?:` for LifesEnumsTests.swift parity regex
       code?:
         | "agent_service_off"
         | "agent_service_unreachable"
