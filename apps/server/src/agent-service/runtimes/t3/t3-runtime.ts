@@ -46,7 +46,11 @@ import type {
 } from "./t3-provider-setup";
 import { runProviderSetup } from "./t3-provider-setup";
 import type { T3LifeSettings, T3Server } from "./t3-server";
-import { REAL_T3_SERVER_DEPS, startT3Server } from "./t3-server";
+import {
+  REAL_T3_SERVER_DEPS,
+  startT3Server,
+  T3ServerRefused,
+} from "./t3-server";
 import { readT3With, t3BridgeSecret, t3ThreadRecordOf } from "./t3-tool-claims";
 import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
@@ -712,6 +716,12 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       try {
         ({ client } = await up());
       } catch (error) {
+        // Only a known availability failure is resumable; anything else stays generic.
+        if (
+          !(error instanceof T3CallFailed || error instanceof T3ServerRefused)
+        ) {
+          throw error;
+        }
         return {
           detail: `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`,
           refusal: { reason: "check_unavailable" },

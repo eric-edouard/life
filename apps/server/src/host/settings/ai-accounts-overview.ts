@@ -175,7 +175,8 @@ export const accountLabelOf = (
   const known = catalog?.instances.find(
     (instance) => instance.instanceId === instanceId
   )?.label;
-  if (known !== undefined && known !== "") {
+  // A custom account label may be an email: the shared read never carries one.
+  if (known !== undefined && known !== "" && !known.includes("@")) {
     return known;
   }
   if (instanceId === "codex") {
@@ -187,7 +188,9 @@ export const accountLabelOf = (
   if (instanceId === "pi") {
     return "Pi";
   }
-  return instanceId ?? "Your account";
+  return instanceId !== undefined && !instanceId.includes("@")
+    ? instanceId
+    : "Your account";
 };
 
 /** One-sentence limit summary for an active T3 usage window. */

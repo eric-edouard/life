@@ -21,7 +21,7 @@ import {
   encodeStoredFailure,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
-import { readAIAccountsOverview } from "./ai-accounts-overview";
+import { accountLabelOf, readAIAccountsOverview } from "./ai-accounts-overview";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
 // Synthetic acceptance cases 3, 4, 5, 6, 7, 8, 9, 11 for the shared AI accounts overview projection.
@@ -509,4 +509,19 @@ test("case-9-combined-setup-and-no-emails: OpenRouter memory + Claude agents bot
   } finally {
     spy.mockRestore();
   }
+});
+
+test("case-9b-email-shaped-account-label: a custom account label that is an email never reaches the shared read", () => {
+  const choices = baseCatalog({
+    instances: [
+      {
+        driver: "codex",
+        instanceId: "codex_2",
+        label: "someone@example.test",
+        models: [],
+      },
+    ],
+  });
+  expect(accountLabelOf(choices, "codex_2")).toBe("codex_2");
+  expect(accountLabelOf(undefined, "x@example.test")).toBe("Your account");
 });

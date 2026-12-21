@@ -10,6 +10,7 @@ import { readLifeConversation } from "../../host/owner-requests/life-thread";
 import type { Runtime } from "../runtimes/contract";
 import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { t3RuntimesOf } from "../runtimes/t3/t3-runtime";
+import { T3ServerRefused } from "../runtimes/t3/t3-server";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { fakeT3Runtime as fakeT3 } from "../test-support/t3-runtime-harness";
@@ -480,5 +481,64 @@ test("p0-1-block-raw-text-never-reaches-owner: raw provider text from blockOf is
     rmSync(AGENT_SERVICE_STORE, { force: true });
     reports.mockRestore();
     logged.mockRestore();
+  }
+});
+
+test("p0-1-unexpected-startup-error-stays-generic: an unexpected T3 startup failure is not check_unavailable", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+      },
+    });
+    const harness = fakeT3();
+    t.agentService.runtimes = {};
+    t.agentService.instances = t3RuntimesOf({
+      ...harness.deps,
+      prepare: () => Promise.reject(new Error("INTERNAL_STARTUP_BUG")),
+    });
+    const answer = await askLife(
+      t.agentService,
+      { key: "startup-unexpected", words: "Check my day" },
+      () => undefined
+    );
+    expect(answer).toMatchObject({ kind: "error", what: COULD_NOT_START });
+    expect("code" in answer ? answer.code : undefined).toBeUndefined();
+    expect(JSON.stringify(answer)).not.toContain("INTERNAL_STARTUP_BUG");
+    expect(reports.mock.calls.at(-1)?.[1]).toBe("ask_start_failed");
+  } finally {
+    reports.mockRestore();
+  }
+});
+
+test("p0-1-startup-refused-is-check-unavailable: a known T3 startup refusal stays resumable", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+      },
+    });
+    const harness = fakeT3();
+    t.agentService.runtimes = {};
+    t.agentService.instances = t3RuntimesOf({
+      ...harness.deps,
+      prepare: () => Promise.reject(new T3ServerRefused("port taken")),
+    });
+    await askLife(
+      t.agentService,
+      { key: "startup-refused", words: "Check my day" },
+      () => undefined
+    );
+    expect(reports.mock.calls.at(-1)?.[1]).toBe(
+      "ask_refused_check_unavailable"
+    );
+  } finally {
+    reports.mockRestore();
   }
 });
