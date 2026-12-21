@@ -174,6 +174,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self else { return false }
             return await self.life.thread.actOnNotification(action, route: route, paired: self.life.pairedLife)
         }
+        capture.notifier.threadArrived = { [weak self] pushId in
+            await self?.life.showPushedExchange(pushId: pushId)
+        }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {
                 return false
@@ -317,6 +320,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     private func threadCached() async {
+        // What the extension kept shows at once, whether or not a "Hey Life" ask waits on it.
+        life.adoptNotifiedExchanges()
         guard let ask = life.thread.heyLife.shown, !Self.isSettled(ask) else { return }
         appEvent("hey_life.thread_cached", ["state": ask.hasEntry ? "entry" : "noEntry"])
         await life.refreshItems()

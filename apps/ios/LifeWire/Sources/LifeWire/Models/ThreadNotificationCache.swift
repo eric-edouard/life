@@ -72,6 +72,17 @@ public enum ThreadNotificationCache {
         }
     }
 
+    /// Every unexpired exchange kept for this pairing, oldest first: what the thread shows the moment a push lands or
+    /// the app comes forward, before its own read.
+    public static func recent(
+        origin: URL, clientID: String, from defaults: UserDefaults, now: Date = .now
+    ) -> [CachedThreadExchange] {
+        let originKey = origin.absoluteString
+        return decodeExchanges(from: defaults).filter {
+            $0.origin == originKey && $0.clientID == clientID && now.timeIntervalSince($0.savedAt) <= exchangeTTL
+        }
+    }
+
     public static func clearExchanges(in defaults: UserDefaults) {
         defaults.removeObject(forKey: exchangesKey)
     }

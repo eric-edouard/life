@@ -31,6 +31,9 @@ final class IncidentNotifier: NSObject {
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
     var cardArrived: (() -> Void)?
+    /// A thread push arrived while the app is in front: returns once the thread shows it (`LifeStore.showPushedExchange`),
+    /// so its banner never comes first. Set by the app delegate.
+    var threadArrived: ((_ pushId: String?) async -> Void)?
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
     var answer: ((RequestForOwner, AnswerRequest, PairedLife) async -> (word: String, line: String))?
@@ -266,17 +269,18 @@ final class IncidentNotifier: NSObject {
 
 extension IncidentNotifier: UNUserNotificationCenterDelegate {
     /// On the main actor, as `didReceive`: a card's push also has the inbox read again, and still presents as a native
-    /// banner with sound and badge while Life is open.
+    /// banner with sound and badge while Life is open; a thread push presents once the open thread shows it.
     func userNotificationCenter(
         _: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         switch NotificationRoute(userInfo: notification.request.content.userInfo) {
         case nil, .appointment, .pendant: break
-        case .thread:
+        case .thread(let pushId, _, _, _):
+            // The phone's own "Life is listening…" shows at once; Life's push waits for the open thread to show it.
             if notification.request.identifier != HeyLifeLocalFeedback.id {
                 await MainActor.run { HeyLifeLocalFeedback.clear() }
+                await threadArrived?(pushId)
             }
-            await MainActor.run { cardArrived?() }
         default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]

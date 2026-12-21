@@ -54,6 +54,28 @@ struct ThreadNotificationCacheTests {
                 pushId: "p1", origin: originA, clientID: "c1", from: defaults, now: now) == nil)
     }
 
+    @Test("recent lists this pairing's unexpired exchanges only, oldest first")
+    func recentIsPairingScopedAndFresh() throws {
+        let defaults = freshDefaults()
+        let origin = URL(string: "https://a.example")!
+        let now = Date(timeIntervalSince1970: 1_700_000_100)
+        func keep(_ pushId: String, origin: String = "https://a.example", client: String = "c1", at: Date) throws {
+            ThreadNotificationCache.keep(
+                CachedThreadExchange(
+                    pushId: pushId, origin: origin, clientID: client, savedAt: at, matchedEntryId: 1,
+                    entries: [try sampleEntry(id: 1, answer: "Sunny")]),
+                in: defaults, now: at)
+        }
+        try keep("old", at: now.addingTimeInterval(-ThreadNotificationCache.exchangeTTL - 1))
+        try keep("p1", at: now.addingTimeInterval(-5))
+        try keep("other-life", origin: "https://b.example", at: now)
+        try keep("other-client", client: "c2", at: now)
+        try keep("p2", at: now)
+
+        let recent = ThreadNotificationCache.recent(origin: origin, clientID: "c1", from: defaults, now: now)
+        #expect(recent.map(\.pushId) == ["p1", "p2"])
+    }
+
     @Test("pending spoken wake record respects pairing scope and lasts as long as a wake waits for news")
     func pendingWakeScopeAndTTL() {
         let defaults = freshDefaults()

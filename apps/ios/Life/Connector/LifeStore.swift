@@ -271,10 +271,13 @@ final class LifeStore {
 
     // MARK: Reads
 
-    /// Coming forward: the thread's cards, unless read in the last 30 s (a card's push says what changed since). The
-    /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
+    /// Coming forward: the notified exchanges at once, then the thread's cards, unless read in the last 30 s (a card's
+    /// push says what changed since). The design catalog is read beside it, never ahead: a slow catalog read never
+    /// holds the thread or a queued answer.
     func refreshOnForeground() async {
         restoreProtectedCachesIfNeeded()
+        // An answer whose notification came while away shows at once, not after the read below.
+        adoptNotifiedExchanges()
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
@@ -350,6 +353,37 @@ final class LifeStore {
             thread.scroll.go(.bottom)
         }
     }
+
+    /// Merges every exchange the notification extension kept for this pairing (`ThreadNotificationCache.recent`) into the
+    /// thread, at once and without a read: the pushIds it held.
+    @discardableResult
+    func adoptNotifiedExchanges() -> Set<String> {
+        guard let endpoint = tokens.load()?.endpoint else { return [] }
+        let kept = ThreadNotificationCache.recent(
+            origin: endpoint.origin, clientID: endpoint.clientID, from: AppGroup.defaults, now: now())
+        for exchange in kept { thread.mergeNotifiedEntries(exchange.entries) }
+        return Set(kept.map(\.pushId))
+    }
+
+    /// A thread push while the app is in front, before its banner shows: the extension's kept exchange at once; without
+    /// one (its read failed), Life's read, waited for up to `pushedReadWait` so the banner never shows an answer the
+    /// open thread doesn't. The read is never cancelled by the wait.
+    func showPushedExchange(pushId: String?) async {
+        if let pushId, adoptNotifiedExchanges().contains(pushId) {
+            Task { await refreshItems() }
+            return
+        }
+        let read = Task { await refreshItems() }
+        let wait = Self.pushedReadWait
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await read.value }
+            group.addTask { try? await Task.sleep(for: wait) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
+    static let pushedReadWait: Duration = .seconds(3)
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.

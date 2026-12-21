@@ -677,6 +677,30 @@ public final class LifeThread {
         _ = revealEntry(targetID, calendar: calendar)
     }
 
+    /// Brings in what a thread notification read (`NotificationService`'s kept exchange) and the thread lacks, without
+    /// revealing or scrolling: a push landing while the thread is open, or the app coming forward after one, shows Life's
+    /// answer no later than its notification, before the app's own read. An entry already settled here stays as it is
+    /// (only a read updates it); one missing or still working takes the kept one.
+    public func mergeNotifiedEntries(_ incoming: [ThreadWireEntry]) {
+        restoreIfNeeded()
+        let existing = Dictionary(uniqueKeysWithValues: wire.map { ($0.id, $0) })
+        let taken = incoming.compactMap { entry -> ThreadWireEntry? in
+            guard !deletedIDs.contains(entry.id) else { return nil }
+            guard let current = existing[entry.id] else { return entry }
+            guard current.answeredAt == nil, current.answer == nil, current.error == nil else { return nil }
+            let merged = Self.mergeCachedEntry(entry, over: current)
+            return merged == current ? nil : merged
+        }
+        guard !taken.isEmpty else { return }
+        let previousNewest = wire.last?.at ?? .distantPast
+        if !isAtBottom, taken.contains(where: { existing[$0.id] == nil && $0.at >= previousNewest }) {
+            keepsBottomOnGrowth = false
+        }
+        let ids = Set(taken.map(\.id))
+        wire = (wire.filter { !ids.contains($0.id) } + taken).sorted { $0.at < $1.at }
+        save()
+    }
+
     /// Merges a targeted single-exchange read without discarding the cache, then reveals and scrolls to it.
     public func adoptFocusedExchange(_ read: ThreadRead, calendar: Calendar = .current) {
         let incoming = read.entries.filter { !deletedIDs.contains($0.id) }

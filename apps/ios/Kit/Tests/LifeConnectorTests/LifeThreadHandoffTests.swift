@@ -115,3 +115,43 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
     thread.adopt([answeredFresh])
     #expect(thread.activityID == secondRow.id)
 }
+
+/// Life's answer reached the phone as a notification while the open thread still showed the spoken ask working: the
+/// thread takes the answer the notification extension kept the moment the push lands (or the app comes forward), with
+/// no read, and never moves the reader's scroll or regresses an entry a read already settled.
+@MainActor @Test func notifiedAnswerShowsInTheOpenThreadBeforeAnyRead() throws {
+    let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    let settled = try decodeWireEntry(
+        #"{"id":1,"at":787924800,"words":"Old ask","answer":"Read answer","answeredAt":787924805,"handed":[],"reactions":[{"by":"owner","with":"👍"}],"refs":[]}"#
+    )
+    let working = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","handed":[],"reactions":[],"refs":[]}"#
+    )
+    thread.adopt([settled, working])
+    thread.isAtBottom = false
+    #expect(thread.entries.first { $0.entry == 2 }?.phase == .sending)
+
+    let staleSettled = try decodeWireEntry(
+        #"{"id":1,"at":787924800,"words":"Old ask","answer":"Kept answer","answeredAt":787924805,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    let answered = try decodeWireEntry(
+        #"{"id":2,"at":787924902,"askKey":"entry_abc","words":"Hey Life, weather?","answer":"Sunny.","answeredAt":787924908,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    let followUp = try decodeWireEntry(
+        #"{"id":3,"at":787924909,"words":"And tomorrow?","answer":"Rain.","answeredAt":787924911,"handed":[],"reactions":[],"refs":[]}"#
+    )
+    thread.mergeNotifiedEntries([staleSettled, answered, followUp])
+
+    let row = try #require(thread.entries.first { $0.entry == 2 })
+    #expect(row.phase == .answered)
+    #expect(row.answer == "Sunny.")
+    #expect(thread.entries.contains { $0.entry == 3 && $0.answer == "Rain." })
+    // What a read settled stays as it read it.
+    let old = try #require(thread.entries.first { $0.entry == 1 })
+    #expect(old.answer == "Read answer")
+    #expect(old.ownerReaction == "👍")
+    // Scrolled up: new rows never pull the reader down, and nothing is revealed.
+    #expect(!thread.keepsBottomOnGrowth)
+    #expect(!thread.hasPendingExchangeReveal)
+}
