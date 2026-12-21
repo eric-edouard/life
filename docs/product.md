@@ -127,9 +127,10 @@ that only delays the ask (the pendant dropped, offline, the computer not answeri
 keeps it, and Life's entry moves it on once his words get through; an answer stays 5 minutes, a final reason 15, or
 until he swipes it away. With no news it says so (before an entry after 3 minutes, while answering after 10).
 Elsewhere (iOS refuses a start in the background) one notification says the same, replaced in place, gone by itself
-15 minutes after its last change. In the app the thread's bubble, and the toast away from the thread (a reason at
-reading weight, its action as the bubble's pill), draw the same words and mark (`HeyLifePresentation`,
-`HeyLifeMark`).
+15 minutes after its last change. In the app his own "Hey Life…" bubble says it inside, under his words, until
+Life's entry lands (listening, transcribing, or a reason with its pill; never on Life's side, which shows only Life's
+work), and the toast away from the thread (a reason at reading weight, its action as the bubble's pill) draws the
+same words and mark (`HeyLifePresentation`, `HeyLifeMark`).
 
 ### iPhone updates
 

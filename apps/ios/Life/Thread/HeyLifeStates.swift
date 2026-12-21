@@ -40,7 +40,8 @@
                         let ask = Self.ask(sample.phase, level: sample.level)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text(sample.name).font(.caption.monospaced()).foregroundStyle(Palette.faint)
-                            HeyLifeBubble(ask: ask)
+                            // As the thread: his bubble only before an entry; after it, the entry's row shows it.
+                            if !ask.hasEntry { HeyLifeBubble(ask: ask) }
                             HeyLifeLockScreen(shown: HeyLifePresentation(ask))
                                 .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
                         }

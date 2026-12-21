@@ -1,3 +1,4 @@
+import Glance
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -12,6 +13,9 @@ struct ThreadTurnQuestion: View {
     var files: [ThreadFile] = []
     var state = State.sent
     var reaction: Reaction?
+    /// A "Hey Life" ask with no entry yet: where it is (listening, transcribing, or why it ended), inside his own
+    /// bubble under his words. Life's side shows only Life's work.
+    var heyLife: HeyLifePresentation?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
@@ -49,18 +53,21 @@ struct ThreadTurnQuestion: View {
     }
 
     private var question: some View {
-        Text(showsCapture ? words : (spoken?.opening ?? words)).font(.ownerMessage).foregroundStyle(foreground)
-            .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
-            .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
-            .card(background)
-            // A long press lifts the bubble with the system's menu.
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
-            .contextMenu {
-                Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
-                if let fillAsk {
-                    Button("Edit and ask again") { fillAsk(words) }
-                }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            Text(showsCapture ? words : (spoken?.opening ?? words)).font(.ownerMessage).foregroundStyle(foreground)
+            if let heyLife { HeyLifeStatus(shown: heyLife, foreground: foreground) }
+        }
+        .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
+        .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
+        .card(background)
+        // A long press lifts the bubble with the system's menu.
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
+        .contextMenu {
+            Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
+            if let fillAsk {
+                Button("Edit and ask again") { fillAsk(words) }
             }
+        }
     }
 
     /// His files, then his words: one question, which a failed one's tap asks again and Life's reaction marks.
@@ -111,5 +118,37 @@ struct ThreadTurnQuestion: View {
         }
         .padding(.leading, catalog.number("owner.inset"))
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// Where his "Hey Life" ask is, as his bubble says it: the mark beside `HeyLifePresentation`'s title, its subline and
+/// its one action. The same words the Live Activity and the toast draw.
+private struct HeyLifeStatus: View {
+    let shown: HeyLifePresentation
+    let foreground: Color
+
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+            HeyLifeMark(shown, size: 16)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text(shown.title).font(.threadCaption).foregroundStyle(foreground)
+                    .contentTransition(.opacity)
+                if let subline = shown.subline {
+                    Text(subline).font(.threadCaption).foregroundStyle(foreground.opacity(0.6))
+                        .transition(.opacity)
+                }
+                if let action = shown.action {
+                    // The action's screen, by the same link the Lock Screen opens.
+                    ActionPill(title: action.label, isFilled: false) { openURL(shown.link) }
+                        .transition(.opacity)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .animation(reduceMotion ? Motion.yields : Motion.morph, value: shown)
+        .accessibilityElement(children: .combine)
     }
 }
