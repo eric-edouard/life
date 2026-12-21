@@ -840,7 +840,7 @@ extension OmiDrain {
 
 /// The updater on a real coordinator and a simulated Omi and upload: Life stays off the link while it runs, every end
 /// lets go of the drain, and only a revision read on a link after the restart says how it ended.
-@MainActor @Suite(.timeLimit(.minutes(1))) struct OmiUpdateGlue {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct OmiUpdateGlue {
     /// An MCUboot header for 3.0.26 with an empty body.
     static let image: (url: URL, header: MCUbootImage) = {
         var bytes = [UInt8](repeating: 0, count: 32)
@@ -873,6 +873,7 @@ extension OmiDrain {
     /// Passes time, half a second a look, until `condition` holds.
     private func until(_ harness: OmiHarness, _ condition: () async -> Bool) async -> Bool {
         await soon {
+            if await condition() { return true }
             await harness.clock.advance(by: .milliseconds(500))
             return await condition()
         }
@@ -880,10 +881,10 @@ extension OmiDrain {
 
     /// `eventually` on the main actor, where the updater lives.
     private func soon(_ condition: () async -> Bool) async -> Bool {
-        let deadline = ContinuousClock.now + .seconds(20)
+        let deadline: ContinuousClock.Instant = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline {
             if await condition() { return true }
-            do { try await Task.sleep(for: .milliseconds(1)) } catch { return false }
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
         }
         return await condition()
     }

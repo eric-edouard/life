@@ -70,6 +70,7 @@ public final class OmiFirmwareUpdater {
     /// Time since the update started, counted in its ticks.
     @ObservationIgnored private var elapsed: Duration = .zero
     @ObservationIgnored private var upload: (any OmiImageUpload)?
+    @ObservationIgnored private var runTask: Task<Void, Never>?
     /// The drain is held for this update or setup's question, until `endHold`.
     @ObservationIgnored private var isHolding = false
     /// First setup waits for the firmware gate's word on the first link after this (`DrainCoordinator.linksUp`).
@@ -171,13 +172,14 @@ public final class OmiFirmwareUpdater {
         linksBeforeUpdate = .max
         isHolding = true
         send("started")
-        Task {
+        runTask?.cancel()
+        runTask = Task {
             await drain?.holdForFirmwareUpdate()
             // Life's own link goes first, and the Omi gets a moment before the uploader's (Omi's `prepareDFU`).
             linksBeforeUpdate = await drain?.releaseLinkForFirmwareUpdate() ?? .max
-            let ticks = Task { while await pause(.seconds(1)) { tick() } }
+            let ticks: Task<Void, Never> = Task { while await pause(.seconds(1)) { tick() } }
             defer { ticks.cancel() }
-            guard await pause(.seconds(2)), state.isRunning else { return }
+            guard !Task.isCancelled, await pause(.seconds(2)), state.isRunning else { return }
             do {
                 upload = try makeUpload(peripheral, image.url)
             } catch {
@@ -190,9 +192,9 @@ public final class OmiFirmwareUpdater {
                 if !state.isRunning { break }
             }
             // A stream that ended without its last word: the uploader stopped.
-            if !run.hasUploaderEnded, state.isRunning { apply(.uploaderEnded(failed: true)) }
+            if !Task.isCancelled, !run.hasUploaderEnded, state.isRunning { apply(.uploaderEnded(failed: true)) }
             // Restarting: the next link reads its version (`observe`); its ticks bound the wait.
-            while state.isRunning, await pause(.seconds(1)) { /* wait for restart */  }
+            while !Task.isCancelled, state.isRunning, await pause(.seconds(1)) { /* wait for restart */  }
         }
     }
 
@@ -263,6 +265,8 @@ public final class OmiFirmwareUpdater {
         // Every end lets go: of the uploader still running, and of the drain.
         upload?.cancel()
         upload = nil
+        runTask?.cancel()
+        runTask = nil
         endHold(afterUpdate: state != .uploadFailed(timedOut: false) && state != .uploadFailed(timedOut: true))
         switch state {
         case .installed:
