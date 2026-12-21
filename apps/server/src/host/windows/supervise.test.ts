@@ -822,7 +822,9 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     const opened: (string | undefined)[] = [];
     const errors: unknown[] = [];
     const opener = startupSetupOpenerOf({
-      onError: (err) => errors.push(err),
+      onError: (err) => {
+        errors.push(err);
+      },
       open: (step) => {
         opened.push(step);
         return Promise.resolve(true);
@@ -904,7 +906,9 @@ describe("D2 instant Windows startup setup open and recovery", () => {
     const errors: unknown[] = [];
     let attempts = 0;
     const opener = startupSetupOpenerOf({
-      onError: (err) => errors.push(err),
+      onError: (err) => {
+        errors.push(err);
+      },
       open: () => {
         attempts += 1;
         return Promise.resolve(false);

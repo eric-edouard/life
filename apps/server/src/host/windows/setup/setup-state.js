@@ -216,6 +216,9 @@ export function aiCommand() {
   }
   const email = S.email.trim();
   const cleaned = cleanPhone(S.phone);
+  const { keepsAwake } = /** @type {{ keepsAwake?: boolean }} */ (
+    /** @type {unknown} */ (S)
+  );
   return [
     "init",
     "--name",
@@ -225,7 +228,7 @@ export function aiCommand() {
     "--language",
     memoryLanguage(),
     "--never-sleep",
-    S.keepsAwake === false ? "false" : "true",
+    keepsAwake === false ? "false" : "true",
     ...(email ? ["--email", email] : []),
     ...(cleaned && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];

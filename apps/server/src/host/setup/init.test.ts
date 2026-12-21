@@ -195,7 +195,7 @@ it("init --never-sleep persists explicit true or false, preserves absent-means-o
     )
   ).toBe(false);
 
-  const runInitCase = async (extraArgs: string[]) => {
+  const runInitCase = async (extraArgs: string[]): Promise<unknown> => {
     const dir = mkdtempSync(join(tmpdir(), "life-init-power-"));
     onTestFinished((): void => rmSync(dir, { force: true, recursive: true }));
     const state = join(dir, "state");
@@ -231,7 +231,8 @@ it("init --never-sleep persists explicit true or false, preserves absent-means-o
       { cwd: join(import.meta.dir, ".."), env }
     );
     expect(res.exitCode, res.stderr.toString()).toBe(0);
-    return await Bun.file(join(state, "out.json")).json();
+    const out: unknown = await Bun.file(join(state, "out.json")).json();
+    return out;
   };
 
   expect(await runInitCase(["--never-sleep", "false"])).toMatchObject({

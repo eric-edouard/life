@@ -77,7 +77,7 @@ export function trustedDisplayNameOf(
     context.username,
     context.profileDirName,
   ]) {
-    if (reject && reject.trim().toLowerCase() === lower) {
+    if (reject !== undefined && reject.trim().toLowerCase() === lower) {
       return undefined;
     }
   }
@@ -152,6 +152,6 @@ export const readComputerOnWindows = async () => {
     localLanguages: bundled
       ? LOCAL_SPEECH_LANGUAGES.map(([, name]) => name)
       : [],
-    ...(suggestedName ? { suggestedName } : {}),
+    ...(suggestedName === undefined ? {} : { suggestedName }),
   };
 };

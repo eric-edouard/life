@@ -899,7 +899,16 @@ describe("D3 simplified YouStep and always-on power choice", () => {
       "false",
     ]);
 
-    const ui = createStepsUI({ S });
+    const hasYouStep = (ui: unknown): ui is { you: () => string } =>
+      typeof ui === "object" &&
+      ui !== null &&
+      "you" in ui &&
+      typeof ui.you === "function";
+    const ui: unknown = createStepsUI({ S });
+    expect(hasYouStep(ui)).toBe(true);
+    if (!hasYouStep(ui)) {
+      throw new TypeError("missing you step renderer");
+    }
     S.computer = { suggestedName: "Sam Rivera" };
     const withSuggestion = ui.you();
     expect(withSuggestion).toContain("We found this name on your PC.");
