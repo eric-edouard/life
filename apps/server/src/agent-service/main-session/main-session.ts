@@ -642,7 +642,7 @@ async function answerNow(
         const run = await runtime.talk(
           agent,
           session,
-          `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
+          `${moved}${isFresh ? carriedOf(db, entry, message.interruptedEntries) : ""}${message.text}`,
           (u) => {
             heard.hear(u);
             // A step ended: what the runtime refused before may go in now (`steerIntoTurn`).

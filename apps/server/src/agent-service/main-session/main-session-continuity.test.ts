@@ -265,46 +265,53 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(entryOf(t, FLIGHT)).toMatchObject({ answer: null, error: STOPPED });
   });
 
-  test("a restart ends the turn and every ask on it together, tells him, and his next words find the work without it being asked again", async () => {
-    const { t } = await opened(isRequestsOnly);
-    await comparing(t);
-    asking(t, "flight", FLIGHT);
-    await flush();
-    const runs = t.fake.said.length;
-    const db = openAgentServiceStore(t.path);
-    const restarted = { ...t.agentService, db };
-    endTurnsCutByRestart(restarted);
-    endTurnsCutByRestart(restarted);
-    const all = threadEntriesAskedIn(db, "", "9999");
-    expect(all.map((e) => [e.words, e.error, e.answered_at])).toEqual([
-      [COMPARE, CUT_BY_RESTART, clock().toISOString()],
-      [FLIGHT, CUT_BY_RESTART, clock().toISOString()],
-    ]);
-    expect(readUnsentThreadPushes(db).map((p) => p.kind)).toEqual([
-      "thread.failed",
-      "thread.failed",
-    ]);
-    // The phone's retry under its key hears the interruption: nothing runs again by itself.
-    expect(
-      await askLife(
-        restarted,
-        { key: "compare", words: COMPARE },
-        () => undefined
-      )
-    ).toMatchObject({ code: "interrupted", what: CUT_BY_RESTART });
-    expect(t.fake.said).toHaveLength(runs);
-    // His Continue is new words of his, told what was cut.
-    for (const s of t.fake.sessions.values()) {
-      s.running = false;
+  test.each([true, false])(
+    "a restart ends every ask together and Continue sees each interruption once (session gone: %p)",
+    async (isGone) => {
+      const { t } = await opened(isRequestsOnly);
+      await comparing(t);
+      asking(t, "flight", FLIGHT);
+      await flush();
+      const runs = t.fake.said.length;
+      const db = openAgentServiceStore(t.path);
+      const restarted = { ...t.agentService, db };
+      endTurnsCutByRestart(restarted);
+      endTurnsCutByRestart(restarted);
+      const all = threadEntriesAskedIn(db, "", "9999");
+      expect(all.map((e) => [e.words, e.error, e.answered_at])).toEqual([
+        [COMPARE, CUT_BY_RESTART, clock().toISOString()],
+        [FLIGHT, CUT_BY_RESTART, clock().toISOString()],
+      ]);
+      expect(readUnsentThreadPushes(db).map((p) => p.kind)).toEqual([
+        "thread.failed",
+        "thread.failed",
+      ]);
+      // The phone's retry under its key hears the interruption: nothing runs again by itself.
+      expect(
+        await askLife(
+          restarted,
+          { key: "compare", words: COMPARE },
+          () => undefined
+        )
+      ).toMatchObject({ code: "interrupted", what: CUT_BY_RESTART });
+      expect(t.fake.said).toHaveLength(runs);
+      // His Continue is new words of his, told what was cut.
+      for (const s of t.fake.sessions.values()) {
+        s.running = false;
+      }
+      if (isGone) t.fake.sessions.clear();
+      const first = all[0]?.id ?? 0;
+      asking({ ...t, agentService: restarted }, "go", "Continue", first);
+      await flush();
+      const said = t.fake.said.at(-1);
+      expect(t.fake.said).toHaveLength(runs + 1);
+      expect(said?.message.includes("carried_exchanges")).toBe(isGone);
+      expect(said?.message).toContain("interrupted_asks");
+      for (const words of [COMPARE, FLIGHT]) {
+        expect(said?.message.split(words)).toHaveLength(2);
+      }
+      expect(said?.message).toContain("Continue");
+      db.close();
     }
-    const first = all[0]?.id ?? 0;
-    asking({ ...t, agentService: restarted }, "go", "Continue", first);
-    await flush();
-    const said = t.fake.said.at(-1);
-    expect(t.fake.said).toHaveLength(runs + 1);
-    expect(said?.message).toContain("interrupted_asks");
-    expect(said?.message).toContain(COMPARE);
-    expect(said?.message).toContain("Continue");
-    db.close();
-  });
+  );
 });

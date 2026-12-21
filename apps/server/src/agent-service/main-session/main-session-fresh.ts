@@ -57,6 +57,7 @@ const exchangeLineOf = (
   e: Exchange,
   isAnswered: boolean,
   spoken: ReturnType<typeof spokenAsksOf>,
+  isInterruptedInMessage: boolean,
   usageCtx: UsageStatusContext
 ): string => {
   const answer = e.answer ?? "";
@@ -73,9 +74,15 @@ const exchangeLineOf = (
       ? { answered: answer.slice(0, ANSWER_CHARS) }
       : {}),
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
-    ...historyWordsOf(e, spoken),
-    ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
-    ...(e.error === null
+    // Keep its place, attachments and any partial answer. The interruption block
+    // carries the words, receipts and failure together with current handoffs.
+    ...(isInterruptedInMessage
+      ? { see: "interrupted_asks" }
+      : historyWordsOf(e, spoken)),
+    ...(!isInterruptedInMessage && changed !== undefined && changed.length > 0
+      ? { changed }
+      : {}),
+    ...(isInterruptedInMessage || e.error === null
       ? {}
       : { ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error }),
     entry: e.id,
@@ -84,7 +91,11 @@ const exchangeLineOf = (
 };
 
 /** His exchanges before entry `entry` that fit `CARRIED_CHARS`, oldest first; none he deleted or whose answer cites what he did. */
-const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
+const carriedExchanges = (
+  db: AgentService["db"],
+  entry: number,
+  interruptedEntries: readonly number[]
+): string[] => {
   const gone = deletionsNow().refs;
   const visible = exchangesBefore(db, entry, EXCHANGES_READ).filter(
     (e) => !isGoneOf(gone, e)
@@ -92,7 +103,13 @@ const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
   const spoken = spokenAsksOf(visible);
   const usageCtx = usageContextOf();
   const lines = visible.map((e, i) =>
-    exchangeLineOf(e, i < ANSWERED, spoken, usageCtx)
+    exchangeLineOf(
+      e,
+      i < ANSWERED,
+      spoken,
+      interruptedEntries.includes(e.id),
+      usageCtx
+    )
   );
   let left = CARRIED_CHARS;
   const cut = lines.findIndex((line) => {
@@ -107,8 +124,12 @@ const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
  * exchanges, the work handed on whose result is still owed, and the cards waiting on him. One data block each, never this
  * turn's instruction, and no permission to act.
  */
-export function carriedOf(db: AgentService["db"], entry: number) {
-  const exchanges = carriedExchanges(db, entry);
+export function carriedOf(
+  db: AgentService["db"],
+  entry: number,
+  interruptedEntries: readonly number[] = []
+) {
+  const exchanges = carriedExchanges(db, entry, interruptedEntries);
   const gone = deletionsNow().refs;
   const open = {
     cards: readOpenSubmittedRequests()

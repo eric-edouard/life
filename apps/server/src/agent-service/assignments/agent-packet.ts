@@ -91,7 +91,7 @@ export const readMainBrief = () =>
     recipientRule: RECIPIENT_RULE,
   });
 
-/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` includes it when called without a turn id. */
+/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` includes it only for a standalone packet. */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
@@ -274,7 +274,8 @@ export async function readAgentTurnContext(
   s: AssignmentRow,
   isOwn: boolean,
   turn?: number,
-  selectedEvents?: readonly Pick<EventRow, "name" | "payload">[]
+  selectedEvents?: readonly Pick<EventRow, "name" | "payload">[],
+  hasPinnedRules = turn !== undefined
 ) {
   const { db } = agentService;
   const a = agentOf(db, s.agent_id);
@@ -316,8 +317,8 @@ export async function readAgentTurnContext(
     subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat().map((p) => `## Project\n${p}`),
-    // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); include it when `turn === undefined`.
-    ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
+    // A tool read can have pinned rules without acknowledging any steps.
+    ...(hasPinnedRules ? [] : [rulesOf(a, isOwn)]),
     `## Your first turn\n${firstTurnOf(s).trim()}`,
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...(held

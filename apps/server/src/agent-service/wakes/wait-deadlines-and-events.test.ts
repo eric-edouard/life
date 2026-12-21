@@ -181,8 +181,8 @@ it("W8: an event during a turn waits in the queue; a turn starts after the first
   expect(eventRow(id, m)?.handed).toBe(1);
 });
 
-it("W9: an event read twice is one row, handed once", async () => {
-  const { agentService, eventRow, turns, waiting, write } = setup();
+it("W9: an event read twice is handed once, then a new reply and a changed deadline each wake once", async () => {
+  const { agentService, end, eventRow, turns, waiting, write } = setup();
   const id = await waiting();
   await pollMessages(agentService, readPeopleOnce());
   const start = agentService.db.query("select value from cursor").get();
@@ -201,6 +201,37 @@ it("W9: an event read twice is one row, handed once", async () => {
   await wakeDue(agentService);
   expect(turns(id)).toHaveLength(2);
   expect(eventRow(id, m)?.handed).toBe(1);
+
+  const waitAgain = async (delay: number) => {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
+      events: [ANA],
+      reason: "Next reply",
+      until: ahead(delay),
+    });
+    await end(id);
+  };
+  await waitAgain(HOUR);
+  advance(11 * MIN);
+  await wakeDue(agentService);
+  expect(turns(id)).toHaveLength(2);
+  const reply = write();
+  await pollMessages(agentService, readPeopleOnce());
+  advance(2 * MIN);
+  await wakeDue(agentService);
+  expect(eventRow(id, reply)?.handed).toBe(1);
+  await waitAgain(2 * HOUR);
+  advance(HOUR);
+  await wakeDue(agentService);
+  expect(turns(id)).toHaveLength(3);
+  advance(HOUR + MIN);
+  await wakeDue(agentService);
+  await wakeDue(agentService);
+  expect(turns(id).map((t) => t.cause)).toEqual([
+    "deadline",
+    "event",
+    "event",
+    "deadline",
+  ]);
 });
 
 it("W10: killed before the transaction commits, the next poll reads the same events", async () => {

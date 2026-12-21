@@ -371,7 +371,7 @@ export const messageOf = (db: AgentService["db"], ask: Ask, entry?: number) => {
     ...(setup === undefined ? [] : [setup]),
     `Handed work takes about: ${HANDED_KINDS.map((k) => `${k} ${durationOf(estimateOf(db, k))}`).join(", ")}.`,
   ].join("\n");
-  return { text, told };
+  return { interruptedEntries: interrupted.map((e) => e.entry), text, told };
 };
 
 /**

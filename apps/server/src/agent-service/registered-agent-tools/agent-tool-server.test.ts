@@ -277,6 +277,8 @@ test("a worker's agent tool server marks only its reads read-only, and wraps the
   const read = await call(id, key, "read_contested_request", { requestId });
   expect(read.text).toStartWith('<life-data from="read_contested_request"');
   const packet = await call(id, key, "read_agent_turn_context", {});
+  expect(packet.text).not.toContain("Test brief");
+  expect(packet.text).not.toContain("a registered agent working for Test");
   expect(packet.text).not.toStartWith("<life-data");
   expect(packet.text).toContain('<life-data from="pending_cards"');
 });
