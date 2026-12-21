@@ -229,12 +229,14 @@ async function post<T>(
   schema: z.ZodType<T>,
   {
     headers = {},
+    proxy,
     redirect,
     signal,
   }: {
     headers?: Record<string, string>;
-    signal?: AbortSignal;
+    proxy?: false;
     redirect?: RequestRedirect;
+    signal?: AbortSignal;
   } = {}
 ): Promise<{ answer: T } | Unanswered> {
   if (!switches().transcription) {
@@ -256,6 +258,7 @@ async function post<T>(
         ...headers,
       },
       method: "POST",
+      ...(proxy === false ? { proxy: false } : {}),
       redirect,
       // A caller that left closes the connection: the service drops its work before it runs.
       signal: AbortSignal.any([
@@ -310,8 +313,30 @@ export async function embedRanges(
   ogg: Uint8Array,
   ranges: [number, number][],
   isHeld: () => boolean,
-  priority: Priority = "ordinary"
+  priority: Priority = "ordinary",
+  {
+    localOnly = false,
+    signal,
+  }: { localOnly?: boolean; signal?: AbortSignal } = {}
 ): Promise<{ embeddings: (Embedding | null)[] } | Unanswered | null> {
+  if (localOnly) {
+    if (!speechServiceSet(config)) {
+      return {
+        error: "identity_unavailable",
+        message: "IDENTITY_URL or IDENTITY_SECRET is not set",
+      };
+    }
+    const url = new URL("/embed-ranges", config.IDENTITY_URL);
+    if (
+      url.protocol !== "http:" ||
+      !["127.0.0.1", "[::1]"].includes(url.hostname)
+    ) {
+      return {
+        error: "identity_unavailable",
+        message: "No local speech service",
+      };
+    }
+  }
   const embeddings: (Embedding | null)[] = [];
   for (let i = 0; i < ranges.length; i += RANGES_PER_CALL) {
     if (isHeld()) {
@@ -326,6 +351,9 @@ export async function embedRanges(
         ...(priority === "interactive" && { "X-Priority": "interactive" }),
         "X-Ranges": JSON.stringify(ranges.slice(i, i + RANGES_PER_CALL)),
       },
+      proxy: false,
+      redirect: "error",
+      signal,
     });
     if (!("answer" in said)) {
       return said;

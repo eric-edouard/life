@@ -336,6 +336,7 @@ export {
   waitRunningRun,
 } from "./runs";
 export {
+  hasVoiceProfileEvidence,
   holdingConversationForTurn,
   holdingConversations,
   keepServerSamples,

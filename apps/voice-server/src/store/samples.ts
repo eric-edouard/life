@@ -71,6 +71,22 @@ export const readTurnSample = (db: Db, jobId: string, turnIndex: number) =>
     )
     .get();
 
+export const hasVoiceProfileEvidence = (
+  db: Db,
+  personId: string,
+  sampleId: string
+) =>
+  db
+    .select({ id: voiceProfiles.id })
+    .from(voiceProfiles)
+    .where(
+      and(
+        eq(voiceProfiles.personId, personId),
+        eq(voiceProfiles.sampleId, sampleId)
+      )
+    )
+    .get() !== undefined;
+
 export function replaceTurnSample(
   tx: Db,
   sample: typeof voiceSamples.$inferInsert

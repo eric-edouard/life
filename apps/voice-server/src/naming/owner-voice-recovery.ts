@@ -7,6 +7,7 @@ import type { Db } from "@voice/db";
 import type { JobMap } from "@voice/db/schema";
 
 import type { MacSocket } from "../mac/index";
+import { oggOpusSeconds } from "../shared/index";
 import type {
   IdentityModel,
   OwnerVoiceIdentityConfig,
@@ -27,6 +28,7 @@ import {
 import type { AudioStore } from "../store/index";
 import {
   ensureOwnerPerson,
+  hasVoiceProfileEvidence,
   heldBack,
   holdingConversationForTurn,
   inTransaction,
@@ -155,21 +157,38 @@ function checkTurnQuality(
   };
 }
 
-function hasUsableSampleFor(
+function usableSampleFor(
   db: Db,
   model: IdentityModel,
   ref: OwnerVoiceTurnRef,
   speakerLabel: string
-): boolean {
+) {
   const existing = readTurnSample(db, ref.jobId, ref.turnIndex);
-  return (
-    existing !== undefined &&
+  return existing !== undefined &&
     existing.modelId === model.modelId &&
     existing.modelRevision === model.modelRevision &&
     existing.speakerLabel === speakerLabel &&
     existing.durationSeconds >= RECOGNITION.minEvidenceSeconds &&
     isValidEmbedding(existing.embedding)
-  );
+    ? existing
+    : null;
+}
+
+const coversRange = (
+  durationSeconds: number | null,
+  [start, end]: [number, number]
+) =>
+  durationSeconds !== null &&
+  start >= 0 &&
+  end > start &&
+  durationSeconds >= end;
+
+class RefusedTx extends Error {
+  readonly reason: OwnerVoiceRefusalReason;
+  constructor(reason: OwnerVoiceRefusalReason) {
+    super(reason);
+    this.reason = reason;
+  }
 }
 
 function validateTurnDb(
@@ -209,12 +228,8 @@ function validateTurnDb(
   if (job.objectKey === null || job.objectKey === "") {
     return { ok: false, reason: "no_audio" };
   }
-  const hasUsableSample = hasUsableSampleFor(
-    db,
-    model,
-    ref,
-    quality.speakerLabel
-  );
+  const hasUsableSample =
+    usableSampleFor(db, model, ref, quality.speakerLabel) !== null;
   if (!hasUsableSample && !isBlockKey(job.objectKey)) {
     return { ok: false, reason: "quiet" };
   }
@@ -328,16 +343,16 @@ export async function ownerVoiceCandidates(
         a.turnIndex - b.turnIndex
     );
 
-  const playableCache = new Map<string, boolean>();
-  const isPlayable = async (objectKey: string) => {
-    const cached = playableCache.get(objectKey);
+  const durationCache = new Map<string, number | null>();
+  const durationOf = async (objectKey: string) => {
+    const cached = durationCache.get(objectKey);
     if (cached !== undefined) {
       return cached;
     }
     const bytes = await audio.get(objectKey).catch(() => null);
-    const ok = bytes !== null && bytes.length > 0;
-    playableCache.set(objectKey, ok);
-    return ok;
+    const seconds = bytes ? oggOpusSeconds(bytes) : null;
+    durationCache.set(objectKey, seconds);
+    return seconds;
   };
 
   const perConversation = new Map<string, number>();
@@ -350,7 +365,7 @@ export async function ownerVoiceCandidates(
     if (used >= MAX_PER_CONVERSATION) {
       continue;
     }
-    if (!(await isPlayable(item.job.objectKey))) {
+    if (!coversRange(await durationOf(item.job.objectKey), item.clipped)) {
       continue;
     }
     perConversation.set(item.conversationGroup, used + 1);
@@ -363,6 +378,81 @@ export async function ownerVoiceCandidates(
     });
   }
   return picked;
+}
+
+function commitConfirmedTurn(
+  db: Db,
+  vouched: () => Date,
+  model: IdentityModel,
+  ref: OwnerVoiceTurnRef,
+  validated: ValidatedTurn,
+  fresh?: {
+    durationSeconds: number;
+    embedding: number[];
+    modelId: string;
+    modelRevision: string;
+  }
+): OwnerVoiceConfirmResult {
+  try {
+    return inTransaction(db, (tx): OwnerVoiceConfirmResult => {
+      const owners = readOwnerIds(tx);
+      if (owners.length > 1) {
+        throw new RefusedTx("model_unavailable");
+      }
+      const assignment = speakerOf(
+        readJobAssignments(tx, [ref.jobId]),
+        validated.speakerLabel,
+        ref.turnIndex
+      );
+      if (assignment?.status === "media") {
+        throw new RefusedTx("media");
+      }
+      if (assignment?.source === "owner") {
+        throw new RefusedTx("answered");
+      }
+      if (
+        touchesQuiet(tx, validated.job.map) ||
+        heldBack(tx, validated.job, vouched) !== null
+      ) {
+        throw new RefusedTx("quiet");
+      }
+      if (fresh) {
+        const conversationId =
+          holdingConversationForTurn(tx, ref.jobId, validated.startAt) ??
+          ref.jobId;
+        replaceTurnSample(tx, {
+          ...fresh,
+          conversationId,
+          jobId: ref.jobId,
+          speakerLabel: validated.speakerLabel,
+          turnIndex: ref.turnIndex,
+        });
+      }
+      const sample = usableSampleFor(tx, model, ref, validated.speakerLabel);
+      if (!sample) {
+        throw new RefusedTx("identity_unavailable");
+      }
+      const ownerId = ensureOwnerPerson(tx, owners[0]);
+      const assigned = assignIn(tx, {
+        jobId: ref.jobId,
+        speakerLabel: validated.speakerLabel,
+        target: { kind: "person", personId: ownerId },
+        turnIndex: ref.turnIndex,
+      });
+      if (!Array.isArray(assigned)) {
+        throw new RefusedTx("no_audio");
+      }
+      if (!hasVoiceProfileEvidence(tx, ownerId, sample.id)) {
+        throw new RefusedTx("identity_unavailable");
+      }
+      return { reason: null, state: "added" };
+    });
+  } catch (error) {
+    if (error instanceof RefusedTx) {
+      return { reason: error.reason, state: "refused" };
+    }
+    throw error;
+  }
 }
 
 export async function confirmOwnerVoiceTurn(
@@ -391,7 +481,7 @@ export async function confirmOwnerVoiceTurn(
   }
   const validated = check.value;
   const ogg = await audio.get(validated.job.objectKey).catch(() => null);
-  if (!ogg || ogg.length === 0) {
+  if (!ogg || !coversRange(oggOpusSeconds(ogg), validated.clipped)) {
     return { reason: "no_audio", state: "refused" };
   }
 
@@ -409,7 +499,8 @@ export async function confirmOwnerVoiceTurn(
       ogg,
       [validated.clipped],
       () => heldBack(db, validated.job, vouched) !== null,
-      "interactive"
+      "interactive",
+      { localOnly: true, signal }
     );
     if (result === null) {
       return { reason: "quiet", state: "refused" };
@@ -441,53 +532,14 @@ export async function confirmOwnerVoiceTurn(
     };
   }
 
-  const outcome = inTransaction(db, (tx): OwnerVoiceConfirmResult => {
-    const owners = readOwnerIds(tx);
-    if (owners.length > 1) {
-      return { reason: "model_unavailable", state: "refused" };
-    }
-    const assignment = speakerOf(
-      readJobAssignments(tx, [ref.jobId]),
-      validated.speakerLabel,
-      ref.turnIndex
-    );
-    if (assignment?.status === "media") {
-      return { reason: "media", state: "refused" };
-    }
-    if (assignment?.source === "owner") {
-      return { reason: "answered", state: "refused" };
-    }
-    if (
-      touchesQuiet(tx, validated.job.map) ||
-      heldBack(tx, validated.job, vouched) !== null
-    ) {
-      return { reason: "quiet", state: "refused" };
-    }
-    if (fresh) {
-      const conversationId =
-        holdingConversationForTurn(tx, ref.jobId, validated.startAt) ??
-        ref.jobId;
-      replaceTurnSample(tx, {
-        ...fresh,
-        conversationId,
-        jobId: ref.jobId,
-        speakerLabel: validated.speakerLabel,
-        turnIndex: ref.turnIndex,
-      });
-    }
-    const ownerId = ensureOwnerPerson(tx, owners[0]);
-    const assigned = assignIn(tx, {
-      jobId: ref.jobId,
-      speakerLabel: validated.speakerLabel,
-      target: { kind: "person", personId: ownerId },
-      turnIndex: ref.turnIndex,
-    });
-    if (!Array.isArray(assigned)) {
-      return { reason: "no_audio", state: "refused" };
-    }
-    return { reason: null, state: "added" };
-  });
-
+  const outcome = commitConfirmedTurn(
+    db,
+    vouched,
+    model,
+    ref,
+    validated,
+    fresh
+  );
   if (outcome.state === "added") {
     queue.invalidateStale?.();
     speakerUpkeep.soon();

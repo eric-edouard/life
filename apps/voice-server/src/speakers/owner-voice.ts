@@ -1,3 +1,4 @@
+import { sha256Hex } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { z } from "zod";
 
@@ -7,6 +8,8 @@ import {
   saveOwnerVoice,
 } from "../store/index";
 import { RECOGNITION } from "./recognition";
+
+const MAX_RECENT_UPLOADS = 32;
 
 const Model = z.object({
   modelId: z.string().min(1),
@@ -120,7 +123,11 @@ async function enrollOwnerSample(
   exemplars: number,
   audio: Uint8Array<ArrayBuffer>,
   onAdded?: () => void
-): Promise<OwnerVoiceResult> {
+): Promise<{ personId: string | undefined; result: OwnerVoiceResult }> {
+  const fail = (state: State) => ({
+    personId: undefined,
+    result: { exemplars, state },
+  });
   const response = await fetch(url, {
     ...options,
     body: audio,
@@ -128,20 +135,17 @@ async function enrollOwnerSample(
     method: "POST",
   });
   if (response.status === 400) {
-    return { exemplars, state: "retry" };
+    return fail("retry");
   }
   if (!response.ok) {
-    return {
-      exemplars,
-      state: response.status >= 500 ? "busy" : "unavailable",
-    };
+    return fail(response.status >= 500 ? "busy" : "unavailable");
   }
   const result = PostResult.safeParse(await response.json());
   if (!result.success) {
-    return { exemplars, state: "unavailable" };
+    return fail("unavailable");
   }
   if ("retry" in result.data) {
-    return { exemplars, state: "retry" };
+    return fail("retry");
   }
   const sample = Sample.safeParse(result.data);
   if (
@@ -149,28 +153,28 @@ async function enrollOwnerSample(
     sample.data.modelId !== model.modelId ||
     sample.data.modelRevision !== model.modelRevision
   ) {
-    return { exemplars, state: "unavailable" };
+    return fail("unavailable");
   }
   options.signal.throwIfAborted();
   const outcome = inTransaction(db, (tx) => {
     const before = status(tx, model);
     if (before.state === "unavailable") {
       return {
-        added: false,
+        personId: undefined,
         result: { exemplars: 0, state: "unavailable" as const },
       };
     }
-    const saved = saveOwnerVoice(tx, before.personId, sample.data);
+    const personId = saveOwnerVoice(tx, before.personId, sample.data);
     const after = status(tx, model);
     return {
-      added: saved.added,
+      personId,
       result: { exemplars: after.exemplars, state: after.state },
     };
   });
-  if (outcome.added) {
+  if (outcome.personId !== undefined) {
     onAdded?.();
   }
-  return outcome.result;
+  return outcome;
 }
 
 export function ownerVoiceSetup(
@@ -179,6 +183,19 @@ export function ownerVoiceSetup(
   onAdded?: () => void
 ) {
   let saving = false;
+  // Bounded ring of recently saved upload byte hashes so an identical retry adds nothing.
+  const recentUploads = new Set<string>();
+  const uploadKeyOf = (personId: string, model: IdentityModel, hash: string) =>
+    `${personId}:${model.modelId}@${model.modelRevision}:${hash}`;
+  const rememberUpload = (key: string) => {
+    if (recentUploads.size >= MAX_RECENT_UPLOADS) {
+      const oldest = recentUploads.values().next().value;
+      if (oldest !== undefined) {
+        recentUploads.delete(oldest);
+      }
+    }
+    recentUploads.add(key);
+  };
   return async (
     caller: AbortSignal,
     audio?: Uint8Array<ArrayBuffer>
@@ -216,7 +233,15 @@ export function ownerVoiceSetup(
       if (!audio || current.state === "unavailable") {
         return { exemplars: current.exemplars, state: current.state };
       }
-      return await enrollOwnerSample(
+      const uploadHash = sha256Hex(audio);
+      if (
+        current.state === "ready" &&
+        current.personId !== undefined &&
+        recentUploads.has(uploadKeyOf(current.personId, model, uploadHash))
+      ) {
+        return { exemplars: current.exemplars, state: "ready" };
+      }
+      const enrolled = await enrollOwnerSample(
         db,
         target.url,
         options,
@@ -225,6 +250,10 @@ export function ownerVoiceSetup(
         audio,
         onAdded
       );
+      if (enrolled.personId !== undefined) {
+        rememberUpload(uploadKeyOf(enrolled.personId, model, uploadHash));
+      }
+      return enrolled.result;
     } catch {
       return { exemplars: 0, state: audio ? "busy" : "unavailable" };
     } finally {

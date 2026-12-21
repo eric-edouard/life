@@ -215,16 +215,6 @@ export function readOwnerEvidence(
   return { exemplars, personId, reference };
 }
 
-const isSameOwnerClip = (
-  a: Pick<Clip, "durationSeconds" | "embedding">,
-  b: Pick<Clip, "durationSeconds" | "embedding">
-) =>
-  Math.abs(a.durationSeconds - b.durationSeconds) < 1e-3 &&
-  a.embedding.length === b.embedding.length &&
-  a.embedding.every(
-    (value, i) => Math.abs(value - (b.embedding[i] ?? 0)) < 1e-5
-  );
-
 export function saveOwnerVoice(
   tx: Db,
   personId: string | undefined,
@@ -234,26 +224,9 @@ export function saveOwnerVoice(
     personId ??
     tx.insert(people).values({ isOwner: true, name: "Me" }).returning().get()
       .id;
-  const existing = tx
-    .select({
-      durationSeconds: ownerVoice.durationSeconds,
-      embedding: ownerVoice.embedding,
-    })
-    .from(ownerVoice)
-    .where(
-      and(
-        eq(ownerVoice.personId, id),
-        eq(ownerVoice.modelId, clip.modelId),
-        eq(ownerVoice.modelRevision, clip.modelRevision)
-      )
-    )
-    .all();
-  if (existing.some((row) => isSameOwnerClip(row, clip))) {
-    return { added: false, personId: id };
-  }
   tx.insert(ownerVoice)
     .values({ ...clip, personId: id })
     .run();
   logChange(tx, "person", id);
-  return { added: true, personId: id };
+  return id;
 }

@@ -108,23 +108,28 @@ function client(extra: Record<string, string> = {}) {
   });
 }
 const audio = pendantOgg(12);
+const secondAudio = pendantOgg(10);
 
 test("device setup adds multiple samples, deduplicates identical retries, and reports exemplars", async () => {
   const call = client();
+  const before = uploads;
   answer = () => Response.json(good);
   expect(await call()).toEqual({ exemplars: 0, state: "needed" });
   expect(await call(audio)).toEqual({ exemplars: 1, state: "ready" });
+  expect(uploads - before).toBe(1);
   expect(call.upkeepCalls()).toBe(1);
   expect(await call()).toEqual({ exemplars: 1, state: "ready" });
 
-  // Identical retry adds no duplicate row and triggers no upkeep.
+  // Identical retry adds no duplicate row, skips re-embedding, and triggers no upkeep.
   expect(await call(audio)).toEqual({ exemplars: 1, state: "ready" });
+  expect(uploads - before).toBe(1);
   expect(env.db.select().from(ownerVoice).all()).toHaveLength(1);
   expect(call.upkeepCalls()).toBe(1);
 
-  // Second distinct setup sample adds another row and increments exemplars.
+  // Second distinct setup upload adds another row and increments exemplars.
   answer = () => Response.json(secondGood);
-  expect(await call(audio)).toEqual({ exemplars: 2, state: "ready" });
+  expect(await call(secondAudio)).toEqual({ exemplars: 2, state: "ready" });
+  expect(uploads - before).toBe(2);
   expect(env.db.select().from(ownerVoice).all()).toHaveLength(2);
   expect(call.upkeepCalls()).toBe(2);
 
