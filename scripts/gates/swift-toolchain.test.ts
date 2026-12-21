@@ -267,6 +267,7 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
   LifeOnboarding: ["LifeWire"],
   LifeReadState: ["LifeTransport", "LifeWire"],
   LifeThreadState: [
+    "Glance",
     "LifeActions",
     "LifeCache",
     "LifeNavigation",
