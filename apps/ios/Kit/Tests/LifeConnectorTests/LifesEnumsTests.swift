@@ -147,9 +147,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(stored.subtracting(["active"]).union(["running", "waiting"]) == client(AgentStatus.self))
     let roles = try quoted("core/agent-role.ts", /AgentRole = z\.enum\(\[([^\]]*)\]/)
     #expect(roles == client(RegisteredAgent.Role.self))
-    // `open` is an undone answer's `changed.state`, not a send's.
-    #expect(
-        try states("host/owner-requests/answer-result.ts").subtracting(["open"]) == client(AnswerResult.SendState.self))
+    #expect(try states("host/owner-requests/answer-result-view.ts") == client(AnswerResult.SendState.self))
     #expect(try states("host/agents/change-registered-agent.ts") == client(AgentChangeResult.State.self))
     // A matter as its events read (#2443).
     #expect(
