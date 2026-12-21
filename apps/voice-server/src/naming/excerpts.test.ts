@@ -176,16 +176,14 @@ function seedStretched() {
     [11, 13],
     [13, 15],
     [15, 16],
-  ].map(
-    ([start, end]): Word => ({
-      end: end ?? 0,
-      logprob: null,
-      spacing: " ",
-      speakerId: "speaker_0",
-      start: start ?? 0,
-      text: "w",
-    })
-  );
+  ].map(([start, end]): Word => ({
+    end: end ?? 0,
+    logprob: null,
+    spacing: " ",
+    speakerId: "speaker_0",
+    start: start ?? 0,
+    text: "w",
+  }));
   return job([turn("speaker_0", 0, 16)], { words });
 }
 
