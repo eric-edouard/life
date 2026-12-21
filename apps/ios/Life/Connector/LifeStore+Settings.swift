@@ -111,7 +111,7 @@ extension LifeStore {
             }
             let signature: Data
             do {
-                signature = try await Task.detached { try UnlockKey.sign(message) }.value
+                signature = try await Self.signUnlockChallenge(message)
             } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
                 return .cancelled
             } catch {
@@ -128,6 +128,11 @@ extension LifeStore {
         } catch {
             return .failed(MCPError.of(error).reason)
         }
+    }
+
+    /// Runs Face ID + Secure Enclave signing off the main actor without `Task.detached`.
+    @concurrent nonisolated private static func signUnlockChallenge(_ message: Data) async throws -> Data {
+        try UnlockKey.sign(message)
     }
 
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.

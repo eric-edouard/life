@@ -14,8 +14,11 @@ let bundle = "/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle"
 let right = "system.login.screensaver"
 
 func answer(_ json: [String: Any], code: Int32 = 0) -> Never {
-    if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) {
+    do {
+        let data = try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
         FileHandle.standardOutput.write(data + Data("\n".utf8))
+    } catch {
+        FileHandle.standardError.write(Data("answer encode failed: \(error)\n".utf8))
     }
     exit(code)
 }
@@ -81,15 +84,26 @@ func readRight() -> [String: Any]? {
     let out = Pipe()
     p.standardOutput = out
     p.standardError = FileHandle.nullDevice
-    guard (try? p.run()) != nil else { return nil }
+    do {
+        try p.run()
+    } catch {
+        return nil
+    }
     let data = out.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
     guard p.terminationStatus == 0 else { return nil }
-    return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    do {
+        return try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+    } catch {
+        return nil
+    }
 }
 
 func writeRight(_ value: [String: Any]) -> Bool {
-    guard let data = try? PropertyListSerialization.data(fromPropertyList: value, format: .xml, options: 0) else {
+    let data: Data
+    do {
+        data = try PropertyListSerialization.data(fromPropertyList: value, format: .xml, options: 0)
+    } catch {
         return false
     }
     let p = Process()
@@ -99,9 +113,17 @@ func writeRight(_ value: [String: Any]) -> Bool {
     p.standardInput = input
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
-    guard (try? p.run()) != nil else { return false }
+    do {
+        try p.run()
+    } catch {
+        return false
+    }
     input.fileHandleForWriting.write(data)
-    try? input.fileHandleForWriting.close()
+    do {
+        try input.fileHandleForWriting.close()
+    } catch {
+        return false
+    }
     p.waitUntilExit()
     return p.terminationStatus == 0
 }
@@ -113,7 +135,11 @@ func isBundleSound() -> Bool {
     p.arguments = ["--verify", "--strict", bundle]
     p.standardOutput = FileHandle.nullDevice
     p.standardError = FileHandle.nullDevice
-    guard (try? p.run()) != nil else { return false }
+    do {
+        try p.run()
+    } catch {
+        return false
+    }
     p.waitUntilExit()
     return p.terminationStatus == 0
 }

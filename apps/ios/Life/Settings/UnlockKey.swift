@@ -17,7 +17,11 @@ nonisolated enum UnlockKey {
     /// The key kept on this phone, if any. A re-enrolled face leaves it loadable but unable to sign: Set up makes a new one.
     static func kept() -> SecureEnclave.P256.Signing.PrivateKey? {
         guard let wrapped = Keychain.app.read(account).flatMap({ Data(base64Encoded: $0) }) else { return nil }
-        return try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: wrapped)
+        do {
+            return try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: wrapped)
+        } catch {
+            return nil
+        }
     }
 
     /// A new key, replacing any kept one.
