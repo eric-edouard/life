@@ -141,9 +141,28 @@ extension Setup {
         return nil
     }
 
-    /// Whether Full Disk Access is granted: the server's own answer, the permission requirement's `done`.
+    /// Whether Full Disk Access is granted: prefers the pre-`init` bootstrap probe on `life app`, falling back to
+    /// integration requirements once supervised sources are loaded.
     public var fullDiskAccess: Bool {
-        supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
+        if let granted = supervisor.info?.fullDiskAccess {
+            return granted
+        }
+        return supervisor.integrations.contains { $0.fullDiskAccessRequirement?.done == true }
+    }
+
+    /// Re-checks Full Disk Access on demand from Step 2 and explains clearly if macOS still blocks access.
+    public func checkFullDiskAccess() async {
+        guard !isCheckingFullDiskAccess else { return }
+        isCheckingFullDiskAccess = true
+        fullDiskAccessWhy = nil
+        defer { isCheckingFullDiskAccess = false }
+        await refresh()
+        if !fullDiskAccess {
+            fullDiskAccessWhy =
+                supervisor.info?.fullDiskAccess == nil
+                ? "Life couldn’t verify Full Disk Access yet. Check System Settings, then try again."
+                : "Full Disk Access is still off for Life. Switch Life on in System Settings, then choose Quit & Reopen."
+        }
     }
 
     /// The answer: connects newly ticked sources, or advances even when some sources are still connecting or waiting on

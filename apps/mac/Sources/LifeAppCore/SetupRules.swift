@@ -5,6 +5,7 @@ import LifeAppWire
 /// which a link opens, are the setup catalog's (`SetupCatalog`, the server's `SETUP_CATALOG`).
 public enum SetupStep: String, Sendable {
     case computer
+    case fullDiskAccess = "full_disk_access"
     case you
     case ai
     case langs

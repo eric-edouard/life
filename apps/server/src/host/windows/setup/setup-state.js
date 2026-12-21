@@ -4,10 +4,14 @@
 import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
-/** Windows setup follows the shared catalog order (`backup -> address -> pair`), skipping Mac-only `messaging`, `power` and `unlock`
+/** Windows setup follows the shared catalog order (`backup -> address -> pair`), skipping Mac-only `full_disk_access`, `messaging`, `power` and `unlock`
  * (never sleep needs no password on Windows: it is on from the start, his to turn off in Settings). */
 export const STEPS = SETUP_CATALOG.pages.filter(
-  (id) => id !== "messaging" && id !== "power" && id !== "unlock"
+  (id) =>
+    id !== "full_disk_access" &&
+    id !== "messaging" &&
+    id !== "power" &&
+    id !== "unlock"
 );
 /** The languages setup offers, in the design's order. */
 export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);

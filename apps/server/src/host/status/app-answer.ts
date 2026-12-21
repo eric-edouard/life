@@ -19,6 +19,7 @@ import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
 import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
+import { readFullDiskAccessBootstrap } from "../setup/mac-access";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
@@ -64,6 +65,7 @@ export function appAnswer() {
     }),
     connectorAddress:
       connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
+    fullDiskAccess: readFullDiskAccessBootstrap(),
     gatewayCommand: [...GATEWAY_COMMAND],
     gatewayFingerprint: digest(
       "sha256",

@@ -117,6 +117,9 @@ public final class Setup {
     public internal(set) var agentsWhy: String?
     public internal(set) var isAskingAgents = false
     // How many changes he asked of T3 on the page: a poll's list read before one is older than its answer.
+    // Step 2: required Full Disk Access check feedback before initialization.
+    public internal(set) var isCheckingFullDiskAccess = false
+    public internal(set) var fullDiskAccessWhy: String?
     var agentChanges = 0
     // Every flow's lines, by the flow's name ("ai", "voice"): the steps that tick themselves.
     public var flows: [String: Flow] = [:]
@@ -251,6 +254,13 @@ public final class Setup {
             if email.trimmed.isEmpty, let stored = owner.email { email = stored }
             if phone.trimmed.isEmpty, let stored = owner.phone { phone = stored }
         }
+        if fullDiskAccess {
+            fullDiskAccessWhy = nil
+            if current == .fullDiskAccess {
+                let next = step
+                if next != .fullDiskAccess { keep(next) }
+            }
+        }
         if (step == .sources || step == .messaging), sourceProgress == nil { askForFullDiskAccess() }
         watchPhone()
     }
@@ -377,7 +387,11 @@ public final class Setup {
     }
 
     /// The answer's tap: the next step, kept, so a Quit & Reopen comes back to it.
-    public func advance() { move(1) }
+    /// Required Full Disk Access blocks advancing until granted.
+    public func advance() {
+        guard step != .fullDiskAccess || fullDiskAccess else { return }
+        move(1)
+    }
 
     public func back() { move(-1) }
 
@@ -398,6 +412,7 @@ public final class Setup {
     /// Which answers make a step unnecessary: the AI's only once it works, so a broken one keeps its step.
     private func isKnown(_ step: SetupStep) -> Bool {
         switch step {
+        case .fullDiskAccess: return fullDiskAccess
         case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil

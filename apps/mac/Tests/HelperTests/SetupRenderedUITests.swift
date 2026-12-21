@@ -552,6 +552,73 @@ internal struct SetupRenderedUITests {
         let doneText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(doneText.contains("WhatsApp connected"))
     }
+
+    @Test("rendered-early-full-disk-access-required-with-no-skip-and-auto-advance")
+    internal func renderedEarlyFullDiskAccessStepBlocksSkipAndAdvancesOnGrant() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.fda.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let granted = OSAllocatedUnfairLock(initialState: false)
+        let supervisor: Supervisor = Supervisor(
+            readInfo: {
+                let isGranted = granted.withLock { $0 }
+                return .success(
+                    try! RenderedSetupHarness.makeInfo(
+                        started: false, paired: false, fullDiskAccess: isGranted))
+            },
+            process: { _ in Process() },
+            refreshVoice: { 0 },
+            readIntegrations: { _ in .success([]) },
+            readHandoffs: { _, _, waitMs in
+                if waitMs > 0 { try? await Task.sleep(for: .milliseconds(waitMs)) }
+                return .success(ComputerHandoffsReply(handoffs: [], version: "0"))
+            },
+            handoffDelay: { _ in },
+            runProcess: { _ in }
+        )
+        defer { supervisor.stop() }
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
+        let setup: Setup = .init(supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { false } })
+        defer { setup.pause() }
+        await setup.refresh()
+        setup.begin()
+        #expect(setup.step == .fullDiskAccess)
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(visible.contains("Allow Full Disk Access"))
+        #expect(RenderedSetupHarness.findButton(named: "Open Full Disk Access", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
+        #expect(RenderedSetupHarness.findButton(named: "Later", in: hosting) == nil)
+        #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) == nil)
+
+        let checkAgain: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Check again", in: hosting))
+        #expect(checkAgain.accessibilityPerformPress?() == true)
+        for _ in 0..<10 { await RenderedSetupHarness.pump(hosting) }
+        #expect(setup.step == .fullDiskAccess)
+        let afterDenied: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(afterDenied.contains("Quit & Reopen"))
+
+        granted.withLock { $0 = true }
+        #expect(checkAgain.accessibilityPerformPress?() == true)
+        for _ in 0..<10 {
+            await RenderedSetupHarness.pump(hosting)
+            if setup.step == .you { break }
+        }
+        #expect(setup.step == .you)
+        let afterGrant: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(afterGrant.contains("Is this you?"))
+    }
 }
 
 private struct RenderedAddressGateway: WebAddressGateway {

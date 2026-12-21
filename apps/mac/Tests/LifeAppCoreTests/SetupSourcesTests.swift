@@ -312,6 +312,68 @@ import Testing
     func boundedLocalStatusTimeout() {
         #expect(Status.localTimeout == 10)
     }
+
+    @Test(
+        "Early Mac Full Disk Access is required before init, persists across Quit & Reopen, and auto-advances on grant")
+    func earlyFullDiskAccessRequiredBeforeInit() async throws {
+        let r = try Replay(started: false, paired: false)
+        r.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: false)
+        let first = r.setup()
+        defer { r.supervisor.stop(); first.pause() }
+        await first.refresh()
+        #expect(first.step == .computer)
+
+        first.begin()
+        #expect(first.step == .fullDiskAccess)
+        // Advancing while Full Disk Access is missing is blocked, with zero init or provider sign-in calls.
+        first.advance()
+        #expect(first.step == .fullDiskAccess)
+        #expect(r.ran.isEmpty)
+
+        await first.checkFullDiskAccess()
+        #expect(first.step == .fullDiskAccess)
+        #expect(first.fullDiskAccessWhy?.contains("Quit & Reopen") == true)
+
+        first.openFullDiskAccess()
+        #expect(r.defaults.string(forKey: Setup.keptStep) == "full_disk_access")
+        #expect(r.defaults.bool(forKey: Setup.returningFromSettings))
+        #expect(r.opened.last?.absoluteString.contains("Privacy_AllFiles") == true)
+
+        // Simulate macOS Quit & Reopen with FDA now granted on `life app` (zero gateway integrations needed pre-init).
+        r.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
+        let reopened = r.setup()
+        defer { reopened.pause() }
+        await reopened.refresh()
+        #expect(reopened.step == .you)
+        #expect(reopened.fullDiskAccess)
+        #expect(reopened.fullDiskAccessWhy == nil)
+        #expect(r.defaults.string(forKey: Setup.keptStep) == "you")
+        #expect(!r.defaults.bool(forKey: Setup.returningFromSettings))
+        #expect(r.ran.isEmpty)
+    }
+
+    @Test("Pre-existing Full Disk Access skips Step 2 directly to You, while an unavailable probe stays blocked")
+    func preExistingAndUnavailableFullDiskAccess() async throws {
+        let r = try Replay(started: false, paired: false)
+        r.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: true)
+        let granted = r.setup()
+        defer { r.supervisor.stop(); granted.pause() }
+        await granted.refresh()
+        granted.begin()
+        #expect(granted.step == .you)
+
+        let r2 = try Replay(started: false, paired: false)
+        r2.info = try answer(started: false, paired: false, wanted: [], fullDiskAccess: nil)
+        let unknown = r2.setup()
+        defer { r2.supervisor.stop(); unknown.pause() }
+        await unknown.refresh()
+        unknown.begin()
+        #expect(unknown.step == .fullDiskAccess)
+        unknown.advance()
+        #expect(unknown.step == .fullDiskAccess)
+        await unknown.checkFullDiskAccess()
+        #expect(unknown.fullDiskAccessWhy?.contains("couldn’t verify") == true)
+    }
 }
 
 private struct DynamicAddressGateway: WebAddressGateway {

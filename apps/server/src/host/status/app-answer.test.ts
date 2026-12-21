@@ -10,11 +10,25 @@ test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read thi
     "life_app",
     {
       ...answer,
+      fullDiskAccess: true,
       setup: setupCatalogOf(),
       status: { ...answer.status, key: "local-key" },
     },
     true
   );
+});
+
+test("app-answer-full-disk-access-bootstrap: readFullDiskAccessBootstrap returns boolean on macOS and null on Windows or probe error without leaking protected content", async () => {
+  const { readFullDiskAccessBootstrap } = await import("../setup/mac-access");
+  expect(readFullDiskAccessBootstrap(false, () => undefined)).toBe(true);
+  expect(readFullDiskAccessBootstrap(false, () => "no")).toBe(false);
+  expect(readFullDiskAccessBootstrap(false, () => "unreadable")).toBe(false);
+  expect(
+    readFullDiskAccessBootstrap(false, () => {
+      throw new Error("permission probe unavailable");
+    })
+  ).toBeNull();
+  expect(readFullDiskAccessBootstrap(true, () => undefined)).toBeNull();
 });
 
 test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkle's checks off, `openAtLogin: false` Life's opening at login; absent, both are on", () => {

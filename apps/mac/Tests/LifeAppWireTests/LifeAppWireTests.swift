@@ -199,7 +199,8 @@ func helperReadFailures() throws {
         }
     }
     let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
-    #expect(info.setup.pages.count == 13)
+    #expect(info.setup.pages.count == 14)
+    #expect(info.fullDiskAccess == true)
 }
 
 @Test("shared integrations retain the phone's sparse requirements and future enum values")

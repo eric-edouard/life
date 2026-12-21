@@ -46,6 +46,7 @@ struct SetupReplayGateway: WebAddressGateway {
     /// Optional hook invoked on each supervisor `readInfo` (including `restart()`), plus total read count.
     var onReadInfo: (@MainActor () async -> Void)?
     var readInfoCount = 0
+    var opened: [URL] = []
     var languageReader: (@MainActor ([String], Bool) async -> Result<LanguageMode, HelperReadFailure>)?
     let defaults: UserDefaults
     let supervisor: Supervisor
@@ -95,7 +96,8 @@ struct SetupReplayGateway: WebAddressGateway {
                     return self.languageResult
                 },
                 icloudAccounts: { "" },
-                open: { _ in }, activate: { self.activations += 1 }, closeWindow: { self.closed += 1 },
+                open: { self.opened.append($0) }, activate: { self.activations += 1 },
+                closeWindow: { self.closed += 1 },
                 signIn: { _, _, _, _ in },
                 qrImage: { _ in
                     CGContext(

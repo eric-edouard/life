@@ -39,6 +39,8 @@ public struct Info: Decodable, Sendable {
     public let connectorAddress: String?
     /// Timestamped AI accounts overview shared across Mac, Windows and phone (`readAIAccountsOverview`).
     public let aiOverview: AIAccountsOverview?
+    /// Read-only bootstrap Full Disk Access probe on macOS (`nil` on Windows or when unavailable).
+    public let fullDiskAccess: Bool?
 }
 
 /// What this computer is (`life computer`, `apps/server/src/host/setup/computer.ts`): its line for setup's first step, whether

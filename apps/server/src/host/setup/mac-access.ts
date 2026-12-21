@@ -27,6 +27,7 @@ import type { CheckMessagesAutomation } from "../../memory/owner-requests/answer
 import { SOURCES } from "../../memory/units/sources";
 import type { AutomationProver } from "../../sources/shared/contract";
 import type { AccessCheck } from "../../wire/integration";
+import { hostPlatform } from "../platform/host-platform";
 import {
   clearComputerHandoff,
   placeComputerHandoff,
@@ -79,6 +80,24 @@ const helper = (): string => {
 /** Whether Full Disk Access is on: read from the one file only it opens, never by asking the helper. */
 export const readFullDiskAccess = (): z.infer<typeof AccessStatus> =>
   unreadable(TCC_DB, "no") === undefined ? "done" : "missing";
+
+/**
+ * Read-only bootstrap probe for `life app`: whether Full Disk Access is granted on macOS (`null` on Windows or when
+ * unavailable). Calls neither `life-eventkit` nor `gateway` and returns no protected file contents.
+ */
+export const readFullDiskAccessBootstrap = (
+  windows = hostPlatform.windows,
+  probe: () => ReturnType<typeof unreadable> = () => unreadable(TCC_DB, "no")
+): boolean | null => {
+  if (windows) {
+    return null;
+  }
+  try {
+    return probe() === undefined;
+  } catch {
+    return null;
+  }
+};
 
 /** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the inbox's key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {

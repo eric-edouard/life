@@ -35,6 +35,7 @@ export type SetupPage = (typeof SETUP_PAGES)[number];
 /** Setup's pages in the order he meets them (Life.app's `SetupStep`, a view per page; Windows' page draws those it has). */
 const SETUP_ORDER = [
   "computer",
+  "full_disk_access",
   "you",
   "ai",
   "langs",

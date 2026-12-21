@@ -42,16 +42,18 @@ func infoResult(_ info: Info?) -> Result<Info, HelperReadFailure> {
 func answer(
     started: Bool = true, paired: Bool = true, login: Bool = false, checks: Bool = false,
     wanted: [[String]] = [["archive"]],
-    fingerprint: String = "initial", gateway: String = "initial"
+    fingerprint: String = "initial", gateway: String = "initial",
+    fullDiskAccess: Bool? = true
 ) throws -> Info {
     let commands = String(decoding: try JSONEncoder().encode(wanted), as: UTF8.self)
     let setup = String(decoding: try JSONEncoder().encode(try setupCatalog()), as: UTF8.self)
+    let fdaJson: String = fullDiskAccess.map { $0 ? "true" : "false" } ?? "null"
     return
         try JSONDecoder().decode(
             Info.self,
             from: Data(
                 """
-                {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
+                {"started":\(started),"phonePaired":\(paired),"fullDiskAccess":\(fdaJson),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
                  "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
                  "openAtLogin":\(login),"updateChecks":\(checks),"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",

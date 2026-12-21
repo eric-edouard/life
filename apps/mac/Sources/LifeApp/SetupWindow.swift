@@ -12,6 +12,7 @@ enum SetupWindow {
     /// steps.
     @MainActor private static var window: NSWindow?
     @MainActor private static var setup: Setup?
+    @MainActor private static var activeObserver: (any NSObjectProtocol)?
 
     internal struct PolicyAdapter {
         internal var current: @MainActor () -> NSApplication.ActivationPolicy
@@ -58,6 +59,13 @@ enum SetupWindow {
             policy.set(.regular)
         }
         if window != nil, let setup {
+            if activeObserver == nil {
+                activeObserver = NotificationCenter.default.addObserver(
+                    forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+                ) { _ in
+                    Task { @MainActor in await setup.refresh() }
+                }
+            }
             setup.openPage(step)
             focus()
             Task { await setup.start() }
@@ -78,12 +86,23 @@ enum SetupWindow {
         window.center()
         self.window = window
         self.setup = setup
+        // Recheck permissions (e.g. Full Disk Access) immediately when returning to Life from System Settings.
+        if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in await setup.refresh() }
+        }
         // However it closes (his hand, the phone pairing), the window stops reading the helper: nothing runs for a window
         // nobody sees.
         NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { _ in
             MainActor.assumeIsolated {
+                if let observer = activeObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    activeObserver = nil
+                }
                 setup.pause()
                 if let priorPolicy { policy.set(priorPolicy) }
                 priorPolicy = nil
@@ -113,6 +132,10 @@ enum SetupWindow {
     /// Test-only reset to discard the cached singleton window between isolated rendered UI tests.
     @MainActor
     internal static func resetForTesting() {
+        if let observer = activeObserver {
+            NotificationCenter.default.removeObserver(observer)
+            activeObserver = nil
+        }
         setup?.pause()
         window?.close()
         window = nil
