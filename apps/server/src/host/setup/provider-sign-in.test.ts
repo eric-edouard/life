@@ -220,3 +220,48 @@ test("signInClaude observes a stream failure from claude auth login", async (): 
     program.mockRestore();
   }
 });
+
+test("D4: signInClaude reuses verified signed-in session without spawning browser login and fires onReused", async (): Promise<void> => {
+  const proc = await import("../../core/proc");
+  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
+    JSON.parse("null");
+  const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
+  const auth = spyOn(proc, "exec").mockResolvedValue({
+    code: 0,
+    killed: notKilled,
+    stderr: "",
+    stdout: '{"loggedIn":true}',
+    timedOut: false,
+  });
+  let spawned = false;
+  let reused = 0;
+  const realSpawn = Bun.spawn;
+  Reflect.set(Bun, "spawn", () => {
+    spawned = true;
+    throw new Error("should not spawn browser login when already signed in");
+  });
+  try {
+    expect(
+      await signInClaude(new AbortController().signal, undefined, () => {
+        reused += 1;
+      })
+    ).toStrictEqual({ ok: true });
+    expect(reused).toBe(1);
+    expect(spawned).toBe(false);
+  } finally {
+    Reflect.set(Bun, "spawn", realSpawn);
+    auth.mockRestore();
+    program.mockRestore();
+  }
+});
+
+test("D4: signInOpenRouter stops immediately when AbortSignal is aborted without writing a key", async (): Promise<void> => {
+  const controller = new AbortController();
+  const opened: string[] = [];
+  const promise = signInOpenRouter((url) => {
+    opened.push(url);
+    controller.abort();
+  }, controller.signal);
+  expect(await promise).toStrictEqual({ ok: false });
+  expect(opened).toHaveLength(1);
+});

@@ -3,6 +3,7 @@
 import {
   AGENTS,
   agentsPage,
+  aiReadinessTileOf,
   codexControls,
   esc,
   mark,
@@ -53,6 +54,10 @@ export const createClaudeLines = ({ command, draw, timeoutMs = 180_000 }) => {
         (text) => {
           if (text === "installing") {
             install.wait = "Installing…";
+            draw();
+          } else if (text === "reused" && line === login) {
+            login.t = "Using your signed-in Claude account";
+            login.wait = "Verified";
             draw();
           }
         },
@@ -206,10 +211,28 @@ const sourcesStepAnswerOf = (S, sources) => {
     : label;
 };
 
+const aiStepAnswerOf = ({ S, aiIntegration }) => {
+  if (S.confirmingDeepSeek === true) {
+    return null;
+  }
+  if (S.flows.ai?.done === true) {
+    return "Continue";
+  }
+  if (
+    S.app?.started === true &&
+    S.flows.ai?.running !== true &&
+    !S.flows.ai?.why &&
+    aiIntegration?.()?.state === "working"
+  ) {
+    return "Continue";
+  }
+  return null;
+};
+
 const STEP_ANSWERS = {
   address: ({ S }) => addressAnswerOf(S),
   agents: () => (AGENTS.signIn ? null : "Done"),
-  ai: ({ S }) => (S.flows.ai?.done === true ? "Continue" : null),
+  ai: (ctx) => aiStepAnswerOf(ctx),
   backup: ({ S }) => backupAnswerOf(S),
   computer: () => "Start",
   done: () => "Done",
@@ -322,9 +345,13 @@ export function flowLines(S, id) {
     return "";
   }
   const lines = flow.lines.map((line, i) => flowLineHtml(flow, id, line, i));
+  const openedText =
+    S.popupBlocked === true
+      ? "Your browser blocked the sign-in tab."
+      : "Opened in your browser.";
   const opened =
     flow.running && S.openedUrl
-      ? `<div class="opened">Opened in your browser. <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
+      ? `<div class="opened">${openedText} <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
       : "";
   return `<ol class="steps">${lines.join("")}</ol>${opened}`;
 }
@@ -396,7 +423,10 @@ export function createStepsUI(ctx) {
             typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? [])
           )
         );
-      const selected = S.ai ?? (S.app?.started ? S.settings?.engine : null);
+      const selected =
+        S.confirmingDeepSeek === true
+          ? "openrouter"
+          : (S.ai ?? (S.app?.started ? S.settings?.engine : null));
       /** @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick */
       const cardOf = (pick) =>
         optionCard({
@@ -416,9 +446,21 @@ export function createStepsUI(ctx) {
         secondary.length > 0
           ? `<details class="more-opts"${secondarySelected ? " open" : ""}><summary>More options</summary><div class="opts">${secondary.map(cardOf).join("")}</div></details>`
           : "";
+      const confirmDeepSeek =
+        S.confirmingDeepSeek === true
+          ? '<div class="tile" data-deepseek-disclosure><div class="kv"><b>DeepSeek covers memory only</b><span>OpenRouter</span></div><div class="say">Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription.</div><div class="say">Typically $5 to $20 a month through OpenRouter, depending on usage. Life caps your key at $20 (adjustable on OpenRouter any time) and uses zero data retention providers only.</div><div class="chips"><button type="button" class="chip sm primary" data-ai-confirm="openrouter">Continue with DeepSeek</button><button type="button" class="chip sm quiet" data-ai-cancel-confirm>Cancel</button></div></div>'
+          : "";
+      const interrupted =
+        S.aiInterrupted && !S.flows.ai
+          ? `<div class="tile" data-ai-interrupted><div class="why">Sign-in was interrupted when this page reloaded.</div><div class="chips"><button type="button" class="chip sm" data-resume-ai="${esc(S.aiInterrupted)}">Try again</button></div></div>`
+          : "";
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
+      const readiness =
+        S.confirmingDeepSeek === true
+          ? ""
+          : aiReadinessTileOf(S, aiIntegration?.());
       const later =
         selected === "claude" &&
         S.app?.started &&
@@ -432,7 +474,7 @@ export function createStepsUI(ctx) {
         selected === "openrouter"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${primaryCards}</div>${more}${flow}${later}${codex}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life use for memory?</h2><p class="lead">Your agents send work and context to the ChatGPT or Claude subscription you choose here unless you’ve already picked an agent account. DeepSeek alone is for memory only.</p><div class="opts">${primaryCards}</div>${more}${confirmDeepSeek}${interrupted}${flow}${readiness}${later}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {

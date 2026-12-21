@@ -268,6 +268,8 @@ function enterDrawnStep(step) {
       });
   } else if (step === "agents") {
     void loadAccounts();
+  } else if (step === "ai" && S.app?.started === true) {
+    void readAgents(true).then(draw);
   } else if (step === "sources") {
     void whatsapp.poll();
   }
@@ -433,6 +435,7 @@ const actions = createSetupActions({
   go,
   isFinished,
   json,
+  readAgents,
   readState,
 });
 
@@ -558,7 +561,9 @@ async function readAgents(isPoll = false) {
     flow !== undefined &&
     rows.some((a) => a.instanceId === flow.instanceId && a.signedIn)
   ) {
+    AGENTS.popupBlocked = false;
     setSignIn(undefined);
+    window.focus?.();
   }
 }
 
@@ -579,6 +584,7 @@ const handlers = createSetupHandlers({
   go,
   providersAsk,
   readAgents,
+  readState,
   setSignIn,
   startVoice,
   takeApp,
@@ -725,6 +731,16 @@ async function start() {
   }
   if (!pairing && stepNow() === "pair") {
     enterPair(S.app);
+  }
+  if (stepNow() === "ai") {
+    const pending = sessionStorage.getItem("aiPending") ?? "";
+    if (pending !== "") {
+      sessionStorage.removeItem("aiPending");
+      S.aiInterrupted = pending;
+    }
+    if (S.app?.started === true) {
+      await readAgents(true);
+    }
   }
   // A finished install (the tray's "Set up Life…") opens on the closing screen; "Pair an app…" names its step.
   if (

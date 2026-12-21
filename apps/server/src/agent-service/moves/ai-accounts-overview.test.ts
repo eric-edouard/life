@@ -560,3 +560,44 @@ test("AI account status shows only a fresh reserve for the selected agent model,
       .agents.status
   ).toBeUndefined();
 });
+
+test("D4: independent memory-ok / agent-down and inverse memory-paused / agent-ready readiness", async () => {
+  setSettings({
+    agentService: { setupProvider: "claudeAgent" },
+    engine: "claude",
+  });
+  // Memory healthy (no reserve pause), while T3 catalog has zero ready Claude agent instances.
+  const emptyCatalog: AgentChoices = {
+    at: "2026-12-21T22:25:00Z",
+    instances: [],
+  };
+  const memoryOkAgentDown = readAIAccountsOverview({
+    catalog: emptyCatalog,
+    now: NOW,
+  });
+  expect(memoryOkAgentDown.memory.provider).toBe("Claude");
+  expect(memoryOkAgentDown.memory.isPausedReserve).toBeUndefined();
+  expect(memoryOkAgentDown.agents.status).toContain("Not ready on your agents");
+  expect(memoryOkAgentDown.askLife.status).toContain(
+    "Not ready on your agents"
+  );
+
+  // Inverse: Memory paused over reserve while Claude agent is ready in T3 catalog.
+  const claudeQuotaSpy = spyOn(PROVIDERS.claude, "quota").mockResolvedValue({
+    resetsAt: new Date(NOW.getTime() + HOUR).toISOString(),
+    used: 95,
+  });
+  try {
+    await quota("claude");
+    const memoryPausedAgentReady = readAIAccountsOverview({
+      catalog: baseCatalog(),
+      now: NOW,
+    });
+    expect(memoryPausedAgentReady.memory.isPausedReserve).toBe(true);
+    expect(memoryPausedAgentReady.memory.status).toContain("paused");
+    expect(memoryPausedAgentReady.agents.status).toBeUndefined();
+    expect(memoryPausedAgentReady.askLife.status).toBeUndefined();
+  } finally {
+    claudeQuotaSpy.mockRestore();
+  }
+});

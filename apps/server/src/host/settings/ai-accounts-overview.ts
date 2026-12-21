@@ -197,17 +197,41 @@ function memoryOverviewOf(
   };
 }
 
+const isInstanceReadyInCatalog = (
+  catalog: AgentChoices | undefined,
+  instanceId: string | undefined
+): boolean =>
+  catalog === undefined ||
+  instanceId === undefined ||
+  instanceId === "" ||
+  catalog.instances.some((instance) => instance.instanceId === instanceId);
+
+const unreadyAgentLineOf = (
+  catalog: AgentChoices | undefined,
+  instanceId: string | undefined
+): string | undefined =>
+  isInstanceReadyInCatalog(catalog, instanceId)
+    ? undefined
+    : "Not ready on your agents yet. Open AI accounts to sign in or check status.";
+
 function agentsOverviewOf(
   service: Settings["agentService"],
   catalog: AgentChoices | undefined,
   now: Date
 ): AIAccountsOverview["agents"] {
   const selected = selectionOf({});
+  const effectiveInstanceId =
+    selected?.instanceId ??
+    (service?.setupProvider === "claudeAgent" ||
+    service?.setupProvider === "codex"
+      ? service.setupProvider
+      : undefined);
   const reserve =
     selected &&
     subscriptionReserveOf(selected, catalog, reservePercent(), now.getTime());
   const status =
-    limitLineOf(catalog, selected?.instanceId, now) ??
+    limitLineOf(catalog, effectiveInstanceId, now) ??
+    unreadyAgentLineOf(catalog, effectiveInstanceId) ??
     (reserve?.over ? "Above reserve. Routine checks can wait." : undefined);
   if (service?.defaultSelection) {
     return {
@@ -352,6 +376,12 @@ function askLifeOverviewOf(
       : baseInherited.configured;
 
   const effectiveSelection = standing?.effectiveSelection ?? desired;
+  const effectiveInstanceId =
+    effectiveSelection?.instanceId ??
+    (service?.setupProvider === "claudeAgent" ||
+    service?.setupProvider === "codex"
+      ? service.setupProvider
+      : undefined);
   const effective =
     effectiveSelection !== undefined
       ? selectionLabelOf(effectiveSelection, catalog)
@@ -359,10 +389,15 @@ function askLifeOverviewOf(
         ? "No account"
         : "Not set";
   const hasNoAccount = effectiveSelection === undefined;
-  const limitLine = limitLineOf(catalog, effectiveSelection?.instanceId, now);
+  const limitLine = limitLineOf(catalog, effectiveInstanceId, now);
+  const unreadyLine =
+    limitLine === undefined
+      ? unreadyAgentLineOf(catalog, effectiveInstanceId)
+      : undefined;
   const statusParts = [
     ...(standing?.status === "stopped" ? ["Ask Life is stopped."] : []),
     ...(limitLine !== undefined ? [limitLine] : []),
+    ...(unreadyLine !== undefined ? [unreadyLine] : []),
   ];
   const pendingOrFailed = askLifeSwitchOf(standing, desired, catalog, words);
 

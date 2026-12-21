@@ -84,7 +84,7 @@ export const SETUP_CATALOG = {
       fig: "$5 to $20",
       figSmall: "a month, by use",
       id: "openrouter",
-      line: "Your words go through OpenRouter to DeepSeek with zero data retention.",
+      line: "Memory only. Uses OpenRouter with zero data retention; Ask Life needs a separate agent account.",
       name: "DeepSeek",
     },
     {

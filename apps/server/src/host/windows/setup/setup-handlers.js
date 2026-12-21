@@ -38,6 +38,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   origin: string,
  *   phone: string,
  *   picked: Record<string, boolean>,
+ *   returnStep: string,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
  *   speechChoice: string,
@@ -50,6 +51,8 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   S: SetupHandlersState,
  *   abortStreamsOutside: (page: string) => void,
  *   actions: {
+ *     cancelAiConfirm: () => void,
+ *     confirmAi: (choice: string) => void,
  *     connectAll: (signal?: AbortSignal) => Promise<void>,
  *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
  *     leaveAddress: () => void,
@@ -75,6 +78,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  *   go: (by: number) => void,
  *   providersAsk: (ask: Record<string, unknown>, isRead?: boolean) => Promise<unknown>,
  *   readAgents: (isPoll?: boolean) => Promise<void>,
+ *   readState: (quick?: boolean) => Promise<void>,
  *   setSignIn: (flow: typeof AGENTS.signIn) => void,
  *   startVoice: () => Promise<void>,
  *   takeApp: (app: unknown) => void
@@ -82,7 +86,7 @@ import { elapsedOf, invalidPhone, pageNow, progressOf } from "./setup-steps.js";
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-refresh-folders],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-ai-cancel-confirm],[data-ai-confirm],[data-check-agents],[data-pair-later],[data-refresh-folders],[data-resume-ai],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -113,6 +117,7 @@ export function createSetupHandlers(rawCtx) {
     go,
     providersAsk,
     readAgents,
+    readState,
     setSignIn,
     startVoice,
     takeApp,
@@ -154,6 +159,12 @@ export function createSetupHandlers(rawCtx) {
       signInTab = null;
     } else if (isOver || step.phase !== "starting") {
       closeSignInTab();
+    }
+    if (isOver) {
+      AGENTS.popupBlocked = false;
+      if (step.phase === "succeeded") {
+        window.focus?.();
+      }
     }
     setSignIn(isOver ? undefined : { instanceId, step });
     draw();
@@ -215,6 +226,7 @@ export function createSetupHandlers(rawCtx) {
       AGENTS.backupDraft = undefined;
       closeSignInTab();
       signInTab = window.open("", "_blank");
+      AGENTS.popupBlocked = signInTab === null;
       if (signInTab !== null) {
         signInTab.opener = null;
       }
@@ -255,6 +267,7 @@ export function createSetupHandlers(rawCtx) {
     }
     if (d.agentCancel !== undefined && flow !== undefined) {
       return async () => {
+        AGENTS.popupBlocked = false;
         setSignIn(undefined);
         closeSignInTab();
         if (flow.step.flowId !== undefined) {
@@ -477,6 +490,18 @@ export function createSetupHandlers(rawCtx) {
 
   /** @param {DOMStringMap} data */
   function handleFieldChoiceTap(data) {
+    if (data.aiConfirm !== undefined && data.aiConfirm !== "") {
+      actions.confirmAi(data.aiConfirm);
+      return true;
+    }
+    if (data.aiCancelConfirm !== undefined) {
+      actions.cancelAiConfirm();
+      return true;
+    }
+    if (data.resumeAi !== undefined && data.resumeAi !== "") {
+      actions.confirmAi(data.resumeAi);
+      return true;
+    }
     if (data.ai !== undefined && data.ai !== "") {
       actions.pickAi(data.ai);
       return true;
@@ -529,6 +554,11 @@ export function createSetupHandlers(rawCtx) {
       void busy("Saving the address…", actions.saveOrigin);
     } else if (data.refreshFolders !== undefined) {
       void actions.readFolders();
+    } else if (data.checkAgents !== undefined) {
+      void busy("Checking accounts…", async () => {
+        await readState();
+        await readAgents();
+      });
     }
   }
 
@@ -539,6 +569,9 @@ export function createSetupHandlers(rawCtx) {
     }
     const data = el.dataset;
     if (data.web === "open" || data.accounts !== undefined) {
+      if (data.accounts !== undefined) {
+        S.returnStep = stepNow() === "ai" ? "ai" : "";
+      }
       openExplicitStep(data.web === "open" ? "address" : "agents");
       return;
     }
@@ -550,7 +583,7 @@ export function createSetupHandlers(rawCtx) {
     if (agentTap(el) || handleSpeechTap(data)) {
       return;
     }
-    if (data.cancel === "ai" && S.ai === "claude") {
+    if (data.cancel === "ai" && (S.ai === "claude" || S.ai === "openrouter")) {
       const flow = S.flows.ai;
       flow?.lines?.[flow.at ?? 0]?.controller?.abort();
       return;
@@ -706,9 +739,21 @@ export function createSetupHandlers(rawCtx) {
         actions.leaveAddress();
       }
     },
-    agents: () => {
+    agents: async () => {
       if (S.app?.started === false) {
         go(-stepAt());
+        return;
+      }
+      if (S.returnStep !== "") {
+        const backTo = S.returnStep;
+        S.returnStep = "";
+        S.explicitStep = backTo;
+        S.current = backTo;
+        sessionStorage.setItem("explicitStep", backTo);
+        sessionStorage.setItem("step", backTo);
+        await readState();
+        await readAgents();
+        draw();
         return;
       }
       finish();

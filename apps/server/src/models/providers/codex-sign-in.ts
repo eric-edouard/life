@@ -48,6 +48,8 @@ type SignInExec = (
 export interface SignInCodexDeps {
   mode?: "setup" | "link";
   onLinked?: () => void;
+  /** Called when verified existing ChatGPT session(s) are reused without opening a browser login. */
+  onReused?: () => void;
   // Fixture paths never reach the real login.
   mac?: { root: string; personal: string };
   codexHome?: string;
@@ -73,9 +75,9 @@ const isCodexHomeSignedIn = async (
   runExec: SignInExec,
   signal?: AbortSignal,
   beforeLogin?: () => void
-): Promise<boolean> => {
+): Promise<{ ok: boolean; reused: boolean }> => {
   if (isSignalAborted(signal)) {
-    return false;
+    return { ok: false, reused: false };
   }
   const env = codexLoginEnvOf(isOwn, cliEnv(), codexHome);
   const status = await runExec([cli, "login", "status"], {
@@ -85,22 +87,24 @@ const isCodexHomeSignedIn = async (
     timeout: SIGN_IN_STATUS_TIMEOUT_MS,
   });
   if (isSignalAborted(signal) || status.timedOut) {
-    return false;
+    return { ok: false, reused: false };
   }
   if (status.code === 0) {
-    return true;
+    return { ok: true, reused: true };
   }
   beforeLogin?.();
-  return (
-    (
-      await runExec([cli, "login"], {
-        env,
-        group: true,
-        signal,
-        timeout: SIGN_IN_FLOW_TIMEOUT_MS,
-      })
-    ).code === 0
-  );
+  return {
+    ok:
+      (
+        await runExec([cli, "login"], {
+          env,
+          group: true,
+          signal,
+          timeout: SIGN_IN_FLOW_TIMEOUT_MS,
+        })
+      ).code === 0,
+    reused: false,
+  };
 };
 
 const resolveSignInClis = async (
@@ -143,6 +147,7 @@ const linkChatGptCodexHome = async (opts: {
   codexHome: string;
   linked: string | undefined;
   onLinked?: () => void;
+  onReused?: () => void;
   root: string;
   runExec: SignInExec;
   signal?: AbortSignal;
@@ -157,7 +162,7 @@ const linkChatGptCodexHome = async (opts: {
     opts.runExec,
     opts.signal
   );
-  if (!signedIn || isSignalAborted(opts.signal)) {
+  if (!signedIn.ok || isSignalAborted(opts.signal)) {
     return 1;
   }
   const confirmed = await isConfirmedChatGptLogin(
@@ -168,6 +173,9 @@ const linkChatGptCodexHome = async (opts: {
   );
   if (!confirmed) {
     return 1;
+  }
+  if (signedIn.reused) {
+    opts.onReused?.();
   }
   checkCodexHome(opts.codexHome);
   if (opts.linked === undefined) {
@@ -181,6 +189,7 @@ const signInBothHomes = async (opts: {
   clis: { agentCli: string; memoryCli: string };
   codexHome: string;
   isOwn: boolean;
+  onReused?: () => void;
   onSecondSignIn?: () => void;
   runExec: SignInExec;
   signal?: AbortSignal;
@@ -192,7 +201,7 @@ const signInBothHomes = async (opts: {
     opts.runExec,
     opts.signal
   );
-  if (!agentSignedIn) {
+  if (!agentSignedIn.ok) {
     return 1;
   }
   const memorySignedIn = await isCodexHomeSignedIn(
@@ -203,7 +212,13 @@ const signInBothHomes = async (opts: {
     opts.signal,
     opts.isOwn ? opts.onSecondSignIn : undefined
   );
-  return memorySignedIn ? 0 : 1;
+  if (!memorySignedIn.ok) {
+    return 1;
+  }
+  if (agentSignedIn.reused && memorySignedIn.reused) {
+    opts.onReused?.();
+  }
+  return 0;
 };
 
 const wantsCodexLink = (
@@ -244,6 +259,7 @@ export const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
       codexHome,
       linked,
       onLinked: deps.onLinked,
+      onReused: deps.onReused,
       root,
       runExec,
       signal: deps.signal,
@@ -253,6 +269,7 @@ export const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
     clis,
     codexHome,
     isOwn,
+    onReused: deps.onReused,
     onSecondSignIn: deps.onSecondSignIn,
     runExec,
     signal: deps.signal,

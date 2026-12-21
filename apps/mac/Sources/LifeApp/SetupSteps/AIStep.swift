@@ -1,4 +1,5 @@
 import LifeAppCore
+import LifeAppWire
 import SwiftUI
 
 /// Step 3, how Life thinks: cards that each say where his words go, then the lines that make the choice real.
@@ -27,6 +28,7 @@ struct AIStep: View {
         }
         .task {
             if setup.showsCodexControls { await setup.readCodexScope() }
+            if setup.supervisor.info?.started == true { await setup.readAgents() }
         }
     }
 }

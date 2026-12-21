@@ -105,13 +105,22 @@ async function exchangeSignInCode(
 
 /** OpenRouter's PKCE sign-in: a loopback server waits for his browser's answer, then the key it mints is kept. */
 export async function signInOpenRouter(
-  open: (url: string) => void
+  open: (url: string) => void,
+  signal?: AbortSignal
 ): Promise<SignInResult> {
+  if (signal?.aborted === true) {
+    return { ok: false };
+  }
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("base64url");
   let code: string | undefined;
   const answer = Promise.withResolvers<void>();
   const timer = setTimeout(() => answer.resolve(), WAIT);
+  const onAbort = () => {
+    clearTimeout(timer);
+    answer.resolve();
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
   const server = Bun.serve({
     fetch: (request) => {
       const found = codeOf(new URL(request.url), state);
@@ -131,6 +140,7 @@ export async function signInOpenRouter(
   if (port === undefined) {
     server.stop();
     clearTimeout(timer);
+    signal?.removeEventListener("abort", onAbort);
     return {
       error: "OpenRouter: the loopback server didn't listen.",
       ok: false,
@@ -139,6 +149,11 @@ export async function signInOpenRouter(
   open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
   await answer.promise;
   server.stop();
+  clearTimeout(timer);
+  signal?.removeEventListener("abort", onAbort);
+  if (signal?.aborted === true) {
+    return { ok: false };
+  }
   if (!code) {
     return { error: "OpenRouter: no answer in 10 minutes.", ok: false };
   }
@@ -256,7 +271,8 @@ export function windowsClaudePageOf(line: string) {
  * on his tap), and its status says when he is in. */
 export async function signInClaude(
   signal: AbortSignal,
-  open?: (url: string) => void
+  open?: (url: string) => void,
+  onReused?: () => void
 ): Promise<SignInResult> {
   const program = claudeProgram();
   if (!claudeInstalled(program)) {
@@ -267,6 +283,7 @@ export async function signInClaude(
   }
   const loginDir = hostPlatform.windows ? readClaudeLoginDir() : undefined;
   if ((await readClaudeAuthStatus(program, loginDir)).loggedIn) {
+    onReused?.();
     return { ok: true };
   }
   const folder =

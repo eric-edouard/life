@@ -27,6 +27,7 @@ interface ManagedCodexAuth {
   signInCodex: (deps?: {
     mode?: "setup" | "link";
     onLinked?: () => void;
+    onReused?: () => void;
     onSecondSignIn?: () => void;
     signal?: AbortSignal;
   }) => Promise<number>;
@@ -169,6 +170,7 @@ const runCodexSignIn = (
       const code = await auth.signInCodex({
         mode,
         onLinked: () => writeOut("linked"),
+        onReused: () => writeOut("reused"),
         onSecondSignIn: () => writeOut("signing-in-again"),
         signal: activeSignal,
       });
@@ -350,7 +352,13 @@ const resultCode = (result: SignInResult): number => {
 
 const runClaudeSignIn = (): Promise<number> =>
   withProcessAbort(async (signal) =>
-    resultCode(await signInClaude(signal, (url) => writeOut(`open: ${url}`)))
+    resultCode(
+      await signInClaude(
+        signal,
+        (url) => writeOut(`open: ${url}`),
+        () => writeOut("reused")
+      )
+    )
   );
 
 export function buildSignInCommand(
@@ -365,22 +373,25 @@ export function buildSignInCommand(
     .command("openrouter")
     .description("Sign in to OpenRouter")
     .action(
-      setExit(slot, async () => {
-        const result = await signInOpenRouter((url) =>
-          console.log(`open: ${url}`)
-        );
-        if (
-          result.ok &&
-          hasVoiceJobs() &&
-          isCloudVoiceAuthorized(
-            settings().voice?.transcriber,
-            hostPlatform.isCapableHere()
-          )
-        ) {
-          await voiceStart();
-        }
-        return resultCode(result);
-      })
+      setExit(slot, async () =>
+        withProcessAbort(async (activeSignal) => {
+          const result = await signInOpenRouter(
+            (url) => console.log(`open: ${url}`),
+            activeSignal
+          );
+          if (
+            result.ok &&
+            hasVoiceJobs() &&
+            isCloudVoiceAuthorized(
+              settings().voice?.transcriber,
+              hostPlatform.isCapableHere()
+            )
+          ) {
+            await voiceStart();
+          }
+          return resultCode(result);
+        }, signal)
+      )
     );
   cmd.addCommand(buildCodexSubcommand(slot, codexAuth, signal));
   const claude = cmd.command("claude").description("Sign in or install Claude");
