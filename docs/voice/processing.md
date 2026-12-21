@@ -45,7 +45,9 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    A marked block closes early once sent-through and the next fragment, if present, prove two
    seconds without kept speech. Sooner when the phone heard his speech after the greeting end: it posts
    `POST /sources/{sourceId}/wakes/speech-end` as `{ start, speechEnd }` (the held mark's `start`, else
-   `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`.
+   `accepted: false`), and the marked block closes at the fragment whose kept speech reaches `speechEnd`. He may speak
+   on: a later speech end for the same wake, within the two minutes an ask listens and even after its job completed,
+   closes the block holding it after the wake's, so his continuation goes in seconds.
    It still needs Mac proof and passes the quiet checks. This short
    pause never sets `endedOnSilence` or creates a button press. The cut runs as soon as the mark or
    a later fragment arrives, even while other sends are under way.

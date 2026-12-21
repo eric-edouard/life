@@ -193,11 +193,12 @@ export const blockFrom = (
       return closedDecisionOf(splitAt, k, rule === "silence");
     }
     // A short wake pause, his speech after the wake ending inside this fragment (the phone heard it end: never a
-    // later fragment starting past it), or a pending button press closes the block without proving endedOnSilence.
+    // later fragment starting past it; in the wake's block, or one after it when he spoke on), or a pending button
+    // press closes the block without proving endedOnSilence.
     if (
       (marked && step.seen >= WAKE_PAUSE_MS) ||
-      (marked &&
-        greeting?.speechEnd !== undefined &&
+      (greeting?.speechEnd !== undefined &&
+        (marked || fromStart >= greeting.end) &&
         step.end >= greeting.speechEnd &&
         (step.span?.start ?? Number.POSITIVE_INFINITY) <= greeting.speechEnd) ||
       hasPressClosingAt(presses, fromStart, step, cursor)

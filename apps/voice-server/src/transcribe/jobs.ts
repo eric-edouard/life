@@ -80,6 +80,8 @@ const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
 // How far a speech end's wake `start` may sit from the held mark's: the phone posts the same instant, to the millisecond.
 const WAKE_MATCH_MS = 500;
+// The longest one ask listens past its wake's end (the phone's `HeyLifeState.longestListening`): no speech end after.
+const ASK_LISTENS_MS = 120_000;
 
 // Who transcribes the next blocks: MAI whole ONLY on explicit `mai` mode; otherwise the local
 // speech service (which never falls back to whole cloud when missing or failing).
@@ -590,6 +592,9 @@ export function jobWorker(
   const retries = new Set<ReturnType<typeof setTimeout>>();
   // One live Pendant. Losing this hint on restart or to a later wake leaves the normal transcript path.
   let mark: WakeMark | undefined;
+  // The marked wake whose job completed, kept for his speech going on after it (`markSpeechEnd`): its continuation's
+  // block closes at his next speech end too. Replaced by the next wake's.
+  let heard: WakeMark | undefined;
   // Set once by services.ts, like `onCompleted`: the Hey Life Live Activity's transcribing push.
   let onWakeSending: (mark: WakeMark) => void = () => undefined;
   // Set once by services.ts: the wake job's local words, before MAI hears it (its voices start now).
@@ -611,6 +616,7 @@ export function jobWorker(
       const isWake = coversWake(job, held);
       if (held && isWake) {
         mark = undefined;
+        heard = held;
         recordJobWake(db, job.id, { end: held.end, start: held.start });
         // A future MAI send of the wake clip routes exactly this range (route-turns.ts `maiRanges`),
         // nothing else of the block. `start` is also the block's seconds left out before the greeting.
@@ -686,7 +692,14 @@ export function jobWorker(
     try {
       const at = stopped
         ? null
-        : await cut(db, audio, w.vouched, now(), priceAdmission, w.mark());
+        : await cut(
+            db,
+            audio,
+            w.vouched,
+            now(),
+            priceAdmission,
+            w.mark() ?? (switches().heyLife ? heard : undefined)
+          );
       clearTimeout(wake);
       if (at !== null) {
         wake = setTimeout(poke, at - now());
@@ -723,20 +736,28 @@ export function jobWorker(
         return false;
       }
       mark = next;
+      heard = undefined;
       return true;
     },
     // His speech after the held wake (`start`, within the wake's own tolerance) ended at `at`: the cut closes there.
+    // His speech after the wake held (`start`, within the wake's own tolerance), or after the one whose job completed
+    // (he spoke on: a continuation), ended at `at`, within the longest an ask listens: the cut closes there.
     markSpeechEnd(sourceId: string, start: number, at: number) {
-      if (
-        !switches().heyLife ||
-        stopped ||
-        mark?.sourceId !== sourceId ||
-        Math.abs(mark.start - start) > WAKE_MATCH_MS ||
-        at < mark.start
-      ) {
+      const isIt = (m: WakeMark | undefined): m is WakeMark =>
+        m?.sourceId === sourceId &&
+        Math.abs(m.start - start) <= WAKE_MATCH_MS &&
+        at >= m.start &&
+        at - m.end <= ASK_LISTENS_MS;
+      if (!switches().heyLife || stopped) {
         return false;
       }
-      mark = { ...mark, speechEnd: at };
+      if (isIt(mark)) {
+        mark = { ...mark, speechEnd: at };
+      } else if (isIt(heard)) {
+        heard = { ...heard, speechEnd: at };
+      } else {
+        return false;
+      }
       return true;
     },
     // What follows a job holding the marked wake going to transcription (services.ts).
