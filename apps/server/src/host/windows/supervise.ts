@@ -119,7 +119,7 @@ export interface QuitSteps {
   exit: () => void;
   /** The tray gone from his screen (and the minute stopped). */
   hideTray: () => void;
-  /** The page closed and its address removed: what tells a second start this supervisor runs (`isAnotherSupervisorRunning`). */
+  /** The page closed and its address removed: what tells a second start this supervisor runs (`activateExistingSupervisor`). */
   release: () => void;
   restartUnchanged?: () => void;
   /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
@@ -328,22 +328,6 @@ export async function activateExistingSupervisor({
   } catch {
     return "activation_failed";
   }
-}
-
-/** Whether another supervisor runs: its page answers (`setup.url`, read without the key). No file, a refused connection
- * or no answer in a second means none does, and this start takes over (a pid outlives its process and gets reused). */
-export async function isAnotherSupervisorRunning(
-  file = SETUP_PAGE_FILE,
-  reachPage: (url: string) => Promise<unknown> = (url) =>
-    fetch(url, { signal: AbortSignal.timeout(1000) })
-): Promise<boolean> {
-  return (
-    (await activateExistingSupervisor({
-      file,
-      open: () => Promise.resolve(true),
-      reachPage,
-    })) !== "takeover"
-  );
 }
 
 /**

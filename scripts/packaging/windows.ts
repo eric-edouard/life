@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -107,11 +107,32 @@ const TAR = WINDOWS
   : "tar";
 
 /** `pin`'s archive (`.zip` or `.tar.bz2`), checked against its sha256, unpacked into `dest` (`TAR`, which reads both on the Mac, Linux and Windows). */
-async function unpackArchive(pin: Pin, dest: string) {
+async function unpackArchive(
+  pin: Pin,
+  dest: string,
+  exclude: readonly string[] = []
+) {
   await mkdir(dest, { recursive: true });
   const archive = await cachedDownload(pin, CACHE);
-  await execOk([TAR, "-xf", archive, "-C", dest], { timeout: 300_000 });
+  await execOk(
+    [
+      TAR,
+      "-xf",
+      archive,
+      "-C",
+      dest,
+      ...exclude.map((pattern) => `--exclude=${pattern}`),
+    ],
+    { timeout: 300_000 }
+  );
 }
+
+/** Broken POSIX symlinks inside `Git-*-64-bit.tar.bz2` (`/proc/*`) that fail Windows `tar.exe` / `vpk pack` (MSYS2 provides `/dev` and `/proc` virtually). */
+export const EXCLUDED_BUNDLED_GIT_TAR_PATHS = [
+  "dev",
+  "dev/*",
+  "etc/mtab",
+] as const;
 
 /** Executables bundled Git for Windows must keep so both Git CLI and Claude Code's Git Bash (`cygpath` included) work offline. */
 export const REQUIRED_BUNDLED_GIT_FILES = [
@@ -122,10 +143,13 @@ export const REQUIRED_BUNDLED_GIT_FILES = [
   "usr/bin/msys-2.0.dll",
 ] as const;
 
-/** Non-CLI extras pruned from `Git-*-64-bit.tar.bz2` (HTML docs, Tcl/Tk GUIs, Vim, Perl, locales) to keep Setup.exe lean without touching Git or Bash/MSYS2 coreutils. */
+/** Non-CLI extras pruned from `Git-*-64-bit.tar.bz2` (HTML docs, Tcl/Tk GUIs, Vim/`vi`, Perl, `git-lfs`, locales, broken POSIX links) to keep Setup.exe lean without touching Git or Bash/MSYS2 coreutils. */
 const PRUNED_BUNDLED_GIT_PATHS = [
   "cmd/git-gui.exe",
   "cmd/gitk.exe",
+  "dev",
+  "etc/mtab",
+  "ucrt64/bin/git-lfs.exe",
   "ucrt64/bin/tcl86.dll",
   "ucrt64/bin/tclsh.exe",
   "ucrt64/bin/tk86.dll",
@@ -144,6 +168,7 @@ const PRUNED_BUNDLED_GIT_PATHS = [
   "usr/bin/perl.exe",
   "usr/bin/rview.exe",
   "usr/bin/rvim.exe",
+  "usr/bin/vi",
   "usr/bin/view.exe",
   "usr/bin/vim.exe",
   "usr/bin/vimdiff.exe",
@@ -156,13 +181,47 @@ const PRUNED_BUNDLED_GIT_PATHS = [
   "usr/share/vim",
 ] as const;
 
-/** Removes non-CLI bloat from unpacked Git for Windows and verifies every required Git/Bash binary is present. */
+const PERL_STUB_PATTERN = /^(?:perl5(?:\.\d+)*\.exe|msys-perl5_\d+\.dll)$/i;
+
+/** Recursively finds any dangling symlinks under `dir` that would break `vpk pack`. */
+async function findBrokenSymlinks(dir: string, rel = ""): Promise<string[]> {
+  const broken: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isSymbolicLink() || lstatSync(full).isSymbolicLink()) {
+      if (!existsSync(full)) {
+        broken.push(nextRel);
+      }
+    } else if (entry.isDirectory()) {
+      broken.push(...(await findBrokenSymlinks(full, nextRel)));
+    }
+  }
+  return broken;
+}
+
+/** Removes non-CLI bloat from unpacked Git for Windows and verifies every required Git/Bash binary is present with zero broken symlinks. */
 export async function pruneAndVerifyBundledGit(gitDir: string) {
   await Promise.all(
     PRUNED_BUNDLED_GIT_PATHS.map((rel) =>
       rm(join(gitDir, ...rel.split("/")), { force: true, recursive: true })
     )
   );
+  const usrBin = join(gitDir, "usr", "bin");
+  if (existsSync(usrBin)) {
+    const extras = (await readdir(usrBin)).filter((name) =>
+      PERL_STUB_PATTERN.test(name)
+    );
+    await Promise.all(
+      extras.map((name) => rm(join(usrBin, name), { force: true }))
+    );
+  }
+  const brokenLinks = await findBrokenSymlinks(gitDir);
+  if (brokenLinks.length > 0) {
+    throw new Error(
+      `windows: bundled Git for Windows contains broken symlinks: ${brokenLinks.join(", ")}`
+    );
+  }
   const missing = REQUIRED_BUNDLED_GIT_FILES.filter(
     (rel) => !existsSync(join(gitDir, ...rel.split("/")))
   );
@@ -363,7 +422,7 @@ async function build(version: string) {
   await renameRestic(bin, basename(resticDest));
   await unpackArchive(GOG_WINDOWS, bin);
   const gitDir = join(tools, "git");
-  await unpackArchive(GIT_WINDOWS, gitDir);
+  await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
   await pruneAndVerifyBundledGit(gitDir);
   if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
     await stageLocalSpeech(APP);

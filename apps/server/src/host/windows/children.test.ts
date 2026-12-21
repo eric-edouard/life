@@ -123,7 +123,7 @@ describe("openInBrowser", () => {
     expect(lastBlocked?.error).toContain("exit 1");
     expect(JSON.stringify(lastBlocked)).not.toContain("very-secret-key");
 
-    // PowerShell unavailable (throws): falls back to explorer.exe.
+    // PowerShell unavailable (throws): falls back to explorer.exe, treating explorer's typical exit 1 as opened.
     const fallbackTargets: string[] = [];
     expect(
       await openInBrowser(
@@ -131,7 +131,7 @@ describe("openInBrowser", () => {
         () => Promise.reject(new Error(`spawn failed ${secretUrl}`)),
         (target) => {
           fallbackTargets.push(target);
-          return Promise.resolve(0);
+          return Promise.resolve(1);
         }
       )
     ).toBe(true);

@@ -79,6 +79,94 @@ try {
       throw "Unexpected bundled Git Bash output: $bashText"
     }
     Write-Host "Bundled Git Bash verified from space-containing path ($bundledBash)"
+
+    # Verify embedded T3 resolves `CLAUDE_CODE_GIT_BASH_PATH` from the space-containing install dir with no system Git.
+    $t3Dir = Join-Path $spaceJunction 't3'
+    $t3Check = bun -e "import { embeddedT3FilesOf, t3LaunchOf } from './apps/server/src/agent-service/runtimes/t3/t3-server'; const launch = t3LaunchOf({ base: 'C:\\\\Life data\\\\t3', files: embeddedT3FilesOf(process.argv[1], true), now: 0, port: 46204, secrets: { bootstrapSecret: 'b'.repeat(64), readinessSecret: 'r'.repeat(64) } }, true); console.log(launch.env.CLAUDE_CODE_GIT_BASH_PATH ?? '');" $t3Dir
+    if ($LASTEXITCODE -ne 0) { throw "Embedded T3 Git Bash resolution check failed (exit $LASTEXITCODE)" }
+    $resolvedT3Bash = ($t3Check | Out-String).Trim()
+    if ($resolvedT3Bash -ne $bundledBash) {
+      throw "Embedded T3 resolved '$resolvedT3Bash' instead of '$bundledBash'"
+    }
+    Write-Host "Embedded T3 resolved bundled Git Bash: $resolvedT3Bash"
+
+    # Verify compiled `life.exe` itself wires `CLAUDE_CODE_GIT_BASH_PATH` into `sign-in claude` from a path with spaces
+    # without system Git on PATH and reaches Claude authentication cleanly (synthetic local stub, zero network).
+    $probeRoot = Join-Path $env:RUNNER_TEMP 'life-claude-bash-probe'
+    if (Test-Path -LiteralPath $probeRoot) { Remove-Item -LiteralPath $probeRoot -Recurse -Force }
+    $probeHome = Join-Path $probeRoot 'home'
+    $probeBin = Join-Path $probeHome '.local\bin'
+    New-Item -ItemType Directory -Force -Path $probeBin | Out-Null
+    $stubSrc = Join-Path $probeRoot 'claude-stub.ts'
+    $stubExe = Join-Path $probeBin 'claude.exe'
+    $markerFile = Join-Path $probeRoot 'logged-in.flag'
+    $expectedBashJson = $bundledBash | ConvertTo-Json -Compress
+    $markerFileJson = $markerFile | ConvertTo-Json -Compress
+    $stubCode = @"
+import { existsSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const expectedBash = $expectedBashJson;
+const actualBash = process.env.CLAUDE_CODE_GIT_BASH_PATH ?? "";
+const marker = $markerFileJson;
+if (!actualBash || actualBash.toLowerCase() !== expectedBash.toLowerCase()) {
+  console.error("unexpected CLAUDE_CODE_GIT_BASH_PATH: " + actualBash);
+  process.exit(9);
+}
+const probe = Bun.spawnSync([actualBash, "-lc", 'cygpath -u "C:\\Program Files\\Life Test"'], { stdout: "pipe", stderr: "pipe" });
+if (probe.exitCode !== 0 || !probe.stdout.toString().includes("/c/Program Files/Life Test")) {
+  console.error("bundled bash failed inside claude stub: " + probe.stderr.toString());
+  process.exit(10);
+}
+if (args[0] === "auth" && args[1] === "status") {
+  const loggedIn = existsSync(marker);
+  console.log(JSON.stringify(loggedIn ? { loggedIn: true, authMethod: "claude.ai" } : { loggedIn: false }));
+  process.exit(0);
+}
+if (args[0] === "auth" && args[1] === "login") {
+  console.log("https://claude.ai/oauth/authorize?" + "a".repeat(48));
+  writeFileSync(marker, "ok");
+  process.exit(0);
+}
+process.exit(0);
+"@
+    Set-Content -LiteralPath $stubSrc -Value $stubCode -Encoding UTF8
+    bun build --compile $stubSrc --outfile $stubExe
+    if ($LASTEXITCODE -ne 0) { throw "Could not compile synthetic claude.exe probe" }
+    $prevUserProfile = $env:USERPROFILE
+    $prevHome = $env:HOME
+    $prevDataDir = $env:LIFE_OWNER_DATA_DIR
+    $prevStateDir = $env:LIFE_STATE_DIR
+    $prevMachineDir = $env:LIFE_MACHINE_DIR
+    try {
+      $env:USERPROFILE = $probeHome
+      $env:HOME = $probeHome
+      $env:LIFE_OWNER_DATA_DIR = Join-Path $probeRoot 'data'
+      $env:LIFE_STATE_DIR = Join-Path $probeRoot 'state'
+      $env:LIFE_MACHINE_DIR = Join-Path $probeRoot 'machine'
+      # Strip bundledGitCmd back out so `life.exe` itself (not this script) must supply Git + CLAUDE_CODE_GIT_BASH_PATH.
+      $env:PATH = $cleanPath
+      Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
+      $lifeInSpaces = Join-Path $spaceJunction 'life.exe'
+      $signInOut = & $lifeInSpaces sign-in claude 2>&1
+      $signInCode = $LASTEXITCODE
+      $signInText = ($signInOut | Out-String)
+      if ($signInCode -ne 0 -or $signInText -notmatch 'open: https://claude\.ai/oauth/authorize\?a{48}') {
+        throw "Compiled life.exe sign-in claude failed (exit $signInCode): $signInText"
+      }
+      Write-Host "Compiled life.exe sign-in claude reached authentication with bundled Git Bash from space-containing path"
+    } finally {
+      $env:USERPROFILE = $prevUserProfile
+      if ($null -eq $prevHome) { Remove-Item Env:HOME -ErrorAction SilentlyContinue } else { $env:HOME = $prevHome }
+      if ($null -eq $prevDataDir) { Remove-Item Env:LIFE_OWNER_DATA_DIR -ErrorAction SilentlyContinue } else { $env:LIFE_OWNER_DATA_DIR = $prevDataDir }
+      if ($null -eq $prevStateDir) { Remove-Item Env:LIFE_STATE_DIR -ErrorAction SilentlyContinue } else { $env:LIFE_STATE_DIR = $prevStateDir }
+      if ($null -eq $prevMachineDir) { Remove-Item Env:LIFE_MACHINE_DIR -ErrorAction SilentlyContinue } else { $env:LIFE_MACHINE_DIR = $prevMachineDir }
+      Remove-Item -LiteralPath $probeRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    foreach ($scope in @('User', 'Machine')) {
+      if ([Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', $scope)) {
+        throw "Life mutated $scope CLAUDE_CODE_GIT_BASH_PATH during sign-in claude"
+      }
+    }
   } finally {
     $env:PATH = $prevPath
     if ($null -eq $prevGitBash) {

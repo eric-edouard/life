@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { join, posix, win32 } from "node:path";
 
 import { sameSecret } from "../../../core/hash";
-import { windowsBundledGitBashOf } from "../../../core/helper-environment";
+import { windowsGitBashEnvValueOf } from "../../../core/helper-environment";
 import { held, releasePath, takeOwned } from "../../../core/lock";
 import { EMBEDDED_T3_BASE } from "../../../core/paths";
 import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
@@ -196,14 +196,16 @@ export function t3LaunchOf(
     ";",
     true
   );
-  const explicitWinBash = agentEnv.CLAUDE_CODE_GIT_BASH_PATH?.trim();
-  const bundledWinBash = windows
-    ? windowsBundledGitBashOf(winAppDir, hasFile)
+  const winGitBash = windows
+    ? windowsGitBashEnvValueOf(
+        agentEnv.CLAUDE_CODE_GIT_BASH_PATH,
+        winAppDir,
+        hasFile
+      )
     : undefined;
-  const winGitBash =
-    explicitWinBash && (hasFile(explicitWinBash) || !bundledWinBash)
-      ? explicitWinBash
-      : bundledWinBash;
+  const { CLAUDE_CODE_GIT_BASH_PATH: _winExplicitBash, ...otherAgentEnv } =
+    agentEnv;
+  const baseAgentEnv = windows ? otherAgentEnv : agentEnv;
   const posixPath = appendFallbackPath(
     appendFallbackPath(
       agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -249,7 +251,7 @@ export function t3LaunchOf(
     })}\n`,
     cwd: path.join(base, "work"),
     env: allowlistEnv(T3_ENV_KEYS, {
-      ...agentEnv,
+      ...baseAgentEnv,
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",

@@ -74,11 +74,10 @@ export async function openInBrowser(
     return false;
   } catch {
     // No interpreter on this PC. Never log the exception, which can include the URL.
+    // `explorer.exe` commonly exits 1 even after opening the URL, so any non-throwing completion counts as opened.
     try {
-      const code = await fallbackLaunch(url);
-      if (code === 0) {
-        return true;
-      }
+      await fallbackLaunch(url);
+      return true;
     } catch {
       // Fall through to structured error below.
     }

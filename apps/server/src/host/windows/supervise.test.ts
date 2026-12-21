@@ -7,7 +7,6 @@ import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import {
   activateExistingSupervisor,
-  isAnotherSupervisorRunning,
   quitOf,
   startupPageOf,
   startupSetupOpenerOf,
@@ -304,13 +303,28 @@ test("a second start decides by the page: a live one means a supervisor runs, a 
   gone.stop(true);
   try {
     // No file: the first supervisor, whatever a pid file of an older session said.
-    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("takeover");
     // The running supervisor's page, its key in the fragment as `serveSetup` writes it.
     writeFileSync(file, `http://127.0.0.1:${page.port}/#key`);
-    expect(await isAnotherSupervisorRunning(file)).toBe(true);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("activated");
     // A port nothing answers on: its file is taken over.
     writeFileSync(file, `http://127.0.0.1:${port}/#key`);
-    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("takeover");
   } finally {
     page.stop(true);
     rmSync(dir, { force: true, recursive: true });
@@ -323,15 +337,21 @@ test("the page is asked without the key, and a refused or slow one means this st
   writeFileSync(file, "http://127.0.0.1:1/#secret");
   try {
     const asked: string[] = [];
-    const answered = await isAnotherSupervisorRunning(file, (url) => {
-      asked.push(url);
-      return Promise.resolve();
+    const answered = await activateExistingSupervisor({
+      file,
+      open: () => Promise.resolve(true),
+      reachPage: (url) => {
+        asked.push(url);
+        return Promise.resolve();
+      },
     });
-    expect([answered, asked]).toEqual([true, ["http://127.0.0.1:1/"]]);
-    const refused = await isAnotherSupervisorRunning(file, () =>
-      Promise.reject(new Error("refused"))
-    );
-    expect(refused).toBe(false);
+    expect([answered, asked]).toEqual(["activated", ["http://127.0.0.1:1/"]]);
+    const refused = await activateExistingSupervisor({
+      file,
+      open: () => Promise.resolve(true),
+      reachPage: () => Promise.reject(new Error("refused")),
+    });
+    expect(refused).toBe("takeover");
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -414,11 +434,21 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
     await later();
     // The tray is gone and the nightly still runs: the page is still this supervisor's.
     expect(steps).toEqual(["tray"]);
-    expect(await isAnotherSupervisorRunning(file)).toBe(true);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("activated");
     children[2]?.ended();
     await exited.promise;
     expect(steps).toEqual(["tray", "release", "exit"]);
-    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("takeover");
   } finally {
     page.stop(true);
     rmSync(dir, { force: true, recursive: true });

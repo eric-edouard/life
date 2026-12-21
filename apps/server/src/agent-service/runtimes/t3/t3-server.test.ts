@@ -318,9 +318,10 @@ describe("the launch", () => {
     );
     expect(preserved.env.CLAUDE_CODE_GIT_BASH_PATH).toBe(custom);
 
-    // Omits CLAUDE_CODE_GIT_BASH_PATH when neither explicit nor bundled exists.
+    // Omits CLAUDE_CODE_GIT_BASH_PATH when neither explicit nor bundled exists (including a stale unbundled override).
     const absent = t3LaunchOf(
       {
+        agentEnv: { CLAUDE_CODE_GIT_BASH_PATH: "C:\\Removed\\bash.exe" },
         base: "C:\\Life data\\t3",
         files: winFiles,
         hasFile: () => false,
