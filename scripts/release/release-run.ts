@@ -25,6 +25,7 @@ const POLL_MS = 15_000;
 
 const TagRunSchema = z.object({
   attempt: z.number().int().positive(),
+  conclusion: z.string().nullish(),
   event: z.string(),
   headBranch: z.string().nullish(),
   headSha: z.string(),
@@ -144,7 +145,7 @@ const readTagRunsIn = (cwd: string, version: string, env?: Env): TagRun[] =>
         [
           `repos/{owner}/{repo}/actions/workflows/release.yml/runs?event=push&branch=${version}&per_page=20`,
           "--jq",
-          "[.workflow_runs[] | {attempt: .run_attempt, event, headBranch: .head_branch, headSha: .head_sha, id, path, status, url: .html_url}]",
+          "[.workflow_runs[] | {attempt: .run_attempt, conclusion, event, headBranch: .head_branch, headSha: .head_sha, id, path, status, url: .html_url}]",
         ],
         "release runs",
         env
@@ -249,7 +250,7 @@ const approveTagRun = async (
     runWaitMs: RUN_WAIT_MS,
     tagWaitMs: TAG_WAIT_MS,
   }
-): Promise<{ approved: number; runId: number }> => {
+): Promise<{ approved: number; conclusion: string; runId: number }> => {
   if (!MINOR_TAG_RE.test(version)) {
     throw new Error(`Expected a public release tag vX.Y.0, got ${version}`);
   }
@@ -273,7 +274,11 @@ const approveTagRun = async (
           );
         }
         if (run.status === "completed") {
-          return { approved, runId: run.id };
+          return {
+            approved,
+            conclusion: run.conclusion ?? "unknown",
+            runId: run.id,
+          };
         }
       }
     } catch (error: unknown) {
@@ -352,8 +357,11 @@ if (import.meta.main) {
   }
   const result = await approveTagRun(realApprovalIo("."), version);
   process.stdout.write(
-    `Release run ${result.runId} for ${version} finished; ${result.approved} release-tags job(s) approved.\n`
+    `Release run ${result.runId} for ${version} ended: ${result.conclusion}; ${result.approved} release-tags job(s) approved.\n`
   );
+  if (result.conclusion !== "success") {
+    process.exitCode = 1;
+  }
 }
 
 export type { ApprovalIo, PendingDeployment, RunJob, TagRun };

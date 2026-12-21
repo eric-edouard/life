@@ -387,6 +387,9 @@ const readReleaseRunFromGitHub = (
   };
 };
 
+// A stalled network never holds a bounded wait (`release-run.ts`) past its deadline.
+const TAG_FETCH_TIMEOUT_MS = 60_000;
+
 type RemoteTagLookup =
   | { status: "absent" }
   | { oid: string; status: "present" }
@@ -424,7 +427,7 @@ const readRemoteTagDetailsIn = (
 ): RemoteTagDetails | undefined => {
   const fetched = execSyncResult(
     ["git", "fetch", "--quiet", "origin", `refs/tags/${version}`],
-    { cwd }
+    { cwd, timeout: TAG_FETCH_TIMEOUT_MS }
   );
   if (fetched.code !== 0) {
     return undefined;

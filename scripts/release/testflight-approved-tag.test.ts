@@ -95,6 +95,35 @@ describe("internal Pilots at the approved tag", () => {
   );
 
   it(
+    "mails once in the external window's last hour while the release stays unpublished",
+    async () => {
+      using ws = testWorkspace();
+      const { enqueue, fx, repo } = await approvedTag(ws.path);
+      await enqueue(true);
+      const delivered = await runTestFlightDelivery(fx.io);
+      await runExternalDelivery(fx.io, delivered);
+      const confirmedAt = Date.parse(fx.io.now().toISOString());
+      const hour = 60 * 60 * 1000;
+      fx.setNow(new Date(confirmedAt + 22 * hour));
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.mails).toHaveLength(1);
+      fx.setNow(new Date(confirmedAt + 23.5 * hour));
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.mails.map((m) => m.subject)).toStrictEqual([
+        "Life v0.10.0 is on TestFlight",
+        "Life v0.10.0 is still unpublished",
+      ]);
+      expect(
+        (await readTestFlightState(join(repo.common, RELEASE_DIR_NAME)))
+          .lastConfirmed?.external?.alertedAt
+      ).toBeDefined();
+      expect(fx.ascState.externalBuilds).toStrictEqual([]);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
     "refuses an approved tag superseded by a newer published release",
     async () => {
       using ws = testWorkspace();

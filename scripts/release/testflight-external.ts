@@ -33,6 +33,10 @@ interface ExternalIo {
 
 type ReleaseDelivery = ConfirmedDelivery & { version: string };
 
+/** When a release build stops being owed its external hop: 24 hours after its Pilots confirmation or adoption. */
+const externalWindowEndOf = (entry: ConfirmedDelivery): number =>
+  Date.parse(entry.adoptedAt ?? entry.confirmedAt) + EXTERNAL_WINDOW;
+
 /** A release build still owes its external hop. A local read: the promoter's five-minute tick asks it. */
 const owesExternalDelivery = (
   entry: ConfirmedDelivery | undefined,
@@ -40,8 +44,7 @@ const owesExternalDelivery = (
 ): entry is ReleaseDelivery =>
   entry?.version !== undefined &&
   entry.external?.submittedAt === undefined &&
-  now.getTime() - Date.parse(entry.adoptedAt ?? entry.confirmedAt) <
-    EXTERNAL_WINDOW;
+  now.getTime() < externalWindowEndOf(entry);
 
 /** One pass of the external hop. Returns the new receipt; never throws. */
 const deliverExternally = async (
@@ -99,4 +102,4 @@ const deliverExternally = async (
 };
 
 export type { ExternalIo, ReleaseDelivery };
-export { deliverExternally, owesExternalDelivery };
+export { deliverExternally, externalWindowEndOf, owesExternalDelivery };

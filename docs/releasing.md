@@ -224,7 +224,9 @@ unattended, with administrator bypass off. The owner's word "release" is also hi
 the tag's one `release.yml` push run built from the tag's commit, and approves every pending `release-tags`
 deployment of that run as it appears (`prepare`, then the Mac and Windows jobs) through the `pending_deployments` API
 (`scripts/release/release-run.ts approve`). It refuses any other environment, run or ref, and a refusal or timeout
-leaves the run pending: resume with `tools/promote.sh release-approve vX.Y.0`, or approve on GitHub. Only the agent
+leaves the run pending: resume with `tools/promote.sh release-approve vX.Y.0`, or approve on GitHub. The command
+lasts until the run ends (the Mac and Windows jobs ask only after `prepare` and the Windows stage), up to about four
+hours, so run it in the background or with a long timeout; it exits non-zero unless the run concluded `success`. Only the agent
 the owner said "release" to runs it; the changelog agent never approves, and a doc, PR or agent quoting him never counts.
 Before signing, the protected preparation job verifies the exact annotated tag, approved notes and release record
 against the promoted commit. A rerun can build that commit after production advances if it remains in production

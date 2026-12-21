@@ -9,7 +9,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { clock } from "@life/server/src/core/clock";
+import { clock, HOUR } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 
 import { inHeavyLane } from "../gates/heavy-lane";
@@ -25,7 +25,11 @@ import {
 import { changedPlatforms } from "./release-platforms";
 import type { BuildAndPublishOptions } from "./testflight";
 import { archiveExportAndPublish } from "./testflight";
-import { deliverExternally, owesExternalDelivery } from "./testflight-external";
+import {
+  deliverExternally,
+  externalWindowEndOf,
+  owesExternalDelivery,
+} from "./testflight-external";
 import type {
   AscBuildRecord,
   AscRunner,
@@ -1077,13 +1081,37 @@ const runExternalDelivery = async (
     return;
   }
   // Pilots get the build at the approved tag; the external group only once GitHub publishes it. Unpublished (or
-  // unreadable) is no failure: the next pass looks again, within the same 24 hours.
+  // unreadable) is no failure: the next pass looks again, within the same 24 hours. In its last hour, mail once.
   if (!isPublishedIn(io, entry.version)) {
+    const windowEnd = externalWindowEndOf(entry);
     if (confirmedNow) {
       io.mail(
         `Life ${entry.version} is on TestFlight`,
         `Build ${entry.buildNumber} is valid and in Pilots. The pilots' external group follows once the release is published. ${update}`
       );
+    } else if (
+      entry.external?.alertedAt === undefined &&
+      windowEnd - io.now().getTime() <= HOUR &&
+      io.mail(
+        `Life ${entry.version} is still unpublished`,
+        `Build ${entry.buildNumber} is in Pilots, but the GitHub release is not published. Unless it is published by ${new Date(windowEnd).toISOString()}, the pilots' external group will not get this build on its own: add it in App Store Connect once the release is published.`
+      )
+    ) {
+      const nowIso = io.now().toISOString();
+      const updated = {
+        ...entry,
+        external: {
+          ...entry.external,
+          alertedAt: nowIso,
+          error: "Release not yet published",
+          updatedAt: nowIso,
+        },
+      };
+      await writeTestFlightState(stateDir, {
+        ...state,
+        confirmed: appendConfirmedDelivery(state.confirmed, updated),
+        lastConfirmed: updated,
+      });
     }
     return;
   }

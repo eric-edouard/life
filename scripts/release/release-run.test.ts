@@ -204,13 +204,23 @@ describe('approving the release the owner asked for ("release")', () => {
       { runs: [run({ status: "in_progress" })] },
       { pending: [releaseTags(1)], runs: [run()] },
       { pending: [releaseTags(1)], runs: [run()] },
-      { runs: [run({ status: "completed" })] },
+      { runs: [run({ conclusion: "success", status: "completed" })] },
     ]);
     expect(await approveTagRun(io, VERSION, LIMITS)).toEqual({
       approved: 3,
+      conclusion: "success",
       runId: 7,
     });
     expect(approvals).toEqual([[1], [1], [1]]);
+  });
+
+  it("reports a failed run as failed, not as done", async () => {
+    const { io } = fakeApproval([
+      { runs: [run({ conclusion: "failure", status: "completed" })] },
+    ]);
+    expect((await approveTagRun(io, VERSION, LIMITS)).conclusion).toBe(
+      "failure"
+    );
   });
 
   it("refuses a tag that is not the safe-audited annotated release tag", async () => {
