@@ -29,5 +29,3 @@ export function subtracting(ranges: Interval[], cut: Interval[]): Interval[] {
     return cursor < end ? [...out, [cursor, end] as Interval] : out;
   });
 }
-export const overlaps = (a: Interval, b: Interval) =>
-  a[0] < b[1] && b[0] < a[1];

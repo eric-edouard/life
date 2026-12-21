@@ -9,7 +9,7 @@ export {
   MAX_HEARTBEAT_BYTES,
   Short,
 } from "./device-reports";
-export { type Interval, overlaps, subtracting, unioned } from "./intervals";
+export { type Interval, subtracting, unioned } from "./intervals";
 export { captureRange, startsOf } from "./job-map";
 export type { MacView } from "./mac-watch";
 export { oggOpusSeconds, readOggOpus } from "./ogg-opus";

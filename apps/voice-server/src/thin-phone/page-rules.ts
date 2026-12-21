@@ -11,7 +11,10 @@
 // few dozen intervals; walk both lists at once if whole days ever go through it.
 
 import type { Interval } from "../shared/index";
-import { overlaps, subtracting, unioned } from "../shared/index";
+import { subtracting, unioned } from "../shared/index";
+
+export const overlaps = (a: Interval, b: Interval) =>
+  a[0] < b[1] && b[0] < a[1];
 
 const length = ([start, end]: Interval) => end - start;
 
