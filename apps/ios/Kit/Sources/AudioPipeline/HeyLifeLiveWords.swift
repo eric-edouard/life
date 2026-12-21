@@ -63,6 +63,7 @@ public final class HeyLifeLiveWords: Sendable {
     /// Follows the newest ask (`listening`, the ask listening now, nil when none; `since`, its first wake's start):
     /// while it listens its words are heard; once it stops, one last hearing, then nothing. The same ask listening again
     /// (a later wake joined it) keeps what it heard; a newer ask drops the older one's.
+    @preconcurrency
     public func follow(
         listening ask: UUID?, since: Date?, hear: @escaping Hear,
         words: @escaping @Sendable (String, UUID) async -> Void
@@ -99,22 +100,32 @@ public final class HeyLifeLiveWords: Sendable {
     ) async {
         var sent = 0
         while !Task.isCancelled {
-            try? await Task.sleep(for: every)
+            do {
+                try await Task.sleep(for: every)
+            } catch {
+                return
+            }
             guard let now = listened.withLock({ $0 }), now.ask == ask, now.generation == generation,
                 !Task.isCancelled
             else { return }
-            if now.packets.count > sent, let from = now.from, let to = now.to,
-                let ogg = try? DictationRecording.oggOpus(pendantPackets: now.packets)
-            {
-                sent = now.packets.count
-                switch await hear(ogg, from, to) {
-                case .words(let text):
-                    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !text.isEmpty, !Task.isCancelled { await words(text, ask) }
-                case .held: break
-                case .stop:
-                    listened.withLock { if $0?.ask == ask { $0?.isStopped = true } }
-                    return
+            if now.packets.count > sent, let from = now.from, let to = now.to {
+                let ogg: Data?
+                do {
+                    ogg = try DictationRecording.oggOpus(pendantPackets: now.packets)
+                } catch {
+                    ogg = nil
+                }
+                if let ogg {
+                    sent = now.packets.count
+                    switch await hear(ogg, from, to) {
+                    case .words(let text):
+                        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !text.isEmpty, !Task.isCancelled { await words(text, ask) }
+                    case .held: break
+                    case .stop:
+                        listened.withLock { if $0?.ask == ask { $0?.isStopped = true } }
+                        return
+                    }
                 }
             }
             guard now.isListening else { return }
