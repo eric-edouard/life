@@ -3,9 +3,6 @@ import ContextMarkdown
 import SwiftUI
 
 public struct MarkdownView: View {
-    @State private var parsedBlocks: [ContextBlock] = []
-    @State private var renderedSource: String?
-    @State private var renderedRuns: [RenderedRun] = []
     public let text: String
     /// The reading size for this passage, including its lists.
     public var paragraph: TypeStep?
@@ -17,6 +14,39 @@ public struct MarkdownView: View {
     }
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.designCatalog) private var catalog
+
+    private static let blockCache: NSCache<NSString, CachedBlocks> = {
+        let cache = NSCache<NSString, CachedBlocks>()
+        cache.countLimit = 400
+        return cache
+    }()
+    private static let runsCache: NSCache<NSString, CachedRuns> = {
+        let cache = NSCache<NSString, CachedRuns>()
+        cache.countLimit = 250
+        return cache
+    }()
+
+    private final class CachedBlocks: NSObject {
+        let blocks: [ContextBlock]
+        init(_ blocks: [ContextBlock]) { self.blocks = blocks }
+    }
+
+    private struct RunStyle: Equatable {
+        let catalog: DesignCatalog
+        let size: DynamicTypeSize
+        let paragraph: TypeStep?
+        let isAnswer: Bool
+        let tone: Color
+    }
+
+    private final class CachedRuns: NSObject {
+        let style: RunStyle
+        let runs: [RenderedRun]
+        init(style: RunStyle, runs: [RenderedRun]) {
+            self.style = style
+            self.runs = runs
+        }
+    }
     private var bodyStep: TypeStep { (isAnswer ? TypeStep.threadBody : (paragraph ?? .body15)).resolved(catalog) }
     private var boldStep: TypeStep { (isAnswer ? TypeStep.threadStrong : (paragraph ?? .bodyBold)).resolved(catalog) }
     private var codeStep: TypeStep { (isAnswer ? TypeStep.answerCode : .codeInline).resolved(catalog) }
@@ -71,9 +101,29 @@ public struct MarkdownView: View {
         }
     }
 
+    private var resolvedRuns: [RenderedRun] {
+        let key = text as NSString
+        let style = RunStyle(catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone)
+        if let cached = Self.runsCache.object(forKey: key), cached.style == style {
+            return cached.runs
+        }
+        let blocks: [ContextBlock]
+        if let cached = Self.blockCache.object(forKey: key) {
+            blocks = cached.blocks
+        } else {
+            blocks = ContextMarkdown.blocks(text)
+            Self.blockCache.setObject(CachedBlocks(blocks), forKey: key)
+        }
+        let built = runs(blocks)
+        Self.runsCache.setObject(CachedRuns(style: style, runs: built), forKey: key)
+        return built
+    }
+
     public var body: some View {
+        // Resolve synchronously from cache so rows mount at their final height inside LazyVStack with zero jump.
+        let currentRuns = resolvedRuns
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-            ForEach(Array((renderedSource == text ? renderedRuns : []).enumerated()), id: \.offset) { _, run in
+            ForEach(Array(currentRuns.enumerated()), id: \.offset) { _, run in
                 switch run {
                 case .words(let words, let gap):
                     SelectableText(text: words).padding(.top, gap)
@@ -81,23 +131,6 @@ public struct MarkdownView: View {
                 }
             }
         }
-        .task(id: text) {
-            let source = text
-            let blocks = await Self.parse(source)
-            guard !Task.isCancelled else { return }
-            parsedBlocks = blocks
-            renderedRuns = runs(blocks)
-            renderedSource = source
-        }
-        .onChange(of: catalog) { renderedRuns = runs(parsedBlocks) }
-        .onChange(of: size) { renderedRuns = runs(parsedBlocks) }
-        .onChange(of: paragraph) { renderedRuns = runs(parsedBlocks) }
-        .onChange(of: tone) { renderedRuns = runs(parsedBlocks) }
-        .onChange(of: isAnswer) { renderedRuns = runs(parsedBlocks) }
-    }
-
-    @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
-        ContextMarkdown.blocks(text)
     }
 
     private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {

@@ -224,7 +224,7 @@ struct ThreadView: View {
     var body: some View {
         let timeline = thread.timeline(calendar: calendar)
         return ScrollView {
-            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
                     ZStack {
                         Color.clear.frame(height: Metrics.tapTarget)

@@ -202,7 +202,7 @@ test("the thread is only turns: its scroll content draws the turn list, pending 
     children(
       thread,
       "var body: some View {",
-      'VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
+      'LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {'
     )
   ).toEqual([
     "if thread.hasEarlier {",
