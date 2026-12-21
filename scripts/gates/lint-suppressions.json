@@ -512,9 +512,6 @@
     }
   },
   "apps/server/src/agent-service/main-session/main-session-blocks.test.ts": {
-    "require-await": {
-      "count": 1
-    },
     "typescript/no-unsafe-argument": {
       "count": 2
     },
