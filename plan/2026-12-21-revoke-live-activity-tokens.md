@@ -21,10 +21,10 @@ Astra's independent privacy audit blocked `v0.15.0` on `fc8842d130053cfab35f6e99
 2. **Voice server store & coordinator (`apps/voice-server/src/store/hey-life-asks.ts`, `store/index.ts`, `push/hey-life-activity.ts`):**
    - `storeHeyLifeToken(db, askId, token, clientId)` and `storeStartToken(db, token, clientId)` require non-empty `clientId` and update `clientId` + `updatedAt` on conflict.
    - `owedTokensOf(db, askId, seq)` and `listStartTokens(db)` return `{ clientId, token }[]`.
-   - `clearHeyLifeTokens(db, clientId?: string)` (synchronous transaction):
+   - `clearHeyLifeTokens(db, { clearAsks, clientId })` (synchronous transaction):
      - Deletes matching `hey_life_activity_token` and `live_activity_start_token` rows (`clientId` when provided, plus any unattributed `client_id IS NULL` rows; all rows when `clientId` is omitted).
-     - For any ask (active or `isOver`) that had a token deleted and now has **0** remaining attributed activity tokens (or all asks when `clientId` is omitted), clears `latest = null` so held words are gone immediately.
-     - Cancels pending `finalizeTimers` for asks whose `latest` was cleared.
+     - When `clearAsks` is true (no paired phones remain after revocation, or `clientId` is omitted), clears `latest = null` on all asks (active and `isOver`) and cancels all pending `finalizeTimers`.
+     - When another paired phone still exists (`clearAsks` false), preserves bounded ask replay (`latest` + `finalizeTimers`) so a still-paired phone whose activity token arrives late still receives its answer; the revoked phone cannot receive replay because `PUT /live-activity-token` returns `401`, voice `DEVICE` gets `403`, and `flush()` enforces `isClientPaired(clientId)` before every delivery.
      - Records `apns.live_activity_tokens_cleared` (counts only, never tokens or words).
    - **Fail-closed live authorization before every APNs send:**
      - `heyLifeActivities(db, pusher, { isClientPaired, ... })` accepts `isClientPaired(clientId: string): Promise<"paired" | "revoked" | "unavailable">`.
@@ -36,16 +36,16 @@ Astra's independent privacy audit blocked `v0.15.0` on `fc8842d130053cfab35f6e99
      - Production `isClientPaired` calls `GET ${LIFE_PAIRED_CHECK_URL}/paired-phones/${encodeURIComponent(clientId)}` with `Authorization: Bearer ${LIFE_PAIRED_CHECK_TOKEN}` and a bounded 2 s timeout. Returns `"paired"` only on HTTP 200 with `{ paired: true }`, `"revoked"` on HTTP 200 with `{ paired: false }`, and `"unavailable"` on missing config, network error, timeout, or non-200.
 3. **Voice server routes & contract (`apps/voice-server/src/app.ts`, `routes/health.ts`, `services.ts`, `app-capabilities.test.ts`, `openapi.json`):**
    - Move `PUT /notifications/live-activity-token` from `DEVICE` to **`LIFE` only** (`DEVICE`, `READS`, `CORRECTIONS`, `MAP` get `403`). Require `clientId: z.string().min(1).max(500)` in the strict JSON body.
-   - Add `DELETE /notifications/live-activity-tokens` to **`LIFE` only**, accepting optional query `clientId` (`z.string().min(1).max(500)`). Returns `{ activityTokens, asksCleared, cleared: true, startTokens }`.
+   - Add `DELETE /notifications/live-activity-tokens` to **`LIFE` only**, accepting optional query `clientId` (`z.string().min(1).max(500)`) and `clearAsks` (`"1"` / `"true"`). Returns `{ activityTokens, asksCleared, cleared: true, startTokens }`.
    - Add optional `LIFE_PAIRED_CHECK_URL` and `LIFE_PAIRED_CHECK_TOKEN` to `Config` in `services.ts`.
    - Regenerate `apps/voice-server/openapi.json` and update `app-capabilities.test.ts`.
 4. **Life server routes, env, and revocation callers:**
    - `apps/server/src/host/connector/oauth-store.ts`: export `isPairedPhoneClient(clientId)` (`isPairedClient(clientId)` and `client.phone === true || (client.phoneIds?.length ?? 0) > 0`).
-   - `apps/server/src/host/http/live-activity-routes.ts` (mounted on `publicPortRoutes()` behind `admittedPort`): `PUT /live-activity-token` requires `isHisPhone(c)` (non-phone OAuth clients get `403`; revoked phones get `401` from `ownerTokens`), validates `{ askId?: z.uuid(), token: PUSH_TOKEN }`, derives `clientId = c.get("auth").clientId` strictly from the verified JWT (never from the body), and forwards to voice-server `PUT /notifications/live-activity-token`.
+   - `apps/server/src/host/http/live-activity-routes.ts` (mounted on `publicPortRoutes()` behind `admittedPort`, and registered in `PUBLIC_PORT_ROUTES` in `apps/server/src/host/http/auth.ts` as `"/live-activity-token": "his-app"` so `admittedPort` admits it at gateway startup): `PUT /live-activity-token` requires `isHisPhone(c)` (non-phone OAuth clients get `403`; revoked phones get `401` from `ownerTokens`), validates `{ askId?: z.uuid(), token: PUSH_TOKEN }`, derives `clientId = c.get("auth").clientId` strictly from the verified JWT (never from the body), and forwards to voice-server `PUT /notifications/live-activity-token`.
    - `apps/server/src/host/http/status-reads.ts`: mount `GET /paired-phones/:clientId` on `LOCAL_PORT` (loopback only, `localAdmission(port, pairedPhoneCheckRefusal)` using dedicated `pairedPhoneCheckToken` — NOT `localKey`, so voice-server gains zero access to any other local route), returning `{ paired: isPairedPhoneClient(clientId) }`.
    - `apps/server/src/host/processes/voice.ts`: add `"pairedPhoneCheckToken"` to `MINTED` (auto-minted on fresh & converted installs) and pass `LIFE_PAIRED_CHECK_URL` (`http://127.0.0.1:${LOCAL_PORT}`) and `LIFE_PAIRED_CHECK_TOKEN` in `serverEnvOf` (both macOS and Windows).
    - `apps/server/src/sources/voice-server/voice-server-call.ts` & `voice-server-push.ts`: add `"PUT /notifications/live-activity-token"` and `"DELETE /notifications/live-activity-tokens"` to `VOICE_SERVER_WRITES`; add `registerVoiceLiveActivityToken({ askId, clientId, token })` and `clearVoiceLiveActivityTokens(clientId?)` (never throws on `clear`; returns boolean).
-   - `apps/server/src/host/http/tools/pairing-tools.ts` & `apps/server/src/host/commands/grants-command.ts`: after `revokePairedApp(client, ...)` succeeds, if it was a phone (`wasPhone`), call `await clearVoiceLiveActivityTokens(client)` best-effort (revocation still succeeds if voice-server is unreachable; fail-closed delivery blocks any push on restart/retry).
+   - `apps/server/src/host/http/tools/pairing-tools.ts` & `apps/server/src/host/commands/grants-command.ts`: after `revokePairedApp(client, ...)` succeeds, if it was a phone (`wasPhone`), call `await clearVoiceLiveActivityTokens(client, { clearAsks: !hasPairedPhone() })` best-effort (revocation still succeeds if voice-server is unreachable; fail-closed delivery blocks any push on restart/retry).
 5. **iOS app (`apps/ios/Kit/Sources/LifeTransport/LifeAPI.swift`, `MCPClient.swift`, `apps/ios/Life/Connector/LifeStore.swift`, `apps/ios/Life/Root/LifeApp.swift`, remove old `ServerClient+Health.swift` & `SyncStore.swift` method):**
    - Add `setLiveActivityToken(_ hex: String, askId: UUID?) async throws` on `LifeAPI` / `MCPLifeAPI` / `MCPClient` calling `PUT live-activity-token` via `files(...)` (uses the phone's revocable OAuth bearer + Mac Link; gets `401` / `.notPaired` when revoked).
    - Wire `heyLifeOutside.sendToken` in `LifeApp.swift` to `life.setLiveActivityToken(hex, askId: askId)` with the same background task wrapper.
@@ -60,10 +60,12 @@ Astra's independent privacy audit blocked `v0.15.0` on `fc8842d130053cfab35f6e99
 2. **Failed `DELETE` + restart + autonomous finalization / startup sweep / retry:** Phone A is revoked while voice-server is unreachable (`DELETE` fails). On restart, `finalizeDue` / startup sweep / retry queries `isClientPaired(A)`:
    - When `"unavailable"`, sends **0** pushes and retains token (fails closed).
    - When `"revoked"`, drops Phone A's token and sends **0** pushes (no intervening `POST /notifications/hey-life`).
-3. **Completed `isOver` ask within 15-min retention window:** Terminal answer delivered to Phone B; Phone A is revoked; late token for Phone A is refused (`401` at Life, `403` at voice `DEVICE`, `"revoked"` at `flush`); if no authorized token remains on the `isOver` ask after `DELETE`, `latest` is cleared to `null`.
+3. **Completed `isOver` ask + late-arriving Phone B within 15-min retention window:**
+   - Two phones paired: A is revoked before B's activity token arrives; B registers late via OAuth (`isClientPaired(B) === "paired"`) and still receives the pending/completed answer, while A is refused (`401` at Life, `403` at voice `DEVICE`, `"revoked"` at `flush`).
+   - Last phone revoked (`clearAsks=true`): `latest` is cleared immediately to `null` and `finalizeTimers` cancelled on both active and `isOver` asks.
 4. **Unattributed legacy row (`client_id IS NULL`):** Immediately dropped on delivery without sending.
 5. **Auth boundaries:**
-   - `PUT /live-activity-token` refuses non-phone OAuth tokens (`403`) and revoked phones (`401`); ignores/rejects any `clientId` in body (strict schema).
+   - `PUT /live-activity-token` registered in `PUBLIC_PORT_ROUTES` (`admittedPort` gateway assembly test passes without throwing); refuses non-phone OAuth tokens (`403`) and revoked phones (`401`); rejects any `clientId` in body (strict schema).
    - `GET /paired-phones/:clientId` refuses missing/wrong token (`401`), `localKey` (`401`), browser `Origin` (`403`), non-loopback `Host` (`403`); `pairedPhoneCheckToken` cannot open `/status/integrations` (`401`).
    - `PUT /notifications/live-activity-token` and `DELETE /notifications/live-activity-tokens` refuse `DEVICE`/`READS`/`CORRECTIONS`/`MAP` (`403`), allow `LIFE` (`200`).
 6. **Non-phone revoke:** Revoking an ordinary paired app does not call `clearVoiceLiveActivityTokens`.
