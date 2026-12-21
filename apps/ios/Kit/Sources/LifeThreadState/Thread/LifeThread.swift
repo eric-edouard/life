@@ -985,7 +985,6 @@ public final class LifeThread {
         // A pendant- or server-originated turn lives in `wire` rather than `pending`; still stop the active turn.
         guard isWorking, pairing == currentPairing else { return }
         _ = try? await api.askLife(.stop, answerKey: nil) { _ in }
-        await read()
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).
