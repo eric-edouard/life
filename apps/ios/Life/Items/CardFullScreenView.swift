@@ -415,8 +415,8 @@ struct CardFullScreenView: View {
             // the question while the outgoing draft and answers stay together on the right (SHARED-RULES §9).
             if let card, card.draft != nil {
                 if let visual = card.activeVisual {
-                    if let lead = card.leadQuestion(beside: title, drawsPeople: false) {
-                        Text(lead)
+                    if !card.question.isEmpty, card.question != title {
+                        Text(card.question)
                             .font(.threadBody)
                             .foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
@@ -428,7 +428,7 @@ struct CardFullScreenView: View {
                             door?.open(.chatPage(ChatPagePresentation(target: target, name: card.head?.name)))
                         } label: {
                             HStack(spacing: Metrics.Spacing.xs) {
-                                Text(card.head?.name ?? card.recipient.name)
+                                Text(DraftView.Recipient.of(card).name)
                                     .font(.line)
                                     .foregroundStyle(Palette.muted)
                                 Spacer()

@@ -374,6 +374,12 @@ extension DraftCard {
             case .page(let draft, _, _, _): draft.draft
             }
         }
+        var activeVisual: LifeBlock.Visual? {
+            switch self {
+            case .request(let card): card.activeVisual
+            case .page: nil
+            }
+        }
         var options: [RequestForOwner.Option] {
             switch self {
             case .request(let card): card.options
