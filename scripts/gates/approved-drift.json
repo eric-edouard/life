@@ -917,10 +917,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
   },
   {
-    "after": ["sha256:afcbba41c79f2a8b"],
+    "after": ["sha256:2a48dddda74e5c56"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated forward_owner_ask_to_agent tool schema/description."
   },
   {
     "after": ["Unsend for everyone"],
@@ -1189,14 +1189,12 @@
     "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then the owner's word on Hey Life (19 Dec 2026): \"that should be a user preference anyways\"; `heyLife` is off by default. And on how a Hey Life clip is transcribed (19 Dec 2026): \"hey life on local stt vs MAI is user preference\"; `heyLifeTranscriber` is `local` by default."
   },
   {
-    "after": [
-      "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/composer\",\"/dictation/composer/remote\",\"/dictation/transcript\",\"/switches\"]"
-    ],
+    "after": ["sha256:2d8d9096cfc42783"],
     "before": [
       "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/live-words/token\",\"/switches\"]"
     ],
     "key": "const:UNSEARCHED",
-    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store)."
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting (/live-words/token removed, /dictation/composer added). Owner 2026-12-17: \"I want 3 options for in app composer dicftation\", including \"remote (open router microsoft MAI) streaming if possible\", confirmed \"yes I did OK microsoft openrouter\" (#3393). /dictation/composer and /dictation/composer/remote skip the search reindex because neither stores any searchable content (only transient dictation transcription with Cache-Control: no-store). Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated unsearched voice server routes at batch snapshot 6fcba10323."
   },
   {
     "after": null,
@@ -1674,10 +1672,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:b750c585744e1d9f"],
+    "after": ["sha256:9d3a071a2779585d"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9)."
   },
   {
     "after": null,
@@ -1772,10 +1770,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:20802e9211a87850"],
+    "after": ["sha256:26231ede9bd251fb"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description."
   },
   {
     "after": ["sha256:63ec722a961fe10a"],
@@ -2421,11 +2419,14 @@
   },
   {
     "after": [
+      "{\"held\":503,\"identity_busy\":503,\"invalid_audio\":400,\"transcription_failed\":502,\"transcription_off\":503}"
+    ],
+    "before": [
+      "\"/^(\\\\d{3})\\\\b|status(?: code)?:? (\\\\d{3})\\\\b/i\"",
       "{\"identity_busy\":503,\"invalid_audio\":400,\"transcription_failed\":502}"
     ],
-    "before": ["\"/^(\\\\d{3})\\\\b|status(?: code)?:? (\\\\d{3})\\\\b/i\""],
     "key": "const:STATUS",
-    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed."
+    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agents run on the embedded T3; this value's code, process plumbing and the pi-only web search had no other caller and were removed. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Replaced old HTTP status regex entry and added held/transcription_off (503)."
   },
   {
     "after": null,
@@ -2658,10 +2659,10 @@
     "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): the tool text says agents' processes are grouped under the one embedded T3 server"
   },
   {
-    "after": ["sha256:a14392c424b63a73"],
+    "after": [""],
     "before": ["sha256:5228b54a9de82fa4"],
     "key": "tool:change_todo_item",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Split change_todo_item description to a tool page (PR #4396)."
   },
   {
     "after": null,
@@ -3064,5 +3065,113 @@
     ],
     "key": "const:PAIRS",
     "ruling": "Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
+  },
+  {
+    "after": null,
+    "before": ["\"/ sent an attachment\\\\.$/\""],
+    "key": "const:ATTACHMENT_TEXT",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Constant removed in shipped main PRs."
+  },
+  {
+    "after": null,
+    "before": ["\"/^Background \\\\(from the session/\""],
+    "key": "const:BRIEF",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Constant removed in shipped main PRs."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "const:BUSY_RETRY_MINUTES",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Constant removed in shipped main PRs."
+  },
+  {
+    "after": ["\"/[\\\\u0000-\\\\u001F]/g\""],
+    "before": ["\"/[\\\\u0000-\\\\u001f]/g\""],
+    "key": "const:CONTROL",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
+  },
+  {
+    "after": ["\"Life was interrupted. Continue to check what finished.\""],
+    "before": ["\"I couldn't finish that.\""],
+    "key": "const:COULD_NOT_FINISH",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated wording for interrupted turn."
+  },
+  {
+    "after": [
+      "\"/[\\\\u200E\\\\u200F\\\\u202A-\\\\u202E\\\\u2066-\\\\u2069]/g\""
+    ],
+    "before": [
+      "\"/[\\\\u200e\\\\u200f\\\\u202a-\\\\u202e\\\\u2066-\\\\u2069]/g\""
+    ],
+    "key": "const:DIRECTION_MARKS",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
+  },
+  {
+    "after": ["\"/[\\\\u0300-\\\\u036F\\\\uFE00-\\\\uFE0F]/g\""],
+    "before": ["\"/[\\\\u0300-\\\\u036f\\\\ufe00-\\\\ufe0f]/g\""],
+    "key": "const:DROPPED_MARKS",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
+  },
+  {
+    "after": null,
+    "before": ["\"/^Error when logging in: Login failed:/\""],
+    "key": "const:FAILED_CALL",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Constant removed in shipped main PRs."
+  },
+  {
+    "after": [
+      "\"/^\\\\((?:not found|nothing found|no words:|no conversation|no unit|\\\\S+ is hidden: )/m\""
+    ],
+    "before": [
+      "\"/^\\\\((?:not found|nothing found|no words:|no conversation|no unit)/m\""
+    ],
+    "key": "const:FETCH_MISSING",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Added hidden-source refusal match."
+  },
+  {
+    "after": ["\"/[\\\\u202F\\\\u00A0]/g\""],
+    "before": ["\"/[\\\\u202f\\\\u00a0]/g\""],
+    "key": "const:NARROW",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
+  },
+  {
+    "after": null,
+    "before": ["\"/AC Power/\""],
+    "key": "const:ON_AC",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Constant removed in shipped main PRs."
+  },
+  {
+    "after": [
+      "{\"forbidden\":true,\"invalid\":true,\"invalid_arguments\":true,\"not_done\":true,\"rejected\":true}"
+    ],
+    "before": [
+      "[\"forbidden\",\"invalid\",\"invalid_arguments\",\"not_done\",\"rejected\"]"
+    ],
+    "key": "const:REFUSALS",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Same 5 refusal keys changed from array to Record literal in core/refused.ts; no behaviour change."
+  },
+  {
+    "after": [
+      "\"/ +/g\"",
+      "\"/[\\\\s\\\\u00A0]/g\"",
+      "\"/\\\\s+/\"",
+      "\"/\\\\s+/g\"",
+      "\"/\\\\s+/u\""
+    ],
+    "before": ["\"/[\\\\s\\\\u00a0]/g\""],
+    "key": "const:SPACES",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change and merged regex literals across shipped main PRs."
+  },
+  {
+    "after": ["\"/(?<=\\\\d)[,.\\\\u00A0\\\\u202F ](?=\\\\d{3}(?!\\\\d))/g\""],
+    "before": ["\"/(?<=\\\\d)[,.\\\\u00a0\\\\u202f ](?=\\\\d{3}(?!\\\\d))/g\""],
+    "key": "const:THOUSANDS",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
+  },
+  {
+    "after": ["sha256:3f408d57e4296f6e"],
+    "before": ["sha256:10886c8ca1444f39"],
+    "key": "const:VOICE_SERVER_WRITES",
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated voice server write routes in shipped main PRs."
   }
 ]
