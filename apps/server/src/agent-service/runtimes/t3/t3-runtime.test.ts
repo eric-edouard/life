@@ -56,6 +56,8 @@ function fakeT3(
     threads?: Record<string, Pick<T3Projection, "subagents" | "thread">>;
     /** Override the post-turn prompt-suggestion wait timeout in ms. */
     promptSuggestionWaitMs?: number;
+    /** Override the idle settings sync interval in ms. */
+    settingsSyncIntervalMs?: number;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
@@ -206,6 +208,7 @@ function fakeT3(
     newId: () => `id_${++n}`,
     prepare: () => Promise.resolve({ mcpServers: {}, toolHooks: [] }),
     promptSuggestionWaitMs: o.promptSuggestionWaitMs,
+    settingsSyncIntervalMs: o.settingsSyncIntervalMs,
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
     start: () =>
       Promise.resolve({
@@ -2051,6 +2054,55 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
         tag: "server.updateSettings",
       },
     });
+  } finally {
+    writeSettings(SETTINGS, beforeSettings);
+  }
+});
+
+test("idle-settings-sync: disabling autoUpdateProviders while T3 is idle pushes server.updateSettings without starting another turn", async () => {
+  const beforeSettings = readSettings(SETTINGS);
+  try {
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { autoUpdateProviders: true },
+    });
+    const f = fakeT3({ settingsSyncIntervalMs: 10 });
+    f.deps.prepare = () =>
+      Promise.resolve({
+        autoUpdateProviders: true,
+        mcpServers: {},
+        toolHooks: [],
+      });
+    const rt = t3RuntimeOf(f.deps);
+    const r = await rt.talk(agent(), null, "Hello", () => undefined);
+    f.run(r.ref, "id_2", "running");
+    f.run(r.ref, "id_2", "completed");
+    await r.ended;
+    // Now T3 is completely idle: disable autoUpdateProviders without starting any new turn.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { autoUpdateProviders: false },
+    });
+    await Bun.sleep(40);
+    expect(
+      f.calls.filter(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
+    ).toContainEqual({
+      kind: "rpc",
+      value: {
+        payload: {
+          patch: {
+            autoUpdateProviders: false,
+            backgroundCompactionEnabled: true,
+            keepAwakeWhileAgentsWork: true,
+            promptSuggestionsEnabled: true,
+          },
+        },
+        tag: "server.updateSettings",
+      },
+    });
+    f.exited.resolve(0);
   } finally {
     writeSettings(SETTINGS, beforeSettings);
   }

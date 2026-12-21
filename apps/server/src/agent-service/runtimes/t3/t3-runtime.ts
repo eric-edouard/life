@@ -91,6 +91,8 @@ export interface T3RuntimeDeps {
   prepare: () => Promise<T3LifeSettings>;
   /** Max time to wait after a completed main-session turn for T3's prompt suggestion before detaching (default 5 s). */
   promptSuggestionWaitMs?: number;
+  /** Interval in ms to sync changed Life settings to a running idle T3 server (default 5 s). */
+  settingsSyncIntervalMs?: number;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
   spendingStop: typeof inTurnSpendingStop;
   start: (
@@ -212,6 +214,7 @@ interface Active {
 /** The server this process runs, once started. */
 interface Running {
   client: T3Client;
+  isSyncingSettings: boolean;
   projects: Set<string>;
   server: Awaited<ReturnType<T3RuntimeDeps["start"]>>;
   syncedSettings: {
@@ -408,6 +411,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       });
       const r: Running = {
         client,
+        isSyncingSettings: false,
         projects: new Set(),
         server,
         syncedSettings: {
@@ -417,6 +421,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           promptSuggestions: prepared.promptSuggestions ?? true,
         },
       };
+      const syncTimer = setInterval(() => {
+        void syncLiveSettings(r);
+      }, deps.settingsSyncIntervalMs ?? 5000);
+      syncTimer.unref();
       // A thread T3 delegated under a live turn claims through it (`t3-tool-claims.ts`): its lineage, read here.
       readT3With({
         armedRuns: (threadId) => active.get(threadId)?.runIds() ?? [],
@@ -424,6 +432,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           t3ThreadRecordOf(await client.projection(threadId)),
       });
       void server.exited.then((code) => {
+        clearInterval(syncTimer);
         log("agent-service.runtime", {
           runtime: "t3",
           what: "t3.exited",
@@ -518,6 +527,9 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   };
 
   const syncLiveSettings = async (r: Running) => {
+    if (r.isSyncingSettings) {
+      return;
+    }
     const agentSettings = settings().agentService;
     const autoUpdateProviders = agentSettings?.autoUpdateProviders ?? false;
     const backgroundCompaction = agentSettings?.backgroundCompaction ?? true;
@@ -531,6 +543,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     ) {
       return;
     }
+    r.isSyncingSettings = true;
     try {
       await r.client.rpc("server.updateSettings", {
         patch: {
@@ -548,6 +561,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       };
     } catch (error) {
       observed("syncSettings")(error);
+    } finally {
+      r.isSyncingSettings = false;
     }
   };
 
