@@ -83,7 +83,7 @@ enum OutsideThread {
 extension OutsideThread: TabbedPage {
     var modalNavigation: ModalNavigation? {
         switch self {
-        case .settings: .settings
+        case .settings(.some): .settings
         case .forward: .forward
         default: nil
         }

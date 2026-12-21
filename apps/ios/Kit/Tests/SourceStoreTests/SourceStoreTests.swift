@@ -244,6 +244,8 @@ func heldPageIsAckableAndBecomesAGapOnlyWhenTheOwnerSays(reason: HeldReason) asy
     var restarted = page(1, payload: "after a clear")
     restarted.deviceTimeMillis += 1
     #expect(try await store.persist(restarted) == .indexReused)
+    // A retry after a failed or interrupted rollover must still report `.indexReused`, never `.duplicate`.
+    #expect(try await store.persist(restarted) == .indexReused)
     #expect(try await store.incidents().map(\.kind) == [.replayConflict])
 }
 

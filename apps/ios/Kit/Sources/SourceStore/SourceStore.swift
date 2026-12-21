@@ -154,9 +154,9 @@ public actor SourceStore: PageSink {
                 try recordIncident(
                     .replayConflict, key, detail: detail, evidence: page.payload, copyOf: page,
                     resolution: .storedCopy)
-                if receipt.time != page.deviceTimeMillis {
-                    return .indexReused
-                }
+            }
+            if receipt.time != page.deviceTimeMillis {
+                return .indexReused
             }
             guard try verifies(receipt) else {
                 try recordIncident(.checksumMismatch, key, detail: "pack \(receipt.pack) offset \(receipt.offset)")
