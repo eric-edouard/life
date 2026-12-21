@@ -1411,6 +1411,7 @@
               "too_short",
               "overlap",
               "media",
+              "someone_else",
               "quiet",
               "no_audio",
               "too_recent",

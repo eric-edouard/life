@@ -15,7 +15,13 @@ import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { setSettings } from "../../core/settings";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { apply } from "../../sources/voice-server/voice-server-feed";
-import { pageFixture, voiceStore } from "../../test-data/store-fixtures";
+import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceStore,
+} from "../../test-data/store-fixtures";
 import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
 import { ask as recordAsk, readAskForRef } from "./asks";
 import { readLifeConversation } from "./life-thread";
@@ -61,6 +67,15 @@ const setupThreadPushFixture = async (): Promise<{
   db: Database;
 }> => {
   await rm(OWNER_REQUESTS, { force: true });
+  const voice = storeFiles();
+  for (const path of [
+    voice.file,
+    `${voice.file}-wal`,
+    `${voice.file}-shm`,
+    voice.cursor,
+  ]) {
+    await rm(path, { force: true });
+  }
   setSystemTime(FIXTURE_NOW);
   setSettings({
     agentService: {
@@ -405,6 +420,7 @@ describe("a spoken ask's wake", (): void => {
           markedWakeEnd: "voiceUnknown",
           turnRefs: [`job-refused-silent:1@${t2}`],
           wakeStart: t2,
+          wakeTurnRef: `job-refused-silent:1@${t2}`,
         },
         "watch",
         "marked wake ended: voiceUnknown"
@@ -449,69 +465,189 @@ describe("a spoken ask's wake", (): void => {
     }
   });
 
-  it("a guest turn before an unidentified wake is never exposed as spoken.turn (with wakeTurnRef and on historical ends)", async (): Promise<void> => {
+  it("a guest turn before an unidentified wake is never exposed as spoken.turn, and historical marked ends without wakeTurnRef require one clean unidentified overlapping turn", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {
-      const tGuest = "2026-10-19T10:00:00.000Z";
-      const tWake = "2026-10-19T10:00:10.000Z";
-      // New silent end with explicit wakeTurnRef (turn 0 is guest before wake; turn 1 is unidentified wake).
+      const wakeMs = Date.parse("2026-10-19T10:00:10.000Z");
+      const isoAt = (offsetMs: number) =>
+        new Date(wakeMs + offsetMs).toISOString();
+      const tWake = isoAt(0);
+      const tGuestEarly = isoAt(-10_000);
+      const tGuest300 = isoAt(-300);
+
+      // Seed authoritative voice-store turns for historical marked ends without wakeTurnRef.
+      const store = openStore();
+      apply(
+        store,
+        pageFixture({
+          conversations: [
+            conversation("conv-hist", {
+              endAt: isoAt(20_000),
+              startAt: isoAt(-20_000),
+            }),
+          ],
+          turns: [
+            // Guest starts 300 ms before wake and finishes 50 ms before wake; no turn overlaps wakeStart.
+            {
+              ...turnFixture(
+                0,
+                tGuest300,
+                "p_guest",
+                "Guest",
+                "conv-hist",
+                false,
+                "recognized"
+              ),
+              endAt: isoAt(-50),
+              jobId: "job-guest-300",
+            },
+            {
+              ...turnFixture(1, isoAt(400), null, null, "conv-hist"),
+              endAt: isoAt(4000),
+              jobId: "job-guest-300",
+            },
+            // Recognized turn overlapping wakeStart (not unidentified) -> no qualifying turn.
+            {
+              ...turnFixture(
+                0,
+                tGuest300,
+                "p_owner",
+                "Owner",
+                "conv-hist",
+                true,
+                "recognized"
+              ),
+              endAt: isoAt(2000),
+              jobId: "job-no-qualify",
+            },
+            // Earlier guest finishing before wake + one clean unidentified turn overlapping wakeStart -> qualifies.
+            {
+              ...turnFixture(
+                0,
+                tGuest300,
+                "p_guest",
+                "Guest",
+                "conv-hist",
+                false,
+                "recognized"
+              ),
+              endAt: isoAt(-50),
+              jobId: "job-clean-overlap",
+            },
+            {
+              ...turnFixture(1, tWake, null, null, "conv-hist"),
+              endAt: isoAt(4000),
+              jobId: "job-clean-overlap",
+            },
+          ],
+        }),
+        tWake
+      );
+      store.db.close();
+
+      // 1. New silent end with explicit wakeTurnRef: exposes turn 1, not earlier guest turn 0.
       recordAsk(
         { at: tWake, quote: "", ref: "wake:job-guest-new" },
         {
           agent: AGENT_SERVICE_ID,
           confidence: "none",
           markedWakeEnd: "voiceUnknown",
-          turnRefs: [`job-guest-new:0@${tGuest}`, `job-guest-new:1@${tWake}`],
+          turnRefs: [
+            `job-guest-new:0@${tGuestEarly}`,
+            `job-guest-new:1@${tWake}`,
+          ],
           wakeStart: tWake,
           wakeTurnRef: `job-guest-new:1@${tWake}`,
         },
         "watch",
         "marked wake ended: voiceUnknown"
       );
-      // Historical silent end without wakeTurnRef: wakeStart filters out the earlier guest turn.
+      // 2. Historical silent end: guest starts 300 ms before wake -> exposes NO spoken.turn.
       recordAsk(
-        { at: tWake, quote: "", ref: "wake:job-guest-hist" },
+        { at: tWake, quote: "", ref: "wake:job-guest-300" },
         {
           agent: AGENT_SERVICE_ID,
           confidence: "none",
           markedWakeEnd: "voiceUnknown",
-          turnRefs: [`job-guest-hist:0@${tGuest}`, `job-guest-hist:1@${tWake}`],
+          turnRefs: [
+            `job-guest-300:0@${tGuest300}`,
+            `job-guest-300:1@${isoAt(400)}`,
+          ],
           wakeStart: tWake,
         },
         "watch",
         "marked wake ended: voiceUnknown"
       );
-      const newKey = readAskForRef("wake:job-guest-new")?.id ?? "";
-      const histKey = readAskForRef("wake:job-guest-hist")?.id ?? "";
-      db.run(
-        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'unknown')",
-        [
-          new Date(clock().getTime() - 2 * ONE_MINUTE_MS).toISOString(),
-          clock().toISOString(),
-          newKey,
-        ]
+      // 3. Historical silent end: no qualifying unidentified turn (recognized overlap) -> exposes NO spoken.turn.
+      recordAsk(
+        { at: tWake, quote: "", ref: "wake:job-no-qualify" },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [`job-no-qualify:0@${tGuest300}`],
+          wakeStart: tWake,
+        },
+        "watch",
+        "marked wake ended: voiceUnknown"
       );
-      db.run(
-        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'unknown')",
-        [
-          new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
-          clock().toISOString(),
-          histKey,
-        ]
+      // 4. Historical silent end: one clean unidentified turn overlapping wakeStart -> exposes only turn 1.
+      recordAsk(
+        { at: tWake, quote: "", ref: "wake:job-clean-overlap" },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [
+            `job-clean-overlap:0@${tGuest300}`,
+            `job-clean-overlap:1@${tWake}`,
+          ],
+          wakeStart: tWake,
+        },
+        "watch",
+        "marked wake ended: voiceUnknown"
       );
-      const page = await readLifeConversation({ isHisPhone: true });
-      expect(page).toMatchObject({
-        items: [
-          {
-            id: 1,
-            spoken: { turn: { jobId: "job-guest-new", turnIndex: 1 } },
-          },
-          {
-            id: 2,
-            spoken: { turn: { jobId: "job-guest-hist", turnIndex: 1 } },
-          },
-        ],
-      });
+
+      for (const [offset, ref] of [
+        [4, "wake:job-guest-new"],
+        [3, "wake:job-guest-300"],
+        [2, "wake:job-no-qualify"],
+        [1, "wake:job-clean-overlap"],
+      ] as const) {
+        const key = readAskForRef(ref)?.id ?? "";
+        db.run(
+          "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'unknown')",
+          [
+            new Date(clock().getTime() - offset * ONE_MINUTE_MS).toISOString(),
+            clock().toISOString(),
+            key,
+          ]
+        );
+      }
+
+      const page = z
+        .object({
+          items: z.array(
+            z.object({
+              id: z.number().optional(),
+              spoken: z
+                .object({
+                  turn: z
+                    .object({ jobId: z.string(), turnIndex: z.number() })
+                    .optional(),
+                })
+                .optional(),
+            })
+          ),
+        })
+        .parse(await readLifeConversation({ isHisPhone: true }));
+
+      expect(page.items.map((i) => [i.id, i.spoken?.turn])).toStrictEqual([
+        [1, { jobId: "job-guest-new", turnIndex: 1 }],
+        [2, undefined],
+        [3, undefined],
+        [4, { jobId: "job-clean-overlap", turnIndex: 1 }],
+      ]);
     } finally {
       cleanup();
     }

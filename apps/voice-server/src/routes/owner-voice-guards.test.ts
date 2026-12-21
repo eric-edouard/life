@@ -349,3 +349,101 @@ test("candidates and confirm reject malformed and truncated Ogg even when an exi
   expect(env.db.select().from(voiceProfiles).all()).toHaveLength(0);
   expect(upkeepCalls()).toBe(0);
 });
+
+test("candidates and confirm refuse turns attributed to another person (recognized, owner-answered, or stranger) with someone_else", async () => {
+  const owner = seedOwner();
+  const guest = env.db
+    .insert(people)
+    .values({ name: "Guest" })
+    .returning()
+    .get();
+
+  const recognizedOther = seedTurnJob(oggOpus(60));
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId: recognizedOther.jobId,
+      personId: guest.id,
+      source: "recognized",
+      speakerLabel: "speaker_0",
+      status: "person",
+    })
+    .run();
+
+  const answeredOther = seedTurnJob(oggOpus(60));
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId: answeredOther.jobId,
+      personId: guest.id,
+      source: "owner",
+      speakerLabel: "speaker_0",
+      status: "person",
+      turnIndex: 0,
+    })
+    .run();
+
+  const recognizedStranger = seedTurnJob(oggOpus(60));
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId: recognizedStranger.jobId,
+      source: "recognized",
+      speakerLabel: "speaker_0",
+      status: "stranger",
+    })
+    .run();
+
+  const recognizedOwner = seedTurnJob(oggOpus(60));
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId: recognizedOwner.jobId,
+      personId: owner.id,
+      source: "recognized",
+      speakerLabel: "speaker_0",
+      status: "person",
+    })
+    .run();
+
+  const { app, upkeepCalls } = buildApp();
+  const candRes = await post(app, "/owner-voice/candidates", {
+    turns: [
+      { jobId: recognizedOther.jobId, turnIndex: 0 },
+      { jobId: answeredOther.jobId, turnIndex: 0 },
+      { jobId: recognizedStranger.jobId, turnIndex: 0 },
+      { jobId: recognizedOwner.jobId, turnIndex: 0 },
+    ],
+  });
+  expect(candRes.status).toBe(200);
+  expect(CandidatesReply.parse(await candRes.json())).toEqual({
+    candidates: [{ jobId: recognizedOwner.jobId, turnIndex: 0 }],
+  });
+
+  for (const job of [recognizedOther, answeredOther, recognizedStranger]) {
+    const res = await post(app, "/owner-voice/confirm", {
+      jobId: job.jobId,
+      turnIndex: 0,
+    });
+    expect(res.status).toBe(200);
+    expect(ConfirmReply.parse(await res.json())).toEqual({
+      reason: "someone_else",
+      state: "refused",
+    });
+  }
+  expect(env.db.select().from(voiceProfiles).all()).toHaveLength(0);
+  expect(upkeepCalls()).toBe(0);
+
+  // Confirming a turn recognized as the owner still succeeds and adds evidence.
+  const ownerRes = await post(app, "/owner-voice/confirm", {
+    jobId: recognizedOwner.jobId,
+    turnIndex: 0,
+  });
+  expect(ownerRes.status).toBe(200);
+  expect(ConfirmReply.parse(await ownerRes.json())).toEqual({
+    reason: null,
+    state: "added",
+  });
+  expect(env.db.select().from(voiceProfiles).all()).toHaveLength(1);
+  expect(upkeepCalls()).toBe(1);
+});

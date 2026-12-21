@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
+
 import { HOUR, iso } from "../../core/clock";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import type { Store } from "./voice-store";
+import { readStore, type Store, storeFiles } from "./voice-store";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.
 
@@ -78,18 +80,74 @@ export const isVoiceRefusalAsk = (
   return false;
 };
 
-const MARKED_WAKE_TURN_TOLERANCE_MS = 500;
+/** Authoritative stored turns for one recording, read from the local voice store. */
+export type TurnsOfJob = (jobId: string) => readonly VoiceTurn[];
+
+const EMPTY_NAMES = new Map<string, string>();
+
+const turnsOfJobInStore = (store: Store, jobId: string): VoiceTurn[] =>
+  store.db
+    .query<VoiceTurnRow, [string]>(
+      "select * from turns where job_id = ? order by start_at, turn_index"
+    )
+    .all(jobId)
+    .map((row) => voiceTurnOf(row, EMPTY_NAMES));
+
+/**
+ * Runs `read` with a lazily-opened read-only voice-turn lookup, closing the store after.
+ * Never opens or creates `voice.sqlite` when no historical lookup is needed or no store exists.
+ */
+export function withVoiceTurnLookup<T>(read: (turnsOfJob: TurnsOfJob) => T): T {
+  const open: { store?: Store } = {};
+  let tried = false;
+  const cache = new Map<string, VoiceTurn[]>();
+  const lookup: TurnsOfJob = (jobId) => {
+    const hit = cache.get(jobId);
+    if (hit) {
+      return hit;
+    }
+    if (!tried) {
+      tried = true;
+      if (existsSync(storeFiles().file)) {
+        open.store = readStore();
+      }
+    }
+    const rows = open.store ? turnsOfJobInStore(open.store, jobId) : [];
+    cache.set(jobId, rows);
+    return rows;
+  };
+  try {
+    return read(lookup);
+  } finally {
+    open.store?.db.close();
+  }
+}
+
+const isUnidentifiedAuthoritatively = (t: VoiceTurn): boolean =>
+  whose(t) === "unknown" && t.basis === null;
+
+const overlapsInstant = (t: VoiceTurn, instantMs: number): boolean => {
+  const startMs = Date.parse(t.at);
+  const endMs = t.end !== null ? Date.parse(t.end) : startMs;
+  return (
+    Number.isFinite(startMs) &&
+    Number.isFinite(endMs) &&
+    startMs <= instantMs &&
+    instantMs <= endMs
+  );
+};
 
 /**
  * Recovers `{ jobId, turnIndex, at }[]` from a voice-refusal ledger ask:
- * - On a silent `voiceUnknown` marked-wake end: prefers explicit `after.wakeTurnRef` (the exact unidentified wake turn
- *   the decision used); on historical ends without `wakeTurnRef`, filters `after.turnRefs` to turns at/after
- *   `wakeStart - 500 ms` so earlier guest turns in the recording are not exposed.
+ * - On a silent `voiceUnknown` marked-wake end: uses explicit `after.wakeTurnRef` when recorded. On a historical
+ *   end without `wakeTurnRef`, returns nothing unless authoritative speaker data shows exactly one turn overlapping
+ *   `wakeStart` and that turn is unidentified (never falls back to the whole recording).
  * - On an ordinary refusal: prefers exact `after.turnRefs`, else recovers the first turn from `instruction.ref`
  *   (`span.ref`) via `parseTurnRef`.
  */
 export const voiceRefusalTurnRefsOf = (
-  a: LedgerEntry
+  a: LedgerEntry,
+  turnsOfJob?: TurnsOfJob
 ): { at: string; jobId: string; turnIndex: number }[] => {
   const fallbackAt = a.instruction?.at ?? a.at;
   const fromRef = (ref: string) => {
@@ -103,36 +161,50 @@ export const voiceRefusalTurnRefsOf = (
   if (a.after.markedWakeEnd !== undefined) {
     if (typeof a.after.wakeTurnRef === "string") {
       const wake = fromRef(a.after.wakeTurnRef);
-      if (wake) {
-        return [wake];
-      }
+      return wake ? [wake] : [];
     }
-    if (Array.isArray(a.after.turnRefs)) {
-      const exact = a.after.turnRefs.flatMap((ref) => {
-        if (typeof ref !== "string") {
-          return [];
-        }
-        const parsed = fromRef(ref);
-        return parsed ? [parsed] : [];
-      });
-      if (exact.length > 0) {
-        const wakeStartMs =
-          typeof a.after.wakeStart === "string"
-            ? Date.parse(a.after.wakeStart)
-            : Number.NaN;
-        if (Number.isFinite(wakeStartMs)) {
-          const atOrAfter = exact.filter(
-            (t) =>
-              Date.parse(t.at) >= wakeStartMs - MARKED_WAKE_TURN_TOLERANCE_MS
-          );
-          if (atOrAfter.length > 0) {
-            return atOrAfter;
-          }
-        }
-        return exact;
-      }
+    const wakeStartMs =
+      typeof a.after.wakeStart === "string"
+        ? Date.parse(a.after.wakeStart)
+        : Number.NaN;
+    if (!(Number.isFinite(wakeStartMs) && Array.isArray(a.after.turnRefs))) {
+      return [];
     }
-    return [];
+    const exact = a.after.turnRefs.flatMap((ref) => {
+      if (typeof ref !== "string") {
+        return [];
+      }
+      const parsed = fromRef(ref);
+      return parsed ? [parsed] : [];
+    });
+    const jobIds = new Set(exact.map((t) => t.jobId));
+    if (jobIds.size !== 1) {
+      return [];
+    }
+    const [jobId] = jobIds;
+    if (jobId === undefined) {
+      return [];
+    }
+    const stored = turnsOfJob
+      ? turnsOfJob(jobId)
+      : withVoiceTurnLookup((lookup) => lookup(jobId));
+    const overlapping = stored.filter((t) => overlapsInstant(t, wakeStartMs));
+    if (overlapping.length !== 1) {
+      return [];
+    }
+    const only = overlapping[0];
+    if (
+      !(
+        only &&
+        isUnidentifiedAuthoritatively(only) &&
+        exact.some(
+          (ref) => ref.jobId === only.jobId && ref.turnIndex === only.turnIndex
+        )
+      )
+    ) {
+      return [];
+    }
+    return [{ at: only.at, jobId: only.jobId, turnIndex: only.turnIndex }];
   }
   if (Array.isArray(a.after.turnRefs)) {
     const exact = a.after.turnRefs.flatMap((ref) => {
@@ -156,7 +228,8 @@ export const voiceRefusalTurnRefsOf = (
  * explicit `after.wakeTurnRef` when recorded, else the first turn recovered by `voiceRefusalTurnRefsOf`.
  */
 export const voiceRefusalWakeTurnOf = (
-  a: LedgerEntry
+  a: LedgerEntry,
+  turnsOfJob?: TurnsOfJob
 ): { jobId: string; turnIndex: number } | undefined => {
   if (typeof a.after.wakeTurnRef === "string") {
     const parsed = parseTurnRef(a.after.wakeTurnRef);
@@ -164,7 +237,7 @@ export const voiceRefusalWakeTurnOf = (
       return parsed;
     }
   }
-  const first = voiceRefusalTurnRefsOf(a)[0];
+  const first = voiceRefusalTurnRefsOf(a, turnsOfJob)[0];
   return first ? { jobId: first.jobId, turnIndex: first.turnIndex } : undefined;
 };
 

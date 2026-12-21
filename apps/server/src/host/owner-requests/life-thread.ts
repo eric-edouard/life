@@ -69,6 +69,7 @@ import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
   voiceRefusalWakeTurnOf,
+  withVoiceTurnLookup,
 } from "../../sources/voice-server/voice-turns";
 import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
@@ -230,27 +231,29 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
     }
   >();
   // Newest line first: an ask's own line wins over any later reading of it.
-  for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
-    if (asks.has(a.id) || a.via !== "watch") continue;
-    const start = a.after.wakeStart;
-    const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
-      ? voiceRefusalWakeTurnOf(a)
-      : undefined;
-    asks.set(a.id, {
-      isPress: a.after.trigger === "press",
-      ...(refused
-        ? {
-            refusedTurn: {
-              jobId: refused.jobId,
-              turnIndex: refused.turnIndex,
-            },
-          }
-        : {}),
-      saidAt: a.instruction?.at ?? a.at,
-      wake: a.after.confidence === "high" && a.after.trigger === undefined,
-      ...(typeof start === "string" ? { wakeStart: start } : {}),
-    });
-  }
+  withVoiceTurnLookup((turnsOfJob) => {
+    for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
+      if (asks.has(a.id) || a.via !== "watch") continue;
+      const start = a.after.wakeStart;
+      const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
+        ? voiceRefusalWakeTurnOf(a, turnsOfJob)
+        : undefined;
+      asks.set(a.id, {
+        isPress: a.after.trigger === "press",
+        ...(refused
+          ? {
+              refusedTurn: {
+                jobId: refused.jobId,
+                turnIndex: refused.turnIndex,
+              },
+            }
+          : {}),
+        saidAt: a.instruction?.at ?? a.at,
+        wake: a.after.confidence === "high" && a.after.trigger === undefined,
+        ...(typeof start === "string" ? { wakeStart: start } : {}),
+      });
+    }
+  });
   return asks;
 }
 

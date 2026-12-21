@@ -97,8 +97,10 @@ No model call, no telemetry, nothing leaves the computer; IDs, counts and times 
   presses, Stop, voice refusals and local stream/host errors).
 - `voiceServerReachable`: whether the local voice server answered `/status/live` (30 s cache shared with `read_life_status`).
 - `missedWakeTurns`: `{jobId, turnIndex, at}[]` over the last 30 days from voice-refused ledger asks (exact `turnRefs`
-  on new refusals and silent `voiceUnknown` ends, first-turn `parseTurnRef` recovery from `span.ref` on historical
-  ordinary refusals; deduplicated by wake start and turn; continuations and superseded ends dropped).
+  on new refusals, explicit `wakeTurnRef` on silent `voiceUnknown` ends, first-turn `parseTurnRef` recovery from
+  `span.ref` on historical ordinary refusals; historical marked ends without `wakeTurnRef` contribute only when
+  authoritative speaker data shows one unidentified turn overlapping `wakeStart`, never the whole recording;
+  deduplicated by wake start and turn; continuations and superseded ends dropped).
 
 ## resource samples
 

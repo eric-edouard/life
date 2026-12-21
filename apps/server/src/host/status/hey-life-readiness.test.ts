@@ -12,8 +12,15 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import { turnRef } from "../../sources/voice-server/voice-turns";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+} from "../../test-data/store-fixtures";
 import {
   encodeStoredFailure,
   PROVIDER_FAILURE,
@@ -58,6 +65,11 @@ afterEach(() => {
   rmSync(AGENT_SERVICE_STORE, { force: true });
   rmSync(`${AGENT_SERVICE_STORE}-wal`, { force: true });
   rmSync(`${AGENT_SERVICE_STORE}-shm`, { force: true });
+  const voice = storeFiles();
+  rmSync(voice.file, { force: true });
+  rmSync(`${voice.file}-wal`, { force: true });
+  rmSync(`${voice.file}-shm`, { force: true });
+  rmSync(voice.cursor, { force: true });
 });
 
 describe("missedWakeTurnsOf", () => {
@@ -211,6 +223,208 @@ describe("missedWakeTurnsOf", () => {
     ]);
     // IDs and times only, never words.
     expect(JSON.stringify(turns)).not.toContain("Hey Life");
+  });
+
+  test("historical marked ends without wakeTurnRef never fall back to whole recording and require exactly one unidentified turn overlapping wakeStart", () => {
+    const wakeMs = NOW - 3 * DAY;
+    const isoAt = (offsetMs: number) =>
+      new Date(wakeMs + offsetMs).toISOString();
+    const tWake = isoAt(0);
+    const tGuest300 = isoAt(-300);
+
+    const store = openStore();
+    try {
+      apply(
+        store,
+        pageFixture({
+          conversations: [
+            conversation("conv-m", {
+              endAt: isoAt(30_000),
+              startAt: isoAt(-30_000),
+            }),
+          ],
+          turns: [
+            // Guest starting 300 ms before wake, finishing 50 ms before wake; turn 1 starts after wakeStart.
+            {
+              ...turnFixture(
+                0,
+                tGuest300,
+                "p_guest",
+                "Guest",
+                "conv-m",
+                false,
+                "recognized"
+              ),
+              endAt: isoAt(-50),
+              jobId: "job-guest-300",
+            },
+            {
+              ...turnFixture(1, isoAt(400), null, null, "conv-m"),
+              endAt: isoAt(4000),
+              jobId: "job-guest-300",
+            },
+            // Guest starting 300 ms before wake and overlapping wakeStart (attributed to someone else).
+            {
+              ...turnFixture(
+                0,
+                tGuest300,
+                "p_guest",
+                "Guest",
+                "conv-m",
+                false,
+                "recognized"
+              ),
+              endAt: isoAt(300),
+              jobId: "job-guest-overlap",
+            },
+            // Two turns overlapping wakeStart (ambiguous).
+            {
+              ...turnFixture(0, tGuest300, null, null, "conv-m"),
+              endAt: isoAt(200),
+              jobId: "job-two-overlap",
+            },
+            {
+              ...turnFixture(1, tWake, null, null, "conv-m"),
+              endAt: isoAt(4000),
+              jobId: "job-two-overlap",
+            },
+            // Single overlapping turn that is already recognized as owner -> not unidentified.
+            {
+              ...turnFixture(
+                0,
+                tWake,
+                "p_owner",
+                "Owner",
+                "conv-m",
+                true,
+                "recognized"
+              ),
+              endAt: isoAt(4000),
+              jobId: "job-recognized",
+            },
+            // Earlier guest finishing before wake + one clean unidentified turn overlapping wakeStart -> qualifies.
+            {
+              ...turnFixture(
+                0,
+                tGuest300,
+                "p_guest",
+                "Guest",
+                "conv-m",
+                false,
+                "recognized"
+              ),
+              endAt: isoAt(-50),
+              jobId: "job-clean-one",
+            },
+            {
+              ...turnFixture(1, tWake, null, null, "conv-m"),
+              endAt: isoAt(4000),
+              jobId: "job-clean-one",
+            },
+          ],
+        }),
+        tWake
+      );
+    } finally {
+      store.db.close();
+    }
+
+    const asks: LedgerEntry[] = [
+      // Guest starting 300 ms before wake (no turn overlaps wakeStart).
+      makeAsk(
+        "wake:job-guest-300",
+        tWake,
+        {
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [
+            turnRef("job-guest-300", 0, tGuest300),
+            turnRef("job-guest-300", 1, isoAt(400)),
+          ],
+          wakeStart: tWake,
+        },
+        "marked wake ended: voiceUnknown"
+      ),
+      // Guest overlapping wakeStart.
+      makeAsk(
+        "wake:job-guest-overlap",
+        isoAt(10_000),
+        {
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [turnRef("job-guest-overlap", 0, tGuest300)],
+          wakeStart: tWake,
+        },
+        "marked wake ended: voiceUnknown"
+      ),
+      // Ambiguous: two overlapping turns.
+      makeAsk(
+        "wake:job-two-overlap",
+        isoAt(20_000),
+        {
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [
+            turnRef("job-two-overlap", 0, tGuest300),
+            turnRef("job-two-overlap", 1, tWake),
+          ],
+          wakeStart: tWake,
+        },
+        "marked wake ended: voiceUnknown"
+      ),
+      // Recognized turn overlapping wakeStart.
+      makeAsk(
+        "wake:job-recognized",
+        isoAt(30_000),
+        {
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [turnRef("job-recognized", 0, tWake)],
+          wakeStart: tWake,
+        },
+        "marked wake ended: voiceUnknown"
+      ),
+      // No authoritative voice-store rows -> never falls back to whole recording.
+      makeAsk(
+        "wake:job-missing-store",
+        isoAt(40_000),
+        {
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [
+            turnRef("job-missing-store", 0, tWake),
+            turnRef("job-missing-store", 1, isoAt(3000)),
+          ],
+          wakeStart: tWake,
+        },
+        "marked wake ended: voiceUnknown"
+      ),
+      // Exactly one clean unidentified turn overlapping wakeStart -> only turn 1 returned.
+      makeAsk(
+        "wake:job-clean-one",
+        isoAt(50_000),
+        {
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [
+            turnRef("job-clean-one", 0, tGuest300),
+            turnRef("job-clean-one", 1, tWake),
+          ],
+          wakeStart: tWake,
+        },
+        "marked wake ended: voiceUnknown"
+      ),
+    ];
+
+    // Verify each case individually so dedupeByWakeStart does not mask any historical case.
+    expect(missedWakeTurnsOf(asks.slice(0, 1), NOW)).toEqual([]);
+    expect(missedWakeTurnsOf(asks.slice(1, 2), NOW)).toEqual([]);
+    expect(missedWakeTurnsOf(asks.slice(2, 3), NOW)).toEqual([]);
+    expect(missedWakeTurnsOf(asks.slice(3, 4), NOW)).toEqual([]);
+    expect(missedWakeTurnsOf(asks.slice(4, 5), NOW)).toEqual([]);
+    expect(missedWakeTurnsOf(asks.slice(5, 6), NOW)).toEqual([
+      { at: tWake, jobId: "job-clean-one", turnIndex: 1 },
+    ]);
   });
 });
 

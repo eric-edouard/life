@@ -55,6 +55,7 @@ export const OWNER_VOICE_REFUSAL_REASONS = [
   "too_short",
   "overlap",
   "media",
+  "someone_else",
   "quiet",
   "no_audio",
   "too_recent",
@@ -106,9 +107,19 @@ type Validation =
   | { ok: true; value: ValidatedTurn }
   | { ok: false; reason: OwnerVoiceRefusalReason };
 
+const isAnotherPerson = (
+  assignment: { personId: string | null; status: string } | undefined,
+  ownerIds: readonly string[]
+): boolean =>
+  assignment?.status === "stranger" ||
+  (assignment?.status === "person" &&
+    assignment.personId !== null &&
+    !ownerIds.includes(assignment.personId));
+
 function checkTurnQuality(
   db: Db,
-  ref: OwnerVoiceTurnRef
+  ref: OwnerVoiceTurnRef,
+  ownerIds: readonly string[]
 ):
   | {
       clipped: [number, number];
@@ -129,6 +140,9 @@ function checkTurnQuality(
   );
   if (assignment?.status === "media") {
     return { ok: false, reason: "media" };
+  }
+  if (isAnotherPerson(assignment, ownerIds)) {
+    return { ok: false, reason: "someone_else" };
   }
   if (assignment?.source === "owner") {
     return { ok: false, reason: "answered" };
@@ -197,10 +211,11 @@ function validateTurnDb(
   model: IdentityModel,
   ref: OwnerVoiceTurnRef
 ): Validation {
-  if (readOwnerIds(db).length > 1) {
+  const owners = readOwnerIds(db);
+  if (owners.length > 1) {
     return { ok: false, reason: "model_unavailable" };
   }
-  const quality = checkTurnQuality(db, ref);
+  const quality = checkTurnQuality(db, ref, owners);
   if (!quality.ok) {
     return quality;
   }
@@ -406,6 +421,9 @@ function commitConfirmedTurn(
       );
       if (assignment?.status === "media") {
         throw new RefusedTx("media");
+      }
+      if (isAnotherPerson(assignment, owners)) {
+        throw new RefusedTx("someone_else");
       }
       if (assignment?.source === "owner") {
         throw new RefusedTx("answered");

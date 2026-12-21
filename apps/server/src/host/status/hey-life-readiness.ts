@@ -10,6 +10,7 @@ import {
   isVoiceRefusalAsk,
   parseTurnRef,
   voiceRefusalTurnRefsOf,
+  withVoiceTurnLookup,
 } from "../../sources/voice-server/voice-turns";
 import { safe } from "./safe-read";
 
@@ -190,15 +191,17 @@ export function missedWakeTurnsOf(
 ): MissedWakeTurn[] {
   const { missed } = classifyWakeAsks(asks, nowMs - MISSED_WAKE_DAYS * DAY);
   const byTurn = new Map<string, MissedWakeTurn>();
-  for (const a of missed) {
-    for (const turn of voiceRefusalTurnRefsOf(a)) {
-      const key = `${turn.jobId}:${turn.turnIndex}`;
-      const existing = byTurn.get(key);
-      if (!existing || Date.parse(turn.at) > Date.parse(existing.at)) {
-        byTurn.set(key, turn);
+  withVoiceTurnLookup((turnsOfJob) => {
+    for (const a of missed) {
+      for (const turn of voiceRefusalTurnRefsOf(a, turnsOfJob)) {
+        const key = `${turn.jobId}:${turn.turnIndex}`;
+        const existing = byTurn.get(key);
+        if (!existing || Date.parse(turn.at) > Date.parse(existing.at)) {
+          byTurn.set(key, turn);
+        }
       }
     }
-  }
+  });
   return [...byTurn.values()].toSorted(
     (a, b) =>
       Date.parse(b.at) - Date.parse(a.at) ||
