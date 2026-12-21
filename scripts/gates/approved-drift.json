@@ -3185,5 +3185,15 @@
     "before": ["\"/^([^:\\\\s]+):(\\\\d+)@\\\\S+$/\""],
     "key": "const:TURN_REF",
     "ruling": "Owner approved reading the timestamp already present in a voice turn reference on 21 Dec 2026 (#4349). The accepted reference syntax stays the same."
+  },
+  {
+    "after": [
+      "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
+    ],
+    "before": [
+      "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--phone\"]"
+    ],
+    "key": "const:INIT_FLAGS",
+    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437)."
   }
 ]
