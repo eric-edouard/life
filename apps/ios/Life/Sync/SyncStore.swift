@@ -66,6 +66,9 @@ final class SyncStore {
     private(set) var tokenRefused = false
     /// The server this phone is paired with (`DeviceToken.app.paired`); nil until it is.
     private(set) var server: URL?
+    /// Cached pinned Voice server identity; refreshed with `server` so SwiftUI views don't re-read defaults or
+    /// subscribe to `generation` on every body pass.
+    private(set) var pairedServerID: String?
     /// Last time the on-phone wake detector fired for "Hey Life" while enabled.
     private(set) var lastWakeHeardAt: Date?
     var voiceChecks = VoiceProfileChecks()
@@ -113,6 +116,7 @@ final class SyncStore {
         self.path = path
         self.library = library
         self.server = server
+        self.pairedServerID = server == nil ? nil : DeviceToken.app.pinned?.serverID
     }
 
     #if DEBUG
@@ -334,7 +338,7 @@ final class SyncStore {
         #if DEBUG
             if !E2E.isOn { DeviceToken.app.importFromEnvironment() }
         #endif
-        server = DeviceToken.app.paired
+        refreshPairing()
         generation += 1
         if feed.switches == nil {
             Task { await readState(changed: false) }
@@ -468,7 +472,7 @@ final class SyncStore {
         driverDeviceID = nil
         driverServerID = nil
         driverHasCapture = false
-        server = DeviceToken.app.paired
+        refreshPairing()
         (feed, waiting, pending, uploads, backup) = (
             ServerClient.FeedState(), [:], PendingEdits([]), nil, nil
         )
@@ -730,10 +734,11 @@ extension SyncStore {
     /// The session `client` sends on: the one for this launch, as each driver makes its own (`makeSession`).
     nonisolated private static let session = makeSession()
 
-    /// The pinned Voice server identity for the active pairing; observed through `generation`.
-    internal var pairedServerID: String? {
-        _ = generation
-        return server == nil ? nil : DeviceToken.app.pinned?.serverID
+    private func refreshPairing() {
+        let nextServer = DeviceToken.app.paired
+        if server != nextServer { server = nextServer }
+        let nextServerID = nextServer == nil ? nil : DeviceToken.app.pinned?.serverID
+        if pairedServerID != nextServerID { pairedServerID = nextServerID }
     }
 
     /// A client's session. In DEBUG, `-offline` or `-serverFlaky` fail every request (`OfflineProtocol`).

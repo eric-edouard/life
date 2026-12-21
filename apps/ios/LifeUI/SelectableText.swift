@@ -48,13 +48,21 @@ struct SelectableText: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.openURL = openURL
         context.coordinator.selectionMenu = selectionMenu
-        if view.attributedText != text { view.attributedText = text }
+        // Compare against the last string we handed UIKit, not `view.attributedText`: reading it copies
+        // `NSTextStorage`, and normalized default attributes can trigger a full TextKit 2 relayout every pass.
+        if let assigned = context.coordinator.assigned, assigned === text || assigned.isEqual(to: text) {
+            return
+        }
+        view.attributedText = text
+        context.coordinator.assigned = text
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: UITextView, context: Context) -> CGSize? {
         let width = proposal.width ?? UIView.layoutFittingExpandedSize.width
         // Measuring lays the text out: a page's redraw (an overlay starting to close) must not pay it again.
-        if let last = context.coordinator.measured, last.width == width, last.text.isEqual(to: text) {
+        if let last = context.coordinator.measured, last.width == width,
+            last.text === text || last.text.isEqual(to: text)
+        {
             return CGSize(width: width, height: last.height)
         }
         let height = view.sizeThatFits(CGSize(width: width, height: .infinity)).height
@@ -67,6 +75,7 @@ struct SelectableText: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UITextViewDelegate {
         var openURL: OpenURLAction?
         var selectionMenu: SelectionMenu?
+        var assigned: NSAttributedString?
         var measured: (text: NSAttributedString, width: CGFloat, height: CGFloat)?
 
         func textView(

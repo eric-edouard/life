@@ -75,6 +75,8 @@ public struct MarkdownView: View {
 
     private enum RenderedRun {
         case words(NSAttributedString, CGFloat)
+        case code(NSAttributedString, CGFloat)
+        case quote(NSAttributedString, ContextBlock, CGFloat)
         case alone(ContextBlock, CGFloat)
     }
 
@@ -95,10 +97,23 @@ public struct MarkdownView: View {
                 }
             }
         }
+        let codeFont = (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size)
         return runs.map { run in
             switch run {
             case .words(let blocks): .words(words(blocks), blocks.first?.1 ?? 0)
-            case .alone(let block, let gap): .alone(block, gap)
+            case .alone(let block, let gap):
+                switch block {
+                case .code(let code):
+                    .code(
+                        NSAttributedString(
+                            string: code,
+                            attributes: [.font: codeFont, .foregroundColor: UIColor(tone)]),
+                        gap)
+                case .quote:
+                    .quote(paragraphs(of: block), block, gap)
+                default:
+                    .alone(block, gap)
+                }
             }
         }
     }
@@ -124,6 +139,14 @@ public struct MarkdownView: View {
                 switch run {
                 case .words(let words, let gap):
                     SelectableText(text: words).padding(.top, gap)
+                case .code(let code, let gap):
+                    SelectableText(text: code)
+                        .padding(Metrics.Spacing.m)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
+                        .padding(.top, gap)
+                case .quote(let words, let block, let gap):
+                    quoteView(words, block: block).padding(.top, gap)
                 case .alone(let block, let gap): alone(block).padding(.top, gap)
                 }
             }
@@ -225,20 +248,23 @@ public struct MarkdownView: View {
         return out
     }
 
+    @ViewBuilder private func quoteView(_ words: NSAttributedString, block: ContextBlock) -> some View {
+        // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
+        // from under it, opening the message when Life links it.
+        VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            SelectableText(text: words)
+                .padding(.leading, Metrics.Spacing.content)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.optical).accessibilityHidden(true)
+                }
+            if case .quote(_, let source) = block, let source {
+                QuoteSourceRow(source: QuoteSource(source), step: isAnswer ? .threadCaption : .line)
+            }
+        }
+    }
+
     @ViewBuilder private func alone(_ block: ContextBlock) -> some View {
         switch block {
-        case .code(let code):
-            SelectableText(
-                text: NSAttributedString(
-                    string: code,
-                    attributes: [
-                        .font: (isAnswer ? TypeStep.answerCode : .monoDetail).resolved(catalog).uiFont(at: size),
-                        .foregroundColor: UIColor(tone),
-                    ])
-            )
-            .padding(Metrics.Spacing.m)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card, in: .rect(cornerRadius: Metrics.Radius.control))
         case .table(let head, let rows):
             Grid(alignment: .leading, horizontalSpacing: Metrics.Spacing.l, verticalSpacing: Metrics.Spacing.xs) {
                 GridRow {
@@ -258,17 +284,6 @@ public struct MarkdownView: View {
             .font(bodyStep)
             .foregroundStyle(tone)
             .textSelection(.enabled)
-        case .quote(_, let source):
-            // A quote stands apart from Life's words: a quiet bar at its left, as on a matter's evidence; where it came
-            // from under it, opening the message when Life links it.
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                SelectableText(text: paragraphs(of: block))
-                    .padding(.leading, Metrics.Spacing.content)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Palette.muted).frame(width: Metrics.Spacing.optical).accessibilityHidden(true)
-                    }
-                if let source { QuoteSourceRow(source: QuoteSource(source), step: isAnswer ? .threadCaption : .line) }
-            }
         default: EmptyView()
         }
     }
