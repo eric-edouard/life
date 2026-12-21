@@ -336,7 +336,9 @@
         public private(set) var hasPainted = false
         public private(set) var failed = false
 
-        public init() {}
+        public init() {
+            // Explicit default initializer for public struct.
+        }
 
         public mutating func resetForNewHTML() {
             reloadGeneration = 0
