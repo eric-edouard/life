@@ -126,6 +126,28 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
           rsvg-convert --version
 
+      # Unsigned intermediates from the warm-up of exactly this commit (release-cache.yml), else of an earlier production
+      # tip: app.ts rebuilds any entry whose pin or inputs differ, and re-hashes every pinned download before use.
+      - id: build-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/app.life.build
+          key: release-mac-build-${{ github.sha }}
+          restore-keys: |
+            release-mac-build-
+      - name: Report the Mac build cache
+        env:
+          EXACT: ${{ steps.build-cache.outputs.cache-hit }}
+          MATCHED: ${{ steps.build-cache.outputs.cache-matched-key }}
+        run: |
+          case "$EXACT:$MATCHED" in
+            true:*) line="Mac build cache: hit for this commit ($MATCHED)" ;;
+            *:release-mac-build-*) line="Mac build cache: earlier production tip ($MATCHED)" ;;
+            *) line="Mac build cache: miss, cold build" ;;
+          esac
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
       # The keychain scripts/release/release.ts signs from, made for this run alone.
       - name: Release keychain
         env:
@@ -189,10 +211,34 @@ jobs:
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
 
-  stage:
-    name: Prepare Windows x64 runtime on macOS
+  # The staged Windows T3 of exactly this commit, from release-cache.yml's warm-up: on a hit `stage` is skipped.
+  t3-lookup:
+    name: Look up the staged Windows T3
     needs: prepare
     if: needs.prepare.outputs.windows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      hit: ${{ steps.lookup.outputs.cache-hit }}
+    steps:
+      - id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: release-windows-t3-${{ github.sha }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - env:
+          HIT: ${{ steps.lookup.outputs.cache-hit }}
+        run: |
+          if [ "$HIT" = true ]; then line="Windows T3 cache: hit for this commit, stage skipped"; else line="Windows T3 cache: miss, stage builds it"; fi
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+
+  stage:
+    name: Prepare Windows x64 runtime on macOS
+    needs: [prepare, t3-lookup]
+    if: needs.prepare.outputs.windows == 'true' && needs.t3-lookup.outputs.hit != 'true'
     # Its own slot: on mac-slot-main a release waited behind Life CI (36 min for a 3 min job, 20 Dec 2026).
     concurrency:
       group: mac-slot-release-stage
@@ -208,11 +254,11 @@ jobs:
       - name: Build pinned T3 and stage its Windows runtime
         run: |
           bun scripts/packaging/embedded-t3-build.ts --root "$RUNNER_TEMP/t3-build" --out "$RUNNER_TEMP/embedded-t3-mac"
-          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out "$RUNNER_TEMP/windows-t3"
+          bun scripts/packaging/windows-t3.ts --from "$RUNNER_TEMP/embedded-t3-mac" --out embedded-t3-win
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: windows-t3
-          path: ${{ runner.temp }}/windows-t3
+          path: embedded-t3-win
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
@@ -220,11 +266,14 @@ jobs:
   # Public Windows assets require the release opt-in; a manual run builds and checks them as a dry run.
   windows:
     name: Build and verify Windows installer, pairing and speech
-    if: needs.prepare.outputs.windows == 'true'
+    # `stage` is skipped when the warm-up's staged T3 is restored instead.
+    if: >-
+      !cancelled() && needs.prepare.outputs.windows == 'true' && needs.t3-lookup.result == 'success' &&
+      (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
     runs-on: windows-latest
     timeout-minutes: 90
-    needs: [prepare, stage]
+    needs: [prepare, t3-lookup, stage]
     env:
       LIFE_VERSION: ${{ needs.prepare.outputs.version }}
     steps:
@@ -239,10 +288,18 @@ jobs:
       # Pinned like every action here: the newest stable vpk (1.2.161, nuget.org), which ships net8/net9/net10 tools.
       - run: dotnet tool install -g vpk --version 1.2.161
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - if: needs.t3-lookup.outputs.hit == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: embedded-t3-win
+          key: release-windows-t3-${{ github.sha }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - if: needs.t3-lookup.outputs.hit != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-t3
-          path: ${{ runner.temp }}/windows-t3
+          path: embedded-t3-win
 
       - name: Build the Windows package
         shell: bash
@@ -252,7 +309,7 @@ jobs:
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
           LIFE_WINDOWS_LOCAL_SPEECH: "1"
         run: |
-          export LIFE_WINDOWS_T3_BUNDLE="$RUNNER_TEMP/windows-t3"
+          export LIFE_WINDOWS_T3_BUNDLE="$GITHUB_WORKSPACE/embedded-t3-win"
           export LIFE_GOOGLE_CLIENT="$RUNNER_TEMP/google-client.json"
           printf '%s' "$LIFE_GOOGLE_CLIENT_JSON" > "$LIFE_GOOGLE_CLIENT"
           trap 'rm -f "$LIFE_GOOGLE_CLIENT"' EXIT
@@ -304,12 +361,12 @@ jobs:
 
   publish:
     name: Verify packages, attest new builds and publish both desktop feeds
-    needs: [prepare, release, stage, windows]
+    needs: [prepare, release, t3-lookup, stage, windows]
     if: >-
       !cancelled() && github.event_name == 'push' && needs.prepare.result == 'success' &&
       ((needs.prepare.outputs.mac == 'true' && needs.release.result == 'success') ||
        (needs.prepare.outputs.mac == 'false' && needs.release.result == 'skipped')) &&
-      ((needs.prepare.outputs.windows == 'true' && needs.stage.result == 'success' && needs.windows.result == 'success') ||
+      ((needs.prepare.outputs.windows == 'true' && needs.windows.result == 'success' && (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))) ||
        (needs.prepare.outputs.windows == 'false' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'))
     permissions:
       contents: write

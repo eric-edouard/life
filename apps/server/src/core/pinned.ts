@@ -175,12 +175,16 @@ async function fetchPart(pin: Pin, part: string) {
 
 /**
  * `pin` as `file`, downloaded once. The bytes go to `file.part` (a cut or stalled download resumes from there, up to
- * three tries), and `file` exists only once they match the pin's sha256, so an existing file is trusted. Streamed: a
+ * three tries), and `file` exists only once they match the pin's sha256. An existing file is hashed again and fetched
+ * anew when it differs: a build cache restored from GitHub is trusted for its bytes, never its path. Streamed: a
  * multi-gigabyte model is never in memory.
  */
 export async function download(pin: Pin, file: string) {
   if (existsSync(file)) {
-    return file;
+    if ((await sha256Of(file)) === pin.sha256) {
+      return file;
+    }
+    await rm(file);
   }
   await mkdir(dirname(file), { recursive: true });
   const part = `${file}.part`;

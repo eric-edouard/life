@@ -212,6 +212,7 @@ in its final message, and the thread settles.
 | 19 Dec | The owner: "we don't care about those small things, they're gonna be repaired later; we just want to answer the question, is this added value?" A failing check on a PR, new or inherited, no longer holds a landing; only invariants, the door and required review do. The old "a new failure blocks clear" rule is gone. | `AGENTS.md`, `CONTRIBUTING.md` |
 | 19 Dec | The owner: "there should never be a crash"; he chose "Repair cycle + email me". A new or spiking crash on the iPhone build main delivers starts a repair builder and mails him. | `tools/release-main.sh` crash watch |
 | 21 Dec | A repair report whose fixed cause names a commit main does not hold is refused at once, instead of ending the round with that cause counted failed: a mistyped sha cost batch 9db7ca48 a round. | `scripts/doors/promotion-repair.ts` `refuseFixesNotOnMain` |
+| 21 Dec | A release may start from a bounded build cache: production's tip built unsigned without secrets on main, keyed by its commit, pinned downloads re-hashed on restore. The residual risk is written in releasing.md. | `plan/2026-12-21-faster-public-release.md` R1 |
 
 Next: [Contributing](../CONTRIBUTING.md) for the exact door rules, [Releasing](releasing.md) for promotion and
 releases, [the maintainer reference](builders.md) for locks and uncertain writes.

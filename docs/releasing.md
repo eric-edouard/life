@@ -354,6 +354,24 @@ publishes, so anyone can check that a file was built from that tag by that workf
 A release whose voice server contract changed (`apps/voice-server/openapi.json`) must say so: Life reads the
 voice server only through that contract, and an older installed server refuses the new calls.
 
+### The release build cache
+
+A cold Mac build takes about 30 minutes; a warm one about 3. `.github/workflows/release-cache.yml` runs on `main`
+(nightly, by hand, and after each production push) but checks out and builds only `production`'s tip, unsigned and
+with no secret, on the release job's toolchain. It saves `~/Library/Caches/app.life.build` as
+`release-mac-build-<commit>` and the staged Windows T3 as `release-windows-t3-<commit>`, then keeps the newest two of
+each (the repository's caches sit near GitHub's 10 GB cap). The release restores the build cache of its own commit,
+else the newest earlier one, before its keychain exists; `app.ts` rebuilds any entry whose pin or inputs changed and
+hashes every pinned download again before use (`apps/server/src/core/pinned.ts`). On an exact Windows hit `stage` is
+skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026).
+
+Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
+running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
+about to reach. Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
+T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
+what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
+`release-*` keys (`gh cache delete`) before the release: it then builds cold.
+
 ## Phone builds
 
 After a public minor release appears on GitHub, the production promoter on the signing Mac checks for iOS changes on its next five-minute tick. It compares with the last confirmed Pilots commit, starting with the previous audited public tag. A failed delivery preserves that comparison point. It also checks for publication after a failed workflow is rerun. A release cut before this automation was installed does not trigger an upload.
