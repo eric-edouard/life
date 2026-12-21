@@ -220,13 +220,19 @@ export function hasHeardOwner(dir?: string): boolean {
   if (!existsSync(storeFiles(dir).file)) {
     return false;
   }
-  const { db } = readStore(dir);
   try {
-    return (
-      db.query("select 1 from turns where is_owner = 1 limit 1").get() !== null
-    );
-  } finally {
-    db.close();
+    const { db } = readStore(dir);
+    try {
+      return (
+        db.query("select 1 from turns where is_owner = 1 limit 1").get() !==
+        null
+      );
+    } finally {
+      db.close();
+    }
+  } catch {
+    // A store not readable now (busy, half made) never stalls the intake: the old line stands.
+    return true;
   }
 }
 
