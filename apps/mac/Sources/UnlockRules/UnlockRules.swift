@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// The root helper's rules, pure: what it accepts and how it edits the lock screen's right
 /// (plan/2026-12-21-your-host-and-your-data.md, Part 4).
@@ -73,6 +74,25 @@ public enum UnlockRules {
         let rules = (right["rule"] as? [String]) ?? []
         guard rules.contains(rule) else { return false }
         return !isBundleSound || (rules.count > 1 && right["k-of-n"] as? Int != 1)
+    }
+
+    /// The exact bytes his phone signs and the plug-in verifies: `"life-unlock/2" || host (16) || nonce (32)`
+    /// (`apps/mac/unlock/plugin.m`, the phone's `HostUnlock.messageOf`); nil on any other size.
+    public static func messageOf(host: Data, nonce: Data) -> Data? {
+        host.count == 16 && nonce.count == 32 ? Data("life-unlock/2".utf8) + host + nonce : nil
+    }
+
+    /// Whether `grant` is the trusted key's ECDSA P-256 signature over this Mac's challenge, as the plug-in checks it.
+    /// `key` is the trusted key's 65 bytes (`04 || x || y`).
+    public static func isGrantSigned(_ grant: Data, key: Data, host: Data, nonce: Data) -> Bool {
+        let attributes: [CFString: Any] = [
+            kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass: kSecAttrKeyClassPublic,
+        ]
+        guard key.count == 65, let message = messageOf(host: host, nonce: nonce),
+            let publicKey = SecKeyCreateWithData(key as CFData, attributes as CFDictionary, nil)
+        else { return false }
+        return SecKeyVerifySignature(
+            publicKey, .ecdsaSignatureMessageX962SHA256, message as CFData, grant as CFData, nil)
     }
 
     /// Bytes as lower-case hex.

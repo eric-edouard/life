@@ -181,7 +181,8 @@ Pieces (all in the Life.app bundle, copied to root-owned places by one admin pro
   0755). Exact argc, absolute paths, runs nothing by name. Verbs, each listed literally in sudoers:
   - `challenge`: 32 random bytes to the root-owned challenge file; prints them and the host uuid (hex).
   - `grant`: reads the signature from stdin (≤ 128 bytes); refuses unless the console session reads locked
-    (`CGSSessionScreenIsLocked`); writes the grant, wakes the display and presses shift, shift, Return as root, waits up
+    (`CGSSessionScreenIsLocked`), then unless it verifies against the trusted key over this challenge (a bad one burns
+    the challenge, nothing pressed); writes the grant, wakes the display and presses shift, shift, Return as root, waits up
     to 5 s, deletes any leftover grant and challenge, prints locked/unlocked. No standalone key-press verb.
   - `repair`: acts only on the dangerous state it sees itself (our rule in `system.login.screensaver` while the bundle
     is missing or doesn't verify): removes our entry from the right. Otherwise does nothing.

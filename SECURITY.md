@@ -692,7 +692,9 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   `k-of-n` 1, which would lock the password out), taking only our rule out, checked by the watcher every tick whatever the switch
   says. Life.app is writable by him, so an agent that tampers with the bundle or fakes a password prompt gets root on
   his next password entry (never sleep has the same exposure); the short code on both screens is the check he sees.
-  Each unlock may count one failed password attempt. `bun life settings unlock remove` takes every piece out.
+  The helper's `grant` verifies the signature against the trusted key and the current challenge before it touches the
+  lock screen, so only a grant his phone signed presses anything (a bad one burns the challenge); each such unlock may
+  count one failed password attempt. `bun life settings unlock remove` takes every piece out.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

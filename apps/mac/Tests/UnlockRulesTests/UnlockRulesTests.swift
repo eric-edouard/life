@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 import UnlockRules
 
@@ -110,5 +111,44 @@ import UnlockRules
         #expect(!UnlockRules.isDangerous(right: stock, isBundleSound: true))
         let installed = try #require(UnlockRules.rightWithOurs(Self.beside))
         #expect(!UnlockRules.isDangerous(right: installed, isBundleSound: true))
+    }
+
+    /// A software P-256 key standing in for his phone's Secure Enclave key: its 65-byte public key and a signer.
+    static func phoneKey() throws -> (key: Data, sign: (Data) -> Data?) {
+        let attributes: [CFString: Any] = [
+            kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256,
+        ]
+        let secret = try #require(SecKeyCreateRandomKey(attributes as CFDictionary, nil))
+        let pub = try #require(SecKeyCopyPublicKey(secret).flatMap { SecKeyCopyExternalRepresentation($0, nil) })
+        return (
+            pub as Data,
+            { message in
+                SecKeyCreateSignature(secret, .ecdsaSignatureMessageX962SHA256, message as CFData, nil) as Data?
+            }
+        )
+    }
+
+    @Test func messageIsWhatThePhoneSigns() throws {
+        let host = Data(repeating: 1, count: 16), nonce = Data(repeating: 2, count: 32)
+        let message = try #require(UnlockRules.messageOf(host: host, nonce: nonce))
+        #expect(message == Data("life-unlock/2".utf8) + host + nonce)
+        #expect(UnlockRules.messageOf(host: Data(repeating: 1, count: 15), nonce: nonce) == nil)
+        #expect(UnlockRules.messageOf(host: host, nonce: Data(repeating: 2, count: 31)) == nil)
+    }
+
+    @Test func onlyTheTrustedKeysGrantOverThisChallengePasses() throws {
+        let host = Data(repeating: 1, count: 16), nonce = Data(repeating: 2, count: 32)
+        let phone = try Self.phoneKey(), other = try Self.phoneKey()
+        let message = try #require(UnlockRules.messageOf(host: host, nonce: nonce))
+        let grant = try #require(phone.sign(message))
+        #expect(UnlockRules.isGrantSigned(grant, key: phone.key, host: host, nonce: nonce))
+        // Junk DER, another key, another nonce, another host.
+        let junk = Data([0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01])
+        #expect(!UnlockRules.isGrantSigned(junk, key: phone.key, host: host, nonce: nonce))
+        #expect(!UnlockRules.isGrantSigned(try #require(other.sign(message)), key: phone.key, host: host, nonce: nonce))
+        #expect(!UnlockRules.isGrantSigned(grant, key: phone.key, host: host, nonce: Data(repeating: 3, count: 32)))
+        #expect(!UnlockRules.isGrantSigned(grant, key: phone.key, host: Data(repeating: 4, count: 16), nonce: nonce))
+        // A trusted key of the wrong size.
+        #expect(!UnlockRules.isGrantSigned(grant, key: phone.key.prefix(64), host: host, nonce: nonce))
     }
 }

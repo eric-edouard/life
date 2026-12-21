@@ -1,7 +1,7 @@
 // Life's root helper for unlocking his Mac from his phone (plan/2026-12-21-your-host-and-your-data.md, Part 4),
 // installed root-owned at /Library/PrivilegedHelperTools/app.life.unlock by his one admin prompt. His user may run
 // exactly `challenge`, `grant` and `repair` through sudo. None of them can unlock without his phone's signature: the
-// lock-screen plug-in checks that. It runs nothing by name and takes no argument but its verb; a grant comes on stdin, hex.
+// lock-screen plug-in checks that, and `grant` checks it first, so nothing else presses at the lock screen. It runs nothing by name and takes no argument but its verb; a grant comes on stdin, hex.
 import CoreGraphics
 import Foundation
 import IOKit
@@ -131,7 +131,18 @@ case .challenge:
 case .grant:
     let input = FileHandle.standardInput.readData(ofLength: UnlockRules.maxGrantInput)
     guard let grant = UnlockRules.grantOf(input) else { refuse("not a signature") }
+    // Locked first: a retry after an unlock whose answer was lost finds the challenge already burned, and must still
+    // read as unlocked (`grantAnswerOf`), not as a refused grant.
     guard isLocked() else { refuse("the screen is not locked") }
+    // Only a grant his phone signed presses anything: a junk one would submit an empty password, which may count as a
+    // failed attempt. A bad grant burns the challenge, as the plug-in does; his phone asks a fresh one each tap.
+    guard let nonce = FileManager.default.contents(atPath: "\(dir)/challenge") else { refuse("no challenge") }
+    guard let key = FileManager.default.contents(atPath: "\(dir)/trusted.pub"), let host = hostUUID(),
+        UnlockRules.isGrantSigned(grant, key: key, host: host, nonce: nonce)
+    else {
+        unlink("\(dir)/challenge")
+        refuse("not signed by the trusted key")
+    }
     guard writeRootFile("grant", grant) else { refuse("no grant written") }
     pressAtLockScreen()
     var unlocked = false
