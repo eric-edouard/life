@@ -74,7 +74,7 @@ struct RichVisualView: View {
 
     var body: some View {
         Group {
-            if lifecycle.failed {
+            if !RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: lifecycle.failed) {
                 MarkdownView(text: visual.fallback, isAnswer: true)
             } else if let ruleList {
                 RichVisualWebViewRepresentable(

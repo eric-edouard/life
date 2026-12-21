@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeWire
 import LifeUI
 import SwiftUI
@@ -33,7 +34,7 @@ struct AnswerView: View {
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                         if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
                     case .block(.visual(let visual)):
-                        if allowsVisual {
+                        if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
                             BlockView(block: .visual(visual), actions: actions)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                             if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
