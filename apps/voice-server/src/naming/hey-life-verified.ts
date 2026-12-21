@@ -275,8 +275,13 @@ export function heyLifeCandidatesOf(
     return { why: "no_wake" };
   }
   const preWakeOrig = keptOriginalIdx[preWake.firstWord] ?? 0;
-  if (owners.slice(preWakeOrig).some((o) => o === null)) {
-    return { why: "words_outside_turns" };
+  for (const owner of owners.slice(preWakeOrig)) {
+    if (owner === null) {
+      return { why: "words_outside_turns" };
+    }
+    if (!candidateSet.has(owner)) {
+      return { why: "no_clean_sample" };
+    }
   }
 
   return { candidates, owners, words };
@@ -305,15 +310,15 @@ export function heyLifeOwnerTextOf(
   if (models.size !== 1 || voices?.people.some((p) => p.isOwner) !== true) {
     return { why: "no_profile" };
   }
+  const embeddedTurns = new Set<number>();
   const ownerTurns = new Set<number>();
   for (const [i, candidate] of sampled.candidates.entries()) {
     const e = embeddings[i];
-    if (
-      e !== null &&
-      e !== undefined &&
-      ownerTurnOf(e.embedding, e.durationSeconds, voices) !== null
-    ) {
-      ownerTurns.add(candidate.turnIndex);
+    if (e !== null && e !== undefined) {
+      embeddedTurns.add(candidate.turnIndex);
+      if (ownerTurnOf(e.embedding, e.durationSeconds, voices) !== null) {
+        ownerTurns.add(candidate.turnIndex);
+      }
     }
   }
   if (ownerTurns.size === 0) {
@@ -335,8 +340,13 @@ export function heyLifeOwnerTextOf(
     return { why: "no_wake" };
   }
   const wakeOrig = ownerOriginalIdx[anchored.firstWord] ?? 0;
-  if (sampled.owners.slice(wakeOrig).some((o) => o === null)) {
-    return { why: "words_outside_turns" };
+  for (const owner of sampled.owners.slice(wakeOrig)) {
+    if (owner === null) {
+      return { why: "words_outside_turns" };
+    }
+    if (!embeddedTurns.has(owner)) {
+      return { why: "no_clean_sample" };
+    }
   }
   return { text: anchored.text };
 }

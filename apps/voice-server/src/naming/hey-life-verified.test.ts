@@ -155,7 +155,17 @@ describe("hey-life-verified: candidate turns and boundary jitter", () => {
     expect(heyLifeCandidatesOf(crossSpeakerSplit)).toEqual({ why: "no_wake" });
   });
 
-  it("never attaches a guest's short trailing turn to the owner's wake", () => {
+  it("falls back when a post-wake turn is too short to verify, never silently dropping it or attaching it", () => {
+    // Same speaker trailing word in a short turn ("tomorrow") must not be silently truncated.
+    const shortTrailingOwner = heardOf(
+      [turn("0", 0, 3), turn("0", 3.2, 3.8)],
+      [...said(0, "Hey Life cancel my meeting"), spokenWord(3.3, "tomorrow")]
+    );
+    expect(heyLifeCandidatesOf(shortTrailingOwner)).toEqual({
+      why: "no_clean_sample",
+    });
+
+    // Short trailing turn from another speaker also falls back instead of guessing.
     const words = [...said(0, "Hey Life, send it"), spokenWord(4, "now")];
     const owner = turn("0", 0, 4);
     const guest = turn("1", 4, 4.4);
@@ -163,20 +173,9 @@ describe("hey-life-verified: candidate turns and boundary jitter", () => {
       [owner, guest],
       [guest, owner],
     ]) {
-      const sampled = heyLifeCandidatesOf(heardOf(turns, words));
-      expect("why" in sampled).toBe(false);
-      if (!("why" in sampled)) {
-        // Only the owner's 4 s turn is a candidate; the short guest turn is excluded.
-        expect(sampled.candidates.map((c) => c.range)).toEqual([[0, 4]]);
-        expect(
-          heyLifeOwnerTextOf(
-            turns,
-            sampled,
-            [embedding(HIS)],
-            voices("him and clara")
-          )
-        ).toEqual({ text: "Hey Life, send it" });
-      }
+      expect(heyLifeCandidatesOf(heardOf(turns, words))).toEqual({
+        why: "no_clean_sample",
+      });
     }
     // Overlapping owner and guest turns leave no clean sample.
     expect(
@@ -319,6 +318,16 @@ describe("hey-life-verified: owner filtering and voice verdict", () => {
         voices("him and clara")
       )
     ).toEqual({ why: "no_wake" });
+  });
+
+  it("falls back when a post-wake turn returns a null embedding instead of silently dropping it", () => {
+    const twoOwnerTurns = heardOf(
+      [turn("0", 0, 3), turn("0", 3.2, 5.2)],
+      [...said(0, "Hey Life cancel my meeting"), spokenWord(3.5, "tomorrow")]
+    );
+    expect(
+      verdict(twoOwnerTurns, [embedding(HIS, 3), null], voices("him and clara"))
+    ).toEqual({ why: "no_clean_sample" });
   });
 
   it("refuses a stranger-like turn, and passes his short turn at the lone-profile bar", () => {
