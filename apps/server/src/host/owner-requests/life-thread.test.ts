@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
@@ -38,7 +39,10 @@ import { HOW_ASKED } from "../../memory/reads/opening-part";
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
+import { apply } from "../../sources/voice-server/voice-server-feed";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { pageFixture, voiceStore } from "../../test-data/store-fixtures";
+import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
 import { ask as recordAsk, GAP_MS, readAskForRef } from "./asks";
 import {
   itemStateOf,
@@ -182,6 +186,52 @@ describe("a spoken ask's wake", () => {
     expect(page).toMatchObject({ askJoinGapMs: GAP_MS });
     const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
     expect(wakeOf(pushed)).toStrictEqual([[1, "2026-10-19T10:02:00.500Z"]]);
+  });
+});
+
+it("a marked wake the hearing dropped ends as an entry whose spoken key carries its wake's start, so the phone ends that wake's Listening", async () => {
+  const store = voiceStore();
+  const wakeStart = new Date(Date.now() - 5 * 60_000).toISOString();
+  apply(
+    store,
+    pageFixture({
+      jobs: [
+        {
+          captureEnd: wakeStart,
+          captureStart: wakeStart,
+          endedOnSilence: true,
+          id: "job-thread-wake",
+          state: "failed",
+          wakeRange: { end: wakeStart, start: wakeStart },
+        },
+      ],
+    }),
+    wakeStart
+  );
+  endSilentMarkedWakes(store, new Map(), Date.now());
+  store.db.close();
+  const key = readAskForRef("wake:job-thread-wake")?.id ?? "";
+  expect(key).toMatch(SPOKEN_KEY);
+  // The entry the intake opens for it (`openEntry`, keyed by the ask's id) with its line, no words.
+  entry("", []);
+  db.run(
+    "update thread_entry set ask_key = ?, answer = null, error = 'x', answered_at = ? where id = 1",
+    [key, new Date().toISOString()]
+  );
+  const page = z
+    .object({
+      items: z.array(
+        z.object({
+          id: z.number().optional(),
+          wakeStart: z.string().optional(),
+          words: z.string().optional(),
+        })
+      ),
+    })
+    .parse(await readLifeConversation({ isHisPhone: true }));
+  expect(page.items.find((i) => i.id === 1)).toMatchObject({
+    wakeStart,
+    words: "",
   });
 });
 

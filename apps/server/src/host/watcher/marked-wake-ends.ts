@@ -11,7 +11,7 @@ import {
   voiceTurnOf,
   whose,
 } from "../../sources/voice-server/voice-turns";
-import { ask, readAskForRef } from "../owner-requests/asks";
+import { ask, GAP_MS, readAskForRef } from "../owner-requests/asks";
 import { NAMING_MS, type Pending } from "./hearing-queue";
 
 // A wake his phone marked ("On it") always ends with something he sees (`.claude/rules/agent-service.md`, "Every spoken ask
@@ -26,8 +26,6 @@ const LOOKBACK_MS = HOUR;
 const WAKE_TOLERANCE_MS = 500;
 /** Margin past the hearing's own longest waits (a bare greeting's minute after its end, a voice's naming). */
 const MARGIN_MS = 10 * SECOND;
-/** The hearing's continuation window: a span's root may sit just before the marked recording. */
-const GAP_MS = 15_000;
 
 interface MarkedJob {
   id: string;
@@ -158,7 +156,6 @@ export const endSilentMarkedWakes = (
           markedWakeEnd: why,
           // Ids only: the intake drops this end when a real ask of one of them arrives first (a late re-credit).
           turnRefs: turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at)),
-          wakeMarked: true,
           wakeStart: job.wake_start_at,
         },
         "watch",

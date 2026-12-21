@@ -90,7 +90,6 @@ test("case marked-wake-words-failed: a marked recording whose words failed ends 
   expect(a?.after).toMatchObject({
     agent: AGENT_SERVICE_ID,
     markedWakeEnd: "wordsFailed",
-    wakeMarked: true,
     wakeStart: iso(10),
   });
   expect(a?.instruction).toMatchObject({ at: iso(10), quote: "" });

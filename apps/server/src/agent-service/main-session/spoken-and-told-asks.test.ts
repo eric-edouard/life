@@ -350,7 +350,6 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
             agent: AGENT_SERVICE_ID,
             confidence: "none",
             markedWakeEnd: why,
-            wakeMarked: true,
             wakeStart: new Date().toISOString(),
           },
           "watch",
@@ -395,7 +394,6 @@ test("a marked wake's end that a real ask of its turns overtook before intake sh
           confidence: "none",
           markedWakeEnd: "noRequest",
           turnRefs: refs,
-          wakeMarked: true,
         },
         "watch",
         "marked wake ended: noRequest"
