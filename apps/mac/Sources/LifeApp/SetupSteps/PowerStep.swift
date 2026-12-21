@@ -5,14 +5,18 @@ import SwiftUI
 struct PowerStep: View {
     let setup: Setup
 
+    private func submit() { Task { await setup.submitPower() } }
+
     var body: some View {
         SetupPage(
             setup: setup, answer: setup.powerAnswer, isAnswerOn: !setup.grantingNeverSleep,
-            act: { Task { await setup.submitPower() } }
+            act: { submit() }
         ) {
             Part(at: 0) { Question("Keep your Mac always on?") }
             Part(at: 1) {
-                Lead("Your phone and your agents reach Life only while your Mac is awake, so Life works best as a small server.")
+                Lead(
+                    "Your phone and your agents reach Life only while your Mac is awake, so Life works best as a small server."
+                )
             }
             Part(at: 2) {
                 VStack(spacing: Brand.Spacing.s) {
