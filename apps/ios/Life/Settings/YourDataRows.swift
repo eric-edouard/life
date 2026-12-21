@@ -8,7 +8,8 @@ struct YourDataRows: View {
 
     var body: some View {
         let sources = Self.sourcesOf(life.integrations.value)
-        Group {
+        // A VStack, never a Group: an empty Group has no view to hang `.task` on, so a cold open would load nothing.
+        VStack(spacing: Metrics.Spacing.zero) {
             if !sources.isEmpty {
                 Part(title: "What Life holds") {
                     RowGroup {
@@ -25,9 +26,13 @@ struct YourDataRows: View {
         .task { await life.refreshIntegrations() }
     }
 
-    /// Every source, the pendant and each messaging network; the AI is a provider, not data.
+    /// Every source Life reads or once read, the pendant and each messaging network; the AI is a provider, not data.
+    /// One off that holds nothing was never connected.
     static func sourcesOf(_ list: IntegrationList?) -> [Integration] {
-        (list?.all ?? []).filter { [.voice, .sources, .messaging].contains($0.group) }
+        (list?.all ?? []).filter {
+            [.voice, .sources, .messaging].contains($0.group)
+                && ($0.state != .off || $0.holds != nil || $0.backfill != nil)
+        }
     }
 
     /// Whether Life reads it now, in a word.

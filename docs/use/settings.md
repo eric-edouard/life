@@ -38,7 +38,7 @@ bun life settings set reposFolder '~/Code' --said "my repos" --yes
 ## Your devices in Screen Time
 
 Life reads Screen Time from the Mac and from each iPhone or iPad that shares it. Turn on **Screen Time** under
-**Sources**, then name each device by its id (the folders in `~/Library/Biome/streams/restricted/App.InFocus/remote/`);
+**Your data** → **Enabled sources**, then name each device by its id (the folders in `~/Library/Biome/streams/restricted/App.InFocus/remote/`);
 one left out shows as "iOS device":
 
 ```sh

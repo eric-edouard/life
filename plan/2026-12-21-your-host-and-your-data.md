@@ -82,7 +82,8 @@ toggle off/on from the phone and read `pmset -g` `SleepDisabled`; lid closed on 
 ## Part 2: Your data, read-only (next PR)
 
 The server already computes per-source `holds` and `backfill` (`read_integrations`); the phone decodes them and shows
-nothing. Show each source: state, what it holds, since when, on/off history (from `owner-changes.jsonl`).
+nothing. Show each source: state, what it holds, since when. On/off history is cut until he asks: the state word and
+"since 2014" already answer what Life holds (PR #4288 review).
 
 ## Part 3: Hide a source from memory (after Part 2)
 
