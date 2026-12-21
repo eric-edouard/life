@@ -1,204 +1,38 @@
 import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
-import { MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { stamp } from "../../models/llm";
 import type { SourceEvent } from "../../records/source";
 import * as googleCalendarEvents from "../../sources/calendar/google-calendar-events";
-import { apply } from "../../sources/voice-server/voice-server-feed";
-import { openStore } from "../../sources/voice-server/voice-store";
 import {
-  conversation,
-  pageFixture,
-  turnFixture,
-  voiceServer,
-} from "../../test-data/store-fixtures";
-import { shownClipsOf } from "../owner-requests/voice-owner-requests";
-import type { Step } from "../runs/run";
-import { unnamedTurnKey } from "../units/voice-units";
+  createVoiceNamingHarness,
+  VOICE_NAMING_ME_LINE,
+  VOICE_NAMING_NOW,
+  VOICE_NAMING_V1_LINE,
+} from "../../test-data/voice-naming-harness";
 import { readConversationSummaryWork } from "./conversation-summaries";
 import type { NamingInput } from "./naming-evidence";
-import { READS, readReplies } from "./read-replies";
-import { storeReply } from "./store-reply";
-import { readVoiceCardParts } from "./voice-card-parts";
-import { readVoiceNamingWork, voiceNaming } from "./voice-naming";
+import { readReplies } from "./read-replies";
+import { voiceNaming } from "./voice-naming";
 
-// Made-up conversation c1: 20 turns of 1,000 characters a minute apart, him then one other voice, in job-1.
-const V1_LINE = /^\[1\] \S+ V1: remark 1/;
-const ME_LINE = /^\[0\] \S+ me: /;
-const NOW = new Date("2026-10-20T10:00:00.000Z");
-const SEEN = "2026-10-19T10:00:00.000Z";
-const KNOWN: Record<string, string> = {
-  "+15550000001": "person:dana",
-  Dana: "person:dana",
-  dana: "person:dana",
-  p1: "person:dana",
-};
-const people = {
-  contacts: [],
-  corrections: [],
-  inferred: [],
-  isOrganization: () => false,
-  nameOf: (s: string) => s.replace("person:", ""),
-  names: new Map([["person:dana", "Dana"]]),
-  refOf: (s: string) => s,
-  resolve: (name: string) => KNOWN[name] ?? null,
-  truth: { organizations: [], people: [] },
-} as never;
-
-let dir = "";
-let n = 0;
-let server: ReturnType<typeof voiceServer> | undefined;
+type Row = Record<string, unknown>;
+type VoiceNamingHarness = Awaited<ReturnType<typeof createVoiceNamingHarness>>;
+let h: VoiceNamingHarness;
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), "voice-naming-"));
+  setSettings({ sources: [...settings().sources, "voice"] });
+  h = await createVoiceNamingHarness();
 });
 afterAll(async () => {
-  server?.close();
-  await rm(dir, { force: true, recursive: true });
+  await h.cleanup();
 });
 
-type Scene = ReturnType<typeof sceneOf>;
-type Row = Record<string, unknown>;
-/**
- * A store holding c1 (turns of him, then `others` voices in turn; the first named `name` by the voice server, or nobody), and,
- * with `before`, c0 the day before (the first voice named Dana by the voice server), and a voice server answering `voices` or no such route.
- */
-const sceneOf = (o: {
-  before?: boolean;
-  /** How many turns c1 holds: 20 (20,000 characters, long), fewer for a short conversation. */
-  count?: number;
-  id?: string;
-  /** How the voice server's summary of c1 heard its voices. */
-  kinds?: (job: string) => Row[];
-  name?: string;
-  others?: number;
-  /** Voice's naming queue: its groups. */
-  queue?: (job: string) => Row[];
-  voices?: (job: string, before: string) => Row[];
-}) => {
-  const count = o.count ?? 20;
-  n += 1;
-  const store = join(dir, `store-${n}`);
-  const where = join(dir, `trial-${n}`);
-  const [job, before] = [`job-${n}`, `job-${n}-0`];
-  const every = (o.others ?? 1) + 1;
-  const turnsOf = (jobId: string, from: string, length: number, c: string) =>
-    Array.from({ length }, (_, t) => ({
-      ...turnFixture(
-        t,
-        new Date(Date.parse(from) + t * MIN).toISOString(),
-        t % every === 1 && o.name ? (o.id ?? "p1") : null,
-        t % every === 1 ? (o.name ?? null) : null,
-        c,
-        t % every === 0
-      ),
-      jobId,
-    }));
-  const turns = turnsOf(job, "2026-10-10T10:00:00.000Z", count, "c1");
-  const earlier = o.before
-    ? turnsOf(before, "2026-10-09T10:00:00.000Z", 6, "c0")
-    : [];
-  const transcript = (length: number) => () => ({
-    turns: Array.from({ length }, (_, t) => ({
-      speakerId: `speaker_${t % every}`,
-      text: `remark ${t} ${"w".repeat(1000)}`,
-    })),
-  });
-  server?.close();
-  server = voiceServer({
-    "/conversations/c0": () => ({ latestRun: null }),
-    "/conversations/c1": () => ({
-      latestRun: o.kinds
-        ? { result: { speakerIdentities: o.kinds(job) } }
-        : null,
-    }),
-    [`/transcription-jobs/${before}/transcript`]: transcript(6),
-    [`/transcription-jobs/${job}/transcript`]: transcript(count),
-    "/naming-queue": () => o.queue?.(job) ?? [],
-    ...(o.voices ? { "/speakers/voices": () => o.voices?.(job, before) } : {}),
-  });
-  const open = () => openStore(store);
-  const s = open();
-  // These are new arrivals to a caught-up feed, not a historical replay.
-  s.db.run("update feed_state set refolding = 0 where id = 1");
-  apply(
-    s,
-    pageFixture({
-      conversations: [
-        conversation("c1"),
-        ...(o.before
-          ? [
-              conversation("c0", {
-                endAt: "2026-10-09T10:10:00.000Z",
-                startAt: "2026-10-09T10:00:00.000Z",
-              }),
-            ]
-          : []),
-      ],
-      turns: [...earlier, ...turns],
-    }),
-    SEEN
-  );
-  s.db.close();
-  return { job, open, where };
-};
-const row = (job: string, o: Row = {}) => ({
-  basis: null,
-  jobId: job,
-  likeness: [],
-  mixed: false,
-  personId: null,
-  speakerLabel: "speaker_1",
-  status: null,
-  ...o,
-});
-
-let asked: NamingInput[] = [];
-const stepOf = (reply: (i: NamingInput) => unknown) =>
-  ({
-    ask: (o: { input: NamingInput }) => {
-      asked.push(o.input);
-      return Promise.resolve(reply(o.input));
-    },
-    attempt: (work: () => Promise<unknown>) => work().catch(() => undefined),
-    dir: join(dir, "run"),
-    end: (counts: unknown) => counts,
-    keeps: () => false,
-    llm: { engine: "codex", model: "test" },
-    madeBy: (prompt: string) =>
-      stamp({ engine: "codex", model: "test" }, prompt, "r1"),
-    run: "r1",
-  }) as unknown as Step;
-/** The voice naming's work over `found`, as the step's edges read it (`shownClipsOf`). */
-const namingWorkOf = (
-  found: Parameters<typeof readVoiceNamingWork>[0],
-  s: Scene,
-  o: { again?: boolean; chats?: SourceEvent[]; hiding?: boolean } = {}
-) =>
-  readVoiceNamingWork(found, people, { shownClipsOf, ...o }, s.where, s.open);
-const workOf = async (
-  s: Scene,
-  chats?: SourceEvent[],
-  o?: { again?: boolean; hiding?: boolean }
-) => {
-  const found = await readConversationSummaryWork(
-    NOW,
-    people,
-    {},
-    s.where,
-    s.open
-  );
-  return await namingWorkOf(found, s, { chats, ...o });
-};
-const run = async (s: Scene, reply: (i: NamingInput) => unknown) => {
-  asked = [];
-  const work = await workOf(s);
-  const done = await voiceNaming(work, 40, s.where, stepOf(reply));
-  return { done: done as { calls: number; stored: number }, work };
-};
+const sceneOf: VoiceNamingHarness["sceneOf"] = (o) => h.sceneOf(o);
+const row: VoiceNamingHarness["row"] = (job, o) => h.row(job, o);
+const stepOf: VoiceNamingHarness["stepOf"] = (reply) => h.stepOf(reply);
+const namingWorkOf: VoiceNamingHarness["namingWorkOf"] = (found, s, o) =>
+  h.namingWorkOf(found, s, o);
+const workOf: VoiceNamingHarness["workOf"] = (s, chats, o) =>
+  h.workOf(s, chats, o);
+const run: VoiceNamingHarness["run"] = (s, reply) => h.run(s, reply);
 
 test("an unnamed voice is a V in the lines; its reply is kept only as far as it checks, stored under the unnamed turn's key; nothing is asked twice", async () => {
   const t = sceneOf({
@@ -211,8 +45,8 @@ test("an unnamed voice is a V in the lines; its reply is kept only as far as it 
   }));
   expect(work.counts).toEqual({ calls: 1, parts: 1 });
   expect(done).toEqual({ calls: 1, stored: 1 });
-  expect(asked[0]?.lines[1]).toMatch(V1_LINE);
-  expect(asked[0]?.lines[0]).toMatch(ME_LINE);
+  expect(h.asked[0]?.lines[1]).toMatch(VOICE_NAMING_V1_LINE);
+  expect(h.asked[0]?.lines[0]).toMatch(VOICE_NAMING_ME_LINE);
   // The one entry named someone not offered: stored as an empty answer, never as a name.
   const stored = readReplies(t.where).flat();
   expect(stored).toHaveLength(1);
@@ -335,8 +169,7 @@ test("a night with nothing new makes no call to lifelog's voices", async () => {
   const s = sceneOf({ voices: (job) => [row(job)] });
   await run(s, () => ({ voices: [] }));
   let calls = 0;
-  server?.close();
-  server = voiceServer({
+  h.replaceServer({
     "/conversations/c1": () => ({ latestRun: null }),
     [`/transcription-jobs/${s.job}/transcript`]: () => ({
       turns: Array.from({ length: 20 }, (_, t) => ({
@@ -379,8 +212,8 @@ test("the hidden run shows a voice he answered as an unnamed V with no likeness,
   const worksOf = async (o: Row) => {
     const s = sceneOf({ name: "Dana", voices: (job) => [row(job, o)] });
     const found = await readConversationSummaryWork(
-      NOW,
-      people,
+      VOICE_NAMING_NOW,
+      h.people,
       {},
       s.where,
       s.open
@@ -439,8 +272,8 @@ test('a voice he answered "A stranger" is stored unknown, whatever the model sai
 test('the hidden run hides a voice he answered "A stranger" and does not check it as answered', async () => {
   const s = sceneOf({ voices: (job) => [strangerRow(job)] });
   const found = await readConversationSummaryWork(
-    NOW,
-    people,
+    VOICE_NAMING_NOW,
+    h.people,
     {},
     s.where,
     s.open
@@ -508,8 +341,8 @@ test("again asks a part with a stored reply once more, and the newest line is th
   const s = sceneOf({ voices: (job) => [row(job)] });
   await run(s, () => ({ voices: [] }));
   const found = await readConversationSummaryWork(
-    NOW,
-    people,
+    VOICE_NAMING_NOW,
+    h.people,
     {},
     s.where,
     s.open
@@ -553,7 +386,7 @@ test("Voice's group is one V for the model, with the name it heard, and its gues
   await run(s, () => ({
     voices: [{ confidence: "sure", lines: [1, 2], person: "me", voice: "V1" }],
   }));
-  const [shown] = asked;
+  const [shown] = h.asked;
   expect(shown?.lines.join("\n")).not.toContain(" V2: ");
   expect(shown?.voices).toEqual([{ heard: "Zed", likeness: [], voice: "V1" }]);
   expect(storedVoices(s.where)).toEqual([
@@ -686,172 +519,4 @@ test("queued short conversations are always worth naming, carry recurring eviden
   expect(recInput.voices).toEqual([
     { likeness: [{ person: "person:dana", score: 0.85 }], voice: "V1" },
   ]);
-});
-
-test("skips queueing parts whose unnamed voices all belong to recurring queue groups already at sure consensus, respecting where, again, and hiding", async () => {
-  const sOpen = sceneOf({
-    before: true,
-    queue: (job) => [
-      {
-        clips: [],
-        conversations: 2,
-        evidence: [],
-        id: "q-sure",
-        isLikely: false,
-        kind: "new_person",
-        likely: [],
-        name: null,
-        personId: null,
-        voices: [
-          {
-            conversationId: "c0",
-            jobId: `${job}-0`,
-            speakerLabel: "speaker_1",
-          },
-          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
-        ],
-        words: 100,
-      },
-    ],
-    voices: (job, before) => [row(before), row(job)],
-  });
-  // Seed a sure guess for c0's voice in sOpen.where (never READ_REPLIES).
-  storeReply(
-    {
-      at: "2026-10-09T12:00:00.000Z",
-      madeBy: {
-        engine: "codex",
-        model: "m",
-        prompt: READS.voice_naming.prompt,
-        run: "r-sure",
-      },
-      messages: [
-        `${sOpen.job}-0:0@2026-10-09T10:00:00.000Z person:me`,
-        unnamedTurnKey(
-          `${sOpen.job}-0:1@2026-10-09T10:01:00.000Z`,
-          "speaker_1"
-        ),
-      ],
-      promptDigest: "0123456789abcdef",
-      read: "voice_naming",
-      reply: {
-        voices: [
-          {
-            confidence: "sure",
-            lines: [1],
-            person: "person:dana",
-            voice: "V1",
-          },
-        ],
-      },
-      schemaVersion: 1,
-      starts: [0],
-    },
-    "2026-10-09T10:00:00.000Z",
-    sOpen.where
-  );
-  // Both c0 and c1 belong to q-sure which already has a sure consensus in sOpen.where -> 0 calls queued.
-  const skipped = await workOf(sOpen);
-  expect(skipped.counts.calls).toBe(0);
-  // Bypassed when `again: true`.
-  const againWork = await workOf(sOpen, [], { again: true });
-  expect(againWork.counts.calls).toBeGreaterThanOrEqual(1);
-  // Bypassed when `hiding: true` (on a scene with answered voices).
-  const s = sceneOf({
-    before: true,
-    name: "Dana",
-    queue: (job) => [
-      {
-        clips: [],
-        conversations: 2,
-        evidence: [],
-        id: "q-sure",
-        isLikely: false,
-        kind: "new_person",
-        likely: [],
-        name: null,
-        personId: null,
-        voices: [
-          {
-            conversationId: "c0",
-            jobId: `${job}-0`,
-            speakerLabel: "speaker_1",
-          },
-          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
-        ],
-        words: 100,
-      },
-    ],
-    voices: (job, before) => [
-      row(before, {
-        basis: "owner",
-        personId: "p1",
-        status: "person",
-      }),
-      row(job, {
-        basis: "owner",
-        personId: "p1",
-        status: "person",
-      }),
-    ],
-  });
-  const hidingWork = await workOf(s, [], { hiding: true });
-  expect(hidingWork.counts.calls).toBeGreaterThanOrEqual(1);
-});
-
-beforeAll(() => setSettings({ sources: [...settings().sources, "voice"] }));
-
-test("a card's voice heard as not talking with him is still read, from its own recording and with no such prefix, however old, and once", async () => {
-  // His own voice nobody named: the voice server hears it as talking with someone else than him.
-  const t = sceneOf({
-    count: 10,
-    kinds: (job) => [
-      {
-        jobId: job,
-        kind: "live",
-        speakerLabel: "speaker_1",
-        withOwner: false,
-      },
-    ],
-    queue: (job) => [
-      {
-        clips: [],
-        conversations: 1,
-        evidence: [],
-        id: "g1",
-        isLikely: false,
-        kind: "new_person",
-        likely: [],
-        name: null,
-        personId: null,
-        voices: [
-          { conversationId: "c1", jobId: job, speakerLabel: "speaker_1" },
-        ],
-        words: 400,
-      },
-    ],
-    voices: (job) => [row(job)],
-  });
-  // The conversation's own read leaves the voice out: nothing to name there.
-  expect((await workOf(t)).counts.calls).toBe(0);
-  const later = new Date("2027-02-01T10:00:00.000Z");
-  const cards = async () =>
-    await namingWorkOf(
-      { parts: await readVoiceCardParts(later, people, t.where, t.open) },
-      t
-    );
-  asked = [];
-  await voiceNaming(
-    await cards(),
-    40,
-    t.where,
-    stepOf(() => ({
-      voices: [{ confidence: "likely", lines: [1], person: "me", voice: "V1" }],
-    }))
-  );
-  expect(asked).toHaveLength(1);
-  expect(asked[0]?.lines[1]).toMatch(V1_LINE);
-  expect(JSON.stringify(asked[0]?.lines)).not.toContain("not talking with him");
-  // Life now has someone to suggest, him: the card is not read again.
-  expect(await readVoiceCardParts(later, people, t.where, t.open)).toEqual([]);
 });

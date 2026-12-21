@@ -6586,10 +6586,7 @@
   },
   "apps/server/src/memory/people/voice-naming.test.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 7
     }
   },
   "apps/server/src/memory/people/voice-naming.ts": {
