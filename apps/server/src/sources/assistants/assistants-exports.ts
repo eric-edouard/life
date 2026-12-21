@@ -66,7 +66,7 @@ interface ReadExport {
 const exportRecords = function* exportRecords(
   paths: string[],
   write: (part: Buffer | string) => void
-): Generator<unknown> {
+): Generator {
   write("[");
   let separator = "";
   for (const path of paths) {

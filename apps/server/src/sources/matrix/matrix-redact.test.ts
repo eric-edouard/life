@@ -7,7 +7,7 @@ import { deleteLineOf, redactMatrixEvent } from "./matrix-redact";
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const ago = (s: number) => new Date(NOW.getTime() - s * 1000).toISOString();
 
-let fetched: ReturnType<typeof spyOn> | undefined;
+let fetched: { mockRestore: () => void } | undefined;
 afterEach(() => fetched?.mockRestore());
 
 test("a delete is offered only where the room's own features allow it, and only inside its window", () => {

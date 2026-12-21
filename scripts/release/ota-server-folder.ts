@@ -18,7 +18,7 @@ interface ServerFile {
 export const readOtaServerCode = async (
   dir: string,
   name = "ota-server.ts",
-  code: Map<string, string> = new Map()
+  code = new Map<string, string>()
 ): Promise<Map<string, string>> => {
   if (code.has(name)) {
     return code;

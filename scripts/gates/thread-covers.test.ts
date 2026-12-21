@@ -17,7 +17,6 @@ const PRESENTS =
   /\.(sheet|fullScreenCover|popover|popoverTip|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS =
   /\.(overlay|overlayPreferenceValue|safeAreaInset|safeAreaBar)\s*[({]/;
-const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
 const TOAST_HOST = /\bToastHost\(\)/;
@@ -122,7 +121,7 @@ test("the system tab bar is RootView's alone, and the Messaging tab layers only 
     files.filter(
       (file) =>
         !file.startsWith("DesignSystem/Catalog/") &&
-        code(file).some((line) => COMPACT_TABS.test(line))
+        code(file).some((line) => line.includes("CompactTabsSlot()"))
     )
   ).toEqual([
     "Items/InboxTab.swift",

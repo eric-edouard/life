@@ -530,7 +530,7 @@ export const readPreferences = (): Required<Preferences> => ({
 
 /** When enabled ("Draft my replies"), reply-owed matters get a worker on his default runtime even under requests-only. */
 export const isAgentRepliesOn = (): boolean =>
-  settings().messaging.agentReplies === true;
+  settings().messaging.agentReplies;
 
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
 export const readMonthlyUsd = () => settings().budget?.monthlyUsd;

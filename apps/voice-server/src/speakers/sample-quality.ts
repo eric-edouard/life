@@ -13,7 +13,7 @@ export function sampleRange(
   parsed: ParsedTranscript,
   index: number
 ): [number, number] | null {
-  const { turns, words = [] } = parsed;
+  const { turns, words } = parsed;
   const turn = turns[index];
   if (
     !turn?.speakerId ||

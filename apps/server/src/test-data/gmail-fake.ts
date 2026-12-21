@@ -2,9 +2,7 @@ import "./only-in-tests";
 
 // A made-up Gmail for the copier's tests: messages as `gog gmail get` answers them, and a gog that answers searches by page.
 
-interface Answer {
-  [k: string]: unknown;
-}
+type Answer = Record<string, unknown>;
 
 export const T0 = new Date("2026-11-19T10:00:00.000Z").getTime();
 export const HOUR_MS = 3600 * 1000;

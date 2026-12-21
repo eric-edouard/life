@@ -685,9 +685,7 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<
   const view = await readSettingsView({}, async () => new Map());
   const voice = view.settings.filter((s) => s.isUnavailable);
   expect(voice.length).toBeGreaterThan(0);
-  expect(voice.every((s) => s.value === null && s.isChanged === false)).toBe(
-    true
-  );
+  expect(voice.every((s) => s.value === null && !s.isChanged)).toBe(true);
 });
 
 test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async (): Promise<void> => {

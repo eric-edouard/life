@@ -147,10 +147,7 @@ const declinedSignIn = async (
         replacement,
         signInCard(url, account, kit)
       )
-    ).then(
-      () => "asked",
-      (error: unknown) => String(error)
-    );
+    ).then(() => "asked", String);
   return { ask, id };
 };
 
@@ -197,10 +194,7 @@ describe("a decline across workers", () => {
         "planner",
         signInCard("https://login.example.com/", "personal", "decline_kit")
       )
-    ).then(
-      () => "asked",
-      (error: unknown) => String(error)
-    );
+    ).then(() => "asked", String);
     expect(paired).toContain("he declined signing in to example.com");
     // The main session's (his own, `owner`) card on that matter hears his decline too, before the worker-only rule.
     const his = await withMatters(VIEWS, () =>
@@ -208,10 +202,7 @@ describe("a decline across workers", () => {
         OWNER_ASKER,
         signInCard("https://login.example.com/", "personal", "decline_kit")
       )
-    ).then(
-      () => "asked",
-      (error: unknown) => String(error)
-    );
+    ).then(() => "asked", String);
     expect(his).toContain("he declined signing in to example.com");
   });
 });
@@ -219,10 +210,7 @@ describe("a decline across workers", () => {
 describe("whose sign-in card", () => {
   /** What `submit_request_for_owner` answers `card` through `submit`: "asked", or the refusal's words. */
   const outcomeOf = (submit: () => Promise<unknown>): Promise<string> =>
-    withMatters(VIEWS, submit).then(
-      () => "asked",
-      (error: unknown) => String(error)
-    );
+    withMatters(VIEWS, submit).then(() => "asked", String);
 
   test("a worker asks it on its own assignment, on a matter or off one, through the agent tool server", async () => {
     const { agentService } = setup();
@@ -321,10 +309,7 @@ describe("a sign-in card's rules", () => {
           ...signInCard("https://accounts.example.com/login"),
           ...over,
         })
-      ).then(
-        () => "asked",
-        (error: unknown) => String(error)
-      );
+      ).then(() => "asked", String);
     expect(
       await refusal({
         options: [

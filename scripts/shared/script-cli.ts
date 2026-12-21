@@ -132,7 +132,7 @@ const startScriptProcess = <
 
 /** Readiness is one line on stdout, bounded even when the child never prints or exits. */
 const firstScriptLine = async (
-  child: Bun.Subprocess<"ignore", "pipe", Bun.Spawn.Readable>,
+  child: Bun.Subprocess<"ignore", "pipe">,
   timeout = 30_000
 ): Promise<string> => {
   const reader = child.stdout.getReader();

@@ -14,7 +14,10 @@ import {
 // Setup's progress report (`reporting.setup`): fixed words and numbers alone, only while setup is unfinished and the switch
 // is on, a stall said once at 2 minutes of silence and then every 10.
 
-type Sent = { event: string; properties: Record<string, unknown> };
+interface Sent {
+  event: string;
+  properties: Record<string, unknown>;
+}
 
 /** A reporter over a fake settings value, clock and network. */
 const fakeReporter = (opts: {

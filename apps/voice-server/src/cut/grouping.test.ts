@@ -183,7 +183,7 @@ beforeEach(() => {
 });
 
 const SOURCE = "pendant-1";
-const [HEARTBEAT_REASON = "periodic"] = heartbeatReasons;
+const [HEARTBEAT_REASON] = heartbeatReasons;
 const iso = (s: number) => new Date(at(s)).toISOString();
 const send = (method: string, path: string, body?: object) =>
   app.request(path, {

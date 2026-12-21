@@ -1361,15 +1361,15 @@ function aiLines(choice) {
         t: "Add $10 of credits to start",
         wait: "Waiting for your credits…",
         why: "No credits yet: the payment didn't go through.",
+      },
+      {
+        fix: "Try again",
+        run: () => waitFor(() => aiIntegration()?.state === "working", 120),
+        t: "A first word with DeepSeek",
+        wait: "Asking…",
+        why: "DeepSeek didn't answer yet.",
       }
     );
-    lines.push({
-      fix: "Try again",
-      run: () => waitFor(() => aiIntegration()?.state === "working", 120),
-      t: "A first word with DeepSeek",
-      wait: "Asking…",
-      why: "DeepSeek didn't answer yet.",
-    });
   }
   return lines;
 }

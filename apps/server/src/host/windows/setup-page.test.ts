@@ -9,12 +9,15 @@ import { setupPageUrlOf } from "./children";
 import { serveSetup } from "./setup-server";
 import { trayStepOf } from "./supervise";
 
-type RunBody = { args: string[]; input?: string };
-type AgentAsk = {
+interface RunBody {
+  args: string[];
+  input?: string;
+}
+interface AgentAsk {
   callback?: string;
   flowId?: string;
   op?: string;
-};
+}
 
 const runBodyOf = (value: unknown): RunBody | undefined => {
   if (

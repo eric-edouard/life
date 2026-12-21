@@ -75,9 +75,7 @@ test("a directory write quotes him verbatim, its receipt names what landed, dura
         kind: "area",
         name: "Work",
         said: "he wants the applicant matters cleared",
-      })
-    );
-    results.push(
+      }),
       await call("change_directory_entry", {
         action: "add",
         kind: "area",

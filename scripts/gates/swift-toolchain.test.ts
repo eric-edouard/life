@@ -22,7 +22,6 @@ const FORBIDDEN_ACCESSORY_LINK =
 const BACKGROUND_CASES = /^\s*case (discovery, capturePoll[^\n]*)/gm;
 const CASE_SEPARATOR = /,\s*/;
 const LOSSY_EVENT_BUFFER = /buffering(?:Newest|Oldest)/;
-const OPTIONAL_PAIRING_TARGET = /for target: PairingTarget\?/;
 const BOOLEAN_DELIVERY = /mayQueue:\s*Bool/;
 const OPTION_ID_POLICY = /(?:option|\$0)\.id\s*[!=]=\s*"/;
 const EXPENSIVE_RENDER =
@@ -463,7 +462,7 @@ test("every background activity is admitted by its worker and crash proof is nev
 
 const appleContractErrors = (text: string) =>
   [
-    OPTIONAL_PAIRING_TARGET.test(text) && "optional target",
+    text.includes("for target: PairingTarget?") && "optional target",
     BOOLEAN_DELIVERY.test(text) && "boolean delivery",
     OPTION_ID_POLICY.test(text) && "option id policy",
   ].filter(Boolean);

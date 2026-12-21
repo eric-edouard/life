@@ -31,7 +31,7 @@ export const fileMimeOf = (
   ...fallbacks: (string | null | undefined)[]
 ) =>
   (mime && mime !== "application/octet-stream" ? mime : undefined) ||
-  Bun.file(fallbacks.find((f) => Boolean(f)) ?? "").type;
+  Bun.file(fallbacks.find(Boolean) ?? "").type;
 
 /** One Contacts record, whole (shared by Apple Contacts and Google Contacts). */
 export interface Contact {

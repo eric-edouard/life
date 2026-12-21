@@ -572,7 +572,11 @@ async function readDeletedUnits(units: string[], ctx: Context) {
 }
 
 /** What a why rests on: a supersession's two observations, or a retired status's `by`. */
-type WhyOf = { by?: string | null; observation?: string; why?: string | null };
+interface WhyOf {
+  by?: string | null;
+  observation?: string;
+  why?: string | null;
+}
 
 /** A why is written from the words of the observations it names: none when he deleted either, their ids kept. */
 const whyNow = <T extends WhyOf>(r: T, gone: ReadonlySet<string>): T =>

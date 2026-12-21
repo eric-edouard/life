@@ -404,7 +404,7 @@ const startCodexLoopback = (
   handleTurn: Parameters<typeof handleSsePost>[1],
   authHeaders?: string[]
 ): Bun.Server<undefined> =>
-  Bun.serve<undefined>({
+  Bun.serve({
     async fetch(
       req: Request,
       srv: Bun.Server<undefined>
@@ -426,7 +426,7 @@ const startCodexLoopback = (
     hostname: "127.0.0.1",
     port: 0,
     websocket: {
-      message(ws: Bun.ServerWebSocket<undefined>, raw: string | Buffer): void {
+      message(ws: Bun.ServerWebSocket, raw: string | Buffer): void {
         const parsed: unknown = JSON.parse(String(raw));
         if (isRecord(parsed) && parsed.type === "response.create") {
           handleTurn(parsed, (ev: Record<string, unknown>): void => {

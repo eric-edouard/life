@@ -140,7 +140,7 @@ export function artifactToolsOf(
         if (
           !active ||
           active.isStopped === true ||
-          active.isTap === true ||
+          active.isTap ||
           grant?.power !== "full"
         ) {
           throw notDone(

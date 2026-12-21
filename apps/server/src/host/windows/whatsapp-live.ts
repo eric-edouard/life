@@ -299,7 +299,7 @@ const readDevice: Reader = async (mode, signal, emit) => {
       if (typeof ack === "boolean") {
         void child.stdin.write(ack ? "1" : "0");
         await child.stdin.flush();
-        if (ack === false) {
+        if (!ack) {
           stop();
         }
       }

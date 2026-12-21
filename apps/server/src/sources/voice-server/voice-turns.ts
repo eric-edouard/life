@@ -67,7 +67,7 @@ export interface VoiceTurnRow {
 export function readConversations(
   store: Store,
   since: Date,
-  byId: Map<string, string> = new Map()
+  byId = new Map<string, string>()
 ): VoiceConversation[] {
   const { db } = store;
   const live = `from conversations c where ${LIVE} and c.end_at >= ?`;
@@ -144,7 +144,7 @@ export function turnsBetween(
   conversationId: string,
   start = "",
   end = "9999",
-  byId: Map<string, string> = new Map()
+  byId = new Map<string, string>()
 ): VoiceTurn[] {
   return store.db
     .query<VoiceTurnRow, [string, string, string]>(
@@ -181,7 +181,7 @@ export function turnsOverlapping(
   conversationId: string,
   from: string,
   to: string,
-  byId: Map<string, string> = new Map()
+  byId = new Map<string, string>()
 ): VoiceTurn[] {
   return store.db
     .query<VoiceTurnRow, [string, string, string, string]>(

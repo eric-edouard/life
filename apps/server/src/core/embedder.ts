@@ -259,8 +259,7 @@ export function nearestGroupsUnit(
   count: number
 ) {
   let normSq = 0;
-  for (let i = 0; i < query.length; i += 1) {
-    const v = query[i] ?? 0;
+  for (const v of query) {
     if (!Number.isFinite(v)) {
       return Array.from({ length: count }, () => [] as string[]);
     }

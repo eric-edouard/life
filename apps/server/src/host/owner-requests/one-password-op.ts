@@ -97,7 +97,7 @@ const OpUrlSchema = z.object({
 
 const OpVersionValueSchema = z
   .union([z.number().int().nonnegative(), z.string().min(1)])
-  .transform((v): string => String(v));
+  .transform(String);
 
 const OpListItemSchema = z.object({
   additional_information: z.string().optional(),

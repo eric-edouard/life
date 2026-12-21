@@ -350,7 +350,7 @@ const proveOutcomes = async (tls: Tls): Promise<void> => {
   );
   expectSame(
     "a wrong password in its reason",
-    wrong.why?.includes("not-the-password") === true,
+    Boolean(wrong.why?.includes("not-the-password")),
     false
   );
 };

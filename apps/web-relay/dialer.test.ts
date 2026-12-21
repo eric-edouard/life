@@ -18,7 +18,7 @@ const settle = (): Promise<unknown> =>
 
 /** Iroh's address types as the dialer uses them: a Mac's id is its own address. */
 const irohStub = {
-  EndpointAddr: class {} as never,
+  EndpointAddr: function EndpointAddr() {} as never,
   EndpointId: { fromString: (id: string) => id } as never,
 };
 

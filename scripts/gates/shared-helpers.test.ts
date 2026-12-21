@@ -90,7 +90,6 @@ const hasPrivateDigits = (text: string) =>
 
 const STORED_IO = /readFileSync|Bun\.file/;
 const NEWLINE_SPLIT = /\.split\(\s*["']\\n["']\s*\)/;
-const JSON_PARSE = /JSON\.parse/;
 /** Stored files only: provider stdout/SSE is a separate external protocol, not a stored JSONL reader. */
 const FIRST_NAME = /^[$\w]+/;
 const hasPrivateLineDecoder = (text: string) => {
@@ -128,7 +127,7 @@ const hasPrivateLineDecoder = (text: string) => {
     const source = text.slice(Number(receiver.start), Number(receiver.end));
     const body = text.slice(Number(callee?.end), Number(node.end));
     return (
-      JSON_PARSE.test(body) &&
+      body.includes("JSON.parse") &&
       ((NEWLINE_SPLIT.test(source) && fromStored(source)) ||
         lines.has(FIRST_NAME.exec(source)?.[0] ?? ""))
     );

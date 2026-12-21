@@ -142,7 +142,7 @@ export function t3RefusalOf(
   }
   if (
     settings?.personalHooksAndPlugins === undefined ||
-    settings.personalHooksAndPlugins === true
+    settings.personalHooksAndPlugins
   ) {
     return "T3 lets his own hooks and plugins run (it didn't take Life's settings)";
   }

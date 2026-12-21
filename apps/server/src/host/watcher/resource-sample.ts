@@ -176,7 +176,6 @@ const FREE = /free percentage:\s*(\d+)%/;
 const SWAP_USED = /used = ([\d.]+)M/;
 const SPACES = /\s+/u;
 const BATTERY = /(\d+)%/;
-const ON_AC = /AC Power/;
 const POWER: Record<string, string> = { false: "battery", true: "ac" };
 const THERMAL_WARNING = /warning level[^\n]*?(\d+)/i;
 
@@ -207,7 +206,7 @@ export function systemOf(o: {
     diskFreeGb: diskFreeGbOf(o.df),
     load: o.load?.match(LOAD)?.slice(1, 4).map(Number) ?? null,
     memFree: numberOf(o.pressure, FREE),
-    power: o.batt === null ? null : POWER[String(ON_AC.test(o.batt))],
+    power: o.batt === null ? null : POWER[String(o.batt.includes("AC Power"))],
     swapMb: swap === null ? null : Math.round(swap),
     thermal:
       o.therm === null ? null : `${warning ? `warning ${warning}` : "nominal"}`,

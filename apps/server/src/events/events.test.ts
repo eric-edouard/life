@@ -105,8 +105,8 @@ test("one person on mail, WhatsApp and Telegram, by name: both sides by default;
   const { cursor, lists, sources } = await stores();
   lists.mail.push(message("mail", { chat: "thread-1", sender: "Test Ana" }));
   lists.whatsapp.push(message("whatsapp"));
-  lists.telegram.push(message("telegram"));
   lists.telegram.push(
+    message("telegram"),
     message("telegram", { chat: "Stranger", sender: "Stranger" })
   );
   lists.whatsapp.push(message("whatsapp", { fromMe: true, sender: "me" }));
@@ -122,8 +122,10 @@ test("one person on mail, WhatsApp and Telegram, by name: both sides by default;
 
 test("his own messages: `from_me`, the person the other side of the 1:1 chat", async () => {
   const { cursor, lists, sources } = await stores();
-  lists.whatsapp.push(message("whatsapp", { fromMe: true, sender: "me" }));
-  lists.whatsapp.push(message("whatsapp"));
+  lists.whatsapp.push(
+    message("whatsapp", { fromMe: true, sender: "me" }),
+    message("whatsapp")
+  );
   const page = await at({ from_me: true, person: "Test Ana" }, cursor, sources);
   expect(page.events.map((e) => e.data.id)).toEqual(
     lists.whatsapp.slice(1, 2).map((m) => m.id)
@@ -132,8 +134,10 @@ test("his own messages: `from_me`, the person the other side of the 1:1 chat", a
 
 test("`text_matches` is a regular expression, any case", async () => {
   const { cursor, lists, sources } = await stores();
-  lists.whatsapp.push(message("whatsapp", { text: "the Invoice is attached" }));
-  lists.whatsapp.push(message("whatsapp", { text: "lunch?" }));
+  lists.whatsapp.push(
+    message("whatsapp", { text: "the Invoice is attached" }),
+    message("whatsapp", { text: "lunch?" })
+  );
   const page = await at({ text_matches: "invoice|contract" }, cursor, sources);
   expect(page.events.map((e) => e.data.id)).toEqual(
     lists.whatsapp.slice(1, 2).map((m) => m.id)
@@ -199,9 +203,9 @@ test("his own message in a group: no person, however many others wrote in the sa
   const { cursor, lists, sources } = await stores();
   const group = { chat: "!room:team", chatName: "Team" };
   lists.telegram.push(
-    message("telegram", { ...group, fromMe: true, sender: "me" })
+    message("telegram", { ...group, fromMe: true, sender: "me" }),
+    message("telegram", group)
   );
-  lists.telegram.push(message("telegram", group));
   const page = await at({ from_me: true }, cursor, sources);
   expect(page.events.map((e) => e.data.person)).toEqual([null]);
 });

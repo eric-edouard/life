@@ -147,8 +147,8 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; while
   const sentWhile: string[] = [];
   await answerSubmittedRequest(waiting.id, ["send"], undefined, {
     deliver: async () => {
-      sentWhile.push(String(of(held.id, at)?.state));
       sentWhile.push(
+        String(of(held.id, at)?.state),
         await answerSubmittedRequest(held.id, ["send"], undefined, {
           deliver: () => Promise.resolve(["$also"]),
           now: at,

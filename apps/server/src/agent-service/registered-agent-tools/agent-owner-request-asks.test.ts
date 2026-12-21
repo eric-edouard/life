@@ -230,10 +230,7 @@ test('how far Life goes is his words for the agent to follow, never a code refus
   // Its draft reaches the send path's own checks (the made-up chat has no archive here); no mode refuses it.
   const refusal = await withMatters(views, () =>
     submitAgentRequest(agentService, s, card())
-  ).then(
-    () => "",
-    (error: unknown) => String(error)
-  );
+  ).then(() => "", String);
   expect(refusal).not.toContain("mode here");
 });
 

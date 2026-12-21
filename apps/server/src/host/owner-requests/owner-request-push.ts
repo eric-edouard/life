@@ -205,10 +205,10 @@ const pendingRemovalsOf = (
   if (!isWhole) {
     return new Map<string, string>(prior);
   }
-  const lookedSet: Set<string> = new Set(looked ?? []);
+  const lookedSet = new Set<string>(looked ?? []);
   const nowMs: number = now.getTime();
   const nowIso: string = now.toISOString();
-  const map: Map<string, string> = new Map(
+  const map = new Map<string, string>(
     prior.filter(
       ([id, at]: [string, string]): boolean =>
         !lookedSet.has(id) && nowMs - Date.parse(at) < UNSENT_REMOVAL_FOR_MS

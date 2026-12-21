@@ -90,10 +90,7 @@ const isRecordEnd = (frame: Frame, char: string): boolean => {
   return frame.depth === 0;
 };
 
-const recordsIn = function* recordsIn(
-  chunk: string,
-  frame: Frame
-): Generator<unknown> {
+const recordsIn = function* recordsIn(chunk: string, frame: Frame): Generator {
   let start = 0;
   for (let i = 0; i < chunk.length; i += 1) {
     const char = chunk.charAt(i);
@@ -120,7 +117,7 @@ const objectKeysOf = (chunk: string): string[] => {
 const readAssistantRecords = function* readAssistantRecords(
   path: string,
   copy?: (bytes: Buffer) => void
-): Generator<unknown> {
+): Generator {
   const frame: Frame = {
     depth: 0,
     escaped: false,

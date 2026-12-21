@@ -97,7 +97,7 @@ function fakeChat(name: "imessage" | "line", chat: string) {
 
 const CHATS = { imessage: "+15550100", line: "!mai:line" } as const;
 
-let sources: ReturnType<typeof spyOn> | undefined;
+let sources: { mockRestore: () => void } | undefined;
 /** Mai's chat on `name`, the only source Life reads. */
 function useChat(name: "imessage" | "line") {
   const c = fakeChat(name, CHATS[name]);

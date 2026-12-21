@@ -773,8 +773,7 @@ test("each role opens every tool page it is pointed to and is told to call only 
         t.description,
       ]);
       const opened = new Set<string>();
-      for (let i = 0; i < texts.length; i++) {
-        const [from, text] = texts[i] ?? ["", ""];
+      for (const [from, text] of texts) {
         for (const [, tool] of text.matchAll(/ask\/([a-z_]+)/g)) {
           const ref = `ask/${tool}`;
           if (!opened.has(ref)) {

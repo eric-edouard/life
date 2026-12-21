@@ -458,7 +458,7 @@ export async function startT3Server(
   let secrets: T3LaunchSecrets;
   try {
     const isFree = await answered(deps.isPortFree(port), false);
-    if (isFree === false) {
+    if (!isFree) {
       throw new T3ServerRefused(
         `port ${port} is taken: a stale listener, refused rather than doubled`
       );
@@ -570,7 +570,7 @@ export function containWindowsT3(
   proc: {
     pid: number;
     exited: Promise<number | null>;
-    kill(): void;
+    kill: () => void;
     stdin: Pick<Bun.FileSink, "write" | "end">;
   },
   job: ReturnType<typeof windowsJob>,

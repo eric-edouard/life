@@ -36,10 +36,10 @@ import { agentToolRequestHandler } from "./agent-tool-server";
 
 const SHIM = join(import.meta.dir, "..", "runtimes", "t3", "t3-tool-shim.ts");
 
-type Bridge = {
+interface Bridge {
   ask: (id: number, method: string) => Promise<string>;
   stop: () => void;
-};
+}
 
 const stops: (() => void)[] = [];
 afterEach(() => {

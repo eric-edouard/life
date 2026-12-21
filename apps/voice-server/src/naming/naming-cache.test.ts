@@ -246,8 +246,7 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
         throw new Error("missing map worker");
       }
       const snapshot = namingQueue(env.db).projection();
-      mapWorker.onmessage?.call(
-        mapWorker,
+      mapWorker.onmessage?.(
         new MessageEvent("message", {
           data: { seen: latestSeq(env.db), value: snapshot },
         })
@@ -263,8 +262,7 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
         throw new Error("missing items worker");
       }
       const initialItems = namingQueue(env.db).items();
-      itemsWorker.onmessage?.call(
-        itemsWorker,
+      itemsWorker.onmessage?.(
         new MessageEvent("message", {
           data: { seen: latestSeq(env.db), value: initialItems },
         })
@@ -279,12 +277,10 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
       if (retry === "write during build") {
         logChange(env.db, "person", "newer");
       }
-      mapWorker.onerror?.call(
-        mapWorker,
+      mapWorker.onerror?.(
         new ErrorEvent("error", { message: "failed map rebuild" })
       );
-      itemsWorker.onerror?.call(
-        itemsWorker,
+      itemsWorker.onerror?.(
         new ErrorEvent("error", { message: "failed items rebuild" })
       );
       await expect(items).rejects.toThrow("could not build");
@@ -311,8 +307,7 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
       if (!nextItemsWorker) {
         throw new Error("missing replacement items worker");
       }
-      nextItemsWorker.onerror?.call(
-        nextItemsWorker,
+      nextItemsWorker.onerror?.(
         new ErrorEvent("error", { message: "failed again" })
       );
       await expect(retryItems).rejects.toThrow("could not build");
@@ -376,8 +371,7 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     const during = readDuringBuild(queue, workers, post);
     expect(during.started).toStrictEqual([2, 1]);
     const expected = namingQueue(env.db).items();
-    itemsEntry.worker.onmessage?.call(
-      itemsEntry.worker,
+    itemsEntry.worker.onmessage?.(
       new MessageEvent("message", {
         data: { seen: latestSeq(env.db), value: expected },
       })
@@ -411,8 +405,7 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     await Promise.resolve();
     expect(resolvedEarly).toBe(false);
     // Completing the stale in-flight build (pre-answer seq) must still wait for the post-answer rebuild.
-    itemsEntry.worker.onmessage?.call(
-      itemsEntry.worker,
+    itemsEntry.worker.onmessage?.(
       new MessageEvent("message", {
         data: { seen: latestSeq(env.db) - 1, value: [...expected] },
       })
@@ -420,8 +413,7 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     await Promise.resolve();
     expect(resolvedEarly).toBe(false);
     // Completing the post-answer rebuild resolves `itemsStale()` with the updated snapshot.
-    itemsEntry.worker.onmessage?.call(
-      itemsEntry.worker,
+    itemsEntry.worker.onmessage?.(
       new MessageEvent("message", {
         data: { seen: latestSeq(env.db), value: [] },
       })

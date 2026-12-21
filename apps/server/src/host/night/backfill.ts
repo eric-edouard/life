@@ -141,7 +141,7 @@ export interface BackfillState {
   /** The picked day this progress belongs to; a later pick keeps every week already read and places matters again. */
   from?: string;
   /** The week of phase B (the matters, then the summaries) to read next, or `done`. */
-  phaseB?: string | "done";
+  phaseB?: string;
   /** The range's last day, fixed at the pick: the night reads every day after it. */
   to?: string;
   /** Seconds each done week of phase A took, by the week's first day. */

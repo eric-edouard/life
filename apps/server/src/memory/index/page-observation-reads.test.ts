@@ -34,9 +34,11 @@ const workAfter = async (
   const seen: string[][] = [];
   const count = await countReads(async () => {
     const next = await readPageObservations(reader, query);
-    seen.push(next.all.map((o) => o.id));
-    // Killing a run before it finishes does not acknowledge its new facts.
-    seen.push((await readPageObservations(reader, query)).all.map((o) => o.id));
+    seen.push(
+      next.all.map((o) => o.id),
+      // Killing a run before it finishes does not acknowledge its new facts.
+      (await readPageObservations(reader, query)).all.map((o) => o.id)
+    );
     next.advance(query.stamp);
     seen.push((await readPageObservations(reader, query)).all.map((o) => o.id));
   });

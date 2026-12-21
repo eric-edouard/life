@@ -27,7 +27,7 @@ const registry: Writer[] = JSON.parse(
 );
 const TS_FILE = /\.ts$/u;
 const moduleOf = (file: string): string => file.replace(TS_FILE, "");
-const REGISTERED: Set<string> = new Set(
+const REGISTERED = new Set<string>(
   registry.flatMap((r: Writer): string[] =>
     r.writers.map((w: string): string =>
       moduleOf(`${ROOT}${w.split(":")[0] ?? ""}`)
@@ -98,7 +98,7 @@ const hasHandedBackWrite = (node: SyntaxNode, writers: Set<string>): boolean =>
         isWriteFunction(memberNameOf(n.key) ?? "", n.value, writers))
   );
 const writerNamesOf = (nodes: SyntaxNode[]): Set<string> => {
-  const declarations: Map<string, SyntaxNode> = new Map(
+  const declarations = new Map<string, SyntaxNode>(
     nodes
       .filter(
         (n: SyntaxNode): boolean =>

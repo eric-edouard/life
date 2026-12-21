@@ -37,8 +37,6 @@ import {
   transcriptionJobs,
 } from "../../packages/voice-db/src/schema";
 
-const MEMBERSHIP_SEEK = /SEARCH search_passage_people USING/;
-
 const BASELINE: Record<string, number> = {
   "excerpts.pending: CORRELATED SCALAR SUBQUERY 1": 1,
   "holdingConversations: SCAN conversation_jobs": 1,
@@ -263,7 +261,9 @@ function missingVoiceIndexes(plans: { name?: string; plan: string[] }[]) {
   const meaning = plans
     .filter((q) => q.name === "meaning")
     .flatMap((q) => q.plan);
-  if (!meaning.some((line) => MEMBERSHIP_SEEK.test(line))) {
+  if (
+    !meaning.some((line) => line.includes("SEARCH search_passage_people USING"))
+  ) {
     failures.push("search_passage_people membership seek");
   }
   return failures;
