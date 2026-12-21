@@ -14,7 +14,7 @@
   "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${s.label}: give the id `search` cites for that mail, after `msg:${s.name}|` (`read_chats` reads no mail).": "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${s.label}: give the id `search` cites for that mail, after `msg:${s.name}|` (`read_chat_history` reads no mail).",
   "refusal:Not done: he asked you a question through Ask Life: read it (`read_question`) and answer it (`answer_question`) first.": "refusal:Not done: he asked you a question through Ask Life: read it (`read_assignment_question`) and answer it (`answer_assignment_question`) first.",
   "refusal:Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once.": "refusal:Not done: he said more since this turn began. End this turn with `set_assignment_wake_conditions`: his words wake your next one at once.",
-  "refusal:Not done: no chat of ${draft.to} on ${s.name} that it can send into: give a chat key from `read_chats` or a person's name${send.opensHint ? `, or ${send.opensHint}` : \"\"}.": "refusal:Not done: no chat of ${draft.to} on ${s.name} that it can send into: give a chat key from `read_chat_history` or a person's name${send.opensHint ? `, or ${send.opensHint}` : \"\"}.",
+  "refusal:Not done: no chat of ${draft.to} on ${s.name} that it can send into: give a chat key from `read_chats` or a person's name${send.opensHint ? `, or ${send.opensHint}` : \"\"}.": "refusal:Not done: no chat of ${to} on ${sourceName} that it can send into: give a chat key from `read_chat_history` or a person's name${opensHint ? `, or ${opensHint}` : \"\"}.",
   "tool:answer_decision": "tool:answer_request_for_owner",
   "tool:answer_question": "tool:answer_assignment_question",
   "tool:ask_main_session": "tool:ask_life",
@@ -63,5 +63,10 @@
   "refusal:Not done: ${id} is no decision waiting on one of yours.": "refusal:Not done: ${id} is no request waiting on one of yours.",
   "refusal:Not done: a ${check.group} decision is answered with its own options; his Later (`deferred`) puts it off.": "refusal:Not done: a ${check.group} request is answered with its own options; his Later (`deferred`) puts it off.",
   "refusal:Not done: give the decision's `ref`.": "refusal:Not done: give the request's `ref`.",
-  "refusal:Not done: no decision ${id}.": "refusal:Not done: no request ${id}."
+  "refusal:Not done: no decision ${id}.": "refusal:Not done: no request ${id}.",
+  "refusal:Not done: ${draft.to} has ${chats.length} chats on ${s.name}: give one as `to` (${chats.join(\", \")}).": "refusal:Not done: ${to} has ${chats.length} chats on ${sourceName}: give one as `to` (${chats.join(\", \")}).",
+  "refusal:Not done: ${problem}": "refusal:Not done: problem",
+  "refusal:Not done: ${z.prettifyError(k.error)}": "refusal:Not done: z.prettifyError(k.error)",
+  "refusal:Not done: ${z.prettifyError(w.error)}": "refusal:Not done: z.prettifyError(w.error)",
+  "refusal:Not done: the voice guesses behind ${c.ref} cannot be read now (${e.message}).": "refusal:Not done: the voice guesses behind ${c.ref} cannot be read now (${message})."
 }
