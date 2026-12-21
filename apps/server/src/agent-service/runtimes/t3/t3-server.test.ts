@@ -701,7 +701,9 @@ test("embedded startup converts the OpenRouter backup once, preserving its accou
       name.startsWith("settings.json.before-flash-")
     );
     expect(copies).toHaveLength(1);
-    expect(JSON.parse(readFileSync(join(dir, copies[0]!), "utf8"))).toEqual(
+    const [backupCopy] = copies;
+    if (backupCopy === undefined) throw new Error("expected settings backup");
+    expect(JSON.parse(readFileSync(join(dir, backupCopy), "utf8"))).toEqual(
       original
     );
     const own = { instanceId: "codex", model: "custom" };

@@ -123,7 +123,9 @@ test("a valid phone proof immediately auto-provisions a random address with zero
       statePath,
       JSON.stringify({ accountUri: "https://example.invalid/account" })
     );
-    const first = (await (await send()).json()) as { done?: string };
+    const first = z
+      .object({ done: z.string().optional() })
+      .parse(await (await send()).json());
     expect(first.done).toMatch(/^https:\/\/[a-z2-7]{10}\.hostedbyme\.app$/);
     expect(readWebAddressState().isRandomPick).toBe(true);
     expect(readWebAddressState().isPicked).toBe(true);
@@ -134,7 +136,9 @@ test("a valid phone proof immediately auto-provisions a random address with zero
       reachable.mock.calls.length,
     ]).toStrictEqual([1, 1, 1, 1]);
     // Resending proof once provisioned returns done immediately without calling the relay again.
-    const second = (await (await send()).json()) as { done?: string };
+    const second = z
+      .object({ done: z.string().optional() })
+      .parse(await (await send()).json());
     expect(second).toStrictEqual(first);
     expect(relay.mock.calls.length).toBe(1);
     // Calling pickName on an already-registered Mac is refused; Settings routes renames via `op: "change"`.

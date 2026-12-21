@@ -541,7 +541,7 @@ test("a removed OpenRouter default cannot silently become the first Pi model", a
     ],
   };
   const catalog = await readT3Catalog({
-    config: async () => ({ ...config, providers: [pi] }),
+    config: () => Promise.resolve({ ...config, providers: [pi] }),
   });
   expect(catalog[0]?.models.map((m) => [m.slug, m.isDefault])).toEqual([
     [flash, false],

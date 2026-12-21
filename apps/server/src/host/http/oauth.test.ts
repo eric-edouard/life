@@ -34,17 +34,27 @@ const DOC = "https://claude.ai/oauth/life-client.json";
 /** A desktop app's document: a loopback return address without a port. */
 const DESKTOP_DOC = "https://claude.ai/oauth/desktop-client.json";
 
+const oauthFetchDoc: typeof fetch = async (input) => {
+  const url = new URL(
+    typeof input === "string"
+      ? input
+      : input instanceof Request
+        ? input.url
+        : String(input)
+  );
+  if (String(url) === DOC || String(url) === DESKTOP_DOC) {
+    return Response.json({
+      client_id: String(url),
+      client_name: "Claude",
+      redirect_uris: [
+        String(url) === DOC ? CALLBACK : "http://localhost/callback",
+      ],
+    });
+  }
+  return new Response("no", { status: 404 });
+};
 const life = createIssuer(ORIGIN, RESOURCE, {
-  fetchDoc: (async (url: URL) =>
-    String(url) === DOC || String(url) === DESKTOP_DOC
-      ? Response.json({
-          client_id: String(url),
-          client_name: "Claude",
-          redirect_uris: [
-            String(url) === DOC ? CALLBACK : "http://localhost/callback",
-          ],
-        })
-      : new Response("no", { status: 404 })) as typeof fetch,
+  fetchDoc: oauthFetchDoc,
 });
 const call = async (path: string, init?: RequestInit) =>
   await life.app.request(new Request(`${ORIGIN}${path}`, init));
@@ -819,7 +829,7 @@ test("onPhonePaired fires immediately after phone token exchange (with hasPaired
     const back = await callHook(
       "/auth/oauth2/authorize",
       form({
-        ...(phoneProof ? { phoneProof } : {}),
+        ...(phoneProof !== undefined ? { phoneProof } : {}),
         client_id: client,
         code_challenge: createHash("sha256")
           .update(verifier)

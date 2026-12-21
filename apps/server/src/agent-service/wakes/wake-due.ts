@@ -207,7 +207,7 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
       readAgentChoices(),
       settings().subscriptionReservePercent ?? 75,
       clock().getTime()
-    )?.over
+    )?.over === true
   ) {
     return false;
   }

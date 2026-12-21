@@ -169,7 +169,7 @@ test("an incompatible OpenRouter backup cannot hide other T3 accounts or authori
   ];
   for (const selection of [null, other]) {
     const result = await readT3Usage({
-      rpc: async () => ({ accounts, limit, backup: other, selection }),
+      rpc: () => Promise.resolve({ accounts, limit, backup: other, selection }),
     });
     expect(result).toEqual({ accounts, limit, backup: null, selection: null });
   }

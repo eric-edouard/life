@@ -605,7 +605,9 @@ describe("usage limits and confirmed backup controls", () => {
 
   test("setup shows list prices for priced subscription models without changing the catalog or picks", async () => {
     const config = readyConfig();
-    Object.assign(config.providers[0]!, {
+    const provider = config.providers[0];
+    if (!provider) throw new Error("expected provider");
+    Object.assign(provider, {
       driver: "claudeAgent",
       models: [
         { isDefault: true, name: "Small", slug: "claude-haiku-5-5" },
