@@ -10,8 +10,6 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 
-import { sha256Hasher } from "@life/server/src/core/hash";
-
 import { parseScriptArgs } from "../shared/script-cli";
 import { isSignedBy, sparklePublicKey } from "./sparkle-signature";
 
@@ -126,7 +124,10 @@ const parseJson = (raw: string, label: string): unknown => {
 };
 
 const hashFile = async (p: string) => {
-  const [sha256, sha1] = [sha256Hasher(), new Bun.CryptoHasher("sha1")];
+  const [sha256, sha1] = [
+    new Bun.CryptoHasher("sha256"),
+    new Bun.CryptoHasher("sha1"),
+  ];
   let size = 0;
   for await (const chunk of Bun.file(p).stream()) {
     size += chunk.byteLength;

@@ -12,7 +12,8 @@ import {
 
 // One hash helper and one day constant: a hex SHA-256 is `digest` (`core/hash.ts`), a day `DAY` (`core/clock.ts`). Tests,
 // their support and data are exempt. So are the base64url hashes (`host/setup/provider-sign-in.ts`, one in `host/http/oauth.ts`), the
-// row digest that feeds one hash several parts (`host/backups/restore.ts`), and the SQL in `agent-service-reads/agent-service-turn-reads.ts`,
+// row digest that feeds one hash several parts (`host/backups/restore.ts`), the standalone release-assets script
+// (run in CI `publish` with `bun --no-install` and no workspace deps), and the SQL in `agent-service-reads/agent-service-turn-reads.ts`,
 // which cannot name a constant.
 
 const SCOPE = ["apps/server/src", "scripts"];
@@ -163,7 +164,9 @@ test("createHash('sha256') is only in core/hash.ts, so a hex hash is made one wa
     productionFiles()
       .filter(
         ([file, text]) =>
-          file !== "apps/server/src/core/hash.ts" && hasBunSha256(text)
+          file !== "apps/server/src/core/hash.ts" &&
+          file !== "scripts/release/release-assets.ts" &&
+          hasBunSha256(text)
       )
       .map(([file]) => file)
   ).toEqual([]);
