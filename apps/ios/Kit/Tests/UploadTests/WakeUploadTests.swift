@@ -1,6 +1,7 @@
 import AudioPipeline
 import CaptureTypes
 import Foundation
+import Glance
 @testable import ServerAPI
 import Synchronization
 import Testing
@@ -173,4 +174,89 @@ import Wire
     let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
     #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 14]]])
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+}
+
+/// Greeting + 1.2 s pause + question produces one cut and uploads as a single speech fragment (one job).
+@Test(.timeLimit(.minutes(1))) func greetingOnePointTwoSecondPauseThenQuestionUploadsAsOneJob() async throws {
+    let host = "greeting-pause-one-job-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<10)
+    let uploader = try makeUploader(fixture, host: host)
+
+    // Wake spans 0..1.5 s; greeting 0..1.2 s, 1.2 s pause (1.2..2.4 s), question 2.4..4.3 s, then quiet.
+    let wakeStart = at(0).date
+    let wakeEnd = at(1.5).date
+    var speechEnd = HeyLifeSpeechEnd(after: wakeStart, quickAfter: wakeEnd)
+    let loud = 0.8
+    let quiet = 0.05
+    #expect(speechEnd.heard(start: at(0).date, levels: (0..<15).map { $0 < 12 ? loud : quiet }) == nil)
+    #expect(speechEnd.heard(start: at(1.5).date, levels: (0..<15).map { $0 >= 9 ? loud : quiet }) == nil)
+    #expect(speechEnd.asks.isEmpty)
+    #expect(speechEnd.heard(start: at(3.0).date, levels: (0..<15).map { $0 < 13 ? loud : quiet }) == nil)
+    #expect(speechEnd.heard(start: at(4.5).date, levels: Array(repeating: quiet, count: 15)) == nil)
+    let ask = try #require(speechEnd.asks.first)
+    let decided = speechEnd.decided(ask, probability: 0.9)
+    let cut = try #require(decided)
+
+    await uploader.noteCut(at: CaptureInstant(cut).advanced(by: SpeechPolicy().paddingMillis))
+    try await uploader.run(savedThrough: nil)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    #expect(sent.count == 1)
+    #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 5]]])
+}
+
+/// A whole short question ending 340 ms after wake.end (sub-1.5 s sample) cuts at 2 s quiet, receives `no_clean_sample`
+/// from `/dictation/hey-life/verified` (no auto-send), and falls back cleanly to the normal spoken upload cut.
+@Test(.timeLimit(.minutes(1))) func shortTail340msEndsAtTwoSecondsWithNoCleanSampleSpokenFallback() async throws {
+    let host = "short-tail-fallback-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<10)
+    RebuildServer.hosts.withLock {
+        $0[host, default: .init()].heyLifeVerified = #"{"text":null,"why":"no_clean_sample"}"#
+    }
+    let client = RebuildServer.client(host)
+    let uploader = try makeUploader(fixture, host: host)
+
+    // Wake spans 0..1.5 s; short question 0.5..1.84 s (340 ms tail past wake.end), then quiet.
+    let wakeStart = at(0).date
+    let wakeEnd = at(1.5).date
+    var speechEnd = HeyLifeSpeechEnd(after: wakeStart, quickAfter: wakeEnd)
+    let loud = 0.8
+    let quiet = 0.05
+    #expect(speechEnd.heard(start: at(0).date, levels: (0..<15).map { $0 >= 5 ? loud : quiet }) == nil)
+    #expect(speechEnd.heard(start: at(1.5).date, levels: Array(repeating: loud, count: 4), duration: 0.34) == nil)
+    #expect(speechEnd.heard(start: at(1.84).date, levels: Array(repeating: quiet, count: 12), duration: 1.16) == nil)
+    #expect(speechEnd.asks.isEmpty, "sub-0.5 s tail after wake.end never uses early 1 s Smart Turn")
+    let ended = speechEnd.heard(start: at(3.0).date, levels: Array(repeating: quiet, count: 15))
+    let cut = try #require(ended)
+    #expect(!speechEnd.endedBySmartTurn)
+
+    // Seed HeyLifeLiveWords with the retained audio and verify: server returns no_clean_sample -> nil (no auto-send).
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let packets = Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 92)
+    live.observe(
+        packets: packets,
+        deviceTimeMillis: Int64((wakeStart.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: at(1.84).date,
+        pageIndex: 300)
+    let askId = UUID()
+    live.follow(listening: askId, since: wakeStart, hear: { _, _, _ in .held }, words: { _, _ in _ = () })
+    let verdictWhy = Mutex<String?>(nil)
+    let verified = await live.verifiedWords(ask: askId, within: .seconds(5)) { ogg, from, to in
+        do {
+            let verdict = try await client.heyLifeVerifiedWords(ogg, from: from, to: to)
+            verdictWhy.withLock { $0 = verdict.why }
+            return verdict.text
+        } catch {
+            return nil
+        }
+    }
+    #expect(verified == nil)
+    #expect(verdictWhy.withLock { $0 } == "no_clean_sample")
+
+    // Normal spoken fallback: the cut still sends the fragment without waiting for heard-through.
+    await uploader.noteCut(at: CaptureInstant(cut).advanced(by: SpeechPolicy().paddingMillis))
+    try await uploader.run(savedThrough: nil)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    #expect(sent.count == 1)
 }

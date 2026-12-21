@@ -304,24 +304,24 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// while it listens.
     private func heyLifeChanged(_ ask: HeyLifeState?) {
         heyLifeOutside.follow(ask)
-        let thread = life.thread
         capture.heyLifeLiveWords.follow(
             listening: ask?.phase == .listening ? ask?.id : nil, since: ask?.wakes.first?.start,
             hear: { [sync] ogg, from, to in await Self.hearLiveWords(sync, ogg, from: from, to: to) },
             words: { [weak self] words, ask in await self?.heardLiveWords(words, ask: ask) })
-        guard ask?.isHearing(at: .now) == true else {
+        guard let ask, ask.isHearing(at: .now) else {
             capture.heyLifeShadow.setOnLevel(nil)
+            speechEnd = nil
             logTurnRecord()
-            Task { [smartTurn = capture.smartTurn] in await smartTurn.forget() }
+            forgetSmartTurnAudio()
             return
         }
         let heard: LiveLevel = { [weak self] level, at, start, frames, pcm in
             Task { @MainActor in
-                thread.heardLevel(level, at: at)
-                if let start { self?.heardLive(start: start, frames: frames, pcm: pcm) }
+                self?.heardPage(level: level, at: at, start: start, frames: frames, pcm: pcm)
             }
         }
         capture.heyLifeShadow.setOnLevel(heard)
+        seedSpeechEndIfNeeded(for: ask)
     }
 
     /// Where the listening ask's speech ends, from its newest wake on: a new wake joining the ask starts it over.
@@ -329,6 +329,65 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// How the newest wake's ask ended, logged once as `hey_life.turn_end`, and the wake it was logged for.
     private var turnRecord: HeyLifeTurnRecord?
     private var turnLogged: Date?
+    /// Serialises audio writes and forgets into `SmartTurnRunner` so seeded chunks, live pages and forgets stay ordered.
+    private var smartTurnKeep: Task<Void, Never>?
+
+    private func keepSmartTurnAudio(_ chunks: [(start: Date, pcm: [Int16])]) {
+        guard !chunks.isEmpty else { return }
+        let previous = smartTurnKeep
+        let smartTurn = capture.smartTurn
+        smartTurnKeep = Task {
+            await previous?.value
+            await smartTurn.keep(chunks)
+        }
+    }
+
+    private func forgetSmartTurnAudio() {
+        let previous = smartTurnKeep
+        let smartTurn = capture.smartTurn
+        smartTurnKeep = Task {
+            await previous?.value
+            await smartTurn.forget()
+        }
+    }
+
+    /// Seeds `HeyLifeSpeechEnd`, `HeyLifeTurnRecord`, and `SmartTurnRunner` once per wake from the deduplicated
+    /// retained tail (`retainedChunks(since: wake.start)`), including the triggering page. Loud speech from
+    /// `wake.start` counts toward the plain 2 s cut only; Smart Turn's early 1 s cut requires `spoken` (0.5 s) of loud
+    /// speech after `wake.end`.
+    private func seedSpeechEndIfNeeded(for ask: HeyLifeState) {
+        guard ask.sent == nil, let wake = ask.wakes.last, speechEnd?.wake != wake else { return }
+        speechEnd = (wake, HeyLifeSpeechEnd(after: wake.start, quickAfter: wake.end))
+        let decoded = HeyLifeLiveWords.decode(capture.heyLifeLiveWords.retainedChunks(since: wake.start))
+        guard !decoded.isEmpty else { return }
+        keepSmartTurnAudio(decoded)
+        let sampleRate = Int(PendantAudio.sampleRate)
+        for (start, pcm) in decoded {
+            let frames = HeyLifeSpeechEnd.levels(of: pcm, sampleRate: sampleRate)
+            let duration = Double(pcm.count) / Double(sampleRate)
+            record(start: start, frames: frames, duration: duration, wake: wake)
+            guard ask.phase == .listening, speechEnd?.wake == wake, speechEnd?.end.ended == nil else { continue }
+            if let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration) {
+                turnRecord?.ended(
+                    speechEnd: end, decidedAt: end.addingTimeInterval(HeyLifeSpeechEnd.quiet), bySmartTurn: false)
+                cut(ask: ask.id, wake: wake, at: end)
+            }
+        }
+        guard speechEnd?.wake == wake, speechEnd?.end.ended == nil,
+            let asks = speechEnd?.end.asks, !asks.isEmpty,
+            let armAfter = speechEnd?.end.after
+        else { return }
+        Task { await askSmartTurn(asks, askId: ask.id, wake: wake, armAfter: armAfter) }
+    }
+
+    /// One live page from the wake detector: updates the level meter unless the page ends before the active cut (a
+    /// duplicate or stale page never re-arms `.transcribing`), then advances turn-end detection.
+    private func heardPage(level: Double, at: Date, start: Date?, frames: [Double], pcm: [Int16]) {
+        let pageEnd = start.map { $0.addingTimeInterval(Double(pcm.count) / Double(PendantAudio.sampleRate)) }
+        let isBeforeCut = speechEnd?.end.ended.flatMap { ended in pageEnd.map { $0 <= ended } } ?? false
+        if !isBeforeCut { life.thread.heardLevel(level, at: at) }
+        if let start { heardLive(start: start, frames: frames, pcm: pcm) }
+    }
 
     /// One live page while an ask is heard: once his speech after its newest wake ends (Smart Turn's quick end or the
     /// plain quiet, `HeyLifeSpeechEnd`), the ask says "Transcribing" and his words go at once (`SyncStore.speechEnded`).
@@ -336,35 +395,40 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private func heardLive(start: Date, frames: [Double], pcm: [Int16]) {
         // A tapped ask is done: no end of his speech cuts or posts it again.
         guard let ask = life.thread.heyLife.shown, ask.sent == nil, let wake = ask.wakes.last else { return }
-        // Each page's audio reaches Smart Turn in order, before any of its asks.
-        let smartTurn = capture.smartTurn
-        Task { await smartTurn.keep(pcm, from: start) }
-        record(start: start, frames: frames, wake: wake)
-        guard ask.phase == .listening else { return }
+        let duration = Double(pcm.count) / Double(PendantAudio.sampleRate)
         if speechEnd?.wake != wake {
-            speechEnd = (wake, HeyLifeSpeechEnd(after: wake.end))
-        } else if let next = speechEnd?.end.next {
+            seedSpeechEndIfNeeded(for: ask)
+        }
+        // Each page's audio reaches Smart Turn in order, before any of its asks.
+        keepSmartTurnAudio([(start: start, pcm: pcm)])
+        record(start: start, frames: frames, duration: duration, wake: wake)
+        guard ask.phase == .listening else { return }
+        if let next = speechEnd?.end.next {
             speechEnd = (wake, next)
         }
-        if let end = speechEnd?.end.heard(start: start, levels: frames) {
+        if let end = speechEnd?.end.heard(start: start, levels: frames, duration: duration) {
             turnRecord?.ended(
                 speechEnd: end, decidedAt: end.addingTimeInterval(HeyLifeSpeechEnd.quiet), bySmartTurn: false)
             cut(ask: ask.id, wake: wake, at: end)
             return
         }
-        guard let asks = speechEnd?.end.asks, !asks.isEmpty else { return }
-        Task { await askSmartTurn(asks, askId: ask.id, wake: wake) }
+        guard let asks = speechEnd?.end.asks, !asks.isEmpty, let armAfter = speechEnd?.end.after else { return }
+        Task { await askSmartTurn(asks, askId: ask.id, wake: wake, armAfter: armAfter) }
     }
 
     /// Asks Smart Turn, one quiet frame after another, whether his turn was complete; its first yes ends his speech.
     /// Not loaded or failing, it never answers yes and the plain quiet ends it.
-    private func askSmartTurn(_ asks: [HeyLifeSpeechEnd.Ask], askId: UUID, wake: HeyLifeState.Wake) async {
+    private func askSmartTurn(
+        _ asks: [HeyLifeSpeechEnd.Ask], askId: UUID, wake: HeyLifeState.Wake, armAfter: Date
+    ) async {
+        await smartTurnKeep?.value
         for ask in asks {
-            // A newer wake, an end already said, or his speech since: these asks are moot.
-            guard speechEnd?.wake == wake, speechEnd?.end.ended == nil, speechEnd?.end.lastLoud == ask.speechEnd
+            // A newer wake, a re-arm, an end already said, or his speech since: these asks are moot.
+            guard speechEnd?.wake == wake, speechEnd?.end.after == armAfter, speechEnd?.end.ended == nil,
+                speechEnd?.end.lastLoud == ask.speechEnd
             else { return }
-            let answer = await capture.smartTurn.probability(from: wake.end, to: ask.at)
-            guard speechEnd?.wake == wake, var arm = speechEnd?.end,
+            let answer = await capture.smartTurn.probability(from: armAfter, to: ask.at)
+            guard speechEnd?.wake == wake, speechEnd?.end.after == armAfter, var arm = speechEnd?.end,
                 let shown = life.thread.heyLife.shown, shown.id == askId, shown.phase == .listening, shown.sent == nil
             else { return }
             let end = answer.probability.flatMap { arm.decided(ask, probability: $0) }
@@ -428,14 +492,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         appEvent("hey_life.auto_sent", ["sinceSpeechEndS": since])
     }
 
-    /// Feeds the page to its wake's record: a new wake logs the last one's first.
-    private func record(start: Date, frames: [Double], wake: HeyLifeState.Wake) {
+    /// Feeds the page or seeded chunk to its wake's record: a new wake logs the last one's first.
+    private func record(start: Date, frames: [Double], duration: TimeInterval, wake: HeyLifeState.Wake) {
         guard turnLogged != wake.end else { return }
         if turnRecord?.after != wake.end {
             logTurnRecord()
             turnRecord = HeyLifeTurnRecord(after: wake.end)
         }
-        turnRecord?.heard(start: start, levels: frames)
+        turnRecord?.heard(start: start, levels: frames, duration: duration)
         if turnRecord?.isDone == true { logTurnRecord() }
     }
 

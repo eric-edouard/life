@@ -354,6 +354,17 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
+    /// Decodes each contiguous retained chunk to 16 kHz mono PCM, using a fresh decoder per chunk so a gap never
+    /// carries decoder state across missing packets.
+    public static func decode(_ chunks: [RetainedChunk]) -> [(start: Date, pcm: [Int16])] {
+        chunks.compactMap { chunk in
+            guard !chunk.packets.isEmpty, let decoder = try? LiveOpusDecoder() else { return nil }
+            let pcm = decoder.decodeInt16(chunk.packets)
+            guard !pcm.isEmpty else { return nil }
+            return (chunk.start, pcm)
+        }
+    }
+
     /// Current pre-roll packet count (tests).
     func preRollPacketCount() -> Int { state.withLock { $0.preRoll.count } }
 

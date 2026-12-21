@@ -99,3 +99,17 @@ private let ask = HeyLifeSpeechEnd.Ask(at: at(5.3), quiet: 1.0, speechEnd: at(4.
         #expect(value.unicodeScalars.allSatisfy(numeric.contains), "\(key)=\(value)")
     }
 }
+
+@Test func seededTailAndOverlappingLivePagesDeduplicateInTurnRecord() {
+    var record = HeyLifeTurnRecord(after: wakeEnd)
+    // Seeded merged chunk covers [0..3.0 s]; duplicate live page [1.5..3.0 s] must not change heardThrough or resumes.
+    let merged = allLoud + allLoud
+    record.heard(start: t0, levels: merged)
+    record.heard(start: at(1.5), levels: allLoud)
+    record.heard(start: at(3.0), levels: page { $0 < 13 })
+    record.heard(start: at(4.5), levels: allQuiet)
+    record.answered(ask, probability: 0.9, latency: 0.01, ended: true)
+    // Heard through 6.0 s only; no speech after 5.3 s.
+    #expect(record.fields["resumed"] == nil)
+    #expect(record.fields["heard_ms"] == "4500")
+}

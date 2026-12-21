@@ -12,6 +12,11 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
     /// The loud frames kept for resumes: 3 minutes of speech, past an ask's two.
     static let loudKept = 1_800
 
+    private struct Span: Sendable, Equatable {
+        var start: Date
+        var end: Date
+    }
+
     /// One answer of Smart Turn: the ask's quiet, its probability and how long it took.
     public struct Answer: Sendable, Equatable {
         public let quiet: TimeInterval
@@ -36,7 +41,7 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
     private var latencyTotal: TimeInterval = 0
     private var latencyMax: TimeInterval = 0
     private var heardThrough: Date?
-    private var heardStarts: Set<Int64> = []
+    private var heardSpans: [Span] = []
     /// Each loud frame's start after `after`, to find when he spoke again.
     private var loudStarts: [Date] = []
 
@@ -48,16 +53,23 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
         return heardThrough >= decidedAt.addingTimeInterval(Self.resumeWithin)
     }
 
-    /// One live page of the wake, `HeyLifeSpeechEnd.frame` per level; a page heard twice counts once.
-    public mutating func heard(start: Date, levels: [Double]) {
-        guard heardStarts.insert(Int64((start.timeIntervalSince1970 * 1000).rounded())).inserted else { return }
+    /// One live page or seeded chunk of the wake, `HeyLifeSpeechEnd.frame` per level; overlapping spans count once.
+    public mutating func heard(start: Date, levels: [Double], duration: TimeInterval? = nil) {
+        guard !levels.isEmpty else { return }
+        let pageEnd = start.addingTimeInterval(duration ?? Double(levels.count) * HeyLifeSpeechEnd.frame)
+        guard pageEnd > start, !isSpanCovered(start: start, end: pageEnd) else { return }
         for (index, level) in levels.enumerated() where level >= HeyLifeState.speechLevel {
             let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
-            guard frameStart.addingTimeInterval(HeyLifeSpeechEnd.frame) > after, loudStarts.count < Self.loudKept
+            let frameEnd = min(start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame), pageEnd)
+            let width = frameEnd.timeIntervalSince(frameStart)
+            guard width > 0 else { continue }
+            let mid = frameStart.addingTimeInterval(width / 2)
+            guard !isCovered(mid), frameEnd > after.addingTimeInterval(HeyLifeSpeechEnd.slack),
+                loudStarts.count < Self.loudKept
             else { continue }
             loudStarts.append(frameStart)
         }
-        let pageEnd = start.addingTimeInterval(Double(levels.count) * HeyLifeSpeechEnd.frame)
+        recordSpan(start: start, end: pageEnd)
         heardThrough = max(heardThrough ?? pageEnd, pageEnd)
     }
 
@@ -126,5 +138,34 @@ public struct HeyLifeTurnRecord: Sendable, Equatable {
             out["answers_latency_ms"] = answers.map { String(format: "%.1f", $0.latency * 1000) }.joined(separator: ",")
         }
         return out
+    }
+
+    private func isSpanCovered(start: Date, end: Date) -> Bool {
+        let slack = HeyLifeSpeechEnd.slack
+        return heardSpans.contains {
+            start >= $0.start.addingTimeInterval(-slack) && end <= $0.end.addingTimeInterval(slack)
+        }
+    }
+
+    private func isCovered(_ instant: Date) -> Bool {
+        let slack = HeyLifeSpeechEnd.slack
+        return heardSpans.contains {
+            instant >= $0.start.addingTimeInterval(-slack) && instant <= $0.end.addingTimeInterval(slack)
+        }
+    }
+
+    private mutating func recordSpan(start: Date, end: Date) {
+        let slack = HeyLifeSpeechEnd.slack
+        heardSpans.append(Span(start: start, end: end))
+        heardSpans.sort { $0.start < $1.start }
+        var merged: [Span] = []
+        for span in heardSpans {
+            if let last = merged.last, span.start <= last.end.addingTimeInterval(slack) {
+                merged[merged.count - 1].end = max(last.end, span.end)
+            } else {
+                merged.append(span)
+            }
+        }
+        heardSpans = merged
     }
 }

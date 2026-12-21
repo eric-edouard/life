@@ -22,8 +22,8 @@ public final class SmartTurn {
     private let model: MLModel
     private let input: MLMultiArray
 
-    public init() throws {
-        guard let url = Self.url else { throw CocoaError(.fileNoSuchFile) }
+    public init(url: URL? = SmartTurn.url) throws {
+        guard let url else { throw CocoaError(.fileNoSuchFile) }
         let configuration = MLModelConfiguration()
         // CPU only: the pendant's pages arrive in the background, where iOS refuses GPU and Neural Engine work.
         configuration.computeUnits = .cpuOnly
@@ -43,5 +43,59 @@ public final class SmartTurn {
             throw CocoaError(.coderReadCorrupt)
         }
         return probability[0].floatValue
+    }
+}
+
+/// Deduplicated 8 s rolling 16 kHz PCM window for Smart Turn: seeded from `HeyLifeLiveWords.retainedChunks(since:)`
+/// and extended by live pages. Overlapping or already-covered pages are trimmed/skipped, and gaps are zero-filled.
+public struct SmartTurnAudio: Sendable, Equatable {
+    private static let gapThreshold: TimeInterval = 0.005
+
+    /// The newest audio kept, at most `SmartTurn.window` samples, ending at `end`.
+    public private(set) var samples: [Int16] = []
+    public private(set) var end: Date?
+
+    public init() {}
+
+    /// Appends 16 kHz `pcm` starting at `start`, deduplicating any prefix already covered and zero-filling gaps.
+    public mutating func keep(_ pcm: [Int16], from start: Date) {
+        guard !pcm.isEmpty else { return }
+        let rate = Double(SmartTurn.sampleRate)
+        let chunkEnd = start.addingTimeInterval(Double(pcm.count) / rate)
+        if let end {
+            let gap = start.timeIntervalSince(end)
+            if gap < 0 {
+                let overlap = Int((end.timeIntervalSince(start) * rate).rounded())
+                guard overlap < pcm.count else { return }
+                samples += pcm.dropFirst(overlap)
+            } else {
+                if gap > Self.gapThreshold {
+                    samples += repeatElement(0, count: min(Int((gap * rate).rounded()), SmartTurn.window))
+                }
+                samples += pcm
+            }
+        } else {
+            samples = pcm
+        }
+        if samples.count > SmartTurn.window {
+            samples.removeFirst(samples.count - SmartTurn.window)
+        }
+        self.end = chunkEnd
+    }
+
+    /// The turn's audio from `from` to `to`, at most `SmartTurn.window`; nil when no audio covers that range.
+    public func slice(from: Date, to: Date) -> ArraySlice<Int16>? {
+        guard let end, !samples.isEmpty, to > from else { return nil }
+        let rate = Double(SmartTurn.sampleRate)
+        let after = max(0, Int((end.timeIntervalSince(to) * rate).rounded()))
+        let turn = max(0, Int((to.timeIntervalSince(from) * rate).rounded()))
+        guard turn > 0 else { return nil }
+        let slice = samples.dropLast(min(after, samples.count)).suffix(turn)
+        return slice.isEmpty ? nil : slice
+    }
+
+    public mutating func forget() {
+        samples.removeAll()
+        end = nil
     }
 }
