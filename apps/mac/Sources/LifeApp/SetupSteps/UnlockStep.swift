@@ -5,13 +5,16 @@ import SwiftUI
 struct UnlockStep: View {
     let setup: Setup
 
+    private func submit() { Task { await setup.submitUnlock() } }
+
     var body: some View {
         SetupPage(
             setup: setup, answer: setup.unlockAnswer, isAnswerOn: !setup.changingUnlock,
-            act: { Task { await setup.submitUnlock() } }
+            act: { submit() }
         ) {
             Part(at: 0) {
-                Question(setup.unlockWanted ? "Let your iPhone unlock this Mac?" : "Stop your iPhone unlocking this Mac?")
+                Question(
+                    setup.unlockWanted ? "Let your iPhone unlock this Mac?" : "Stop your iPhone unlocking this Mac?")
             }
             Part(at: 1) {
                 Lead(
