@@ -383,9 +383,15 @@ private struct SignInPreparation: View {
                 ? "Still waiting for the sign-in link. If no page opened, choose Cancel, then Sign in again."
                 : "Preparing to sign in."
         )
-        .task {
-            do { try await Task.sleep(for: .seconds(15)) } catch { return }
-            delayed = true
+        .task { await waitForSignInLink() }
+    }
+
+    private func waitForSignInLink() async {
+        do {
+            try await Task.sleep(for: .seconds(15))
+        } catch {
+            return
         }
+        delayed = true
     }
 }
