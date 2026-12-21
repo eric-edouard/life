@@ -623,7 +623,7 @@ test("a store a writer holds open (SQLite's WAL), read by stat: each write runs 
   const log = spyOn(logs, "log");
   const dir = mkdtempSync(join(tmpdir(), "trigger-"));
   const db = new Database(join(dir, "Data-1.sqlite"));
-  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE t (x)");
+  db.run("PRAGMA journal_mode=WAL; CREATE TABLE t (x)");
   const runs: boolean[] = [];
   stops.push(
     onFileChange({

@@ -24,9 +24,9 @@ export function outsideWorkToolsOf(
       allowedAgentRoles: ["worker"],
       budget: SITE_BUDGET,
       input: z.object({
-        open: z.string().url().optional(),
+        open: z.url().optional(),
         requestId: z.string().min(1),
-        save: z.string().url().optional(),
+        save: z.url().optional(),
       }),
       effects: [SIGN_IN_FILES],
       isOffered: (): boolean => canSignInNow(),

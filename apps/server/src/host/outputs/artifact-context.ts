@@ -154,11 +154,11 @@ const CodexSkillsConfig = z.object({
               enabled: z.boolean().optional(),
               path: z.string().optional(),
             })
-            .passthrough()
+            .loose()
         )
         .optional(),
     })
-    .passthrough()
+    .loose()
     .optional(),
 });
 

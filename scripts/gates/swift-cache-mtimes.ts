@@ -38,7 +38,7 @@ const SCHEMES_DIR = "apps/ios/Life.xcodeproj/xcshareddata/xcschemes";
 const ASSET_BUNDLE_SUFFIXES = [".xcassets", ".icon"] as const;
 
 const mtimeEntryV1Schema = z.object({
-  mtimeMs: z.number().finite(),
+  mtimeMs: z.number(),
   sha256: z.string().min(1),
 });
 

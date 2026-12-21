@@ -4,6 +4,7 @@ import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
 import { bearerAuth } from "hono/bearer-auth";
 import { except } from "hono/combine";
 import { HTTPException } from "hono/http-exception";
+import { routePath } from "hono/route";
 
 import type { ApiEnv } from "./routes/index";
 import {
@@ -185,7 +186,7 @@ export function createApp(s: Services) {
     console.error(`${c.req.method} ${c.req.path}:`, error);
     storeServerError(db, error, {
       method: c.req.method,
-      route: c.req.routePath,
+      route: routePath(c),
     });
     return c.json(
       {

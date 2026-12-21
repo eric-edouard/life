@@ -62,7 +62,7 @@ const Provider = z
         label: z.string().optional(),
         status: z.string(),
       })
-      .passthrough(),
+      .loose(),
     displayName: z.string().optional(),
     driver: z.string(),
     enabled: z.boolean(),
@@ -76,17 +76,17 @@ const Provider = z
         canAuthenticate: z.boolean(),
         canInstall: z.boolean(),
       })
-      .passthrough()
+      .loose()
       .optional(),
     compatibilityAdvisory: z
       .object({ latestVersionStatus: z.string().optional() })
-      .passthrough()
+      .loose()
       .nullish(),
     status: z.string(),
     unavailableReason: z.string().optional(),
     updateState: z
       .object({ message: z.string().nullable(), status: z.string() })
-      .passthrough()
+      .loose()
       .optional(),
     versionAdvisory: z
       .object({
@@ -94,10 +94,10 @@ const Provider = z
         latestVersion: z.string().nullable(),
         status: z.string(),
       })
-      .passthrough()
+      .loose()
       .optional(),
   })
-  .passthrough();
+  .loose();
 
 const Config = z
   .object({
@@ -108,10 +108,10 @@ const Config = z
           .record(z.string(), z.record(z.string(), z.unknown()))
           .optional(),
       })
-      .passthrough()
+      .loose()
       .optional(),
   })
-  .passthrough();
+  .loose();
 
 /** One instance as the setup pages draw it: T3's words and what T3 says can be done with it now. */
 export interface ProviderRow {
@@ -137,7 +137,7 @@ export interface ProviderRow {
 /** An install T3 runs (`ProviderInstallState`): its phase and its own line. */
 const InstallState = z
   .object({ message: z.string().nullable(), phase: z.string() })
-  .passthrough();
+  .loose();
 type InstallState = z.infer<typeof InstallState>;
 const INSTALLING = new Set(["downloading", "extracting", "verifying"]);
 
@@ -221,7 +221,7 @@ const Interaction = z
     url: z.string().optional(),
     userCode: z.string().optional(),
   })
-  .passthrough();
+  .loose();
 
 const AuthState = z
   .object({
@@ -231,7 +231,7 @@ const AuthState = z
     message: z.string().nullable(),
     phase: z.string(),
   })
-  .passthrough();
+  .loose();
 
 /** A sign-in as the setup pages follow it: where to send him, what to show and what he may paste or type back. */
 export interface SignInStep {

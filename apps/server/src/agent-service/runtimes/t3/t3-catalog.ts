@@ -30,13 +30,13 @@ const Descriptor = z
             isDefault: z.boolean().optional(),
             label: z.string(),
           })
-          .passthrough()
+          .loose()
       )
       .optional(),
     role: z.string().optional(),
     type: z.string(),
   })
-  .passthrough();
+  .loose();
 type Descriptor = z.infer<typeof Descriptor>;
 
 const Model = z
@@ -46,17 +46,17 @@ const Model = z
         optionDescriptors: z.array(Descriptor).optional(),
         optionProfileId: z.string().optional(),
       })
-      .passthrough()
+      .loose()
       .nullish(),
     isDefault: z.boolean().optional(),
     name: z.string(),
     slug: z.string(),
   })
-  .passthrough();
+  .loose();
 
 const Instance = z
   .object({
-    auth: z.object({ status: z.string() }).passthrough(),
+    auth: z.object({ status: z.string() }).loose(),
     displayName: z.string().optional(),
     driver: z.string(),
     /**
@@ -75,7 +75,7 @@ const Instance = z
     models: z.array(Model),
     status: z.string(),
   })
-  .passthrough();
+  .loose();
 export type T3CatalogInstance = z.infer<typeof Instance>;
 
 const Config = z
@@ -91,10 +91,10 @@ const Config = z
         personalHooksAndPlugins: z.boolean().optional(),
         toolHooks: z.array(z.unknown()).optional(),
       })
-      .passthrough()
+      .loose()
       .optional(),
   })
-  .passthrough();
+  .loose();
 type T3Config = z.infer<typeof Config>;
 
 /** What the catalog read needs of a T3 client (`T3Client.config`). */

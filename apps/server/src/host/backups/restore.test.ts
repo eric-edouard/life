@@ -229,7 +229,7 @@ test("a failed note placement takes back only the notes it made that still hold 
 const checkpointedUpload = async (): Promise<Buffer<ArrayBuffer>> => {
   const file = join(temp("upload"), "example");
   const db = new Database(file);
-  db.exec(
+  db.run(
     "pragma journal_mode=wal; create table t (a); insert into t values (1); pragma wal_checkpoint(truncate)"
   );
   db.close();

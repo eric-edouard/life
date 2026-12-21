@@ -520,7 +520,7 @@ export function controlOf(def: SettingDefinition) {
   }
   if (v instanceof z.ZodNumber) {
     return {
-      kind: v.isInt ? "stepper" : "number",
+      kind: v.format === "safeint" ? "stepper" : "number",
       max: v.maxValue ?? undefined,
       min: v.minValue ?? undefined,
     } as const;

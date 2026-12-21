@@ -551,7 +551,7 @@ describe("matters-arrival-bounded-reads", () => {
 describe("matters-arrival-bounded-reads plan", () => {
   it("reads his marked closed matters by index", () => {
     const db = new Database(":memory:");
-    db.exec(SCHEMA);
+    db.run(SCHEMA);
     const plan = db
       .query<{ detail: string }, []>(
         `explain query plan select matter_json from matters where status = 'closed' and ${MARKED_WHERE}`

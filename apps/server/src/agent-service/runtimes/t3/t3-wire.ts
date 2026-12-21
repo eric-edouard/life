@@ -156,7 +156,7 @@ export const T3TurnItem = z
     toolName: z.string().nullable().optional(),
     type: z.string(),
   })
-  .passthrough();
+  .loose();
 export type T3TurnItem = z.infer<typeof T3TurnItem>;
 
 export type T3ProviderThread = z.infer<typeof T3ProviderThread>;

@@ -30,7 +30,7 @@ const deletion = (
 /** A store with sessions `a` (turns 0–5), `b` (open since 20, begun) and `c` (opened at 40). */
 const store = () => {
   const db = new Database(":memory:");
-  db.exec(SCHEMA);
+  db.run(SCHEMA);
   for (const [agent, ref, started] of [
     ["agt_a", "s_a", 0],
     ["agt_b", "s_b", 20],

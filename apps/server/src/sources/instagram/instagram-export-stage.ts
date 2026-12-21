@@ -13,7 +13,7 @@ export interface ExportStage {
 export const withExportStage = <T>(use: (stage: ExportStage) => T): T => {
   const db = openWritable(":memory:");
   try {
-    db.exec(`pragma temp_store=file;
+    db.run(`pragma temp_store=file;
     create temp table staged(chat text, ms integer, message text);
     create index temp.by_time on staged(ms);
     create index temp.by_chat on staged(chat,ms);

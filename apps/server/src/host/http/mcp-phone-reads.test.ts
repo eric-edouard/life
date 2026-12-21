@@ -60,7 +60,7 @@ const MatterRow = z
     name: z.string(),
     outcome: z.string().optional(),
   })
-  .passthrough();
+  .loose();
 
 const MattersWire = z.object({
   matters: z.array(MatterRow).optional(),

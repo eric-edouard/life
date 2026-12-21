@@ -117,12 +117,12 @@ process.once("exit", () => {
   }
 });
 const startScriptProcess = <
-  const In extends Bun.SpawnOptions.Writable = "ignore",
-  const Out extends Bun.SpawnOptions.Readable = "pipe",
-  const Err extends Bun.SpawnOptions.Readable = "inherit",
+  const In extends Bun.Spawn.Writable = "ignore",
+  const Out extends Bun.Spawn.Readable = "pipe",
+  const Err extends Bun.Spawn.Readable = "inherit",
 >(
   command: string[],
-  options: Bun.SpawnOptions.SpawnOptions<In, Out, Err>
+  options: Bun.Spawn.SpawnOptions<In, Out, Err>
 ): Bun.Subprocess<In, Out, Err> => {
   const child = Bun.spawn(command, { windowsHide: true, ...options });
   children.add(child);
@@ -132,7 +132,7 @@ const startScriptProcess = <
 
 /** Readiness is one line on stdout, bounded even when the child never prints or exits. */
 const firstScriptLine = async (
-  child: Bun.Subprocess<"ignore", "pipe", Bun.SpawnOptions.Readable>,
+  child: Bun.Subprocess<"ignore", "pipe", Bun.Spawn.Readable>,
   timeout = 30_000
 ): Promise<string> => {
   const reader = child.stdout.getReader();

@@ -337,7 +337,7 @@ const copiedChanges = async (db: Database): Promise<number | undefined> => {
       filter: (file, dest) => {
         const keep = filter(file, dest);
         if (keep && file === db.filename && !db.inTransaction) {
-          db.exec(spillPages);
+          db.run(spillPages);
         }
         return keep;
       },
@@ -363,7 +363,7 @@ const copiedChanges = async (db: Database): Promise<number | undefined> => {
 const rollbackFixture = (project: string): Database => {
   mkdirSync(project, { recursive: true });
   const db = new Database(join(project, "store"));
-  db.exec(`pragma journal_mode=delete; pragma cache_size=5; pragma cache_spill=on;
+  db.run(`pragma journal_mode=delete; pragma cache_size=5; pragma cache_spill=on;
     create table t (value blob);
     with recursive n(x) as (values(1) union all select x+1 from n where x<5000)
       insert into t select zeroblob(500) from n;`);
@@ -376,9 +376,9 @@ describe("project snapshots", () => {
     using db = rollbackFixture(project);
     try {
       expect(await copiedChanges(db)).toBe(0);
-      db.exec(spillPages);
+      db.run(spillPages);
       expect(await copiedChanges(db)).toBe(0);
-      db.exec("begin immediate; update t set value = x'01' where rowid = 1");
+      db.run("begin immediate; update t set value = x'01' where rowid = 1");
       expect((await readFile(`${db.filename}-journal`)).readBigUInt64BE()).toBe(
         0n
       );

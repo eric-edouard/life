@@ -11,9 +11,9 @@ import { localKey } from "../connector/local-key";
 /** A use of card `ref`'s signed-in browser: read it as it is, `open` a page of its site, or `save` a file of it (one at most). */
 const SiteUse = z
   .object({
-    open: z.string().url().optional(),
+    open: z.url().optional(),
     ref: SubmittedRequestId,
-    save: z.string().url().optional(),
+    save: z.url().optional(),
   })
   .strict()
   .refine(

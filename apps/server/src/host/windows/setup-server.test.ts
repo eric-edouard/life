@@ -31,7 +31,7 @@ const SetupAppJson = z
     started: z.boolean(),
     supervised: z.array(z.array(z.string())),
   })
-  .passthrough();
+  .loose();
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
 // may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.

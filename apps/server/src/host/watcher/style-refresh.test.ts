@@ -110,7 +110,7 @@ beforeEach(() => {
     return "made";
   };
   const db = new Database(join(dir, "chat-changes.sqlite"));
-  db.exec(CHAT_CHANGES_SCHEMA);
+  db.run(CHAT_CHANGES_SCHEMA);
   db.close();
 });
 afterEach(() => {
