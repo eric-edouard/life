@@ -203,35 +203,63 @@ private func decodeWireEntry(_ json: String) throws -> ThreadWireEntry {
 
 /// A push the extension kept shows at once; the read still runs beside it.
 @MainActor @Test func aKeptPushShowsWithoutWaitingForTheRead() async {
-    let started = ContinuousClock.now
-    var didRead = false
-    await PushedExchange.show(pushId: "p1", wait: .seconds(30), adoptKept: { ["p1"] }) {
+    let read: Held<Void> = Held()
+    let clock: FakeClock = FakeClock()
+    var didRead: Bool = false
+    var finishedRead: Bool = false
+    await PushedExchange.show(pushId: "p1", wait: .seconds(30), sleep: clock.sleep, adoptKept: { ["p1"] }) {
         didRead = true
-        try? await Task.sleep(for: .seconds(30))
+        do { try await read.wait(); finishedRead = true } catch { Issue.record("unexpected error: \(error)") }
     }
-    #expect(ContinuousClock.now - started < .seconds(5))
-    for _ in 0..<50 where !didRead { await Task.yield() }
-    #expect(didRead)
+    await settle()
+    #expect(didRead && !finishedRead)
+    #expect(clock.slept.withLock { $0 }.isEmpty, "a kept push starts no cap wait")
+    read.give(.success(()))
+    await settle()
+    #expect(finishedRead)
 }
 
 /// Without a kept exchange the banner waits for the read, but never past the cap, and the cap never cancels the read.
-@MainActor @Test func anUnkeptPushWaitsForTheReadUpToTheCap() async throws {
-    var finished = false
-    await PushedExchange.show(pushId: "p1", wait: .seconds(30), adoptKept: { ["other"] }) {
-        try? await Task.sleep(for: .milliseconds(50))
-        finished = true
+@MainActor @Test func anUnkeptPushWaitsForTheReadUpToTheCap() async {
+    let quickRead: Held<Void> = Held()
+    let quickClock: FakeClock = FakeClock()
+    var quickFinished: Bool = false
+    let quick: Task<Void, Never> = Task { @MainActor in
+        await PushedExchange.show(
+            pushId: "p1", wait: .seconds(30), sleep: quickClock.sleep, adoptKept: { ["other"] }
+        ) {
+            do { try await quickRead.wait(); quickFinished = true } catch { Issue.record("unexpected error: \(error)") }
+        }
     }
-    #expect(finished, "a quick read lands before the banner")
+    await settle()
+    #expect(!quickFinished && quickRead.waiting == 1 && quickClock.held.waiting == 1)
+    quickRead.give(.success(()))
+    await quick.value
+    #expect(quickFinished, "a quick read lands before the banner")
 
-    let started = ContinuousClock.now
-    var slowFinished = false
-    await PushedExchange.show(pushId: nil, wait: .milliseconds(100), adoptKept: { [] }) {
-        try? await Task.sleep(for: .milliseconds(600))
-        slowFinished = true
+    let slowRead: Held<Void> = Held()
+    let slowClock: FakeClock = FakeClock()
+    var slowFinished: Bool = false
+    var slowCancelled: Bool = false
+    let slow: Task<Void, Never> = Task { @MainActor in
+        await PushedExchange.show(pushId: nil, wait: .seconds(3), sleep: slowClock.sleep, adoptKept: { [] }) {
+            do {
+                try await slowRead.wait()
+                slowFinished = true
+            } catch is CancellationError {
+                slowCancelled = true
+            } catch {
+                Issue.record("unexpected error: \(error)")
+            }
+        }
     }
-    #expect(ContinuousClock.now - started < .milliseconds(500), "the banner shows at the cap")
-    #expect(!slowFinished)
-    try await Task.sleep(for: .seconds(1))
-    #expect(slowFinished, "the read is never cancelled by the cap")
+    await settle()
+    #expect(!slowFinished && slowRead.waiting == 1 && slowClock.slept.withLock { $0 } == [.seconds(3)])
+    slowClock.advance()
+    await slow.value
+    #expect(!slowFinished && !slowCancelled, "the banner shows at the cap")
+    slowRead.give(.success(()))
+    await settle()
+    #expect(slowFinished && !slowCancelled, "the read is never cancelled by the cap")
     #expect(PushedExchange.wait == .seconds(3))
 }
