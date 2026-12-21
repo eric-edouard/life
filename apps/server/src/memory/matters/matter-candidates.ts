@@ -79,11 +79,11 @@ async function embedCandidates(
       embedder.embed([query], "query").catch((): number[][] => []),
       embedAll(embedder, missing),
     ]);
-    missing.forEach((text, i) => {
+    for (const [i, text] of missing.entries()) {
       if (added[i]) {
         current.set(text, added[i]);
       }
-    });
+    }
     passages.set(embedder, current);
     return { vector: queries[0], vectors: current };
   } catch {

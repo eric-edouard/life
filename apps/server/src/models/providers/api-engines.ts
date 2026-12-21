@@ -193,7 +193,7 @@ const baseOpenRouterRoute = (): {
   effort: string | undefined;
   model: string;
 } => {
-  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
+  const base = routesOf(OPENROUTER_MODELS.main, "openrouter").find(
     (r): boolean => r.router === "openrouter"
   );
   if (!base) {

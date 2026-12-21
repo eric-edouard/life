@@ -111,7 +111,7 @@ const parseLsTree = (output: string): TreeEntry[] =>
       if (tab === -1) {
         return [];
       }
-      const [, , blob = ""] = line.slice(0, tab).split(" ");
+      const blob = line.slice(0, tab).split(" ")[2] ?? "";
       const path = line.slice(tab + 1);
       return blob.length > 0 && path.length > 0 ? [{ blob, path }] : [];
     });

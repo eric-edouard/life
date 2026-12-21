@@ -135,9 +135,9 @@ const ESCAPES: Record<string, number> = {
 export function escapesWithoutReason(text: string) {
   const lines = text.split("\n");
   const bare: number[] = [];
-  lines.forEach((line, i) => {
+  for (const [i, line] of lines.entries()) {
     if (!ESCAPE.test(line) || line.includes("//")) {
-      return;
+      continue;
     }
     let above = i - 1;
     while (above >= 0 && ESCAPE.test(lines[above] ?? "")) {
@@ -146,7 +146,7 @@ export function escapesWithoutReason(text: string) {
     if (!(lines[above] ?? "").trim().startsWith("//")) {
       bare.push(i + 1);
     }
-  });
+  }
   return bare;
 }
 

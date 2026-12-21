@@ -65,7 +65,7 @@ function person(name: string, clips: [string, number[]][]) {
   const id = randomUUID();
   env.db.insert(people).values({ id, name }).run();
   const jobId = seedTranscript(env.db, []);
-  clips.forEach(([conversationId, embedding], turnIndex) => {
+  for (const [turnIndex, [conversationId, embedding]] of clips.entries()) {
     const sample = env.db
       .insert(voiceSamples)
       .values({
@@ -84,7 +84,7 @@ function person(name: string, clips: [string, number[]][]) {
       .insert(voiceProfiles)
       .values({ personId: id, sampleId: sample?.id ?? "" })
       .run();
-  });
+  }
   return id;
 }
 

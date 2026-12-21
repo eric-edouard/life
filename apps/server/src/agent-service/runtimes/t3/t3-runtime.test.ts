@@ -2035,11 +2035,9 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
     await rt.stop(r3.ref);
     expect(Date.now() - t0).toBeLessThan(500);
     expect(
-      f.calls
-        .filter(
-          (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
-        )
-        .at(-1)
+      f.calls.findLast(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
     ).toEqual({
       kind: "rpc",
       value: {

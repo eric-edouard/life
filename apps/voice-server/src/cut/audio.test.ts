@@ -75,7 +75,7 @@ test("a time in a seam moves forward to the next stretch; past the end there is 
   if (!joined) {
     throw new Error("not joined");
   }
-  const [, , b] = joined.map.segments;
+  const b = joined.map.segments[2];
   // 3300 ms is where the uniform rule starts b; the joined audio is still in a's padding.
   expect(captureMillis(joined.map, 3.3)).toBe(b?.[0] ?? 0);
   expect(captureMillis(joined.map, 3.33)).toBe((b?.[0] ?? 0) + 10);

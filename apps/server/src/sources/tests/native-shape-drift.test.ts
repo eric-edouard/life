@@ -167,7 +167,7 @@ function unshapedCallsOf(nodes: SyntaxNode[], isWrapper = false) {
     ) {
       return false;
     }
-    const [, , arg] = node.arguments as SyntaxNode[];
+    const arg = (node.arguments as SyntaxNode[])[2];
     if (isWrapper && arg?.type === "Identifier" && arg.name === "shape") {
       return false;
     }

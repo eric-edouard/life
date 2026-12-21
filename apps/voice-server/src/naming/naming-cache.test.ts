@@ -307,7 +307,7 @@ for (const retry of ["revision", "backoff", "write during build"] as const) {
       expect(spawn).toHaveBeenCalledTimes(3);
       const retryItems = queue.items();
       expect(spawn).toHaveBeenCalledTimes(4);
-      const [, , , nextItemsWorker] = workers;
+      const nextItemsWorker = workers[3];
       if (!nextItemsWorker) {
         throw new Error("missing replacement items worker");
       }

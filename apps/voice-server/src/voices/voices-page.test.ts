@@ -236,7 +236,7 @@ test("sidebar toggles whole clouds independently, keeps choices on refresh and p
     .querySelectorAll()
     .find((input: any) => input.value === guest);
   chosen.checked = true;
-  const [, , form] = el("clips").children[0].children;
+  const form = el("clips").children[0].children[2];
   form.children[1].value = "New made-up person";
   await form.children[2].click();
   expect(requests.at(-1)?.options.method).toBe("PUT");

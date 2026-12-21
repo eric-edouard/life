@@ -108,14 +108,12 @@ function defaultsOf(
   >
 ) {
   return DEFAULT_ROWS.map(({ choices, effects, nullLabel, ...row }) => {
-    const line = live
-      .filter(
-        (i) =>
-          i.effect?.about === "all" &&
-          (effects as readonly string[]).includes(i.effect.kind) &&
-          decision(i).deciding
-      )
-      .at(-1);
+    const line = live.findLast(
+      (i) =>
+        i.effect?.about === "all" &&
+        (effects as readonly string[]).includes(i.effect.kind) &&
+        decision(i).deciding
+    );
     return {
       ...row,
       caption: `Cards wait until you are free, up to ${holds.cardMaxHoldHours} hours, and never past ${holds.cardDeadlineMarginHours} hours before due.`,

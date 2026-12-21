@@ -315,9 +315,9 @@ function pin(
   if (at !== null) {
     order.splice(at - 1, 0, ...refs);
   }
-  order.forEach((ref, i) => {
+  for (const [i, ref] of order.entries()) {
     chats[ref] = { ...chats[ref], pinned: i + 1 };
-  });
+  }
 }
 
 /** One chat's marks after `c` (every field but the pin, which is the order's). */

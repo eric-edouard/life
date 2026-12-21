@@ -92,12 +92,12 @@ export async function withdrawDraftsAnsweredInChat(
     })
   );
   const his = new Map<string, string>();
-  inChats.forEach(({ d }, i) => {
+  for (const [i, { d }] of inChats.entries()) {
     const at = found[i]?.find((e) => e.fromMe)?.at;
     if (at) {
       his.set(d.id, at);
     }
-  });
+  }
   for (const d of candidates) {
     const mail = his.has(d.id)
       ? undefined

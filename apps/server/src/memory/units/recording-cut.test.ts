@@ -128,7 +128,7 @@ const server = voiceServer({
     ],
   }),
   "/transcription-jobs/job-legacy/transcript": () => ({
-    turns: TURNS.map(([, , text]) => ({ speakerId: null, text })),
+    turns: TURNS.map((turn) => ({ speakerId: null, text: turn[2] })),
   }),
   "/transcription-jobs/job-timed/transcript": (_, query) => {
     const timed = query.get("captureTiming") === "true";

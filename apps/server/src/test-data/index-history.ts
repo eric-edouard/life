@@ -72,7 +72,7 @@ export function appendUnits(
 ) {
   mkdirSync(UNITS, { recursive: true });
   mkdirSync(OBSERVATIONS, { recursive: true });
-  units.forEach(({ o, u }, i) => {
+  for (const [i, { o, u }] of units.entries()) {
     appendFileSync(join(UNITS, `${u.date}.jsonl`), line(u));
     appendFileSync(
       join(OBSERVATIONS, `${u.date.slice(0, 7)}.jsonl`),
@@ -90,7 +90,7 @@ export function appendUnits(
         unitHash: u.hash,
       })
     );
-  });
+  }
 }
 
 /** `n` unrelated units over three days of 2032-02, numbered from 10,000. */

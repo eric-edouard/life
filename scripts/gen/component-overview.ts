@@ -99,7 +99,7 @@ export function readComponentOverview() {
       const signature = RENDER.exec(js)?.[1]?.replace(SPACE, " ").trim();
       const initializer = view && INIT.exec(view.source)?.[1];
       const fields = [...(view?.source ?? "").matchAll(FIELD)]
-        .filter(([, , tail = ""]) => !tail.split("=")[0]?.includes("{"))
+        .filter((match) => !(match[2] ?? "").split("=")[0]?.includes("{"))
         .map(([line]) => line.trim());
       return {
         about: about?.trim(),

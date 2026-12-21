@@ -373,11 +373,11 @@ function patch(body, html, entering) {
     drawnSources = sources;
     return;
   }
-  next.forEach((el, i) => {
+  for (const [i, el] of next.entries()) {
     if (drawn[i] !== sources[i]) {
       body.children[i].replaceWith(el);
     }
-  });
+  }
   drawnSources = sources;
 }
 

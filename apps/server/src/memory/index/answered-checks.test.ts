@@ -170,7 +170,7 @@ test("answered-corrections-page-bounded: a page decodes the same rows over 10x o
   };
   expect(await pageRows(10)).toBe(await pageRows(100));
   expect(await fold(100)).toBeGreaterThan(await fold(10));
-  const [, , third] = offsetRows(10);
+  const third = offsetRows(10)[2];
   expect(third).toBeGreaterThan(3 + 1);
 });
 

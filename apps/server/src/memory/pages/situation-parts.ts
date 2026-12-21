@@ -138,7 +138,9 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
     if (typeof x === "string") {
       free.push(x);
     } else if (Array.isArray(x)) {
-      x.forEach(walk);
+      for (const item of x) {
+        walk(item);
+      }
     } else if (x && typeof x === "object") {
       const o = x as Record<string, unknown>;
       const ref = [o.id, o.ref].find(
@@ -147,7 +149,9 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
       if (ref) {
         owned.set(ref, [...(owned.get(ref) ?? []), ...stringsOf(o)]);
       } else {
-        Object.values(o).forEach(walk);
+        for (const item of Object.values(o)) {
+          walk(item);
+        }
       }
     }
   };

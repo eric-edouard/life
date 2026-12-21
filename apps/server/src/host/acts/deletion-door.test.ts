@@ -312,7 +312,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     expect("reindexed" in done && done.reindexed).toBe(true);
 
     // The record: the places and the digest of what was there, the hash the unit had, and the reads shown it.
-    const [line] = readCorrections().filter(
+    const line = readCorrections().find(
       (c): c is Extract<Correction, { kind: "deleted" }> => c.kind === "deleted"
     );
     expect(line?.refs).toEqual([]);
@@ -470,12 +470,9 @@ test("a chapter unit is never read again: a deletion names its turn, never its h
     const confirm = "reaches" in preview ? preview.confirm : "";
     await deleteFromMemoryAndTodoItems({ ...ask, confirm });
 
-    const line = readCorrections()
-      .filter(
-        (c): c is Extract<Correction, { kind: "deleted" }> =>
-          c.kind === "deleted"
-      )
-      .at(-1);
+    const line = readCorrections().findLast(
+      (c): c is Extract<Correction, { kind: "deleted" }> => c.kind === "deleted"
+    );
     // The chapter's hash is never hidden: chapters are never read again, so every fact of it would be gone for good.
     expect(line?.oldHashes).toEqual([]);
     const d = deletionsOf(readCorrections());

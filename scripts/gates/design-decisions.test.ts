@@ -789,7 +789,7 @@ const rows = [
   ...ledger.matchAll(/^\| `([\w-]+)` \| ([^|]+?) \| [^|]+ \| (.+) \|$/gm),
 ];
 const approved = rows
-  .filter(([, , status]) => status === "approved")
+  .filter((row) => row[2] === "approved")
   .map(([, id]) => id ?? "");
 
 test("checked picks have distinct IDs, a scene, and a current acceptance check or a replacement", () => {
@@ -803,7 +803,9 @@ test("checked picks have distinct IDs, a scene, and a current acceptance check o
   expect(read("scripts/gates/design-brief.test.ts")).toContain(
     'test("semantic-answers"'
   );
-  for (const [, , status, scene] of rows) {
+  for (const row of rows) {
+    const status = row[2];
+    const scene = row[3];
     expect(scene).toMatch(SCENE_LINK);
     if (status === "approved, pending") {
       expect(scene).toMatch(SCENE_LINK);
@@ -813,7 +815,7 @@ test("checked picks have distinct IDs, a scene, and a current acceptance check o
   }
 });
 const unfinished = rows
-  .filter(([, , status]) => status === "approved, pending")
+  .filter((row) => row[2] === "approved, pending")
   .map(([, id]) => id ?? "");
 test("every pending pick has an acceptance check that still fails", () => {
   expect(unfinished.toSorted()).toEqual(Object.keys(pending).sort());

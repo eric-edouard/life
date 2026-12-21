@@ -677,7 +677,7 @@ test("appended folds use consumed-byte weights without inspecting or copying the
     const retained = weights.mock.calls.filter(
       ([, value]) => value?.acc === fold
     );
-    expect(retained.map(([, , weight]) => weight)).toEqual([
+    expect(retained.map((call) => call[2])).toEqual([
       Buffer.byteLength(`${JSON.stringify({ n: 1 })}\n`),
       Buffer.byteLength(readFileSync(path)),
     ]);
@@ -719,7 +719,7 @@ const weightsFor = (
         value !== null &&
         Reflect.get(value, "acc") === target
     )
-    .map(([, , weight]) => weight);
+    .map((call) => call[2]);
 
 const runFilteredWeightCheck = async (
   path: string,

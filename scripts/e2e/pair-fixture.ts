@@ -384,8 +384,7 @@ export async function pairPhone(
         // JSON, or server-sent events whose last message is the answer.
         const data = answer.body
           .split("\n")
-          .filter((line) => line.startsWith("data:"))
-          .at(-1);
+          .findLast((line) => line.startsWith("data:"));
         const reply = REPLY.parse(
           JSON.parse(data === undefined ? answer.body : data.slice(5))
         );

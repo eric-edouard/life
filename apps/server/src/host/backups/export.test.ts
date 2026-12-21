@@ -206,14 +206,14 @@ test("an export holds everything with its checksum and counts, and never a secre
     rmSync(CHAT_LEASES, { force: true });
     rmSync(CHAT_FILTER_READINGS, { force: true });
     rmSync(IMESSAGE_CLI_DIR, { force: true, recursive: true });
-    Object.values(SECRETS).forEach((p, i) => {
+    for (const [i, p] of Object.values(SECRETS).entries()) {
       const text = before[i];
       if (text === undefined) {
         rmSync(p, { force: true });
       } else {
         writeFileSync(p, text);
       }
-    });
+    }
   }
 });
 

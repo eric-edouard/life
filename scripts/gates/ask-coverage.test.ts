@@ -34,7 +34,9 @@ const kit = ["Kit", "LifeWire"]
 const cardDraftKeys = new Set<string>();
 const walk = (v: unknown): void => {
   if (Array.isArray(v)) {
-    v.forEach(walk);
+    for (const item of v) {
+      walk(item);
+    }
   } else if (v && typeof v === "object") {
     const { draft } = v as Record<string, unknown>;
     if (draft && typeof draft === "object" && "to" in draft) {
@@ -42,7 +44,9 @@ const walk = (v: unknown): void => {
         cardDraftKeys.add(key);
       }
     }
-    Object.values(v).forEach(walk);
+    for (const item of Object.values(v)) {
+      walk(item);
+    }
   }
 };
 for (const file of dir(WIRE)) {

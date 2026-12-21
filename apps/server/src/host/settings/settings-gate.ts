@@ -336,7 +336,7 @@ export async function changeSettingOf(
     checked.map(({ def }) => def),
     current
   );
-  checked.forEach(({ def, value }, i) => {
+  for (const [i, { def, value }] of checked.entries()) {
     const rules = changeRulesOf(def, before[i], value);
     // An agent's words come from its assignment, which keeps no record of whether he typed or said them.
     if (rules.has("typed") && (from === "spoken" || from === "agent")) {
@@ -352,7 +352,7 @@ export async function changeSettingOf(
     if (def.store === "ledger" && off("todoList")) {
       throw new Error(`Not done: ${off("todoList")}`);
     }
-  });
+  }
   for (const { def, value } of checked) {
     if (def.key === "voice.transcriber") {
       assertVoiceTranscriberChange(value, from);
@@ -434,7 +434,7 @@ export async function changeSettingOf(
     checked.map(({ def }) => def),
     saved
   );
-  checked.forEach(({ def, value }, i) => {
+  for (const [i, { def, value }] of checked.entries()) {
     const was = shownOf(before[i]);
     recordOwnerChange({
       act: "setting",
@@ -446,7 +446,7 @@ export async function changeSettingOf(
           ? `${def.key} reset to default ${shownOf(def.default)} (was ${was})`
           : `${def.key} set to ${shownOf(after[i])} (was ${was})`,
     });
-  });
+  }
   return checked.map(({ def }, i) => ({
     // Whether its value moved: a write receipt names only these.
     changed: shownOf(before[i]) !== shownOf(after[i]),

@@ -59,7 +59,7 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
     return Promise.resolve();
   };
   const now = Date.parse("2026-12-09T10:00:00Z");
-  const [pair] = macStepsOf().filter((s) => s.id === "pair");
+  const pair = macStepsOf().find((s) => s.id === "pair");
   if (!pair) {
     throw new Error("no pair step");
   }

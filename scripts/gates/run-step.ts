@@ -341,11 +341,11 @@ function findStalledWorker(
   workers: Map<number, WorkerProgress>
 ): { ageSec: number; file: string; pid: number } | undefined {
   const alive = new Map(rows.map((r) => [r.pid, r.started]));
-  workers.forEach((worker, pid) => {
+  for (const [pid, worker] of workers) {
     if (!alive.has(pid) || alive.get(pid) !== worker.started) {
       workers.delete(pid);
     }
-  });
+  }
   let entries: string[];
   try {
     entries = readdirSync(dir);

@@ -355,7 +355,9 @@ function valueNodesIn(node: SyntaxNode) {
   const nodes: SyntaxNode[] = [];
   const visit = (n: unknown) => {
     if (Array.isArray(n)) {
-      n.forEach(visit);
+      for (const item of n) {
+        visit(item);
+      }
     } else if (
       typeof n === "object" &&
       n !== null &&

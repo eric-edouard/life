@@ -104,7 +104,7 @@ export const STEP_CASES: [words: string, right: LifeIconKey[]][] = [
 /** Right, wrong and none over the cases, given each case's pick (null for none). Pure. */
 export function gradeOf(
   picks: readonly (LifeIconKey | null | undefined)[],
-  cases: readonly (readonly LifeIconKey[])[] = CASES.map(([, , right]) => right)
+  cases: readonly (readonly LifeIconKey[])[] = CASES.map((row) => row[2])
 ) {
   const tally = { none: 0, right: 0, vagueRight: 0, wrong: 0 };
   for (const [i, right] of cases.entries()) {

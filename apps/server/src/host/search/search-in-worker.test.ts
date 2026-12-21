@@ -27,7 +27,8 @@ test("concurrent searches fan out across the worker pool, and a stopped worker i
     // Terminating one worker rejects only its own pending request, not a healthy peer's.
     const third = searchInWorker("third", {});
     const fourth = searchInWorker("fourth", {});
-    const [, , c, d] = sent;
+    const c = sent[2];
+    const d = sent[3];
     if (!(c && d)) {
       throw new Error("third and fourth searches must be sent");
     }

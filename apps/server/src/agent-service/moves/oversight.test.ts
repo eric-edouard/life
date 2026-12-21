@@ -299,7 +299,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       relation: "Test plan ready · https://example.com/plan",
     });
     // The agent service health rows close the section, then the people rows: the number of matters that need him, always.
-    expect(rows.filter((x) => !x.name.startsWith("People")).at(-1)?.name).toBe(
+    expect(rows.findLast((x) => !x.name.startsWith("People"))?.name).toBe(
       "Agent service health · needs you"
     );
     expect(

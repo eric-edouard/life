@@ -794,9 +794,13 @@ const actTextsOf = (acts: string): string[] => {
     if (typeof v === "string") {
       texts.push(v);
     } else if (Array.isArray(v)) {
-      v.forEach(walk);
+      for (const item of v) {
+        walk(item);
+      }
     } else if (typeof v === "object" && v !== null) {
-      Object.values(v).forEach(walk);
+      for (const item of Object.values(v)) {
+        walk(item);
+      }
     }
   };
   walk(JSON.parse(acts));

@@ -136,10 +136,10 @@ const escaped = (s: string) =>
 function htmlOf(text: string, mentions: { name: string }[], users: string[]) {
   let at = 0;
   let html = "";
-  mentionsAt(text, mentions).forEach((m, i) => {
+  for (const [i, m] of mentionsAt(text, mentions).entries()) {
     html += `${escaped(text.slice(at, m.at))}<a href="https://matrix.to/#/${escaped(users[i] ?? "")}">${escaped(text.slice(m.at, m.at + m.length))}</a>`;
     at = m.at + m.length;
-  });
+  }
   return html + escaped(text.slice(at));
 }
 

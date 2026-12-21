@@ -79,7 +79,7 @@ export function synapseWith(
       db.run("insert into redactions values ('$undo', ?)", [r.event]);
     }
   }
-  Object.entries(features).forEach(([room, content], i) => {
+  for (const [i, [room, content]] of Object.entries(features).entries()) {
     db.run(
       "insert into current_state_events values (?, 'com.beeper.room_features', ?)",
       [room, `$f${i}`]
@@ -88,7 +88,7 @@ export function synapseWith(
       `$f${i}`,
       JSON.stringify({ content }),
     ]);
-  });
+  }
   db.close();
   return file;
 }

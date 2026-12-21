@@ -519,7 +519,9 @@ describe("hearPress after a registered wake", (): void => {
       ["01:00", "01:08", "01:12", "01:27", true],
       ["00:20", "00:28", "00:32", "00:34", false, true],
     ] as const) {
-      const [, , , pressed, correction, covered] = sequence;
+      const pressed = sequence[3];
+      const correction = sequence[4];
+      const covered = sequence[5];
       test(`new speech gets its own request at ${pressed}, owner: ${owner}`, async (): Promise<void> => {
         const wake = "Hey Life, check my train.";
         const context = "Other talk.";

@@ -28,7 +28,7 @@ const LOOPED = "looped";
 /** The crashes of the latest crash loop among `crashes` (oldest first): its window ends at its last crash. */
 function latestLoopOf<T extends ErrorLine>(crashes: T[]): T[] {
   let [from, to, start] = [0, 0, 0];
-  crashes.forEach((last, i) => {
+  for (const [i, last] of crashes.entries()) {
     while (
       Date.parse(last.at) - Date.parse(crashes[start]?.at ?? "") >=
       CRASH_LOOP_MS
@@ -38,7 +38,7 @@ function latestLoopOf<T extends ErrorLine>(crashes: T[]): T[] {
     if (i + 1 - start >= CRASH_LOOP_AT) {
       [from, to] = [start, i + 1];
     }
-  });
+  }
   return crashes.slice(from, to);
 }
 

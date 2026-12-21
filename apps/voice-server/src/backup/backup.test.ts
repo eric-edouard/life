@@ -271,7 +271,7 @@ test("the server's archive is copied once a day, whole and readable, and the las
       day(1)
     )
   ).toBe(false);
-  const [key] = [...app.audioStore.objects.keys()].filter((k) =>
+  const key = [...app.audioStore.objects.keys()].find((k) =>
     k.startsWith("archive/")
   );
   const bytes = app.audioStore.objects.get(key ?? "");

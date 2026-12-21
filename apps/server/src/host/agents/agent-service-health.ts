@@ -166,8 +166,7 @@ export const lastNeedsYouOf = (
   events
     .filter((e) => e.kind === "run.end" && e.step === "memory.nightly")
     .map((e) => e.needsYou)
-    .filter((n): n is number => typeof n === "number")
-    .at(-1);
+    .findLast((n): n is number => typeof n === "number");
 
 /** The same day a year later ("2025-11-20" -> "2026-11-20"). */
 const yearAfter = (day: string) =>

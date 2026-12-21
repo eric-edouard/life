@@ -323,7 +323,7 @@ test("a payment another card sees by its payee is never put to this one; two of 
   expect(await readSeenDone(cards)).toEqual(
     new Map([[second.id, { eventId: "payments:coffee", state: "seen" }]])
   );
-  const [card] = cards.filter((d) => d.id === first.id);
+  const card = cards.find((d) => d.id === first.id);
   booked = [
     payment({ id: "a", merchant: "SOMEONE" }),
     payment({ id: "b", merchant: "SOMEONE ELSE" }),

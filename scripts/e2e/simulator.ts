@@ -49,7 +49,7 @@ export async function createSimulator(
       supportedDeviceTypes: { identifier: string; productFamily: string }[];
     }[];
   };
-  const newest = runtimes.filter((r) => r.platform === "iOS").at(-1);
+  const newest = runtimes.findLast((r) => r.platform === "iOS");
   const type = newest?.supportedDeviceTypes.find((d) =>
     deviceType ? d.identifier === deviceType : d.productFamily === "iPhone"
   );

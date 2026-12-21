@@ -248,7 +248,7 @@ function Title({
       className={`flex flex-wrap items-baseline gap-x-3 gap-y-1 ${side ? "lg:w-52 lg:flex-none lg:flex-col lg:items-start lg:pt-2" : ""}`}
     >
       <h1 className="text-header m-0 min-w-0 font-bold">
-        {entry?.title ?? path.split("/").filter(Boolean).at(-1)}
+        {entry?.title ?? path.split("/").findLast(Boolean)}
       </h1>
       {date ? (
         <span className="text-faint text-meta">{dateLabelOf(date)}</span>

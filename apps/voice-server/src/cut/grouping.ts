@@ -88,12 +88,12 @@ const UNKNOWN_BREAKS = new Set(["missingPages", "untimedPage"]);
 
 function activeAudio(input: GroupingInput): Range[] {
   const unknownGaps: Range[] = [];
-  input.spans.forEach((span, i) => {
+  for (const [i, span] of input.spans.entries()) {
     const before = input.spans[i - 1];
     if (before && span.breaks.some((b) => UNKNOWN_BREAKS.has(b))) {
       unknownGaps.push([before.end, Math.max(before.end, span.start)]);
     }
-  });
+  }
   const spoken = subtracting(
     [...input.speech, ...input.words],
     input.dictation

@@ -95,7 +95,7 @@ describe("effectiveVoiceTranscriberOf", (): void => {
         effectiveVoiceTranscriberOf(mode, capable),
         isCloudVoiceAuthorized(mode, capable),
       ])
-    ).toStrictEqual(cases.map(([, , expected, cloud]) => [expected, cloud]));
+    ).toStrictEqual(cases.map((row) => [row[2], row[3]]));
   });
 });
 
