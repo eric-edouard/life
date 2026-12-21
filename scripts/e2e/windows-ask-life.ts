@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
+import { exec } from "@life/server/src/core/proc";
 import { z } from "zod";
 
 import { AGENT_TOOL_PORT } from "../../apps/server/src/host/connector/connector-http";
@@ -111,15 +112,7 @@ const pick = async () => {
 
 /** Mints a pairing link from the installed helper and pairs a loopback phone over `life/pair/1` + `life/1`. */
 const pairLoopbackPhone = async () => {
-  const linkRun = Bun.spawn([LIFE, "pair", "--link"], {
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(linkRun.stdout).text(),
-    new Response(linkRun.stderr).text(),
-    linkRun.exited,
-  ]);
+  const { code, stderr, stdout } = await exec([LIFE, "pair", "--link"]);
   const link = stdout.trim();
   if (code !== 0 || !link.startsWith("life://pair?")) {
     throw new Error(`pair --link failed (${code}): ${stderr || stdout}`);
