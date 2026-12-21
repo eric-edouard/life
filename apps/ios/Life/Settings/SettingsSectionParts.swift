@@ -34,6 +34,9 @@ struct SettingsSectionParts: View {
             .buttonStyle(.groupedRow())
             .padding(.horizontal, -Metrics.gutter)
             .accessibilityIdentifier("pendant.settings.lightGuide")
+        case ("host", true):
+            // First on the page: what his computer is doing now, and Sleep now.
+            if let power = view?.hostPower { HostPowerRows(power: power) }
         case ("devicesAndPairing", false):
             if let view { PairedApps(apps: view.pairedApps) }
         case ("developer", false):

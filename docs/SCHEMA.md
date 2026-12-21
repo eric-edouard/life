@@ -900,7 +900,7 @@ exported.
 
 `LIFE_STATE_DIR/owner-changes.jsonl`, append-only, one line per change to his settings, his directory, his chat marks or his
 paired apps:
-`{act: "setting"|"design"|"directory"|"chat-marks"|"paired-app", what, ref, allowedBy, from?, at, schemaVersion: 1}`,
+`{act: "setting"|"design"|"directory"|"chat-marks"|"chat-act"|"paired-app"|"host", what, ref, allowedBy, from?, at, schemaVersion: 1}`,
 `ref` the setting's key, the file of `truth/` written, the chat marks' scopes or the revoked app's OAuth client id, `allowedBy` his words (`said`), his app's tap ("his tap in <the
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
 door it came through: `agent`, `tap`, `typed`, `spoken`, `terminal`, `setup`, `card`, or `filter` (a chat filter of his caught chats or let them back: `allowedBy` is the filter's words). Written only inside `changeSetting` (`host/settings/settings-gate.ts`),

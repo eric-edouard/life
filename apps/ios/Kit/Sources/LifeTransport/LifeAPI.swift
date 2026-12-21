@@ -40,6 +40,8 @@ public protocol LifeAPI: Sendable {
     func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String
     /// A fresh one-use pairing code for another app, from his phone alone (`mint_pairing_code`).
     func mintPairingCode() async throws -> MintedPairingCode
+    /// His computer put to sleep, from his phone alone after his "Are you sure?" (`sleep_host`).
+    func sleepHost() async throws -> String
     /// A thread basic set, or the last change undone (`change_design`).
     func changeDesign(_ change: DesignChange) async throws -> String
     /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
@@ -240,6 +242,9 @@ public struct MCPLifeAPI: LifeAPI {
     }
     public func mintPairingCode() async throws -> MintedPairingCode {
         try await decodeWire(try await client.call("mint_pairing_code", [String: String]()), as: MintedPairingCode.self)
+    }
+    public func sleepHost() async throws -> String {
+        try await client.call("sleep_host", ["confirmed": true])
     }
     public func changeDesign(_ change: DesignChange) async throws -> String {
         try await client.call("change_design", ["change": change])

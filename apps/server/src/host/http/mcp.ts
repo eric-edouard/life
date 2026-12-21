@@ -15,6 +15,7 @@ import { AGENT_TOOLS } from "./tools/agent-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
 import { DESIGN_TOOLS } from "./tools/design-tools";
 import { EVENT_TOOLS, registerEvents } from "./tools/event-tools";
+import { HOST_TOOLS } from "./tools/host-tools";
 import { INSTRUCTION_TOOLS } from "./tools/instruction-tools";
 import { LIFE_STATUS_TOOLS } from "./tools/life-status-tools";
 import { MATTER_TOOLS } from "./tools/matter-tools";
@@ -55,6 +56,7 @@ export const CONNECTOR_TOOLS = [
   ...MESSAGING_TOOLS,
   ...EVENT_TOOLS,
   ...PAIRING_TOOLS,
+  ...HOST_TOOLS,
   ...SHARED_WRITES.map(connectorWriteOf),
 ];
 

@@ -47,6 +47,7 @@ struct SetupView: View {
             case .sources: SourcesStep(setup: setup)
             case .messaging: MessagingStep(setup: setup)
             case .far: FarStep(setup: setup)
+            case .power: PowerStep(setup: setup)
             case .backup: BackupStep(setup: setup)
             case .pair: PairStep(setup: setup)
             case .address: AddressStep(setup: setup)

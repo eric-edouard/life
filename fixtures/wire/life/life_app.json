@@ -109,6 +109,7 @@
       "langs",
       "messaging",
       "pair",
+      "power",
       "sources"
     ],
     "pages": [
@@ -119,6 +120,7 @@
       "sources",
       "messaging",
       "far",
+      "power",
       "backup",
       "address",
       "pair",

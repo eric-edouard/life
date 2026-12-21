@@ -65,6 +65,18 @@ extension LifeStore {
         await write({ try await $0.revokePairedApp(client, confirmed: true) }) { await self.refreshSettings() }
     }
 
+    /// His tap on Sleep now, after his "Are you sure?": his computer sleeps until it is woken where it is.
+    func sleepHost() async -> String? {
+        // No read after: the computer is asleep and answers nothing until it is woken.
+        if let why = whyOutOfReach { return why }
+        do {
+            _ = try await api.sleepHost()
+            return nil
+        } catch {
+            return MCPError.of(error).reason
+        }
+    }
+
     /// His tap on "Get a pairing code": mints a fresh 5-minute one-use code for another app.
     internal func mintPairingCode() async -> (code: MintedPairingCode?, failure: String?) {
         if let why = whyOutOfReach { return (nil, why) }

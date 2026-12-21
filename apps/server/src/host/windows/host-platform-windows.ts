@@ -9,6 +9,7 @@ import { windowsCloudFolders } from "./backup-windows";
 import { openInBrowser, setupPageUrlOf } from "./children";
 import { readComputerOnWindows } from "./computer-windows";
 import { hasPhoneLink } from "./phone-link";
+import { WINDOWS_POWER } from "./power-windows";
 import {
   hasSpeechBundle,
   installedSpeech,
@@ -69,6 +70,7 @@ export const WINDOWS_HOST: HostPlatform = {
     await openInBrowser(setupPageUrlOf(page, step.page));
   },
   pairAddress: async (read) => ((await hasPhoneLink()) ? read() : undefined),
+  power: WINDOWS_POWER,
   readBackupPassword: () => Promise.resolve(undefined),
   readClipboard: () => Promise.resolve(""),
   readComputer: readComputerOnWindows,
@@ -82,7 +84,7 @@ export const WINDOWS_HOST: HostPlatform = {
       windowsHide: true,
     }).exited,
   sampleResources: false,
-  sectionTitle: (id, title) => (id === "mac" ? "Computer" : title),
+  sectionTitle: (id, title) => (id === "host" ? "Your computer" : title),
   // Bridges don't run on Windows (`bridges: false`): nothing asks it for a sign-in's paste.
   setTerminalEcho: () => undefined,
   setupPage: (page) => WINDOWS_PAGES.has(page),

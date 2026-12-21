@@ -29,6 +29,7 @@ import {
 } from "../owner-requests/done-seen";
 import { sweepDraftFiles } from "../owner-requests/draft-files";
 import { hostPlatform } from "../platform/host-platform";
+import { reconcileNeverSleep } from "../platform/never-sleep";
 import {
   ensureEmbedderModel,
   isEmbedderModelDisabled,
@@ -295,6 +296,11 @@ const WATCH_JOB_DEFINITIONS: {
         rotateProcessLogs();
       }
     },
+  },
+  {
+    every: MIN,
+    name: "watch.never-sleep",
+    run: () => (isOwnLife() && !TEST ? reconcileNeverSleep() : undefined),
   },
   {
     every: MIN,

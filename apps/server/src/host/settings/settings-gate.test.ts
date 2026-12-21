@@ -192,7 +192,15 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   const ids = messaging.macSteps?.map((s) => s.id);
   expect(ids).not.toContain("network:line");
   expect(ids).toContain("network:telegram");
-  const whole = await readSettingsView({}, steady);
+  // Never sleep's live line pinned too: a laptop on power, held.
+  const whole = await readSettingsView({}, steady, undefined, () =>
+    Promise.resolve({
+      battery: 80,
+      isHeld: true,
+      isOnBattery: false,
+      state: "on",
+    })
+  );
   // The tests' connector has a web address: the read names where an assistant adds Life.
   expect(whole.connectorAddress).toBe("https://life.example.test/mcp");
   expect(
@@ -650,8 +658,10 @@ test("settings-host-words: Windows projects computer words while macOS keeps Mac
     new Map(steps.map((s) => [s.id, "done" as const]));
   const mac = await readSettingsView({}, statuses, false);
   const windows = await readSettingsView({}, statuses, true);
-  expect(mac.sections.find((s) => s.id === "mac")?.title).toBe("Mac");
-  expect(windows.sections.find((s) => s.id === "mac")?.title).toBe("Computer");
+  expect(mac.sections.find((s) => s.id === "host")?.title).toBe("Your Mac");
+  expect(windows.sections.find((s) => s.id === "host")?.title).toBe(
+    "Your computer"
+  );
   expect(JSON.stringify(windows)).not.toContain("your Mac");
   expect(mac.macStepWords?.button).toContain("your Mac");
   expect(windows.macStepWords?.button).toContain("your computer");

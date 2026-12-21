@@ -1,5 +1,6 @@
 import type { AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
+import type { HostPower } from "./never-sleep";
 
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {
@@ -19,6 +20,8 @@ export interface HostPlatform {
   listenForWhatsapp: (arrived: () => void) => (() => Promise<void>) | undefined;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;
   openSetup: (step: MacStep, access?: AccessStatuses) => Promise<void>;
+  /** Never sleep and Sleep now (`never-sleep.ts`). */
+  power: HostPower;
   pairAddress: <T>(read: () => Promise<T>) => Promise<T | undefined>;
   readBackupPassword: (command: string) => Promise<string | undefined>;
   /** The clipboard's text (a copied request the bridge sign-in reads). */

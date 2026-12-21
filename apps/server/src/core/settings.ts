@@ -247,6 +247,14 @@ export const Settings = z
       .min(1)
       .max(5)
       .optional(),
+    /** His host's own controls (Settings, Your Mac / Your PC). */
+    host: z
+      .object({
+        /** Keep the host awake, lid closed included (`host/platform/never-sleep.ts`); on unless `false`. */
+        neverSleep: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
     /** The chat with Life's retired bot (a chat key): its messages were Life's output, never facts. */
     lifeChat: z.string().optional(),
     /** Life's own mail: its sender and the owner's address, the only recipient. Without it nothing is mailed. */

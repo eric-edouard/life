@@ -122,7 +122,7 @@ export async function readMacStepStatuses(
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
-  const [integrations, access, backup] = await Promise.all([
+  const [integrations, access, backup, power] = await Promise.all([
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
@@ -134,6 +134,9 @@ export async function readMacStepStatuses(
     needs((s): boolean => s.id === "backup")
       ? readMacBackupStatus(currentSettings)
       : ("needed" as const),
+    needs((s): boolean => s.id === "power")
+      ? hostPlatform.power.read()
+      : undefined,
   ]);
   const stateOf = (id: string) =>
     macStepStatusOf(integrations.find((i) => i.id === id)?.state);
@@ -156,6 +159,9 @@ export async function readMacStepStatuses(
       }
       case "pair": {
         return hasPairedPhone() ? "done" : "needed";
+      }
+      case "power": {
+        return power?.isGranted === true ? "done" : "needed";
       }
       case "reach": {
         return connector ? "done" : "needed";

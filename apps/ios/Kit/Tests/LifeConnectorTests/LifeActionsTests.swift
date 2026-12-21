@@ -88,6 +88,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func mintPairingCode() throws -> MintedPairingCode {
         try MintedPairingCode.parsed(try wireText("life/mint_pairing_code.json"))
     }
+    func sleepHost() -> String { "{}" }
     func changeDesign(_: DesignChange) -> String { "{}" }
     func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
     func readRegisteredAgents(ifNot _: String?) async throws -> VersionedReadResponse<RegisteredAgents> {

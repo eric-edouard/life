@@ -28,6 +28,7 @@ export const OwnerChange = z
       "chat-marks",
       "chat-act",
       "paired-app",
+      "host",
     ]),
     allowedBy: z.string().min(1),
     at: z.iso.datetime({ offset: true }),

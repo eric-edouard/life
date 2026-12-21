@@ -274,7 +274,8 @@ permission. Each tool's description says what it is for, within 600 characters (
   non-secret phone pairing code, QR, one-time login code, or LINE's remembered Mac form PIN; never installs bridges or takes app keys,
   cookies or passwords), `mint_pairing_code` (`mintPairingCode`,
   `host/http/oauth.ts`: mints a fresh 5-minute one-use ordinary-app pairing code, never phone authority, annotated destructive),
-  and a typed card, asked through
+  `sleep_host` (`sleepHostNow`, `host/platform/never-sleep.ts`: with his "Are you sure?", never sleep lifted and his computer put to
+  sleep; his yes of 21 Dec 2026), and a typed card, asked through
   `submit_request_for_owner`'s `typed` part and answered through `answer_request_for_owner`. `fetch("chat:<source>|<chat>")` (a `life:`
   link in Life's words) opens the chat as agents read it (`read_chat_history`), never a Messaging read.
 - Settings' writes outside the gate, owner's token only (or the main session at its agent tool server on his words): `open_mac_setup_step`

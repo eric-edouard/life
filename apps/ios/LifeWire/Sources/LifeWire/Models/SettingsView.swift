@@ -322,9 +322,20 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     /// while only his computer reaches it, or outside Devices and pairing.
     public let connectorAddress: URL?
     public let profile: ProfileSummary?
+    /// What never sleep is doing on his computer now (Your Mac's live line); nil outside that section.
+    public let hostPower: HostPower?
+
+    /// `read_settings`' `hostPower` (`readHostPower`, `host/platform/never-sleep.ts`).
+    public struct HostPower: Decodable, Sendable, Equatable {
+        /// `on`, `off`, `battery` (lifted on a low battery), `heat`, `needsGrant` (the Mac's password step not done).
+        public let state: String
+        public let isHeld: Bool
+        public let isOnBattery: Bool?
+        public let battery: Int?
+    }
 
     private enum CodingKeys: String, CodingKey {
-        case version, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile
+        case version, sections, settings, macSteps, macStepWords, pairedApps, connectorAddress, profile, hostPower
     }
 
     public init(from decoder: any Decoder) throws {
@@ -336,6 +347,7 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
         connectorAddress = try c.decodeIfPresent(String.self, forKey: .connectorAddress).flatMap(URL.init(string:))
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
+        hostPower = try c.decodeIfPresent(HostPower.self, forKey: .hostPower)
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn

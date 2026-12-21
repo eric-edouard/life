@@ -264,7 +264,7 @@ struct SettingsScreen: View {
         "general": "gearshape", "notifications": "bell", "messaging": "bubble.left.and.bubble.right",
         "appearance": "circle.lefthalf.filled", "todosAndCalendar": "checklist", "payments": "creditcard",
         "pendant": "waveform", "sources": "tray.full", "ai": "cpu", "agents": "person.2",
-        "profile": "person.crop.circle", "devicesAndPairing": "iphone", "mac": "laptopcomputer",
+        "profile": "person.crop.circle", "devicesAndPairing": "iphone", "host": "laptopcomputer",
         "developer": "hammer",
     ]
 }

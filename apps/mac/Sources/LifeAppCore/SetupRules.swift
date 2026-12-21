@@ -11,6 +11,7 @@ public enum SetupStep: String, Sendable {
     case sources
     case messaging
     case far
+    case power
     case backup
     case pair
     case address

@@ -50,8 +50,8 @@
       "title": "Devices and pairing"
     },
     {
-      "id": "mac",
-      "title": "Mac"
+      "id": "host",
+      "title": "Your Mac"
     },
     {
       "id": "developer",
@@ -1485,7 +1485,7 @@
       "key": "updateChecks",
       "label": "Update checks",
       "rules": [],
-      "section": "mac",
+      "section": "host",
       "value": true
     },
     {
@@ -1503,7 +1503,7 @@
       "key": "openAtLogin",
       "label": "Open at login",
       "rules": [],
-      "section": "mac",
+      "section": "host",
       "value": true
     },
     {
@@ -1522,7 +1522,7 @@
       "key": "backup",
       "label": "Backup",
       "rules": [],
-      "section": "mac",
+      "section": "host",
       "value": true
     },
     {

@@ -1171,13 +1171,13 @@
   {
     "key": "agentService.keepAwake",
     "label": "Keep awake while agents work",
-    "caption": "Keep your computer awake while an agent turn is running",
-    "section": "agents",
+    "caption": "Keep your computer awake while an agent works",
+    "section": "host",
     "default": true,
     "info": {
       "title": "Keep awake while agents work",
-      "what": "Prevents your computer from idling to sleep while an embedded agent turn is active.",
-      "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns.",
+      "what": "Holds off idle sleep while an agent turn runs, even when never sleep is off.",
+      "effect": "With never sleep on, your computer stays awake anyway. With it off, turning this off too lets normal sleep interrupt a running turn.",
       "default": "On."
     }
   },
@@ -1380,9 +1380,25 @@
     "macStep": "reach"
   },
   {
+    "key": "host.neverSleep",
+    "label": "Never sleep",
+    "caption": "Keeps Life reachable from your phone, lid closed included",
+    "section": "host",
+    "default": true,
+    "rules": ["typed", "disable"],
+    "info": {
+      "title": "Never sleep",
+      "what": "Keeps your computer awake all the time, even with its lid closed, so your phone and your agents always reach Life.",
+      "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10% or it gets too hot, and comes back once it's charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
+      "default": "On, chosen during setup, because Life works best as an always-on host.",
+      "note": "On a Mac, this needs your password once, on the Mac."
+    },
+    "macStep": "power"
+  },
+  {
     "key": "updateChecks",
     "label": "Update checks",
-    "section": "mac",
+    "section": "host",
     "default": true,
     "info": {
       "title": "Update checks",
@@ -1395,7 +1411,7 @@
   {
     "key": "openAtLogin",
     "label": "Open at login",
-    "section": "mac",
+    "section": "host",
     "default": true,
     "info": {
       "title": "Open at login",
@@ -1407,7 +1423,7 @@
   {
     "key": "backup",
     "label": "Backup",
-    "section": "mac",
+    "section": "host",
     "rules": ["disable"],
     "kept": {
       "object": "backup",

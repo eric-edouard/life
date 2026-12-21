@@ -355,6 +355,8 @@ Screen capture in composer (Current screen in the field's +), Pendant light off 
 may keep a faint glow, asked with "Are you sure?" since people nearby can no longer tell it records) and the component
 gallery; a debug build adds the raw capture dump (his picks of 19 Dec 2026).
 
+Settings → Your Mac ("Your computer" on Windows) opens with "Right now": what never sleep is doing (Always on, Sleeping allowed: low battery or too hot, Sleeps as usual, or Never sleep needs your password on the computer) with the power source and battery, and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Below it: Never sleep (on by default; on a Mac its password step is a Mac step), Keep awake while agents work, Update checks, Open at login, Backup and the Mac's permission steps. Setup on the Mac asks "Keep your Mac always on?" after "How far back", Always on picked, and asks macOS' password once; Windows skips the page (on, no password).
+
 Settings → Devices and pairing opens with "Connect an assistant": the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp` on Life's web address) with a copy button, and a "Get a pairing code" button (`mint_pairing_code`, his phone's token only) that mints a fresh one-use 5-minute code for an ordinary app right on the phone, shown large with Copy and its expiry, disabled while out of reach. With no web address yet it says assistants can't reach Life.
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.

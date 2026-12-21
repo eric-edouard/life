@@ -64,6 +64,7 @@ import {
 import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { readHostPower } from "../platform/never-sleep";
 import {
   cancelEmbedderModelDownload,
   retryEmbedderModelDownload,
@@ -630,7 +631,9 @@ async function readDestinationAccess(
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
-  windows = hostPlatform.windows
+  windows = hostPlatform.windows,
+  readPower: () => Promise<unknown> = () =>
+    readHostPower(hostPlatformFor(windows).power)
 ) {
   const platform = hostPlatformFor(windows);
   const { words } = platform;
@@ -752,6 +755,8 @@ export async function readSettingsView(
       pairedApps: readPairedApps(),
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    // What never sleep is doing now (Your Mac / Your PC's live line).
+    ...(includes("host") && { hostPower: await readPower() }),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||

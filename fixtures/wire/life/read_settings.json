@@ -41,10 +41,18 @@
       "status": "needed"
     },
     {
+      "label": "Never sleep setup",
+      "caption": "Lets Life keep your computer awake with its lid closed",
+      "id": "power",
+      "section": "host",
+      "canOpen": true,
+      "status": "needed"
+    },
+    {
       "label": "Backup setup",
       "caption": "Keeps an encrypted copy of your memory",
       "id": "backup",
-      "section": "mac",
+      "section": "host",
       "canOpen": true,
       "status": "broken"
     },
@@ -52,7 +60,7 @@
       "label": "Full Disk Access",
       "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
       "id": "permission:full_disk_access",
-      "section": "mac",
+      "section": "host",
       "canOpen": false,
       "status": "needed"
     },
@@ -60,7 +68,7 @@
       "label": "Accessibility",
       "caption": "Lets Life react, reply, and edit in Messages",
       "id": "permission:accessibility",
-      "section": "mac",
+      "section": "host",
       "canOpen": false,
       "status": "needed"
     },
@@ -68,7 +76,7 @@
       "label": "Calendars",
       "caption": "Reads your schedule and saves appointments",
       "id": "permission:calendars",
-      "section": "mac",
+      "section": "host",
       "canOpen": false,
       "status": "needed"
     },
@@ -76,7 +84,7 @@
       "label": "Contacts",
       "caption": "Matches phone numbers and emails to people",
       "id": "permission:contacts",
-      "section": "mac",
+      "section": "host",
       "canOpen": false,
       "status": "needed"
     },
@@ -84,7 +92,7 @@
       "label": "Photos",
       "caption": "Lets Life describe photos for your memory",
       "id": "permission:photos",
-      "section": "mac",
+      "section": "host",
       "canOpen": false,
       "status": "needed"
     },
@@ -162,6 +170,12 @@
     "languages": [],
     "mayKeep": null
   },
+  "hostPower": {
+    "battery": 80,
+    "isHeld": true,
+    "isOnBattery": false,
+    "state": "on"
+  },
   "sections": [
     {
       "id": "general",
@@ -212,8 +226,8 @@
       "title": "Devices and pairing"
     },
     {
-      "id": "mac",
-      "title": "Mac"
+      "id": "host",
+      "title": "Your Mac"
     },
     {
       "id": "developer",
@@ -2224,22 +2238,59 @@
       "value": true
     },
     {
-      "caption": "Keep your computer awake while an agent turn is running",
+      "caption": "Keep your computer awake while an agent works",
       "control": {
         "kind": "switch"
       },
       "default": true,
       "info": {
         "default": "On.",
-        "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns after the next restart.",
+        "effect": "With never sleep on, your computer stays awake anyway. With it off, turning this off too lets normal sleep interrupt a running turn.",
         "title": "Keep awake while agents work",
-        "what": "Prevents your computer from idling to sleep while an embedded agent turn is active."
+        "what": "Holds off idle sleep while an agent turn runs, even when never sleep is off."
       },
       "isChanged": false,
       "key": "agentService.keepAwake",
       "label": "Keep awake while agents work",
+      "section": "host",
+      "value": true
+    },
+    {
+      "caption": "Compact Codex thread context beside active turns",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On.",
+        "effect": "Applies to Codex turns only so Claude sessions keep their tool hooks intact. Takes effect on the next turn.",
+        "title": "Background compaction",
+        "what": "Compacts long Codex thread context asynchronously beside active turns instead of stalling mid-turn."
+      },
+      "isChanged": false,
+      "key": "agentService.backgroundCompaction",
+      "label": "Background compaction",
       "section": "agents",
       "value": true
+    },
+    {
+      "caption": "Let T3 update installed provider CLIs automatically when idle",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off.",
+        "effect": "Updates your native provider CLI installs in the background without prompting.",
+        "title": "Auto-update agent CLIs",
+        "what": "Allows the embedded T3 server to install newer versions of your provider CLIs (such as Codex or Claude Code) automatically when idle."
+      },
+      "isChanged": false,
+      "key": "agentService.autoUpdateProviders",
+      "label": "Auto-update agent CLIs",
+      "rules": ["leaves"],
+      "section": "agents",
+      "value": false
     },
     {
       "choices": [
@@ -2686,6 +2737,30 @@
       "value": "https://life.example.test"
     },
     {
+      "caption": "Keeps Life reachable from your phone, lid closed included",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On, chosen during setup, because Life works best as an always-on host.",
+        "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10% or it gets too hot, and comes back once it's charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
+        "note": "On a Mac, this needs your password once, on the Mac.",
+        "title": "Never sleep",
+        "what": "Keeps your computer awake all the time, even with its lid closed, so your phone and your agents always reach Life."
+      },
+      "isChanged": false,
+      "key": "host.neverSleep",
+      "label": "Never sleep",
+      "macStep": {
+        "id": "power",
+        "status": "needed"
+      },
+      "rules": ["typed", "disable"],
+      "section": "host",
+      "value": true
+    },
+    {
       "control": {
         "kind": "switch"
       },
@@ -2700,7 +2775,7 @@
       "isChanged": false,
       "key": "updateChecks",
       "label": "Update checks",
-      "section": "mac",
+      "section": "host",
       "value": true
     },
     {
@@ -2717,7 +2792,7 @@
       "isChanged": false,
       "key": "openAtLogin",
       "label": "Open at login",
-      "section": "mac",
+      "section": "host",
       "value": true
     },
     {
@@ -2740,7 +2815,7 @@
         "status": "broken"
       },
       "rules": ["disable"],
-      "section": "mac",
+      "section": "host",
       "value": true
     },
     {

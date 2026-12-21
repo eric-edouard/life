@@ -4,8 +4,11 @@
 import SETUP_CATALOG from "./setup-catalog.js";
 import { cleanPhone, E164, pageNow } from "./setup-steps.js";
 
-/** Windows setup follows the shared catalog order (`backup -> address -> pair`), skipping Mac-only `messaging`. */
-export const STEPS = SETUP_CATALOG.pages.filter((id) => id !== "messaging");
+/** Windows setup follows the shared catalog order (`backup -> address -> pair`), skipping Mac-only `messaging` and `power`
+ * (never sleep needs no password on Windows: it is on from the start, his to turn off in Settings). */
+export const STEPS = SETUP_CATALOG.pages.filter(
+  (id) => id !== "messaging" && id !== "power"
+);
 /** The languages setup offers, in the design's order. */
 export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
 /** The three answers of "How far back", by the range's place (the helper offers exactly these three). */

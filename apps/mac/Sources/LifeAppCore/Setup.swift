@@ -83,6 +83,10 @@ public final class Setup {
     public internal(set) var far: String?
     /// What the helper said when it refused a settings write: the step that asked shows it.
     public internal(set) var saveWhy: String?
+    /// Never sleep: his answer once given (`host.neverSleep` in the settings), and whether the pick shows on.
+    public internal(set) var neverSleepAnswered: Bool?
+    public var keepsAwake = true
+    public internal(set) var grantingNeverSleep = false
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
@@ -270,6 +274,7 @@ public final class Setup {
         hasBackup = ready
         configuredEngine = read.engine
         sources = read.sources ?? []
+        neverSleepAnswered = read.host?.neverSleep
         if refreshVoice && becameReady {
             await refreshVoiceConfiguration()
         }
@@ -392,6 +397,7 @@ public final class Setup {
         case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
+        case .power: return neverSleepAnswered != nil
         case .backup: return hasBackup && backupKey == nil
         case .address: return address.shown == nil
         // Only ever opened from outside (a Mac step, the menu): never a step of the first setup.

@@ -1,4 +1,7 @@
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { removeRunKey } from "./launch-at-login";
+import { WINDOWS_POWER } from "./power-windows";
 
 // Velopack's hooks: its installer and updater run the app with `--veloapp-install`, `--veloapp-updated`,
 // `--veloapp-obsolete` or `--veloapp-uninstall` first. The supervisor does only that hook's work and ends at once, before
@@ -10,15 +13,27 @@ const velopackHookOf = (args: string[]) =>
 
 /**
  * Runs the hook and says whether this start was one: uninstalling takes Life out of the Run key, so nothing starts it
- * again; the others have nothing to do but let the installer's files land.
+ * again, and puts his power plan back as it was before never sleep; the others have nothing to do but let the
+ * installer's files land.
  */
-export function runVelopackHook(
+export async function runVelopackHook(
   args: string[],
-  remove: () => void = removeRunKey
+  remove: () => void | Promise<void> = removeLife
 ) {
   const hook = velopackHookOf(args);
   if (hook === "--veloapp-uninstall") {
-    remove();
+    await remove();
   }
   return hook !== undefined;
+}
+
+async function removeLife() {
+  try {
+    removeRunKey();
+  } finally {
+    // His plan back even if the run key failed to go; a failed restore is logged, never stops the uninstall.
+    await WINDOWS_POWER.revoke().catch((error: unknown) => {
+      log("windows.never-sleep.restore-failed", { error: errorOf(error) });
+    });
+  }
 }

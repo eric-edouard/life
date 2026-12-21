@@ -20,6 +20,10 @@
       "label": "Backup setup",
       "caption": "Keeps an encrypted copy of your memory"
     },
+    "power": {
+      "label": "Never sleep setup",
+      "caption": "Lets Life keep your computer awake with its lid closed"
+    },
     "pair": {
       "label": "Pair an app",
       "caption": "Shows a code to connect another phone or app"

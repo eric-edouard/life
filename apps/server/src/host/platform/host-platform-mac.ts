@@ -7,6 +7,7 @@ import { macCloudFolders } from "./backup-mac";
 import { isCapableHere, readComputerOnMac } from "./computer-mac";
 import type { HostPlatform } from "./host-platform-contract";
 import { MAC_JOBS } from "./launchd-mac";
+import { MAC_POWER } from "./power-mac";
 
 const SETUP_LINK = "life-setup";
 
@@ -36,6 +37,7 @@ export const MAC_HOST: HostPlatform = {
     await execOk(["open", `${SETUP_LINK}://${step.page}`]);
   },
   pairAddress: (read) => read(),
+  power: MAC_POWER,
   readBackupPassword: async (command) => {
     const result = await exec(["sh", "-c", command]);
     return result.code === 0 ? result.stdout.trim() || undefined : undefined;

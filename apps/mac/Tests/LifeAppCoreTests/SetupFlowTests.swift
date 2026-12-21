@@ -154,8 +154,8 @@ struct SetupReplayGateway: WebAddressGateway {
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
         await setup.address.read()
-        // Started: "you" is answered. Not answered yet: the AI (not working), far (no pick), the copy (none).
-        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .backup, .address, .pair])
+        // Started: "you" is answered. Not answered yet: the AI (not working), far (no pick), never sleep, the copy (none).
+        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .power, .backup, .address, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)

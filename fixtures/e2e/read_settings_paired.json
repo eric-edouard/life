@@ -22,7 +22,7 @@
       "canOpen": false,
       "caption": "Keeps an encrypted copy of your memory",
       "id": "backup",
-      "section": "mac",
+      "section": "host",
       "status": "broken"
     },
     {
@@ -30,7 +30,7 @@
       "canOpen": false,
       "caption": "Reads your Messages, Notes, Mail, and WhatsApp",
       "id": "permission:full_disk_access",
-      "section": "mac",
+      "section": "host",
       "status": "needed"
     },
     {
@@ -38,7 +38,7 @@
       "canOpen": false,
       "caption": "Lets Life react, reply, and edit in Messages",
       "id": "permission:accessibility",
-      "section": "mac",
+      "section": "host",
       "status": "needed"
     },
     {
@@ -46,7 +46,7 @@
       "canOpen": false,
       "caption": "Reads your schedule and saves appointments",
       "id": "permission:calendars",
-      "section": "mac",
+      "section": "host",
       "status": "needed"
     },
     {
@@ -54,7 +54,7 @@
       "canOpen": false,
       "caption": "Matches phone numbers and emails to people",
       "id": "permission:contacts",
-      "section": "mac",
+      "section": "host",
       "status": "needed"
     },
     {
@@ -62,7 +62,7 @@
       "canOpen": false,
       "caption": "Lets Life describe photos for your memory",
       "id": "permission:photos",
-      "section": "mac",
+      "section": "host",
       "status": "needed"
     }
   ],
@@ -100,7 +100,7 @@
     { "id": "agents", "title": "Agents" },
     { "id": "profile", "title": "Profile" },
     { "id": "devicesAndPairing", "title": "Devices and pairing" },
-    { "id": "mac", "title": "Mac" }
+    { "id": "host", "title": "Your Mac" }
   ],
   "settings": [
     {

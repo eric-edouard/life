@@ -26,6 +26,7 @@ export const SETUP_PAGES = [
   "langs",
   "messaging",
   "pair",
+  "power",
   "sources",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
@@ -39,6 +40,7 @@ const SETUP_ORDER = [
   "sources",
   "messaging",
   "far",
+  "power",
   "backup",
   "address",
   "pair",
@@ -142,9 +144,10 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("google", "sources", { page: "sources" }),
   stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),
-  stepOf("backup", "mac", { page: "backup" }),
+  stepOf("power", "host", { page: "power" }),
+  stepOf("backup", "host", { page: "backup" }),
   ...PERMISSION_STEPS.map((p) =>
-    stepOf(`permission:${p}`, "mac", { permission: p })
+    stepOf(`permission:${p}`, "host", { permission: p })
   ),
 ];
 
