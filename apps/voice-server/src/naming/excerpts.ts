@@ -57,8 +57,9 @@ function wantedTurns(db: Db, jobId: string, parsed: ParsedTranscript) {
     .flatMap((turn, index) => {
       const assignment = speakerOf(assignments, turn.speakerId, index);
       const range = sampleRange(parsed, index);
-      return turn.speakerId &&
-        range &&
+      return turn.speakerId !== null &&
+        turn.speakerId !== "" &&
+        range !== null &&
         !isRejected(assignment) &&
         !sampled.has(index)
         ? [{ index, range, speaker: turn.speakerId }]
@@ -84,16 +85,22 @@ export const mayHear = (
     objectKey: string | null;
   }
 ) =>
-  !!job.objectKey &&
+  job.objectKey !== null &&
+  job.objectKey !== "" &&
   isBlockKey(job.objectKey) &&
-  !!job.map &&
+  job.map !== null &&
   !touchesQuiet(db, job.map);
 
 // The job whose audio the speech service may hear (`mayHear`). "never" for any other (an old job's, or one
 // with dictation or playback in it); null when there is nothing to cut (no audio, or cut already).
 function audioToCut(db: Db, jobId: string) {
   const row = readJobExcerptAudio(db, jobId);
-  if (!row?.objectKey || row.cutAt) {
+  if (
+    row === undefined ||
+    row.objectKey === null ||
+    row.objectKey === "" ||
+    (row.cutAt !== null && row.cutAt !== "")
+  ) {
     return null;
   }
   return mayHear(db, row) ? { ...row, objectKey: row.objectKey } : "never";
@@ -139,8 +146,10 @@ export function excerptSampler(
   ): Promise<Awaited<ReturnType<typeof embedRanges>>> {
     const ready = await early.get(jobId);
     early.delete(jobId);
-    const missing = ranges.filter((r) => !ready?.has(rangeKey(r)));
-    if (ready && isHeld()) {
+    const missing = ranges.filter(
+      (r) => ready === undefined || !ready.has(rangeKey(r))
+    );
+    if (ready !== undefined && isHeld()) {
       return null;
     }
     const result =
@@ -227,9 +236,10 @@ export function excerptSampler(
     // A later clean reference can resolve the earlier voice through the existing nearby match.
     // Speaker labels alone never carry identity between jobs.
     if (
-      wakeJob &&
+      wakeJob !== undefined &&
+      wakeJob !== "" &&
       wakeJob !== jobId &&
-      samples.length &&
+      samples.length > 0 &&
       holdingConversations(db, wakeJob).includes(conversationId)
     ) {
       recognize(db, wakeJob);
@@ -255,18 +265,28 @@ export function excerptSampler(
     }
     const transcript = loadTranscript(db, jobId);
     const [conversationId] = holdingConversations(db, jobId);
-    if (!(transcript && conversationId)) {
+    if (
+      transcript === null ||
+      conversationId === undefined ||
+      conversationId === ""
+    ) {
       return null;
     }
     const wanted = wantedTurns(db, jobId, transcript.parsed);
     if (wanted.length === 0) {
       return done(jobId);
     }
-    const ogg = await audio.get(cuttable.objectKey).catch(() => undefined);
-    if (ogg === undefined) {
+    let ogg: Uint8Array | null;
+    try {
+      ogg = await audio.get(cuttable.objectKey);
+    } catch (error: unknown) {
+      record(db, "excerpts.audio_unreachable", {
+        error: String(error),
+        job: jobId,
+      });
       return null;
     }
-    if (!ogg) {
+    if (ogg === null) {
       record(db, "excerpts.skipped", { job: jobId, reason: "no_audio" });
       return done(jobId);
     }
@@ -294,10 +314,19 @@ export function excerptSampler(
     const ranges = wantedTurns(db, jobId, predicted).map(({ range }) =>
       excerptRange(range)
     );
-    const ogg = ranges.length
-      ? await audio.get(cuttable.objectKey).catch(() => undefined)
-      : undefined;
-    if (!ogg) {
+    let ogg: Uint8Array | null = null;
+    if (ranges.length > 0) {
+      try {
+        ogg = await audio.get(cuttable.objectKey);
+      } catch (error: unknown) {
+        record(db, "excerpts.audio_unreachable", {
+          error: String(error),
+          job: jobId,
+        });
+        return null;
+      }
+    }
+    if (ogg === null || ogg.length === 0) {
       return null;
     }
     const result = await embedRanges(

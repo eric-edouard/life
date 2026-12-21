@@ -9732,14 +9732,6 @@
       "count": 2
     }
   },
-  "apps/voice-server/src/naming/excerpts.ts": {
-    "life/no-silent-catch": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 5
-    }
-  },
   "apps/voice-server/src/naming/naming-cache.test.ts": {
     "bun:test/no-conditional-expect": {
       "count": 4

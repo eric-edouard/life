@@ -17,6 +17,11 @@ const profiles: Profile[] = [
     personId: "clara",
   },
 ];
+const ownerProfile = profiles[0];
+const claraProfile = profiles[1];
+if (ownerProfile === undefined || claraProfile === undefined) {
+  throw new Error("profiles fixture");
+}
 
 // A turn's sample at `owner` to his profile and `other` to Clara's.
 const turnAt = (owner: number, other: number, durationSeconds: number) => ({
@@ -139,7 +144,7 @@ test("on a fresh install, where only the owner has a profile, his short turns ke
   const alone = (score: number, seconds: number) =>
     decide(
       { samples: [turnAt(score, 0.2, seconds)], vector: null },
-      { people: [profiles[0]!], strangerConversations: [], strangers: [] }
+      { people: [ownerProfile], strangerConversations: [], strangers: [] }
     ).turns.map((t) => t.personId);
   expect(alone(0.55, 3)).toEqual(["owner"]);
   expect(alone(0.58, 5)).toEqual(["owner"]);
@@ -149,7 +154,7 @@ test("on a fresh install, where only the owner has a profile, his short turns ke
   expect(alone(0.61, 10)).toEqual(["owner"]);
   const lone = decide(
     { samples: [turnAt(0.2, 0.55, 3)], vector: null },
-    { people: [profiles[1]!], strangerConversations: [], strangers: [] }
+    { people: [claraProfile], strangerConversations: [], strangers: [] }
   ).turns;
   expect(lone).toEqual([]);
 });
@@ -159,7 +164,7 @@ test("on a fresh install a short turn more like a stranger than the owner stays 
   const turns = decide(
     { samples: [sample], vector: null },
     {
-      people: [profiles[0]!],
+      people: [ownerProfile],
       strangerConversations: ["x"],
       strangers: [[0, 0, 1]],
     }
