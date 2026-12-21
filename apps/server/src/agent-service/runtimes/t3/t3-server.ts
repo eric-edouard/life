@@ -191,9 +191,6 @@ export function embeddedT3FilesOf(
   };
 }
 
-/** The private base folder: T3's own home (`--base-dir`), never a personal T3's `~/.t3`. */
-export { EMBEDDED_T3_BASE };
-
 /**
  * The only variables of Life's environment the server sees beside the agents' (`agentEnv`, `agentEnvOf`); everything
  * else (Life's keys, the Keychain's secrets the app hands the helper) stays out. T3's instances sign in on their own.

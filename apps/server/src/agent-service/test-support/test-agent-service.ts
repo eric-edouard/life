@@ -85,13 +85,6 @@ export const flush = async (): Promise<void> => {
   }
 };
 
-/** Turns the event loop until `isDone`, with no sleep: a test that never gets there ends at its timeout. */
-export const turnsUntil = async (isDone: () => boolean): Promise<void> => {
-  while (!isDone()) {
-    await nextTurn();
-  }
-};
-
 export const advance = (ms: number) =>
   setSystemTime(new Date(clock().getTime() + ms));
 export const ahead = (ms: number) => iso(clock().getTime() + ms);
