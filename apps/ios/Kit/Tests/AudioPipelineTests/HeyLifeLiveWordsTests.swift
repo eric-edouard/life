@@ -426,6 +426,23 @@ private func page(
     #expect(hearings.count == 0)
 }
 
+@Test func verifiedSpeechRequiresTheMissingMiddlePageEvenWhenItArrivesLast() async {
+    for filled in [false, true] {
+        let live = HeyLifeLiveWords(every: .seconds(60))
+        let hearings = Hearings()
+        let ask = UUID()
+        live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+        page(live, at: 1, pageIndex: 100)
+        page(live, at: 3, pageIndex: 102)
+        if filled { page(live, at: 3, lag: 1, pageIndex: 101) }
+        let verdicts = Verdicts("Hey Life, check the list")
+        let text = await live.verifiedWords(ask: ask, within: .seconds(30), verify: verdicts.verify)
+        #expect(text == (filled ? "Hey Life, check the list" : nil))
+        #expect(verdicts.asked.withLock { $0.count } == (filled ? 1 : 0))
+        live.reset()
+    }
+}
+
 @Test func initialShortQuestionInTriggeringPageReachesVerifierWithExactTrimmedBounds() async throws {
     // Preview never resolves: the seeded triggering page alone must reach verification with conservative bounds.
     let live = HeyLifeLiveWords(every: .seconds(60))

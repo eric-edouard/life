@@ -263,6 +263,11 @@ public final class HeyLifeLiveWords: Sendable {
             guard state.isEnabled, var now = state.listened, now.ask == ask, !now.isStopped, !now.packets.isEmpty,
                 let bounds = Self.bounds(of: now.packets)
             else { return nil }
+            // Muxing joins packets without silence. A missing word can reverse an instruction.
+            // Allow one packet of clock jitter, then leave the request to the ordinary spoken path.
+            for (left, right) in zip(now.packets, now.packets.dropFirst()) {
+                guard right.startMs - left.endMs <= DeviceKind.packetMillis else { return nil }
+            }
             state.nextGeneration += 1
             let generation = state.nextGeneration
             now.isListening = false

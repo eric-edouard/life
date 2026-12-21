@@ -152,10 +152,19 @@ export function heyLifeSamplesOf(
   }
   const turnOf = (w: { end: number; start: number }) => {
     const middle = (w.start + w.end) / 2;
-    const at = heard.turns.findIndex(
-      (t) => t.start - WORD_SLACK <= middle && middle <= t.end + WORD_SLACK
-    );
-    return at === -1 ? null : at;
+    // A neighbouring turn's timing slack must never absorb a different speaker's word.
+    // Use slack only in a gap. Ambiguous coverage stays on the ordinary spoken path.
+    for (const margin of [0, WORD_SLACK]) {
+      let match: number | null = null;
+      for (const [index, turn] of heard.turns.entries()) {
+        if (middle >= turn.start - margin && middle <= turn.end + margin) {
+          if (match !== null) return null;
+          match = index;
+        }
+      }
+      if (match !== null) return match;
+    }
+    return null;
   };
   const owned: number[] = [];
   for (const w of words) {

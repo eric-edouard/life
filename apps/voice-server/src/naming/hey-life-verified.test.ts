@@ -174,6 +174,28 @@ describe("hey-life-verified: what the transcript alone decides", () => {
     expect(heyLifeSamplesOf(crossSpeakerSplit)).toEqual({ why: "no_wake" });
   });
 
+  it("never assigns a guest's last word to the previous speaker through timing slack", () => {
+    const words = [...said(0, "Hey Life, send it"), spokenWord(4, "now")];
+    const owner = turn("0", 0, 4);
+    const guest = turn("1", 4, 4.4);
+    for (const turns of [
+      [owner, guest],
+      [guest, owner],
+    ]) {
+      expect(heyLifeSamplesOf(heardOf(turns, words))).toEqual({
+        why: "no_clean_sample",
+      });
+    }
+    for (const turns of [
+      [turn("0", 0, 4.3), guest],
+      [owner, turn("1", 4.3, 5)],
+    ]) {
+      expect(heyLifeSamplesOf(heardOf(turns, words))).toEqual({
+        why: "words_outside_turns",
+      });
+    }
+  });
+
   it("is not verified when a turn of his is under 1.5 s of clean speech", () => {
     const heard = heardOf([turn("0", 0, 1.2)], said(0, "Hey Life, go"));
     expect(heyLifeSamplesOf(heard)).toEqual({ why: "no_clean_sample" });
