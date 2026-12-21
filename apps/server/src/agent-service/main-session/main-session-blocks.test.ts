@@ -488,6 +488,9 @@ describe("visual block", () => {
           t.fake.hear(r, { kind: "words", text: text.slice(i, i + 11) });
         }
       });
+      expect(lines.filter((l) => l.kind === "block_loading")).toEqual([
+        { kind: "block_loading", type: "visual" },
+      ]);
       expect(lines.filter((l) => l.kind === "block")).toEqual([
         { block: expectedBody, kind: "block", type: "visual" },
       ]);

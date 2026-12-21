@@ -8,6 +8,8 @@ enum MainSessionLine: Equatable {
     case thinking(entry: Int?, replyEntry: Int?)
     case step(verb: String, what: String)
     case words(String)
+    /// A block's opening fence just started streaming (e.g. `visual`), so the phone can show a calm loading canvas.
+    case blockLoading(String)
     /// A block Life checked: the words after it are a new stretch (the block itself shows in the settled answer).
     case block
     case reaction(String)
@@ -24,6 +26,9 @@ enum MainSessionLine: Equatable {
         case "step": self = .step(verb: o["verb"] as? String ?? "", what: o["what"] as? String ?? "")
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)
         case "reaction": guard let with = o["with"] as? String else { return nil }; self = .reaction(with)
+        case "block_loading":
+            guard let type = o["type"] as? String else { return nil }
+            self = .blockLoading(type)
         case "block": self = .block
         case "face_id":
             guard let ref = o["ref"] as? String, let cardVersion = o["cardVersion"] as? String else { return nil }

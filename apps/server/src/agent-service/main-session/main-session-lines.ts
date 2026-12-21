@@ -14,6 +14,7 @@ import type {
   VisualBody,
 } from "../../wire/answer-blocks";
 import {
+  BLOCKS,
   blockRefsOf,
   blockSourceOf,
   blockSplitter,
@@ -493,6 +494,15 @@ export function hearAnswer(
         parts.push(`\`\`\`life:${b.kind}\n${JSON.stringify(b.body)}\n\`\`\`\n`);
         refs.push(...blockRefsOf(b));
         say({ block: b.body, kind: "block", type: b.kind });
+      }),
+    opening: (kind) =>
+      inOrder(() => {
+        if (
+          kind === "visual" &&
+          (catalog === undefined || catalog >= BLOCKS.visual.since)
+        ) {
+          say({ kind: "block_loading", type: "visual" });
+        }
       }),
     words: (text) =>
       inOrder(() => {

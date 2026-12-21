@@ -85,6 +85,8 @@ public final class LiveAnswer {
     public var words: [String] = []
     /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
+    /// True while a `life:visual` block is actively streaming from the model before its closing fence lands.
+    public var isVisualLoading = false
     /// A Face ID check this answer confirms in place, once Life asked one.
     public var faceID: InlineFaceID?
     public init() {}
@@ -1174,14 +1176,20 @@ public final class LifeThread {
             if answer.progress == .sending || answer.progress == .received { answer.progress = stage }
         case .thinking: (answer.progress, answer.step) = (.thinking, nil)
         case .step(let verb, let what):
-            (answer.progress, answer.step, answer.isPastStep) = (.thinking, .init(verb: verb, what: what), true)
+            (answer.progress, answer.step, answer.isPastStep, answer.isVisualLoading) = (
+                .thinking, .init(verb: verb, what: what), true, false
+            )
         case .words(let text):
             guard !text.isEmpty else { return }
             let startsRun: Bool = answer.isPastStep && answer.words.last?.isEmpty == false
             if answer.words.isEmpty || startsRun { answer.words.append("") }
-            (answer.isPastStep, answer.step) = (false, nil)
+            (answer.isPastStep, answer.step, answer.isVisualLoading) = (false, nil, false)
             answer.words[answer.words.count - 1] += text
-        case .block: answer.words.append("")
+        case .blockLoading(let type):
+            if type == "visual" { answer.isVisualLoading = true }
+        case .block:
+            answer.isVisualLoading = false
+            answer.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         // One check per card: a replayed line keeps the row where it is.
         case .faceID(let ref, let cardVersion) where answer.faceID?.ref != ref:

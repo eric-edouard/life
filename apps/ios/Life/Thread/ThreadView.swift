@@ -541,6 +541,10 @@ private struct EntryView: View {
                     }
                     .disabled(true).allowsHitTesting(false)
                 }
+                if live.isVisualLoading {
+                    VisualLoadingCanvas()
+                        .appears(Motion.fade)
+                }
                 InlineFaceIDRow(live: live)
                 if live.stage == .reconnecting || live.stage == .offline
                     || ((words.isEmpty || live.isPastStep) && thread.activityID == entry.id)

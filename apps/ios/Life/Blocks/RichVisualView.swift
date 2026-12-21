@@ -3,66 +3,169 @@ import LifeNavigation
 import LifeUI
 import LifeWire
 import SwiftUI
+import UIKit
 import WebKit
 
-/// In-memory height cache keyed by `(contentHash, widthBucket, dynamicTypeSize)` so `LazyVStack` never jumps
-/// when scrolling away from and back to a `RichVisualView`.
+/// Process-wide cached `WKContentRuleList` so `LazyVStack` remounts never re-compile rules asynchronously.
+@MainActor
+private enum RichVisualRuleCache {
+    static var cached: WKContentRuleList?
+
+    static func resolve() async -> WKContentRuleList? {
+        if let cached { return cached }
+        let compiled = await RichVisualWebKit.compileBlockingRules()
+        cached = compiled
+        return compiled
+    }
+}
+
+/// In-memory height cache keyed by both `(contentHash, widthBucket, dynamicTypeSize)` and `contentHash` alone
+/// so frame 1 of a `LazyVStack` remount always gets the exact last-known height before geometry measures.
 @MainActor
 private enum RichVisualHeightCache {
     private static var heights: [String: CGFloat] = [:]
+    private static var fallbackByDigest: [String: CGFloat] = [:]
 
-    static func key(html: String, width: CGFloat, dynamicType: DynamicTypeSize) -> String {
-        let digest = SHA256.hash(data: Data(html.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    static func digest(of html: String) -> String {
+        SHA256.hash(data: Data(html.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func key(digest: String, width: CGFloat, dynamicType: DynamicTypeSize) -> String {
         let bucket = Int((width / 16).rounded()) * 16
         return "\(digest):\(bucket):\(dynamicType)"
     }
 
-    static func height(for key: String) -> CGFloat? { heights[key] }
+    static func height(for key: String, digest: String) -> CGFloat? {
+        heights[key] ?? fallbackByDigest[digest]
+    }
 
-    static func store(_ height: CGFloat, for key: String) {
-        if heights.count > 200 { heights.removeAll(keepingCapacity: true) }
+    static func store(_ height: CGFloat, for key: String, digest: String) {
+        if heights.count > 200 {
+            heights.removeAll(keepingCapacity: true)
+            fallbackByDigest.removeAll(keepingCapacity: true)
+        }
         heights[key] = height
+        fallbackByDigest[digest] = height
+    }
+}
+
+/// In-memory `NSCache` of rendered visual snapshots (auto-evicts under memory pressure, zero disk writes).
+/// Kept permanently behind the `WKWebView` so `LazyVStack` remounts and GPU tile drops never blink black.
+@MainActor
+private enum RichVisualSnapshotCache {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let store = NSCache<NSString, UIImage>()
+        store.countLimit = 24
+        return store
+    }()
+
+    static func key(digest: String, isDark: Bool) -> NSString {
+        "\(digest):\(isDark ? "d" : "l")" as NSString
+    }
+
+    static func image(digest: String, isDark: Bool) -> UIImage? {
+        cache.object(forKey: key(digest: digest, isDark: isDark))
+    }
+
+    static func store(_ image: UIImage, digest: String, isDark: Bool) {
+        cache.setObject(image, forKey: key(digest: digest, isDark: isDark))
     }
 }
 
 /// Bundled local DM Sans `@font-face` CSS (zero network requests), loaded once from the app bundle.
 private enum RichVisualFont {
     static let css: String = {
-        guard let url = Bundle.main.url(forResource: "DMSans", withExtension: "ttf") else { return "" }
-        let data: Data
-        do {
-            data = try Data(contentsOf: url)
-        } catch {
-            return ""
-        }
+        guard let url = Bundle.main.url(forResource: "DMSans", withExtension: "ttf"),
+            let data = try? Data(contentsOf: url)
+        else { return "" }
         let b64 = data.base64EncodedString()
         return
             "@font-face{font-family:'DM Sans';src:url('data:font/ttf;base64,\(b64)') format('truetype');font-weight:200 800;font-style:normal;}"
     }()
 }
 
+/// Calm, zero-text ambient loading canvas shown inline while a `life:visual` block streams from the model.
+/// Softly blends a rounded `18 pt` card into the page background with two slow-drifting darkroom light fields.
+struct VisualLoadingCanvas: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(paused: reduceMotion)) { context in
+            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+            let dx1 = CGFloat(sin(t * 0.72) * 34)
+            let dy1 = CGFloat(cos(t * 0.58) * 18)
+            let dx2 = CGFloat(cos(t * 0.64) * -32)
+            let dy2 = CGFloat(sin(t * 0.52) * -16)
+            let isDark = colorScheme == .dark
+
+            ZStack {
+                Palette.card.opacity(isDark ? 0.66 : 0.72)
+
+                Circle()
+                    .fill(Palette.ai.opacity(isDark ? 0.22 : 0.16))
+                    .frame(width: 220, height: 220)
+                    .blur(radius: 44)
+                    .offset(x: -54 + dx1, y: -26 + dy1)
+
+                Circle()
+                    .fill(Palette.fg.opacity(isDark ? 0.085 : 0.06))
+                    .frame(width: 200, height: 200)
+                    .blur(radius: 42)
+                    .offset(x: 62 + dx2, y: 34 + dy2)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 204)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous))
+            // Soft outer feather keeps the rounded card silhouette while melting its edge gently into the thread.
+            .mask(
+                RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
+                    .fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: .black, location: 0.0),
+                                .init(color: .black.opacity(0.92), location: 0.72),
+                                .init(color: .black.opacity(0.45), location: 1.0),
+                            ],
+                            center: .center,
+                            startRadius: 20,
+                            endRadius: 240
+                        )
+                    )
+            )
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// Isolated offline WebKit renderer for `LifeBlock.Visual` inside `ThreadView`.
 /// Enforces per-visual `.nonPersistent()` store, fail-closed `WKContentRuleList` + CSP + WebRTC lockdown,
-/// `.defaultClient` height & trusted-link bridges, and automatic fallback to `visual.fallback` on error/timeout.
+/// `.defaultClient` height & trusted-link bridges, permanent snapshot backing for zero-blink `LazyVStack`
+/// scrolling, and automatic fallback to `visual.fallback` on real failure/timeout.
 struct RichVisualView: View {
-    private static let watchdogTimeout: Duration = .seconds(2)
-
     let visual: LifeBlock.Visual
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
-    @State private var ruleList: WKContentRuleList?
+    @State private var ruleList: WKContentRuleList? = RichVisualRuleCache.cached
     @State private var lifecycle = RichVisualLifecycle()
+    @State private var initializedDigest: String?
     @State private var measuredHeight: CGFloat?
     @State private var containerWidth: CGFloat = 350
 
+    private var digest: String { RichVisualHeightCache.digest(of: visual.html) }
+
     private var cacheKey: String {
-        RichVisualHeightCache.key(html: visual.html, width: containerWidth, dynamicType: dynamicTypeSize)
+        RichVisualHeightCache.key(digest: digest, width: containerWidth, dynamicType: dynamicTypeSize)
     }
 
     private var effectiveHeight: CGFloat {
-        measuredHeight ?? RichVisualHeightCache.height(for: cacheKey) ?? 120
+        measuredHeight ?? RichVisualHeightCache.height(for: cacheKey, digest: digest) ?? 120
+    }
+
+    private var cachedSnapshot: UIImage? {
+        RichVisualSnapshotCache.image(digest: digest, isDark: colorScheme == .dark)
     }
 
     private var textScale: Double {
@@ -82,40 +185,65 @@ struct RichVisualView: View {
         Group {
             if !RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: lifecycle.failed) {
                 MarkdownView(text: visual.fallback, isAnswer: true)
-            } else if let ruleList {
-                RichVisualWebViewRepresentable(
-                    visual: visual,
-                    ruleList: ruleList,
-                    isDark: colorScheme == .dark,
-                    textScale: textScale,
-                    reloadGeneration: lifecycle.reloadGeneration,
-                    allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
-                    onHeight: { height in
-                        RichVisualHeightCache.store(height, for: cacheKey)
-                        measuredHeight = height
-                        if !lifecycle.hasPainted {
-                            withAnimation(.easeOut(duration: 0.12)) { lifecycle.markPainted() }
-                        }
-                    },
-                    onTrustedLink: { bareRef in
-                        if let url = URL.lifeOpen(bareRef) {
-                            openURL(url)
-                        }
-                    },
-                    onTerminate: {
-                        lifecycle.handleTermination()
-                    },
-                    onFailure: {
-                        lifecycle.markFailed()
+            } else {
+                ZStack(alignment: .topLeading) {
+                    // Always keep the cached snapshot behind the WebView so remounts or GPU tile drops never blink black.
+                    if let snapshot = cachedSnapshot {
+                        Image(uiImage: snapshot)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity, minHeight: effectiveHeight, maxHeight: effectiveHeight)
+                            .clipped()
+                    } else if !lifecycle.hasPainted {
+                        VisualLoadingCanvas()
+                            .frame(height: effectiveHeight)
                     }
-                )
+
+                    if let ruleList {
+                        RichVisualWebViewRepresentable(
+                            visual: visual,
+                            digest: digest,
+                            ruleList: ruleList,
+                            isDark: colorScheme == .dark,
+                            textScale: textScale,
+                            reloadGeneration: lifecycle.reloadGeneration,
+                            allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
+                            onHeight: { height in
+                                RichVisualHeightCache.store(height, for: cacheKey, digest: digest)
+                                var tx = Transaction()
+                                tx.disablesAnimations = true
+                                withTransaction(tx) {
+                                    measuredHeight = height
+                                }
+                            },
+                            onCommittedPaint: {
+                                if !lifecycle.hasPainted {
+                                    if cachedSnapshot != nil {
+                                        lifecycle.markPainted()
+                                    } else {
+                                        withAnimation(.easeOut(duration: 0.2)) { lifecycle.markPainted() }
+                                    }
+                                }
+                            },
+                            onTrustedLink: { bareRef in
+                                if let url = URL.lifeOpen(bareRef) {
+                                    openURL(url)
+                                }
+                            },
+                            onTerminate: {
+                                lifecycle.handleTermination()
+                            },
+                            onFailure: {
+                                lifecycle.markFailed()
+                            }
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(height: effectiveHeight)
+                        .opacity(lifecycle.hasPainted ? 1 : 0)
+                    }
+                }
                 .frame(maxWidth: .infinity)
                 .frame(height: effectiveHeight)
-                .opacity(lifecycle.hasPainted ? 1 : 0)
-            } else {
-                Color.clear
-                    .frame(maxWidth: .infinity)
-                    .frame(height: effectiveHeight)
             }
         }
         .onGeometryChange(for: CGFloat.self) {
@@ -124,28 +252,25 @@ struct RichVisualView: View {
             if width > 0 { containerWidth = width }
         }
         .task(id: visual.html) {
-            lifecycle.resetForNewHTML()
-            measuredHeight = RichVisualHeightCache.height(for: cacheKey)
-            guard let compiled = await RichVisualWebKit.compileBlockingRules() else {
-                lifecycle.markFailed()
-                return
+            if initializedDigest != digest {
+                initializedDigest = digest
+                lifecycle.resetForNewHTML()
+                measuredHeight = RichVisualHeightCache.height(for: cacheKey, digest: digest)
             }
-            ruleList = compiled
+            if ruleList == nil {
+                guard let compiled = await RichVisualRuleCache.resolve() else {
+                    lifecycle.markFailed()
+                    return
+                }
+                ruleList = compiled
+            }
         }
         .task(id: "\(visual.html):\(lifecycle.reloadGeneration)") {
-            await runWatchdog(for: lifecycle.reloadGeneration)
-        }
-    }
-
-    private func runWatchdog(for generation: Int) async {
-        // Fail closed to plain-text fallback if initial load or post-Jetsam reload fails to paint within 2 s.
-        do {
-            try await Task.sleep(for: Self.watchdogTimeout)
-        } catch {
-            return
-        }
-        if !Task.isCancelled {
-            lifecycle.handleTimeout(for: generation)
+            let generation = lifecycle.reloadGeneration
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled {
+                lifecycle.handleTimeout(for: generation)
+            }
         }
     }
 }
@@ -174,25 +299,61 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         var loadedGeneration = -1
         var lastIsDark: Bool?
         var lastTextScale: Double?
+        var digest: String
         var allowedRefs: Set<String>
         var onHeight: (CGFloat) -> Void
+        var onCommittedPaint: () -> Void
         var onTrustedLink: (String) -> Void
         var onTerminate: () -> Void
         var onFailure: () -> Void
+        weak var webView: WKWebView?
+        private var paintTask: Task<Void, Never>?
+        private var snapshotTask: Task<Void, Never>?
 
         init(
+            digest: String,
             allowedRefs: Set<String>,
             onHeight: @escaping (CGFloat) -> Void,
+            onCommittedPaint: @escaping () -> Void,
             onTrustedLink: @escaping (String) -> Void,
             onTerminate: @escaping () -> Void,
             onFailure: @escaping () -> Void
         ) {
+            self.digest = digest
             self.allowedRefs = allowedRefs
             self.onHeight = onHeight
+            self.onCommittedPaint = onCommittedPaint
             self.onTrustedLink = onTrustedLink
             self.onTerminate = onTerminate
             self.onFailure = onFailure
             super.init()
+        }
+
+        /// Wait for WebKit's GPU tile commit after `didFinish` before revealing the WebView over the snapshot.
+        func scheduleCommittedPaint(isDark: Bool) {
+            paintTask?.cancel()
+            paintTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(110))
+                guard !Task.isCancelled, let self else { return }
+                self.onCommittedPaint()
+                self.scheduleSnapshot(isDark: isDark)
+            }
+        }
+
+        func scheduleSnapshot(isDark: Bool) {
+            snapshotTask?.cancel()
+            let keyDigest = digest
+            snapshotTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard !Task.isCancelled, let self, let webView = self.webView,
+                    webView.bounds.width > 0, webView.bounds.height > 0
+                else { return }
+                let config = WKSnapshotConfiguration()
+                config.afterScreenUpdates = true
+                if let image = try? await webView.takeSnapshot(configuration: config) {
+                    RichVisualSnapshotCache.store(image, digest: keyDigest, isDark: isDark)
+                }
+            }
         }
 
         func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -205,6 +366,10 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
                     onTrustedLink(bareRef)
                 }
             }
+        }
+
+        func webView(_: WKWebView, didFinish _: WKNavigation!) {
+            scheduleCommittedPaint(isDark: lastIsDark ?? false)
         }
 
         func webView(
@@ -225,35 +390,43 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_: WKWebView) {
+            paintTask?.cancel()
+            snapshotTask?.cancel()
             onTerminate()
         }
 
-        func webView(_: WKWebView, didFail _: WKNavigation?, withError _: any Error) {
+        func webView(_: WKWebView, didFail _: WKNavigation!, withError error: any Error) {
+            if (error as NSError).code == NSURLErrorCancelled { return }
             onFailure()
         }
 
-        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation?, withError _: any Error) {
+        func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError error: any Error) {
+            if (error as NSError).code == NSURLErrorCancelled { return }
             onFailure()
         }
 
         deinit {
-            // Explicit deinitializer for SwiftLint `required_deinit`.
+            paintTask?.cancel()
+            snapshotTask?.cancel()
         }
     }
 
     let visual: LifeBlock.Visual
+    let digest: String
     let ruleList: WKContentRuleList
     let isDark: Bool
     let textScale: Double
     let reloadGeneration: Int
     let allowsScroll: Bool
     let onHeight: (CGFloat) -> Void
+    let onCommittedPaint: () -> Void
     let onTrustedLink: (String) -> Void
     let onTerminate: () -> Void
     let onFailure: () -> Void
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
         coordinator.loadedHTML = nil
+        coordinator.webView = nil
         uiView.stopLoading()
         uiView.navigationDelegate = nil
         uiView.uiDelegate = nil
@@ -266,8 +439,10 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
+            digest: digest,
             allowedRefs: Set(visual.refs),
             onHeight: onHeight,
+            onCommittedPaint: onCommittedPaint,
             onTrustedLink: onTrustedLink,
             onTerminate: onTerminate,
             onFailure: onFailure
@@ -289,12 +464,15 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         webView.scrollView.bounces = false
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
+        context.coordinator.webView = webView
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
+        context.coordinator.digest = digest
         context.coordinator.allowedRefs = Set(visual.refs)
         context.coordinator.onHeight = onHeight
+        context.coordinator.onCommittedPaint = onCommittedPaint
         context.coordinator.onTrustedLink = onTrustedLink
         context.coordinator.onTerminate = onTerminate
         context.coordinator.onFailure = onFailure
@@ -315,9 +493,8 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             context.coordinator.lastIsDark = isDark
             context.coordinator.lastTextScale = textScale
             let script = RichVisualWebKit.themeUpdateScript(isDark: isDark, textScale: textScale)
-            uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in
-                // Best-effort theme sync.
-            }
+            uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+            context.coordinator.scheduleSnapshot(isDark: isDark)
         }
     }
 }

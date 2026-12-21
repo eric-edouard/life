@@ -836,6 +836,7 @@ export type MainSessionLine =
   | { entry?: number; kind: "thinking"; replyEntry?: number }
   | { kind: "step"; verb: string; what: string }
   | { kind: "words"; text: string }
+  | { kind: "block_loading"; type: BlockKind }
   | { block: unknown; kind: "block"; type: BlockKind }
   | { kind: "reaction"; with: string }
   /** A Face ID check (`request_owner_face_id`) his phone confirms inline: its card's `ref` and `cardVersion`, answered only from this entry while it is on screen. */
@@ -848,6 +849,7 @@ export const IN_APP_HEADER = "life-in-app";
 const LINES: Record<MainSessionLine["kind"], true> = {
   answer: true,
   block: true,
+  block_loading: true,
   face_id: true,
   reaction: true,
   status: true,

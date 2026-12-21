@@ -533,6 +533,7 @@ const FENCE_CHAR = /[`~]/;
  */
 export function blockSplitter(on: {
   block: (f: FencedBlock, isOpen?: true) => void;
+  opening?: (kind: string) => void;
   words: (text: string) => void;
 }) {
   let line = "";
@@ -561,6 +562,7 @@ export function blockSplitter(on: {
       // Closed by the same character, at least as many, alone on its line.
       const close = new RegExp(`^ {0,3}\\${marks[0]}{${marks.length},}\\s*$`);
       fence = { body: [], close, kind };
+      on.opening?.(kind);
     } else {
       words(`${whole}\n`);
     }
