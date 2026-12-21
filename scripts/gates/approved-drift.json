@@ -249,19 +249,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -388,7 +388,7 @@
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -605,7 +605,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[\u2019'`-]/g\""],
+    "before": ["\"/[’'`-]/g\""],
     "key": "const:JOINERS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -619,7 +619,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
+    "before": ["\"/[A-Za-zÀ-ÖØ-öø-ÿ]/\""],
     "key": "const:LATIN",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -662,15 +662,13 @@
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": [
-      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
-    ],
+    "after": ["{\"$\":\"USD\",\"£\":\"GBP\",\"฿\":\"THB\",\"€\":\"EUR\"}"],
     "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
     "key": "const:SYMBOLS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["\"/[\u0e00-\u0e7f]/\""],
+    "after": ["\"/[฀-๿]/\""],
     "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
     "key": "const:THAI",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
@@ -742,13 +740,13 @@
       "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
     ],
     "key": "const:CARD",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:215c77f208418aa7"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17"
   },
   {
     "after": [
@@ -758,13 +756,13 @@
       "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|request_decision|life's connector)\\\\b/i\""
     ],
     "key": "const:INTERNAL",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:af435e2b835bf0d3"],
     "before": ["sha256:eb12b3e813f95250"],
     "key": "const:RECIPIENT_RULE",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": [
@@ -774,7 +772,7 @@
       "\"Before you stop, call `set_wait` (what you wait for, until when) or `finish`.\""
     ],
     "key": "const:REMINDER",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": [
@@ -791,7 +789,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved matter at turn start and spending attribution (#2789)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:4c15a2a78e11e695"],
@@ -803,7 +801,7 @@
     "after": ["sha256:46b57c6e1673f803"],
     "before": ["sha256:b17db9279e136f7d"],
     "key": "prompt:prompts/spending-stop.v2.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:cd7c07d57372d388"],
@@ -815,7 +813,7 @@
     "after": ["sha256:c5ec63f4bc5e62c9"],
     "before": ["sha256:d9e811998921de10"],
     "key": "tool:answer_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:dcebf7a23018f427"],
@@ -848,22 +846,22 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:e640847ba725fe38"],
+    "after": ["sha256:a048bee93db745ca"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
   },
   {
     "after": ["sha256:31f345ce44056f02"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:e480a75cb682155b"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:12a803469192b874"],
@@ -875,7 +873,7 @@
     "after": ["sha256:55e5075c79dd9bed"],
     "before": ["sha256:795d205f717952e9"],
     "key": "tool:read_observation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:d099d472f4936117"],
@@ -887,7 +885,7 @@
     "after": ["sha256:3314b0ce7cf957f9"],
     "before": ["sha256:8f12bb54e0d29b1f"],
     "key": "tool:read_people_and_organization_pictures",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:e63bdaf69f0a95fa"],
@@ -899,7 +897,7 @@
     "after": ["sha256:c27f2a091f41af30"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`."
   },
   {
     "after": ["sha256:afcbba41c79f2a8b"],
@@ -1203,13 +1201,13 @@
       "[\"decision\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
     ],
     "after": null,
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30; then Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra) removed the constant: delete_from_memory's targets are now checked per ref kind in deletion-targets.ts, with no separate list."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30; then Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra) removed the constant: delete_from_memory's targets are now checked per ref kind in deletion-targets.ts, with no separate list."
   },
   {
     "key": "const:HIS_ONLY_KINDS",
     "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
     "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "key": "const:ACCOUNT_REFUSED",
@@ -1392,18 +1390,16 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": [
-      "[\"alert\",\"quiet\",\"interrupt\",\"batch\",\"later\",\"drafts\",\"no-drafts\",\"sensitive\",\"budget\",\"offer\",\"private\",\"high-impact\",\"low-impact\",\"direct\",\"no-direct\"]"
-    ],
+    "after": ["sha256:6ebb826d57f28c2c"],
     "before": ["sha256:b3ca5d806b1ed3e2"],
     "key": "const:EFFECTS",
-    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
   },
   {
-    "after": ["sha256:400ded55c7345abe"],
+    "after": ["sha256:de007dbf9876c20b"],
     "before": ["sha256:f99f52206ec952f0"],
     "key": "const:EFFECT_LABELS",
-    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold"
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
   },
   {
     "after": null,
@@ -1510,7 +1506,7 @@
   {
     "after": null,
     "before": [
-      "\"\u2014 Posted by an AI agent for this account, not reviewed before posting.\""
+      "\"— Posted by an AI agent for this account, not reviewed before posting.\""
     ],
     "key": "const:AGENT_POST_SIGNATURE",
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
@@ -1723,10 +1719,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:275c07b4f6cfd3c8"],
+    "after": ["sha256:b90fc0dbcdca919c"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v18.md",
-    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v16 (19 Dec 2026, \"confirmed, go\"): remove the stale Codex `CODEX_HOME` sentence now that Ask Life runs on T3's native home model. Owner approved v17 on 20 Dec 2026 for direct answers and early investigation updates. Owner approved v18 on 20 Dec 2026 (asked to pre-prompt the agent on how a Hey Life trigger sits inside surrounding talk and what to ignore, then \"Yep, let's do everything... full send\"): spoken-ask framing for always-on pendant wakes and continuations (#3992)."
+    "key": "prompt:prompts/main-session.v19.md",
+    "ruling": "Owner approved capability acquisition within existing authority and both playbook versions on 17 Dec 2026. Native agent baseline and prompt simplification approved 17 Dec 2026. Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings). Owner approved grounded progress on 16 Dec and method choice, public updates and verified outcomes on 17 Dec 2026. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner approved v16 (19 Dec 2026, \"confirmed, go\"): remove the stale Codex `CODEX_HOME` sentence now that Ask Life runs on T3's native home model. Owner approved v17 on 20 Dec 2026 for direct answers and early investigation updates. Owner approved v18 on 20 Dec 2026 (asked to pre-prompt the agent on how a Hey Life trigger sits inside surrounding talk and what to ignore, then \"Yep, let's do everything... full send\"): spoken-ask framing for always-on pendant wakes and continuations (#3992). Owner ruled v19 on 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): on his explicit ask to send a message the main session may add `sendNow` and Life sends at once unless he set Always ask before sending there; never on its own initiative."
   },
   {
     "after": null,
@@ -1759,10 +1755,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:9f62dc1c9268ec2f"],
+    "after": ["sha256:20802e9211a87850"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there."
   },
   {
     "after": ["sha256:63ec722a961fe10a"],
@@ -1888,9 +1884,7 @@
   },
   {
     "after": null,
-    "before": [
-      "\"/[?\uff1f\u061f\u037e]|\u0e44\u0e2b\u0e21|\u0e21\u0e31\u0e49\u0e22|\u0e2b\u0e23\u0e37\u0e2d\u0e40\u0e1b\u0e25\u0e48\u0e32|\u0e43\u0e0a\u0e48\u0e44\u0e2b\u0e21|est-ce|qu['\u2019]est-ce/i\""
-    ],
+    "before": ["\"/[?？؟;]|ไหม|มั้ย|หรือเปล่า|ใช่ไหม|est-ce|qu['’]est-ce/i\""],
     "key": "const:QUESTION",
     "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
   },
@@ -1995,7 +1989,7 @@
   {
     "after": null,
     "before": ["1"],
-    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings \u2192 Messaging.",
+    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings → Messaging.",
     "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule so any door carrying his words can change messaging settings."
   },
   {
@@ -2507,16 +2501,16 @@
     "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, \"still in building phase -> no legacy\"): agent-service/runtimes/web-fetch.ts had no callers and was removed."
   },
   {
-    "after": ["Waiting for your computer\u2026"],
-    "before": ["Goes when you\u2019re back"],
+    "after": ["Waiting for your computer…"],
+    "before": ["Goes when you’re back"],
     "key": "copy:UICopy.queued",
-    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES \u00a75 & \u00a712, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer\u2026\" with Cancel instead of \"Goes when you\u2019re back\"."
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §5 & §12, BUILD-PLAN Lane U1): queued answers say \"Waiting for your computer…\" with Cancel instead of \"Goes when you’re back\"."
   },
   {
     "after": null,
-    "before": ["Pick a time\u2026"],
+    "before": ["Pick a time…"],
     "key": "copy:UICopy.pickTime",
-    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES \u00a711, #3557): Later is one tap with no menu or time picker; superseded Pick a time\u2026 copy removed."
+    "ruling": "Owner go 18 Dec 2026 (2026-12-18-vertical-1 SHARED-RULES §11, #3557): Later is one tap with no menu or time picker; superseded Pick a time… copy removed."
   },
   {
     "after": null,
@@ -2604,7 +2598,7 @@
     "after": null,
     "before": ["\"Agent: \""],
     "key": "const:AGENT_TITLE",
-    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life \u00b7 \" via lifeTitleOf without the old \"Agent: \" prefix."
+    "ruling": "Owner ruling 18 Dec 2026: Life's embedded T3 threads are prefixed with \"Life · \" via lifeTitleOf without the old \"Agent: \" prefix."
   },
   {
     "after": ["\"/^Command exited with code (-?\\\\d+)\\\\b/m\""],
@@ -3043,5 +3037,15 @@
     "before": ["sha256:a186b62d54e96461"],
     "key": "prompt:prompts/memory-arrival-appointment.v2.md",
     "ruling": "Owner request (20 Dec 2026): superseded by memory-arrival-appointment.v3.md to unhobble contextual appointment timing."
+  },
+  {
+    "after": [
+      "[[\"interrupt\",\"quiet\"],[\"drafts\",\"no-drafts\"],[\"offer\",\"private\"],[\"high-impact\",\"low-impact\"],[\"direct\",\"no-direct\"],[\"send-on-ask\",\"ask-before-send\"]]"
+    ],
+    "before": [
+      "[[\"interrupt\",\"quiet\"],[\"drafts\",\"no-drafts\"],[\"offer\",\"private\"],[\"high-impact\",\"low-impact\"],[\"direct\",\"no-direct\"]]"
+    ],
+    "key": "const:PAIRS",
+    "ruling": "Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
   }
 ]

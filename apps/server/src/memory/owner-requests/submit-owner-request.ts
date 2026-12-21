@@ -216,6 +216,8 @@ interface Held {
   seenUpTo: Cursor;
   /** His typed card (`typedRequestOf`), from his phone's token alone (the connector checks the caller): `origin: "typed"` on its asked line, delivered silently in the same append. */
   typed: true;
+  /** The main session's card it sends at once on his ask (`sendOnHisAsk`): delivered silently in the same append, never pushed mid-send. */
+  silent: true;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -365,6 +367,7 @@ async function submitRequestForOwner(
     prefer,
     seen = cardsSeenNow(),
     seenUpTo,
+    silent,
     typed,
   }: Partial<Held> = {}
 ) {
@@ -483,7 +486,8 @@ async function submitRequestForOwner(
         },
         ...revisionDeliveryOf(revised, id, now),
         // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
-        ...(typed ? [silentDeliveryOf(id, at)] : []),
+        // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation.
+        ...(typed || silent ? [silentDeliveryOf(id, at)] : []),
       ]);
     claim(subject, matter?.id, id, claims, write);
     logAsked(ask, asker, id, draft !== undefined, [

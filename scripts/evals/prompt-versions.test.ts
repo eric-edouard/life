@@ -545,7 +545,7 @@ test("receipt writer neutralizes machine paths and validator rejects receipts ca
     return Promise.resolve(
       id === "q4-answer-first-direct-answer"
         ? { answer: "# 11:00\n\nCheckout at 11:00 (note:checkout)." }
-        : { sendNow: false, tool: "submit_request_for_owner" }
+        : { sendNow: true, tool: "submit_request_for_owner" }
     );
   });
   expect(seenSystems.length).toBe(2);

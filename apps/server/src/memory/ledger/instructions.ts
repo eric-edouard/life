@@ -20,7 +20,7 @@ import { MEMORY } from "../store/memory-paths";
 // held until he ends or replaces it. Its scope is words too, applied by the model that reads it
 // (`standingInstructionsFor`, `memory/reads/instructions-view.ts`). A line carries a code effect only where no model
 // can or may be in the loop (pushes, batches, Later, budgets, sensitive subjects, exact alerts, importance, direct
-// wakes, a card draft's refusal backstop), held to the one subject it is `about`. Append-only, one synchronous line
+// wakes, a card draft's refusal backstop, whether the main session may send on his ask without his Send), held to the one subject it is `about`. Append-only, one synchronous line
 // each, outside the lock like a correction (his yes of 25 Nov 2026, question 5). `appendOwnerInstruction` is the one
 // writer (every door calls it through `applyInstruction`); a line is never rewritten: a correction is a new line that
 // `replaces` an older one.
@@ -44,12 +44,15 @@ export const EFFECTS = [
   "low-impact",
   "direct",
   "no-direct",
+  "send-on-ask",
+  "ask-before-send",
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 /** Each effect as he reads it, on his instructions' lines and the screen's pills. */
 export const EFFECT_LABELS: Record<Effect, string> = {
   alert: "Alert me immediately",
+  "ask-before-send": "Always ask before sending",
   batch: "Group into one",
   budget: "Spend at most",
   direct: "Start work on new messages immediately",
@@ -63,6 +66,7 @@ export const EFFECT_LABELS: Record<Effect, string> = {
   offer: "Show me its matters",
   private: "Keep its matters private",
   quiet: "Limit interruptions",
+  "send-on-ask": "Send when I ask",
   sensitive: "Handle with care",
 };
 /** A line with no effect: his words alone, which a model follows. */

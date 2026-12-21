@@ -555,6 +555,8 @@ export function requestInstructionsOf(
   c: {
     draft?: Partial<Pick<StoredDraft, "channel" | "chat" | "to">> | null;
     matter?: string | null;
+    /** Who its draft goes to as Life resolved its chat (`draftPersonOf`): a stored draft's `to` is the chat's name. */
+    people?: readonly string[];
     project?: string | null;
   },
   now = clock()
@@ -573,6 +575,7 @@ export function requestInstructionsOf(
       people: [
         ...(of.people ?? []),
         ...(c.draft?.to?.startsWith("person:") ? [c.draft.to] : []),
+        ...(c.people ?? []),
       ],
       projects: [...(of.projects ?? []), ...(c.project ? [c.project] : [])],
     },

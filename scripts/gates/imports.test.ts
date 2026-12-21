@@ -173,6 +173,21 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   expect(entryCallers[0]?.[1]).toMatch(
     /version: \{\s*closures: await readVersionClosuresOfCard\(ref\),\s*named: a\.cardVersion,\s*shown: check\.cardVersion,\s*\}/
   );
+  // Send on his ask (21 Dec 2026): the one other answer of a draft's outgoing option, the main session's own card on his
+  // words of the turn, handed out by its caller alone.
+  expect(importers(["sendCardOnHisAsk"], "send-on-his-ask")).toEqual([
+    "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts",
+  ]);
+  expect(
+    [...texts()]
+      .filter(
+        ([f, t]) =>
+          !f.endsWith(".test.ts") &&
+          /"ask"\s*\)/.test(t) &&
+          t.includes("answerWithResult(")
+      )
+      .map(([f]) => f)
+  ).toEqual(["apps/server/src/host/owner-requests/send-on-his-ask.ts"]);
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridges/bridged.ts",
     "apps/server/src/sources/whatsapp/whatsapp-source.ts",

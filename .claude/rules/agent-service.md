@@ -202,7 +202,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `main-session/`, `registered-agent-tools/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment.
-- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. No plan
+- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. One
+  exception, the main session's alone (the owner's ruling of 21 Dec 2026): his explicit ask in the turn to send a message is
+  that yes, unless code holds it (`sendNow`, `acts-and-sends.md` "Send on his ask"). No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (a step its work completed it marks done itself, `end_matter_steps`, citing raw proof, never a closing card: the
   owner's ruling of 19 Dec 2026, "drop the forced closing card"; `agent-service/assignments/first-turns.ts`). Only on a full turn of his own Life, when a needed sign-in lacks a password and the worker has

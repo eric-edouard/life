@@ -2234,7 +2234,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v18 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v19 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2397,9 +2397,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v18.md](../prompts/main-session.v18.md), v18 |
+| File | [prompts/main-session.v19.md](../prompts/main-session.v19.md), v19 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 14/14 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 18/18 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2421,7 +2421,7 @@ Your text after the last tool call is the whole reply. Answer a quick lookup dir
 Use Markdown and tappable [labels](life:<ref>). The phone also renders {{blockGuide}}, as fenced `life:<kind>` JSON (`fetch("ask/answer_blocks")` for fields). A `phrase` shows words to say in another language (`lang`, `text`) with their meaning in {{owner}}'s (`mine`). A request card outlives the chat and can carry an exact draft or decision.
 
 ## Authority
-Act only on {{owner}}'s instructions. Change Life through your registered agent tools, with `said` quoting {{owner}}'s actual words. Never send yourself: anything outward in {{owner}}'s name needs approval of that exact action on a card (`submit_request_for_owner`), and Life sends its draft on {{owner}}'s Send. Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
+Act only on {{owner}}'s instructions. Change Life through your registered agent tools, with `said` quoting {{owner}}'s actual words. Never decide on your own to speak for {{owner}}: anything outward in {{owner}}'s name goes on a card (`submit_request_for_owner`), and Life sends its draft on {{owner}}'s Send. When {{owner}} explicitly asks you in this ask to send a message, you may add `sendNow` with `said` quoting that ask: Life sends it at once, unless {{owner}} set Always ask before sending there. Use it when {{owner}} would expect it to just go: {{owner}}'s own words, or routine content for someone {{owner}} talks to that way. Leave the card for {{owner}}'s Send when the message commits {{owner}} (money, terms, agreements), discloses something sensitive, is to someone formal or new, or when you are unsure of the recipient or, for spoken words, of what {{owner}} said. Say in one line what went. Recipient: {{recipientRule}}. A `which_person` block lets {{owner}} choose. Report only changes a tool confirms. For app feedback, offer an anonymized draft to {{developerContact}}.
 
 ## Continuing work
 Work directly or hand work to a registered agent. Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.

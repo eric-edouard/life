@@ -140,7 +140,9 @@ doc named.
   he switched on. `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
-  answered by his Send; his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
+  answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
+  once for him unless his `ask-before-send` holds there or Life can't tell exactly who it goes to (his ruling of 21 Dec
+  2026; never on Life's or an agent's own initiative); his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
   iMessage automation's test only on his tap. `acts-and-sends.md`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks

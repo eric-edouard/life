@@ -633,7 +633,12 @@ function repeatOf(
     : undefined;
 }
 
-async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
+async function answer(
+  ref: string,
+  a: OwnerAnswer,
+  call: AnswerCall,
+  via: Extract<Answered["via"], "ask" | "connector">
+) {
   const { answerKey, report } = call;
   // This answer's id, minted before anything can throw: its send's parts, and their end, are this answer's alone (never
   // a newer answer's), even when it throws.
@@ -719,7 +724,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     done,
     item,
     recordedAs,
-  } = await answerRequestForOwner(open, a, "connector", {
+  } = await answerRequestForOwner(open, a, via, {
     // Each part handed or confirmed names its card on its chat page at once (`card-sends-in-flight.ts`), until the
     // send line does.
     onStep: (step, detail) => {
@@ -966,8 +971,10 @@ export const forgetInFlight = (ref: string, except: string) => {
 export const answerWithResult = (
   ref: string,
   a: OwnerAnswer,
-  call: AnswerCall
-) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call));
+  call: AnswerCall,
+  // `ask`: the main session's own card sent at once on his explicit ask (`sendOnHisAsk`), its one caller.
+  via: Extract<Answered["via"], "ask" | "connector"> = "connector"
+) => oneAnswerAtATime(ref, saidOf(a), () => answer(ref, a, call, via));
 
 /**
  * His change to card `ref`'s draft (`revise`), checked against the `cardVersion` he saw in the change's own turn

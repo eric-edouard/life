@@ -570,17 +570,17 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
   return lines.length > 0 ? [`(${lines.join("; ")})`] : [];
 }
 
-/**
- * Who a request's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,
- * read through `resolve`. Null for a source whose chat keys hold no handle, a draft not yet resolved to a chat, or a
- * handle no one has.
- */
 /** Who a handle on a source is: `People.resolve`, or the chat page's kept copy of it. */
 interface ResolvesHandle {
   resolve: (handle: string, from: SourceName) => string | null;
 }
 
-function draftPersonOf(people: ResolvesHandle, d: StoredDraft) {
+/**
+ * Who a request's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,
+ * read through `resolve`. Null for a source whose chat keys hold no handle, a draft not yet resolved to a chat, or a
+ * handle no one has.
+ */
+export function draftPersonOf(people: ResolvesHandle, d: StoredDraft) {
   const channel = SourceName.safeParse(d.channel);
   const source = channel.success ? sourceOf(channel.data) : undefined;
   const handle =

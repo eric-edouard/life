@@ -70,6 +70,7 @@ function actProblemOf(
   return (
     (acts.includes("send") &&
       via !== "connector" &&
+      via !== "ask" &&
       `a draft is sent ${own}`) ||
     (acts.includes("add") && !can.canAdd && `an event is added ${own}`) ||
     (acts.includes("end") && !can.canEnd && `a step is closed ${own}`) ||
@@ -317,7 +318,7 @@ export const storeReadTimeVoid = (
 /**
  * Records his answer to an open request: option ids, or none with his words. The first answer stands; a second is
  * refused, unless its send ended `not sent:` (then the card is open and the next answer is the first). When it is a
- * draft's outgoing option alone, through his app (`via` connector), Life sends the draft once (`deliver`) and records
+ * draft's outgoing option alone, through his app (`via` connector) or the main session on his explicit ask (`via` ask, `sendOnHisAsk`), Life sends the draft once (`deliver`) and records
  * the outcome: the answer is written first, so a repeated or concurrent answer never sends again. When it is an `ends`
  * option alone, `end` (host's `endByHisWord`, given only for his own token's `answer_request_for_owner`) closes its step or matter
  * once, and the `ended` line records it. `onStep` hears `recorded` and then the act's own steps (an end's: `ended`).

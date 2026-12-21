@@ -105,6 +105,32 @@ export function hisWordsIn(
   return fallback;
 }
 
+/**
+ * His words of this very turn that `said` quotes (his ask or one steered into it), verbatim: no fallback to his last
+ * words and no earlier ask, for a send at once on his ask (`sendOnHisAsk`), which rests on these words alone.
+ */
+export function hisWordsOfThisTurn(
+  agentService: AgentService,
+  turn: number | undefined,
+  said: string | undefined
+): string {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (!state) {
+    throw notDone("the main session acts only on a turn of his words.");
+  }
+  const matched =
+    said !== undefined && said.trim() !== ""
+      ? hisWordMatchOf(state, said)
+      : undefined;
+  if (!matched) {
+    throw notDone(
+      "`sendNow` rests on his words of this ask alone: quote in `said` where he asks you to send it. An earlier ask, a paraphrase or nothing sends nothing."
+    );
+  }
+  return matched.verbatim;
+}
+
 /** Locate the source of a handoff, refusing collisions between steered asks on different screens. */
 export function hisWordsEntryOf(
   agentService: AgentService,

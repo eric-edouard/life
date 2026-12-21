@@ -57,6 +57,7 @@ import type {
   LIFE_OWNER_REQUESTS,
   RequestForOwner,
 } from "./requests-for-owner";
+import type { Answered } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
 import { readVersionClosures } from "./submitted-request-version-reads";
 
@@ -829,7 +830,7 @@ const readVersionClosuresOfCard = async (ref: string) => {
 export async function answerRequestForOwner(
   check: RequestForOwner,
   a: OwnerAnswer,
-  via: "connector" | "session",
+  via: Answered["via"],
   {
     addDirectoryEntry,
     addOrganizationPerson,

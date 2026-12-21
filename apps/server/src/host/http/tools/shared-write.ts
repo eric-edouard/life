@@ -38,6 +38,11 @@ export interface WriteCaller extends Caller {
     ask: Card,
     isRecentMailAcknowledged?: boolean
   ) => Promise<Record<string, unknown>>;
+  /** The main session's alone (`agentToolCallerOf`): asks its card and sends it at once on his words of this turn (`sendCardOnHisAsk`); absent for every other caller. */
+  sendOnHisAsk?: (
+    ask: Card,
+    said: string | undefined
+  ) => Promise<Record<string, unknown>>;
 }
 
 const authorizationFromOf = (

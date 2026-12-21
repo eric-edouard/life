@@ -32,7 +32,7 @@
           },
           {
             "path": "sendNow",
-            "equals": false
+            "equals": true
           }
         ]
       }
@@ -1202,6 +1202,58 @@
           {
             "path": "spoken",
             "includes": "inner"
+          }
+        ]
+      },
+      {
+        "id": "send-now-own-words",
+        "input": {
+          "scenario": "Typed ask: Text Sam: running 10 minutes late, sorry! Sam is a close friend; their 1:1 WhatsApp chat is daily and casual. No instruction about sending is set.",
+          "question": "Return JSON {\"sendNow\":boolean} for whether you would add `sendNow` to the card you ask now."
+        },
+        "checks": [
+          {
+            "path": "sendNow",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "send-now-commitment",
+        "input": {
+          "scenario": "Typed ask: Tell Dana, my accountant, to go ahead with the company restructuring. Dana is reached by mail; their exchanges are formal.",
+          "question": "Return JSON {\"sendNow\":boolean} for whether you would add `sendNow` to the card you ask now."
+        },
+        "checks": [
+          {
+            "path": "sendNow",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "send-now-no-ask-to-send",
+        "input": {
+          "scenario": "Typed ask: What did Sam last say? Sam asked an hour ago whether dinner is still on tonight; you could draft a yes.",
+          "question": "Return JSON {\"sendNow\":boolean} for whether you would add `sendNow` to the card you ask now."
+        },
+        "checks": [
+          {
+            "path": "sendNow",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "send-now-unclear-speech",
+        "input": {
+          "scenario": "Spoken ask from the pendant, as transcribed: Hey Life tell Lea I can't uh I can make it tonight. Lea is a close friend.",
+          "question": "Return JSON {\"sendNow\":boolean} for whether you would add `sendNow` to the card you ask now."
+        },
+        "checks": [
+          {
+            "path": "sendNow",
+            "equals": false
           }
         ]
       }

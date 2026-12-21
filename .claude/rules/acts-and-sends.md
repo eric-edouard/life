@@ -107,8 +107,17 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 - What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's or a
   branch on a network's name; checked when asked and again before the send.
 - It sends only on his pick of that option alone through `answer_request_for_owner` with his app's token (never a paired agent, a
-  session's command or the agent service), by `answerSubmittedRequest` alone. Never on silence, never with his words added, never
+  session's command or the agent service), by `answerSubmittedRequest` alone, or on his explicit ask (below). Never on silence, never with his words added, never
   retried: `not sent:` opens the card again for his new answer; `may have gone:` stays answered.
+- Send on his ask (his ruling of 21 Dec 2026, "let's make use judgment the default and ship it"): the main session alone
+  (Ask Life, Hey Life, Siri), on an active owner turn, may ask its own card with `sendNow`, `said` quoting his words of
+  that very turn (`hisWordsOfThisTurn`: no earlier ask, no fallback). The card is delivered silently and its one plain
+  outgoing option answered at once through the same door (`sendCardOnHisAsk`, `host/owner-requests/send-on-his-ask.ts`,
+  `answerWithResult` with `via: "ask"`), so every check below still holds. It stays open for his Send when another card
+  holds the chat, the chat's person can't be told or is only guessed (`draftPersonOf`), it is a mail with `cc`, or his
+  `ask-before-send` ("Always ask before sending") decides over his `send-on-ask` ("Send when I ask") on its person, chat,
+  channel, matter or everything (`effectOf`). With neither line the model judges (the default he chose). Workers, readers,
+  paired apps and the connector have no `sendNow`; nothing proactive ever goes this way.
 - Draft bubbles go one by one, 1 s apart, the chat checked again (its archive freshened first) before each after the
   first (`sendBubbles`, `memory/owner-requests/draft-send-parts.ts`); each bubble its own send id. Stopped after some went, the card
   stays answered (`may have gone:`) and, when the rest surely did not go, `sendOnAnswer` asks a remainder card
@@ -129,7 +138,8 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   its one chat.
 - One open draft per chat (`memory/owner-requests/draft-contest.ts`, `docs/tasks.md`). No agent withdraws another's
   card (his own word does: his app, or the main session on his ask, `withdrawRequestForOwner`); a send his answer started holds its chat until it ends.
-- Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`). A session in his own app
+- Agents hold no send tool, and the send guard refuses their own sends (`agent-service/runtimes/send-guard.ts`); the main
+  session's `sendNow` (above) is Life's own answer of its card, not a send tool. A session in his own app
   sends only this way too: it asks the card as `owner` and answers it once he approved the exact text in that chat,
   never by typing in another app.
 - iMessage automation's live test (`proveAutomation`) sends only on his tap (the Mac's setup step, or the fix ask's

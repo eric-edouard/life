@@ -355,6 +355,11 @@ reads the rest of its settings. How the report and the alerts go out:
   gone:` stays answered and is never retried. Nothing is sent when anyone wrote in the chat since the card was asked
   (or since his last not-sent attempt), his own messages included (the archive's copy can trail the network by its
   copier's interval); mail has no chat and skips that check. Nothing goes on silence or with his words added. Networks without a linked bridge of Life's don't send: a text draft into one is still asked, its chat read from the archive alone, stored with `sendBlocked` (why Life can't send now), his to copy and send himself; its card has no outgoing option, and Life never sends it (`resolveDraft`, `outgoingProblemOf`).
+- Send on his ask (his ruling of 21 Dec 2026): when he explicitly asks the main session (Ask Life, Hey Life, Siri) to send
+  a message, it may ask its own card with `sendNow` (quoting his words of that turn); Life answers its one outgoing option
+  at once for him (`via: "ask"`, `sendCardOnHisAsk`), through this same send with every check above, unless his
+  "Always ask before sending" (`ask-before-send`) holds there, another card holds the chat, or Life can't tell exactly
+  who it goes to: then the card waits for his Send. Never for an agent's or Life's own card. `acts-and-sends.md`.
 - His Undo of a sent draft (`undoAnswer`, `answer_request_for_owner` with `undo`, his token only): a Matrix redaction, only where
   the chat's own features allow a delete for everyone at that moment (`deleteLineOf`), reported deleted once the bridge
   confirms. iMessage and mail have none.

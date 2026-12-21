@@ -10,6 +10,7 @@ import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-owner";
+import { sendCardOnHisAsk } from "../../host/owner-requests/send-on-his-ask";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/owner-request-preview";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { locate } from "../../memory/units/quote-check";
@@ -17,6 +18,7 @@ import {
   askLifeRefOf,
   changedOn,
   hisWordsIn,
+  hisWordsOfThisTurn,
   isSpokenWords,
   keepAct,
 } from "../main-session/main-session-turn-state";
@@ -114,6 +116,39 @@ export function agentToolCallerOf(
         );
       },
     }),
+    // The main session alone, on his words of this very turn: its card, asked silently (he is in the conversation),
+    // then answered at once on its outgoing option (`sendCardOnHisAsk`) unless code says it waits for his Send.
+    ...(word === "his"
+      ? {
+          sendOnHisAsk: async (
+            card,
+            said
+          ): Promise<Record<string, unknown>> => {
+            hisWordsOfThisTurn(agentService, turn?.id, said);
+            const { keep, withdraw, typed, ...ask } = card;
+            if (keep !== undefined || withdraw !== undefined || typed) {
+              throw notDone(
+                "`sendNow` asks one new card: no `keep`, `withdraw` or `typed`."
+              );
+            }
+            const asked = await submitOwnerRequest(
+              OWNER_ASKER,
+              {
+                ...ask,
+                changed: changedOn(agentService, turn?.id, ask.changed),
+              },
+              undefined,
+              undefined,
+              { silent: true }
+            );
+            acted({
+              kind: "requestForOwner",
+              requestForOwner: String(asked.id),
+            });
+            return { ...asked, ...(await sendCardOnHisAsk(asked, call)) };
+          },
+        }
+      : {}),
     askedVia: { via: "session", why: "asked through Ask Life" },
     askLifeRefOf: (tool, detail) =>
       askLifeRefOf(agentService, turn?.id, tool, detail),

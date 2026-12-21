@@ -37,6 +37,7 @@ const PAIRS: readonly (readonly [Effect, Effect])[] = [
   ["offer", "private"],
   ["high-impact", "low-impact"],
   ["direct", "no-direct"],
+  ["send-on-ask", "ask-before-send"],
 ];
 /** Effects their readers take all of, none beating another (`exactAlertsNow`, the gate's `sensitive`). */
 const ADDITIVE: readonly Effect[] = ["alert", "sensitive"];

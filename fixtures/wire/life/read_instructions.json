@@ -1,7 +1,6 @@
 {
   "defaults": [
     {
-      "caption": "Cards wait until you are free, up to 12 hours, and never past 3 hours before due.",
       "family": "loudness",
       "info": {
         "default": "Normal, so Life holds cards during calls, events, or Focus and delivers them once you are free.",
@@ -11,6 +10,7 @@
       },
       "label": "Card alerts",
       "section": "general",
+      "caption": "Cards wait until you are free, up to 12 hours, and never past 3 hours before due.",
       "choices": [
         {
           "effect": "interrupt",
@@ -93,6 +93,14 @@
     {
       "effect": "no-direct",
       "label": "Not directly"
+    },
+    {
+      "effect": "send-on-ask",
+      "label": "Send when I ask"
+    },
+    {
+      "effect": "ask-before-send",
+      "label": "Always ask before sending"
     }
   ],
   "groups": [

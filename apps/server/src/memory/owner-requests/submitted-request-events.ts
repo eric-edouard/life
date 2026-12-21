@@ -83,8 +83,8 @@ export const Answered = z
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
-    /** His app through the connector, or a session's `bun life` command, which never sends. */
-    via: z.enum(["connector", "session"]),
+    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); or a session's `bun life` command, which never sends. */
+    via: z.enum(["ask", "connector", "session"]),
   })
   .strict();
 export const Withdrawn = z

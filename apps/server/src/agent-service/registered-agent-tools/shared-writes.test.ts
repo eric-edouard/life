@@ -16,6 +16,7 @@ import {
 import type { Caller } from "../../host/connector/tool-call";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
 import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
+import { SUBMIT_REQUEST_FOR_OWNER } from "../../host/http/tools/owner-request-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { inputAt } from "../../host/http/tools/shared-write";
@@ -31,6 +32,10 @@ import { OwnerChange } from "../../records/owner-change";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { register } from "../assignments/assignment-writes";
+import {
+  hisWordsOfThisTurn,
+  turnsIn,
+} from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -185,6 +190,69 @@ test("the agent tool server's submit_request_for_owner shows no `typed`, and its
       typed: { draft: { channel: "whatsapp", text: "Hi", to: "Mai" } },
     })
   ).rejects.toThrow(TYPED_ONLY_REFUSAL);
+});
+
+// send-on-his-ask: only the main session, quoting his words of this very ask, sends a card at once (21 Dec 2026).
+test("send-on-his-ask: `sendNow` is the main session's alone, on his words of this turn; the connector has no `sendNow`", async () => {
+  const card = {
+    context: "He asked.",
+    deadline: new Date(Date.now() + 3_600_000).toISOString(),
+    draft: { channel: "whatsapp", text: "On my way", to: "Kit" },
+    onSilence: "wait",
+    options: [
+      { id: "send", label: "Send", outgoing: true as const },
+      { id: "wait", label: "Don't send" },
+    ],
+    question: "Send this to Kit?",
+    sendNow: true as const,
+    title: "Tell Kit",
+  };
+  expect(
+    inputAt(SUBMIT_REQUEST_FOR_OWNER.input, SUBMIT_REQUEST_FOR_OWNER.connector)
+      .shape
+  ).not.toHaveProperty("sendNow");
+  await expect(
+    SUBMIT_REQUEST_FOR_OWNER.run(
+      { ...card, said: "Tell Kit I'm on my way" },
+      callerForRole("worker", "Tell Kit I'm on my way")
+    )
+  ).rejects.toThrow("only the main session sends at once");
+  // The main session's route checks his words of a turn first: none open here, so nothing is asked.
+  await expect(
+    SUBMIT_REQUEST_FOR_OWNER.run(
+      { ...card, said: "Tell Kit I'm on my way" },
+      callerForRole("main")
+    )
+  ).rejects.toThrow("acts only on a turn of his words");
+  // On a turn, only his words of that very turn: no paraphrase, no earlier ask, nothing.
+  const turn = 9_901;
+  turnsIn(agentService.db).set(turn, {
+    acts: [],
+    entry: turn,
+    followUps: new Map(),
+    isTap: false,
+    say: () => undefined,
+    words: [
+      {
+        ask: "test-send",
+        isSpoken: false,
+        screen: "null",
+        text: "What did Kit reply? Tell Kit I'm on my way",
+      },
+    ],
+  });
+  try {
+    expect(
+      hisWordsOfThisTurn(agentService, turn, "Tell Kit I'm on my way")
+    ).toBe("Tell Kit I'm on my way");
+    for (const said of [undefined, "  ", "Say to Kit I am coming"]) {
+      expect(() => hisWordsOfThisTurn(agentService, turn, said)).toThrow(
+        "rests on his words of this ask alone"
+      );
+    }
+  } finally {
+    turnsIn(agentService.db).delete(turn);
+  }
 });
 
 /** A caller of `change_setting` as each surface builds it: a plain app on his token, his phone, or an agent. */

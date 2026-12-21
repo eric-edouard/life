@@ -34,7 +34,10 @@ import { TypedPart } from "./submit-request-for-owner";
  */
 export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   access: "reversible",
-  connector: { fields: { draft: ConnectorDraft.optional() }, omit: ["said"] },
+  connector: {
+    fields: { draft: ConnectorDraft.optional() },
+    omit: ["said", "sendNow"],
+  },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
   allowedAgentRoles: ["main", "reader", "worker"],
@@ -51,14 +54,28 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .describe(
         "The main session only: what he asked for. Its card is asked as his own (`owner`): his answer wakes no agent."
       ),
+    sendNow: z
+      .literal(true)
+      .optional()
+      .describe(
+        "The main session only, on his explicit ask in this turn to send this message (`said` quoting where he asks): Life sends the draft at once, without his Send, unless code says it waits (he set Always ask before sending there, Life can't tell exactly who it goes to, or another card holds the chat: then the card stays for his Send and `why` says so). Your judgment: use it when he would expect it to just go."
+      ),
     typed: TypedPart.optional(),
   }),
   name: "submit_request_for_owner",
-  run: ({ acknowledgeRecentMail, said, ...request }, caller) => {
+  run: async ({ acknowledgeRecentMail, said, sendNow, ...request }, caller) => {
+    if (sendNow) {
+      if (!caller.sendOnHisAsk) {
+        throw notDone(
+          "only the main session sends at once, on his ask: ask the card and let him Send."
+        );
+      }
+      return await caller.sendOnHisAsk(request, said);
+    }
     if (caller.can.word === "his") {
       caller.hisWords(said);
     }
-    return caller.submitRequestForOwner(request, acknowledgeRecentMail);
+    return await caller.submitRequestForOwner(request, acknowledgeRecentMail);
   },
   says: [
     "Ask the owner, as a card in his Life app, what only he can decide or do: a choice, an exact draft to approve, a payment, Mac access, a calendar event, a worker's sign-in. His tap or words wake the asking worker (a paired app: follow `cursor`). Nothing outward happens until he picks the option doing it. `push` (`now`, `good_moment`, `none`) is the asker's call on telling him; unset, only if due within his `cardMaxHoldHours` (default 12). Needs `title`, `ask`, `question`, 2-3 `options`, `recommended`, `deadline`, `context`; returns `shown`. Rules:",
