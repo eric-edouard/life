@@ -10,18 +10,18 @@ import { settings } from "../../core/settings";
 import { ensureManagedCodex } from "../../models/runtime-auth";
 import { readBackupTarget } from "../backups/backup";
 import {
-  voiceCodexHome,
-  exportRecordings,
   hasVoiceJobs,
   OWNER_KEYS,
   passedWith,
   setVoiceKey,
   VOICE_CHILDREN,
+  voiceCodexHome,
   voiceRun,
   voiceStart,
   voiceStatus,
   voiceStop,
 } from "../processes/voice";
+import { exportRecordings } from "../processes/voice-recordings-export";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import type { ExitSlot } from "./cli-output";
 import { runCommander, setExit } from "./cli-output";

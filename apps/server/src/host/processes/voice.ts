@@ -25,7 +25,7 @@ import {
   isOwnLife,
   resticBinaryPath,
 } from "../../core/platform";
-import { exec, execOk } from "../../core/proc";
+import { execOk } from "../../core/proc";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
 import type { PhoneDictation, VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
@@ -183,48 +183,54 @@ const isStrippedServerEnv = (k: string): boolean =>
   k === "LIFE_REMOTE_DICTATION_GRANTED" ||
   k === "LIFE_WAKE_CLIP_GRANTED";
 
+const speechEnvOf = (v: VoiceInputs): Record<string, string | undefined> => {
+  const effective = effectiveVoiceTranscriberOf(v.transcriber, v.capable);
+  const cloudScope = effective === "local" ? undefined : effective;
+  const hasOpenRouterKey =
+    v.openRouterKey !== undefined && v.openRouterKey !== "";
+  const isRemoteDictation = v.phoneDictation === "remote" && hasOpenRouterKey;
+  // Privacy: on his `voice.heyLifeTranscriber` `mai`, a marked job's wake clip alone goes to MAI (OpenRouter, Azure ZDR).
+  // Set it to local to stop.
+  const isWakeClipMai = v.heyLifeTranscriber === "mai" && hasOpenRouterKey;
+  return {
+    LIFE_CLOUD_SPEECH_SCOPE:
+      cloudScope !== undefined && hasOpenRouterKey ? cloudScope : undefined,
+    LIFE_REMOTE_DICTATION_GRANTED: isRemoteDictation ? "1" : undefined,
+    LIFE_WAKE_CLIP_GRANTED: isWakeClipMai ? "1" : undefined,
+    OPENROUTER_API_KEY:
+      cloudScope !== undefined || isRemoteDictation || isWakeClipMai
+        ? v.openRouterKey
+        : undefined,
+  };
+};
+
+const backupEnvOf = (v: VoiceInputs): Record<string, string | undefined> => ({
+  RESTIC_BINARY: v.backup
+    ? resticBinaryPath(v.at.helpers, hostPlatformFor(v.windows).resticPlatform)
+    : undefined,
+  RESTIC_PASSWORD: v.backup?.password,
+  RESTIC_REPOSITORY: v.backup?.repository,
+});
+
 export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const s = (key: string) => secretOf(v.secrets, key);
   const hash = (key: string) => {
     const t = s(key);
     return t === undefined ? undefined : sha256Hex(t);
   };
-  const effective = effectiveVoiceTranscriberOf(v.transcriber, v.capable);
-  const cloudScope = effective === "local" ? undefined : effective;
-  const hasOpenRouterKey =
-    v.openRouterKey !== undefined && v.openRouterKey !== "";
-  const isRemoteDictation = v.phoneDictation === "remote" && hasOpenRouterKey;
-  const remoteDictationEnv = "LIFE_REMOTE_DICTATION_GRANTED";
-  // Privacy: on his `voice.heyLifeTranscriber` `mai`, a marked job's wake clip alone goes to MAI (OpenRouter, Azure ZDR).
-  // Set it to local to stop.
-  const isWakeClipMai = v.heyLifeTranscriber === "mai" && hasOpenRouterKey;
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
     IDENTITY_RECOGNITION: v.capable && !v.speakers ? "off" : undefined,
     IDENTITY_SECRET: v.capable ? s("identitySecret") : undefined,
     IDENTITY_URL: v.capable ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
-    LIFE_CLOUD_SPEECH_SCOPE:
-      cloudScope !== undefined && hasOpenRouterKey ? cloudScope : undefined,
-    [remoteDictationEnv]: isRemoteDictation ? "1" : undefined,
-    LIFE_WAKE_CLIP_GRANTED: isWakeClipMai ? "1" : undefined,
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     MAC_TOKEN_HASH: hash("macToken"),
-    OPENROUTER_API_KEY:
-      cloudScope !== undefined || isRemoteDictation || isWakeClipMai
-        ? v.openRouterKey
-        : undefined,
     PORT: new URL(VOICE_URL).port,
     PUBLIC_BASE_URL: v.publicUrl,
-    RESTIC_BINARY: v.backup
-      ? resticBinaryPath(
-          v.at.helpers,
-          hostPlatformFor(v.windows).resticPlatform
-        )
-      : undefined,
-    RESTIC_PASSWORD: v.backup?.password,
-    RESTIC_REPOSITORY: v.backup?.repository,
+    ...speechEnvOf(v),
+    ...backupEnvOf(v),
   });
   const extra = Object.fromEntries(
     Object.entries(v.extra).filter(([k]) => !isStrippedServerEnv(k))
@@ -760,51 +766,6 @@ export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
     openRouterKey: inputs.openRouterKey !== undefined,
     speakers: inputs.speakers,
   };
-}
-
-/**
- * `voice-server export|import <folder>` with only the recordings' paths, as one plain line. An import stops the server
- * first (the server refuses an install that holds recordings) and starts voice again after.
- */
-export async function exportRecordings(
-  verb: "export" | "import",
-  folder: string,
-  at = voicePathsHere()
-) {
-  mkdirSync(join(at.support, "audio"), { recursive: true });
-  if (verb === "import") {
-    await stopVoiceServer();
-  }
-  const launch = voiceServerLaunchOf(
-    at,
-    hostPlatform.windows,
-    [verb, folder],
-    recordingsEnvOf(at.support)
-  );
-  const r = await exec([launch.binary, ...launch.args], {
-    env: passedWith(launch.env),
-    timeout: 3_600_000,
-  });
-  if (verb === "import") {
-    await voiceStart(at);
-  }
-  return recordingsLineOf(verb, r.code, r.stdout);
-}
-
-/** How `voice-server export|import` ended, from its last line (`{ ok, files }` or `{ ok: false, error }`): never raw JSON. */
-export function recordingsLineOf(verb: string, code: number, stdout: string) {
-  const last = stdout.trim().split("\n").at(-1) ?? "";
-  const stopped = `it stopped with status ${code}`;
-  let result: { error?: string; files?: number; ok?: boolean };
-  try {
-    result = JSON.parse(last);
-  } catch {
-    result = { error: last || stopped };
-  }
-  const done = verb === "export" ? "Exported" : "Imported";
-  return result.ok && code === 0
-    ? { line: `${done} ${result.files ?? 0} files.`, ok: true }
-    : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
 }
 
 const voiceStartJob = supervisedJob({

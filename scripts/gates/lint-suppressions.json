@@ -4236,9 +4236,6 @@
     "require-await": {
       "count": 1
     },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
     },
@@ -4246,7 +4243,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 10
     }
   },
   "apps/server/src/host/search/search-in-worker.ts": {

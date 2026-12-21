@@ -38,7 +38,6 @@ import {
   prepareVoiceSecrets,
   readVoiceServerFingerprint,
   recordingsEnvOf,
-  recordingsLineOf,
   serverEnvOf,
   setVoiceKey,
   startVoiceChildren,
@@ -48,6 +47,7 @@ import {
   voiceStart,
   voiceStatus,
 } from "./voice";
+import { recordingsLineOf } from "./voice-recordings-export";
 
 /** 32 random bytes, base64url without padding. */
 const platform: typeof import("../../core/platform") =

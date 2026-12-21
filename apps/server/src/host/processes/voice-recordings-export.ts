@@ -1,0 +1,66 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import { exec } from "../../core/proc";
+import { hostPlatform } from "../platform/host-platform";
+import {
+  passedWith,
+  recordingsEnvOf,
+  stopVoiceServer,
+  voicePathsHere,
+  voiceServerLaunchOf,
+  voiceStart,
+} from "./voice";
+
+const ExportResult = z.object({
+  error: z.string().optional(),
+  files: z.number().optional(),
+  ok: z.boolean().optional(),
+});
+
+/** How `voice-server export|import` ended, from its last line (`{ ok, files }` or `{ ok: false, error }`): never raw JSON. */
+export function recordingsLineOf(verb: string, code: number, stdout: string) {
+  const last = stdout.trim().split("\n").at(-1) ?? "";
+  const stopped = `it stopped with status ${code}`;
+  let result: z.infer<typeof ExportResult>;
+  try {
+    result = ExportResult.parse(JSON.parse(last));
+  } catch {
+    result = { error: last === "" ? stopped : last };
+  }
+  const done = verb === "export" ? "Exported" : "Imported";
+  return result.ok === true && code === 0
+    ? { line: `${done} ${result.files ?? 0} files.`, ok: true }
+    : { line: `The ${verb} failed: ${result.error ?? stopped}`, ok: false };
+}
+
+/**
+ * `voice-server export|import <folder>` with only the recordings' paths, as one plain line. An import stops the server
+ * first (the server refuses an install that holds recordings) and starts voice again after.
+ */
+export async function exportRecordings(
+  verb: "export" | "import",
+  folder: string,
+  at = voicePathsHere()
+) {
+  mkdirSync(join(at.support, "audio"), { recursive: true });
+  if (verb === "import") {
+    await stopVoiceServer();
+  }
+  const launch = voiceServerLaunchOf(
+    at,
+    hostPlatform.windows,
+    [verb, folder],
+    recordingsEnvOf(at.support)
+  );
+  const r = await exec([launch.binary, ...launch.args], {
+    env: passedWith(launch.env),
+    timeout: 3_600_000,
+  });
+  if (verb === "import") {
+    await voiceStart(at);
+  }
+  return recordingsLineOf(verb, r.code, r.stdout);
+}
