@@ -255,6 +255,7 @@ const ROLE_TOOL_SERVERS: Record<
     tools: [
       "answer_follow_up",
       "apply_owner_instruction",
+      "ask_owner_to_unlock_host",
       "change_design",
       "change_directory_entry",
       "change_local_chat_state",
@@ -285,6 +286,7 @@ const ROLE_TOOL_SERVERS: Record<
     longest: 850,
     tools: [
       "answer_assignment_question",
+      "ask_owner_to_unlock_host",
       "change_setting",
       "create_artifact_draft",
       "create_matter",
