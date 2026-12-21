@@ -201,7 +201,7 @@ internal struct AppleThenHostTests {
     internal final class TranscriptStub: URLProtocol, @unchecked Sendable {
         nonisolated(unsafe) static var paths: [String] = []
 
-        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canInit(with _: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
         override func startLoading() {
@@ -228,7 +228,7 @@ internal struct AppleThenHostTests {
             server: { URL(string: "https://voice.test") }, session: URLSession(configuration: config),
             token: { "t" })
         let encoded: Calls = .init()
-        let encode: @Sendable (Data) throws -> Data = { pcm in
+        let encode: @Sendable (Data) -> Data = { pcm in
             encoded.record(pcm)
             return Data("ogg".utf8)
         }
