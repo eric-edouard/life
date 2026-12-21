@@ -33,10 +33,8 @@ import {
   releaseRange,
   verifiedNotes,
 } from "./release-notes";
-import {
-  enqueueTestFlightOnPublication,
-  realDeliveryIo,
-} from "./testflight-delivery";
+import { readIsPrepareSucceeded } from "./release-run";
+import { enqueuePilotsDelivery, realDeliveryIo } from "./testflight-delivery";
 import { claimTestFlight } from "./testflight-state";
 
 const JSON_INDENT = 2;
@@ -87,19 +85,23 @@ interface ReleaseIo {
   hasLauncher: () => boolean;
   launchAgent: (brief: string, title: string, role: "changelog") => string;
   mail: (subject: string, text: string) => boolean;
-  now: () => string;
-  onPublished?: (published: {
+  /** Enqueues internal Pilots delivery; "pending" keeps watching (not ready, or another delivery unsettled). */
+  enqueuePilots?: (release: {
     commit: string;
+    isPrepareSucceeded: boolean;
     previous: string | undefined;
     published: string[];
     version: string;
   }) => Promise<void | "pending">;
+  now: () => string;
   pushTag: (version: string) => {
     code: number;
     stderr: string;
     stdout: string;
   };
   readPrTitles: ReadPrTitles;
+  /** The tag's own release run has a successful prepare job (the owner approved it). Throws when unreadable. */
+  readIsPrepareSucceeded: (tag: { commit: string; version: string }) => boolean;
   readPublished: () => string[];
   readReleaseRun: (version: string) => ReleaseWorkflowRun | undefined;
   readRemoteTag: (version: string) => RemoteTagLookup;
@@ -198,17 +200,19 @@ const clearAwaitingTestFlight = async (
   await writePending(common, rest);
 };
 
-const triggerPublishedTestFlight = async (
-  io: Pick<ReleaseIo, "common" | "mail" | "onPublished">,
+/** Hands an approved or published release to internal Pilots delivery once; "pending" asks again next step. */
+const triggerPilotsDelivery = async (
+  io: Pick<ReleaseIo, "common" | "enqueuePilots" | "mail">,
   pending: PendingRelease,
-  published: string[]
+  release: { isPrepareSucceeded: boolean; published: string[] }
 ): Promise<void> => {
   try {
-    if (io.onPublished !== undefined) {
-      const outcome = await io.onPublished({
+    if (io.enqueuePilots !== undefined) {
+      const outcome = await io.enqueuePilots({
         commit: pending.commit,
+        isPrepareSucceeded: release.isPrepareSucceeded,
         previous: pending.previous,
-        published,
+        published: release.published,
         version: pending.version,
       });
       if (outcome === "pending") return;
@@ -219,7 +223,7 @@ const triggerPublishedTestFlight = async (
     );
     io.mail(
       `Life ${pending.version} TestFlight enqueue failed`,
-      `Release ${pending.version} published, but enqueueing TestFlight delivery failed: ${detail}`
+      `Release ${pending.version} is approved or published, but enqueueing TestFlight delivery failed: ${detail}`
     );
   }
   await clearAwaitingTestFlight(io.common, pending);
@@ -362,14 +366,44 @@ const readPublicationWatch = async (
     : { activeMarker, awaitingTf, version };
 };
 
-/** Only a published release or a confirmed failed job ends a release-owned pause automatically. */
+/** Starts Pilots at the approved tag: its run's prepare succeeded. Not yet, or GitHub unreadable: next step asks again. */
+const triggerPilotsIfApproved = async (
+  io: Pick<
+    ReleaseIo,
+    "common" | "enqueuePilots" | "mail" | "readIsPrepareSucceeded"
+  >,
+  awaitingTf: PendingRelease,
+  published: string[]
+): Promise<void> => {
+  let isPrepareSucceeded: boolean;
+  try {
+    isPrepareSucceeded = io.readIsPrepareSucceeded({
+      commit: awaitingTf.commit,
+      version: awaitingTf.version,
+    });
+  } catch {
+    return;
+  }
+  if (isPrepareSucceeded) {
+    await triggerPilotsDelivery(io, awaitingTf, {
+      isPrepareSucceeded,
+      published,
+    });
+  }
+};
+
+/**
+ * Only a published release or a confirmed failed job ends a release-owned pause automatically. Internal Pilots
+ * delivery starts earlier, once the owner approved the tag's run.
+ */
 const resumePromotionIfPublished = async (
   io: Pick<
     ReleaseIo,
     | "common"
+    | "enqueuePilots"
     | "mail"
     | "now"
-    | "onPublished"
+    | "readIsPrepareSucceeded"
     | "readPublished"
     | "readReleaseRun"
   >
@@ -394,11 +428,17 @@ const resumePromotionIfPublished = async (
       await clearReleasePause(io.common);
     }
     if (awaitingTf?.version === version) {
-      await triggerPublishedTestFlight(io, awaitingTf, published);
+      await triggerPilotsDelivery(io, awaitingTf, {
+        isPrepareSucceeded: false,
+        published,
+      });
     }
     return activeMarker === undefined
       ? undefined
       : { outcome: "published", version };
+  }
+  if (awaitingTf?.version === version) {
+    await triggerPilotsIfApproved(io, awaitingTf, published);
   }
   return run === undefined
     ? undefined
@@ -464,7 +504,7 @@ const changelogBriefOf = (args: {
     "3. Hand-off:",
     `   Write the notes body to ${args.notesFile}, then run:`,
     `   ${command}`,
-    "   Never share the token. Never create or push tags manually — release-notes scrubs the notes, builds the exact tag message, creates and verifies the annotated tag, and pushes it so the owner can approve the release-tags environment on GitHub.",
+    "   Never share the token. Never create or push tags manually — release-notes scrubs the notes, builds the exact tag message, creates and verifies the annotated tag, and pushes it. Approving the release is not your step.",
   ];
   if (args.changesDoc.length <= INLINE_CHANGES_LIMIT) {
     lines.push("", args.changesDoc);
@@ -820,12 +860,15 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
         { cwd }
       ).code === 0,
     now: (): string => clock().toISOString(),
-    onPublished: async (published) => {
+    enqueuePilots: async (release) => {
       const io = realDeliveryIo(cwd);
       using claim = await claimTestFlight(releaseDirOf(io.common));
       if (claim === null) return "pending";
-      const result = await enqueueTestFlightOnPublication(io, published);
-      return result.outcome === "blocked-by-unsettled" ? "pending" : undefined;
+      const result = await enqueuePilotsDelivery(io, release);
+      return result.outcome === "blocked-by-unsettled" ||
+        result.outcome === "not-ready"
+        ? "pending"
+        : undefined;
     },
     pushTag: (
       version: string
@@ -834,6 +877,7 @@ const realReleaseIo = (cwd = "."): ReleaseIo => {
         cwd,
       }),
     readPrTitles: readPrTitlesFromGitHub,
+    readIsPrepareSucceeded: (tag): boolean => readIsPrepareSucceeded(cwd, tag),
     readPublished: (): string[] => readPublished(cwd),
     readReleaseRun: (version: string): ReleaseWorkflowRun | undefined =>
       readReleaseRunFromGitHub(cwd, version),
@@ -864,7 +908,7 @@ if (import.meta.main) {
     );
     printLine(`Changes gathered at ${result.changesFile}`);
     printLine(
-      "Once the changelog agent tags and pushes, approve the release-tags environment on GitHub to sign and publish."
+      "Once the changelog agent tags and pushes, tools/promote.sh release approves that tag's release-tags jobs."
     );
   } else if (action === "complete") {
     if (first === undefined || second === undefined) {
@@ -880,7 +924,7 @@ if (import.meta.main) {
     });
     printLine(`Tagged and pushed ${result.version} on ${result.commit}.`);
     printLine(
-      "Approve the release-tags environment on GitHub Actions to sign, attest, and publish."
+      "The agent the owner asked for this release approves its release-tags jobs; nothing more to do here."
     );
     printLine(
       result.isPromotionPaused

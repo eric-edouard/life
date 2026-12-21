@@ -1,0 +1,366 @@
+// A public release tag's one `release.yml` run, read and acted on from the Mac:
+//   bun scripts/release/release-run.ts approve vX.Y.0
+// `approve` is the owner's word "release" (his ruling, 21 Dec 2026): run only by the agent he said it to, through
+// `tools/promote.sh release`. It waits for the tag, checks its safe audit, finds the tag's own push run and approves
+// every pending `release-tags` deployment of that run as each job reaches it. Any other environment, run or ref is
+// refused, and every wait is bounded: a refusal or timeout leaves the run pending for approval on GitHub.
+// `isPrepareSucceeded` is the signing Mac's trigger for internal Pilots delivery at the approved tag (`release-cut.ts`).
+import { HOUR, MIN } from "@life/server/src/core/clock";
+import { z } from "zod";
+
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import type { RemoteTagDetails } from "./release-notes";
+import { readRemoteTagDetailsIn } from "./release-notes";
+
+const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
+const PREPARE_JOB_NAME = "Verify the release and select changed platforms";
+const RELEASE_ENVIRONMENT = "release-tags";
+const AUDIT_LINE = "Independent privacy audit: safe";
+const MINOR_TAG_RE = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.0$/u;
+const COMMIT_RE = /^[0-9a-f]{40}$/u;
+const GH_TIMEOUT_MS = 60_000;
+const TAG_WAIT_MS = 45 * MIN;
+const RUN_WAIT_MS = 3 * HOUR;
+const POLL_MS = 15_000;
+
+const TagRunSchema = z.object({
+  attempt: z.number().int().positive(),
+  event: z.string(),
+  headBranch: z.string().nullish(),
+  headSha: z.string(),
+  id: z.number().int().positive(),
+  path: z.string(),
+  status: z.string(),
+  url: z.string().nullish(),
+});
+const RunJobSchema = z.object({
+  attempt: z.number().int().positive(),
+  conclusion: z.string().nullish(),
+  name: z.string(),
+});
+const PendingDeploymentSchema = z.object({
+  canApprove: z.boolean(),
+  environmentId: z.number().int().positive(),
+  environmentName: z.string(),
+});
+
+type TagRun = z.infer<typeof TagRunSchema>;
+type RunJob = z.infer<typeof RunJobSchema>;
+type PendingDeployment = z.infer<typeof PendingDeploymentSchema>;
+/** A refusal ends the wait: the run stays pending for approval on GitHub. */
+class ApprovalRefused extends Error {}
+
+type TagRunLookup =
+  | { reason: string; status: "refused" }
+  | { run: TagRun; status: "found" }
+  | { status: "none" };
+
+/** The tag's own push run of release.yml: one run, built from the tag's commit. Never a rehearsal or a branch run. */
+const tagRunOf = (
+  runs: TagRun[],
+  tag: { commit: string; version: string }
+): TagRunLookup => {
+  const ofTag = runs.filter(
+    (run) =>
+      run.event === "push" &&
+      run.headBranch === tag.version &&
+      run.path === RELEASE_WORKFLOW_PATH
+  );
+  if (ofTag.length === 0) {
+    return { status: "none" };
+  }
+  const foreign = ofTag.find((run) => run.headSha !== tag.commit);
+  if (foreign !== undefined) {
+    return {
+      reason: `Run ${foreign.id} for ${tag.version} built ${foreign.headSha}, not the tag's commit ${tag.commit}`,
+      status: "refused",
+    };
+  }
+  const [run, second] = ofTag;
+  if (run === undefined || second !== undefined) {
+    return {
+      reason: `${tag.version} has ${ofTag.length} release runs; approve the right one on GitHub`,
+      status: "refused",
+    };
+  }
+  return { run, status: "found" };
+};
+
+/** The run's latest attempt verified the approved tag: its prepare job concluded success. */
+const isPrepareSucceeded = (lookup: TagRunLookup, jobs: RunJob[]): boolean =>
+  lookup.status === "found" &&
+  jobs.some(
+    (job) =>
+      job.name === PREPARE_JOB_NAME &&
+      job.attempt === lookup.run.attempt &&
+      job.conclusion === "success"
+  );
+
+/** Throws unless origin's tag is the annotated release tag of `version` with the safe audit; returns its commit. */
+const auditedTagCommitOf = (
+  version: string,
+  details: RemoteTagDetails
+): string => {
+  const lines = details.message.split("\n");
+  if (
+    !details.isAnnotated ||
+    !COMMIT_RE.test(details.peeledCommit) ||
+    lines[0] !== `Life ${version}` ||
+    lines[1] !== `Commit: ${details.peeledCommit}` ||
+    lines[4] !== AUDIT_LINE
+  ) {
+    throw new ApprovalRefused(
+      `Tag ${version} is not an annotated release tag with "${AUDIT_LINE}"; nothing approved`
+    );
+  }
+  return details.peeledCommit;
+};
+
+type Env = Record<string, string | undefined>;
+
+const ghJson = (
+  cwd: string,
+  args: string[],
+  what: string,
+  env?: Env
+): unknown => {
+  const res = execSyncResult(["gh", "api", ...args], {
+    cwd,
+    env,
+    timeout: GH_TIMEOUT_MS,
+  });
+  if (res.code !== 0) {
+    throw new Error(`Cannot read ${what} from GitHub`);
+  }
+  return JSON.parse(res.stdout);
+};
+
+const readTagRunsIn = (cwd: string, version: string, env?: Env): TagRun[] =>
+  z
+    .array(TagRunSchema)
+    .parse(
+      ghJson(
+        cwd,
+        [
+          `repos/{owner}/{repo}/actions/workflows/release.yml/runs?event=push&branch=${version}&per_page=20`,
+          "--jq",
+          "[.workflow_runs[] | {attempt: .run_attempt, event, headBranch: .head_branch, headSha: .head_sha, id, path, status, url: .html_url}]",
+        ],
+        "release runs",
+        env
+      )
+    );
+
+const readRunJobsIn = (cwd: string, runId: number, env?: Env): RunJob[] =>
+  z
+    .array(RunJobSchema)
+    .parse(
+      ghJson(
+        cwd,
+        [
+          `repos/{owner}/{repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100`,
+          "--jq",
+          "[.jobs[] | {attempt: .run_attempt, conclusion, name}]",
+        ],
+        "release run jobs",
+        env
+      )
+    );
+
+/** Pilots may start: the tag's one run has a successful prepare. Throws when GitHub is unreadable (retry later). */
+const readIsPrepareSucceeded = (
+  cwd: string,
+  tag: { commit: string; version: string },
+  env?: Env
+): boolean => {
+  const lookup = tagRunOf(readTagRunsIn(cwd, tag.version, env), tag);
+  return (
+    lookup.status === "found" &&
+    isPrepareSucceeded(lookup, readRunJobsIn(cwd, lookup.run.id, env))
+  );
+};
+
+interface ApprovalIo {
+  approve: (runId: number, environmentIds: number[]) => void;
+  log: (line: string) => void;
+  now: () => number;
+  readPendingDeployments: (runId: number) => PendingDeployment[];
+  readRemoteTagDetails: (version: string) => RemoteTagDetails | undefined;
+  readTagRuns: (version: string) => TagRun[];
+  sleep: (ms: number) => Promise<void>;
+}
+
+interface ApprovalLimits {
+  pollMs: number;
+  runWaitMs: number;
+  tagWaitMs: number;
+}
+
+const waitForTag = async (
+  io: ApprovalIo,
+  version: string,
+  limits: ApprovalLimits
+): Promise<string> => {
+  const deadline = io.now() + limits.tagWaitMs;
+  for (;;) {
+    const details = io.readRemoteTagDetails(version);
+    if (details !== undefined) {
+      return auditedTagCommitOf(version, details);
+    }
+    if (io.now() >= deadline) {
+      throw new Error(`Tag ${version} did not reach origin in time`);
+    }
+    await io.sleep(limits.pollMs);
+  }
+};
+
+/** Approves this release's pending release-tags deployments; refuses any other environment. */
+const approvePending = (io: ApprovalIo, run: TagRun): number => {
+  const pending = io.readPendingDeployments(run.id);
+  const other = pending.find((d) => d.environmentName !== RELEASE_ENVIRONMENT);
+  if (other !== undefined) {
+    throw new ApprovalRefused(
+      `Run ${run.id} waits on environment ${other.environmentName}, not ${RELEASE_ENVIRONMENT}; nothing approved`
+    );
+  }
+  if (pending.some((d) => !d.canApprove)) {
+    throw new ApprovalRefused(
+      `This GitHub account cannot approve run ${run.id}`
+    );
+  }
+  if (pending.length > 0) {
+    io.approve(
+      run.id,
+      pending.map((d) => d.environmentId)
+    );
+  }
+  return pending.length;
+};
+
+/**
+ * The owner said "release": approve every release-tags deployment of the tag's own run until the run completes.
+ * Throws on a refusal or a timeout; GitHub hiccups are retried until the deadline.
+ */
+const approveTagRun = async (
+  io: ApprovalIo,
+  version: string,
+  limits: ApprovalLimits = {
+    pollMs: POLL_MS,
+    runWaitMs: RUN_WAIT_MS,
+    tagWaitMs: TAG_WAIT_MS,
+  }
+): Promise<{ approved: number; runId: number }> => {
+  if (!MINOR_TAG_RE.test(version)) {
+    throw new Error(`Expected a public release tag vX.Y.0, got ${version}`);
+  }
+  const commit = await waitForTag(io, version, limits);
+  io.log(`Tag ${version} on ${commit} carries the safe audit.`);
+  const deadline = io.now() + limits.runWaitMs;
+  let approved = 0;
+  for (;;) {
+    try {
+      const lookup = tagRunOf(io.readTagRuns(version), { commit, version });
+      if (lookup.status === "refused") {
+        throw new ApprovalRefused(`${lookup.reason}; nothing approved`);
+      }
+      if (lookup.status === "found") {
+        const { run } = lookup;
+        const count = approvePending(io, run);
+        if (count > 0) {
+          approved += count;
+          io.log(
+            `Approved ${count} ${RELEASE_ENVIRONMENT} job(s) of ${run.url ?? run.id}.`
+          );
+        }
+        if (run.status === "completed") {
+          return { approved, runId: run.id };
+        }
+      }
+    } catch (error: unknown) {
+      if (error instanceof ApprovalRefused) {
+        throw error;
+      }
+      io.log(`GitHub unreadable, retrying: ${String(error)}`);
+    }
+    if (io.now() >= deadline) {
+      throw new Error(
+        `Release run for ${version} did not finish in time; ${approved} job(s) approved, the rest wait for approval on GitHub`
+      );
+    }
+    await io.sleep(limits.pollMs);
+  }
+};
+
+const realApprovalIo = (cwd: string): ApprovalIo => ({
+  approve: (runId: number, environmentIds: number[]): void => {
+    const res = execSyncResult(
+      [
+        "gh",
+        "api",
+        "--method",
+        "POST",
+        `repos/{owner}/{repo}/actions/runs/${runId}/pending_deployments`,
+        "--input",
+        "-",
+      ],
+      {
+        cwd,
+        stdin: JSON.stringify({
+          comment: 'The owner said "release".',
+          environment_ids: environmentIds,
+          state: "approved",
+        }),
+        timeout: GH_TIMEOUT_MS,
+      }
+    );
+    if (res.code !== 0) {
+      throw new Error(`Approving run ${runId} failed: ${res.stderr.trim()}`);
+    }
+  },
+  log: (line: string): void => {
+    process.stdout.write(`${line}\n`);
+  },
+  now: (): number => Date.now(),
+  readPendingDeployments: (runId: number): PendingDeployment[] =>
+    z
+      .array(PendingDeploymentSchema)
+      .parse(
+        ghJson(
+          cwd,
+          [
+            `repos/{owner}/{repo}/actions/runs/${runId}/pending_deployments`,
+            "--jq",
+            "[.[] | {canApprove: .current_user_can_approve, environmentId: .environment.id, environmentName: .environment.name}]",
+          ],
+          "pending deployments"
+        )
+      ),
+  readRemoteTagDetails: (version: string): RemoteTagDetails | undefined =>
+    readRemoteTagDetailsIn(cwd, version),
+  readTagRuns: (version: string): TagRun[] => readTagRunsIn(cwd, version),
+  sleep: (ms: number): Promise<void> => Bun.sleep(ms),
+});
+
+if (import.meta.main) {
+  const { positionals } = parseScriptArgs({
+    allowPositionals: true,
+    usage: "usage: bun scripts/release/release-run.ts approve vX.Y.0",
+  });
+  const [action, version] = positionals;
+  if (action !== "approve" || version === undefined) {
+    throw new Error("usage: bun scripts/release/release-run.ts approve vX.Y.0");
+  }
+  const result = await approveTagRun(realApprovalIo("."), version);
+  process.stdout.write(
+    `Release run ${result.runId} for ${version} finished; ${result.approved} release-tags job(s) approved.\n`
+  );
+}
+
+export type { ApprovalIo, PendingDeployment, RunJob, TagRun };
+export {
+  approveTagRun,
+  isPrepareSucceeded,
+  PREPARE_JOB_NAME,
+  readIsPrepareSucceeded,
+  tagRunOf,
+};

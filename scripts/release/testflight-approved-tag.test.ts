@@ -1,0 +1,124 @@
+import { describe, expect, test as it } from "bun:test";
+import { join } from "node:path";
+
+import { testWorkspace } from "../shared/test-workspace";
+import {
+  enqueuePilotsDelivery,
+  needsTestFlightWorker,
+  runExternalDelivery,
+  runTestFlightDelivery,
+} from "./testflight-delivery";
+import { createSyntheticRepo, makeDeliveryFixture } from "./testflight-fixture";
+import { readTestFlightState, RELEASE_DIR_NAME } from "./testflight-state";
+
+const TEST_TIMEOUT_MS = 30_000;
+
+/** v0.10.0 tagged on a promoted commit (or not), approved but not yet published. */
+const approvedTag = async (
+  dir: string,
+  options: { isPromoted?: boolean; published?: string[] } = {}
+) => {
+  const repo = await createSyntheticRepo(dir);
+  const commit = repo.commit("iOS feature");
+  if (options.isPromoted !== false) {
+    repo.git("tag", "v0.9.1");
+  }
+  repo.git("update-ref", "refs/remotes/origin/production", commit);
+  repo.tagMinor({
+    commit,
+    previous: "v0.9.0",
+    taggerDate: "2026-12-20T18:00:00Z",
+    version: "v0.10.0",
+  });
+  const fx = makeDeliveryFixture(repo, {
+    published: options.published ?? ["v0.9.0"],
+  });
+  const enqueue = (isPrepareSucceeded: boolean) =>
+    enqueuePilotsDelivery(fx.io, {
+      commit,
+      isPrepareSucceeded,
+      previous: "v0.9.0",
+      published: fx.io.readPublished(),
+      version: "v0.10.0",
+    });
+  return { commit, enqueue, fx, repo };
+};
+
+describe("internal Pilots at the approved tag", () => {
+  it(
+    "delivers to Pilots before publication, and sends the external hop only once published",
+    async () => {
+      using ws = testWorkspace();
+      const { commit, enqueue, fx, repo } = await approvedTag(ws.path);
+
+      expect(await enqueue(true)).toStrictEqual({
+        outcome: "queued",
+        version: "v0.10.0",
+      });
+      const delivered = await runTestFlightDelivery(fx.io);
+      expect(delivered.outcome).toBe("confirmed");
+      expect(fx.worktreeHeads).toStrictEqual([commit]);
+      expect(fx.publishCalls[0]?.target.groupName).toBe("Pilots");
+
+      // Unpublished: no external call, no failure recorded, one mail that names what follows.
+      await runExternalDelivery(fx.io, delivered);
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(
+        fx.ascCalls.filter(
+          (args) => args[1] === "add-groups" || args[1] === "review"
+        )
+      ).toStrictEqual([]);
+      const stateDir = join(repo.common, RELEASE_DIR_NAME);
+      expect(
+        (await readTestFlightState(stateDir)).lastConfirmed?.external
+      ).toBeUndefined();
+      expect(fx.mails.map((m) => m.subject)).toStrictEqual([
+        "Life v0.10.0 is on TestFlight",
+      ]);
+      expect(fx.mails[0]?.text).toContain("once the release is published");
+      expect(await needsTestFlightWorker(repo.common, fx.io.now())).toBe(true);
+
+      // A rerun of the same tag, approved or published, uploads nothing again.
+      fx.published.push("v0.10.0");
+      expect((await enqueue(true)).outcome).toBe("already-confirmed");
+      expect((await enqueue(false)).outcome).toBe("already-confirmed");
+      expect(fx.publishCalls).toHaveLength(1);
+
+      // Published: the external hop goes.
+      await runExternalDelivery(fx.io, { outcome: "idle" });
+      expect(fx.ascState.externalBuilds).toHaveLength(1);
+      expect(fx.mails.at(-1)?.subject).toBe(
+        "Life v0.10.0 is with TestFlight pilots"
+      );
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "refuses an approved tag superseded by a newer published release",
+    async () => {
+      using ws = testWorkspace();
+      const { enqueue, fx } = await approvedTag(ws.path, {
+        published: ["v0.9.0", "v0.11.0"],
+      });
+      const result = await enqueue(true);
+      expect(result.outcome).toBe("failed");
+      expect(fx.publishCalls).toHaveLength(0);
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    "refuses an approved tag whose commit is not promoted",
+    async () => {
+      using ws = testWorkspace();
+      const { enqueue } = await approvedTag(ws.path, { isPromoted: false });
+      const result = await enqueue(true);
+      expect(result.outcome).toBe("failed");
+      expect(result.outcome === "failed" ? result.error : "").toContain(
+        "not a promoted commit"
+      );
+    },
+    TEST_TIMEOUT_MS
+  );
+});

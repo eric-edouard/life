@@ -1,0 +1,292 @@
+import { describe, expect, test as it } from "bun:test";
+import { chmod, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { testWorkspace } from "../shared/test-workspace";
+import type { RemoteTagDetails } from "./release-notes";
+import type { ApprovalIo, PendingDeployment, TagRun } from "./release-run";
+import {
+  approveTagRun,
+  isPrepareSucceeded,
+  PREPARE_JOB_NAME,
+  readIsPrepareSucceeded,
+  tagRunOf,
+} from "./release-run";
+
+const VERSION = "v0.15.0";
+const COMMIT = "a".repeat(40);
+const OTHER = "b".repeat(40);
+const LIMITS = { pollMs: 1, runWaitMs: 50, tagWaitMs: 20 };
+const OWNER_EXECUTABLE = 0o700;
+
+const run = (overrides: Partial<TagRun> = {}): TagRun => ({
+  attempt: 1,
+  event: "push",
+  headBranch: VERSION,
+  headSha: COMMIT,
+  id: 7,
+  path: ".github/workflows/release.yml",
+  status: "waiting",
+  url: "https://example.test/run/7",
+  ...overrides,
+});
+
+const tagMessage = (audit = "Independent privacy audit: safe"): string =>
+  [
+    `Life ${VERSION}`,
+    `Commit: ${COMMIT}`,
+    "Since: v0.14.0",
+    "Voice server contract: unchanged",
+    audit,
+    "",
+    "Notes.",
+    "",
+  ].join("\n");
+
+const safeTag: RemoteTagDetails = {
+  isAnnotated: true,
+  message: tagMessage(),
+  peeledCommit: COMMIT,
+};
+
+const releaseTags = (environmentId: number): PendingDeployment => ({
+  canApprove: true,
+  environmentId,
+  environmentName: "release-tags",
+});
+
+/** A fake GitHub: each poll reads the next scripted step (the last one repeats). */
+const fakeApproval = (
+  steps: { pending?: PendingDeployment[]; runs: TagRun[] | Error }[],
+  tag: RemoteTagDetails | null = safeTag
+): { approvals: number[][]; io: ApprovalIo } => {
+  const approvals: number[][] = [];
+  let poll = 0;
+  let clock = 0;
+  const step = () => steps[Math.min(poll, steps.length - 1)];
+  const io: ApprovalIo = {
+    approve: (runId, ids) => {
+      expect(runId).toBe(7);
+      approvals.push(ids);
+    },
+    log: () => undefined,
+    now: () => clock,
+    readPendingDeployments: () => step()?.pending ?? [],
+    readRemoteTagDetails: () => tag ?? undefined,
+    readTagRuns: () => {
+      const runs = step()?.runs ?? [];
+      if (runs instanceof Error) throw runs;
+      return runs;
+    },
+    sleep: () => {
+      poll += 1;
+      clock += 1;
+      return Promise.resolve();
+    },
+  };
+  return { approvals, io };
+};
+
+describe("the tag's own release run", () => {
+  it("finds the one push run of release.yml built from the tag's commit", () => {
+    expect(tagRunOf([run()], { commit: COMMIT, version: VERSION })).toEqual({
+      run: run(),
+      status: "found",
+    });
+  });
+
+  it("ignores rehearsals, other refs and other workflows", () => {
+    for (const other of [
+      run({ event: "workflow_dispatch", headBranch: "production" }),
+      run({ headBranch: "main" }),
+      run({ headBranch: "v0.14.0" }),
+      run({ path: ".github/workflows/life-ci.yml" }),
+    ]) {
+      expect(tagRunOf([other], { commit: COMMIT, version: VERSION })).toEqual({
+        status: "none",
+      });
+    }
+  });
+
+  it("refuses a run built from another commit, or two runs for one tag", () => {
+    expect(
+      tagRunOf([run({ headSha: OTHER })], { commit: COMMIT, version: VERSION })
+        .status
+    ).toBe("refused");
+    expect(
+      tagRunOf([run(), run({ id: 8 })], { commit: COMMIT, version: VERSION })
+        .status
+    ).toBe("refused");
+  });
+
+  it("has an approved prepare only when the latest attempt's prepare succeeded", () => {
+    const found = tagRunOf([run({ attempt: 2 })], {
+      commit: COMMIT,
+      version: VERSION,
+    });
+    const job = (name: string, attempt: number, conclusion: string | null) => ({
+      attempt,
+      conclusion,
+      name,
+    });
+    expect(
+      isPrepareSucceeded(found, [job(PREPARE_JOB_NAME, 2, "success")])
+    ).toBe(true);
+    for (const jobs of [
+      [],
+      [job(PREPARE_JOB_NAME, 2, null)],
+      [job(PREPARE_JOB_NAME, 2, "failure")],
+      [job(PREPARE_JOB_NAME, 1, "success")],
+      [job("Build, sign and notarize macOS", 2, "success")],
+    ]) {
+      expect(isPrepareSucceeded(found, jobs)).toBe(false);
+    }
+    expect(
+      isPrepareSucceeded({ status: "none" }, [
+        job(PREPARE_JOB_NAME, 1, "success"),
+      ])
+    ).toBe(false);
+  });
+
+  it("reads GitHub's real answer shape, and throws when GitHub is unreadable", async () => {
+    using dir = testWorkspace();
+    const gh = join(dir.path, "gh");
+    const runs = JSON.stringify({
+      workflow_runs: [
+        {
+          event: "push",
+          head_branch: VERSION,
+          head_sha: COMMIT,
+          html_url: "https://example.test/run/7",
+          id: 7,
+          path: ".github/workflows/release.yml",
+          run_attempt: 1,
+          status: "in_progress",
+        },
+      ],
+    });
+    const jobs = JSON.stringify({
+      jobs: [{ conclusion: "success", name: PREPARE_JOB_NAME, run_attempt: 1 }],
+    });
+    await writeFile(
+      gh,
+      `#!/bin/sh\ncase "$*" in\n  *runs/7/jobs*) printf '%s' '${jobs}' | jq "$4" ;;\n  *workflows/release.yml/runs*) printf '%s' '${runs}' | jq "$4" ;;\n  *) exit 1 ;;\nesac\n`
+    );
+    await chmod(gh, OWNER_EXECUTABLE);
+    const env = { PATH: `${dir.path}:/usr/bin:/bin` };
+    expect(
+      readIsPrepareSucceeded(
+        dir.path,
+        { commit: COMMIT, version: VERSION },
+        env
+      )
+    ).toBe(true);
+    expect(
+      readIsPrepareSucceeded(dir.path, { commit: OTHER, version: VERSION }, env)
+    ).toBe(false);
+    await writeFile(gh, "#!/bin/sh\nexit 1\n");
+    expect(() =>
+      readIsPrepareSucceeded(
+        dir.path,
+        { commit: COMMIT, version: VERSION },
+        env
+      )
+    ).toThrow("Cannot read release runs");
+  });
+});
+
+describe('approving the release the owner asked for ("release")', () => {
+  it("approves each release-tags job of the tag's run as it appears, until the run completes", async () => {
+    const { approvals, io } = fakeApproval([
+      { runs: [] },
+      { runs: new Error("GitHub down") },
+      { pending: [releaseTags(1)], runs: [run()] },
+      { runs: [run({ status: "in_progress" })] },
+      { pending: [releaseTags(1)], runs: [run()] },
+      { pending: [releaseTags(1)], runs: [run()] },
+      { runs: [run({ status: "completed" })] },
+    ]);
+    expect(await approveTagRun(io, VERSION, LIMITS)).toEqual({
+      approved: 3,
+      runId: 7,
+    });
+    expect(approvals).toEqual([[1], [1], [1]]);
+  });
+
+  it("refuses a tag that is not the safe-audited annotated release tag", async () => {
+    for (const tag of [
+      { ...safeTag, message: tagMessage("Independent privacy audit: unsafe") },
+      { ...safeTag, message: tagMessage("") },
+      { ...safeTag, isAnnotated: false },
+      { ...safeTag, peeledCommit: OTHER },
+      { ...safeTag, message: tagMessage().replace(VERSION, "v0.16.0") },
+    ]) {
+      const { approvals, io } = fakeApproval(
+        [{ pending: [releaseTags(1)], runs: [run()] }],
+        tag
+      );
+      await expect(approveTagRun(io, VERSION, LIMITS)).rejects.toThrow(
+        "nothing approved"
+      );
+      expect(approvals).toEqual([]);
+    }
+    const { io } = fakeApproval([{ runs: [run()] }]);
+    await expect(approveTagRun(io, "v0.15.1", LIMITS)).rejects.toThrow(
+      "Expected a public release tag"
+    );
+  });
+
+  it("refuses a run built from another commit", async () => {
+    const { approvals, io } = fakeApproval([
+      { pending: [releaseTags(1)], runs: [run({ headSha: OTHER })] },
+    ]);
+    await expect(approveTagRun(io, VERSION, LIMITS)).rejects.toThrow(
+      "not the tag's commit"
+    );
+    expect(approvals).toEqual([]);
+  });
+
+  it("refuses any other pending environment, approving nothing of that poll", async () => {
+    const { approvals, io } = fakeApproval([
+      {
+        pending: [
+          releaseTags(1),
+          { canApprove: true, environmentId: 2, environmentName: "production" },
+        ],
+        runs: [run()],
+      },
+    ]);
+    await expect(approveTagRun(io, VERSION, LIMITS)).rejects.toThrow(
+      "environment production"
+    );
+    expect(approvals).toEqual([]);
+  });
+
+  it("refuses when this account cannot approve", async () => {
+    const { approvals, io } = fakeApproval([
+      { pending: [{ ...releaseTags(1), canApprove: false }], runs: [run()] },
+    ]);
+    await expect(approveTagRun(io, VERSION, LIMITS)).rejects.toThrow(
+      "cannot approve"
+    );
+    expect(approvals).toEqual([]);
+  });
+
+  it("never approves a branch run, and gives up when no tag run comes", async () => {
+    const { approvals, io } = fakeApproval([
+      { pending: [releaseTags(1)], runs: [run({ headBranch: "main" })] },
+    ]);
+    await expect(approveTagRun(io, VERSION, LIMITS)).rejects.toThrow(
+      "did not finish in time"
+    );
+    expect(approvals).toEqual([]);
+  });
+
+  it("gives up when the tag never reaches origin", async () => {
+    const { approvals, io } = fakeApproval([{ runs: [run()] }], null);
+    await expect(approveTagRun(io, VERSION, LIMITS)).rejects.toThrow(
+      "did not reach origin"
+    );
+    expect(approvals).toEqual([]);
+  });
+});

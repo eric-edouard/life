@@ -1,6 +1,7 @@
-// Automated signing-Mac TestFlight delivery for newly published minor releases:
+// Automated signing-Mac TestFlight delivery for new public minor releases:
 //   bun scripts/release/testflight-delivery.ts run | needs-worker | status
-// Enqueues Pilots delivery (then the external hop, `testflight-external.ts`) only when iOS inputs changed since the last confirmed Pilots delivery
+// Enqueues internal Pilots delivery once the tag's release run is approved (its prepare job succeeded) or the release is
+// published; the external hop (`testflight-external.ts`) waits for publication. Delivers only when iOS inputs changed since the last confirmed Pilots delivery
 // (bootstrapping from the previous audited public tag), signs from an isolated detached worktree pinned to the
 // verified release tag commit on the trusted release lane, writes a durable attempted receipt before upload,
 // reconciles uncertain uploads against ASC, detects duplicate manual deliveries, and alerts on failure while
@@ -83,7 +84,7 @@ interface DeliveryIo {
   ) => Promise<T>;
 }
 
-interface VerifiedPublishedTag {
+interface VerifiedReleaseTag {
   commit: string;
   notesBody: string;
   previous: string | undefined;
@@ -101,6 +102,7 @@ type EnqueueResult =
     }
   | { blockedBy: string; outcome: "blocked-by-unsettled"; version: string }
   | { error: string; outcome: "failed"; version: string }
+  | { outcome: "not-ready"; version: string }
   | { outcome: "queued"; version: string }
   | { outcome: "skipped"; version: string }
   | { outcome: "unsupported-platform"; version: string };
@@ -168,10 +170,14 @@ const assertAncestorIn = (
 
 const assertRemoteReleaseTag = (
   io: Pick<DeliveryIo, "readRemoteTagDetails">,
-  version: string,
-  expectedCommit: string,
-  published: string[]
+  args: {
+    expectedCommit: string;
+    isPublicationRequired: boolean;
+    published: string[];
+    version: string;
+  }
 ): RemoteTagDetails => {
+  const { expectedCommit, isPublicationRequired, published, version } = args;
   if (!MINOR_TAG_RE.test(version)) {
     throw new Error(
       `Expected a public minor release tag vX.Y.0, got ${version}`
@@ -180,7 +186,7 @@ const assertRemoteReleaseTag = (
   if (!COMMIT_SHA_RE.test(expectedCommit)) {
     throw new Error(`Expected a 40-hex commit SHA for ${version}`);
   }
-  if (!published.includes(version)) {
+  if (isPublicationRequired && !published.includes(version)) {
     throw new Error(
       `Release ${version} is not a published public GitHub release`
     );
@@ -193,12 +199,12 @@ const assertRemoteReleaseTag = (
   const remote = io.readRemoteTagDetails(version);
   if (remote === undefined || !remote.isAnnotated) {
     throw new Error(
-      `Published tag ${version} on origin is missing or not annotated`
+      `Release tag ${version} on origin is missing or not annotated`
     );
   }
   if (remote.peeledCommit !== expectedCommit) {
     throw new Error(
-      `Published tag ${version} on origin points to ${remote.peeledCommit}, expected ${expectedCommit}`
+      `Release tag ${version} on origin points to ${remote.peeledCommit}, expected ${expectedCommit}`
     );
   }
   return remote;
@@ -244,21 +250,25 @@ const assertExpectedTagMessage = (
 };
 
 /**
- * Verifies that `version` is an immutable, published minor release tag on `origin` and locally, pointing to exact
- * promoted production commit `expectedCommit`, with safe audit and approved notes. When `worktreeDir` is supplied,
- * also verifies clean detached HEAD equality and runs `verifiedNotes()` directly against the pinned checkout.
+ * Verifies that `version` is an immutable minor release tag on `origin` and locally, not superseded by a newer
+ * published release, pointing to exact promoted production commit `expectedCommit`, with safe audit and approved
+ * notes. The external hop also requires its publication (`isPublicationRequired`); internal Pilots delivery does not,
+ * since its trigger already required an approved run or publication. The previous tag is the newest published one
+ * before it. When `worktreeDir` is supplied, also verifies clean detached HEAD equality and runs `verifiedNotes()`
+ * directly against the pinned checkout.
  */
-const verifyPublishedReleaseTag = (
+const verifyReleaseTag = (
   io: Pick<DeliveryIo, "cwd" | "fetchTag" | "readRemoteTagDetails">,
   args: {
     expectedCommit: string;
+    isPublicationRequired: boolean;
     published: string[];
     version: string;
     worktreeDir?: string;
   }
-): VerifiedPublishedTag => {
+): VerifiedReleaseTag => {
   const { expectedCommit, published, version, worktreeDir } = args;
-  const remote = assertRemoteReleaseTag(io, version, expectedCommit, published);
+  const remote = assertRemoteReleaseTag(io, args);
   const gitDir = worktreeDir ?? io.cwd;
   ensureLocalTag(io, gitDir, version);
 
@@ -424,7 +434,7 @@ const adoptManualConfirmation = async (
 const resolveBaselineCommit = (
   cwd: string,
   state: TestFlightState,
-  verified: VerifiedPublishedTag
+  verified: VerifiedReleaseTag
 ): {
   baselineCommit: string | undefined;
   bootstrapBaseline: TestFlightState["bootstrapBaseline"];
@@ -520,14 +530,16 @@ const existingEnqueueDecision = async (
 };
 
 /**
- * Called by the promoter when a newly cut public minor release tag is confirmed published.
- * Verifies the immutable tag & publication, checks iOS changes against the last confirmed Pilots delivery
+ * Called by the promoter while a newly cut public minor release tag waits: once its release run's prepare job
+ * succeeded (the owner approved it) or it is published. Before then it records nothing ("not-ready").
+ * Verifies the immutable tag, checks iOS changes against the last confirmed Pilots delivery
  * (bootstrapping from the previous audited public tag), and enqueues delivery without uploading inline.
  */
-const enqueueTestFlightOnPublication = async (
+const enqueuePilotsDelivery = async (
   io: DeliveryIo,
   input: {
     commit: string;
+    isPrepareSucceeded: boolean;
     previous: string | undefined;
     published: string[];
     version: string;
@@ -535,6 +547,9 @@ const enqueueTestFlightOnPublication = async (
 ): Promise<EnqueueResult> => {
   if (io.platform !== "darwin") {
     return { outcome: "unsupported-platform", version: input.version };
+  }
+  if (!input.isPrepareSucceeded && !input.published.includes(input.version)) {
+    return { outcome: "not-ready", version: input.version };
   }
   const stateDir = stateDirOf(io.common);
   const state = await readTestFlightState(stateDir);
@@ -553,10 +568,11 @@ const enqueueTestFlightOnPublication = async (
     version: input.version,
   };
 
-  let verified: VerifiedPublishedTag;
+  let verified: VerifiedReleaseTag;
   try {
-    verified = verifyPublishedReleaseTag(io, {
+    verified = verifyReleaseTag(io, {
       expectedCommit: input.commit,
+      isPublicationRequired: false,
       published: input.published,
       version: input.version,
     });
@@ -835,8 +851,9 @@ const deliverQueuedAttempt = async (
   );
   if (manualMatch !== undefined) {
     try {
-      verifyPublishedReleaseTag(io, {
+      verifyReleaseTag(io, {
         expectedCommit: attempt.commit,
+        isPublicationRequired: false,
         published: io.readPublished(),
         version: attempt.version,
       });
@@ -890,8 +907,9 @@ const deliverQueuedAttempt = async (
   const uploaded: { attempt?: DeliveryAttempt } = {};
   try {
     await io.withPinnedWorktree(attempt.commit, async (worktreeDir) => {
-      const verified = verifyPublishedReleaseTag(io, {
+      const verified = verifyReleaseTag(io, {
         expectedCommit: attempt.commit,
+        isPublicationRequired: false,
         published: io.readPublished(),
         version: attempt.version,
         worktreeDir,
@@ -1025,6 +1043,17 @@ const needsTestFlightWorker = async (
   return attempt.status === "failed" ? attempt.alertedAt === undefined : true;
 };
 
+const isPublishedIn = (
+  io: Pick<DeliveryIo, "readPublished">,
+  version: string
+): boolean => {
+  try {
+    return io.readPublished().includes(version);
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Sends the latest release build on to the external group (`testflight-external.ts`) and mails once per outcome,
  * folding it into the "is on TestFlight" mail when Pilots confirmed in this same pass. Runs under the TestFlight claim.
@@ -1047,13 +1076,25 @@ const runExternalDelivery = async (
     }
     return;
   }
+  // Pilots get the build at the approved tag; the external group only once GitHub publishes it. Unpublished (or
+  // unreadable) is no failure: the next pass looks again, within the same 24 hours.
+  if (!isPublishedIn(io, entry.version)) {
+    if (confirmedNow) {
+      io.mail(
+        `Life ${entry.version} is on TestFlight`,
+        `Build ${entry.buildNumber} is valid and in Pilots. The pilots' external group follows once the release is published. ${update}`
+      );
+    }
+    return;
+  }
   const external = await deliverExternally(
     {
       now: io.now,
       runAsc: io.runAsc,
       verifyRelease: (release): void => {
-        verifyPublishedReleaseTag(io, {
+        verifyReleaseTag(io, {
           expectedCommit: release.commit,
+          isPublicationRequired: true,
           published: io.readPublished(),
           version: release.version,
         });
@@ -1213,13 +1254,13 @@ export type {
   DeliveryIo,
   EnqueueResult,
   RunDeliveryResult,
-  VerifiedPublishedTag,
+  VerifiedReleaseTag,
 };
 export {
-  enqueueTestFlightOnPublication,
+  enqueuePilotsDelivery,
   needsTestFlightWorker,
   realDeliveryIo,
   runExternalDelivery,
   runTestFlightDelivery,
-  verifyPublishedReleaseTag,
+  verifyReleaseTag,
 };
