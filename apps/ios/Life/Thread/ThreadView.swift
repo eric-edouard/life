@@ -548,7 +548,7 @@ private struct EntryView: View {
                 }
                 InlineFaceIDRow(live: live)
                 if live.stage == .reconnecting || live.stage == .offline
-                    || ((words.isEmpty || live.isPastStep) && thread.activityID == entry.id)
+                    || (thread.activityID == entry.id && !live.isVisualLoading)
                 {
                     StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
                         .appears(Motion.fade)
