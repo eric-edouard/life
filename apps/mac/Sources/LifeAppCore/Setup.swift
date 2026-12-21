@@ -89,6 +89,10 @@ public final class Setup {
     public internal(set) var grantingNeverSleep = false
     /// Non-blocking note shown when the one-time macOS password prompt for Always on was declined after `init`.
     public internal(set) var neverSleepNote: String?
+    /// Step to return to when `AgentsStep` was opened inline from onboarding (e.g. from `AIStep`).
+    public var returnFromAgents: SetupStep?
+    /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
+    public var confirmingDeepSeek = false
     /// Unlock from iPhone: his phone's switch, and whether its admin prompt is up.
     public internal(set) var unlockWanted = false
     public internal(set) var changingUnlock = false
@@ -185,6 +189,12 @@ public final class Setup {
             if langs.isEmpty { langs = [language] }
             hasSeededLanguages = true
         }
+    }
+
+    /// Opens AI accounts inline from `AIStep` so "Done" returns to `AIStep` instead of closing setup.
+    public func openAgentsFromAI() {
+        returnFromAgents = .ai
+        jump(to: .agents)
     }
 
     public func openPage(_ id: String?) {

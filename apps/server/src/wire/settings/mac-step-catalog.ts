@@ -84,7 +84,7 @@ export const SETUP_CATALOG = {
       fig: "$5 to $20",
       figSmall: "a month, by use",
       id: "openrouter",
-      line: "Recommended for low-cost memory. OpenRouter bills separately and sends your words only to providers running DeepSeek Flash with zero data retention.",
+      line: "Recommended for low-cost memory. Ask Life needs a separate agent account. OpenRouter bills separately and sends your words only to providers running DeepSeek Flash with zero data retention.",
       name: "DeepSeek Flash",
     },
     {

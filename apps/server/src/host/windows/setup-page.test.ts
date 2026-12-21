@@ -925,3 +925,189 @@ test.skipIf(!browser)(
   },
   20_000
 );
+
+test.skipIf(!browser)(
+  "D4 Windows AI capability proof: DeepSeek disclosure before init, independent readiness, blocked popup, and reload recovery",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    const ranCommands: string[][] = [];
+    let claudeAgentReady = false;
+    let holdClaudeSignIn = false;
+    let releaseClaudeSignIn: (() => void) | undefined;
+    const claudeSignInStarted = Promise.withResolvers<void>();
+    try {
+      page.setDefaultTimeout(4000);
+      await page.addInitScript(() => {
+        // Simulate browser popup blocker for window.open.
+        window.open = () => null;
+      });
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            aiOverview: {
+              agents: {
+                configured: "From setup: Claude",
+                effective: "Claude",
+                ...(claudeAgentReady
+                  ? {}
+                  : {
+                      status:
+                        "Not ready on your agents yet. Open AI accounts to sign in or check status.",
+                    }),
+              },
+              askLife: {
+                configured: "From setup: Claude",
+                effective: "Claude",
+                source: "inherited_setup",
+                ...(claudeAgentReady
+                  ? {}
+                  : {
+                      status:
+                        "Not ready on your agents yet. Open AI accounts to sign in or check status.",
+                    }),
+              },
+              at: "2026-12-21T22:30:00Z",
+              memory: { provider: "Claude" },
+            },
+            phonePaired: false,
+            started: true,
+          },
+        })
+      );
+      await page.route("**/settings", (route) =>
+        route.fulfill({ json: { engine: "claude" } })
+      );
+      await page.route("**/integrations", (route) =>
+        route.fulfill({ json: [{ id: "ai", state: "working" }] })
+      );
+      await page.route("**/run", async (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const args = body?.args ?? [];
+        ranCommands.push(args);
+        if (args[0] === "computer") {
+          await route.fulfill({
+            body: `${JSON.stringify({
+              capable: false,
+              line: "PC · x64 · 16 GB · 120 GB free",
+              localLanguages: [],
+            })}\nexit: 0`,
+          });
+          return;
+        }
+        if (
+          args[0] === "sign-in" &&
+          args[1] === "claude" &&
+          args.length === 2 &&
+          holdClaudeSignIn
+        ) {
+          claudeSignInStarted.resolve();
+          await new Promise<void>((resolve) => {
+            releaseClaudeSignIn = resolve;
+          });
+          await route.abort().catch(() => undefined);
+          return;
+        }
+        if (args[0] === "agent-service" && args[1] === "providers") {
+          const ask = agentAskOf(body?.input);
+          if (ask?.op === "sign-in") {
+            await route.fulfill({
+              body: `${JSON.stringify({
+                flowId: "f-blocked",
+                phase: "waiting",
+                url: "https://claude.ai/oauth/authorize",
+              })}\nexit: 0`,
+            });
+            return;
+          }
+          if (ask?.op === "cancel-sign-in") {
+            await route.fulfill({
+              body: `${JSON.stringify({ phase: "cancelled" })}\nexit: 0`,
+            });
+            return;
+          }
+          await route.fulfill({
+            body: `${JSON.stringify([
+              {
+                canAddAccount: false,
+                canInstall: false,
+                canRemove: false,
+                canSignIn: !claudeAgentReady,
+                canSignOut: claudeAgentReady,
+                canUpdate: false,
+                enabled: true,
+                instanceId: "claudeAgent",
+                label: "Claude",
+                ready: claudeAgentReady,
+                signedIn: claudeAgentReady,
+              },
+            ])}\nexit: 0`,
+          });
+          return;
+        }
+        await route.fulfill({ body: "reused\nexit: 0" });
+      });
+
+      // 1. Open AI step with memory ready and agent down: independent readiness tile shows both honestly.
+      await page.goto(setupPageUrlOf(setup.url, "ai"));
+      await page.locator("[data-ai-readiness]").waitFor();
+      const readinessText =
+        (await page.locator("[data-ai-readiness]").textContent()) ?? "";
+      expect(readinessText).toContain("✓ Claude");
+      expect(readinessText).toContain("Not ready");
+      expect(readinessText).toContain("Sign in to Claude in AI accounts");
+
+      // 2. DeepSeek discloses memory-only & costs BEFORE running ai/init or sign-in openrouter;
+      //    a second click on the DeepSeek card cannot bypass confirmation.
+      expect(await page.locator('[data-ai="openrouter"]').isVisible()).toBe(
+        true
+      );
+      await page.locator('[data-ai="openrouter"]').click();
+      await page.locator("[data-deepseek-disclosure]").waitFor();
+      await page.locator('[data-ai="openrouter"]').click();
+      expect(
+        ranCommands.some(
+          (cmd) =>
+            (cmd[0] === "ai" && cmd[1] === "openrouter") ||
+            (cmd[0] === "sign-in" && cmd[1] === "openrouter")
+        )
+      ).toBe(false);
+      await page.locator("[data-ai-cancel-confirm]").click();
+
+      // 3. Open AI accounts inline -> blocked popup guidance -> Cancel -> Done returns cleanly to AI step.
+      await page.locator("[data-ai-readiness] [data-accounts]").click();
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+      await page.getByText(/Your browser blocked the sign-in tab/).waitFor();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      claudeAgentReady = true;
+      await page.locator("#go", { hasText: "Done" }).click();
+      await page.locator("[data-ai-readiness]").waitFor();
+      await page
+        .locator("[data-ai-readiness]")
+        .getByText("✓ Claude")
+        .nth(1)
+        .waitFor();
+
+      // 4. Real reload during an active Claude sign-in surfaces clean interrupted notice and recovers on Try again.
+      holdClaudeSignIn = true;
+      await page.locator('[data-ai="claude"]').click();
+      await claudeSignInStarted.promise;
+      holdClaudeSignIn = false;
+      await page.reload();
+      releaseClaudeSignIn?.();
+      await page.locator("[data-ai-interrupted]").waitFor();
+      expect(
+        await page.locator("[data-ai-interrupted]").textContent()
+      ).toContain("Sign-in was interrupted when this page reloaded.");
+      await page.locator("[data-resume-ai]").click();
+      await page.locator("#go", { hasText: "Continue" }).waitFor();
+      expect(await page.locator("[data-ai-interrupted]").count()).toBe(0);
+    } finally {
+      releaseClaudeSignIn?.();
+      await page.close();
+    }
+  },
+  20_000
+);

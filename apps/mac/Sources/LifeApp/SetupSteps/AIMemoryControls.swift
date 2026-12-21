@@ -31,7 +31,11 @@ internal struct AIMemoryControls: View {
     internal var body: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.content) {
             cards
+            if setup.confirmingDeepSeek { deepSeekDisclosureTile }
             if let flow = setup.flows["ai"] { flowTile(flow) }
+            if !showsLinkControls, !setup.confirmingDeepSeek, let readiness = setup.aiReadiness {
+                readinessTile(readiness)
+            }
             if showsLinkSection { Tile { linkTileContent } }
             if setup.showsCodexControls {
                 DisclosureGroup("Advanced settings", isExpanded: $advanced) { codexTile }
@@ -43,20 +47,32 @@ internal struct AIMemoryControls: View {
             }
         }
         .onChange(of: setup.codexScope) { _, scope in if scope == .linked { confirmingLink = false } }
-        .onChange(of: isBlocked) { _, blocked in if blocked { confirmingLink = false } }
+        .onChange(of: isBlocked) { _, blocked in
+            if blocked {
+                confirmingLink = false
+                setup.confirmingDeepSeek = false
+            }
+        }
     }
 
     /// The answers, dimmed and taking no tap while another AI, Codex, or agent operation is active.
     private var cards: some View {
-        let chosenID: String? = setup.ai?.rawValue ?? setup.configuredEngine
+        let chosenID: String? = setup.confirmingDeepSeek ? "openrouter" : (setup.ai?.rawValue ?? setup.configuredEngine)
         return VStack(spacing: Brand.Spacing.s) {
             let choices: [SetupCatalog.AIPick] = setup.catalog?.aiPicks ?? []
-            ForEach(choices.prefix(Self.primaryChoiceLimit), id: \.id) { card in provider(card, chosenID: chosenID) }
-            if choices.count > Self.primaryChoiceLimit {
-                DisclosureGroup("More options", isExpanded: $moreOptions) {
-                    VStack(spacing: Brand.Spacing.s) {
-                        ForEach(choices.dropFirst(Self.primaryChoiceLimit), id: \.id) { card in
-                            provider(card, chosenID: chosenID)
+            if setup.confirmingDeepSeek, let deepSeek = choices.first(where: { $0.id == "openrouter" }) {
+                provider(deepSeek, chosenID: chosenID)
+                    .disabled(true)
+            } else {
+                ForEach(choices.prefix(Self.primaryChoiceLimit), id: \.id) { card in
+                    provider(card, chosenID: chosenID)
+                }
+                if choices.count > Self.primaryChoiceLimit {
+                    DisclosureGroup("More options", isExpanded: $moreOptions) {
+                        VStack(spacing: Brand.Spacing.s) {
+                            ForEach(choices.dropFirst(Self.primaryChoiceLimit), id: \.id) { card in
+                                provider(card, chosenID: chosenID)
+                            }
                         }
                     }
                 }
@@ -230,6 +246,104 @@ internal struct AIMemoryControls: View {
         }
     }
 
+    private var deepSeekDisclosureTile: some View {
+        Tile {
+            Text("DeepSeek covers memory only")
+                .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                .foregroundStyle(Brand.fg)
+            Sentence(
+                "Ask Life and agents need a separate agent account, which you can add in AI accounts any time without a second subscription."
+            )
+            Sentence(
+                "Typically $5 to $20 a month through OpenRouter, depending on usage. Life caps your key at $20 (adjustable on OpenRouter any time) and uses zero data retention providers only."
+            )
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: "Continue with DeepSeek", small: true) {
+                    setup.confirmingDeepSeek = false
+                    Task { await setup.pick(.openrouter) }
+                }
+                QuietChip(words: "Cancel") { setup.confirmingDeepSeek = false }
+            }
+            .disabled(isBlocked)
+        }
+    }
+
+    private func readinessTile(_ readiness: AIReadiness) -> some View {
+        Tile {
+            readinessRow(title: "Memory", status: readiness.memory)
+            readinessRow(title: "Agents & Ask Life", status: readiness.agents)
+            switch readiness.agents {
+            case .memoryOnly(let note):
+                Sentence(note)
+                if setup.supervisor.info?.started == true {
+                    Chip(words: "Set up an agent account", small: true) { setup.openAgentsFromAI() }
+                        .disabled(isBlocked)
+                }
+            case .notReady(let note):
+                Text(note)
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Brand.Spacing.s) {
+                    if setup.supervisor.info?.started == true {
+                        Chip(words: "Open AI accounts", small: true) { setup.openAgentsFromAI() }
+                    }
+                    QuietChip(words: "Check again") {
+                        Task {
+                            await setup.supervisor.refresh()
+                            await setup.readAgents()
+                        }
+                    }
+                }
+                .disabled(isBlocked)
+            case .ready, .checking:
+                EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func readinessRow(title: String, status: AIReadiness.Status) -> some View {
+        switch status {
+        case .ready(let label):
+            HStack(spacing: Brand.Spacing.s) {
+                Text(title).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                Spacer(minLength: Brand.Size.none)
+                Text("✓ \(label)")
+                    .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                    .foregroundStyle(Brand.ok)
+            }
+        case .checking(let label):
+            HStack(spacing: Brand.Spacing.s) {
+                Text(title).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                Spacer(minLength: Brand.Size.none)
+                Text(label).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+            }
+        case .memoryOnly:
+            HStack(spacing: Brand.Spacing.s) {
+                Text(title).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                Spacer(minLength: Brand.Size.none)
+                Text("Memory only").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+            }
+        case .notReady(let detail):
+            VStack(alignment: .leading, spacing: Brand.Spacing.xs) {
+                HStack(spacing: Brand.Spacing.s) {
+                    Text(title).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                    Spacer(minLength: Brand.Size.none)
+                    Text("Not ready")
+                        .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+                        .foregroundStyle(Brand.flag)
+                }
+                if title == "Memory" {
+                    Text(detail)
+                        .font(Brand.sans(Brand.FontSize.small))
+                        .foregroundStyle(Brand.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
     private func provider(_ card: SetupCatalog.AIPick, chosenID: String?) -> some View {
         OptionCard(
             title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
@@ -238,6 +352,15 @@ internal struct AIMemoryControls: View {
             guard let choice = AIPick(rawValue: card.id) else { return }
             advanced = false
             confirmingLink = false
+            if choice == .openrouter {
+                if setup.confirmingDeepSeek { return }
+                if chosenID != "openrouter" {
+                    moreOptions = false
+                    setup.confirmingDeepSeek = true
+                    return
+                }
+            }
+            setup.confirmingDeepSeek = false
             Task { await setup.pick(choice) }
         }
     }

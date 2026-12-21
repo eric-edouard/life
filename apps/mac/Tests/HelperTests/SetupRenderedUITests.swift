@@ -721,6 +721,102 @@ internal struct SetupRenderedUITests {
                 of: hosting, to: URL(filePath: captureDir).appending(path: "mac-you-login-item.png"))
         }
     }
+
+    @Test("rendered-d4-ai-deepseek-disclosure-and-independent-readiness")
+    internal func renderedD4AIDeepSeekDisclosureAndIndependentReadiness() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.d4.ai.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false, fullDiskAccess: true)
+        let aiWorking: Integration = try RenderedSetupHarness.makeIntegration(
+            id: "ai", name: "Claude", state: "working", overrides: [:])
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [aiWorking])
+        defer { supervisor.stop() }
+        var ranInitOrOpenRouter = false
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
+            if args.first == "init" || args == ["ai", "openrouter"] {
+                ranInitOrOpenRouter = true
+            }
+            if args == ["settings"] {
+                return (0, #"{"engine":"claude"}"#, "")
+            }
+            if args == ["agent-service", "providers"] {
+                return (
+                    0,
+                    """
+                    [{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":false,"signedIn":false,\
+                    "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":false,"canUpdate":false}]
+                    """,
+                    ""
+                )
+            }
+            return (0, "{}", "")
+        }
+        let setup: Setup = .init(
+            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { false } })
+        defer { setup.pause() }
+        await setup.refresh()
+        await setup.readSettings()
+        setup.jump(to: .ai)
+        await setup.readAgents()
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let readinessText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(readinessText.contains("Memory"))
+        #expect(readinessText.contains("Agents & Ask Life"))
+        #expect(readinessText.contains("Not ready"))
+        #expect(readinessText.contains("Sign in to Claude in AI accounts"))
+        #expect(RenderedSetupHarness.findButton(named: "Open AI accounts", in: hosting) != nil)
+        #expect(!readinessText.contains("—"))
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D4_DIR"] {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-ai-readiness.png"))
+        }
+
+        // DeepSeek is visible immediately. Tapping it must disclose costs before setup starts.
+        let deepSeekButton: AnyObject = try #require(
+            RenderedSetupHarness.accessibilityTree(of: hosting).first {
+                $0.accessibilityRole?() == .button
+                    && (($0.accessibilityLabel?() ?? "").contains("DeepSeek")
+                        || ($0.accessibilityTitle?() ?? "").contains("DeepSeek"))
+            })
+        #expect(deepSeekButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+        let disclosureText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(disclosureText.contains("DeepSeek covers memory only"))
+        #expect(disclosureText.contains("Continue with DeepSeek"))
+        #expect(!ranInitOrOpenRouter)
+        // A second tap on the DeepSeek card while disclosure is pending must not bypass confirmation.
+        if let pendingCard = RenderedSetupHarness.accessibilityTree(of: hosting).first(where: {
+            $0.accessibilityRole?() == .button
+                && (($0.accessibilityLabel?() ?? "").contains("DeepSeek")
+                    || ($0.accessibilityTitle?() ?? "").contains("DeepSeek"))
+                && !($0.accessibilityLabel?() ?? "").contains("Continue with DeepSeek")
+                && !($0.accessibilityTitle?() ?? "").contains("Continue with DeepSeek")
+        }) {
+            _ = pendingCard.accessibilityPerformPress?()
+            await RenderedSetupHarness.pump(hosting)
+        }
+        #expect(!ranInitOrOpenRouter)
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D4_DIR"] {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-ai-deepseek-disclosure.png"))
+        }
+    }
 }
 
 private struct RenderedAddressGateway: WebAddressGateway {

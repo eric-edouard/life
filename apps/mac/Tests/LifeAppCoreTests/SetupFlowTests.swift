@@ -1245,3 +1245,127 @@ internal func agentLimitSummaryAndBackupControls() async throws {
     #expect(saved && cleared)
     #expect(replay.ran.filter { $0 == ["agent-service", "providers"] }.count == 4)
 }
+
+@MainActor
+@Test(
+    "d4-ai-capability-proof: session reuse, distinct Codex auth context, independent readiness, and DeepSeek agent handoff"
+)
+internal func d4AICapabilityProof() async throws {
+    let replay: Replay = try Replay(started: true)
+    var seenCodexSecond = ""
+    let setup: Setup = replay.setup(step: .ai) { args, onLine in
+        if args == ["sign-in", "claude"] {
+            onLine("reused")
+            return 0
+        }
+        if args == ["sign-in", "codex"] {
+            onLine("signing-in-again")
+            return 0
+        }
+        return 0
+    }
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+
+    // 1. Claude session reuse + independent Memory OK / Agent Not Ready proof.
+    replay.replies["agent-service providers"] = (
+        0,
+        """
+        [{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":false,"signedIn":false,\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":false,"canUpdate":false}]
+        """,
+        ""
+    )
+    await setup.pick(.claude)
+    #expect(setup.flows["ai"]?.lines[1].text == "Using your signed-in Claude account")
+    #expect(setup.aiReadiness?.memory == .ready("Claude"))
+    if case .notReady(let detail) = setup.aiReadiness?.agents {
+        #expect(detail.contains("Sign in to Claude"))
+    } else {
+        Issue.record(
+            "Expected agent notReady while memory is ready, got \(String(describing: setup.aiReadiness?.agents))")
+    }
+
+    // 2. Opening AI accounts from AIStep returns cleanly back to .ai on Done (and refreshes readiness).
+    setup.openAgentsFromAI()
+    #expect(setup.step == .agents && setup.returnFromAgents == .ai)
+    replay.replies["agent-service providers"] = (
+        0,
+        """
+        [{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":true,"signedIn":true,\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]
+        """,
+        ""
+    )
+    setup.closeAgents()
+    #expect(setup.step == .ai && setup.returnFromAgents == nil)
+    try await eventually {
+        if case .ready = setup.aiReadiness?.agents { return true }
+        return false
+    }
+
+    // 3. Inverse case: Memory failed while agent account is ready.
+    setup.flows["ai"]?.why = "Memory sign-in did not finish."
+    if case .notReady(let memWhy) = setup.aiReadiness?.memory, case .ready = setup.aiReadiness?.agents {
+        #expect(memWhy.contains("Memory sign-in"))
+    } else {
+        Issue.record(
+            "Expected inverse readiness (memory notReady, agents ready), got \(String(describing: setup.aiReadiness))")
+    }
+
+    // 4. Codex distinct auth context line on signing-in-again.
+    await setup.pick(.codexCLI)
+    seenCodexSecond = setup.flows["ai"]?.lines.first?.wait ?? ""
+    #expect(seenCodexSecond.contains("private memory home"))
+
+    // 5. DeepSeek memory-only readiness stays memoryOnly even if an unrelated ChatGPT row is signed in on T3.
+    replay.replies["agent-service providers"] = (
+        0,
+        """
+        [{"instanceId":"codex","label":"ChatGPT","enabled":true,"ready":true,"signedIn":true,\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]
+        """,
+        ""
+    )
+    setup.ai = .openrouter
+    setup.flows["ai"] = Flow(lines: [], cancellable: true)
+    await setup.readAgents()
+    if case .ready = setup.aiReadiness?.memory, case .memoryOnly(let note) = setup.aiReadiness?.agents {
+        #expect(note.contains("DeepSeek covers memory only"))
+    } else {
+        Issue.record(
+            "Expected DeepSeek memoryOnly agents status even with signed-in ChatGPT row, got \(String(describing: setup.aiReadiness))"
+        )
+    }
+
+    // 6. Claude memory + explicit custom ChatGPT agent shows ready for ChatGPT even when Claude agent row is signed out.
+    let customInfo: Info = try JSONDecoder().decode(
+        Info.self,
+        from: Data(
+            """
+            {"started":true,"phonePaired":false,"openAtLogin":true,"updateChecks":true,"restartAfterSeconds":5,\
+            "nightlyEveryMinutes":60,"gatewayCommand":["gateway"],"nightlyCommand":["night"],"supervised":[],\
+            "status":{"url":"http://127.0.0.1:1/","key":"k"},\
+            "aiOverview":{"at":"2026-12-21T22:30:00Z","memory":{"provider":"Claude"},\
+            "agents":{"configured":"Chosen by you","effective":"Codex"},\
+            "askLife":{"configured":"Chosen by you","effective":"Codex","source":"custom"}},\
+            "setup":{"pages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+            "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
+            "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
+            "addressSuffix":".hostedbyme.app","automationActs":[]}}
+            """.utf8))
+    replay.info = customInfo
+    replay.replies["agent-service providers"] = (
+        0,
+        """
+        [{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":false,"signedIn":false,\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":true,"canSignOut":false,"canUpdate":false}]
+        """,
+        ""
+    )
+    await setup.refresh()
+    setup.ai = .claude
+    setup.flows["ai"] = Flow(lines: [], cancellable: true)
+    await setup.readAgents()
+    #expect(setup.aiReadiness?.agents == .ready("Codex"))
+}

@@ -2,10 +2,35 @@ import Foundation
 import LifeAppWire
 import LifeWire
 
+/// Independent verified readiness for Memory and Agents/Ask Life on `AIStep`.
+public struct AIReadiness: Equatable, Sendable {
+    public enum Status: Equatable, Sendable {
+        case ready(String)
+        case checking(String)
+        case memoryOnly(String)
+        case notReady(String)
+    }
+
+    public let memory: Status
+    public let agents: Status
+
+    public init(memory: Status, agents: Status) {
+        self.memory = memory
+        self.agents = agents
+    }
+}
+
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
 /// (`Setup.swift`).
 extension Setup {
-    public var aiAnswer: String? { flows["ai"]?.done == true && !isAIBusy && agentSignIn == nil ? "Continue" : nil }
+    public var aiAnswer: String? {
+        guard !isAIBusy, agentSignIn == nil, !confirmingDeepSeek else { return nil }
+        if flows["ai"]?.done == true { return "Continue" }
+        if supervisor.info?.started == true, flows["ai"] == nil, aiIntegration?.state == .working {
+            return "Continue"
+        }
+        return nil
+    }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether any AI provider, Codex, or agent account change is currently running.
     public var isAIBusy: Bool { isAIRunning || isCodexBusy || isAskingAgents }
@@ -13,6 +38,118 @@ extension Setup {
     public var showsCodexControls: Bool {
         if let ai { return ai == .codexCLI && flows["ai"]?.done == true && !isAIRunning }
         return configuredEngine == "codex"
+    }
+    /// Independent verified readiness of Memory and Agents/Ask Life once a provider setup completes or on return.
+    public var aiReadiness: AIReadiness? {
+        guard !isAIRunning else { return nil }
+        let flow = flows["ai"]
+        let engine = ai?.rawValue ?? (supervisor.info?.started == true ? configuredEngine : nil)
+        guard let engine, flow?.done == true || flow?.failed == true || supervisor.info?.started == true else {
+            return nil
+        }
+        return AIReadiness(
+            memory: memoryReadiness(engine: engine, flow: flow),
+            agents: agentReadiness(engine: engine)
+        )
+    }
+
+    private func memoryReadiness(engine: String, flow: Flow?) -> AIReadiness.Status {
+        let providerLabel =
+            supervisor.info?.aiOverview?.memory.provider
+            ?? catalog?.aiPicks.first { $0.id == engine }?.name
+            ?? engine
+        if let flow, flow.failed {
+            return .notReady(flow.why ?? "Memory sign-in did not finish.")
+        }
+        if let integration = aiIntegration, integration.state == .broken {
+            return .notReady(integration.why ?? "\(providerLabel) needs attention for memory.")
+        }
+        if let memory = supervisor.info?.aiOverview?.memory, memory.isPausedReserve == true {
+            return .notReady(memory.status ?? "\(providerLabel) memory quota is paused.")
+        }
+        if aiIntegration?.state == .working || flow?.done == true {
+            return .ready(providerLabel)
+        }
+        return .checking("Checking \(providerLabel)…")
+    }
+
+    private func agentReadiness(engine: String) -> AIReadiness.Status {
+        let overview = supervisor.info?.aiOverview
+        // Follow the server's effective agent selection first whenever `aiOverview` is available.
+        if let overview {
+            if overview.askLife.source == .memoryOnly
+                || (engine == "openrouter" && overview.askLife.hasNoAccount == true)
+            {
+                return .memoryOnly(
+                    "DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready."
+                )
+            }
+            if overview.askLife.source == .custom
+                || overview.askLife.source == .inheritedAgents
+                || overview.askLife.source == .handOver
+            {
+                if overview.askLife.hasNoAccount == true {
+                    return .notReady(
+                        overview.askLife.status ?? overview.agents.status
+                            ?? "No agent account is ready yet. Open AI accounts to sign in."
+                    )
+                }
+                if let status = overview.askLife.status ?? overview.agents.status {
+                    return .notReady(status)
+                }
+                return .ready(overview.askLife.effective)
+            }
+        }
+        if let rows = agents {
+            return agentReadinessFromRows(rows, engine: engine, overview: overview)
+        }
+        if let why = agentsWhy {
+            return .notReady(why)
+        }
+        if engine == "openrouter" {
+            return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
+        }
+        if let overview {
+            if overview.askLife.hasNoAccount == true || overview.agents.hasNoAccount == true {
+                return .notReady(
+                    overview.askLife.status ?? overview.agents.status
+                        ?? "No agent account is ready yet. Open AI accounts to sign in."
+                )
+            }
+            if let status = overview.askLife.status ?? overview.agents.status {
+                return .notReady(status)
+            }
+            return .ready(overview.askLife.effective)
+        }
+        return .checking("Checking agent account…")
+    }
+
+    private func agentReadinessFromRows(
+        _ rows: [AgentAccount],
+        engine: String,
+        overview: AIAccountsOverview?
+    ) -> AIReadiness.Status {
+        if engine == "openrouter" {
+            return .memoryOnly("DeepSeek covers memory only. Add an agent account for Ask Life when you’re ready.")
+        }
+        let expectedId = engine == "codex" ? "codex" : "claudeAgent"
+        let match = rows.first { $0.instanceId == expectedId }
+        if let match, match.enabled && match.signedIn && match.ready {
+            if let status = overview?.askLife.status ?? overview?.agents.status {
+                return .notReady(status)
+            }
+            return .ready(overview?.askLife.effective ?? match.label)
+        }
+        if let match {
+            if !match.enabled {
+                return .notReady("\(match.label) is turned off for agents. Open AI accounts to turn it on.")
+            }
+            if !match.signedIn {
+                return .notReady("Sign in to \(match.label) in AI accounts so Ask Life can run.")
+            }
+            return .notReady(match.note ?? "\(match.label) is not ready for agents yet.")
+        }
+        return .notReady("No ready agent account found yet. Open AI accounts to check status.")
     }
     /// Whether a managed Codex update, removal or model operation is running.
     public var isCodexBusy: Bool { codexAction != nil }
@@ -29,6 +166,7 @@ extension Setup {
     /// operation runs changes nothing, since concurrent commands would race for the same settings or services.
     public func pick(_ pick: AIPick) async {
         guard !isAIBusy, agentSignIn == nil else { return }
+        confirmingDeepSeek = false
         agentChanges += 1
         ai = pick
         needsAICommand = true
@@ -81,9 +219,15 @@ extension Setup {
                     let code = await host.stream(args) { line in
                         switch line {
                         case "installing": self?.reword("ai", at: 0, text: title, wait: "Installing Codex…")
+                        case "reused":
+                            self?.reword("ai", at: 0, text: "Using your signed-in ChatGPT account", wait: "Verified")
                         case "signing-in": self?.reword("ai", at: 0, text: title, wait: "Waiting for sign-in…")
                         case "signing-in-again":
-                            self?.reword("ai", at: 0, text: title, wait: "One more sign-in for Life’s memory…")
+                            self?.reword(
+                                "ai", at: 0, text: title,
+                                wait:
+                                    "One more ChatGPT sign-in for Life’s private memory home. Your personal Codex settings stay untouched."
+                            )
                         case "linked":
                             didLink = true
                             self?.reword("ai", at: 0, text: title, wait: "Applying linked login…")
@@ -102,7 +246,7 @@ extension Setup {
                     }
                     self?.codexUsesInitialSetup = false
                     await self?.readCodexScope()
-                    if self?.agents != nil { await self?.readAgents() }
+                    await self?.readAgents()
                     // Model discovery probes each candidate. Only run it when someone asks for options.
                     return .done
                 }
@@ -135,6 +279,10 @@ extension Setup {
             ) { [weak self, host] in
                 // Claude Code's own sign-in page, handed on by the helper: Life opens it, and again on his tap.
                 let code = await host.stream(["sign-in", "claude"]) { line in
+                    if line == "reused" {
+                        self?.reword("ai", at: 1, text: "Using your signed-in Claude account", wait: "Verified")
+                        return
+                    }
                     guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
                     self?.open(page, in: "ai")
                 }
@@ -273,7 +421,8 @@ extension Setup {
             flow.at += 1
         }
         flow.running = false
-        if key == "ai", ai != .codexCLI, agents != nil {
+        if key == "ai", ai != .codexCLI {
+            await supervisor.refresh()
             await readAgents()
         }
     }

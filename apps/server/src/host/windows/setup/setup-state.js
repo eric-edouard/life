@@ -24,11 +24,13 @@ export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
  * @type {any} */
 export const S = {
   ai: null,
+  aiInterrupted: "",
   app: null,
   backupKey: null,
   backupWhy: "",
   checkedFolders: false,
   checkingFolders: false,
+  confirmingDeepSeek: false,
   web: null,
   webName: "",
   webMessage: "",
@@ -76,11 +78,14 @@ export const S = {
   pairSince: 0,
   phone: "",
   picked: {},
+  popupBlocked: false,
+  returnStep: "",
   rowWhy: {},
   saveWhy: "",
   settings: {},
   speechChoice: "",
   speechProgress: "",
+  unloading: false,
   voiceKeySet: false,
 };
 

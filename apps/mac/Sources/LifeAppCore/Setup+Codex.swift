@@ -68,8 +68,12 @@ extension Setup {
     private func applyCodexLinkLine(_ line: String, didLink: inout Bool) {
         switch line {
         case "installing": codexProgress = "Installing Codex…"
+        case "reused":
+            codexProgress = "Using your signed-in ChatGPT account…"
         case "signing-in": codexProgress = "Waiting for sign-in…"
-        case "signing-in-again": codexProgress = "One more sign-in for Life’s memory…"
+        case "signing-in-again":
+            codexProgress =
+                "One more ChatGPT sign-in for Life’s private memory home. Your personal Codex settings stay untouched."
         case "linked":
             didLink = true
             codexProgress = "Applying linked login…"

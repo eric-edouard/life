@@ -199,9 +199,18 @@ extension Setup {
 }
 
 extension Setup {
-    /// "Done" on the agent accounts page: the window closes; nothing is left to answer.
+    /// "Done" on the agent accounts page: returns to onboarding when opened from `AIStep`, else closes the window.
     public func closeAgents() {
         agentSignIn = nil
+        if let back = returnFromAgents {
+            returnFromAgents = nil
+            jump(to: back)
+            Task {
+                await supervisor.refresh()
+                await readAgents()
+            }
+            return
+        }
         host.closeWindow()
     }
 }

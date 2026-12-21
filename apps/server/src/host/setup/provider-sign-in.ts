@@ -79,12 +79,20 @@ export const codeOf = (url: URL, state: string) =>
 export const openRouterKeyName = () =>
   engineKeys().openrouter?.[0] ?? "OPENROUTER_API_KEY";
 
+/** Avoids TypeScript narrowing `signal.aborted` across awaits while still reading live abort state. */
+const isAborted = (signal?: AbortSignal): boolean => signal?.aborted === true;
+
 /** The key the code mints, or none when OpenRouter refused the exchange. */
 async function exchangeSignInCode(
   code: string,
-  verifier: string
+  verifier: string,
+  signal?: AbortSignal
 ): Promise<string | undefined> {
+  if (isAborted(signal)) {
+    return undefined;
+  }
   try {
+    const timeout = AbortSignal.timeout(MIN);
     const answered = await fetch(OPENROUTER_KEYS, {
       body: JSON.stringify({
         code,
@@ -93,25 +101,37 @@ async function exchangeSignInCode(
       }),
       headers: { "content-type": "application/json" },
       method: "POST",
-      signal: AbortSignal.timeout(MIN),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     });
+    if (isAborted(signal)) {
+      return undefined;
+    }
     const key = (await answered.json()) as { key?: unknown };
     return typeof key.key === "string" && key.key ? key.key : undefined;
   } catch {
-    // A refused or timed-out exchange mints no key; the caller prints the failure.
+    // A refused, cancelled, or timed-out exchange mints no key; the caller prints the failure.
   }
   return undefined;
 }
 
 /** OpenRouter's PKCE sign-in: a loopback server waits for his browser's answer, then the key it mints is kept. */
 export async function signInOpenRouter(
-  open: (url: string) => void
+  open: (url: string) => void,
+  signal?: AbortSignal
 ): Promise<SignInResult> {
+  if (isAborted(signal)) {
+    return { ok: false };
+  }
   const verifier = randomBytes(32).toString("base64url");
   const state = randomBytes(16).toString("base64url");
   let code: string | undefined;
   const answer = Promise.withResolvers<void>();
   const timer = setTimeout(() => answer.resolve(), WAIT);
+  const onAbort = () => {
+    clearTimeout(timer);
+    answer.resolve();
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
   const server = Bun.serve({
     fetch: (request) => {
       const found = codeOf(new URL(request.url), state);
@@ -127,22 +147,31 @@ export async function signInOpenRouter(
     hostname: "127.0.0.1",
     port: 0,
   });
-  const { port } = server;
-  if (port === undefined) {
+  try {
+    const { port } = server;
+    if (port === undefined) {
+      return {
+        error: "OpenRouter: the loopback server didn't listen.",
+        ok: false,
+      };
+    }
+    open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
+    await answer.promise;
+  } finally {
     server.stop();
     clearTimeout(timer);
-    return {
-      error: "OpenRouter: the loopback server didn't listen.",
-      ok: false,
-    };
+    signal?.removeEventListener("abort", onAbort);
   }
-  open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
-  await answer.promise;
-  server.stop();
+  if (isAborted(signal)) {
+    return { ok: false };
+  }
   if (!code) {
     return { error: "OpenRouter: no answer in 10 minutes.", ok: false };
   }
-  const key = await exchangeSignInCode(code, verifier);
+  const key = await exchangeSignInCode(code, verifier, signal);
+  if (isAborted(signal)) {
+    return { ok: false };
+  }
   if (!key) {
     return { error: "OpenRouter refused the key's exchange.", ok: false };
   }
@@ -256,7 +285,8 @@ export function windowsClaudePageOf(line: string) {
  * on his tap), and its status says when he is in. */
 export async function signInClaude(
   signal: AbortSignal,
-  open?: (url: string) => void
+  open?: (url: string) => void,
+  onReused?: () => void
 ): Promise<SignInResult> {
   const program = claudeProgram();
   if (!claudeInstalled(program)) {
@@ -267,6 +297,7 @@ export async function signInClaude(
   }
   const loginDir = hostPlatform.windows ? readClaudeLoginDir() : undefined;
   if ((await readClaudeAuthStatus(program, loginDir)).loggedIn) {
+    onReused?.();
     return { ok: true };
   }
   const folder =

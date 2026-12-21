@@ -28,6 +28,7 @@ import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{
  *   ai: string | null,
+ *   aiInterrupted: string,
  *   app: { started?: boolean } | null,
  *   backupKey: string | null,
  *   backupWhy: string,
@@ -36,6 +37,7 @@ import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
  *   checkingFolders: boolean,
  *   code: string,
  *   codeTimer: number,
+ *   confirmingDeepSeek: boolean,
  *   email: string,
  *   explicitStep: string,
  *   extraGoogle: string,
@@ -51,9 +53,10 @@ import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
  *   originWhy: string,
  *   pairSince: number,
  *   picked: Record<string, boolean>,
+ *   popupBlocked: boolean,
  *   rowWhy: Record<string, string | undefined>,
  *   saveWhy: string,
- *   settings: { sources?: string[] },
+ *   settings: { engine?: string, sources?: string[] },
  *   voiceKeySet: boolean,
  *   web: SetupWeb | null,
  *   webMessage: string,
@@ -68,6 +71,7 @@ import { createClaudeLines, pageNow, runFlowSteps } from "./setup-steps.js";
  *   go: (by: number) => void,
  *   isFinished: (app: unknown) => boolean,
  *   json: (text: string) => unknown,
+ *   readAgents?: (isPoll?: boolean) => Promise<void>,
  *   readState: (quick?: boolean) => Promise<void>
  * }} SetupActionsCtx
  */
@@ -83,8 +87,18 @@ const isFolderList = (value) => Array.isArray(value);
 /** @param {unknown} rawCtx */
 export function createSetupActions(rawCtx) {
   const ctx = /** @type {SetupActionsCtx} */ (rawCtx);
-  const { S, codex, command, draw, finish, go, isFinished, json, readState } =
-    ctx;
+  const {
+    S,
+    codex,
+    command,
+    draw,
+    finish,
+    go,
+    isFinished,
+    json,
+    readAgents,
+    readState,
+  } = ctx;
 
   async function readWebStatus() {
     const result = await command(["web-address", "status"]);
@@ -348,25 +362,45 @@ export function createSetupActions(rawCtx) {
   }
 
   /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are.
+   * Reserves the tab without `noreferrer` (which returns null even on success) and clears `opener` before navigating.
    * @param {string} page */
   function openPage(page) {
     S.openedUrl = page;
-    window.open(page, "_blank", "noreferrer");
+    const popup = window.open("", "_blank");
+    S.popupBlocked = popup === null;
+    if (popup !== null) {
+      popup.opener = null;
+      popup.location.href = page;
+    }
+    draw();
   }
 
   /** Waits for `test` to hold, reading again every 3 seconds: the credits' balance, then DeepSeek's first word.
    * @param {() => boolean} test
-   * @param {number} seconds */
-  async function waitFor(test, seconds) {
+   * @param {number} seconds
+   * @param {AbortSignal} [signal] */
+  async function waitFor(test, seconds, signal) {
     for (let waited = 0; waited < seconds; waited += 3) {
+      if (signal?.aborted === true) {
+        return false;
+      }
       await readState();
+      if (signal?.aborted === true) {
+        return false;
+      }
       if (test()) {
         return true;
       }
       await new Promise((done) => {
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
           done(undefined);
         }, 3000);
+        const onAbort = () => {
+          clearTimeout(timer);
+          done(undefined);
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
       });
     }
     return false;
@@ -379,7 +413,11 @@ export function createSetupActions(rawCtx) {
     if (flow === undefined) {
       return;
     }
-    await runFlowSteps(flow, {
+    if (id === "ai" && S.ai !== null) {
+      sessionStorage.setItem("aiPending", S.ai);
+      S.aiInterrupted = "";
+    }
+    const ok = await runFlowSteps(flow, {
       before:
         id === "ai" && S.needsAI
           ? async () => {
@@ -402,9 +440,19 @@ export function createSetupActions(rawCtx) {
       draw,
       onStartLine: () => {
         S.openedUrl = "";
+        S.popupBlocked = false;
       },
     });
+    if (id === "ai" && S.unloading !== true) {
+      sessionStorage.removeItem("aiPending");
+      S.openedUrl = "";
+      S.popupBlocked = false;
+    }
     await readState();
+    if (id === "ai" && ok) {
+      await readAgents?.();
+      window.focus?.();
+    }
     draw();
   }
 
@@ -418,44 +466,147 @@ export function createSetupActions(rawCtx) {
     }
     const lines = [];
     if (choice === "openrouter") {
-      lines.push(
-        {
-          fix: "Try again",
-          run: async () =>
-            (await command(["sign-in", "openrouter"])).code === 0,
-          t: "Sign in to OpenRouter, or make an account",
-          wait: "Waiting for you to allow Life…",
-          why: "You didn't allow Life on OpenRouter.",
+      const authLine = {
+        /** @type {AbortController | undefined} */
+        controller: undefined,
+        fix: "Try again",
+        run: async () => {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort("timeout"), 180_000);
+          authLine.controller = controller;
+          draw();
+          try {
+            const out = await command(
+              ["sign-in", "openrouter"],
+              undefined,
+              undefined,
+              controller.signal
+            );
+            if (controller.signal.aborted) {
+              return {
+                ok: false,
+                why:
+                  controller.signal.reason === "timeout"
+                    ? "OpenRouter took too long. Try again or choose another account above."
+                    : "Cancelled. Try again or choose another account above.",
+              };
+            }
+            return out.code === 0
+              ? { ok: true }
+              : { ok: false, why: out.error || authLine.why };
+          } finally {
+            clearTimeout(timer);
+            if (authLine.controller === controller) {
+              authLine.controller = undefined;
+            }
+          }
         },
-        {
-          fix: "Open the payment again",
-          run: async () => {
-            openPage(OPENROUTER_CREDITS);
-            return await waitFor(() => Boolean(creditsDone()), 600);
-          },
-          t: "Add $10 of credits to start",
-          wait: "Waiting for your credits…",
-          why: "No credits yet: the payment didn't go through.",
+        t: "Sign in to OpenRouter, or make an account",
+        wait: "Waiting for you to allow Life…",
+        why: "You didn't allow Life on OpenRouter.",
+      };
+      const creditsLine = {
+        /** @type {AbortController | undefined} */
+        controller: undefined,
+        fix: "Open the payment again",
+        run: async () => {
+          const controller = new AbortController();
+          creditsLine.controller = controller;
+          openPage(OPENROUTER_CREDITS);
+          try {
+            const ok = await waitFor(
+              () => Boolean(creditsDone()),
+              600,
+              controller.signal
+            );
+            if (controller.signal.aborted) {
+              return { ok: false, why: "Cancelled." };
+            }
+            return ok;
+          } finally {
+            if (creditsLine.controller === controller) {
+              creditsLine.controller = undefined;
+            }
+          }
         },
-        {
-          fix: "Try again",
-          run: () =>
-            waitFor(() => {
-              const aiInt = /** @type {{ state?: string } | undefined} */ (
-                /** @type {unknown} */ (aiIntegration())
-              );
-              return aiInt?.state === "working";
-            }, 120),
-          t: "A first word with DeepSeek",
-          wait: "Asking…",
-          why: "DeepSeek didn't answer yet.",
-        }
-      );
+        t: "Add $10 of credits to start",
+        wait: "Waiting for your credits…",
+        why: "No credits yet: the payment didn't go through.",
+      };
+      const firstWordLine = {
+        /** @type {AbortController | undefined} */
+        controller: undefined,
+        fix: "Try again",
+        run: async () => {
+          const controller = new AbortController();
+          firstWordLine.controller = controller;
+          draw();
+          try {
+            const ok = await waitFor(
+              () => {
+                const aiInt = /** @type {{ state?: string } | undefined} */ (
+                  /** @type {unknown} */ (aiIntegration())
+                );
+                return aiInt?.state === "working";
+              },
+              120,
+              controller.signal
+            );
+            if (controller.signal.aborted) {
+              return { ok: false, why: "Cancelled." };
+            }
+            return ok;
+          } finally {
+            if (firstWordLine.controller === controller) {
+              firstWordLine.controller = undefined;
+            }
+          }
+        },
+        t: "A first word with DeepSeek",
+        wait: "Asking…",
+        why: "DeepSeek didn't answer yet.",
+      };
+      lines.push(authLine, creditsLine, firstWordLine);
     }
     return lines;
   }
 
-  /** He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes nothing.
+  /** Starts the chosen provider flow immediately (called after DeepSeek disclosure is confirmed, or directly for Claude/ChatGPT).
+   * @param {string} choice */
+  function confirmAi(choice) {
+    const picks = /** @type {{ id: string }[]} */ (
+      /** @type {unknown} */ (aiPicks())
+    );
+    if (
+      (S.flows.ai !== undefined && S.flows.ai.running) ||
+      picks.every((pick) => pick.id !== choice)
+    ) {
+      return;
+    }
+    S.confirmingDeepSeek = false;
+    S.aiInterrupted = "";
+    S.openedUrl = "";
+    S.popupBlocked = false;
+    S.ai = choice;
+    S.needsAI = true;
+    S.flows.ai = {
+      at: 0,
+      cancellable: choice === "codex" || choice === "openrouter",
+      done: false,
+      lines: aiLines(choice),
+      running: false,
+      why: "",
+    };
+    void runFlow("ai");
+  }
+
+  /** Cancels the pre-activation DeepSeek disclosure without running `init` or sign-in. */
+  function cancelAiConfirm() {
+    S.confirmingDeepSeek = false;
+    draw();
+  }
+
+  /** He picked how Life thinks: DeepSeek discloses memory-only behavior & costs before activation; Claude/ChatGPT start directly.
    * @param {string} choice */
   function pickAi(choice) {
     const picks = /** @type {{ id: string }[]} */ (
@@ -467,18 +618,20 @@ export function createSetupActions(rawCtx) {
     ) {
       return;
     }
-    S.openedUrl = "";
-    S.ai = choice;
-    S.needsAI = true;
-    S.flows.ai = {
-      at: 0,
-      cancellable: choice === "codex",
-      done: false,
-      lines: aiLines(choice),
-      running: false,
-      why: "",
-    };
-    void runFlow("ai");
+    const alreadyOpenRouter =
+      S.ai === "openrouter" ||
+      (S.app?.started === true && S.settings?.engine === "openrouter");
+    if (choice === "openrouter") {
+      if (S.confirmingDeepSeek === true) {
+        return;
+      }
+      if (!alreadyOpenRouter) {
+        S.confirmingDeepSeek = true;
+        draw();
+        return;
+      }
+    }
+    confirmAi(choice);
   }
 
   /** What voice says of itself (`life voice status`): whether an OpenRouter key is configured and ready to reuse. */
@@ -624,6 +777,8 @@ export function createSetupActions(rawCtx) {
   }
 
   return {
+    cancelAiConfirm,
+    confirmAi,
     connectAll,
     connectAnotherGoogle,
     hideCode,

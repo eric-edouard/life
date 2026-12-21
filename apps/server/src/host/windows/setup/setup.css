@@ -955,3 +955,26 @@ h3.grp small {
 .closed {
   color: var(--muted);
 }
+
+[data-ai-readiness] .chips,
+[data-deepseek-disclosure] .chips,
+[data-ai-interrupted] .chips {
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+.chip.primary {
+  font-weight: 600;
+  color: var(--on);
+  background: var(--fg);
+}
+
+.chip.quiet {
+  color: var(--muted);
+  background: transparent;
+}
+
+.chip.quiet:hover {
+  color: var(--fg);
+  background: transparent;
+}

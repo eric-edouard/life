@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { cliEnv } from "../../core/cli-env";
 import { logEvents, logFileOf } from "../../core/log";
@@ -218,5 +218,81 @@ test("signInClaude observes a stream failure from claude auth login", async (): 
     Reflect.set(Bun, "spawn", realSpawn);
     auth.mockRestore();
     program.mockRestore();
+  }
+});
+
+test("D4: signInClaude reuses verified signed-in session without spawning browser login and fires onReused", async (): Promise<void> => {
+  const proc = await import("../../core/proc");
+  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
+    JSON.parse("null");
+  const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
+  const auth = spyOn(proc, "exec").mockResolvedValue({
+    code: 0,
+    killed: notKilled,
+    stderr: "",
+    stdout: '{"loggedIn":true}',
+    timedOut: false,
+  });
+  let spawned = false;
+  let reused = 0;
+  const realSpawn = Bun.spawn;
+  Reflect.set(Bun, "spawn", () => {
+    spawned = true;
+    throw new Error("should not spawn browser login when already signed in");
+  });
+  try {
+    expect(
+      await signInClaude(new AbortController().signal, undefined, () => {
+        reused += 1;
+      })
+    ).toStrictEqual({ ok: true });
+    expect(reused).toBe(1);
+    expect(spawned).toBe(false);
+  } finally {
+    Reflect.set(Bun, "spawn", realSpawn);
+    auth.mockRestore();
+    program.mockRestore();
+  }
+});
+
+test("D4: signInOpenRouter aborts during exchange without persisting credentials and cleans up on thrown open()", async (): Promise<void> => {
+  rmSync(SECRETS.signInKeys, { force: true });
+  const realFetch = globalThis.fetch;
+  const controller = new AbortController();
+  const exchange = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (_url: string | URL | Request, init?: RequestInit) => {
+        // Abort while the exchange request is in flight: even if a response resolves, nothing may be written.
+        expect(init?.signal).toBeDefined();
+        controller.abort();
+        return Promise.resolve(Response.json({ key: "sk-or-never-save" }));
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
+  const opened: string[] = [];
+  try {
+    const promise = signInOpenRouter((url) => {
+      opened.push(url);
+    }, controller.signal);
+    const page = new URL(opened[0] ?? "");
+    const callback = new URL(page.searchParams.get("callback_url") ?? "");
+    const reply = await realFetch(
+      `http://127.0.0.1:${callback.port}/life?state=${callback.searchParams.get("state")}&code=late-code`
+    );
+    expect(reply.status).toBe(200);
+    expect(await promise).toStrictEqual({ ok: false });
+    expect(existsSync(SECRETS.signInKeys)).toBe(false);
+
+    // Thrown open() cleans up server/timer/listener without hanging.
+    await expect(
+      signInOpenRouter(() => {
+        throw new Error("browser launch failed");
+      }, new AbortController().signal)
+    ).rejects.toThrow("browser launch failed");
+    expect(existsSync(SECRETS.signInKeys)).toBe(false);
+  } finally {
+    exchange.mockRestore();
+    rmSync(SECRETS.signInKeys, { force: true });
   }
 });
