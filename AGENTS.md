@@ -10,11 +10,14 @@ Main is the dev branch and it is allowed to be red. Before landing, ask one ques
 
 ## Development phase
 
-Life is in private pilot. There is no commitment to support earlier Life versions.
+Life is in its building phase: pilots have it, but much is broken, so speed of trying beats caution (the owner, 21 Dec 2026).
+There is no commitment to support earlier Life versions.
 Windows and macOS are first-class hosts. For shared host changes, check both paths and report any untested platform.
 Keep platform differences explicit. See [the Windows host](docs/architecture.md#the-windows-host) and [pilot checks](docs/roadmap.md#the-pilot).
 Design for a fresh installation. A converted installation must run the same code.
 
+- Ship a change live and test it on real use. No shadow modes, dark launches, feature flags, staged rollouts or replay-only proof before it acts: measure live, fix forward.
+- No legacy code, shims or compatibility paths. Migrate the data that still has value, then delete the old path.
 - Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
 - Before reporting, assigning or fixing a regression, ask whether a fresh installation needs that behavior. Identify any real work or data at risk separately.
 - Check what still has value before building a migration. Get the owner's approval before migrating or discarding data. An expired request can still represent an open obligation.
