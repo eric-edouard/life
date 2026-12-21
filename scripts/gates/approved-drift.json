@@ -2928,10 +2928,10 @@
     "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
   },
   {
-    "after": ["sha256:eac0812d9a608aec"],
+    "after": ["sha256:ee44f46ada6eb6ab"],
     "before": ["sha256:64bb5d8e0f1b017d"],
     "key": "const:SETTING_SECTIONS",
-    "ruling": "The owner's request of 19 Dec 2026 to gather the developer things under one Settings section (#3809): the `developer` section is titled \"Developer tools\"; ids and order unchanged. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): the `mac` section becomes `host`, \"Your Mac\" (\"Your computer\" on Windows)."
+    "ruling": "The owner's request of 19 Dec 2026 to gather the developer things under one Settings section (#3809): the `developer` section is titled \"Developer tools\"; ids and order unchanged. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): the `mac` section becomes `host`, \"Your Mac\" (\"Your computer\" on Windows). The same decision's \"Your data\": the `sources` section is titled \"Your data\" (\"we need also a proper split of settings something like your data\")."
   },
   {
     "after": null,
