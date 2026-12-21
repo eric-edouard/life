@@ -1,9 +1,10 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, MIN } from "../../core/clock";
+import * as platform from "../../core/platform";
 import { setSettings } from "../../core/settings";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
@@ -20,6 +21,7 @@ import {
   ANA,
   advance,
   ahead,
+  agentToolRpcOf,
   asgOf,
   callAgentToolOf,
   flush,
@@ -89,13 +91,14 @@ const mainOf = (t: TestAgentService): string =>
 const asked = async (
   t: TestAgentService,
   words: string,
-  hand: (main: string) => Promise<string>
+  hand: (main: string) => Promise<string>,
+  answer = "Handed."
 ): Promise<string> => {
   const end = askLife(t.agentService, { key: words, words }, () => undefined);
   await flush();
   const told = await hand(mainOf(t));
   const ref = t.fake.said.at(-1)?.ref ?? "";
-  t.fake.hear(ref, { kind: "words", text: "Handed." });
+  t.fake.hear(ref, { kind: "words", text: answer });
   t.fake.exit(ref);
   await end;
   return told;
@@ -140,6 +143,61 @@ const openedMatters = (): number =>
   readFileSync(MATTER_LOG, "utf8")
     .split("\n")
     .filter((l) => l.includes('"kind":"opened"')).length;
+
+test("a recap gives no authority. A later request hands the grouped goal to the worker without exposing the recap", async () => {
+  const { t, worker } = opened();
+  const goal = "Compare fabric costs, drying time and shrinkage.";
+  const said = "Go ahead and look into all three.";
+  await asked(
+    t,
+    "What ideas came up?",
+    () => Promise.resolve(""),
+    goal + " Also a surprise party."
+  );
+  expect(openedMatters()).toBe(4);
+  advance(MIN);
+  let matter = "";
+  const result = await asked(t, said, async (main) => {
+    const forward = (words: string) =>
+      handOn(t, { agent: worker, kind: "research", matter, said: words })(main);
+    const create = (details: string) =>
+      call(t, main, "create_matter", { said, goal: details, name: "Fabric" });
+    const created = await create(goal);
+    matter = /matter_[a-z0-9]+/.exec(created)?.[0] ?? "";
+    expect(matter).toBeTruthy();
+    expect(await create("A different goal")).toContain(
+      `"id":"${matter}","state":"already_open"`
+    );
+    expect(await forward(goal)).toContain("quote the owner's words");
+    return forward(said);
+  });
+  expect(result).toContain('"state":"handed"');
+  await tick(t);
+  const on = runningOn(t, worker);
+  expect(assignmentOf(t.agentService.db, on)?.matter_id).toBe(matter);
+  const handed = t.agentService.db
+    .query<{ entry_id: number }, [string]>(
+      "select entry_id from handed_work where assignment_id = ?"
+    )
+    .all(on);
+  expect(handed).toHaveLength(1);
+  const talk = await call(t, worker, "read_assignment_origin_conversation", {
+    entry: handed[0]?.entry_id,
+  });
+  expect(talk).toContain(said);
+  expect(talk).not.toContain("surprise party");
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    const data = await agentToolRpcOf(t.agentService, "reads", worker, {
+      method: "tools/call",
+      params: { name: "read_matter", arguments: { id: matter } },
+    });
+    expect(data).toContain(goal);
+    expect(data).not.toContain("surprise party");
+  } finally {
+    own.mockRestore();
+  }
+});
 
 test("a handoff on an existing matter lands on its assignment, beside his other work on another matter, and each result goes to its own ask once", async () => {
   const { t, worker } = opened();

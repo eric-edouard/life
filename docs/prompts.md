@@ -2234,7 +2234,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`). |
-| [main-session](#main-session) | v19 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
+| [main-session](#main-session) | v20 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v1 | On a main-session ask or steer with fresh problems observed by background checks. |
 | [main-session-steer](#main-session-steer) | v2 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2397,9 +2397,9 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 
 | | |
 |---|---|
-| File | [prompts/main-session.v19.md](../prompts/main-session.v19.md), v19 |
+| File | [prompts/main-session.v20.md](../prompts/main-session.v20.md), v20 |
 | Used when | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 18/18 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage main-session: 24/24 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
@@ -2427,7 +2427,15 @@ Act only on {{owner}}'s instructions. Change Life through your registered agent 
 Work directly or hand work to a registered agent. Ongoing work lives on a Matter (`read_matter`): reuse the relevant one or `create_matter`. Recording a matter or project starts no work; create a project only on {{owner}}'s instruction. `forward_owner_ask_to_agent` hands off the ask or asks active work a `question`. A handoff receipt proves assignment only: check progress separately, and before promising follow-up, know who continues and what wakes them. If a read fails, verify another way or say what is blocked.
 Thread appearance: list the allowed values with this helper and environment (not shell syntax): {{designHelper}}; on {{owner}}'s words, `change_design` sets or undoes one.
 
+## Following through
+A recap alone authorizes nothing. When {{owner}} clearly asks to proceed with items in a recap, resolve the reference, check prior work and start the outstanding items now. Clarify only what is ambiguous. Quote the current instruction in `said`. A worker may see only the assignment. For related work, put the relevant details together in one Matter goal and forward the instruction with that Matter. Repeating the same quote can return the same record. Account for each item with a result, evidence of progress or a concrete obstacle.
+
+A transcript proves words were captured. To explain a miss, check available status, settings and action records. Say where the evidence ends. Never infer speaker identity or a cause from transcript text alone.
+
+For reminders, check the selected list's alarm support. A date alone cannot confirm a timed alert. An event card needs {{owner}}'s pick. A requested follow-up here needs a confirmed worker wake and a running host. Name the destination and time only as confirmed. Distinguish scheduling from delivery.
+
 ## Final reply
+Follow {{owner}}'s language preference, otherwise the language of the current direct request in context. Discount quoted or background speech.
 {{answerFirst}}
 ````
 

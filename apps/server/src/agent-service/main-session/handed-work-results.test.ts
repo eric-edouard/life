@@ -123,7 +123,8 @@ const endTurn = async (t: TestAgentService, agent: string): Promise<void> => {
 const asked = async (
   c: Case,
   words: string,
-  hand: (main: string) => Promise<void>
+  hand: (main: string) => Promise<void>,
+  answer = "Both are being checked."
 ): Promise<void> => {
   const { t } = c;
   const end = askLife(t.agentService, { key: words, words }, () => undefined);
@@ -135,7 +136,7 @@ const asked = async (
   c.main = main;
   await hand(main);
   const ref = t.fake.said.at(-1)?.ref ?? "";
-  t.fake.hear(ref, { kind: "words", text: "Both are being checked." });
+  t.fake.hear(ref, { kind: "words", text: answer });
   t.fake.exit(ref);
   await end;
 };
@@ -618,5 +619,61 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.id).not.toBe(old);
     expect(repliesOf(t)).toEqual([]);
+  });
+
+  test("a timed follow-up survives reopening and one worker report yields one thread update", async () => {
+    const c = opened(isRequestsOnly);
+    const { t, alder } = c;
+    const words = "Remind me here in ten minutes to water the plants";
+    const until = ahead(10 * MIN);
+    await asked(
+      c,
+      words,
+      async (main) => {
+        const result = await said(t, main, "forward_owner_ask_to_agent", {
+          agent: alder,
+          kind: "other",
+          said: words,
+        });
+        expect(result).toContain("arrives in this conversation");
+      },
+      "Assigned."
+    );
+    await tick(t);
+    const wait = await said(t, alder, "set_assignment_wake_conditions", {
+      events: [],
+      until,
+      reason: "water the plants",
+    });
+    expect(wait).toContain(until);
+    await endTurn(t, alder);
+    const db = openAgentServiceStore(t.path);
+    try {
+      endTurnsCutByRestart({ ...t.agentService, db });
+      expect(assignmentOf(db, workOf(t, alder))?.wait_until).toBe(until);
+    } finally {
+      db.close();
+    }
+    const before = t.turns(alder).length;
+    advance(9 * MIN);
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(before);
+    expect(repliesOf(t)).toEqual([]);
+    advance(MIN);
+    await tick(t);
+    expect(t.turns(alder)).toHaveLength(before + 1);
+    const report = () =>
+      said(t, alder, "report_work_result", {
+        text: "Time to water the plants.",
+      });
+    expect(await report()).toContain("in the conversation");
+    expect(await report()).toContain("Not done");
+    expect(repliesOf(t)).toEqual(["Time to water the plants."]);
+    const reply = stored(t).find((e) => e.follows !== null);
+    expect(
+      readUnsentThreadPushes(t.agentService.db).filter(
+        (p) => p.entryId === reply?.id
+      )
+    ).toHaveLength(1);
   });
 });
