@@ -83,6 +83,18 @@ const REFUSED: [string, GuardedCall][] = [
       code: "page.goto('https://mail.google.com')",
     }),
   ],
+  [
+    "playwriter CLI opening WhatsApp",
+    bash(
+      `playwriter -s 1 -e 'await state.page.goto("https://web.whatsapp.com")'`
+    ),
+  ],
+  [
+    "playwriter CLI opening Gmail",
+    bash(
+      `playwriter -s 1 -e 'await state.page.goto("https://mail.google.com")'`
+    ),
+  ],
   ["a shell opening a DM", bash("open https://www.instagram.com/direct/t/1")],
   [
     "computer use on Messages",
@@ -197,6 +209,10 @@ const LET_THROUGH: [string, GuardedCall][] = [
   [
     "a web page",
     mcp("claude-in-chrome__navigate", { url: "https://example.com" }),
+  ],
+  [
+    "playwriter CLI on a normal website",
+    bash(`playwriter -s 1 -e 'await state.page.goto("https://example.com")'`),
   ],
   ["computer use on Notes", mcp("computer-use__app_type", { app: "Notes" })],
   ["a command", bash("ls ~/Documents && git status")],

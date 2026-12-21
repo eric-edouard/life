@@ -30,6 +30,7 @@ import type { Agent, PlanStep, Runtime, Update } from "../contract";
 import { PrePromptCancelled, SessionLive } from "../contract";
 import { agentEnvOf, guardToolHooksOf } from "../send-guard-env";
 import { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
+import { seedDefaultSkills } from "./default-skills";
 import {
   readT3Refusal,
   refreshAgentChoices,
@@ -163,11 +164,14 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
     setTurnRecipients(TURN_RECIPIENTS, threadId, recipients),
   prepare: prepareT3Settings,
   spendingStop: inTurnSpendingStop,
-  start: (t3Settings) =>
-    startT3Server(REAL_T3_SERVER_DEPS, {
+  start: (t3Settings) => {
+    // Best-effort one-time seeding of Life's default bundled skills on own Life; never blocks T3 startup.
+    seedDefaultSkills();
+    return startT3Server(REAL_T3_SERVER_DEPS, {
       env: agentEnvOf(),
       settings: t3Settings,
-    }),
+    });
+  },
   usdOf: (instanceId, model, usage) => runningUsdOf(instanceId, model, usage),
 };
 

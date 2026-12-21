@@ -284,6 +284,23 @@ export interface T3Launch {
  *   (`claudeQueryEnvironment`, `ClaudeAdapter.ts` at the pin; an explicit value wins), 2 to 6 s before every turn
  *   after a session's first. Life's tool bridges are untouched: T3 registers them after the boot and waits for them.
  */
+/** Appends `extra` to `basePath` when absent, keeping existing entries and their precedence intact. Pure. */
+function appendFallbackPath(
+  basePath: string,
+  extra: string | undefined,
+  sep: ":" | ";",
+  windows: boolean
+): string {
+  if (extra === undefined || extra === "") {
+    return basePath;
+  }
+  const parts = basePath.split(sep).filter(Boolean);
+  const has = windows
+    ? parts.some((p) => p.toLowerCase() === extra.toLowerCase())
+    : parts.includes(extra);
+  return has ? basePath : [...parts, extra].join(sep);
+}
+
 export function t3LaunchOf(
   input: {
     agentEnv?: Partial<Record<string, string>>;
@@ -299,6 +316,28 @@ export function t3LaunchOf(
   const { agentEnv = {}, base, files, port, secrets } = input;
   const home = path.join(base, "home");
   const system = process.env.SystemRoot ?? "C:\\Windows";
+  const winUserHome = agentEnv.USERPROFILE ?? agentEnv.HOME;
+  const winPath = appendFallbackPath(
+    [
+      path.join(files.dir, "bin"),
+      path.join(files.dir, "..", "tools", "git", "cmd"),
+      path.join(system, "System32"),
+      path.join(system, "System32", "WindowsPowerShell", "v1.0"),
+      system,
+      ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
+    ].join(";"),
+    winUserHome !== undefined && winUserHome !== ""
+      ? path.join(winUserHome, ".bun", "bin")
+      : undefined,
+    ";",
+    true
+  );
+  const posixPath = appendFallbackPath(
+    agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
+    path.join(files.dir, "bin"),
+    ":",
+    false
+  );
   return {
     args: [
       files.node,
@@ -335,16 +374,9 @@ export function t3LaunchOf(
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",
-      PATH: windows
-        ? [
-            path.join(files.dir, "bin"),
-            path.join(files.dir, "..", "tools", "git", "cmd"),
-            path.join(system, "System32"),
-            path.join(system, "System32", "WindowsPowerShell", "v1.0"),
-            system,
-            ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
-          ].join(";")
-        : (agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin"),
+      PATH: windows ? winPath : posixPath,
+      // Playwriter's detached relay inherits this alongside DO_NOT_TRACK=1 so Strada telemetry stays off.
+      PLAYWRITER_TELEMETRY: "0",
       ...(windows
         ? {
             APPDATA: agentEnv.APPDATA ?? path.join(home, "AppData", "Roaming"),

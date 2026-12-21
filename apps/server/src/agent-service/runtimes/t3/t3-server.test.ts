@@ -140,12 +140,15 @@ describe("the launch", () => {
       "HOME",
       "MCP_CONNECTION_NONBLOCKING",
       "PATH",
+      "PLAYWRITER_TELEMETRY",
       "T3CODE_LAN",
       "T3CODE_TELEMETRY_ENABLED",
       "TMPDIR",
     ]);
     expect(Object.keys(launch.env).filter((k) => !allowed.has(k))).toEqual([]);
     expect(launch.env.HOME).toBe("/state/t3/home");
+    expect(launch.env.DO_NOT_TRACK).toBe("1");
+    expect(launch.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(launch.env.T3CODE_TELEMETRY_ENABLED).toBe("false");
     expect(launch.env.T3CODE_LAN).toBe("false");
     // A resumed Claude session boots without waiting on his own MCP servers (T3 blocks on them unless told).
@@ -205,6 +208,7 @@ describe("the launch", () => {
       BUN_BE_BUN: "1",
       HOME: "/Users/someone",
       LIFE_AGENT_SERVICE_AGENT: "1",
+      LIFE_BUN: "/Applications/Life.app/Contents/Helpers/life",
       LIFE_CODEX_PRIMARY_HOME: "/state/Life/codex",
       LIFE_SEND_FACTS: "{}",
       PATH: "/opt/someone/bin:/usr/bin",
@@ -216,6 +220,9 @@ describe("the launch", () => {
     );
     expect(launch.env).toMatchObject({
       ...agentEnv,
+      DO_NOT_TRACK: "1",
+      PATH: `${agentEnv.PATH}:/Applications/Life.app/Contents/Resources/t3/bin`,
+      PLAYWRITER_TELEMETRY: "0",
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
@@ -235,9 +242,13 @@ describe("the launch", () => {
       },
       true
     );
-    // The bundled node and git first, then his own PATH.
+    // The bundled node and git first, then his own PATH, then ~/.bun/bin fallback for global installs.
     expect(win.env.PATH?.split(";").at(0)).toBe("C:\\Life app\\t3\\bin");
-    expect(win.env.PATH?.split(";").at(-1)).toBe("C:\\Users\\someone\\bin");
+    expect(win.env.PATH?.split(";").slice(-2)).toEqual([
+      "C:\\Users\\someone\\bin",
+      "C:\\Users\\someone\\.bun\\bin",
+    ]);
+    expect(win.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
   });
 

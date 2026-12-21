@@ -71,7 +71,9 @@ export const readGuardEnv = (): Record<string, string> => ({
 /**
  * What the embedded T3 server runs with beyond its own launch (`t3LaunchOf`), so its instances and hooks inherit it: his
  * shell's (`cliEnv`: his home and PATH), the linked Mac primary Codex home when chosen, the guard's, the agents'
- * mark (`UNDER_AGENT`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script. No secret of Life's.
+ * mark (`UNDER_AGENT`), `LIFE_BUN` (this executable, which runs as Bun under `BUN_BE_BUN=1` so packaged hosts without
+ * developer tools can run `bun x` / `bun add -g`), and `BUN_BE_BUN` so a packaged Life's bun runs the guard's script.
+ * No secret of Life's.
  */
 export const agentEnvOf = (): Record<string, string> => {
   const linked = linkedCodexHome();
@@ -81,5 +83,6 @@ export const agentEnvOf = (): Record<string, string> => {
     ...readGuardEnv(),
     ...UNDER_AGENT,
     BUN_BE_BUN: "1",
+    LIFE_BUN: process.execPath,
   };
 };

@@ -173,8 +173,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the start's instance check `runtime-for.ts`) and the one runtime on the embedded T3 for every instance it lists (an agent's
   selection from T3's catalog, checked before each turn, `t3-catalog.ts`. Only T3 may select a confirmed backup on an inherited Ask Life limit, via `t3-usage.ts`) (`runtimes/t3/`: the client, the
-  run follower, the tool bridge and its claims, the catalog; the owner's ruling of 18 Dec 2026,
-  above). They run on T3's own provider instances, which T3 sets up, signs in, installs and
+  run follower, the tool bridge and its claims, the catalog, and one-time native default-skill seeding `default-skills.ts`; the owner's ruling of 18 Dec 2026,
+  above). On his own Life, embedded T3 startup seeds Life's default `playwriter` skill (`assets/default-skills/playwriter/`) once into `~/.agents/skills/playwriter` with a single-source link at `~/.claude/skills/playwriter`, recorded in `MACHINE_DIR/default-skills.json` so edits, replacements and deletions persist across restarts, checkouts and provider switches; `t3LaunchOf` keeps `DO_NOT_TRACK=1` and `PLAYWRITER_TELEMETRY=0` and exposes bundled `node` (fallback), `LIFE_BUN` and `~/.bun/bin` so clean hosts can install/run Playwriter after explicit owner approval. They run on T3's own provider instances, which T3 sets up, signs in, installs and
   updates (the owner's direction of 19 Dec 2026: Life writes no instance of its own; his taps on setup's Agents page go through T3's own calls, `t3-provider-setup.ts`), on native homes: his instruction files,
   skills and MCP servers, as his own sessions see them (his "intelligence parity with personal T3", 18 Dec 2026), never
   his own hooks or plugins (his decision of 17 Dec 2026 for Codex, his ruling of 18 Dec 2026 for Claude, case
