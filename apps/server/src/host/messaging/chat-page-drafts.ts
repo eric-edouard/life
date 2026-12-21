@@ -35,14 +35,17 @@ const shownDraftOf = (draft: NonNullable<Card["draft"]>) => {
  * The newest message someone else wrote into `member`'s chat after card `card`'s draft was made (`sinceOf`, where
  * "someone wrote since" counts from), or null: while it stands, the draft may be redone ("Updating reply…").
  */
-const wroteSinceOf = (card: Card, member: DraftMember) => {
+const wroteSinceOf = (
+  card: Omit<Card, "at"> & { at?: string },
+  member: DraftMember
+) => {
   const last = member.entry?.summary.lastIncoming;
   // A card with no instant to count from (none stored) names no message.
   const anchor = card.since ?? card.seenUpTo ?? card.at;
-  if (!(last && anchor !== "")) {
+  if (!(last && anchor !== undefined && anchor !== "")) {
     return null;
   }
-  const since = sinceOf(card);
+  const since = sinceOf({ ...card, at: card.at ?? "" });
   const lastMs = Date.parse(last.at);
   const sinceMs = Date.parse(since.at);
   const isSeen =
