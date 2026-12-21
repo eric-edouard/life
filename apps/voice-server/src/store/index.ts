@@ -167,7 +167,6 @@ export {
   findJob,
   fragmentRow,
   fragmentWithObject,
-  getJob,
   hasJobAudio,
   holderOf,
   insertFragment,
