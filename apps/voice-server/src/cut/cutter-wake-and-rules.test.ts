@@ -134,6 +134,14 @@ test("his speech ending after a wake closes its block at once, with no pause pro
   const marked = { end: 6200, speechEnd: 7500, start: 5500 };
   expect(blockFrom(open, 0, 8000, 8000, 9000, [], marked).last).toBe(0);
   expect(blockFrom(open, 1, 8000, 8000, 9000, [], marked).last).toBe(1);
+  // His kept speech ended before the speech end: a later fragment starting past it never closes the wake's block.
+  expect(
+    blockFrom([span(0, 3), span(3.5, 2)], 0, 5500, 5500, 9000, [], {
+      end: 1500,
+      speechEnd: 3200,
+      start: 1000,
+    }).last
+  ).toBeNull();
   // Without a greeting in the block, a speech end closes nothing.
   expect(
     blockFrom([span(0, 4)], 0, 4000, 4000, 8000, [], {
@@ -195,6 +203,70 @@ test("a speech end is taken only for the wake the server holds", async () => {
     expect(await postEnd(app, greeting, lastEndOf(pieceA) - 200)).toEqual({
       accepted: true,
     });
+    await app.s.worker.work();
+    expect(h.jobs()).toMatchObject([{ endedOnSilence: false }]);
+  } finally {
+    await app.s.worker.stop();
+  }
+});
+
+test("a wake posted again drops the speech end it had", async () => {
+  setSwitches(h.env.db, { heyLife: true });
+  const app = h.build();
+  const greeting = (pieceA.map.segments[1]?.[0] ?? 0) + 500;
+  const wake = async (): Promise<unknown> =>
+    (await postWake(app, CUTTER_SOURCE, greeting, greeting + 1000)).json();
+  try {
+    expect(await wake()).toEqual({ accepted: true });
+    expect(
+      await (
+        await app.request(`/sources/${CUTTER_SOURCE}/wakes/speech-end`, {
+          body: JSON.stringify({
+            speechEnd: new Date(lastEndOf(pieceA) - 200).toISOString(),
+            start: new Date(greeting).toISOString(),
+          }),
+          headers: { ...CUTTER_AUTH, "Content-Type": "application/json" },
+          method: "POST",
+        })
+      ).json()
+    ).toEqual({ accepted: true });
+    expect(await wake()).toEqual({ accepted: true });
+    await h.report(app, lastEndOf(pieceA) + 10_000, lastEndOf(pieceA));
+    expect((await h.putFragment(app, pieceA)).status).toBe(200);
+    await app.s.worker.work();
+    expect(h.jobs()).toHaveLength(0);
+  } finally {
+    await app.s.worker.stop();
+  }
+});
+
+test("a speech end that comes before its fragment closes the block when the fragment lands", async () => {
+  setSwitches(h.env.db, { heyLife: true });
+  const app = h.build();
+  const greeting = (pieceA.map.segments[1]?.[0] ?? 0) + 500;
+  try {
+    expect(
+      await (
+        await postWake(app, CUTTER_SOURCE, greeting, greeting + 1000)
+      ).json()
+    ).toEqual({ accepted: true });
+    expect(
+      await (
+        await app.request(`/sources/${CUTTER_SOURCE}/wakes/speech-end`, {
+          body: JSON.stringify({
+            speechEnd: new Date(lastEndOf(pieceA) - 200).toISOString(),
+            start: new Date(greeting).toISOString(),
+          }),
+          headers: { ...CUTTER_AUTH, "Content-Type": "application/json" },
+          method: "POST",
+        })
+      ).json()
+    ).toEqual({ accepted: true });
+    await app.s.worker.work();
+    expect(h.jobs()).toHaveLength(0);
+    // No pause proven: the phone heard on, sent through the fragment's end only.
+    await h.report(app, lastEndOf(pieceA) + 10_000, lastEndOf(pieceA));
+    expect((await h.putFragment(app, pieceA)).status).toBe(200);
     await app.s.worker.work();
     expect(h.jobs()).toMatchObject([{ endedOnSilence: false }]);
   } finally {
