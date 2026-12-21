@@ -34,6 +34,7 @@ import type { Network } from "../../sources/shared/networks";
 import { networkNamed, NETWORKS } from "../../sources/shared/networks";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { pendingKeysOf } from "./app-keys";
+import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   BRIDGES_JOB,
   type BridgeStage,
@@ -41,7 +42,6 @@ import {
   changeBridgeSource,
   doublePuppetTokenOf,
   ensureBridgeAdded,
-  ensureOwnerHomeserverToken,
   generateHardenedHomeserverConfig,
   HOMESERVER_YAML,
   homeserverInstallStepsOf,

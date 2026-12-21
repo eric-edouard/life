@@ -26,7 +26,7 @@ import {
   untilAnswers,
 } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
-import { SECRETS, writePrivate, writeSecret } from "../../core/secret";
+import { SECRETS, writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import { forgetSignIn } from "../../memory/owner-requests/fix-owner-requests";
@@ -53,6 +53,7 @@ const { keepRunning } = hostPlatform.launchd;
 import { recordOwnerChange } from "../settings/owner-changes";
 import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
 import { forgetBridgeChecks } from "./bridge-check";
+import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import type { PortalJoins } from "./portal-joins";
 import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
@@ -379,105 +380,6 @@ interface InstallStep {
  */
 export const isHomeserverInstalled = (): Promise<boolean> =>
   Bun.file(join(VENV, "register_new_matrix_user")).exists();
-
-interface MatrixLoginResponse {
-  access_token?: string;
-  errcode?: string;
-  error?: string;
-}
-
-const loginOwnerToHomeserver = async (
-  password: string,
-  signal?: AbortSignal
-): Promise<{ body: MatrixLoginResponse; ok: boolean; status: number }> => {
-  const res = await fetch(`${HOMESERVER_URL}/_matrix/client/v3/login`, {
-    body: JSON.stringify({
-      identifier: { type: "m.id.user", user: "owner" },
-      password,
-      type: "m.login.password",
-    }),
-    method: "POST",
-    signal,
-  });
-  const body = (await res.json().catch(() => ({}))) as MatrixLoginResponse;
-  return { body, ok: res.ok, status: res.status };
-};
-
-const registerOwnerOnHomeserver = (
-  password: string,
-  signal?: AbortSignal
-): Promise<string> =>
-  execOk(
-    [
-      join(VENV, "register_new_matrix_user"),
-      "-c",
-      HOMESERVER_YAML,
-      "-u",
-      "owner",
-      "-p",
-      password,
-      "-a",
-      HOMESERVER_URL,
-    ],
-    { cwd: SYNAPSE_DIR, group: true, signal }
-  );
-
-/**
- * Ensures the homeserver's owner account is registered and returns its access token.
- * When `saved.password` exists without `saved.token` (a prior run died after saving the password, before registration
- * finished), tries login first and falls back to `register_new_matrix_user` on 403 / `M_FORBIDDEN` before retrying.
- */
-export async function ensureOwnerHomeserverToken(
-  saved: { password?: string; token?: string },
-  deps: {
-    login?: (
-      password: string,
-      signal?: AbortSignal
-    ) => Promise<{ body: MatrixLoginResponse; ok: boolean; status: number }>;
-    register?: (password: string, signal?: AbortSignal) => Promise<unknown>;
-    save?: (data: { password: string; token?: string }) => void;
-  } = {},
-  signal?: AbortSignal
-): Promise<string> {
-  if (signal?.aborted === true) {
-    throw abortError();
-  }
-  if (saved.token !== undefined && saved.token !== "") {
-    return saved.token;
-  }
-  const login = deps.login ?? loginOwnerToHomeserver;
-  const register = deps.register ?? registerOwnerOnHomeserver;
-  const save =
-    deps.save ??
-    ((data: { password: string; token?: string }) =>
-      writeSecret("matrix", JSON.stringify(data)));
-  const isFresh = saved.password === undefined || saved.password === "";
-  const password =
-    saved.password !== undefined && saved.password !== ""
-      ? saved.password
-      : crypto.randomUUID();
-  if (isFresh) {
-    save({ password });
-    await register(password, signal);
-  }
-  let attempt = await login(password, signal);
-  const isUnregistered =
-    !isFresh &&
-    !attempt.ok &&
-    (attempt.status === 403 || attempt.body.errcode === "M_FORBIDDEN");
-  if (isUnregistered) {
-    await register(password, signal);
-    attempt = await login(password, signal);
-  }
-  const token = attempt.body.access_token;
-  if (!(attempt.ok && token !== undefined && token !== "")) {
-    throw new Error(
-      `the homeserver refused his login: ${attempt.body.error ?? attempt.status}`
-    );
-  }
-  save({ password, token });
-  return token;
-}
 
 /**
  * Generates `homeserver.yaml` into a temporary staging path, applies Life's mandatory loopback/no-federation/retention

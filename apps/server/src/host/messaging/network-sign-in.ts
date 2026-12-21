@@ -406,6 +406,79 @@ const loginStepKey = (
   step_id: stepId,
 });
 
+const startInitialNetworkSignIn = async (
+  n: Network,
+  flow: string | undefined,
+  deps: SignInDeps,
+  options: SignInOptions
+) => {
+  const { onStage, signal } = options;
+  const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
+  const isComplete = deps.hasCompleteBridgeSetup ?? hasCompleteBridgeSetup;
+  const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
+  const chosen = flowOf(n, flow);
+  const wasConfigured = isComplete(n);
+  if (!wasConfigured) {
+    await ensure(n, { onStage, signal }).catch((error: unknown) => {
+      throw refusalOf(error, n);
+    });
+  }
+  const pending = await pendingOf(n).catch(() => []);
+  if (pending.length > 0) {
+    const step = appKeysStepOf(n, pending, chosen);
+    if (step) {
+      return step;
+    }
+  }
+  let signInNeeded: boolean;
+  try {
+    signInNeeded = await needsSignIn(n, signal);
+  } catch (error) {
+    if (isAbortError(error) || !wasConfigured) {
+      throw error;
+    }
+    // Config and registration already existed from an interrupted setup before readiness completed: finish starting under bridges.lock.
+    await ensure(n, { onStage, signal }).catch((ensureError: unknown) => {
+      throw refusalOf(ensureError, n);
+    });
+    signInNeeded = await needsSignIn(n, signal);
+  }
+  if (!signInNeeded) {
+    return ALREADY_LINKED(n);
+  }
+  onStage?.("starting_login");
+  return answerOf(
+    n,
+    await linkedOf(n, startLogin(n.name, chosen, signal)),
+    fallbackFor(n, chosen)
+  );
+};
+
+const submitAppKeysSignInStep = async (
+  n: Network,
+  a: NetworkSignIn,
+  deps: SignInDeps,
+  options: SignInOptions
+) => {
+  const { onStage, signal } = options;
+  const saveKeys = deps.saveAppKeys ?? saveAppKeys;
+  const chosen = flowOf(n, a.flow);
+  await saveKeys(n, a.answers ?? {}, { onStage, signal }).catch(
+    (error: unknown) => {
+      throw refusalOf(error, n);
+    }
+  );
+  if (!(await needsSignIn(n, signal))) {
+    return ALREADY_LINKED(n);
+  }
+  onStage?.("starting_login");
+  return answerOf(
+    n,
+    await linkedOf(n, startLogin(n.name, chosen, signal)),
+    fallbackFor(n, chosen)
+  );
+};
+
 /**
  * Local host sign-in (`POST /network/sign-in`): `{network, flow?}` adds the bridge if needed (or finishes starting it
  * when a previous attempt wrote config before readiness completed), asks for `app_keys` if pending, then starts its
@@ -420,57 +493,18 @@ export async function signInToNetwork(
 ) {
   // Before any bridge is asked: on Windows none can be, so every call is refused in one clear line.
   refuseBridges();
-  const { onStage, signal } = options;
+  const { signal } = options;
   if (signal?.aborted === true) {
     throw abortError();
   }
   const n = networkNamed(a.network);
-  const ensure = deps.ensureBridgeAdded ?? ensureBridgeAdded;
-  const isComplete = deps.hasCompleteBridgeSetup ?? hasCompleteBridgeSetup;
-  const pendingOf = deps.pendingAppKeys ?? pendingAppKeys;
-  const saveKeys = deps.saveAppKeys ?? saveAppKeys;
   if (
     a.loginId === undefined &&
     a.stepId === undefined &&
     a.type === undefined &&
     a.answers === undefined
   ) {
-    const chosen = flowOf(n, a.flow);
-    const wasConfigured = isComplete(n);
-    if (!wasConfigured) {
-      await ensure(n, { onStage, signal }).catch((error: unknown) => {
-        throw refusalOf(error, n);
-      });
-    }
-    const pending = await pendingOf(n).catch(() => []);
-    if (pending.length > 0) {
-      const step = appKeysStepOf(n, pending, chosen);
-      if (step) {
-        return step;
-      }
-    }
-    let signInNeeded: boolean;
-    try {
-      signInNeeded = await needsSignIn(n, signal);
-    } catch (error) {
-      if (isAbortError(error) || !wasConfigured) {
-        throw error;
-      }
-      // Config and registration already existed from an interrupted setup before readiness completed: finish starting under bridges.lock.
-      await ensure(n, { onStage, signal }).catch((ensureError: unknown) => {
-        throw refusalOf(ensureError, n);
-      });
-      signInNeeded = await needsSignIn(n, signal);
-    }
-    if (!signInNeeded) {
-      return ALREADY_LINKED(n);
-    }
-    onStage?.("starting_login");
-    return answerOf(
-      n,
-      await linkedOf(n, startLogin(n.name, chosen, signal)),
-      fallbackFor(n, chosen)
-    );
+    return await startInitialNetworkSignIn(n, a.flow, deps, options);
   }
   if (
     a.loginId === undefined ||
@@ -480,21 +514,7 @@ export async function signInToNetwork(
     throw notDone("a step needs its `loginId`, `stepId` and `type`.");
   }
   if (a.type === "app_keys") {
-    const chosen = flowOf(n, a.flow);
-    await saveKeys(n, a.answers ?? {}, { onStage, signal }).catch(
-      (error: unknown) => {
-        throw refusalOf(error, n);
-      }
-    );
-    if (!(await needsSignIn(n, signal))) {
-      return ALREADY_LINKED(n);
-    }
-    onStage?.("starting_login");
-    return answerOf(
-      n,
-      await linkedOf(n, startLogin(n.name, chosen, signal)),
-      fallbackFor(n, chosen)
-    );
+    return await submitAppKeysSignInStep(n, a, deps, options);
   }
   const step = loginStepKey(a.loginId, a.stepId);
   if (a.type === "display_and_wait") {
