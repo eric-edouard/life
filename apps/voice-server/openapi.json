@@ -4960,7 +4960,7 @@
                     "minimum": 0
                   }
                 },
-                "required": ["jobId", "turnIndex"]
+                "required": ["jobId", "turnIndex", "end", "start"]
               }
             }
           }

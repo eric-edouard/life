@@ -2,7 +2,14 @@ import { expect, test } from "bun:test";
 
 import type { ParsedTranscript, Turn, Word } from "@voice/db/schema";
 
-import { cleanClipRange, cleanRunOf, sampleRange } from "./sample-quality";
+import {
+  cleanClipRange,
+  cleanRunOf,
+  identitySampleCount,
+  MIN_EVIDENCE_SAMPLES,
+  MIN_OFFERED_CLIP_SAMPLES,
+  sampleRange,
+} from "./sample-quality";
 
 const word = (start: number, end: number): Word => ({
   end,
@@ -93,4 +100,31 @@ test("cleanClipRange cuts overlapping turns to their longest clean single-speake
   expect(
     cleanClipRange(parsed([turn(2, 6), turn(0, 8, "speaker_1")], []), 0)
   ).toBeNull();
+});
+
+test("identitySampleCount and cleanClipRange match Python 16 kHz truncation and offered margin", () => {
+  // [1.031, 4.031] truncates to 64495 - 16496 = 47,999 samples (< 48,000) in Python clips_of.
+  expect(identitySampleCount(1.031, 4.031)).toBe(47_999);
+  expect(
+    cleanClipRange(parsed([turn(1.031, 4.031)], []), 0, MIN_EVIDENCE_SAMPLES)
+  ).toBeNull();
+  // 3.03 s clears confirm's 48,000-sample floor, but stays below the 3.05 s offered margin.
+  expect(
+    cleanClipRange(parsed([turn(1.031, 4.061)], []), 0, MIN_EVIDENCE_SAMPLES)
+  ).toEqual([1.031, 4.061]);
+  expect(
+    cleanClipRange(
+      parsed([turn(1.031, 4.061)], []),
+      0,
+      MIN_OFFERED_CLIP_SAMPLES
+    )
+  ).toBeNull();
+  // 3.05 s (48,800 samples) clears the offered margin.
+  expect(
+    cleanClipRange(
+      parsed([turn(1.031, 4.081)], []),
+      0,
+      MIN_OFFERED_CLIP_SAMPLES
+    )
+  ).toEqual([1.031, 4.081]);
 });

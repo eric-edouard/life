@@ -38,8 +38,8 @@ const TurnRef = z.object({
 });
 
 const ConfirmBody = TurnRef.extend({
-  end: z.number().min(0).optional(),
-  start: z.number().min(0).optional(),
+  end: z.number().min(0),
+  start: z.number().min(0),
 });
 
 const OwnerVoiceWord = z

@@ -495,11 +495,12 @@ export function clipTurnRefs(
     .all();
 }
 
-// Non-expired samples of unnamed, open voices in [since, until) for one model, bounded on both sides by turns.start_at.
+// Non-expired samples of unnamed, open voices in [since, until) for one model, newest first up to `limit`.
 export function openVoiceSamplesIn(
   db: Db,
   [since, until]: [Date, Date],
-  model: { modelId: string; modelRevision: string }
+  model: { modelId: string; modelRevision: string },
+  limit = 200
 ) {
   return db
     .select({ sample: voiceSamples })
@@ -532,6 +533,8 @@ export function openVoiceSamplesIn(
         )`
       )
     )
+    .orderBy(desc(turns.startAt), desc(turns.turnIndex))
+    .limit(limit)
     .all()
     .map((r) => r.sample);
 }

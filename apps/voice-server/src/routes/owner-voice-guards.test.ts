@@ -16,7 +16,7 @@ import { z } from "zod";
 
 import { createApp } from "../app";
 import { services } from "../services";
-import { expireVoiceSamples } from "../store/assignments";
+import { expireVoiceSamples, openVoiceSamplesIn } from "../store/assignments";
 import type { AudioStore } from "../store/audio-store";
 import { memoryAudioStore } from "../store/audio-store";
 import { setSwitches } from "../store/switches";
@@ -53,16 +53,23 @@ const sink = Bun.serve({
   },
 });
 
-let modelAnswer: () => Response = () => Response.json(pin);
-const embedRangesSeen: [number, number][][] = [];
-let embedAnswer: (ranges: [number, number][]) => Response = (ranges) =>
+const pythonClipSeconds = (start: number, end: number) =>
+  (Math.floor(Math.min(end, start + 30) * 16_000) -
+    Math.floor(start * 16_000)) /
+  16_000;
+
+const defaultEmbedAnswer = (ranges: [number, number][]) =>
   Response.json({
     embeddings: ranges.map(([s, e]) => ({
-      durationSeconds: Math.min(30, e - s),
+      durationSeconds: pythonClipSeconds(s, e),
       embedding: ownerVec,
     })),
     ...pin,
   });
+
+let modelAnswer: () => Response = () => Response.json(pin);
+const embedRangesSeen: [number, number][][] = [];
+let embedAnswer: (ranges: [number, number][]) => Response = defaultEmbedAnswer;
 
 const worker = Bun.serve({
   hostname: "127.0.0.1",
@@ -102,14 +109,7 @@ beforeEach(() => {
   sinkHits = 0;
   embedRangesSeen.length = 0;
   modelAnswer = () => Response.json(pin);
-  embedAnswer = (ranges) =>
-    Response.json({
-      embeddings: ranges.map(([s, e]) => ({
-        durationSeconds: Math.min(30, e - s),
-        embedding: ownerVec,
-      })),
-      ...pin,
-    });
+  embedAnswer = defaultEmbedAnswer;
 });
 
 const ConfirmReply = z.object({
@@ -224,6 +224,37 @@ function seedTurnJob(
   return { conversationId, jobId, key };
 }
 
+function insertSample(
+  job: { conversationId: string; jobId: string },
+  {
+    createdAt,
+    durationSeconds = 6,
+    embedding = ownerVec,
+  }: { createdAt?: Date; durationSeconds?: number; embedding?: number[] } = {}
+) {
+  env.db
+    .insert(voiceSamples)
+    .values({
+      conversationId: job.conversationId,
+      ...(createdAt ? { createdAt } : {}),
+      durationSeconds,
+      embedding,
+      jobId: job.jobId,
+      modelId: pin.modelId,
+      modelRevision: pin.modelRevision,
+      speakerLabel: "speaker_0",
+      turnIndex: 0,
+    })
+    .run();
+}
+
+const confirm = (
+  app: ReturnType<typeof createApp>,
+  jobId: string,
+  start = 2,
+  end = 8
+) => post(app, "/owner-voice/confirm", { end, jobId, start, turnIndex: 0 });
+
 test("confirm refuses local 307 redirects without forwarding Ogg audio or identity secret", async () => {
   seedOwner();
   const { jobId } = seedTurnJob(oggOpus(60));
@@ -234,7 +265,7 @@ test("confirm refuses local 307 redirects without forwarding Ogg audio or identi
     });
 
   const { app, upkeepCalls } = buildApp();
-  const res = await post(app, "/owner-voice/confirm", { jobId, turnIndex: 0 });
+  const res = await confirm(app, jobId);
   expect(res.status).toBe(200);
   expect(ConfirmReply.parse(await res.json())).toEqual({
     reason: "identity_unavailable",
@@ -251,10 +282,7 @@ test("confirm refuses local 307 redirects without forwarding Ogg audio or identi
       headers: { Location: `${sink.url.href}steal` },
       status: 307,
     });
-  const modelRes = await post(app, "/owner-voice/confirm", {
-    jobId,
-    turnIndex: 0,
-  });
+  const modelRes = await confirm(app, jobId);
   expect(ConfirmReply.parse(await modelRes.json())).toEqual({
     reason: "model_unavailable",
     state: "refused",
@@ -264,24 +292,8 @@ test("confirm refuses local 307 redirects without forwarding Ogg audio or identi
 
 test("confirm rolls back and refuses if upkeep expires the sample while awaiting audio, leaving retry unblocked", async () => {
   const owner = seedOwner();
-  const { conversationId, jobId } = seedTurnJob(oggOpus(60), {
-    at: NOW - 3 * DAY,
-    retired: true,
-  });
-  env.db
-    .insert(voiceSamples)
-    .values({
-      conversationId,
-      createdAt: new Date(NOW - 3 * DAY),
-      durationSeconds: 6,
-      embedding: ownerVec,
-      jobId,
-      modelId: pin.modelId,
-      modelRevision: pin.modelRevision,
-      speakerLabel: "speaker_0",
-      turnIndex: 0,
-    })
-    .run();
+  const job = seedTurnJob(oggOpus(60), { at: NOW - 3 * DAY, retired: true });
+  insertSample(job, { createdAt: new Date(NOW - 3 * DAY) });
 
   let expiredCount = 0;
   const racingAudio: AudioStore = {
@@ -296,26 +308,19 @@ test("confirm rolls back and refuses if upkeep expires the sample while awaiting
   };
 
   const { app, upkeepCalls } = buildApp(racingAudio);
-  const first = await post(app, "/owner-voice/confirm", {
-    jobId,
-    turnIndex: 0,
-  });
+  const first = await confirm(app, job.jobId);
   expect(expiredCount).toBe(1);
   expect(first.status).toBe(200);
   expect(ConfirmReply.parse(await first.json())).toEqual({
     reason: "identity_unavailable",
     state: "refused",
   });
-  // No assignment or evidence survived the refusal.
   expect(env.db.select().from(speakerAssignments).all()).toHaveLength(0);
   expect(env.db.select().from(voiceProfiles).all()).toHaveLength(0);
   expect(upkeepCalls()).toBe(0);
 
   // A subsequent confirm is not blocked by `answered`: it re-embeds and adds evidence.
-  const retry = await post(app, "/owner-voice/confirm", {
-    jobId,
-    turnIndex: 0,
-  });
+  const retry = await confirm(app, job.jobId);
   expect(ConfirmReply.parse(await retry.json())).toEqual({
     reason: null,
     state: "added",
@@ -330,19 +335,7 @@ test("candidates and confirm reject malformed and truncated Ogg even when an exi
   const malformed = seedTurnJob(new Uint8Array([1, 2, 3, 4]));
   const truncated = seedTurnJob(oggOpus(5));
   for (const job of [malformed, truncated]) {
-    env.db
-      .insert(voiceSamples)
-      .values({
-        conversationId: job.conversationId,
-        durationSeconds: 6,
-        embedding: ownerVec,
-        jobId: job.jobId,
-        modelId: pin.modelId,
-        modelRevision: pin.modelRevision,
-        speakerLabel: "speaker_0",
-        turnIndex: 0,
-      })
-      .run();
+    insertSample(job);
   }
 
   const { app, upkeepCalls } = buildApp();
@@ -357,10 +350,7 @@ test("candidates and confirm reject malformed and truncated Ogg even when an exi
   });
 
   for (const job of [malformed, truncated]) {
-    const res = await post(app, "/owner-voice/confirm", {
-      jobId: job.jobId,
-      turnIndex: 0,
-    });
+    const res = await confirm(app, job.jobId);
     expect(ConfirmReply.parse(await res.json())).toEqual({
       reason: "no_audio",
       state: "refused",
@@ -443,7 +433,9 @@ test("candidates and confirm refuse turns attributed to another person (recogniz
 
   for (const job of [recognizedOther, answeredOther, recognizedStranger]) {
     const res = await post(app, "/owner-voice/confirm", {
+      end: 8,
       jobId: job.jobId,
+      start: 2,
       turnIndex: 0,
     });
     expect(res.status).toBe(200);
@@ -457,7 +449,9 @@ test("candidates and confirm refuse turns attributed to another person (recogniz
 
   // Confirming a turn recognized as the owner still succeeds and adds evidence.
   const ownerRes = await post(app, "/owner-voice/confirm", {
+    end: 8,
     jobId: recognizedOwner.jobId,
+    start: 2,
     turnIndex: 0,
   });
   expect(ownerRes.status).toBe(200);
@@ -542,19 +536,7 @@ test("overlapping and stretched turns become their clean run with in-range words
       word(6.2, 7.8, "friend"),
     ],
   });
-  env.db
-    .insert(voiceSamples)
-    .values({
-      conversationId: existing.conversationId,
-      durationSeconds: 6,
-      embedding: ownerVec,
-      jobId: existing.jobId,
-      modelId: pin.modelId,
-      modelRevision: pin.modelRevision,
-      speakerLabel: "speaker_0",
-      turnIndex: 0,
-    })
-    .run();
+  insertSample(existing);
 
   const { app } = buildApp();
   const candRes = await post(app, "/owner-voice/candidates", {
@@ -603,7 +585,12 @@ test("overlapping and stretched turns become their clean run with in-range words
     }
   }
 
-  // Every returned candidate confirms `added` when echoed back with its start/end.
+  // Pre-embedding happened during candidates without adding assignments or evidence.
+  expect(embedRangesSeen).toEqual([[[0.2, 6.8]], [[5, 9.5]]]);
+  expect(env.db.select().from(speakerAssignments).all()).toHaveLength(0);
+  expect(env.db.select().from(voiceProfiles).all()).toHaveLength(0);
+
+  // Every returned candidate confirms `added` using the exact-bounds cached sample (0 extra embed calls).
   for (const c of candidates) {
     const res = await post(app, "/owner-voice/confirm", {
       end: c.end,
@@ -659,4 +646,128 @@ test("overlapping and stretched turns become their clean run with in-range words
   expect(FullCandidatesReply.parse(await pausedRes.json())).toEqual({
     candidates: [],
   });
+});
+
+test("review-fix regressions: 16 kHz boundary, overlap sample re-embed, busy queue drop, required start/end, bounded Maybe-you", async () => {
+  seedOwner();
+  const guestVec = v([2, 1]);
+  const { app } = buildApp();
+
+  // 1. [1.031, 4.031] truncates to 47,999 samples at 16 kHz -> excluded from candidates and confirm too_short.
+  const boundary = seedTurnJob(oggOpus(60), {
+    at: NOW - 10 * MIN,
+    turns: [{ end: 4.031, speakerId: "speaker_0", start: 1.031, text: "edge" }],
+  });
+  const narrow = seedTurnJob(oggOpus(60), {
+    at: NOW - 11 * MIN,
+    turns: [
+      { end: 4.061, speakerId: "speaker_0", start: 1.031, text: "tight" },
+    ],
+  });
+  const safe = seedTurnJob(oggOpus(60), {
+    at: NOW - 12 * MIN,
+    turns: [{ end: 4.081, speakerId: "speaker_0", start: 1.031, text: "safe" }],
+  });
+  const edgeCands = FullCandidatesReply.parse(
+    await (
+      await post(app, "/owner-voice/candidates", {
+        turns: [boundary, narrow, safe].map((j) => ({
+          jobId: j.jobId,
+          turnIndex: 0,
+        })),
+      })
+    ).json()
+  );
+  expect(edgeCands.candidates.map((c) => c.jobId)).toEqual([safe.jobId]);
+  expect(
+    ConfirmReply.parse(
+      await (
+        await post(app, "/owner-voice/confirm", {
+          end: 4.031,
+          jobId: boundary.jobId,
+          start: 1.031,
+          turnIndex: 0,
+        })
+      ).json()
+    )
+  ).toEqual({ reason: "too_short", state: "refused" });
+  expect(
+    ConfirmReply.parse(
+      await (
+        await post(app, "/owner-voice/confirm", {
+          end: 4.081,
+          jobId: safe.jobId,
+          start: 1.031,
+          turnIndex: 0,
+        })
+      ).json()
+    )
+  ).toEqual({ reason: null, state: "added" });
+
+  // 2. Cached sample of an overlapping turn (400 ms guest overlap) is NOT reused; clean range [0, 7] is re-embedded.
+  embedRangesSeen.length = 0;
+  const overlapped = seedTurnJob(oggOpus(60), {
+    at: NOW - 15 * MIN,
+    turns: [
+      { end: 7.4, speakerId: "speaker_0", start: 0, text: "owner with tail" },
+      { end: 9, speakerId: "speaker_1", start: 7, text: "guest overlap" },
+    ],
+  });
+  insertSample(overlapped, { durationSeconds: 7.4, embedding: guestVec });
+  expect(
+    ConfirmReply.parse(
+      await (await confirm(app, overlapped.jobId, 0, 7)).json()
+    )
+  ).toEqual({ reason: null, state: "added" });
+  expect(embedRangesSeen).toEqual([[[0, 7]]]);
+  const replaced = env.db
+    .select()
+    .from(voiceSamples)
+    .where(eq(voiceSamples.jobId, overlapped.jobId))
+    .get();
+  expect(replaced?.durationSeconds).toBe(7);
+  expect(replaced?.embedding).toEqual(ownerVec);
+
+  // 3. Busy /embed-ranges (503) during candidates drops unembedded turns after 1 attempt, keeping exact-bounds cached turns.
+  embedRangesSeen.length = 0;
+  const unembeddedA = seedTurnJob(oggOpus(60), { at: NOW - 16 * MIN });
+  const unembeddedB = seedTurnJob(oggOpus(60), { at: NOW - 17 * MIN });
+  const cachedClean = seedTurnJob(oggOpus(60), { at: NOW - 18 * MIN });
+  insertSample(cachedClean);
+  embedAnswer = () => new Response(null, { status: 503 });
+  const busyCands = CandidatesReply.parse(
+    await (
+      await post(app, "/owner-voice/candidates", {
+        turns: [unembeddedA, unembeddedB, cachedClean].map((j) => ({
+          jobId: j.jobId,
+          turnIndex: 0,
+        })),
+      })
+    ).json()
+  );
+  expect(busyCands.candidates).toEqual([
+    { jobId: cachedClean.jobId, turnIndex: 0 },
+  ]);
+  expect(embedRangesSeen).toHaveLength(1);
+
+  // 4. Confirm requires start and end (missing bounds -> 400).
+  const missingBounds = await post(app, "/owner-voice/confirm", {
+    jobId: cachedClean.jobId,
+    turnIndex: 0,
+  });
+  expect(missingBounds.status).toBe(400);
+
+  // 5. openVoiceSamplesIn bounds the 30-day Maybe-you scan newest first.
+  const older = seedTurnJob(oggOpus(60), { at: NOW - 5 * DAY });
+  const newer = seedTurnJob(oggOpus(60), { at: NOW - 2 * DAY });
+  for (const job of [older, newer]) {
+    insertSample(job);
+  }
+  const bounded = openVoiceSamplesIn(
+    env.db,
+    [new Date(NOW - 30 * DAY), new Date(NOW)],
+    pin,
+    2
+  );
+  expect(bounded.map((s) => s.jobId)).toEqual([cachedClean.jobId, newer.jobId]);
 });

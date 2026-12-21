@@ -49,7 +49,9 @@ const nearGuestVec = v([2, 0.9], [3, 0.436]);
 const defaultEmbed = (ranges: [number, number][]) =>
   Response.json({
     embeddings: ranges.map(([s, e]) => ({
-      durationSeconds: Math.min(30, e - s),
+      durationSeconds:
+        (Math.floor(Math.min(e, s + 30) * 16_000) - Math.floor(s * 16_000)) /
+        16_000,
       embedding: ownerVec,
     })),
     ...pin,
@@ -276,7 +278,7 @@ test("candidates and confirm require device token", async () => {
   const jobId = crypto.randomUUID();
   for (const [path, body] of [
     ["/owner-voice/candidates", { turns: [] }],
-    ["/owner-voice/confirm", { jobId, turnIndex: 0 }],
+    ["/owner-voice/confirm", { end: 8, jobId, start: 2, turnIndex: 0 }],
   ] as const) {
     expect(
       (await post(app, path, body, { Authorization: "Bearer reader" })).status
@@ -506,7 +508,12 @@ test("confirm on an existing sample adds owner evidence without re-embedding and
   const sample = insertSample(conversationId, jobId, 0, 6, maybeOwnerVec);
 
   const { app, upkeepCalls } = buildApp();
-  const res = await post(app, "/owner-voice/confirm", { jobId, turnIndex: 0 });
+  const res = await post(app, "/owner-voice/confirm", {
+    end: 8,
+    jobId,
+    start: 2,
+    turnIndex: 0,
+  });
   expect(res.status).toBe(200);
   expect(ConfirmReply.parse(await res.json())).toEqual({
     reason: null,
@@ -541,7 +548,9 @@ test("confirm on an existing sample adds owner evidence without re-embedding and
 
   // Re-confirming an answered turn refuses cleanly.
   const again = await post(app, "/owner-voice/confirm", {
+    end: 8,
     jobId,
+    start: 2,
     turnIndex: 0,
   });
   expect(ConfirmReply.parse(await again.json())).toEqual({
@@ -576,7 +585,12 @@ test("confirm on an expired sample re-embeds via /embed-ranges and treats a job 
   ).toHaveLength(0);
 
   const { app, upkeepCalls } = buildApp();
-  const res = await post(app, "/owner-voice/confirm", { jobId, turnIndex: 0 });
+  const res = await post(app, "/owner-voice/confirm", {
+    end: 11,
+    jobId,
+    start: 4,
+    turnIndex: 0,
+  });
   expect(res.status).toBe(200);
   expect(ConfirmReply.parse(await res.json())).toEqual({
     reason: null,
@@ -621,7 +635,9 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     reason: string
   ) => {
     const res = await post(targetApp, "/owner-voice/confirm", {
+      end: 6,
       jobId,
+      start: 0,
       turnIndex: 0,
     });
     expect(res.status).toBe(200);

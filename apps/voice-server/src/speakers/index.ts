@@ -23,5 +23,14 @@ export {
 } from "./profiles";
 export { RECOGNITION } from "./recognition";
 export { recognize } from "./recognize";
-export { cleanClipRange, cleanRunOf, sampleRange } from "./sample-quality";
+export {
+  cleanClipRange,
+  cleanRunOf,
+  IDENTITY_SAMPLE_RATE,
+  identityClipSeconds,
+  identitySampleCount,
+  MIN_EVIDENCE_SAMPLES,
+  MIN_OFFERED_CLIP_SAMPLES,
+  sampleRange,
+} from "./sample-quality";
 export { type VoiceUpkeep, voiceUpkeep } from "./upkeep";
