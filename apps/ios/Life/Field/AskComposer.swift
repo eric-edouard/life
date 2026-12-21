@@ -99,15 +99,21 @@ struct AskComposer<Plus: View>: View {
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
                 .frame(minHeight: Metrics.ratingMark, alignment: .center)
-                // Stacked, the words sit right on the + row: no gap of their own below.
-                .padding(.top, isStacked && text.isEmpty ? Metrics.Spacing.xs : Metrics.Spacing.s)
+                // Stacked, the words sit on a calm top inset with no jump when typing starts; unfocused, they breathe off +.
+                .padding(.top, isStacked ? Metrics.Spacing.m : Metrics.Spacing.s)
                 .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
-                .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
+                .padding(
+                    .leading, isStacked ? wordsLeadingInset : (plus != nil ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 DictationKeys(
                     dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
-                    start: { run.start(text: text, focused: focused) }, isCard: true,
+                    start: {
+                        Motion.animate(Motion.keyboard) { isDictationShown = true }
+                        run.start(text: text, focused: focused)
+                    },
+                    isCard: true,
                     stop: keys == .stop ? stop : nil
                 )
                 .padding(.vertical, Metrics.Spacing.xs)
@@ -136,6 +142,9 @@ struct AskComposer<Plus: View>: View {
             } else {
                 hideDictationAfterFinalWords()
             }
+        }
+        .onChange(of: dictation.problem) { _, problem in
+            if problem != nil, dictation.phase == .rest { hideDictationAfterFinalWords() }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }

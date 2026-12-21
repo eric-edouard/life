@@ -36,7 +36,7 @@ struct SendKey: View {
             )
             .scaleEffect(isCard && !isOn ? 0.96 : 1)
             .motion(Motion.standard, value: isOn)
-            .frame(minWidth: isCard ? 38 : Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(width: isCard ? 38 : Metrics.tapTarget, height: Metrics.tapTarget)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

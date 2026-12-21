@@ -162,8 +162,8 @@ struct AskField: View {
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
             )
             .font(.ownerMessage).foregroundStyle(Palette.fg)
-            .padding(.leading, isAttaching ? Metrics.Spacing.xs : Metrics.Spacing.l)
-            .padding(.trailing, Metrics.Spacing.xs)
+            .padding(.leading, isAttaching ? Metrics.Spacing.s : Metrics.Spacing.l)
+            .padding(.trailing, Metrics.Spacing.s)
             .background(hasBar ? Palette.tint : .clear, in: .rect(cornerRadius: Metrics.Radius.sheet))
             .padding(.horizontal, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
             .padding(.bottom, hasBar ? Metrics.Spacing.xs : Metrics.Spacing.zero)
