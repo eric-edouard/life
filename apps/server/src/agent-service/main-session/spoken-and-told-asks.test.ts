@@ -378,6 +378,76 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
   }
 });
 
+test("a marked wake's end that a real ask of its turns overtook before intake shows nothing; one already shown stays beside the answer", async () => {
+  const d = agentServiceOf();
+  const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  try {
+    n += 1;
+    const turn = `job-late${n}:0@2026-10-19T10:00:10.000Z`;
+    const end = (job: string, refs: string[]) =>
+      ask(
+        { at: new Date().toISOString(), quote: "", ref: `wake:${job}` },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "noRequest",
+          turnRefs: refs,
+          wakeMarked: true,
+        },
+        "watch",
+        "marked wake ended: noRequest"
+      ).id;
+    // Re-credited before intake: the real ask came first.
+    const overtaken = end(`job-late${n}`, [turn]);
+    ask(
+      { at: new Date().toISOString(), quote: "", ref: turn },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "low",
+        conversation: `conv_${n}`,
+        turns: [0],
+      },
+      "watch",
+      "speaker not identified"
+    );
+    // Shown, then re-credited: its later real ask still runs and the end stays.
+    const shownTurn = `job-shown${n}:0@2026-10-19T10:00:10.000Z`;
+    const shown = end(`job-shown${n}`, [shownTurn]);
+    await d.receive();
+    await settle();
+    expect(d.entryOf(overtaken)).toBeNull();
+    expect(d.entryOf(shown)?.error).toBe(MARKED_WAKE_ENDS.noRequest);
+    ask(
+      { at: new Date().toISOString(), quote: "", ref: shownTurn },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "low",
+        conversation: `conv_${n}b`,
+        turns: [0],
+      },
+      "watch",
+      "speaker not identified"
+    );
+    await d.receive();
+    await settle();
+    await d.receive();
+    await settle();
+    expect(d.entryOf(overtaken)).toBeNull();
+    expect(d.entryOf(shown)?.error).toBe(MARKED_WAKE_ENDS.noRequest);
+    expect(
+      readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+    ).not.toContain(overtaken);
+    // The two real (low-confidence) asks end with NOT_SURE, the shown end with its own line: three pushes, none for the overtaken end.
+    expect(pushes.mock.calls.map(([p]) => p.kind)).toEqual([
+      "thread.failed",
+      "thread.failed",
+      "thread.failed",
+    ]);
+  } finally {
+    pushes.mockRestore();
+  }
+});
+
 test("spoken asks received while the first runs are each steered into it once, never a turn of their own; none is taken for cut", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);

@@ -171,6 +171,56 @@ test("the watcher recovers one wake after six failed fetches and a restart beyon
   }
 });
 
+test("each poll's hearing ends a marked wake whose words failed as one wordless `wake:<job>` ask, once", async () => {
+  const store = voiceStore();
+  const start = Date.parse("2026-10-10T00:00:00.000Z");
+  const at = (s: number) => new Date(start + s * SECOND).toISOString();
+  try {
+    setSystemTime(start + 5 * MIN);
+    apply(
+      store,
+      pageFixture({
+        jobs: [
+          {
+            captureEnd: at(20),
+            captureStart: at(0),
+            endedOnSilence: true,
+            id: "job-failed-wake",
+            state: "failed",
+            wakeRange: { end: at(11), start: at(10) },
+          },
+        ],
+      }),
+      at(30)
+    );
+    await hearPage(
+      store,
+      new Map(),
+      new Map(),
+      { owner: [], presses: [] },
+      null
+    );
+    await hearPage(
+      store,
+      new Map(),
+      new Map(),
+      { owner: [], presses: [] },
+      null
+    );
+    const asks = readTasks().map((t) => t.ask);
+    expect(asks).toHaveLength(1);
+    expect(asks[0]?.instruction).toMatchObject({
+      quote: "",
+      ref: "wake:job-failed-wake",
+    });
+    expect(asks[0]?.after.markedWakeEnd).toBe("wordsFailed");
+  } finally {
+    setSystemTime();
+    store.db.close();
+    rmSync(LEDGER, { force: true });
+  }
+});
+
 test("after a 3-day outage, his turns from before it are still heard, once, from his first turn", (): void => {
   const pending: Pending = new Map();
   const back = at(0).getTime();

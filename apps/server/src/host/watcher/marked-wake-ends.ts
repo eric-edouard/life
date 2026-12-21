@@ -1,4 +1,4 @@
-import { DAY, MIN, SECOND } from "../../core/clock";
+import { HOUR, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -20,8 +20,8 @@ import { NAMING_MS, type Pending } from "./hearing-queue";
 // like a misheard wake (`spoken-and-told-ask-intake.ts`). One per recording (`wake:<job>`, the ask's ref), never a stranger's
 // words. Only the voice server's contract fields are read: a job's `state` and `wakeRange`, its turns and their speakers.
 
-/** How far back a marked recording is looked at: older ones were seen by earlier passes, or before this pass existed. */
-const LOOKBACK_MS = DAY;
+/** How far back a marked recording is looked at: past an outage or a new install, an hour-old wake ends no more. */
+const LOOKBACK_MS = HOUR;
 /** Matches the hearing's own boundary tolerance on a wake interval. */
 const WAKE_TOLERANCE_MS = 500;
 /** Margin past the hearing's own longest waits (a bare greeting's minute after its end, a voice's naming). */
@@ -37,6 +37,19 @@ interface MarkedJob {
 }
 
 const refOf = (job: string) => `wake:${job}`;
+
+/** A recording's turns as stored, with their conversation. */
+const turnsOf = (store: Store, job: string) =>
+  store.db
+    .query<VoiceTurnRow, [string]>(
+      "select * from turns where job_id = ? order by start_at, turn_index"
+    )
+    .all(job)
+    .map((row) => ({
+      ...voiceTurnOf(row, new Map()),
+      conversation: row.conversation_id,
+    }));
+type JobTurn = ReturnType<typeof turnsOf>[number];
 
 /** Whether an ask or a mark of the hearing already covers this recording's speech. */
 const isCovered = (
@@ -72,34 +85,28 @@ const isCovered = (
 const endOf = (
   store: Store,
   job: MarkedJob,
+  turns: readonly JobTurn[],
   pending: Pending,
   now: number
 ): MarkedWakeEnd | undefined => {
+  if (job.state !== "completed" && job.state !== "failed") {
+    return undefined;
+  }
+  if (
+    turns.some((t) => pending.has(t.conversation)) ||
+    isCovered(store, job, turns)
+  ) {
+    return undefined;
+  }
   if (job.state === "failed") {
     return "wordsFailed";
   }
-  if (job.state !== "completed") {
-    return undefined;
-  }
-  const turns = store.db
-    .query<VoiceTurnRow, [string]>(
-      "select * from turns where job_id = ? order by start_at, turn_index"
-    )
-    .all(job.id)
-    .map((row) => ({
-      ...voiceTurnOf(row, new Map()),
-      conversation: row.conversation_id,
-    }));
   const latest = Math.max(
     Date.parse(job.wake_end_at) + MIN,
     ...turns.map((t) => Date.parse(t.seen ?? t.at) + NAMING_MS),
     ...turns.map((t) => Date.parse(t.end ?? t.at) + MIN)
   );
-  if (
-    now < latest + MARGIN_MS ||
-    turns.some((t) => pending.has(t.conversation)) ||
-    isCovered(store, job, turns)
-  ) {
+  if (now < latest + MARGIN_MS) {
     return undefined;
   }
   const start = Date.parse(job.wake_start_at) - WAKE_TOLERANCE_MS;
@@ -135,7 +142,8 @@ export const endSilentMarkedWakes = (
       if (readAskForRef(ref)) {
         continue;
       }
-      const why = endOf(store, job, pending, now);
+      const turns = turnsOf(store, job.id);
+      const why = endOf(store, job, turns, pending, now);
       if (why === undefined) {
         continue;
       }
@@ -145,6 +153,8 @@ export const endSilentMarkedWakes = (
           agent: AGENT_SERVICE_ID,
           confidence: "none",
           markedWakeEnd: why,
+          // Ids only: the intake drops this end when a real ask of one of them arrives first (a late re-credit).
+          turnRefs: turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at)),
           wakeMarked: true,
           wakeStart: job.wake_start_at,
         },

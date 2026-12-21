@@ -110,7 +110,9 @@ test("case marked-wake-not-you: someone else's voice on a marked wake ends as no
 test("case marked-wake-no-request: his voice on a marked wake that the hearing made no ask of ends as noRequest", () => {
   const { job, store } = marked("completed", ["me"]);
   endSilentMarkedWakes(store, new Map(), LATER);
-  expect(readAskForRef(`wake:${job}`)?.after.markedWakeEnd).toBe("noRequest");
+  const a = readAskForRef(`wake:${job}`);
+  expect(a?.after.markedWakeEnd).toBe("noRequest");
+  expect(a?.after.turnRefs).toEqual([turnRef(job, 0, iso(10))]);
 });
 
 test("nothing ends while the recording is unsettled, its conversation is still being heard, or an ask already covers it", () => {
@@ -143,6 +145,29 @@ test("nothing ends while the recording is unsettled, its conversation is still b
   );
   endSilentMarkedWakes(asked.store, new Map(), LATER);
   expect(readAskForRef(`wake:${asked.job}`)).toBeUndefined();
+});
+
+test("a failed recording an ask already covers ends nothing: coverage is checked before its words failing", () => {
+  const { conv, job, store } = marked("failed", ["me"]);
+  ask(
+    {
+      at: iso(10),
+      quote: "hey Life, water the fern",
+      ref: turnRef(job, 0, iso(10)),
+    },
+    { agent: AGENT_SERVICE_ID, confidence: "high", conversation: conv },
+    "watch",
+    "heard its wake",
+    LATER
+  );
+  endSilentMarkedWakes(store, new Map(), LATER);
+  expect(readAskForRef(`wake:${job}`)).toBeUndefined();
+});
+
+test("a marked recording older than the last hour ends nothing (an outage or a new install)", () => {
+  const { job, store } = marked("failed");
+  endSilentMarkedWakes(store, new Map(), T0 + 2 * 60 * 60 * SECOND);
+  expect(readAskForRef(`wake:${job}`)).toBeUndefined();
 });
 
 test("an unmarked recording stays silent as today, whatever happened to it", () => {

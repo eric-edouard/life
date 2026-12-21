@@ -8,6 +8,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
+import { readAskForRef } from "../../host/owner-requests/asks";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
@@ -103,8 +104,20 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
     return isSuperseded(db, to, a) || Boolean(forwardedAskReceiptOf(db, a.id));
   }
   const e = askEntryOf(db, a.id);
-  return Boolean(e && (e.deleted_at || e.answered_at));
+  if (!e) {
+    return isOvertakenEnd(a);
+  }
+  return Boolean(e.deleted_at || e.answered_at);
 }
+
+/** A marked wake's end (`markedWakeEnd`) whose recording now has a real ask of its own (a late re-credit): that ask
+ * ends the wake, so this one shows nothing. */
+const isOvertakenEnd = (a: LedgerEntry) =>
+  a.after.markedWakeEnd !== undefined &&
+  Array.isArray(a.after.turnRefs) &&
+  a.after.turnRefs.some(
+    (ref) => typeof ref === "string" && readAskForRef(ref) !== undefined
+  );
 
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
 const spokenOf = (a: LedgerEntry) => {
@@ -143,7 +156,7 @@ export const TRANSCRIPT_UNAVAILABLE =
 
 /** What he sees when a wake his phone marked ended with no ask of his words (`markedWakeEnd`): never anyone's words. */
 export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
-  noRequest: 'Life heard "Hey Life" but no request after it.',
+  noRequest: "Life didn't catch a request. Say it again.",
   notYou: "That didn't sound like you, so Life didn't act on it.",
   wordsFailed: "Your words couldn't be written down. Say it again.",
 };
