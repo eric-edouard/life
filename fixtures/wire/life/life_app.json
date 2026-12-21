@@ -48,7 +48,7 @@
         "fig": "$5 to $20",
         "figSmall": "a month, by use",
         "id": "openrouter",
-        "line": "Recommended for low-cost memory. OpenRouter bills you separately and sends your words to DeepSeek with zero data retention.",
+        "line": "Recommended for low-cost memory. OpenRouter bills separately and sends your words only to providers running DeepSeek Flash with zero data retention.",
         "name": "DeepSeek Flash"
       },
       {

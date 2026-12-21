@@ -573,6 +573,9 @@ test.skipIf(!browser)(
       expect(await flash.textContent()).toContain(
         "Recommended for low-cost memory"
       );
+      expect(await flash.textContent()).toContain(
+        "providers running DeepSeek Flash with zero data retention"
+      );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();
       expect(await page.locator(".codex-advanced").count()).toBe(0);
