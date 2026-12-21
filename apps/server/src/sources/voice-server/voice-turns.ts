@@ -1,4 +1,5 @@
 import { HOUR, iso } from "../../core/clock";
+import type { LedgerEntry } from "../../records/ledger-entry";
 import type { Store } from "./voice-store";
 
 // The recorded turns and conversations Life reads from its store of the voice server's feed, and the hearing's marks.
@@ -34,11 +35,79 @@ export const LIVE =
 /** A transcript turn's ref, the `<job>:<turn>@<instant>` every reader cites. */
 export const turnRef = (job: string, turn: number, at: string) =>
   `${job}:${turn}@${at}`;
-const TURN_REF = /^([^:\s]+):(\d+)@\S+$/;
+const TURN_REF = /^([^:\s]+):(\d+)@(\S+)$/;
 /** A turn ref's recording and turn, or null for any other id. */
 export const parseTurnRef = (ref: string) => {
   const [, jobId, turn] = TURN_REF.exec(ref) ?? [];
   return jobId ? { jobId, turnIndex: Number(turn) } : null;
+};
+
+/** A turn ref's recording, turn and instant (`<job>:<turn>@<at>`), or null for any other id. */
+export const parseTurnRefAt = (ref: string) => {
+  const [, jobId, turn, at] = TURN_REF.exec(ref) ?? [];
+  return jobId !== undefined &&
+    jobId !== "" &&
+    at !== undefined &&
+    Number.isFinite(Date.parse(at))
+    ? { at, jobId, turnIndex: Number(turn) }
+    : null;
+};
+
+/**
+ * Whether ledger ask `a` is a voice-verification refusal (ordinary unverified wake or silent
+ * `voiceUnknown` marked-wake end). Continuations are included here only when `includeContinuations` is true.
+ */
+export const isVoiceRefusalAsk = (
+  a: LedgerEntry,
+  { includeContinuations = false }: { includeContinuations?: boolean } = {}
+): boolean => {
+  if (a.kind !== "ask" || a.via !== "watch") {
+    return false;
+  }
+  if (a.after.markedWakeEnd === "voiceUnknown") {
+    return true;
+  }
+  if (a.why === "speaker not identified" && a.after.confidence === "low") {
+    return (
+      a.after.trigger === undefined ||
+      (includeContinuations && a.after.trigger === "continuation")
+    );
+  }
+  return false;
+};
+
+/**
+ * Recovers `{ jobId, turnIndex, at }[]` from a voice-refusal ledger ask: prefers exact `after.turnRefs`
+ * (always present on silent marked-wake ends and new refusals), else recovers the first turn from
+ * `instruction.ref` (`span.ref`) via `parseTurnRef`.
+ */
+export const voiceRefusalTurnRefsOf = (
+  a: LedgerEntry
+): { at: string; jobId: string; turnIndex: number }[] => {
+  const fallbackAt = a.instruction?.at ?? a.at;
+  const fromRef = (ref: string) => {
+    const parsed = parseTurnRefAt(ref);
+    if (parsed) {
+      return parsed;
+    }
+    const bare = parseTurnRef(ref);
+    return bare ? { ...bare, at: fallbackAt } : null;
+  };
+  if (Array.isArray(a.after.turnRefs)) {
+    const exact = a.after.turnRefs.flatMap((ref) => {
+      if (typeof ref !== "string") {
+        return [];
+      }
+      const parsed = fromRef(ref);
+      return parsed ? [parsed] : [];
+    });
+    if (exact.length > 0) {
+      return exact;
+    }
+  }
+  const first =
+    typeof a.instruction?.ref === "string" ? fromRef(a.instruction.ref) : null;
+  return first ? [first] : [];
 };
 
 export const nameOf = (

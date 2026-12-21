@@ -41,6 +41,7 @@ import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
   "read_integrations",
+  "read_hey_life_readiness",
   "read_system_resource_samples",
   "read_model_spending",
   "read_life_conversation",

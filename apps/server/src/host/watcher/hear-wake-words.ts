@@ -6,6 +6,7 @@ import {
   readEach,
   readRequiredTranscript,
 } from "../../memory/units/unit-words";
+import { isOwnerAnsweredTurn } from "../../sources/voice-server/owner-speaker-answers";
 import {
   isAcceleratedCut,
   isSettledAfter,
@@ -13,6 +14,7 @@ import {
 } from "../../sources/voice-server/voice-server-speech";
 import type { Store } from "../../sources/voice-server/voice-store";
 import {
+  parseTurnRef,
   turnRef,
   turnsBetween,
   whose,
@@ -530,8 +532,23 @@ export const hear = async (
     holdUntil(Date.parse(last.end) + MIN);
   }
 
-  // Check every word before either dispatch path. A refusal consumes the same
-  // stable ref so a late naming update cannot run a request after asking for a retry.
+  const hasSilentMarkedWakeEnd = (spanTurns: readonly Turn[]): boolean => {
+    const seen = new Set<string>();
+    for (const t of spanTurns) {
+      const jobId = parseTurnRef(t.ref)?.jobId;
+      if (jobId === undefined || jobId === "" || seen.has(jobId)) {
+        continue;
+      }
+      seen.add(jobId);
+      if (readAskForRef(`wake:${jobId}`)?.after.markedWakeEnd !== undefined) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Check every word before either dispatch path. A refusal or silent marked-wake end is final, and a
+  // manual owner speaker confirmation never releases a held or unasked span.
   const verified = (span: ReturnType<typeof spansIn>[number]): boolean => {
     const prior = readAskForRef(span.ref);
     if (
@@ -539,10 +556,16 @@ export const hear = async (
       (prior.instruction?.quote ?? "") === ""
     )
       return false;
-    const unknown = span.turns.flatMap((i) => {
-      const t = turns[i];
-      return t?.who === "unknown" ? [Date.parse(t.seen)] : [];
-    });
+    const spanTurns = span.turns.flatMap((i) => turns[i] ?? []);
+    if (hasSilentMarkedWakeEnd(spanTurns)) {
+      return false;
+    }
+    if (!prior && spanTurns.some((t) => isOwnerAnsweredTurn(t.ref))) {
+      return false;
+    }
+    const unknown = spanTurns.flatMap((t) =>
+      t.who === "unknown" ? [Date.parse(t.seen)] : []
+    );
     if (unknown.length) {
       if (prior) return false; // Uncovered tails have their own check.
       const deadline = Math.min(...unknown) + NAMING_MS;
@@ -555,6 +578,7 @@ export const hear = async (
             agent: AGENT_SERVICE_ID,
             confidence: "low",
             conversation,
+            turnRefs: spanTurns.map((t) => t.ref),
             turns: span.turns,
             ...(candidates.includes(span)
               ? markOfTurns(turns, span.turns)

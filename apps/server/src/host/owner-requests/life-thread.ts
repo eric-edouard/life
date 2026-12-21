@@ -66,6 +66,10 @@ import { readDraftShown } from "../../memory/reads/draft-shown";
 import { isInboxRequestForOwner } from "../../memory/reads/opening-part";
 import { threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
+import {
+  isVoiceRefusalAsk,
+  voiceRefusalTurnRefsOf,
+} from "../../sources/voice-server/voice-turns";
 import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
   presentThreadFailure,
@@ -217,14 +221,31 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
   );
   const asks = new Map<
     string,
-    { isPress: boolean; saidAt: string; wakeStart?: string; wake: boolean }
+    {
+      isPress: boolean;
+      refusedTurn?: { jobId: string; turnIndex: number };
+      saidAt: string;
+      wake: boolean;
+      wakeStart?: string;
+    }
   >();
   // Newest line first: an ask's own line wins over any later reading of it.
   for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
     if (asks.has(a.id) || a.via !== "watch") continue;
     const start = a.after.wakeStart;
+    const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
+      ? voiceRefusalTurnRefsOf(a)[0]
+      : undefined;
     asks.set(a.id, {
       isPress: a.after.trigger === "press",
+      ...(refused
+        ? {
+            refusedTurn: {
+              jobId: refused.jobId,
+              turnIndex: refused.turnIndex,
+            },
+          }
+        : {}),
       saidAt: a.instruction?.at ?? a.at,
       wake: a.after.confidence === "high" && a.after.trigger === undefined,
       ...(typeof start === "string" ? { wakeStart: start } : {}),
@@ -249,20 +270,25 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
       e.answer === null && error === null
         ? threadEntryProgressOf(db, e.id)
         : null;
+    const isSpokenKey = e.askKey !== null && SPOKEN_KEY.test(e.askKey);
+    const words = e.words !== null && e.words !== "" ? e.words : undefined;
+    const refusedTurn = isSpokenKey ? source?.refusedTurn : undefined;
     return {
       ...e,
       error,
       wakeStart: e.wakeStart ?? source?.wakeStart,
       spoken:
-        e.askKey !== null &&
-        SPOKEN_KEY.test(e.askKey) &&
-        e.words !== null &&
-        e.words !== ""
+        isSpokenKey && (words !== undefined || refusedTurn !== undefined)
           ? {
-              opening:
-                source?.wake === true
-                  ? wakePartsOf(e.words)?.opening
-                  : undefined,
+              ...(words !== undefined
+                ? {
+                    opening:
+                      source?.wake === true
+                        ? wakePartsOf(words)?.opening
+                        : undefined,
+                  }
+                : {}),
+              ...(refusedTurn === undefined ? {} : { turn: refusedTurn }),
             }
           : undefined,
       files: shownAskFilesOf(db, e.id),

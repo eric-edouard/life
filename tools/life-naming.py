@@ -705,6 +705,7 @@ def main():
         "end_matter_steps",
         "mint_pairing_code",
         "read_artifact_context",
+        "read_hey_life_readiness",
         "read_signed_in_site",
         "read_work_result",
         "reconnect_messaging_network",

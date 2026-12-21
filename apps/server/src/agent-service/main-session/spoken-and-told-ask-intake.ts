@@ -23,6 +23,7 @@ import {
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { hasHeardOwner } from "../../sources/voice-server/voice-server-speakers";
+import { parseTurnRef } from "../../sources/voice-server/voice-turns";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
   isSuperseded,
@@ -106,12 +107,13 @@ const payloadOf = (a: LedgerEntry, to: string, place?: string) => ({
 });
 
 /**
- * Why spoken ask `a` opens no entry of its own, when it never will: a real ask overtook its marked wake's end, or his
- * tap's entry holds it (`entryId`). Pure; the tick tells spoken health once (`spoken.dropped`).
+ * Why spoken ask `a` opens no entry of its own, when it never will: a silent marked-wake end already closed
+ * its recording (final: never re-credited), or his tap's entry holds it (`entryId`). Pure; the tick tells
+ * spoken health once (`spoken.dropped`).
  */
 const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
-  if (isOvertakenEnd(a)) {
-    return { why: "overtaken" as const };
+  if (isAfterSilentMarkedWakeEnd(a)) {
+    return { why: "ended silently" as const };
   }
   const entryId = sentByTapOf(db, a);
   return entryId === undefined
@@ -132,14 +134,22 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   return Boolean(e.deleted_at || e.answered_at);
 }
 
-/** A marked wake's end (`markedWakeEnd`) whose recording now has a real ask of its own (a late re-credit): that ask
- * ends the wake, so this one shows nothing. */
-const isOvertakenEnd = (a: LedgerEntry) =>
-  a.after.markedWakeEnd !== undefined &&
-  Array.isArray(a.after.turnRefs) &&
-  a.after.turnRefs.some(
-    (ref) => typeof ref === "string" && readAskForRef(ref) !== undefined
+/**
+ * A silent marked-wake end (`markedWakeEnd`) is final: any non-press spoken ask on a turn of that recording
+ * never re-credits or runs it.
+ */
+const isAfterSilentMarkedWakeEnd = (a: LedgerEntry): boolean => {
+  if (a.after.markedWakeEnd !== undefined || a.after.trigger === "press") {
+    return false;
+  }
+  const ref = a.instruction?.ref;
+  const jobId =
+    ref !== undefined && ref !== "" ? parseTurnRef(ref)?.jobId : undefined;
+  return (
+    jobId !== undefined &&
+    readAskForRef(`wake:${jobId}`)?.after.markedWakeEnd !== undefined
   );
+};
 
 /**
  * A spoken ask (or a marked wake's end) said while a wake he sent by his tap in the bubble stood: from that wake's

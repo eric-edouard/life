@@ -83,6 +83,23 @@ processing run writes nothing itself: open its `children`.
  "input":{"days":1,"prompt":"memory-extract.v2"},"result":{"calls":1,"failed":0,"read":3,"cached":0,"added":7},"errors":[]}
 ```
 
+## Hey Life readiness
+
+`read_hey_life_readiness`, his token only (an agent's is refused; the tokenless server has none): deterministic Hey Life
+readiness and missed-wake recovery refs for his phone (`readHeyLifeReadiness`, `host/status/hey-life-readiness.ts`).
+No model call, no telemetry, nothing leaves the computer; IDs, counts and times only, never words:
+
+- `observedAt`: server time (UTC ISO).
+- `wakes`: `{verified, refusedForVoice, windowDays}` over the last 7 days from ledger watch asks (deduplicated by
+  `wakeStart`; continuations, presses, `notYou`, `noRequest`, `wordsFailed` and superseded silent ends excluded).
+- `provider`: `{lastAnswerAt, lastFailureAt}` from main-session run ends in `agent-service.sqlite` (`thread_entry`:
+  real provider answers with `turn_id`, and `PROVIDER_FAILURE` / structured `StoredFailure` failures; ignores empty
+  presses, Stop, voice refusals and local stream/host errors).
+- `voiceServerReachable`: whether the local voice server answered `/status/live` (30 s cache shared with `read_life_status`).
+- `missedWakeTurns`: `{jobId, turnIndex, at}[]` over the last 30 days from voice-refused ledger asks (exact `turnRefs`
+  on new refusals and silent `voiceUnknown` ends, first-turn `parseTurnRef` recovery from `span.ref` on historical
+  ordinary refusals; deduplicated by wake start and turn; continuations and superseded ends dropped).
+
 ## resource samples
 
 `read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,

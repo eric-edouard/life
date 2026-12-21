@@ -472,6 +472,14 @@ export function presentWorkerLimitFailure(
   return `${who} limited this request. Wait a moment, or check AI accounts on your computer.`;
 }
 
+/** Whether an ask ended with an AI provider failure (from `main-turn-end.ts` / `PROVIDER_FAILURE` / `StoredFailure`). */
+export const isProviderFailure = (error: string | null | undefined): boolean =>
+  error !== null &&
+  error !== undefined &&
+  error !== "" &&
+  (Object.values(PROVIDER_FAILURE).includes(error) ||
+    parseStoredFailure(error) !== undefined);
+
 /** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
 export const isInterrupted = (error: string | null | undefined): boolean =>
   error !== null &&

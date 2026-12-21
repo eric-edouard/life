@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { daysBefore } from "../../core/clock";
+import { DAY, daysBefore } from "../../core/clock";
 import { LedgerEntry } from "../../records/ledger-entry";
 import { syncLogInDb, withMemoryStore } from "../index/memory-store";
 import { askLinesIn } from "../store/agent-tasks";
@@ -166,6 +166,27 @@ export function readLedgerAskById(
       )
       .get(id);
     return row ? (JSON.parse(row.raw_json) as LedgerEntry) : undefined;
+  }, indexPath);
+}
+
+/**
+ * Narrow ledger query for asks recorded on or near `sinceMs` (padded by 1 UTC day for offset timestamps;
+ * callers filter numerically with `Date.parse`).
+ */
+export function readLedgerAsksSince(
+  sinceMs: number,
+  file = LEDGER,
+  indexPath = INDEX
+): LedgerEntry[] {
+  const from = new Date(sinceMs - DAY).toISOString();
+  return withMemoryStore((db) => {
+    syncLedgerInDb(db, file);
+    return db
+      .query<{ raw_json: string; seq: number }, [string]>(
+        "select seq, raw_json from ledger_lines where kind = 'ask' and at >= ? order by seq"
+      )
+      .all(from)
+      .map((r) => LedgerEntry.parse(JSON.parse(r.raw_json)));
   }, indexPath);
 }
 

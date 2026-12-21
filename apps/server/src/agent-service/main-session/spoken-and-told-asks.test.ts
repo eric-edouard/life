@@ -417,67 +417,82 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
   }
 });
 
-test("a marked wake's end that a real ask of its turns overtook before intake shows nothing; one already shown stays beside the answer", async () => {
+test("a silent marked-wake end is final: a later ask on one of its turns never overtakes it or runs a turn", async () => {
   const d = agentServiceOf();
+  using _heard = heardOwner(true);
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     n += 1;
-    const turn = `job-late${n}:0@2026-10-19T10:00:10.000Z`;
+    const beforeTurn = `job-late${n}:0@2026-10-19T10:00:10.000Z`;
     const end = (job: string, refs: string[]) =>
       ask(
         { at: new Date().toISOString(), quote: "", ref: `wake:${job}` },
         {
           agent: AGENT_SERVICE_ID,
           confidence: "none",
-          markedWakeEnd: "noRequest",
+          markedWakeEnd: "voiceUnknown",
           turnRefs: refs,
         },
         "watch",
-        "marked wake ended: noRequest"
+        "marked wake ended: voiceUnknown"
       ).id;
-    // Re-credited before intake: the real ask came first.
-    const overtaken = end(`job-late${n}`, [turn]);
-    ask(
-      { at: new Date().toISOString(), quote: "", ref: turn },
+    // Silent end recorded, then a late real ask arrives for one of its turns before intake.
+    const endedBefore = end(`job-late${n}`, [beforeTurn]);
+    const lateAskBefore = ask(
+      {
+        at: new Date().toISOString(),
+        quote: "Hey Life, do it",
+        ref: beforeTurn,
+      },
       {
         agent: AGENT_SERVICE_ID,
-        confidence: "low",
+        confidence: "high",
         conversation: `conv_${n}`,
         turns: [0],
       },
       "watch",
-      "speaker not identified"
-    );
-    // Shown, then re-credited: its later real ask still runs and the end stays.
-    const shownTurn = `job-shown${n}:0@2026-10-19T10:00:10.000Z`;
-    const shown = end(`job-shown${n}`, [shownTurn]);
+      "heard its wake"
+    ).id;
+    // Silent end already shown, then a late real ask arrives for one of its turns afterwards.
+    const afterTurn = `job-shown${n}:0@2026-10-19T10:00:10.000Z`;
+    const endedAfter = end(`job-shown${n}`, [afterTurn]);
     await d.receive();
     await settle();
-    expect(d.entryOf(overtaken)).toBeNull();
-    expect(d.entryOf(shown)?.error).toBe(MARKED_WAKE_ENDS.noRequest);
-    ask(
-      { at: new Date().toISOString(), quote: "", ref: shownTurn },
+    expect(d.entryOf(endedBefore)?.error).toBe(MARKED_WAKE_ENDS.voiceUnknown);
+    expect(d.entryOf(lateAskBefore)).toBeNull();
+    expect(d.entryOf(endedAfter)?.error).toBe(MARKED_WAKE_ENDS.voiceUnknown);
+
+    const lateAskAfter = ask(
+      {
+        at: new Date().toISOString(),
+        quote: "Hey Life, run it",
+        ref: afterTurn,
+      },
       {
         agent: AGENT_SERVICE_ID,
-        confidence: "low",
+        confidence: "high",
         conversation: `conv_${n}b`,
         turns: [0],
       },
       "watch",
-      "speaker not identified"
-    );
+      "heard its wake"
+    ).id;
     await d.receive();
     await settle();
     await d.receive();
     await settle();
-    expect(d.entryOf(overtaken)).toBeNull();
-    expect(d.entryOf(shown)?.error).toBe(MARKED_WAKE_ENDS.noRequest);
+    expect(d.entryOf(lateAskAfter)).toBeNull();
+    expect(d.entryOf(endedBefore)?.error).toBe(MARKED_WAKE_ENDS.voiceUnknown);
+    expect(d.entryOf(endedAfter)?.error).toBe(MARKED_WAKE_ENDS.voiceUnknown);
+    expect(d.s.fake.said).toEqual([]);
     expect(
       readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
-    ).not.toContain(overtaken);
-    // The two real (low-confidence) asks end with NOT_SURE, the shown end with its own line: three pushes, none for the overtaken end.
+    ).not.toContain(lateAskBefore);
+    expect(
+      readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+    ).not.toContain(lateAskAfter);
+    // Only the two silent marked-wake ends push; neither late re-credit ask opens an entry.
     expect(pushes.mock.calls.map(([p]) => p.kind)).toEqual([
-      "thread.failed",
       "thread.failed",
       "thread.failed",
     ]);

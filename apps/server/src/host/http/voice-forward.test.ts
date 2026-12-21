@@ -1,10 +1,15 @@
 import { afterAll, expect, it } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
+import { rmSync } from "node:fs";
 import { connect } from "node:net";
 import { gzipSync } from "node:zlib";
 
 import { Hono } from "hono";
 
+import {
+  isOwnerAnsweredTurn,
+  OWNER_SPEAKER_ANSWERS,
+} from "../../sources/voice-server/owner-speaker-answers";
 import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
 import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import { publicPortRoutes, voiceAddressOf } from "./server";
@@ -234,4 +239,40 @@ it("/voice forwards to the setting, else voice's own address on his own Life onl
   expect(voiceAddressOf({ own: false, set })).toBe(set);
   expect(voiceAddressOf({ own: true, set: undefined })).toBe(VOICE_URL);
   expect(voiceAddressOf({ own: false, set: undefined })).toBeUndefined();
+});
+
+it("forwarding owner confirmation or speaker assignment arms the host-side finality guard", async () => {
+  rmSync(OWNER_SPEAKER_ANSWERS, { force: true });
+  try {
+    const confirm = await fetch(at("/voice/owner-voice/confirm"), {
+      body: JSON.stringify({ jobId: "job-confirm-1", turnIndex: 2 }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+    expect(confirm.status).toBe(200);
+    expect(
+      isOwnerAnsweredTurn("job-confirm-1:2@2026-12-21T10:00:00.000Z")
+    ).toBe(true);
+    expect(
+      isOwnerAnsweredTurn("job-confirm-1:1@2026-12-21T10:00:00.000Z")
+    ).toBe(false);
+
+    const assign = await fetch(
+      at("/voice/transcripts/job-assign-1/speakers/SPEAKER_01"),
+      {
+        body: JSON.stringify({
+          target: { kind: "person", personId: "p-me" },
+          turnIndex: 0,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "PUT",
+      }
+    );
+    expect(assign.status).toBe(200);
+    expect(isOwnerAnsweredTurn("job-assign-1:0@2026-12-21T10:00:00.000Z")).toBe(
+      true
+    );
+  } finally {
+    rmSync(OWNER_SPEAKER_ANSWERS, { force: true });
+  }
 });

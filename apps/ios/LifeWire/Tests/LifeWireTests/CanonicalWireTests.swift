@@ -221,4 +221,48 @@ extension CanonicalWireTests {
         #expect(result.computerHandoff?.state == .shown)
         #expect(result.leavesOpen)
     }
+
+    @Test func heyLifeReadinessAndRefusedSpokenTurnDecodeCleanly() throws {
+        let readinessJson = """
+            {
+              "observedAt": "2026-12-21T14:00:00.000Z",
+              "missedWakeTurns": [
+                { "jobId": "job-1", "turnIndex": 2, "at": "2026-12-20T10:15:00.000Z" }
+              ],
+              "wakes": { "verified": 18, "refusedForVoice": 1, "windowDays": 7 },
+              "provider": {
+                "lastAnswerAt": "2026-12-21T13:56:00.000Z",
+                "lastFailureAt": null
+              },
+              "voiceServerReachable": true
+            }
+            """
+        let readiness = try JSONDecoder.wire.decode(HeyLifeReadiness.self, from: Data(readinessJson.utf8))
+        #expect(readiness.wakes == .init(verified: 18, refusedForVoice: 1, windowDays: 7))
+        #expect(readiness.voiceServerReachable == true)
+        #expect(readiness.provider.lastAnswerAt != nil)
+        #expect(readiness.provider.lastFailureAt == nil)
+        #expect(readiness.missedWakeTurns.count == 1)
+        #expect(readiness.missedWakeTurns[0].jobId == "job-1")
+        #expect(readiness.missedWakeTurns[0].turnIndex == 2)
+
+        let entryJson = """
+            {
+              "id": 42,
+              "at": "2026-12-21T13:00:00.000Z",
+              "words": "",
+              "answer": null,
+              "answeredAt": "2026-12-21T13:00:45.000Z",
+              "error": "Life couldn't verify your voice.",
+              "follows": null,
+              "handed": [],
+              "reactions": [],
+              "refs": [],
+              "spoken": { "turn": { "jobId": "job-refused", "turnIndex": 3 } }
+            }
+            """
+        let entry = try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(entryJson.utf8))
+        #expect(entry.spoken?.opening == nil)
+        #expect(entry.spoken?.turn == .init(jobId: "job-refused", turnIndex: 3))
+    }
 }

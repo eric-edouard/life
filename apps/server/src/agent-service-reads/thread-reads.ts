@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 
 import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
+import { isProviderFailure } from "../wire/main-session-wire";
 import { AGENT_SERVICE_RUN, MAIN_ASK } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
@@ -430,3 +431,42 @@ export const askTimingOf = (db: Database, key: string) =>
       "select id, answered_at as answered, deleted_at as deleted from thread_entry where ask_key = ?"
     )
     .get(key);
+
+const newestInstantOf = (times: readonly string[]): string | null => {
+  let best: { at: string; ms: number } | undefined;
+  for (const at of times) {
+    const ms = Date.parse(at);
+    if (Number.isFinite(ms) && (best === undefined || ms > best.ms)) {
+      best = { at, ms };
+    }
+  }
+  return best?.at ?? null;
+};
+
+/**
+ * Latest main-session provider answer and provider failure timestamps (from `thread_entry`, bounded scans).
+ * Times only, never text; distinguishes real provider answers (`turn_id` set) and `PROVIDER_FAILURE` / `StoredFailure`
+ * errors from voice refusals, Stop, or local stream/host interruptions.
+ */
+export const readProviderTurnTimes = (
+  db: Database
+): { lastAnswerAt: string | null; lastFailureAt: string | null } => {
+  const answers = db
+    .query<{ answered_at: string }, []>(
+      "select answered_at from thread_entry where turn_id is not null and follows is null and answer is not null and error is null and answered_at is not null order by id desc limit 20"
+    )
+    .all();
+  const failures = db
+    .query<{ answered_at: string; error: string }, []>(
+      "select answered_at, error from thread_entry where follows is null and error is not null and answered_at is not null order by id desc limit 200"
+    )
+    .all();
+  return {
+    lastAnswerAt: newestInstantOf(answers.map((r) => r.answered_at)),
+    lastFailureAt: newestInstantOf(
+      failures
+        .filter((r) => isProviderFailure(r.error))
+        .map((r) => r.answered_at)
+    ),
+  };
+};

@@ -6,6 +6,7 @@ import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../agents/action-log";
 import { integrationsNow } from "../../integrations/integrations";
+import { readHeyLifeReadiness } from "../../status/hey-life-readiness";
 import { lifeStatus } from "../../status/life";
 import { connectorTool } from "../mcp-tool";
 
@@ -92,6 +93,18 @@ export const LIFE_STATUS_TOOLS = [
         "`sign_in` `with`; `key` `name`, `opens` the page where it is made; `credits` `with`; `install` `what`; `device` `what`), `state` (`off`, `waiting_on_user`, `connecting`, `working`, `broken`) and `why` (plain words, for waiting_on_user and broken); a source's `holds` (what it holds, as one line) and `backfill` (how far its backfill reads, or that its import is paused); the AI's `howFarBack` (`choices`, each a `from` day, a `label`, its `tokens`, `hours` and `usd` when billed,",
         "and the `picked` day, written with `change_setting`'s `backfillFrom`).",
       ].join(" "),
+    ],
+    surfaces: ["connector"],
+  }),
+  connectorTool({
+    access: "read",
+    input: z.object({}),
+    isHisOnly: true,
+    name: "read_hey_life_readiness",
+    run: () => readHeyLifeReadiness(),
+    says: [
+      "Hey Life readiness and missed wake turns for his phone (JSON): 7-day verified vs voice-refused wakes, last AI provider answer and failure times, voice-server reachability, and 30-day missed wake turn refs (IDs, counts and times only).",
+      "Hey Life readiness for his phone, local and deterministic (JSON): `observedAt`; `wakes` (`verified`, `refusedForVoice`, `windowDays` 7, deduplicated by wake start); `provider` (`lastAnswerAt`, `lastFailureAt` from main-session run ends); `voiceServerReachable`; and `missedWakeTurns` (`{jobId, turnIndex, at}[]` over 30 days, continuations and superseded ends dropped, no words).",
     ],
     surfaces: ["connector"],
   }),

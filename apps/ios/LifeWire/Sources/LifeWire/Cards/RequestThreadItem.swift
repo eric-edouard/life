@@ -298,9 +298,26 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// A spoken ask's matched on-device wake start (the `start` this phone posted), else nil: the one key that moves
     /// that wake's `HeyLifeState` on.
     public var wakeStart: Date?
-    /// The full capture stays in words. The opening, when present, is only a preview.
+    /// One recorded turn on the voice server (`jobId`, `turnIndex`), carried on voice-refused spoken entries so
+    /// "That was me" can confirm that exact turn.
+    public struct VoiceTurnRef: Codable, Sendable, Equatable {
+        public let jobId: String
+        public let turnIndex: Int
+
+        public init(jobId: String, turnIndex: Int) {
+            (self.jobId, self.turnIndex) = (jobId, turnIndex)
+        }
+    }
+
+    /// The full capture stays in words. The opening, when present, is only a preview; `turn`, when present on a
+    /// voice-refused spoken entry, names the exact turn the owner can confirm with "That was me".
     public struct Spoken: Codable, Sendable, Equatable {
         public let opening: String?
+        public let turn: VoiceTurnRef?
+
+        public init(opening: String? = nil, turn: VoiceTurnRef? = nil) {
+            (self.opening, self.turn) = (opening, turn)
+        }
     }
     public var spoken: Spoken?
 }

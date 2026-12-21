@@ -39,6 +39,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
   ],
   "life-status-tools.ts": [
     "read_action_log",
+    "read_hey_life_readiness",
     "read_integrations",
     "read_life_status",
     "read_memory_changes",

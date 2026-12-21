@@ -360,16 +360,90 @@ describe("a spoken ask's wake", (): void => {
           items: z.array(
             z.object({
               id: z.number().optional(),
+              spoken: z.unknown().optional(),
               wakeStart: z.string().optional(),
               words: z.string().optional(),
             })
           ),
         })
         .parse(await readLifeConversation({ isHisPhone: true }));
-      expect(page.items.find((i) => i.id === 1)).toMatchObject({
+      const item = page.items.find((i) => i.id === 1);
+      expect(item).toMatchObject({
         wakeStart,
         words: "",
       });
+      // wordsFailed is not a voice refusal, so no spoken.turn is offered.
+      expect(item?.spoken).toBeUndefined();
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("refused spoken entries carry spoken.turn (jobId, turnIndex) for his phone so it can offer That was me", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const t1 = "2026-10-19T10:02:01.000Z";
+      const t2 = "2026-10-19T10:05:01.000Z";
+      const ordinaryRef = `job-refused-ord:2@${t1}`;
+      recordAsk(
+        { at: t1, quote: "", ref: ordinaryRef },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "low",
+          conversation: "conv_ref",
+          turnRefs: [ordinaryRef],
+          turns: [2],
+        },
+        "watch",
+        "speaker not identified"
+      );
+      recordAsk(
+        { at: t2, quote: "", ref: "wake:job-refused-silent" },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [`job-refused-silent:1@${t2}`],
+          wakeStart: t2,
+        },
+        "watch",
+        "marked wake ended: voiceUnknown"
+      );
+      const ordKey = readAskForRef(ordinaryRef)?.id ?? "";
+      const silentKey = readAskForRef("wake:job-refused-silent")?.id ?? "";
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'refused')",
+        [
+          new Date(clock().getTime() - 2 * ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          ordKey,
+        ]
+      );
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'unknown')",
+        [
+          new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          silentKey,
+        ]
+      );
+      const page = await readLifeConversation({ isHisPhone: true });
+      expect(page).toMatchObject({
+        items: [
+          {
+            id: 1,
+            spoken: { turn: { jobId: "job-refused-ord", turnIndex: 2 } },
+          },
+          {
+            id: 2,
+            spoken: { turn: { jobId: "job-refused-silent", turnIndex: 1 } },
+          },
+        ],
+      });
+      // Non-phone reads omit `spoken` (including turn refs).
+      expect(JSON.stringify(await readLifeConversation())).not.toContain(
+        "job-refused-ord"
+      );
     } finally {
       cleanup();
     }
