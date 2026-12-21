@@ -193,7 +193,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   field (on the thread and the pages pushed on it), with one progress ring per turn (three at most): its task list's
   steps done, else the time since it started over its own estimate (never past 90 %), else a turning arc; still when no
   call was heard from it for an hour. A small mark of its provider sits inside each ring (Claude, OpenAI, Antigravity
-  for Gemini, as T3 draws them); the page adds the provider and model, quietly, on each row's meta line. The pill shows a short step or title (up to 20 characters), otherwise "Working". For several it shows "N agents working". It
+  for Gemini, as T3 draws them); the page adds the provider and model, quietly, on each row's meta line. The pill shows a short step or title (up to 20 characters), otherwise the end of the subject with an ellipsis. For several it shows "N agents working". It
   rises in and sinks away with the toasts' spring, hides while he types, and opens "Working on" by zooming out of
   itself: each turn's title (opening its matter), its step and "Step 3 of 5 · 6 min", then "Just finished" for ten
   minutes; "Nothing running." when empty. The owner's design of 21 Dec 2026.

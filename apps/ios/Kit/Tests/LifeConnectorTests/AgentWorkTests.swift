@@ -36,7 +36,9 @@ private let read = #"""
     let title = "Get a quote for the repairs before the next inspection"
     let work = AgentWork(turn: 1, title: title, since: .now)
     let now = AgentWorkNow(running: [work], finished: [])
-    #expect(now.pillLabel == "Working")
+    #expect(now.pillLabel == "… next inspection")
+    let unbroken = AgentWork(turn: 3, title: String(repeating: "🍎", count: 25), since: .now)
+    #expect(AgentWorkNow(running: [unbroken], finished: []).pillLabel?.count == 20)
     #expect(now.label == title)
     let step = AgentWork(turn: 2, title: title, doing: "Checking quotes", since: .now)
     #expect(AgentWorkNow(running: [step], finished: []).pillLabel == "Checking quotes")

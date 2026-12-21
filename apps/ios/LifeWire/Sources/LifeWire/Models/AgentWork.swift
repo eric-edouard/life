@@ -17,9 +17,16 @@ public struct AgentWorkNow: Decodable, Sendable, Equatable, VersionedRead, Parse
     /// Keep a short step or subject intact. The page and VoiceOver keep the full description.
     public var pillLabel: String? {
         guard running.count == 1, let work = running.first else { return label }
-        return [work.doing, work.title].compactMap { $0 }.first {
-            !$0.isEmpty && $0.count <= 20 && !$0.contains(where: \.isNewline)
-        } ?? "Working"
+        let limit = 20
+        let subjects = [work.doing, work.title].compactMap { $0 }
+            .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+            .filter { !$0.isEmpty }
+        if let short = subjects.first(where: { $0.count <= limit }) { return short }
+        guard let title = subjects.last else { return nil }
+        // Keep the subject at the end of requests like “Find a quote for bike repairs”.
+        let tail = title.suffix(limit - 2)
+        guard let space = tail.firstIndex(of: " ") else { return "…" + title.suffix(limit - 1) }
+        return "…" + tail[space...]
     }
 
     public var label: String? {

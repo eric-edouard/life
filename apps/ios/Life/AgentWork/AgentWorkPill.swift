@@ -3,7 +3,7 @@ import LifeWire
 import SwiftUI
 
 /// The agents' pill (glossary, "agent work overview"): above the Life tab's field while any worker runs a turn, one
-/// ring per turn (three at most, each with its provider's mark) and its words: a short step, subject or “Working”, else "N agents
+/// ring per turn (three at most, each with its provider's mark) and its words: a short step, title or subject excerpt, else "N agents
 /// working". It rises in and sinks away on the toasts' spring (`GlassTravel` from the bottom); a ring that comes or
 /// goes pushes the others aside, the words roll to their new value. A tap zooms "Working on" out of it.
 struct AgentWorkPill: View {
