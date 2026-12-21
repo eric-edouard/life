@@ -164,7 +164,17 @@ export function heyLifeSamplesOf(
       }
       if (match !== null) return match;
     }
-    return null;
+    // A long word at a turn's onset or offset may have its midpoint past WORD_SLACK while still
+    // strictly overlapping the verified turn's audio. Accept only unambiguous strict overlap so
+    // disjoint bystander words outside the verified sample are never attached.
+    let overlap: number | null = null;
+    for (const [index, turn] of heard.turns.entries()) {
+      if (w.end > turn.start && w.start < turn.end) {
+        if (overlap !== null) return null;
+        overlap = index;
+      }
+    }
+    return overlap;
   };
   const owned: number[] = [];
   for (const w of words) {
@@ -238,6 +248,37 @@ export function heyLifeVerdictOf(
     : "not_his";
 }
 
+/** Numeric diagnostics for `words_outside_turns` (counts and milliseconds only, never words). */
+function outsideStatsOf(heard: Pick<Heard, "turns" | "words">): {
+  maxGapMs: number;
+  outsideCount: number;
+} {
+  let outsideCount = 0;
+  let maxGapS = 0;
+  for (const w of heard.words) {
+    if (w.text.trim() === "") continue;
+    const middle = (w.start + w.end) / 2;
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const t of heard.turns) {
+      const gap =
+        middle < t.start
+          ? t.start - middle
+          : middle > t.end
+            ? middle - t.end
+            : 0;
+      if (gap < nearest) nearest = gap;
+    }
+    const overlaps = heard.turns.some(
+      (t) => w.end > t.start && w.start < t.end
+    );
+    if (nearest > WORD_SLACK && !overlaps) {
+      outsideCount += 1;
+      if (Number.isFinite(nearest) && nearest > maxGapS) maxGapS = nearest;
+    }
+  }
+  return { maxGapMs: Math.round(maxGapS * 1000), outsideCount };
+}
+
 /**
  * His words from the pendant's `from`..`to` (epoch ms), heard and checked on this computer alone, at interactive
  * priority; never MAI. `{ text }` only when verified as his. The Mac's dictation is checked again before any voice
@@ -253,7 +294,8 @@ export async function hearVerifiedHeyLife(
   const start = performance.now();
   const told = (
     answer: { text: string } | { why: NotVerified } | Unanswered,
-    turns: number
+    turns: number,
+    extra: Record<string, number> = {}
   ) => {
     record(db, "hey_life.verified", {
       ...("text" in answer
@@ -261,6 +303,7 @@ export async function hearVerifiedHeyLife(
         : "why" in answer
           ? { verified: false, why: answer.why }
           : { error: answer.error, verified: false }),
+      ...extra,
       ms: Math.round(performance.now() - start),
       turns,
     });
@@ -281,7 +324,11 @@ export async function hearVerifiedHeyLife(
   }
   const sampled = heyLifeSamplesOf(said.heard);
   if ("why" in sampled) {
-    return told(sampled, turns);
+    return told(
+      sampled,
+      turns,
+      sampled.why === "words_outside_turns" ? outsideStatsOf(said.heard) : {}
+    );
   }
   const embedded = await embedRanges(
     config,

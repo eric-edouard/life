@@ -216,6 +216,67 @@ describe("hey-life-verified: what the transcript alone decides", () => {
       why: "no_speech",
     });
   });
+
+  it("accepts a long boundary word whose span strictly overlaps a single turn, and rejects disjoint outer words", () => {
+    // A drawn-out opening "Hey" spanning [0.0, 0.9] has midpoint 0.45 (> 0.25 s before turn start 0.75)
+    // but strictly overlaps the verified turn [0.75, 4.0].
+    expect(
+      heyLifeSamplesOf(
+        heardOf(
+          [turn("0", 0.75, 4)],
+          [
+            { end: 0.9, start: 0, text: "Hey" },
+            ...said(1, "Life, add oat milk"),
+          ]
+        )
+      )
+    ).toEqual({
+      ranges: [[0.75, 4]],
+      text: "Hey Life, add oat milk",
+    });
+
+    // Disjoint leading "Hey Life" entirely before the owner's verified turn must be rejected.
+    expect(
+      heyLifeSamplesOf(
+        heardOf(
+          [turn("0", 1, 4)],
+          [
+            { end: 0.3, start: 0, text: "Hey" },
+            { end: 0.65, start: 0.35, text: "Life," },
+            ...said(1.1, "add oat milk"),
+          ]
+        )
+      )
+    ).toEqual({ why: "words_outside_turns" });
+
+    // Disjoint trailing bystander words entirely after the owner's verified turn must be rejected.
+    expect(
+      heyLifeSamplesOf(
+        heardOf(
+          [turn("0", 0, 3)],
+          [
+            ...said(0.1, "Hey Life, add milk"),
+            { end: 3.55, start: 3.35, text: "and" },
+            { end: 3.9, start: 3.6, text: "eggs" },
+          ]
+        )
+      )
+    ).toEqual({ why: "words_outside_turns" });
+
+    // A word straddling two turns is ambiguous and stays on the ordinary spoken path.
+    expect(
+      heyLifeSamplesOf(
+        heardOf(
+          [turn("0", 0, 2), turn("1", 2.1, 4.5)],
+          [
+            ...said(0.1, "Hey Life, add"),
+            { end: 2.3, start: 1.9, text: "oat" },
+            ...said(2.5, "milk"),
+          ]
+        )
+      )
+    ).toEqual({ why: "words_outside_turns" });
+  });
 });
 
 describe("hey-life-verified: whose voice", () => {
