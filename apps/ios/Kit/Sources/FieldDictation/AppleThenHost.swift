@@ -98,7 +98,7 @@ public enum AppleThenHost {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            log.notice("dictation host fallback kept Apple's words: \(String(describing: error), privacy: .public)")
+            log.notice("dictation host fallback kept Apple words: \(String(describing: error), privacy: .public)")
             return heard.text
         }
     }
