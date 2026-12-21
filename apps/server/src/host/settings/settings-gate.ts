@@ -46,6 +46,7 @@ import {
   reminderZone,
   readListAccess,
 } from "../../todo-list/backend";
+import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type {
   SettingChange,
@@ -378,12 +379,14 @@ const cachedStepsProbe =
 const cachedOpenRouterProbe = makeDisplayProbeCache<
   OpenRouterOverlay | undefined
 >();
-const cachedHostProbe =
-  makeDisplayProbeCache<Awaited<ReturnType<typeof defaultReadHost>>>();
+const cachedHostPowerProbe =
+  makeDisplayProbeCache<Awaited<ReturnType<typeof readHostPower>>>();
 
-const defaultReadHost = async (windows: boolean) => ({
-  hostPower: await readHostPower(hostPlatformFor(windows).power),
-  // Unlock from iPhone is a Mac's alone.
+const readDefaultHost = async (windows: boolean, scopeKey: string) => ({
+  hostPower: await cachedHostPowerProbe(scopeKey, () =>
+    readHostPower(hostPlatformFor(windows).power)
+  ),
+  // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
   ...(isMac && !windows ? { hostUnlock: await readUnlock() } : {}),
 });
 
@@ -858,20 +861,28 @@ export async function readSettingsView(
   const reason = autoAddReason(defs) ?? null;
   const choicesNow = reminderChoices(windows);
   const scopeKey = `${settingsProbeGeneration}:${windows ? 1 : 0}:${q.key ?? ""}:${q.section ?? ""}:${JSON.stringify(current)}`;
-  const [values, statuses, openRouterOverlay, access] = await Promise.all([
-    readValuesNow(defs, current, reason),
-    steps.length > 0
-      ? readStatuses === readMacStepStatuses
-        ? cachedStepsProbe(scopeKey, () =>
-            readStatuses(steps, undefined, current)
-          )
-        : readStatuses(steps, undefined, current)
-      : new Map(),
-    cachedOpenRouterProbe(scopeKey, () =>
-      Promise.resolve(readOpenRouterOverlay(defs, current))
-    ),
-    readDestinationAccess(q.key, windows),
-  ]);
+  const unlockSteps = steps.filter((m) => m.id === "unlock");
+  const cachedSteps = steps.filter((m) => m.id !== "unlock");
+  const [values, cachedStatuses, unlockStatuses, openRouterOverlay, access] =
+    await Promise.all([
+      readValuesNow(defs, current, reason),
+      cachedSteps.length > 0
+        ? readStatuses === readMacStepStatuses
+          ? cachedStepsProbe(scopeKey, () =>
+              readStatuses(cachedSteps, undefined, current)
+            )
+          : readStatuses(cachedSteps, undefined, current)
+        : new Map<string, MacStepStatus>(),
+      // Unlock step status changes outside changeSettingOf (iPhone sends key), so always read fresh.
+      unlockSteps.length > 0
+        ? readStatuses(unlockSteps, undefined, current)
+        : new Map<string, MacStepStatus>(),
+      cachedOpenRouterProbe(scopeKey, () =>
+        Promise.resolve(readOpenRouterOverlay(defs, current))
+      ),
+      readDestinationAccess(q.key, windows),
+    ]);
+  const statuses = new Map([...cachedStatuses, ...unlockStatuses]);
   const listOn =
     Boolean(current.todoList) &&
     !(windows && current.todoList?.backend === "reminders");
@@ -983,11 +994,9 @@ export async function readSettingsView(
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&
       hiddenFromMemory !== undefined && { hiddenFromMemory }),
-    // What never sleep is doing now (Your Mac / Your PC's live line).
+    // What never sleep is doing now (Your Mac / Your PC's live line); unlock stays uncached.
     ...(includes("host") &&
-      (readHost
-        ? await readHost()
-        : await cachedHostProbe(scopeKey, () => defaultReadHost(windows)))),
+      (readHost ? await readHost() : await readDefaultHost(windows, scopeKey))),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||
