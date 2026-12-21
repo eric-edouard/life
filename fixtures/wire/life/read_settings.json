@@ -510,7 +510,7 @@
       "default": "apple",
       "info": {
         "default": "Apple on-device, keeping dictation fast and on your iPhone unless it can't hear you.",
-        "effect": "Apple on-device transcribes locally on your iPhone after you stop, without streaming. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as its own setting says. Mac streams live composer dictation to Parakeet Ultra on your Mac with full voice-pipeline priority. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
+        "effect": "Apple on-device transcribes locally on your iPhone after you stop, without streaming. When it can't hear you (another language, a missing model), the recording goes once to your computer instead, which transcribes it as its own setting says. Mac streams live composer previews to Parakeet Ultra on your Mac with full voice-pipeline priority; finals follow your computer's hybrid mode for other languages when turned on, otherwise stay on Parakeet Ultra. Remote (MAI) streams composer dictation through your Mac to Microsoft MAI on Azure via OpenRouter with zero data retention.",
         "note": "With Mac or Remote (MAI) selected, the composer streams words as you speak and sends the full recording when you stop. Other fields send audio only when you stop. Remote (MAI) requires an OpenRouter key on your Mac.",
         "title": "Dictation",
         "what": "Choose where Life transcribes your speech."
