@@ -51,6 +51,85 @@ function hasCurrentTurnQuote(
   );
 }
 
+function requireFullMainTurn(
+  agentService: AgentService,
+  turn: { id: number } | null | undefined
+) {
+  const active = turn ? turnsIn(agentService.db).get(turn.id) : undefined;
+  const grant =
+    turn === undefined || turn === null
+      ? undefined
+      : activeTurnCredentialOf(agentService.db, turn.id);
+  if (
+    !active ||
+    active.isStopped === true ||
+    active.isTap ||
+    grant?.power !== "full"
+  ) {
+    throw notDone(
+      "Only an active full main turn of the owner's words can update artifact preferences."
+    );
+  }
+  return active;
+}
+
+function recordNarrowDesignSkillOffer(
+  offer: NonNullable<z.infer<typeof UpdatePreferencesInput>["designSkillOffer"]>
+) {
+  if (!readArtifactCapabilities().designSkills.shouldOfferFrontendDesign) {
+    throw notDone(
+      "A one-time frontend-design offer is not eligible now (already decided, installed, disabled, replaced or opted out)."
+    );
+  }
+  const { status: _status, ...offerDetails } = offer;
+  const recorded = recordDesignSkillOffer(offerDetails);
+  if (!recorded.ok) {
+    throw notDone(
+      `Design skill offer was already recorded (${recorded.preferences.designSkillOffer.status}).`
+    );
+  }
+  return { preferences: recorded.preferences };
+}
+
+function runUpdateArtifactPreferences(
+  agentService: AgentService,
+  { said, ...patch }: z.infer<typeof UpdatePreferencesInput>,
+  turn: { id: number } | null | undefined
+) {
+  const active = requireFullMainTurn(agentService, turn);
+  const definedKeys = Object.entries<unknown>(patch)
+    .filter(([, value]) => value !== undefined)
+    .map(([key]) => key);
+  if (definedKeys.length === 0) {
+    throw notDone("Provide at least one artifact preference change to save.");
+  }
+  if (patch.resetDesignSkill === true && patch.designSkill !== undefined) {
+    throw notDone("Cannot combine resetDesignSkill with designSkill.");
+  }
+
+  // Narrow exception: an authorized full main turn may record a one-time `offered` state alone without
+  // requiring a fictitious owner quote, only while an offer is genuinely eligible (`unoffered` and no
+  // installed/disabled/replaced/opted-out design skill).
+  const isNarrowOfferRecord =
+    definedKeys.length === 1 &&
+    definedKeys[0] === "designSkillOffer" &&
+    patch.designSkillOffer?.status === "offered";
+  if (isNarrowOfferRecord && patch.designSkillOffer) {
+    return recordNarrowDesignSkillOffer(patch.designSkillOffer);
+  }
+  if (patch.designSkillOffer?.status === "offered") {
+    throw notDone(
+      "Record a one-time designSkillOffer `offered` status on its own without combining standing preference changes."
+    );
+  }
+  if (!hasCurrentTurnQuote(active.words, said)) {
+    throw notDone(
+      "Quote the owner's standing preference change from the current turn."
+    );
+  }
+  return { preferences: updateArtifactPreferences(patch) };
+}
+
 /** Narrow artifact tools exposed on the agent tool server (never on the external connector). */
 export function artifactToolsOf(
   agentService: AgentService
@@ -132,79 +211,8 @@ export function artifactToolsOf(
       allowedAgentRoles: ["main"],
       input: UpdatePreferencesInput,
       name: "update_artifact_preferences",
-      run: ({ said, ...patch }, _, turn) => {
-        const active = turn && turnsIn(agentService.db).get(turn.id);
-        const grant = !turn
-          ? undefined
-          : activeTurnCredentialOf(agentService.db, turn.id);
-        if (
-          !active ||
-          active.isStopped === true ||
-          active.isTap ||
-          grant?.power !== "full"
-        ) {
-          throw notDone(
-            "Only an active full main turn of the owner's words can update artifact preferences."
-          );
-        }
-
-        const definedKeys = Object.entries<unknown>(patch)
-          .filter(([, value]) => value !== undefined)
-          .map(([key]) => key);
-        if (definedKeys.length === 0) {
-          throw notDone(
-            "Provide at least one artifact preference change to save."
-          );
-        }
-
-        if (
-          patch.resetDesignSkill === true &&
-          patch.designSkill !== undefined
-        ) {
-          throw notDone("Cannot combine resetDesignSkill with designSkill.");
-        }
-
-        // Narrow exception: an authorized full main turn may record a one-time `offered` state alone without
-        // requiring a fictitious owner quote, only while an offer is genuinely eligible (`unoffered` and no
-        // installed/disabled/replaced/opted-out design skill).
-        const isNarrowOfferRecord =
-          definedKeys.length === 1 &&
-          definedKeys[0] === "designSkillOffer" &&
-          patch.designSkillOffer?.status === "offered";
-        if (isNarrowOfferRecord && patch.designSkillOffer) {
-          if (
-            !readArtifactCapabilities().designSkills.shouldOfferFrontendDesign
-          ) {
-            throw notDone(
-              "A one-time frontend-design offer is not eligible now (already decided, installed, disabled, replaced or opted out)."
-            );
-          }
-          const { status: _status, ...offerDetails } = patch.designSkillOffer;
-          const recorded = recordDesignSkillOffer(offerDetails);
-          if (!recorded.ok) {
-            throw notDone(
-              `Design skill offer was already recorded (${recorded.preferences.designSkillOffer.status}).`
-            );
-          }
-          return { preferences: recorded.preferences };
-        }
-
-        if (
-          !isNarrowOfferRecord &&
-          patch.designSkillOffer?.status === "offered"
-        ) {
-          throw notDone(
-            "Record a one-time designSkillOffer `offered` status on its own without combining standing preference changes."
-          );
-        }
-
-        if (!hasCurrentTurnQuote(active.words, said)) {
-          throw notDone(
-            "Quote the owner's standing preference change from the current turn."
-          );
-        }
-        return { preferences: updateArtifactPreferences(patch) };
-      },
+      run: (input, _, turn) =>
+        runUpdateArtifactPreferences(agentService, input, turn),
       says: [
         "Update standing artifact defaults (`useLifeTheme`, `footer`, `themeSwitch`, `defaultShareDays`, `designSkill`, `resetDesignSkill`) or `designSkillOffer` on a full main turn (`said` required except `offered`).",
         [

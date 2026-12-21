@@ -132,82 +132,90 @@ function rePointRefusal(
     : null;
 }
 
-/**
- * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
- * (`taker`, selected by step needs, its scope or his explicit pick; with none its scope takes, a worker registered on
- * his choice for that scope, `scopeSelectionOf`); an agent already holding it answers. Otherwise: registers a
- * new worker, leaving existing stopped agents stopped.
- */
-export function startOnHisWords(
+function resolveMatterAgentId(
+  agentService: AgentService,
+  matter: string,
+  taker: string | undefined
+): { error: string } | { id: string } {
+  // No worker its scope takes: one registered on the instance of his choice for that scope, when he made one (its model
+  // and options are the scope's at each turn, `agentSelectionOf`).
+  const scope =
+    taker !== undefined && taker !== "" ? [] : readScopeOfMatter(matter);
+  // A choice its own scope's limits leave out registers nothing: its turns would only be refused.
+  const choice = scopeSelectionOf(scope);
+  const scoped =
+    choice !== undefined &&
+    scopeRefusalOf(scope, choice.instanceId) === undefined
+      ? choice
+      : undefined;
+  if (scoped !== undefined && isFull(agentService.db)) {
+    return { error: "the agent service keeps 50 agents active at most" };
+  }
+  const id =
+    taker ??
+    (scoped !== undefined
+      ? insertAgent(agentService.db, {
+          brief: readWorkerBrief(),
+          runtime: scoped.instanceId,
+        }).id
+      : undefined);
+  if (id !== undefined && id !== "") {
+    return { id };
+  }
+  const allowed = scopeRecipientsOf(scope);
+  const scopeHint =
+    allowed === undefined
+      ? ""
+      : allowed.length > 0
+        ? ` on one of ${allowed.join(", ")}, which its scope allows`
+        : ", though its scope allows no agent program";
+  return {
+    error: `no agent takes this matter: start a registered agent first${scopeHint}`,
+  };
+}
+
+function startOnMatter(
+  agentService: AgentService,
+  matter: string,
+  brief: string,
+  { askId, taker }: { askId?: string; taker?: string }
+): { error: string } | { id: string } {
+  const holder = holderOfMatter(agentService.db, matter);
+  if (holder !== null) {
+    const open = openAssignmentOfMatter(agentService.db, matter);
+    if (
+      open !== null &&
+      open.agent_id === holder &&
+      askId !== undefined &&
+      askId !== "" &&
+      brief !== "" &&
+      (requestedWorkSince() !== undefined || brief !== open.said)
+    ) {
+      tellAssignment(agentService, open.id, brief, {
+        ref: `${START_HELD_REF_PREFIX}${askId}`,
+      });
+    }
+    return { id: holder };
+  }
+  const resolved = resolveMatterAgentId(agentService, matter, taker);
+  if ("error" in resolved) {
+    return resolved;
+  }
+  openAssignment(agentService, resolved.id, {
+    matter,
+    openedBy: "owner",
+    said: brief,
+  });
+  replaceStoppedOnMatter(agentService, matter, resolved.id);
+  return resolved;
+}
+
+function startNewWorker(
   agentService: AgentService,
   c: AgentChange,
   brief: string,
-  {
-    askId,
-    blocked,
-    taker,
-  }: { askId?: string; blocked?: string; taker?: string } = {}
+  blocked: string | undefined
 ): { error: string } | { id: string } {
-  if (c.matter !== undefined && c.matter !== "") {
-    const holder = holderOfMatter(agentService.db, c.matter);
-    if (holder !== null) {
-      const open = openAssignmentOfMatter(agentService.db, c.matter);
-      if (
-        open !== null &&
-        open.agent_id === holder &&
-        askId !== undefined &&
-        askId !== "" &&
-        brief !== "" &&
-        (requestedWorkSince() !== undefined || brief !== open.said)
-      ) {
-        tellAssignment(agentService, open.id, brief, {
-          ref: `${START_HELD_REF_PREFIX}${askId}`,
-        });
-      }
-      return { id: holder };
-    }
-    // No worker its scope takes: one registered on the instance of his choice for that scope, when he made one (its model
-    // and options are the scope's at each turn, `agentSelectionOf`).
-    const scope =
-      taker !== undefined && taker !== "" ? [] : readScopeOfMatter(c.matter);
-    // A choice its own scope's limits leave out registers nothing: its turns would only be refused.
-    const choice = scopeSelectionOf(scope);
-    const scoped =
-      choice !== undefined &&
-      scopeRefusalOf(scope, choice.instanceId) === undefined
-        ? choice
-        : undefined;
-    if (scoped !== undefined && isFull(agentService.db)) {
-      return { error: "the agent service keeps 50 agents active at most" };
-    }
-    const id =
-      taker ??
-      (scoped !== undefined
-        ? insertAgent(agentService.db, {
-            brief: readWorkerBrief(),
-            runtime: scoped.instanceId,
-          }).id
-        : undefined);
-    if (id === undefined || id === "") {
-      const allowed = scopeRecipientsOf(scope);
-      return {
-        error: `no agent takes this matter: start a registered agent first${
-          allowed === undefined
-            ? ""
-            : allowed.length > 0
-              ? ` on one of ${allowed.join(", ")}, which its scope allows`
-              : ", though its scope allows no agent program"
-        }`,
-      };
-    }
-    openAssignment(agentService, id, {
-      matter: c.matter,
-      openedBy: "owner",
-      said: brief,
-    });
-    replaceStoppedOnMatter(agentService, c.matter, id);
-    return { id };
-  }
   const runtime = runtimeOf(c);
   const repeat = activeAgentIdForBrief(agentService.db, brief);
   if (repeat !== undefined && repeat !== "") {
@@ -237,6 +245,28 @@ export function startOnHisWords(
     runtime,
   });
   return { id };
+}
+
+/**
+ * Starts on his words (`brief`). On a matter: binds `matter_id` + `matter_work` on the capable registered agent
+ * (`taker`, selected by step needs, its scope or his explicit pick; with none its scope takes, a worker registered on
+ * his choice for that scope, `scopeSelectionOf`); an agent already holding it answers. Otherwise: registers a
+ * new worker, leaving existing stopped agents stopped.
+ */
+export function startOnHisWords(
+  agentService: AgentService,
+  c: AgentChange,
+  brief: string,
+  {
+    askId,
+    blocked,
+    taker,
+  }: { askId?: string; blocked?: string; taker?: string } = {}
+): { error: string } | { id: string } {
+  if (c.matter !== undefined && c.matter !== "") {
+    return startOnMatter(agentService, c.matter, brief, { askId, taker });
+  }
+  return startNewWorker(agentService, c, brief, blocked);
 }
 
 /** Closes stopped agents' open assignments on `matter` when he starts it on `id`. Never touches their own assignments. */
@@ -568,6 +598,109 @@ export async function applyAgentChanges(agentService: AgentService) {
   saveCursor(db, CURSOR, page.cursor);
 }
 
+function commitRoleRuntimeSetting(
+  agentService: AgentService,
+  role: AgentRole,
+  wantKey: string,
+  switchTo: { agentId: string; instanceId: string } | undefined,
+  blocked: string | undefined
+) {
+  const { db } = agentService;
+  const done = db.transaction(() => {
+    upsertRoleRuntimeSeen(db, role, wantKey, now());
+    if (switchTo === undefined) {
+      return null;
+    }
+    const ask = `setting:${role}:${switchTo.instanceId}:${now()}`;
+    const r = recordReassignmentOrRuntimeSwitch(
+      agentService,
+      ask,
+      {
+        action: "hand_over",
+        agent: switchTo.agentId,
+        runtime: switchTo.instanceId,
+      },
+      { blocked }
+    );
+    recordAgentChange(db, {
+      agentId: switchTo.agentId,
+      appliedAt: now(),
+      ask,
+      error: "error" in r ? r.error : null,
+    });
+    return { ask, refused: "error" in r };
+  })();
+  if (done) {
+    log("agent-service.change", {
+      agent: switchTo?.agentId,
+      ask: done.ask,
+      ...(done.refused ? { refused: "refused" } : {}),
+    });
+  }
+}
+
+const hasExplicitRoleSelection = (
+  set: ReturnType<typeof settings>["agentService"],
+  role: AgentRole
+): boolean =>
+  (set?.roleSelections?.[role] ??
+    set?.defaultSelection ??
+    set?.setupProvider) !== undefined;
+
+const roleSwitchTargetOf = (
+  db: AgentService["db"],
+  role: AgentRole,
+  want: ReturnType<typeof selectionOf>,
+  seen: string | undefined
+): { agentId: string; instanceId: string } | undefined => {
+  if (want === undefined) {
+    return undefined;
+  }
+  const hasPriorSeen = seen !== undefined && seen !== "";
+  const agent =
+    want.setupProvider || hasPriorSeen ? standingAgentOf(db, role) : undefined;
+  return agent !== undefined && agent.runtime !== want.instanceId
+    ? { agentId: agent.id, instanceId: want.instanceId }
+    : undefined;
+};
+
+async function followRoleRuntimeSetting(
+  agentService: AgentService,
+  role: AgentRole,
+  set: ReturnType<typeof settings>["agentService"]
+) {
+  const { db } = agentService;
+  // Only what he set moves a standing agent: his built-in defaults pick where one starts, never move it after (a
+  // signed-out instance blocks it visibly instead of handing it elsewhere).
+  if (!hasExplicitRoleSelection(set, role)) {
+    return;
+  }
+  const want = selectionOf({ role });
+  const wantKey = want !== undefined ? selectionKeyOf(want) : "none";
+  const seen = db
+    .query<{ runtime: string }, [string]>(
+      "select runtime from role_runtime_seen where role = ?"
+    )
+    .get(role)?.runtime;
+  if (seen === wantKey) {
+    return;
+  }
+  const switchTo = roleSwitchTargetOf(db, role, want, seen);
+  const blocked =
+    switchTo !== undefined
+      ? await blockOf(agentService, switchTo.instanceId)
+      : undefined;
+  // Setup saves the choice before browser sign-in. Wait for readiness before recording a move.
+  if (
+    blocked !== undefined &&
+    blocked !== "" &&
+    want?.setupProvider !== undefined
+  ) {
+    return;
+  }
+  commitRoleRuntimeSetting(agentService, role, wantKey, switchTo, blocked);
+}
+
 /**
  * His selection setting for a standing role (`roleSelections`, else `defaultSelection`: `selectionOf`) followed (his word
  * of 9 Dec 2026, #2668): once it changes from what the agent service last saw (`role_runtime_seen`, its `selectionKeyOf`),
@@ -576,71 +709,8 @@ export async function applyAgentChanges(agentService: AgentService) {
  * options follow the setting at its next turn (`agentSelectionOf`). First seen, it is only recorded.
  */
 export async function followRuntimeSettings(agentService: AgentService) {
-  const { db } = agentService;
   const set = settings().agentService;
   for (const role of AgentRole.options) {
-    // Only what he set moves a standing agent: his built-in defaults pick where one starts, never move it after (a
-    // signed-out instance blocks it visibly instead of handing it elsewhere).
-    if (
-      (set?.roleSelections?.[role] ??
-        set?.defaultSelection ??
-        set?.setupProvider) === undefined
-    ) {
-      continue;
-    }
-    const want = selectionOf({ role });
-    const wantKey = want !== undefined ? selectionKeyOf(want) : "none";
-    const seen = db
-      .query<{ runtime: string }, [string]>(
-        "select runtime from role_runtime_seen where role = ?"
-      )
-      .get(role)?.runtime;
-    if (seen === wantKey) {
-      continue;
-    }
-    const a =
-      want?.setupProvider || (seen !== undefined && seen !== "")
-        ? standingAgentOf(db, role)
-        : undefined;
-    const isSwitch =
-      a !== undefined && want !== undefined && a.runtime !== want.instanceId;
-    const blocked = isSwitch
-      ? await blockOf(agentService, want.instanceId)
-      : undefined;
-    // Setup saves the choice before browser sign-in. Wait for readiness before recording a move.
-    if (
-      blocked !== undefined &&
-      blocked !== "" &&
-      want?.setupProvider !== undefined
-    ) {
-      continue;
-    }
-    const done = db.transaction(() => {
-      upsertRoleRuntimeSeen(db, role, wantKey, now());
-      if (!(a !== undefined && want !== undefined && isSwitch)) {
-        return null;
-      }
-      const ask = `setting:${role}:${want.instanceId}:${now()}`;
-      const r = recordReassignmentOrRuntimeSwitch(
-        agentService,
-        ask,
-        { action: "hand_over", agent: a.id, runtime: want.instanceId },
-        { blocked }
-      );
-      recordAgentChange(db, {
-        agentId: a.id,
-        appliedAt: now(),
-        ask,
-        error: "error" in r ? r.error : null,
-      });
-      return { ask, refused: "error" in r };
-    })();
-    if (done) {
-      log("agent-service.change", {
-        agent: a?.id,
-        ask: done.ask,
-        ...(done.refused ? { refused: "refused" } : {}),
-      });
-    }
+    await followRoleRuntimeSetting(agentService, role, set);
   }
 }
