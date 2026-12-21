@@ -382,11 +382,39 @@ private func opens(_ url: URL) -> ScreenLink? {
 
 @MainActor @Test func aTapLifeAlreadyHasForThatWakeLeavesOnlyItsEntry() async throws {
     let life = FakeLife()
-    life.asked = { _ in #"{"kind":"error","entry":4,"what":"Life already has this request."}"# }
+    life.asked = { _ in
+        #"{"kind":"error","entry":4,"what":"Life already has this request.","code":"wake_already_asked"}"#
+    }
     let thread = LifeThread(api: life, cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     try await until { thread.entries.isEmpty }
+}
+
+@MainActor @Test func anotherErrorNamingAnEntryKeepsTheTappedRowWithItsLine() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"error","entry":4,"what":"Life was interrupted. Continue to check what finished.","code":"interrupted"}"#
+    }
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { thread.entries.first?.phase == .failed }
+    #expect(thread.entries.first?.words == "Water test plants")
+}
+
+@MainActor @Test func anOfflineTapWaitsAsItsRowSaysNeverLifeIsAnswering() async throws {
+    let life = FakeLife()
+    life.asked = { _ in throw MCPError.offline }
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { thread.entries.first?.phase == .waiting }
+    let shown = HeyLifePresentation(try #require(thread.heyLife.shown))
+    #expect(shown.title == "Waiting for a connection")
+    #expect(shown.glyph != .answering)
 }

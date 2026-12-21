@@ -1038,7 +1038,7 @@ public final class LifeThread {
             // Already received. The network observer resumes this row with its original key.
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
-        case .success(.error(_, let number?, _)) where e.wakeStart != nil && number > 0:
+        case .success(.error(_, _?, .wakeAlreadyAsked)) where e.wakeStart != nil:
             // Life already has this wake (its spoken ask, or an earlier tap): that entry's own row shows it.
             pending.removeAll { $0.id == id }
         case .success(.error(let what, let number, let code)):
@@ -1102,7 +1102,12 @@ public final class LifeThread {
     }
 
     private func update(_ id: UUID, _ change: (inout ThreadEntry) -> Void) {
-        if let at = pending.firstIndex(where: { $0.id == id }) { change(&pending[at]) }
+        guard let at = pending.firstIndex(where: { $0.id == id }) else { return }
+        change(&pending[at])
+        // A tapped wake's words waiting for a connection: no surface says Life is answering them yet.
+        if let wake = pending[at].wakeStart {
+            heyLife.sendWaits(pending[at].phase == .waiting, wakeStart: wake)
+        }
     }
 
     private func save() {

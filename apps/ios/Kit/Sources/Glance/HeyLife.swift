@@ -62,6 +62,8 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// The live words he sent by his tap on Send (`LifeThread.sendHeyLifeWords`), before Life's entry for them is
     /// read: every surface says "Life is answering" with them at once. Phone-local, like `words`.
     public var sent: String?
+    /// His sent words wait for a connection (his question row says so): no surface says Life is answering them yet.
+    public var sendWaiting: Bool?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
@@ -230,7 +232,8 @@ extension HeyLifeState {
     public func activityStep(after last: HeyLifeState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
         if let last {
             if last == self { return .skip }
-            if last.phase == phase, last.words == words, last.sent == sent, let lastAt,
+            if last.phase == phase, last.words == words, last.sent == sent, last.sendWaiting == sendWaiting,
+                let lastAt,
                 now.timeIntervalSince(lastAt) < HeyLifeActivityStep.levelEvery
             {
                 return .skip
@@ -289,10 +292,11 @@ public struct HeyLifePresentation: Hashable, Sendable {
         let entry: Int?
         switch state.phase {
         case .listening where state.sent != nil, .transcribing where state.sent != nil:
-            // His tap sent the live words: Life has them, its entry not read yet.
-            (title, subline, glyph, action, word) = (
-                "Life is answering", state.sent.map { "“\($0)”" }, .answering, nil, "Answering"
-            )
+            // His tap sent the live words: Life has them, its entry not read yet; offline, they wait as his row says.
+            (title, subline, glyph, action, word) =
+                state.sendWaiting == true
+                ? ("Waiting for a connection", state.sent.map { "“\($0)”" }, .transcribing, nil, "Waiting")
+                : ("Life is answering", state.sent.map { "“\($0)”" }, .answering, nil, "Answering")
             entry = nil
         case .listening:
             (title, subline, glyph, action, word) = (

@@ -122,6 +122,17 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[index].level = nil
     }
 
+    /// Whether the words his tap sent for the wake that started at `wakeStart` wait for a connection: they show as
+    /// waiting, never as Life answering, until they go. Only an ask his tap sent, before its entry.
+    public mutating func sendWaits(_ isWaiting: Bool, wakeStart: Date) {
+        guard
+            let index = asks.firstIndex(where: { ask in
+                ask.sent != nil && ask.isBeforeEntry && ask.wakes.contains { Self.isSame($0.start, wakeStart) }
+            })
+        else { return }
+        asks[index].sendWaiting = isWaiting ? true : nil
+    }
+
     /// What carried his words stopped while the newest ask still listened (the pendant's link, live listening): what
     /// he said after it reaches Life only once the pendant syncs. Once listening is over his words are already on
     /// the phone, so a later stop changes nothing.
