@@ -339,6 +339,7 @@ export function flowLines(S, id) {
   return `<ol class="steps">${lines.join("")}</ol>${opened}`;
 }
 
+/** @type {Record<string, { name: string, tone: string }[] | undefined>} */
 const PROVIDER_MARKS = {
   both: [
     { name: "claude", tone: "flag" },
@@ -349,9 +350,10 @@ const PROVIDER_MARKS = {
   openrouter: [{ name: "deepseek", tone: "ai" }],
 };
 
+/** @param {string} providerId */
 const providerMarksHtml = (providerId) => {
   const list = PROVIDER_MARKS[providerId];
-  if (!list) {
+  if (list === undefined) {
     return "";
   }
   const spans = list
@@ -369,7 +371,13 @@ export function optionCard(o) {
     ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
     : "";
   const pick = o.pick ? " <em>Life's pick</em>" : "";
-  const marks = o.providerId ? providerMarksHtml(o.providerId) : "";
+  const { providerId } = /** @type {{ providerId?: string }} */ (
+    /** @type {unknown} */ (o)
+  );
+  const marks =
+    typeof providerId === "string" && providerId !== ""
+      ? providerMarksHtml(providerId)
+      : "";
   return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i>${marks}<span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
@@ -404,11 +412,15 @@ const codexBodyHtml = (S) => {
 /** Codex update, remove and compatible model controls shown inside the existing AI step once Codex setup is done. */
 const codexControls = (S) => {
   const isCodex = S.ai === "codex" || (!S.ai && S.settings?.engine === "codex");
-  const aiFlow = S.flows.ai;
+  const { app, flows, settings } =
+    /** @type {{ app?: { started?: boolean }, flows?: { ai?: { done?: boolean, running?: boolean } }, settings?: { engine?: string } }} */ (
+      /** @type {unknown} */ (S)
+    );
+  const aiFlow = flows?.ai;
   const ready =
     aiFlow !== undefined
       ? aiFlow.done === true && aiFlow.running !== true
-      : S.app?.started === true && S.settings?.engine === "codex";
+      : app?.started === true && settings?.engine === "codex";
   if (!isCodex || !ready) {
     return "";
   }
@@ -893,8 +905,13 @@ export function createStepsUI(ctx) {
     ai() {
       const running = S.flows.ai?.running === true;
       const picks =
-        typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? []);
+        /** @type {{ id: string, fig?: string, figSmall?: string, line: string, name: string }[]} */ (
+          /** @type {unknown} */ (
+            typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? [])
+          )
+        );
       const selected = S.ai ?? (S.app?.started ? S.settings?.engine : null);
+      /** @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick */
       const cardOf = (pick) =>
         optionCard({
           chosen: String(selected === pick.id),
@@ -936,10 +953,15 @@ export function createStepsUI(ctx) {
         return `${mark()}<h2 class="q">Keep this key somewhere safe</h2><p class="lead">It opens your backup if this PC is lost. It is shown only now.</p><div class="key">${esc(S.backupKey)}</div><div class="chips"><button type="button" class="chip" data-copy>Copy</button></div><div class="priv">Without this key nobody can read the copy: not ${esc(provider())}, not Life's developer.</div>`;
       }
       if (S.folders.length === 0) {
+        const folderState =
+          /** @type {{ backupWhy?: string, checkedFolders?: boolean, checkingFolders?: boolean }} */ (
+            /** @type {unknown} */ (S)
+          );
         const body =
-          S.checkingFolders || !S.checkedFolders
+          folderState.checkingFolders === true ||
+          folderState.checkedFolders !== true
             ? '<div class="tile"><div class="num"><span class="spin"></span>Looking for cloud folders…</div></div>'
-            : `<div class="tile">${S.backupWhy ? whyLine(S.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in, then check again. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
+            : `<div class="tile">${folderState.backupWhy !== undefined && folderState.backupWhy !== "" ? whyLine(folderState.backupWhy) : '<div class="say">Life hasn’t found a cloud folder on this PC yet.</div>'}<div class="say">Open OneDrive or Google Drive and sign in, then check again. You can also skip for now and add a backup later.</div><div class="chips"><button type="button" class="chip" data-refresh-folders>Check again</button></div></div>`;
         return `${mark()}<h2 class="q">Where should Life keep a copy?</h2><p class="lead">Every night, encrypted, so a lost PC loses nothing.</p>${body}${whyLine(S.saveWhy)}`;
       }
       const cards = S.folders
@@ -1148,11 +1170,18 @@ export function createStepsUI(ctx) {
           : S.picked.google
             ? `<div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="email"></div>`
             : "";
-      const hasTicked = list.some(
-        (x) => Boolean(S.picked[x.id]) || x.state !== "off"
+      const sourceRows = /** @type {{ id: string, state: string }[]} */ (
+        /** @type {unknown} */ (list)
+      );
+      const { busy, picked: pickedSources } =
+        /** @type {{ busy?: unknown, picked: Record<string, boolean | undefined> }} */ (
+          /** @type {unknown} */ (S)
+        );
+      const hasTicked = sourceRows.some(
+        (x) => pickedSources[x.id] === true || x.state !== "off"
       );
       const skip = hasTicked
-        ? `<div class="chips"><button type="button" class="chip" data-skip-sources${S.busy ? " disabled" : ""}>Skip for now</button></div>`
+        ? `<div class="chips"><button type="button" class="chip" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Skip for now</button></div>`
         : "";
       return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${anotherGoogle}${skip}`;
     },

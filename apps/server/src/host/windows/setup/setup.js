@@ -72,6 +72,9 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {string | null} ai
  * @property {SetupApp | null} app
  * @property {string | null} backupKey
+ * @property {string} backupWhy
+ * @property {boolean} checkedFolders
+ * @property {boolean} checkingFolders
  * @property {string} code
  * @property {number} codeTimer
  * @property {SetupComputer | false | null} computer
@@ -704,9 +707,13 @@ function tap(el) {
     runFlow(el.dataset.retry);
   } else if (el.dataset.saveOrigin !== undefined) {
     busy("Saving the address…", saveOrigin);
-  } else if (el.dataset.refreshFolders !== undefined) {
+  } else if (
+    /** @type {HTMLElement} */ (el).dataset.refreshFolders !== undefined
+  ) {
     void readFolders();
-  } else if (el.dataset.skipSources !== undefined) {
+  } else if (
+    /** @type {HTMLElement} */ (el).dataset.skipSources !== undefined
+  ) {
     S.picked = {};
     S.rowWhy = {};
     go(1);
@@ -1259,7 +1266,7 @@ async function readFolders() {
       "Life couldn’t check your cloud folders. Check drive access and try again.";
   }
   S.folder =
-    S.folders.find((f) => f.path === S.folder?.path) ?? S.folders[0] ?? null;
+    S.folders.find((f) => f.path === S.folder?.path) ?? S.folders.at(0) ?? null;
   draw();
 }
 /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */

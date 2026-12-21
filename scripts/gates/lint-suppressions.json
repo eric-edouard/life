@@ -4705,13 +4705,13 @@
       "count": 4
     },
     "typescript/no-unsafe-assignment": {
-      "count": 64
+      "count": 58
     },
     "typescript/no-unsafe-call": {
-      "count": 72
+      "count": 70
     },
     "typescript/no-unsafe-member-access": {
-      "count": 301
+      "count": 292
     },
     "typescript/no-unsafe-return": {
       "count": 11
