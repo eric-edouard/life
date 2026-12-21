@@ -232,7 +232,7 @@ struct ThreadView: View {
                 jumpToEntry(id, token: jump.token)
             }
         }
-        .onChange(of: thread.heyLifeBeforeEntry, initial: true) { _, wake in
+        .onChange(of: thread.heyLifeBeforeEntry?.id, initial: true) { _, wake in
             guard wake != nil else { return }
             thread.keepsBottomOnGrowth = true
             position.scrollTo(edge: .bottom)

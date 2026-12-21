@@ -8,8 +8,9 @@ import LifeWire
 /// - A state moves only on its own wake's events: an entry moves an ask only when its `wakeStart` is one of the ask's
 ///   wakes (an older entry landing after a newer wake leaves the newer wake as it is; audit F3).
 /// - No timer claims "Listening": only a wake does, and the join gap ends it (`advance`).
-/// - Every wake ends in an entry's outcome or an end reason; with no news at all, `noNews` after
-///   `HeyLifeState.noNewsAfter`.
+/// - Every wake ends in an entry's outcome or an end reason; with no news at all, `noNews` once
+///   `HeyLifeState.noNewsAfter` passed after its join window closed (a long monologue is not news missed).
+/// - An entry only moves an ask forward: under way, then answered or ended; a stale read never takes one back.
 public struct HeyLifeAsks: Equatable, Sendable {
     /// How far a returned wake start may sit from the one posted: the server keeps it to the millisecond.
     static let matchTolerance: TimeInterval = 0.5
@@ -40,14 +41,25 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks = Array(asks.suffix(Self.kept))
     }
 
-    /// Life's entries as read: each moves only the ask holding its wake start, and only forward from what the phone
-    /// guessed (an entry's outcome beats a phone-local end).
+    /// Life's entries as read: each moves only the ask holding its wake start, and only forward. Any entry beats
+    /// what the phone guessed (an entry's outcome beats a phone-local end); an answered or ended entry is never taken
+    /// back to under way by an older copy of it (a cached push, a stale page).
     public mutating func received(_ entries: [ThreadWireEntry]) {
         for entry in entries {
             guard let start = entry.wakeStart,
                 let index = asks.firstIndex(where: { $0.wakes.contains { Self.isSame($0.start, start) } })
             else { continue }
-            asks[index].phase = Self.phase(of: entry)
+            let next = Self.phase(of: entry)
+            if Self.rank(next) >= Self.rank(asks[index].phase) { asks[index].phase = next }
+        }
+    }
+
+    /// How far along a phase is: before any entry, under way, then the entry's outcome.
+    private static func rank(_ phase: HeyLifeState.Phase) -> Int {
+        switch phase {
+        case .listening, .transcribing, .ended: 0
+        case .answering: 1
+        case .answered, .entryEnded: 2
         }
     }
 
@@ -61,12 +73,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[index].phase = .ended(end)
     }
 
-    /// Time passed: a closed join gap ends "Listening", and a wake with no news past `HeyLifeState.noNewsAfter`
-    /// ends in `noNews`.
+    /// Time passed: a closed join gap ends "Listening", and an ask with no news `HeyLifeState.noNewsAfter` past its
+    /// join window ends in `noNews`.
     public mutating func advance(to now: Date) {
         for index in asks.indices where asks[index].isBeforeEntry {
-            let lastWake = asks[index].wakes.map(\.end).max() ?? asks[index].joinsUntil
-            if now >= lastWake.addingTimeInterval(HeyLifeState.noNewsAfter) {
+            if now >= asks[index].joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter) {
                 asks[index].phase = .ended(.noNews)
             } else if now >= asks[index].joinsUntil {
                 asks[index].phase = .transcribing
@@ -78,8 +89,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
     public var nextChange: Date? {
         asks.flatMap { ask -> [Date] in
             guard ask.isBeforeEntry else { return [] }
-            let lastWake = ask.wakes.map(\.end).max() ?? ask.joinsUntil
-            let noNews = lastWake.addingTimeInterval(HeyLifeState.noNewsAfter)
+            let noNews = ask.joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter)
             return ask.phase == .listening ? [ask.joinsUntil, noNews] : [noNews]
         }.min()
     }

@@ -42,10 +42,39 @@ private func entry(
     #expect(asks.shown?.phase == .listening)
     asks.advance(to: t0.addingTimeInterval(16))
     #expect(asks.shown?.phase == .transcribing)
-    #expect(asks.nextChange == t0.addingTimeInterval(1 + HeyLifeState.noNewsAfter))
-    asks.advance(to: t0.addingTimeInterval(1 + HeyLifeState.noNewsAfter))
+    // No news is counted from the join window's close, not from the wake.
+    #expect(asks.nextChange == t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter))
+    asks.advance(to: t0.addingTimeInterval(15.9 + HeyLifeState.noNewsAfter))
+    #expect(asks.shown?.phase == .transcribing)
+    asks.advance(to: t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter))
     #expect(asks.shown?.phase == .ended(.noNews))
     #expect(asks.nextChange == nil)
+}
+
+@Test func aLongMonologueWithASlowEntryIsNotNoNews() throws {
+    // He keeps talking 60 s after the wake (a second wake extends it), then Life's entry takes 67 s more.
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.heard(wake(14), joinGap: 15)
+    asks.heard(wake(28), joinGap: 15)
+    asks.advance(to: t0.addingTimeInterval(44 + 67))
+    #expect(asks.shown?.phase == .transcribing)
+    asks.received([try entry(9, at: 111, wakeStart: 0)])
+    #expect(asks.shown?.phase == .answering(entry: 9, step: nil))
+}
+
+@Test func anEntryOnlyMovesItsAskForward() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.received([try entry(7, at: 20, wakeStart: 0, answer: "Done.")])
+    // An older copy of the same entry (a cached push, a stale page) never takes it back to under way.
+    asks.received([try entry(7, at: 20, wakeStart: 0, step: ("Checking", "mail"))])
+    #expect(asks.shown?.phase == .answered(entry: 7, firstLine: "Done."))
+    // A step under way replaces an earlier step.
+    asks.heard(wake(100), joinGap: 15)
+    asks.received([try entry(8, at: 120, wakeStart: 100, step: ("Reading", "mail"))])
+    asks.received([try entry(8, at: 120, wakeStart: 100, step: ("Writing", "the reply"))])
+    #expect(asks.shown?.phase == .answering(entry: 8, step: "Writing the reply"))
 }
 
 @Test func aWakeInsideTheJoinGapExtendsTheAskAndOneOutsideStartsANewOneShownNewest() throws {
@@ -151,12 +180,35 @@ private func entry(
     let clock = Mutex(t0)
     let thread = LifeThread(api: FakeLife(), cache: nil, now: { clock.withLock { $0 } })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
-    clock.withLock { $0 = t0.addingTimeInterval(1 + HeyLifeState.noNewsAfter) }
+    clock.withLock { $0 = t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter) }
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     #expect(thread.heyLife.shown?.phase == .ended(.noNews))
     #expect(thread.heyLifeBeforeEntry == nil)
     thread.startOver()
     #expect(thread.heyLife.shown == nil)
+}
+
+@MainActor @Test func aRestoredWakeWhoseEntryIsCachedSettlesAtOnce() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0.addingTimeInterval(40) })
+    thread.adopt([try entry(4, at: 20, wakeStart: 0, answer: "Done.")])
+    // A cold "On it." tap restores the wake after its entry already landed.
+    thread.noteSpokenWake(start: t0, end: t0)
+    #expect(thread.heyLifeBeforeEntry == nil)
+    #expect(thread.heyLife.shown?.phase == .answered(entry: 4, firstLine: "Done."))
+}
+
+@MainActor @Test func aNewEntryWithNoWakeStartWhileAnAskWaitsIsTracedWithIdsOnly() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    var traced: [[String: String]] = []
+    thread.traceHeyLife = { traced.append($0) }
+    thread.adopt([try entry(1, at: -60)])
+    #expect(traced.isEmpty)
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    // An old entry seen again is not traced; a new one with no wake start is, and the wake's own entry is not.
+    thread.adopt([try entry(1, at: -60), try entry(2, at: 5)])
+    #expect(traced == [["entry": "2", "sinceWakeS": "5.0"]])
+    thread.adopt([try entry(3, at: 6, wakeStart: 0)])
+    #expect(traced.count == 1)
 }
 
 // MARK: The wire

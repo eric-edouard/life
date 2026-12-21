@@ -197,6 +197,7 @@ final class LifeStore {
             }
         }
         thread.traceAsk = { appEvent("life.ask", $0) }
+        thread.traceHeyLife = { appEvent("wake.entry_unmatched", $0) }
         self.cache = cache
         cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))
         self.now = now
@@ -316,7 +317,11 @@ final class LifeStore {
     /// opens straight to its live state. With Life out of reach now, no answer comes of it until Life is back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
-        if isOutOfReach { thread.endSpokenWake(isOffline ? .offline : .macNotAnswering, wakeStart: start) }
+        // Ended at once: kept, a cold tap would restore it as listening.
+        if isOutOfReach {
+            thread.endSpokenWake(isOffline ? .offline : .macNotAnswering, wakeStart: start)
+            return
+        }
         if let endpoint = tokens.load()?.endpoint {
             ThreadNotificationCache.keepPendingWake(
                 PendingSpokenWakeRecord(

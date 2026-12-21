@@ -75,10 +75,10 @@ struct ThreadNotificationCacheTests {
         #expect(
             ThreadNotificationCache.readPendingWake(
                 origin: origin, clientID: "c1", from: defaults,
-                now: now.addingTimeInterval(179)) != nil)
+                now: now.addingTimeInterval(199)) != nil)
         #expect(
             ThreadNotificationCache.readPendingWake(
                 origin: origin, clientID: "c1", from: defaults,
-                now: now.addingTimeInterval(181)) == nil)
+                now: now.addingTimeInterval(201)) == nil)
     }
 }

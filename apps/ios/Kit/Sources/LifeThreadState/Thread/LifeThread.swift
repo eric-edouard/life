@@ -132,6 +132,8 @@ public final class LifeThread {
     public var askJoinGap: TimeInterval = 15
     /// The newest ask no longer waits on its entry: its entry landed or it ended.
     @ObservationIgnored public var onSpokenWakeSettled: (() -> Void)?
+    /// A new entry that could be the waiting ask's but carries no wake start: counts wakes Life never matched.
+    @ObservationIgnored public var traceHeyLife: (([String: String]) -> Void)?
     @ObservationIgnored private var heyLifeChange: Task<Void, Never>?
 
     public var scroll = ThreadScroll()
@@ -197,6 +199,7 @@ public final class LifeThread {
     private var wire: [ThreadWireEntry] {
         didSet {
             invalidateTimeline()
+            traceUnmatchedSpokenEntries(new: wire, old: oldValue)
             heyLife.received(wire)
         }
     }
@@ -546,7 +549,25 @@ public final class LifeThread {
     /// or an end. `start` and `end` as posted.
     public func noteSpokenWake(start: Date, end: Date) {
         heyLife.heard(.init(start: start, end: max(start, end)), joinGap: askJoinGap)
+        // A restored wake whose entry is already cached settles at once.
+        heyLife.received(wire)
         heyLife.advance(to: now())
+    }
+
+    /// Logs each newly landed top-level entry with no wake start, not one of this phone's own asks, from around the
+    /// waiting ask's first wake on: a spoken ask Life heard without matching the phone's wake mark. Ids and seconds only.
+    private func traceUnmatchedSpokenEntries(new: [ThreadWireEntry], old: [ThreadWireEntry]) {
+        guard let ask = heyLifeBeforeEntry, let firstWake = ask.wakes.first?.start else { return }
+        let known = Set(old.map(\.id))
+        let mine = Set(pending.map(\.key))
+        for entry in new
+        where !known.contains(entry.id) && entry.follows == nil && entry.wakeStart == nil
+            && !(entry.askKey.map(mine.contains) ?? false) && entry.at >= firstWake.addingTimeInterval(-10)
+        {
+            traceHeyLife?([
+                "entry": "\(entry.id)", "sinceWakeS": String(format: "%.1f", entry.at.timeIntervalSince(firstWake)),
+            ])
+        }
     }
 
     /// The phone knows no answer will come of this wake (`wakeStart`), or of the newest ask when it has none.

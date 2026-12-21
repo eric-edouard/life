@@ -32,7 +32,8 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         case ended(HeyLifeEnd)
     }
 
-    /// How long a wake waits with no entry for it before the phone says it heard nothing back (`noNews`).
+    /// How long an ask waits with no entry for it, once its join window closed, before the phone says it heard nothing
+    /// back (`noNews`).
     public static let noNewsAfter: TimeInterval = 180
 
     public let id: UUID
