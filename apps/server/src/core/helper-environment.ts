@@ -54,7 +54,7 @@ export const windowsGitBashEnvValueOf = (
   exists: (file: string) => boolean = existsSync
 ): string | undefined => {
   const trimmed = current?.trim();
-  if (trimmed && exists(trimmed)) {
+  if (trimmed !== undefined && trimmed.length > 0 && exists(trimmed)) {
     return trimmed;
   }
   return windowsBundledGitBashOf(appDir, exists);
@@ -105,7 +105,7 @@ if (IS_COMPILED_HELPER && process.platform === "win32" && isMainThread) {
     process.env.CLAUDE_CODE_GIT_BASH_PATH,
     exe
   );
-  if (gitBash) {
+  if (gitBash !== undefined && gitBash.length > 0) {
     process.env.CLAUDE_CODE_GIT_BASH_PATH = gitBash;
   }
   const startingPath = process.env.PATH;
@@ -121,7 +121,7 @@ if (IS_COMPILED_HELPER && process.platform === "win32" && isMainThread) {
     process.exit(child.exitCode ?? 1);
   }
 }
-if (!process.env.LIFE_CODE_DIR && IS_COMPILED_HELPER) {
+if ((process.env.LIFE_CODE_DIR ?? "").length === 0 && IS_COMPILED_HELPER) {
   throw new Error(
     "Life's helper runs from Life.app only; by hand, use `bun life` in a checkout"
   );
