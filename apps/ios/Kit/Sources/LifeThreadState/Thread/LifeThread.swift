@@ -853,6 +853,11 @@ public final class LifeThread {
             words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
     }
 
+    /// Stops listening and cancels a local "Hey Life" ask bubble before Life has an entry for it.
+    public func cancelHeyLife(ask id: UUID) {
+        heyLife.cancel(ask: id)
+    }
+
     /// Ask about the open item or matter.
     @discardableResult public func tell(
         about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []

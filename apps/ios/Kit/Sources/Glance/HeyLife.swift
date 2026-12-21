@@ -144,6 +144,11 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         sent == nil && isContinuation != true && words != nil && (phase == .listening || phase == .transcribing)
     }
 
+    /// Whether his tap may stop listening and cancel this ask before Life has an entry for it.
+    public var canCancel: Bool {
+        sent == nil && (phase == .listening || phase == .transcribing)
+    }
+
     /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
     public var hasEntry: Bool {
         switch phase {

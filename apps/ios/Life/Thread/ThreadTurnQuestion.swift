@@ -18,6 +18,8 @@ struct ThreadTurnQuestion: View {
     var heyLife: HeyLifePresentation?
     /// His tap sends the live words he sees as his ask now: shown while there are live words and no entry.
     var heyLifeSend: (() -> Void)?
+    /// His tap stops listening and cancels the local ask before Life has an entry for it.
+    var heyLifeCancel: (() -> Void)?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
@@ -65,7 +67,9 @@ struct ThreadTurnQuestion: View {
                 }
             }
             .font(.ownerMessage).foregroundStyle(foreground)
-            if let heyLife { HeyLifeStatus(shown: heyLife, foreground: foreground, send: heyLifeSend) }
+            if let heyLife {
+                HeyLifeStatus(shown: heyLife, foreground: foreground, send: heyLifeSend, cancel: heyLifeCancel)
+            }
         }
         .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
         .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
@@ -140,6 +144,7 @@ private struct HeyLifeStatus: View {
     let shown: HeyLifePresentation
     let foreground: Color
     var send: (() -> Void)?
+    var cancel: (() -> Void)?
 
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -158,11 +163,19 @@ private struct HeyLifeStatus: View {
                     // The action's screen, by the same link the Lock Screen opens.
                     ActionPill(title: action.label, isFilled: false) { openURL(shown.link) }
                         .transition(.opacity)
-                } else if let send {
-                    // The words he sees, verbatim, go as his ask now: he needn't wait for his pause.
-                    ActionPill(title: "Send", isFilled: false, action: send)
-                        .accessibilityHint("Sends these words to Life now")
-                        .transition(.opacity)
+                } else if send != nil || cancel != nil {
+                    // The words he sees go as his ask now on Send; Cancel stops listening immediately.
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        if let send {
+                            ActionPill(title: "Send", isFilled: false, action: send)
+                                .accessibilityHint("Sends these words to Life now")
+                        }
+                        if let cancel {
+                            ActionPill(title: "Cancel", isFilled: false, action: cancel)
+                                .accessibilityHint("Stops listening and cancels this request")
+                        }
+                    }
+                    .transition(.opacity)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

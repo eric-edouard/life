@@ -9,12 +9,14 @@ import SwiftUI
 struct HeyLifeBubble: View {
     let ask: HeyLifeState
     var send: (() -> Void)?
+    var cancel: (() -> Void)?
 
     var body: some View {
         // Never `.waiting`: its "Waiting for a connection" is a typed ask's, and the status inside says where this is.
         let shown = HeyLifePresentation(ask)
         // His words so far once the computer previews them (`HeyLifePresentation.words`).
         ThreadTurnQuestion(
-            words: shown.words ?? "Hey Life…", heyLife: shown, heyLifeSend: ask.canSend ? send : nil)
+            words: shown.words ?? "Hey Life…", heyLife: shown, heyLifeSend: ask.canSend ? send : nil,
+            heyLifeCancel: ask.canCancel ? cancel : nil)
     }
 }

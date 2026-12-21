@@ -447,6 +447,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
+    /// His tap stopped listening and canceled the local ask `ask` before Life had an entry for it.
+    public mutating func cancel(ask: UUID) {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }),
+            tracked[index].active != nil,
+            tracked[index].entries.allSatisfy({ $0.entryId == nil && !$0.isTapOrVerified })
+        else { return }
+        tracked.remove(at: index)
+        rebuildProjected()
+    }
+
     /// Live preview words for `ask` with the exact captured audio bounds `[start, end]` of the snapshot that produced
     /// them. Ignores already-covered or out-of-order snapshots; replaces corrections in place for the active interval.
     public mutating func heard(words: String, start: Date, end: Date, ask: UUID) {
