@@ -1,0 +1,27 @@
+# Hey Life from first syllable through follow-ups [DRAFTING]
+
+Created: 2026-12-21
+Updated: 2026-12-21
+Branch: t3/hey-life-continuity-plan
+PRs: #4340, #4347, remaining work pending
+
+## Outcome
+
+A short question is visible from its first words. An answer can arrive while a later utterance is still being heard. The phone keeps that speech visible and the host handles each verified instruction once. A provisional transcript never grants authority. Ship live on main with focused proof and measure real use. No parallel legacy path, shadow mode or new provider.
+
+## Milestones
+
+- [ ] Opening · Retain a bounded, volatile tail of timestamped live pendant pages before asynchronous detection in CaptureStore and HeyLifeLiveWords. Seed preview once from pages intersecting the wake onward, deduplicate concurrent delivery, exclude historical catch-up and unbounded timestamps, clear across pairing, source, permission or capture changes. Keep dictation exclusions and existing destinations. Trim the leading page at the wake boundary or exclude pre-wake audio before submission. Test a whole short question in the triggering page, delayed detection, overlapping pages, reset, stale and missing timestamps.
+- [ ] Continuity · Separate active speech from an earlier answer in HeyLifeAsks, LifeThread, LifeApp and Activity. Keep a stable wake identity and track successive speech intervals within it. A new wake cannot be settled by an older result. Keep a pending continuation visible when a previous entry settles. Match confirmed text to the covered interval only, retain newer tentative words, replace corrections in place, never append a repeated final or reassign a draft. Use existing wake times and entry IDs where sufficient. If the phone lacks the covered boundary, carry a server-confirmed capture end through the shared wire on both hosts. Never infer it from entry arrival or string similarity. Test stale pushes, offline recovery, two quick wakes, a continuation without a wake, refusal, cancellation, timeout, answer during speech and late final in both orders. End only the corresponding activity. Show listening, transcribing and answering truthfully across the thread and Live Activity. Offer continued speech only while accepted.
+- [ ] Speaker · Trace short-turn refusal through voice-server excerpts, identity, decide and watcher. Reuse adjacent clean speech from the same verified diarized speaker in the same recording to improve evidence for short fragments only when the target itself has matching acoustic evidence. Keep existing thresholds, margins, duration requirements for verification, enrollment and independent wake checks. Never infer identity from timing, nearby owner speech or speaker label alone. Different, mixed, unknown, disputed, insufficient or cross-recording evidence stays unverified. Cover short confirmed owner, guest between owner turns, speaker change, overlap, silence, ambiguous and missing evidence. If safe evidence is unavailable, preserve refusal and report the gap. No automatic training.
+- [ ] Hands-free · Review and integrate #4340 with opening capture. Verify the actual submitted words and wake, reject unverified stretches, deduplicate tap, automatic and archive arrivals. Keep later speech as follow-up. Test slow verdict, disconnect, late result and same-recording tail. Keep earlier conversation discoverable by wake time or recording reference across paths for agent-directed lookback. No automatic history injection, prompt version change or extra model.
+- [ ] Turn end · Integrate existing Smart Turn live work with pause and re-arm. Check very short speech mostly inside the detector interval, thinking pause, resumed speech, missing model and noisy input. Word display and verification must survive an early cut. Keep the existing silence fallback on model failure.
+- [ ] Upload · Integrate existing wake priority work. Check a wake arriving behind backlog, dictation priority, retries, cancellation and eventual ordinary upload without page loss or double acknowledgement.
+- [ ] Reveal · Reuse #4347. Verify composer and bubble share the reveal, corrections stay stable and Reduce Motion works. Check the actual Lock Screen transition separately, including long text.
+- [ ] Delivery · Review integrated changes and ship through the normal door. Check host and iPhone build identities against landed commits. Compare real wake to first words, speech end to entry and answer, refusals, duplicates and later speech retained. Use counts and timestamps only. Report platform and observation gaps separately.
+
+## Sequence and safeguards
+
+Fable reviews this plan. Neon handles remaining implementation. Reconcile existing branches before editing. Keep phone audio and hands-free changes ordered, with one writer per file. Independent speaker and upload work may proceed separately. Review each exact head with ponytail ultra and unhobble, including an independent review for Strict paths. Keep each landing safe on its own. Never loosen authority, new outbound data, sends or retention. Preserve raw capture and ordinary verified handling on failures. No migration. Use synthetic fixtures, focused Swift and Bun tests, build touched targets where available and check shared host behavior on macOS and Windows. Fix forward on main. A merged change alone does not establish device success.
+
+Next action is independent review of revision 1 against the actual consumers.
