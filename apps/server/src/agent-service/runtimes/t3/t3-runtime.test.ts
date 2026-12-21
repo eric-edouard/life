@@ -651,3 +651,116 @@ test("stopping a turn while a queued steer run is pending ends cleanly without h
   expect(end.ok).toBe(false);
   expect(end.why).toBe("cancelled");
 });
+
+test("queued steer already running before first run ends does not drop immediate words", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const updates: string[] = [];
+  const run = await rt.talk(agent(), null, "go", (u) => {
+    if (u.kind === "words") updates.push(u.text);
+  });
+  f.run("life-main-id_1", "id_2", "running");
+  expect(await rt.steer("life-main-id_1", "follow up")).toBe(true);
+  const steeredMessageId = String(
+    dispatched(f, "message.dispatch").at(-1)?.messageId
+  );
+
+  // `run_2` is already observed as `running` BEFORE `run_1` completes, and sends words before any further `run.updated`.
+  f.run("life-main-id_1", steeredMessageId, "running", 2);
+  f.item("life-main-id_1", {
+    id: "w1",
+    text: "First.",
+    type: "assistant_message",
+  });
+  f.run("life-main-id_1", "id_2", "completed");
+  f.item("life-main-id_1", {
+    id: "w2",
+    runId: "run_2",
+    text: "Immediate second.",
+    type: "assistant_message",
+  });
+  f.run("life-main-id_1", steeredMessageId, "completed", 2);
+
+  const end = await run.ended;
+  expect(end.ok).toBe(true);
+  expect(updates.join("")).toBe("First.\n\nImmediate second.");
+});
+
+test("cancelled queued steer reports cancelled instead of first run success, and reconnect snapshot replays both completed runs", async () => {
+  // 1. Cancelled queued steer before first run completes.
+  const f1 = fakeT3();
+  const rt1 = t3RuntimeOf(f1.deps);
+  const run1 = await rt1.talk(agent(), null, "go", () => undefined);
+  f1.run("life-main-id_1", "id_2", "running");
+  expect(await rt1.steer("life-main-id_1", "follow up")).toBe(true);
+  const steeredId1 = String(
+    dispatched(f1, "message.dispatch").at(-1)?.messageId
+  );
+  f1.run("life-main-id_1", steeredId1, "queued", 2);
+  f1.run("life-main-id_1", steeredId1, "cancelled", 2);
+  f1.run("life-main-id_1", "id_2", "completed");
+  const end1 = await run1.ended;
+  expect(end1.ok).toBe(false);
+  expect(end1.why).toBe("cancelled");
+
+  // 2. Single reconnect snapshot carrying both completed runs preserves the follow-up answer.
+  const f2 = fakeT3();
+  const rt2 = t3RuntimeOf(f2.deps);
+  const words2: string[] = [];
+  const run2 = await rt2.talk(agent(), null, "go", (u) => {
+    if (u.kind === "words") words2.push(u.text);
+  });
+  f2.run("life-main-id_1", "id_2", "running");
+  expect(await rt2.steer("life-main-id_1", "follow up")).toBe(true);
+  const steeredId2 = String(
+    dispatched(f2, "message.dispatch").at(-1)?.messageId
+  );
+  f2.play("life-main-id_1", {
+    kind: "snapshot",
+    projection: {
+      providerTurns: [],
+      runs: [
+        {
+          activeAttemptId: "att_1",
+          id: "run_1",
+          ordinal: 1,
+          startedAt: "2026-01-01T00:00:00.000Z",
+          status: "completed",
+          threadId: "life-main-id_1",
+          userMessageId: "id_2",
+        },
+        {
+          activeAttemptId: "att_2",
+          id: "run_2",
+          ordinal: 2,
+          startedAt: "2026-01-01T00:00:05.000Z",
+          status: "completed",
+          threadId: "life-main-id_1",
+          userMessageId: steeredId2,
+        },
+      ],
+      subagents: [],
+      turnItems: [
+        {
+          id: "w1",
+          providerTurnId: "pt_1",
+          runId: "run_1",
+          status: "completed",
+          text: "First.",
+          type: "assistant_message",
+        },
+        {
+          id: "w2",
+          providerTurnId: "pt_2",
+          runId: "run_2",
+          status: "completed",
+          text: "Recovered second.",
+          type: "assistant_message",
+        },
+      ],
+    },
+  });
+  const end2 = await run2.ended;
+  expect(end2.ok).toBe(true);
+  expect(words2.join("")).toBe("First.\n\nRecovered second.");
+});

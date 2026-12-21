@@ -481,14 +481,12 @@ export async function runT3Turn(
   };
 
   /** The waiting follower when a run of the turn was started (his words, the spending line), until it adopts one. */
-  /** Message ids dispatched via `steer_active`, and any separate T3 runs queued for them (`runId -> status`). */
+  /** Message ids dispatched via `steer_active`, and any separate T3 runs created for them (`runId -> latest T3Run`). */
   const steeredMessages = new Set<string>();
-  const queuedSteerRuns = new Map<string, string>();
-  const nextQueuedSteerRunId = () =>
-    [...queuedSteerRuns.entries()].find(
-      ([id, status]) =>
-        !IS_RUN_END.has(status) && !followers.some((f) => f.runId === id)
-    )?.[0];
+  const queuedSteerRuns = new Map<string, T3Run>();
+  const followedSteerRuns = new Set<string>();
+  const nextQueuedSteerRun = () =>
+    [...queuedSteerRuns.values()].find((run) => !followedSteerRuns.has(run.id));
 
   let startingFrom: number | undefined;
   /** Ends a waiting turn once no task owes it a result, no queued steer run is pending, and no run is due. */
@@ -504,7 +502,7 @@ export async function runT3Turn(
       startingFrom === undefined &&
       followers.at(-1)?.runId === undefined &&
       !tasks.isOwed() &&
-      nextQueuedSteerRunId() === undefined
+      nextQueuedSteerRun() === undefined
     ) {
       finish(waiting);
     }
@@ -512,6 +510,8 @@ export async function runT3Turn(
 
   /** Whether the root stream's item is being heard: its end is judged once, after all of it. */
   let isHearingRoot = false;
+  /** True while `onStreamItem` is replaying a full snapshot (new followers pushed mid-loop will hear it too). */
+  let isHearingSnapshot = false;
   const tasks = delegatedTasksOf({
     changed: () => {
       if (!isHearingRoot) {
@@ -587,14 +587,23 @@ export async function runT3Turn(
     if (end.usage) {
       doneUsages.push(end.usage);
     }
-    const queuedId = nextQueuedSteerRunId();
-    if (isStopping || (!tasks.isOwed() && queuedId === undefined)) {
+    const queuedRun = nextQueuedSteerRun();
+    if (isStopping || (!tasks.isOwed() && queuedRun === undefined)) {
       finish(end);
       return;
     }
     waiting = end;
-    if (queuedId !== undefined) {
-      followRun((run: T3Run) => run.id === queuedId);
+    if (queuedRun !== undefined) {
+      followedSteerRuns.add(queuedRun.id);
+      const follower = followRun((run: T3Run) => run.id === queuedRun.id);
+      // Outside a snapshot (which the live `followers` loop will feed to this follower next),
+      // replay the already-observed run row so immediate words or terminal status are never missed.
+      if (!isHearingSnapshot) {
+        follower.hear({
+          event: { payload: queuedRun, type: "run.updated" },
+          kind: "event",
+        });
+      }
       return;
     }
     let next: string | undefined;
@@ -611,29 +620,29 @@ export async function runT3Turn(
   let lastWordsRun: number | undefined;
   const followRun = (of: string | ((run: T3Run) => boolean)) => {
     const n = followers.length;
-    followers.push(
-      runFollowerOf(of, {
-        begun: () => begun.resolve(),
-        ended: runEnded,
-        toolStarted,
-        update: (u: Update) => {
-          if (u.kind === "words") {
-            const apart =
-              lastWordsRun !== undefined && lastWordsRun !== n ? "\n\n" : "";
-            lastWordsRun = n;
-            onUpdate({ ...u, text: apart + u.text });
-            return;
-          }
-          onUpdate(u);
-        },
-        used: (usage) => {
-          ownUsd =
-            doneUsd +
-            deps.usdOf(modelSelection.instanceId, modelSelection.model, usage);
-          spend();
-        },
-      })
-    );
+    const follower = runFollowerOf(of, {
+      begun: () => begun.resolve(),
+      ended: runEnded,
+      toolStarted,
+      update: (u: Update) => {
+        if (u.kind === "words") {
+          const apart =
+            lastWordsRun !== undefined && lastWordsRun !== n ? "\n\n" : "";
+          lastWordsRun = n;
+          onUpdate({ ...u, text: apart + u.text });
+          return;
+        }
+        onUpdate(u);
+      },
+      used: (usage) => {
+        ownUsd =
+          doneUsd +
+          deps.usdOf(modelSelection.instanceId, modelSelection.model, usage);
+        spend();
+      },
+    });
+    followers.push(follower);
+    return follower;
   };
 
   followRun(messageId);
@@ -662,7 +671,12 @@ export async function runT3Turn(
     },
     stopping: () => {
       isStopping = true;
-      if (waiting && runId() === undefined) {
+      const current = runId();
+      if (
+        waiting &&
+        (current === undefined ||
+          queuedSteerRuns.get(current)?.status === "queued")
+      ) {
         finish({ ...waiting, ok: false, why: "cancelled" });
       }
     },
@@ -723,6 +737,7 @@ export async function runT3Turn(
       return;
     }
     isHearingRoot = true;
+    isHearingSnapshot = item.kind === "snapshot";
     try {
       // Its tasks first, so a run's end in the same snapshot is judged on their latest rows.
       const itemRuns =
@@ -736,7 +751,7 @@ export async function runT3Turn(
           steeredMessages.has(run.userMessageId) ||
           queuedSteerRuns.has(run.id)
         ) {
-          queuedSteerRuns.set(run.id, run.status);
+          queuedSteerRuns.set(run.id, run);
         }
       }
       messageRuns =
@@ -753,6 +768,7 @@ export async function runT3Turn(
       ownTasks(item);
     } finally {
       isHearingRoot = false;
+      isHearingSnapshot = false;
     }
     endIfOwedNothing();
   };
