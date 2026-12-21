@@ -70,7 +70,8 @@ const ESCAPES: Record<string, string> = {
   "<": "&lt;",
   ">": "&gt;",
 };
-export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+export const esc = (s: string) =>
+  s.replaceAll(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
 
 const TABLE = `role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"`;
 const row = (style: string, inner: string) =>

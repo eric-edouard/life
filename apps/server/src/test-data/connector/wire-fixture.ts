@@ -14,7 +14,7 @@ const LIFE_WIRE = join(import.meta.dir, "../../../../../fixtures/wire/life");
 function steady(value: unknown) {
   const seen = new Map<string, string>();
   const ids = (s: string) =>
-    s.replace(/\b(dec|agt|entry|ins)_[0-9a-f]{12}\b/g, (m) => {
+    s.replaceAll(/\b(dec|agt|entry|ins)_[0-9a-f]{12}\b/g, (m) => {
       if (!seen.has(m)) {
         seen.set(
           m,
@@ -25,7 +25,7 @@ function steady(value: unknown) {
     });
   const seenVersions = new Map<string, string>();
   const versions = (s: string) =>
-    s.replace(
+    s.replaceAll(
       /"(cardVersion|remainderCardVersion)":"([0-9a-f]{16})"/g,
       (_, k, v) => {
         if (!seenVersions.has(v)) {
@@ -36,7 +36,7 @@ function steady(value: unknown) {
     );
   // Every instant is one: the fixture checks the shape, not when the test ran.
   const instants = (s: string) =>
-    s.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "2026-11-18T10:00:00.000Z");
+    s.replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "2026-11-18T10:00:00.000Z");
   return JSON.parse(versions(instants(ids(JSON.stringify(value)))));
 }
 

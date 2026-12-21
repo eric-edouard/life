@@ -439,7 +439,7 @@ export const readTitledChatLines = (
       t.key,
       sendSources.filter((s) => s.name === t.source)
     );
-    const title = redact(t.title).replace(/\s+/gu, " ").trim();
+    const title = redact(t.title).replaceAll(/\s+/gu, " ").trim();
     const suffix = takes.length > 0 ? ` ${takes.join(" ")}` : "";
     return `(matched chat: ${t.source} ${t.key} "${title}", last ${t.lastDate}${suffix})`;
   });
@@ -587,7 +587,7 @@ export async function repliesOwed(
     at: e.at,
     id: e.id,
     kind: "reply",
-    line: `- ${e.id} ${localDate(e.at)} reply owed: ${namedSenderOf(e, people)} wrote "${clip(redact(e.text).replace(/\s+/g, " "), 200)}" (\`chats --chat ${e.chat}\`)`,
+    line: `- ${e.id} ${localDate(e.at)} reply owed: ${namedSenderOf(e, people)} wrote "${clip(redact(e.text).replaceAll(/\s+/g, " "), 200)}" (\`chats --chat ${e.chat}\`)`,
     person: people.resolve(e.sender, e.source) ?? undefined,
     said: localDate(e.at),
   }));

@@ -63,13 +63,13 @@ function param(header: string, name: string) {
 /** The bytes of `s` in `encoding` (base64 or "b", quoted-printable or "q", else as is). */
 function bytesOf(s: string, encoding: string): Buffer {
   if (encoding === "base64" || encoding === "b") {
-    return Buffer.from(s.replace(/\s+/g, ""), "base64");
+    return Buffer.from(s.replaceAll(/\s+/g, ""), "base64");
   }
   if (encoding === "quoted-printable" || encoding === "q") {
     return Buffer.from(
       s
-        .replace(/[=]\r?\n/g, "")
-        .replace(/[=]([0-9A-Fa-f]{2})/g, (_, h: string) =>
+        .replaceAll(/[=]\r?\n/g, "")
+        .replaceAll(/[=]([0-9A-Fa-f]{2})/g, (_, h: string) =>
           String.fromCharCode(Number.parseInt(h, 16))
         ),
       "latin1"
@@ -283,8 +283,8 @@ const MAX_VISIBLE_PEEK = 256;
 
 const normalizeSpaces = (text: string): string =>
   text
-    .replace(/[ \t\u00a0]+/gu, " ")
-    .replace(/\s*\n\s*/gu, "\n")
+    .replaceAll(/[ \t\u00a0]+/gu, " ")
+    .replaceAll(/\s*\n\s*/gu, "\n")
     .trim();
 
 const stripBangQuotes = (text: string): string =>
@@ -303,7 +303,7 @@ const joinMultilineTags = (text: string): string =>
   text.replace(
     MULTILINE_TAG,
     (_m, name: string, attrs: string) =>
-      `<${name}${attrs.replace(/\s*\r?\n\s*/gu, " ").trimEnd()}>`
+      `<${name}${attrs.replaceAll(/\s*\r?\n\s*/gu, " ").trimEnd()}>`
   );
 
 type LineKind = "forward" | "none" | "reply";
@@ -576,7 +576,7 @@ const htmlSegmentsToText = (clean: string): string => {
 /** Converts HTML mail to its own words: strips comments, `>` lines, and reply quote containers (plus sibling attributions) while keeping forwards. */
 const htmlToOwnWords = (html: string): string => {
   const clean = stripBangQuotes(
-    joinMultilineTags(html).replace(/<!--[\s\S]*?-->/gu, " ")
+    joinMultilineTags(html).replaceAll(/<!--[\s\S]*?-->/gu, " ")
   );
   return ownWordsOf(htmlSegmentsToText(clean));
 };
@@ -627,7 +627,9 @@ const hasClosingIn = (rest: string, opened: ReadonlySet<string>): boolean => {
 
 const isHtmlMail = (text: string): boolean => {
   const noBang = normalizeSpaces(
-    stripBangQuotes(joinMultilineTags(text).replace(/<!--[\s\S]*?-->/gu, " "))
+    stripBangQuotes(
+      joinMultilineTags(text).replaceAll(/<!--[\s\S]*?-->/gu, " ")
+    )
   );
   const own = ownWordsOf(noBang);
   if (hasMarkedQuoteTag(own)) {

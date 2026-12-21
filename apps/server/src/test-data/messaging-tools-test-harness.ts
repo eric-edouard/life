@@ -292,7 +292,7 @@ export const toolAnswerOf = async (
 
 /** An answer with each sealed token as one placeholder (each seal takes a fresh IV). */
 export const steadyTokens = (a: unknown) =>
-  JSON.parse(JSON.stringify(a).replace(/cf_[\w-]+/g, "cf_token"));
+  JSON.parse(JSON.stringify(a).replaceAll(/cf_[\w-]+/g, "cf_token"));
 
 export const ARGS: Record<string, Record<string, unknown>> = {
   change_local_chat_state: {

@@ -60,7 +60,7 @@ const kitCardDraft =
 // A kind is drawn only when a view of the app references it.
 const views = readAppViews();
 const camel = (k: string) =>
-  k.replace(/[ :_-]+(.)/g, (_, c: string) => c.toUpperCase());
+  k.replaceAll(/[ :_-]+(.)/g, (_, c: string) => c.toUpperCase());
 const word = (k: string) => new RegExp(`\\b${camel(k)}\\b`, "i");
 const isDraftField = (list: string) => list === "draft field";
 const lacks = (list: string, kind: string): string[] => {

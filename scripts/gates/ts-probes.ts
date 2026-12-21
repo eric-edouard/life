@@ -25,6 +25,6 @@ if (!probe) {
   else
     for (const row of JSON.parse(result.stdout || "[]"))
       console.log(
-        `${row.file}:${row.range.start.line + 1}:${row.text.replace(/\s*\n\s*/g, " ")}`
+        `${row.file}:${row.range.start.line + 1}:${row.text.replaceAll(/\s*\n\s*/g, " ")}`
       );
 }

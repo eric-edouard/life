@@ -198,8 +198,8 @@ const identifier = /^[A-Z]+[a-z]+[A-Z]\S*$/;
 const shownWordsOf = (swift: string) =>
   [
     ...swiftCodeOf(swift)
-      .replace(/^.*@Parameter\(title:.*$/gm, "")
-      .replace(/^\s*static let title: LocalizedStringResource.*$/gm, "")
+      .replaceAll(/^.*@Parameter\(title:.*$/gm, "")
+      .replaceAll(/^\s*static let title: LocalizedStringResource.*$/gm, "")
       .matchAll(quoted),
   ]
     .map(([, word]) => word as string)
@@ -253,8 +253,8 @@ test("the chat marks say Mark as read and Mark as unread, never Mark read", () =
     Object.entries(files).flatMap(([file, swift]) =>
       [
         ...swiftCodeOf(swift)
-          .replace(/^.*@Parameter\(title:.*$/gm, "")
-          .replace(/^\s*static let title: LocalizedStringResource.*$/gm, "")
+          .replaceAll(/^.*@Parameter\(title:.*$/gm, "")
+          .replaceAll(/^\s*static let title: LocalizedStringResource.*$/gm, "")
           .matchAll(quoted),
       ]
         .filter(([, word]) => retiredMarks.test(word as string))

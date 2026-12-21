@@ -484,7 +484,7 @@ const rowRewritesOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
     const text = CURSOR_WRITES.reduce(
       (left, cursor) => left.replaceAll(cursor, ""),
-      (textOf(node) ?? "").replace(/\s+/g, " ")
+      (textOf(node) ?? "").replaceAll(/\s+/g, " ")
     );
     return ROW_REWRITE.test(text) ? [text] : [];
   });

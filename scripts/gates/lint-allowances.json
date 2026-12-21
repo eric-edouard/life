@@ -229,7 +229,6 @@
     "unicorn/prefer-set-size": "style",
     "unicorn/prefer-single-call": "style",
     "unicorn/prefer-spread": "style",
-    "unicorn/prefer-string-replace-all": "style",
     "unicorn/prefer-string-slice": "style",
     "unicorn/prefer-string-starts-ends-with": "style",
     "unicorn/prefer-string-trim-start-end": "style",

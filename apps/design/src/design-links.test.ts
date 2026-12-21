@@ -61,7 +61,7 @@ function checkLink(from: string, href: string) {
       .map((t) =>
         t.text
           .toLowerCase()
-          .replace(/[^\p{L}\p{N}_ -]/gu, "")
+          .replaceAll(/[^\p{L}\p{N}_ -]/gu, "")
           .replaceAll(" ", "-")
       );
     if (headings.includes(fragment)) {

@@ -46,14 +46,14 @@ const LATIN_ENTITIES: Record<string, string> = Object.fromEntries([
 /** `html`'s text: comments, styles, scripts and the head dropped, block ends as line breaks, tags removed, entities read. */
 export const htmlTextOf = (html: string): string =>
   html
-    .replace(/<!--[\s\S]*?-->/gu, " ")
-    .replace(/<(style|script|head)[\s\S]*?<\/\1>/giu, " ")
-    .replace(
+    .replaceAll(/<!--[\s\S]*?-->/gu, " ")
+    .replaceAll(/<(style|script|head)[\s\S]*?<\/\1>/giu, " ")
+    .replaceAll(
       /<(br|\/p|\/div|\/tr|\/li|\/h\d)(?:[^>"']|"[^"]*"|'[^']*')*>/giu,
       "\n"
     )
-    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/gu, " ")
-    .replace(/&#(x?)([0-9a-f]+);/gi, (entity, x: string, n: string) => {
+    .replaceAll(/<(?:[^>"']|"[^"]*"|'[^']*')+>/gu, " ")
+    .replaceAll(/&#(x?)([0-9a-f]+);/gi, (entity, x: string, n: string) => {
       const code = Number.parseInt(n, x ? 16 : 10);
       return Number.isInteger(code) &&
         code >= 0 &&
@@ -61,7 +61,7 @@ export const htmlTextOf = (html: string): string =>
         ? String.fromCodePoint(code)
         : entity;
     })
-    .replace(
+    .replaceAll(
       /&(\w+);/g,
       (m, name: string) =>
         ENTITIES[name.toLowerCase()] ??

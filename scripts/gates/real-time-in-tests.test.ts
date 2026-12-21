@@ -124,11 +124,11 @@ listedTest(
     )) {
       const code = readFileSync(join(LIFE_CODE_DIR, f), "utf8").replace(
         COMMENT,
-        (c) => c.replace(/[^\n]/gu, " ")
+        (c) => c.replaceAll(/[^\n]/gu, " ")
       );
       const hits = [...code.matchAll(REAL_TIME)].map(
         (m) =>
-          `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replace(/\s+/gu, "")}`
+          `${f}:${code.slice(0, m.index).split("\n").length}: ${m[0].replaceAll(/\s+/gu, "")}`
       );
       if (hits.length > 0) {
         counts[f] = hits.length;

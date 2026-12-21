@@ -113,7 +113,7 @@ export function typedRequestOf(
   typed: { draft: MessageDraft; name: string },
   now: Date
 ) {
-  const flat = typed.name.replace(/\s+/g, " ").trim();
+  const flat = typed.name.replaceAll(/\s+/g, " ").trim();
   const name =
     flat.length > TYPED_NAME_MAX
       ? `${sliceWellFormedOf(flat, TYPED_NAME_MAX - 1)}…`

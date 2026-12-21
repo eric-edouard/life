@@ -381,7 +381,7 @@ try {
     const shotError = await screenshot(
       sim,
       "primary",
-      join(shots, `${n}-${step.name.replace(/\W+/gu, "-")}.png`)
+      join(shots, `${n}-${step.name.replaceAll(/\W+/gu, "-")}.png`)
     ).then(
       () => null,
       (error_: Error) => `no screenshot: ${error_.message}`

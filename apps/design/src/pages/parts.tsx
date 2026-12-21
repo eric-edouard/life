@@ -41,7 +41,7 @@ export function StatusChip({ status }: { status: SyncStatus }) {
 }
 
 export const slugOf = (group: string) =>
-  group.toLowerCase().replace(/\W+/g, "-");
+  group.toLowerCase().replaceAll(/\W+/g, "-");
 export const kindHrefOf = (page: ShownKindPage) =>
   `#/in-code/${slugOf(page.group)}/${encodeURIComponent(page.kind)}`;
 

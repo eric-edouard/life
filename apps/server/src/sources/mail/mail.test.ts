@@ -17,7 +17,7 @@ import { mailRoot } from "./mail-lookup";
 import { emlxPart, ownWordsOf, parseEmlx } from "./mail-mime";
 
 const emlx = (message: string) => {
-  const bytes = Buffer.from(message.replace(/\n/g, "\r\n"), "utf8");
+  const bytes = Buffer.from(message.replaceAll("\n", "\r\n"), "utf8");
   return Buffer.concat([
     Buffer.from(`${bytes.length}\n`),
     bytes,

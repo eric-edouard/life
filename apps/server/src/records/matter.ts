@@ -80,7 +80,7 @@ export const isAnswerWord = (text: string): boolean => {
   const normalized = text
     .replaceAll("’", "'")
     .replace(EDGE_NOISE, "")
-    .replace(/\s+/g, " ")
+    .replaceAll(/\s+/g, " ")
     .toLowerCase();
   return normalized.length === 0 || ANSWER_WORDS.has(normalized);
 };

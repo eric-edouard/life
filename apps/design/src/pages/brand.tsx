@@ -9,7 +9,7 @@ import tokens from "../../../../assets/brand/tokens.css?raw";
 const declared = [...tokens.matchAll(/^\s*--([a-z0-9-]+):\s*([^;]+);/gm)].map(
   ([, name = "", value = ""]) => ({
     name,
-    value: value.replace(/\s+/g, " "),
+    value: value.replaceAll(/\s+/g, " "),
   })
 );
 const DARK_LIGHT = /^light-dark\((.+),\s*(.+)\)$/;

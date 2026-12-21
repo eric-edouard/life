@@ -24,7 +24,7 @@ const not = (a: Truth): Truth => (a === null ? null : !a);
 function withoutDebug(expression: string): Truth {
   const tokens =
     expression
-      .replace(/\b\w+\([^()]*\)/g, "unknown")
+      .replaceAll(/\b\w+\([^()]*\)/g, "unknown")
       .match(/&&|\|\||!|\(|\)|\w+|\S/g) ?? [];
   let at = 0;
   const atom = (): Truth => {

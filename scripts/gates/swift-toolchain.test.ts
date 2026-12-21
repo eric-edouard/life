@@ -194,7 +194,7 @@ export function macRulesBrokenIn(file: string, text: string) {
   ) {
     return [];
   }
-  const code = swiftCodeOf(text).replace(/<\w+:\s*Decodable>/g, "<T>");
+  const code = swiftCodeOf(text).replaceAll(/<\w+:\s*Decodable>/g, "<T>");
   const allowed = MAC_EXCEPTIONS[file];
   return [WIRE_SHAPE, RUNS_A_PROCESS].flatMap((rule) =>
     [...code.matchAll(new RegExp(rule, "g"))]
@@ -342,7 +342,7 @@ test("split Kit targets have compiler-enforced one-way responsibilities", () => 
         name,
         [
           ...(body ?? "")
-            .replace(
+            .replaceAll(
               /\.product\(\s*name: "(\w+)",\s*package: "[\w-]+"\s*\)/g,
               '"$1"'
             )

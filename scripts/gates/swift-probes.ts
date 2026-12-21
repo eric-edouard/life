@@ -75,7 +75,7 @@ runFindingGate(() => {
     }[];
     for (const row of rows) {
       console.log(
-        `${row.file}:${row.range.start.line + 1}:${row.text.replace(/\s+/g, " ")}`
+        `${row.file}:${row.range.start.line + 1}:${row.text.replaceAll(/\s+/g, " ")}`
       );
     }
   } else {

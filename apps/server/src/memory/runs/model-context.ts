@@ -73,7 +73,10 @@ export function refContext(
     ],
     projects: truth.projects.map((p) => ({
       area: p.area,
-      description: p.notes.split("\n\n")[0]?.replace(/\s+/g, " ").slice(0, 300),
+      description: p.notes
+        .split("\n\n")[0]
+        ?.replaceAll(/\s+/g, " ")
+        .slice(0, 300),
       name: p.name,
       people: p.people.map((id) => parties.find((x) => x.id === id)?.name),
       ref: `project:${p.id}`,

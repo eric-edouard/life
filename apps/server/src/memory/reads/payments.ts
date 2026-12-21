@@ -86,8 +86,8 @@ export const euros = (n: number) => {
 export const paymentWordsOf = (p: Payment) => ({
   account: paymentAccountOf(p.account),
   category: p.category,
-  merchant: clip(redact(p.merchant.replace(/\s+/gu, " ")), 80),
-  note: p.note ? clip(redact(p.note.replace(/\s+/gu, " ")), 120) : null,
+  merchant: clip(redact(p.merchant.replaceAll(/\s+/gu, " ")), 80),
+  note: p.note ? clip(redact(p.note.replaceAll(/\s+/gu, " ")), 120) : null,
 });
 
 /** What was paid, in one line: how much, to whom, its account, its category, what it was. The merchant is a third party's words: clipped. */

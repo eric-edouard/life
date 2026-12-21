@@ -56,9 +56,9 @@ export function readComponentOverview() {
   );
   const views = repoFiles(LIFE_CODE_DIR, [APP, LIFE_UI], [".swift"]).flatMap(
     (file) => {
-      const source = read(file).replace(
+      const source = read(file).replaceAll(
         /^#if [^\n]+\n[\s\S]*?^#endif/gm,
-        (block) => block.replace(/^ {4}/gm, "")
+        (block) => block.replaceAll(/^ {4}/gm, "")
       );
       return [...source.matchAll(APP_VIEW)]
         .filter((match) => launchHosts[swiftPath(file)] !== match[1])

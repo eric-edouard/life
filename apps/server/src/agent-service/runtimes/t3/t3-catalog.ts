@@ -212,7 +212,7 @@ function setupRefusalOf(
           "claudemaxsubscription",
           "claudemax5xsubscription",
           "claudemax20xsubscription",
-        ].includes(type.toLowerCase().replace(/[\s_-]+/g, ""));
+        ].includes(type.toLowerCase().replaceAll(/[\s_-]+/g, ""));
   if (
     accounts.length !== 1 ||
     account?.instanceId !== id ||

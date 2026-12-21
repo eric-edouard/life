@@ -17,7 +17,7 @@ const MAIL_ADDRESSES = /[^\s<>,;"]+@[^\s<>,;"]+/g;
 export const extractMailAddresses = (...headers: (string | undefined)[]) =>
   headers.join(",").toLowerCase().match(MAIL_ADDRESSES) ?? [];
 export const normalizeMessageId = (header: string | null | undefined) =>
-  (header ?? "").trim().replace(/^<|>$/g, "");
+  (header ?? "").trim().replaceAll(/^<|>$/g, "");
 export const normalizedRecipientsOf = (raw: string | null | undefined) =>
   (raw ?? "")
     .toLowerCase()

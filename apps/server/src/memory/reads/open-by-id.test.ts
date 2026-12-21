@@ -162,7 +162,7 @@ test("evidence-message-readable: opening a message ref shows resolved sender, re
         : { kind: "person" as const, name: ref, ref },
     refOf: (ref: string) => ref,
     resolve: (handle: string) =>
-      handle.replace(/\s+/g, "") === "+66810000099" ? "person:nora" : null,
+      handle.replaceAll(/\s+/g, "") === "+66810000099" ? "person:nora" : null,
   };
   const reads = {
     ...readsOnce(),

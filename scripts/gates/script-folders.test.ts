@@ -100,7 +100,7 @@ const NAMING = [
 const scriptPathsIn = (text: string) =>
   [
     ...text
-      .replace(/\$\{?[A-Z_]+\}?\//g, " ")
+      .replaceAll(/\$\{?[A-Z_]+\}?\//g, " ")
       .matchAll(/(?<![\w./-])scripts\/[\w./-]*\w/g),
   ]
     .map((m) => m[0])

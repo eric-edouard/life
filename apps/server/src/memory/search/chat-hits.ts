@@ -124,7 +124,7 @@ export async function mailHits(
       const body = e.chatName
         ? e.text.slice(e.text.indexOf("\n") + 1 || e.text.length)
         : e.text;
-      return `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${unitTitle(e)}" ${focus(redact(body), words, MAIL_MAX).replace(/\s*\n\s*/g, " / ")}`;
+      return `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${unitTitle(e)}" ${focus(redact(body), words, MAIL_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
     }),
   ];
 }

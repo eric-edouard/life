@@ -14,7 +14,7 @@ const ACCOUNT_CHARS = 40;
 export const paymentAccountOf = (
   account: string | null | undefined
 ): string | undefined => {
-  const clean = account?.replace(/\s+/gu, " ").trim();
+  const clean = account?.replaceAll(/\s+/gu, " ").trim();
   if (clean === undefined || clean.length === 0) {
     return undefined;
   }

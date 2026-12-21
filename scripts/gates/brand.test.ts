@@ -69,7 +69,7 @@ test("the app's colours are tokens.css's, light and dark", async (): Promise<voi
 // The light page inside Life's window (the invite's mail) copies the light theme's tokens under the camelCase of their name (`ai` is
 // `--ai`).
 const kebab = (name: string) =>
-  name.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
+  name.replaceAll(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
 
 test("the app's light tokens are tokens.css's", async (): Promise<void> => {
   const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");

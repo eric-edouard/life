@@ -202,7 +202,7 @@ async function refuseForeignBinaries(dir: string, paths: string[]) {
 /** The sha512 integrity the lockfile pins for `name@version`, as bytes; a refusal when it pins none. Pure. */
 export function lockIntegrityOf(lock: string, name: string, version: string) {
   const spec = `${name}@${version}`;
-  const escaped = spec.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
+  const escaped = spec.replaceAll(/[.*+?^${}()|[\]\\/]/gu, "\\$&");
   const found = new RegExp(
     `^  '?${escaped}'?:\\n    resolution: \\{integrity: sha512-([A-Za-z0-9+/=]+)\\}`,
     "mu"

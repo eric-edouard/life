@@ -44,7 +44,7 @@ export const RELATION_WORDS: {
 const keyOf = (s: string) =>
   withoutMarks(s)
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
+    .replaceAll(/[^a-z0-9]+/g, " ")
     .trim();
 /** His own possessive before it: "my father", "mon père". */
 const MINE = /^(?:my|mon|ma|mes) /;

@@ -84,7 +84,7 @@ export const clip = (s: string, max = SUMMARY_MAX) => {
 
 /** `s` on one line (its whitespace runs flattened), cut at a word within `max` characters. */
 export const oneLineOf = (s: string, max: number) =>
-  clip(s.replace(/\s+/g, " ").trim(), max);
+  clip(s.replaceAll(/\s+/g, " ").trim(), max);
 
 /** A reaction target quote, absent after every word was cut. */
 export const reactionQuoteOf = (onText?: string) =>

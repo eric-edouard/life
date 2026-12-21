@@ -29,7 +29,7 @@ const masterOf = (db: Database) =>
     .all()
     .map((r) => ({
       ...r,
-      sql: r.sql?.replace(/\s+/g, " ").trim() ?? null,
+      sql: r.sql?.replaceAll(/\s+/g, " ").trim() ?? null,
     }));
 
 const schemaOf = (open: (dir: string) => Database) => {

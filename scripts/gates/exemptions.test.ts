@@ -71,11 +71,11 @@ test("exemptions: past due and a due moved later are found", () => {
 const normSql = (text: string) =>
   text
     .toLowerCase()
-    .replace(/\s+/g, " ")
-    .replace(/if not exists /g, "")
-    .replace(/create unique /g, "create ")
-    .replace(/ ?\( ?/g, " (")
-    .replace(/ ?, ?/g, ", ");
+    .replaceAll(/\s+/g, " ")
+    .replaceAll("if not exists ", "")
+    .replaceAll("create unique ", "create ")
+    .replaceAll(/ ?\( ?/g, " (")
+    .replaceAll(/ ?, ?/g, ", ");
 
 const DDL =
   /create\s+(?:unique\s+)?(index|table)\s+(?:if\s+not\s+exists\s+)?(?!if\s+not\s)(\w+)(\s+on\s+\w+\s*\([^)]*\))?/gi;

@@ -165,7 +165,7 @@ function takeOverStale(temp: string, path: string, owner: string): boolean {
 export function takeOwned(path: string, note?: string): string | null {
   const owner = randomBytes(12).toString("hex");
   const temp = `${path}.${process.pid}.${owner}.tmp`;
-  const cleanNote = (note ?? "").replace(/[\r\n]+/g, " ");
+  const cleanNote = (note ?? "").replaceAll(/[\r\n]+/g, " ");
   try {
     writeFileSync(temp, [String(process.pid), cleanNote, owner].join("\n"), {
       flag: "wx",
