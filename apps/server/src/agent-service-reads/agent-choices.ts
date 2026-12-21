@@ -112,3 +112,59 @@ export function withReasoningOf<
     ? { ...s, options: [...(s.options ?? []), { id: reasoning.id, value }] }
     : s;
 }
+
+/**
+ * His defaults (his words of 19 Dec 2026), in order, for what he set none of: Claude on Opus 5.5 at medium effort, Codex
+ * on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each names T3's driver, so every account of that provider
+ * ("Codex 2" too) has it, and counts only while T3's catalog lists that model and those options on the instance
+ * (`builtInOf`); Life adds none T3 doesn't offer.
+ */
+const BUILT_IN_SELECTIONS: readonly {
+  driver: string;
+  /** The model's T3 id; not named `model`, which only the model stamp's callers may set to a literal. */
+  modelId: string;
+  options?: SelectionOption[];
+}[] = [
+  {
+    driver: "claudeAgent",
+    modelId: "claude-opus-5-5",
+    options: [{ id: "effort", value: "medium" }],
+  },
+  {
+    driver: "codex",
+    modelId: "gpt-6.3-astra",
+    options: [{ id: "reasoningEffort", value: "medium" }],
+  },
+  { driver: "pi", modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
+];
+
+/**
+ * His built-in default for `instanceId` (with none, the first in his order on any instance T3 lists, in T3's order),
+ * on the instance it holds for, when T3's catalog lists it there now.
+ */
+export function builtInOf(instanceId?: string, choices = readAgentChoices()) {
+  const instances = (choices?.instances ?? []).filter(
+    (i) => instanceId === undefined || i.instanceId === instanceId
+  );
+  for (const b of BUILT_IN_SELECTIONS) {
+    const on = instances.find((i) => {
+      const model =
+        i.driver === b.driver
+          ? i.models.find((m) => m.id === b.modelId)
+          : undefined;
+      return (
+        model !== undefined &&
+        (b.options ?? []).every(
+          (o) =>
+            model.options
+              .find((c) => c.id === o.id)
+              ?.values?.some((v) => v.id === o.value) === true
+        )
+      );
+    });
+    if (on !== undefined) {
+      return { ...b, instanceId: on.instanceId };
+    }
+  }
+  return undefined;
+}

@@ -20,12 +20,14 @@ import type {
   WaitFilter,
 } from "../records/registered-agent";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
-import { readAgentChoices, withReasoningOf } from "./agent-choices";
+import { builtInOf, withReasoningOf } from "./agent-choices";
 import { isOldShape, NOT_MIGRATED } from "./agent-service-shape";
 import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "./owner-request-assignment-reads";
+
+export { builtInOf } from "./agent-choices";
 
 // Every read of the agent service's store (`LIFE_STATE_DIR/agent-service/agent-service.sqlite`), its rows' shapes and the rules worked out from
 // them: the agent service reads through these, and host reads the store read-only (`readAgentServiceStore`), so the agent service off or its store
@@ -553,62 +555,6 @@ export function readStartFacts(
   };
 }
 
-/**
- * His defaults (his words of 19 Dec 2026), in order, for what he set none of: Claude on Opus 5.5 at medium effort, Codex
- * on GPT-6.3-Astra at medium, Pi on DeepSeek V4.1 (1214). Each names T3's driver, so every account of that provider
- * ("Codex 2" too) has it, and counts only while T3's catalog lists that model and those options on the instance
- * (`builtInOf`); Life adds none T3 doesn't offer.
- */
-export const BUILT_IN_SELECTIONS: readonly {
-  driver: string;
-  /** The model's T3 id; not named `model`, which only the model stamp's callers may set to a literal. */
-  modelId: string;
-  options?: SelectionOption[];
-}[] = [
-  {
-    driver: "claudeAgent",
-    modelId: "claude-opus-5-5",
-    options: [{ id: "effort", value: "medium" }],
-  },
-  {
-    driver: "codex",
-    modelId: "gpt-6.3-astra",
-    options: [{ id: "reasoningEffort", value: "medium" }],
-  },
-  { driver: "pi", modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
-];
-
-/**
- * His built-in default for `instanceId` (with none, the first in his order on any instance T3 lists, in T3's order),
- * on the instance it holds for, when T3's catalog lists it there now.
- */
-export function builtInOf(instanceId?: string, choices = readAgentChoices()) {
-  const instances = (choices?.instances ?? []).filter(
-    (i) => instanceId === undefined || i.instanceId === instanceId
-  );
-  for (const b of BUILT_IN_SELECTIONS) {
-    const on = instances.find((i) => {
-      const model =
-        i.driver === b.driver
-          ? i.models.find((m) => m.id === b.modelId)
-          : undefined;
-      return (
-        model !== undefined &&
-        (b.options ?? []).every(
-          (o) =>
-            model.options
-              .find((c) => c.id === o.id)
-              ?.values?.some((v) => v.id === o.value) === true
-        )
-      );
-    });
-    if (on !== undefined) {
-      return { ...b, instanceId: on.instanceId };
-    }
-  }
-  return undefined;
-}
-
 /** A built-in default as a setting reads (`model`, not the constant's `modelId`). */
 const selectionOfBuiltIn = (b: ReturnType<typeof builtInOf>) =>
   b && { instanceId: b.instanceId, model: b.modelId, options: b.options };
@@ -626,10 +572,51 @@ function settingOf(role?: AgentRole | null) {
     ? undefined
     : {
         instanceId: provider,
-        setupProvider: provider,
         model: undefined,
         options: undefined,
+        setupProvider: provider,
       };
+}
+
+type NamedSelection = {
+  instanceId: string;
+  model?: string | undefined;
+  options?: SelectionOption[] | undefined;
+};
+
+function resolvedModelAndOptionsOf(
+  c: Pick<AgentChange, "model" | "options">,
+  instanceId: string,
+  named: NamedSelection[]
+): { model: string | null; options?: SelectionOption[] } {
+  const own = settings().agentService?.instanceDefaults?.[instanceId];
+  const model =
+    c.model ??
+    named.find((n) => typeof n.model === "string")?.model ??
+    own?.model;
+  const builtIn = model === undefined ? builtInOf(instanceId) : undefined;
+  const options =
+    c.options ??
+    named.find((n) => n.options !== undefined)?.options ??
+    own?.options ??
+    builtIn?.options;
+  return {
+    model: model ?? builtIn?.modelId ?? null,
+    ...(options ? { options } : {}),
+  };
+}
+
+function setupProviderFor(
+  set: ReturnType<typeof settingOf>,
+  scoped: ReturnType<typeof scopeSelectionOf>,
+  instanceId: string
+) {
+  return set &&
+    "setupProvider" in set &&
+    !scoped &&
+    set.instanceId === instanceId
+    ? { setupProvider: set.setupProvider }
+    : {};
 }
 
 /**
@@ -650,28 +637,14 @@ export function selectionOf(
   if (instanceId === undefined || instanceId === "") {
     return undefined;
   }
-  const named = [scoped, set].filter((n) => n?.instanceId === instanceId);
-  const own = settings().agentService?.instanceDefaults?.[instanceId];
-  const model =
-    c.model ??
-    named.find((n) => typeof n?.model === "string")?.model ??
-    own?.model;
-  const builtIn = model === undefined ? builtInOf(instanceId) : undefined;
-  const options =
-    c.options ??
-    named.find((n) => n?.options !== undefined)?.options ??
-    own?.options ??
-    builtIn?.options;
+  const named: NamedSelection[] = [scoped, set].filter(
+    (n): n is NonNullable<typeof n> =>
+      n !== undefined && n.instanceId === instanceId
+  );
   return {
     instanceId,
-    ...(set &&
-    "setupProvider" in set &&
-    !scoped &&
-    set.instanceId === instanceId
-      ? { setupProvider: set.setupProvider }
-      : {}),
-    model: model ?? builtIn?.modelId ?? null,
-    ...(options ? { options } : {}),
+    ...setupProviderFor(set, scoped, instanceId),
+    ...resolvedModelAndOptionsOf(c, instanceId, named),
   };
 }
 
