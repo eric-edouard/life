@@ -281,7 +281,17 @@ test("read_day exposes already-processed voice units on both sides of a midnight
   });
   appendJsonl(path1, Unit, [u1]);
   appendJsonl(path2, Unit, [u2]);
-  buildIndex([], INDEX, {}, [{ unit: u1 }, { unit: u2 }]);
+  buildIndex(
+    [],
+    INDEX,
+    {
+      corrections: [],
+      live: new Set(),
+      retired: new Map(),
+      standing: new Map(),
+    },
+    [{ unit: u1 }, { unit: u2 }]
+  );
   try {
     expect(await readDay(day1)).toContain("unit_1111111111aa");
     expect(await readDay(day2)).toContain("unit_2222222222bb");

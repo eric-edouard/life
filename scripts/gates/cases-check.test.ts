@@ -294,7 +294,7 @@ describe("cases-check post-snapshot promotion deferral", () => {
         }
         const out = execSyncResult(["git", ...args], { cwd: f.repoRoot });
         return {
-          ok: out.code === 0 && out.killed !== true,
+          ok: out.code === 0 && out.killed === undefined,
           stdout: out.stdout,
         };
       },

@@ -104,7 +104,7 @@ interface GhResult {
 const sh = (
   cmd: string[],
   cwd: string,
-  extra: Record<string, string> = {}
+  extra: Record<string, string | undefined> = {}
 ): { code: number; out: string } => {
   const res = execSyncResult(cmd, { cwd, env: { ...ENV, ...extra } });
   return { code: res.code, out: `${res.stdout}${res.stderr}` };
