@@ -317,9 +317,6 @@ struct OnboardingFlowView: View {
                 if display.showsUpdateSection {
                     OmiUpdateSection(isPairing: true).appears(Motion.arrives)
                 }
-                if pendantPairing == .paired {
-                    PendantTranscriptionPrompt().appears(Motion.arrives)
-                }
                 if let pendantKind, pendantPairing != .paired,
                     pairingFailure?.needsBluetoothSettings != true, pairingFailure != .bluetoothUnsupported
                 {
@@ -501,6 +498,9 @@ struct OnboardingFlowView: View {
             VStack(spacing: Metrics.Spacing.l) {
                 OwnerVoiceInvitation(isOnboarding: true)
                 pendantConfirmation
+                if capture.hasKnownPendant {
+                    PendantTranscriptionPrompt()
+                }
             }
             .stageElement(isPresented: stageVisible, order: 2, direction: transitionDirection)
 
