@@ -19,7 +19,8 @@ Production has been stuck at `392c79706e` for 21+ hours while batch `9db7ca48b37
   validated the frozen snapshot against the owner's live `OWNER_DATA_DIR/docs/evals/cases/`, where newer PRs on `main`
   had added regression cases whose tests only exist after `9db7ca48b377`. Cherry-picking those post-snapshot commits
   dragged unrelated new code into the pinned batch (breaking Round 4) and took ~25–30 min per round, during which more
-  PRs landed and added more cases.
+  PRs landed and added more cases. At 13:37Z, cherry-picking `#4345` onto `9db7ca48b377` conflicted, forcing the batch
+  to fall back to `d8db4af1ad567` on `main`.
 - Rounds 3–6 each triggered a fresh approval of 79–80 verifier files back to `production` because `pickOnto` in
   `promotion-candidate.ts` called `git commit-tree` with current wall-clock timestamps, minting new commit SHAs for
   previously picked commits on every round so `approved.candidate` was never in `git rev-list --first-parent
@@ -27,62 +28,101 @@ Production has been stuck at `392c79706e` for 21+ hours while batch `9db7ca48b37
 - Round 4's approval thread stalled and `APPROVAL_WAIT_HOURS = 4` froze promotion for 4 hours (07:54–11:54 UTC) when
   healthy approvals finish in 2–3 minutes.
 
+## Plan review (Astra, reshape, `305a3373a9`) and resolutions
+
+- **Blocker 1 (D1 could excuse deleted coverage):** Restricted deferral strictly to promotion runs
+  (`Bun.env.LIFE_PROMOTION_GROUPS` non-empty), replaced `gitText` with a checked helper `{ ok, stdout }` that fails
+  closed on any Git error or shallow repository (`git rev-parse --is-shallow-repository !== "false"`), and check
+  `git log -1 -S<id> HEAD -- apps/server/src apps/ios/Kit/Tests apps/ios/LifeWire/Tests apps/mac/Tests
+  apps/voice-quiet/Tests` across all eligible test roots (catching moved server tests and renamed Swift tests).
+- **Blocker 2 (D1 input matrix & audit validation):** Kept audit validation completely independent (a missing audit file
+  always fails, even when the test is deferred). Validated `origin/main` using the exact same path-eligibility,
+  moved-server-test, renamed-Swift-test, and legacy-path-normalization rules as `HEAD`. Expanded the explicit input
+  matrix and test plan to cover all 10 classes.
+- **Blocker 3 (current batch `9db7ca48b377`):** At 13:37Z the live batch fell back to `d8db4af1ad567` on `main` (which
+  already includes `b5e7c3d565`). If Round 8 promotes, the next batch picks up D1–D3; if Round 8 escalates (at the
+  8-round cap), M3 verifies `tools/promote.sh status` after landing on `main` and resumes promotion so the next fresh
+  batch immediately includes D1 (and once promoted, `production` activates D2 and D3).
+- **D2 & D3 test notes:** Forward `env` in `promotion-rehearsal-fixture.ts` (which currently drops it), force distinct
+  timestamps across rounds so the deterministic-pick test cannot pass accidentally in the same second, test reordered
+  picks falling back to full approval, and test D3's exact timeout/relaunch/stale-token/escalation/failed-launch paths.
+
 ## Decisions
 
-### D1: Defer post-snapshot regression cases in `scripts/gates/cases-check.ts`
+### D1: Defer post-snapshot regression-case test checks during promotion (`scripts/gates/cases-check.ts`)
 
-When `cases-check.ts` runs against a checkout behind `origin/main` (such as a pinned promotion candidate):
-- A `status: "test"` case is **deferred** (skipped with a single stdout note, not failed) if and only if ALL four hold:
-  1. The case is not held in `HEAD` (`!isHeld`).
-  2. `HEAD` is not `origin/main` (checked via `git rev-parse HEAD` !== `git rev-parse origin/main`).
-  3. `origin/main` already holds `id` in `check` (`git show origin/main:<check>` contains `id`).
-  4. `id` never existed in `HEAD`'s history for `check` (`git log -1 -S<id> HEAD -- <check>` is empty).
-- When deferred, both the missing-test check and the missing-audit check for that post-snapshot case are skipped (a
-  post-snapshot case's audit/test belong to a later batch).
-- Input classes reaching the filter:
-  1. **Old case held in `HEAD`** → checked normally (including audit file & schema).
-  2. **Old case whose test was deleted in `HEAD`** → `git log -1 -S<id> HEAD -- <check>` is non-empty → **FAILS** (invariant preserved).
-  3. **New case added in a PR not yet on `origin/main`** → `origin/main:<check>` does not contain `id` → **FAILS** if test or audit is missing (invariant preserved).
-  4. **New case added on `origin/main` after a pinned snapshot `HEAD`** → not in `HEAD`, never in `HEAD`'s history, already held on `origin/main` → **DEFERRED** (does not fail pinned snapshot).
-  5. **Malformed JSON / invalid schema / `pending` or `facts` case** → checked normally; never deferred.
-  6. **Git command failure or timeout** → fails closed (not deferred, reports the problem as before).
+Only when `Boolean(Bun.env.LIFE_PROMOTION_GROUPS?.trim())` is true (promotion's local candidate check):
+- Audit validation (`textOf(join(OWNER_DATA_DIR, c.audit)) === null`) stays completely independent and always fails if
+  missing.
+- For a `status: "test"` case that is not held in `HEAD` (`!isHeld`), defer **only** the missing-test failure (print a
+  one-line `cases: deferred <file> (added on main after this snapshot)` note to stdout) if and only if ALL hold:
+  1. Git history is complete (`git rev-parse --is-shallow-repository` succeeds with `"false"`).
+  2. Normalized `check` is a valid eligible test path (non-null, no `".."` path segment, under `apps/server/src/`,
+     `apps/ios/Kit/Tests/`, `apps/ios/LifeWire/Tests/`, `apps/mac/Tests/`, or `apps/voice-quiet/Tests/`).
+  3. `origin/main` holds `id` under the exact same eligibility rules as `HEAD`:
+     - For `apps/server/src/`: `git show origin/main:<check>` contains `id`, OR `git grep -F --name-only <id>
+       origin/main -- 'apps/server/src/*.test.ts' 'apps/server/src/**/*.test.ts'` succeeds with a match.
+     - For Swift test roots: `git show origin/main:<check>` contains `id`, OR (when `origin/main:<check>` is absent)
+       listing `*Tests.swift` in `dirname(check)` on `origin/main` via `git ls-tree --name-only origin/main
+       <dirname>/` finds a file whose `git show origin/main:<dir>/<name>` satisfies `hasSwiftCaseMarker(text, id)`.
+  4. `id` NEVER appeared in `HEAD`'s history under any eligible test root:
+     `git log -1 -S<id> HEAD -- apps/server/src apps/ios/Kit/Tests apps/ios/LifeWire/Tests apps/mac/Tests
+     apps/voice-quiet/Tests` exits 0 AND returns empty stdout.
+- Any Git command failure, non-zero exit (where 0 is required), or timeout fails closed (never defers).
+- Full input matrix (every class tested in `scripts/gates/cases-check.test.ts`):
+  1. Ordinary non-promotion run (`LIFE_PROMOTION_GROUPS` unset), even when `HEAD !== origin/main` → **never defers** (fails).
+  2. Promotion run, case held in `HEAD` → passes.
+  3. Promotion run, old case deleted from `HEAD` (same path, moved server test, or renamed Swift test) → `git log -S`
+     finds it in `HEAD` → **fails**.
+  4. Promotion run, case added on `origin/main` after `HEAD` (direct path, moved server test, renamed Swift test,
+     normalized legacy `apps/voice/apps/` or `apps/mac-quiet/` path) → **defers** (exits 0, logs note).
+  5. Promotion run, unsupported test path containing `id` on `origin/main` (e.g. `docs/note.md` or `../escape`) → **fails**.
+  6. Promotion run, `status: "pending"` with `check: null` → checked normally (passes if valid, fails if non-null).
+  7. Promotion run, `status: "facts"` or `status: "scenario"` → never deferred; checked normally.
+  8. Promotion run, malformed JSON or invalid schema → fails.
+  9. Promotion run, post-snapshot case with missing audit file → **fails** (audit stays independent).
+  10. Promotion run, shallow repository or Git failure → **fails closed**.
 
-### D2: Make `pickOnto` deterministic in `scripts/doors/promotion-candidate.ts`
+### D2: Make `pickOnto` deterministic (`scripts/doors/promotion-candidate.ts` + `promotion-io.ts`)
 
+- Add an optional 4th `env?: Env` parameter to `Io.git` / `gitIn` (and forward it in `promotion-rehearsal-fixture.ts`).
 - In `pickOnto(io, onto, fix)`, read `fix`'s author & committer identity and ISO timestamps via
-  `git log -1 --format=%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI <fix>` and pass them as `GIT_AUTHOR_*` / `GIT_COMMITTER_*`
-  environment variables to `git commit-tree` (adding an optional 4th `env?: Env` parameter to `Io.git` in
-  `promotion-io.ts`).
+  `git log -1 --format=%an%x1f%ae%x1f%aI%x1f%cn%x1f%ce%x1f%cI <fix>` and pass `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`,
+  `GIT_AUTHOR_DATE`, `GIT_COMMITTER_NAME`, `GIT_COMMITTER_EMAIL`, `GIT_COMMITTER_DATE` to `git commit-tree`.
 - Result: picking `[fix1, fix2]` onto `pin` produces the exact same commit SHA for `fix1` as picking `[fix1]` onto
-  `pin`, so the previous round's `approved.candidate` stays in `git rev-list --first-parent base..candidate`.
-- `approvalScopeOf` in `promotion-approval.ts` needs **zero** weakening of its `--first-parent` security boundary:
-  - Appended non-verifier fixes → `verifierDiff(io, prior, candidate)` is empty → 0 verifier files, no approver launch.
-  - Appended verifier fix → only the newly touched verifier file(s) are reviewed.
-  - Out-of-order earlier fix inserted before a previous fix → `prior` is not an ancestor → safely falls back to full
-    review.
+  `pin`, so the previous round's `approved.candidate` remains in `git rev-list --first-parent base..candidate`.
+- `approvalScopeOf` in `promotion-approval.ts` keeps all existing receipt, same-base, and `--first-parent` checks
+  untouched:
+  - Appended non-verifier fix → 0 verifier files, no approver launch.
+  - Appended verifier fix → narrows to only the newly touched verifier file(s).
+  - Reordered pick (earlier fix inserted before a previously picked fix) → `prior` is not an ancestor → safely falls
+    back to full review.
 
-### D3: Shorten `APPROVAL_WAIT_HOURS` to `APPROVAL_WAIT_MINUTES = 30` in `scripts/doors/promotion.ts`
+### D3: Shorten `APPROVAL_WAIT_HOURS` to `APPROVAL_WAIT_MINUTES = 30` (`scripts/doors/promotion.ts`)
 
-- Replace `APPROVAL_WAIT_HOURS = 4` with `APPROVAL_WAIT_MINUTES = 30` (still 2 launches max before escalation, so 1 hour
-  total wait instead of 8 hours). Healthy approvals take 2–3 minutes; 30 minutes is 10× headroom without burning half a
-  day on a stalled thread.
+- Replace `APPROVAL_WAIT_HOURS = 4` with `APPROVAL_WAIT_MINUTES = 30` (`APPROVAL_WAIT_MS = APPROVAL_WAIT_MINUTES *
+  MINUTE`), keeping `MAX_APPROVAL_LAUNCHES = 2` (nominally ~1h total with the 5-minute scheduler, instead of 8h).
 
-### D4: Land on `main` (normal path)
+### D4: Land on `main` and verify live promotion handoff
 
-- Land as one focused Strict PR to `main` (with independent review). `cases-check.ts` runs from the candidate checkout,
-  so any fresh batch from `main` gets D1 immediately; once promoted, `production` picks up D2 and D3 too. Avoid an
-  emergency PR to `production` unless `main` is still blocked after landing.
+- Land D1, D2, and D3 as one focused Strict PR to `main` (with independent Astra review).
+- After landing, check `tools/promote.sh status`:
+  - If the current batch (`d8db4af1ad567` on Round 8) promoted, no manual intervention is needed; the next batch runs
+    with D1, and once it promotes, `production` activates D2 and D3.
+  - If Round 8 escalated at the 8-round cap, run `tools/promote.sh resume promotion` so the next fresh batch immediately
+    pins `main` (including D1), breaks the treadmill, and advances `production` to activate D2 and D3.
 
 ## Affected callers & files
 
-- `scripts/gates/cases-check.ts` (+ new focused unit test `scripts/gates/cases-check.test.ts` testing all 6 input classes
-  in a temp git repo + temp `OWNER_DATA_DIR`)
+- `scripts/gates/cases-check.ts` + `scripts/gates/cases-check.test.ts` (all 10 input classes)
 - `scripts/doors/promotion-io.ts` (optional `env` parameter on `Io.git` / `gitIn`)
 - `scripts/doors/promotion-candidate.ts` (deterministic `pickOnto`)
 - `scripts/doors/promotion.ts` (`APPROVAL_WAIT_MINUTES = 30`)
-- `scripts/doors/promotion-picked.test.ts` (regression test: multi-round picked recheck reuses prior approval with 0
-  extra approver launches for a non-verifier fix, and narrows to only the new verifier file for a verifier fix)
-- `scripts/doors/promotion-approval.test.ts` (regression test: stalled approval relaunches at 30 min, not 4 hours)
+- `scripts/doors/promotion-rehearsal-fixture.ts` (forward `env` in fake `git`)
+- `scripts/doors/promotion-picked.test.ts` (multi-round picked recheck with forced distinct timestamps: 0 extra
+  approvals for non-verifier fix, narrowed approval for verifier fix, full approval fallback for reordered pick)
+- `scripts/doors/promotion-approval.test.ts` (wait before 30 min, relaunch at 30 min, stale-token rejection after
+  relaunch, escalation after 2nd 30-min timeout, immediate retry on failed launch)
 
 ## Verification
 
@@ -99,4 +139,4 @@ When `cases-check.ts` runs against a checkout behind `origin/main` (such as a pi
 
 ## Next safe action
 
-Commit this plan and delegate independent plan review to Astra (`codex:gpt-6.3-astra`).
+Commit the reshaped plan and send a scoped recheck to Astra (`codex:gpt-6.3-astra`).
