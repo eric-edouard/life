@@ -6644,7 +6644,7 @@
       "count": 11
     },
     "typescript/strict-boolean-expressions": {
-      "count": 16
+      "count": 14
     }
   },
   "apps/server/src/memory/reads/chat-events.ts": {

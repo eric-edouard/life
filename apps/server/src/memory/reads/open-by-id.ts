@@ -187,27 +187,22 @@ function readableTimeOf(iso: string): string {
   }).format(new Date(ms));
 }
 
-/** A cited message as `fetch` and the phone's evidence page show it: resolved sender/chat name, source, readable local time, and redacted words/attachments (never raw internal refs or ISO timestamps). */
-async function readMessageShown(
+function knownPartyNameOf(
+  people: Awaited<ReturnType<SharedReads["people"]>>,
+  ref: string | null | undefined
+): string | undefined {
+  if (ref === null || ref === undefined || ref === "") {
+    return undefined;
+  }
+  const party = people.partyOf(ref);
+  return party.ref.startsWith(UNKNOWN) ? undefined : party.name;
+}
+
+function messageChatNameOf(
   event: SourceEvent,
-  reads: SharedReads
-): Promise<string> {
-  const people = await reads.people();
-  const source = sourceOf(event.source);
-  const knownNameOf = (ref: string | null | undefined) => {
-    if (ref === null || ref === undefined || ref === "") {
-      return undefined;
-    }
-    const party = people.partyOf(ref);
-    return party.ref.startsWith(UNKNOWN) ? undefined : party.name;
-  };
-  // `fetch` is agents' read too: the owner by name, never "You", which an agent would read as itself.
-  const owner = readOwnerName();
-  const senderName = event.fromMe
-    ? owner
-    : (knownNameOf(people.resolve(event.sender, event.source)) ??
-      shownChatNameOf(event.sender) ??
-      shownPhoneOf(event.sender));
+  source: ReturnType<typeof sourceOf>,
+  people: Awaited<ReturnType<SharedReads["people"]>>
+): string | undefined {
   const rawChat = shownChatNameOf(event.chatName);
   const chatHandle = source.handleOf?.(event.chat);
   const displayChat =
@@ -218,29 +213,40 @@ async function readMessageShown(
       rawChat.toLowerCase() !== chatHandle.toLowerCase())
       ? rawChat
       : undefined;
-  const chatName =
+  return (
     displayChat ??
-    knownNameOf(
+    knownPartyNameOf(
+      people,
       chatHandle !== undefined ? people.resolve(chatHandle, event.source) : null
     ) ??
-    (rawChat !== null && rawChat !== event.chat ? rawChat : undefined);
-  const direct = isDirect(event.source, event.chat, 1);
-  const who = event.fromMe
-    ? chatName !== undefined
-      ? direct && source.kind === "chat"
-        ? `${owner} to ${chatName}`
-        : `${owner} in ${chatName}`
-      : owner
-    : chatName !== undefined && chatName !== senderName
-      ? `${senderName} in ${chatName}`
-      : senderName;
-  const heading = `${who} · ${source.label} · ${readableTimeOf(event.at)}`;
-  const words =
-    event.reaction || event.phoneCall
-      ? redact(textOf(event, true, people.resolve))
-      : redact(messageWordsOf(event.text));
+    (rawChat !== null && rawChat !== event.chat ? rawChat : undefined)
+  );
+}
+
+function messageWhoOf(
+  event: SourceEvent,
+  source: ReturnType<typeof sourceOf>,
+  owner: string,
+  senderName: string,
+  chatName: string | undefined
+): string {
+  if (event.fromMe) {
+    if (chatName === undefined) {
+      return owner;
+    }
+    const direct = isDirect(event.source, event.chat, 1);
+    return direct && source.kind === "chat"
+      ? `${owner} to ${chatName}`
+      : `${owner} in ${chatName}`;
+  }
+  return chatName !== undefined && chatName !== senderName
+    ? `${senderName} in ${chatName}`
+    : senderName;
+}
+
+function messageAttachmentsOf(event: SourceEvent): string[] {
   const files = event.files?.length ? readFiles() : undefined;
-  const attachments = (event.files ?? []).flatMap((f) => {
+  return (event.files ?? []).flatMap((f) => {
     const label = shownRecentFileNameOf(f.name, fileKindOf(f.mime));
     if (isFileDeleted(f.ref)) {
       return [`[${label}]`];
@@ -252,7 +258,30 @@ async function readMessageShown(
     details.unshift(`[${label}]`);
     return details;
   });
-  const parts = [words, ...attachments].filter(Boolean);
+}
+
+/** A cited message as `fetch` and the phone's evidence page show it: resolved sender/chat name, source, readable local time, and redacted words/attachments (never raw internal refs or ISO timestamps). */
+async function readMessageShown(
+  event: SourceEvent,
+  reads: SharedReads
+): Promise<string> {
+  const people = await reads.people();
+  const source = sourceOf(event.source);
+  // `fetch` is agents' read too: the owner by name, never "You", which an agent would read as itself.
+  const owner = readOwnerName();
+  const senderName = event.fromMe
+    ? owner
+    : (knownPartyNameOf(people, people.resolve(event.sender, event.source)) ??
+      shownChatNameOf(event.sender) ??
+      shownPhoneOf(event.sender));
+  const chatName = messageChatNameOf(event, source, people);
+  const who = messageWhoOf(event, source, owner, senderName, chatName);
+  const heading = `${who} · ${source.label} · ${readableTimeOf(event.at)}`;
+  const words =
+    event.reaction || event.phoneCall
+      ? redact(textOf(event, true, people.resolve))
+      : redact(messageWordsOf(event.text));
+  const parts = [words, ...messageAttachmentsOf(event)].filter(Boolean);
   const suffix = event.deleted ? " (deleted)" : "";
   const body =
     parts.length > 0

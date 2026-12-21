@@ -324,6 +324,57 @@ const amountNeedOf = (
   return amount ? [{ ...amount, ...(payer && { payer }) }] : [];
 };
 
+type OwnerStepCardInputs = YourMoveInputs & {
+  byId: ReadonlyMap<string, SaidLine>;
+  people: Pick<People, "nameOf">;
+  titles: ReadonlyMap<string, string>;
+};
+
+const moveNeedsOf = (
+  step: Step,
+  matterId: string,
+  c: OwnerStepCardInputs
+): ReturnType<typeof needsShownOf> => {
+  // A place name `redact` would hide part of is not shown at all.
+  const place = locationOf({ name: c.places?.get(step.ref) ?? null });
+  const urls = place ? mapUrlsOf({ name: place }) : undefined;
+  return needsShownOf(
+    [
+      ...amountNeedOf(step, c.payerOf?.(matterId)),
+      ...(place
+        ? [
+            {
+              kind: "place" as const,
+              name: place.slice(0, 120),
+              ...(urls && {
+                appleMapsUrl: urls.apple,
+                googleMapsUrl: urls.google,
+              }),
+            },
+          ]
+        : []),
+    ],
+    undefined,
+    c.payWith
+  );
+};
+
+const canStartMoveOf = (
+  c: OwnerStepCardInputs,
+  v: YourMoveInputs["matters"][number],
+  move: NonNullable<
+    ReturnType<typeof yourMovesOf> extends Map<string, infer M> ? M : never
+  >,
+  noStart: ReadonlySet<string>
+): boolean =>
+  // Automatic assignment takes only a running matter of his: a dormant one keeps its Start.
+  !(move.isMoveHidden || move.isQuiet) &&
+  c.heldByAgents !== null &&
+  !move.held &&
+  !noStart.has(v.id) &&
+  !isOwnerPayment(c, v) &&
+  !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
+
 /**
  * The your move cards: one per matter whose step is his (`yourMovesOf`), unless it is offered as a new matter
  * (`offered`: that card asks first, until its offer ends) or his Not now hides it; a hidden one (`isMoveHidden`) shows on
@@ -334,11 +385,7 @@ const amountNeedOf = (
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */
 export function ownerStepRequestsOf(
-  c: YourMoveInputs & {
-    byId: ReadonlyMap<string, SaidLine>;
-    people: Pick<People, "nameOf">;
-    titles: ReadonlyMap<string, string>;
-  },
+  c: OwnerStepCardInputs,
   offered: ReadonlyMap<string, unknown>
 ) {
   const moves = yourMovesOf(c);
@@ -354,22 +401,12 @@ export function ownerStepRequestsOf(
     if (!move || offered.has(v.id)) {
       return [];
     }
-    const { due, held, isBlocking, isMoveHidden, isQuiet, since, step } = move;
+    const { due, isBlocking, isMoveHidden, isQuiet, since, step } = move;
     const line = c.byId.get(step.ref);
     // An owner step rides on no matter: its to-do keys open nothing (`isOpenableRef`).
     const isHeld = matterIds.length > 0;
     const newest = newestStepOf(v.steps);
-    // A place name `redact` would hide part of is not shown at all.
-    const place = locationOf({ name: c.places?.get(step.ref) ?? null });
-    const urls = place ? mapUrlsOf({ name: place }) : undefined;
-    // Automatic assignment takes only a running matter of his: a dormant one keeps its Start.
-    const canStart =
-      !(isMoveHidden || isQuiet) &&
-      c.heldByAgents !== null &&
-      !held &&
-      !noStart.has(v.id) &&
-      !isOwnerPayment(c, v) &&
-      !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
+    const canStart = canStartMoveOf(c, v, move, noStart);
     const deadline = deadlineOf(due);
     const askAgainAt = effectiveAskAgainAtOf(
       step.askAgainAt ?? v.askAgainAt,
@@ -403,25 +440,7 @@ export function ownerStepRequestsOf(
       kind: "your move",
       likelyPeople: [],
       links: [],
-      needs: needsShownOf(
-        [
-          ...amountNeedOf(step, c.payerOf?.(v.id)),
-          ...(place
-            ? [
-                {
-                  kind: "place" as const,
-                  name: place.slice(0, 120),
-                  ...(urls && {
-                    appleMapsUrl: urls.apple,
-                    googleMapsUrl: urls.google,
-                  }),
-                },
-              ]
-            : []),
-        ],
-        undefined,
-        c.payWith
-      ),
+      needs: moveNeedsOf(step, v.id, c),
       notSent: null,
       onMatters: [],
       onSilence: null,
