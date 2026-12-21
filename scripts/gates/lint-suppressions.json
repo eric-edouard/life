@@ -8835,7 +8835,7 @@
   },
   "apps/server/src/sources/voice-server/voice-server-feed.test.ts": {
     "typescript/no-unsafe-assignment": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/sources/voice-server/voice-server-feed.ts": {
