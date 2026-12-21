@@ -9,20 +9,46 @@ struct LatestTurnsView: View {
     private static let heading = "heading"
     let latest: LatestTurns
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
-    var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
-    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
+    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate])?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
+
+    @Environment(SyncStore.self) private var sync
+    /// Single batched candidate resolver for all visible "Maybe you" rows on this screen.
+    @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
+
+    private var activePairing: String? {
+        if loadCandidates != nil { return sync.pairedServerID ?? "preview" }
+        return sync.pairedServerID
+    }
+
+    private func ownerGuessTurns(in passages: [LatestTurns.Passage]) -> [OwnerVoiceTurnInput] {
+        passages.flatMap { passage in
+            passage.lines.compactMap { line in
+                guard OwnerVoiceRecovery.canConfirm(speaker: line.speaker),
+                    OwnerVoiceRecovery.canConfirmTurn(jobId: passage.jobId, turnIndex: line.turnIndex)
+                else { return nil }
+                return OwnerVoiceTurnInput(jobId: passage.jobId, turnIndex: line.turnIndex)
+            }
+        }
+    }
 
     var body: some View {
+        let passages = latest.passages.filter { !$0.lines.isEmpty }
+        let guesses = ownerGuessTurns(in: passages)
+        let batchID = "\(activePairing ?? ""):\(guesses.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
         LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             Text("Just heard").font(.header).accessibilityAddTraits(.isHeader).id(Self.heading)
             if latest.wordless.seconds > 0, latest.wordless.blockedBy == nil {
                 WordlessRow(audio: latest.wordless).appears(Motion.arrives).id("wordless")
             }
-            let passages = latest.passages.filter { !$0.lines.isEmpty }
             ForEach(passages) { passage in
                 PassageView(
                     passage: passage,
-                    loadCandidate: loadCandidate,
+                    candidateFor: { turnIndex in
+                        guard let pairing = activePairing else { return nil }
+                        return voiceCandidates.candidate(
+                            pairing: pairing, jobId: passage.jobId, turnIndex: turnIndex)
+                    },
                     confirmOwnerVoice: confirmOwnerVoice
                 )
                 .appears(Motion.arrives)
@@ -38,6 +64,16 @@ struct LatestTurnsView: View {
         .scrollTargetLayout()
         .motion(Motion.rise, value: latest.passages.map(\.id))
         .motion(Motion.rise, value: latest.wordless.seconds > 0)
+        .task(id: batchID) {
+            guard let pairing = activePairing, !guesses.isEmpty else { return }
+            if let loadCandidates {
+                voiceCandidates.resolve(pairing: pairing, turns: guesses, fetch: loadCandidates)
+            } else if let client = sync.client {
+                voiceCandidates.resolve(pairing: pairing, turns: guesses) { turns in
+                    try await client.ownerVoiceCandidates(turns: turns)
+                }
+            }
+        }
     }
 }
 
@@ -68,8 +104,8 @@ private struct WordlessRow: View {
 /// One passage: when, how far its voices got, and who said what.
 private struct PassageView: View {
     let passage: LatestTurns.Passage
-    var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
-    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
+    let candidateFor: (Int) -> OwnerVoiceCandidate?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -83,10 +119,10 @@ private struct PassageView: View {
             let hues = Face.distinctHues(of: passage.turns.map(\.speaker.voice))
             ForEach(passage.lines) { line in
                 LineView(
-                    jobId: passage.jobId,
                     line: line,
                     hue: hues[line.speaker.voice] ?? Palette.muted,
-                    loadCandidate: loadCandidate,
+                    candidate: OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
+                        ? candidateFor(line.turnIndex) : nil,
                     confirmOwnerVoice: confirmOwnerVoice
                 )
             }
@@ -109,15 +145,13 @@ private struct PassageView: View {
 /// What one voice said in a row, its name leading into it as in a script. A voice without a name has no label: its disc
 /// keeps its colour each time it speaks.
 private struct LineView: View {
-    let jobId: String
     let line: LatestTurns.Turn
     /// Its voice's own in this passage, for a voice without a name.
     let hue: Color
-    var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
-    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
+    let candidate: OwnerVoiceCandidate?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     @State private var isOpen = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(SyncStore.self) private var sync
 
     /// Longer than this is folded: a monologue never pushes the rest away.
     private static let foldsPast = 280
@@ -128,12 +162,6 @@ private struct LineView: View {
     /// How far More's tap area runs past its word, above and below, so the script keeps its rhythm.
     private var reach: CGFloat {
         max(0, (Metrics.tapTarget - TypeStep.lineStrong.uiFont(at: typeSize).lineHeight) / 2)
-    }
-
-    private var canConfirmOwnerGuess: Bool {
-        OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
-            && OwnerVoiceRecovery.canConfirmTurn(jobId: jobId, turnIndex: line.turnIndex)
-            && (loadCandidate != nil || sync.client != nil)
     }
 
     var body: some View {
@@ -150,14 +178,12 @@ private struct LineView: View {
                             .frame(minHeight: Metrics.tapTarget).contentShape(.rect).padding(.vertical, -reach)
                     }
                 }
-                if canConfirmOwnerGuess {
+                if let candidate {
                     OwnerVoiceConfirmControl(
-                        jobId: jobId,
-                        turnIndex: line.turnIndex,
+                        candidate: candidate,
                         actionLabel: OwnerVoiceRecovery.actionLabel,
                         topPadding: Metrics.Spacing.s,
                         accessibilityPrefix: "pendant.maybeYou.\(line.turnIndex)",
-                        loadCandidate: loadCandidate,
                         confirmAction: confirmOwnerVoice
                     )
                 }

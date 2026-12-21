@@ -7,11 +7,13 @@ import LifeWire
 /// Ready collapses to one line (`"Hey Life is ready"`). Not ready surfaces only the single highest-priority
 /// current blocker (no row list, no weekly counts, no past-failure timestamps), with an action only where the owner
 /// can help. Hidden automatically on older hosts without `read_hey_life_readiness`.
+///
+/// Instant feedback is intentionally omitted because the host cannot distinguish "never set `voice.heyLife`" from
+/// an explicit opt-out (its default is `false`). A deliberately paused pendant is also never flagged as disconnected.
 public struct HeyLifeReadinessModel: Sendable, Equatable {
     /// Current blockers in chain order.
     public enum Blocker: String, Sendable, Equatable, CaseIterable, Identifiable {
         case pendantDisconnected
-        case instantFeedbackOff
         case computerUnreachable
         case voiceOftenMissed
         case aiAccountExpired
@@ -22,8 +24,6 @@ public struct HeyLifeReadinessModel: Sendable, Equatable {
             switch self {
             case .pendantDisconnected:
                 "Bring your pendant closer to your phone."
-            case .instantFeedbackOff:
-                "Turn on instant feedback to hear Life respond right away."
             case .computerUnreachable:
                 "Life can’t reach your computer. Reconnecting…"
             case .voiceOftenMissed:
@@ -35,7 +35,6 @@ public struct HeyLifeReadinessModel: Sendable, Equatable {
 
         public var actionTitle: String? {
             switch self {
-            case .instantFeedbackOff: "Turn on"
             case .voiceOftenMissed: "Review recordings"
             case .pendantDisconnected, .computerUnreachable, .aiAccountExpired: nil
             }
@@ -49,14 +48,13 @@ public struct HeyLifeReadinessModel: Sendable, Equatable {
 
     /// Builds the card model, returning `nil` when `readiness` is unavailable (older host without `read_hey_life_readiness`).
     ///
-    /// Historical recognition counts never trigger a blocker unless voice wakes are currently often missed
-    /// (`refusedForVoice > 0 && refusedForVoice >= verified`), and a past unanswered provider request timestamp
+    /// Only a genuinely disconnected pendant (`isPendantDisconnected == true`) is flagged; a deliberately paused
+    /// pendant stays ready. Historical recognition counts only trigger `.voiceOftenMissed` when wakes are currently
+    /// often missed (`refusedForVoice > 0 && refusedForVoice >= verified`), and a past unanswered provider timestamp
     /// (`readiness.provider.lastFailureAt`) never triggers a blocker on its own.
     public init?(
         readiness: HeyLifeReadiness?,
-        isPendantListening: Bool,
-        isInstantFeedbackOn: Bool,
-        didOptOutInstantFeedback: Bool = false,
+        isPendantDisconnected: Bool,
         isAIAccountExpired: Bool = false
     ) {
         guard let readiness else { return nil }
@@ -65,10 +63,8 @@ public struct HeyLifeReadinessModel: Sendable, Equatable {
         let refused = max(0, readiness.wakes.refusedForVoice)
         let voiceOftenMissed = refused > 0 && refused >= verified
 
-        if !isPendantListening {
+        if isPendantDisconnected {
             blocker = .pendantDisconnected
-        } else if !isInstantFeedbackOn && !didOptOutInstantFeedback {
-            blocker = .instantFeedbackOff
         } else if !readiness.voiceServerReachable {
             blocker = .computerUnreachable
         } else if voiceOftenMissed {
@@ -97,19 +93,5 @@ public struct HeyLifeReadinessModel: Sendable, Equatable {
         if ai.needsSignIn == true { return true }
         guard ai.state == .waitingOnUser || ai.state == .broken else { return false }
         return ai.requirements.contains { ($0.kind == "sign_in" || $0.kind == "key") && $0.done == false }
-    }
-
-    /// True when the owner deliberately turned instant feedback off on this pairing.
-    public static func didOptOutInstantFeedback(
-        settings: SettingsView?,
-        previouslyEnabledOnPairing: Bool
-    ) -> Bool {
-        if let setting = settings?.setting("voice.heyLife"),
-            setting.isChanged,
-            setting.value == .bool(false)
-        {
-            return true
-        }
-        return previouslyEnabledOnPairing
     }
 }

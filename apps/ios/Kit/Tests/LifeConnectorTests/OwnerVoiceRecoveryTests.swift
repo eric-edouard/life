@@ -8,6 +8,7 @@ import Testing
 import Wire
 
 private let validJobId = "00000000-0000-4000-8000-000000000099"
+private let secondJobId = "00000000-0000-4000-8000-000000000100"
 
 private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_sourceLocation) {
     #expect(!text.isEmpty, sourceLocation: sourceLocation)
@@ -73,89 +74,88 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(!OwnerVoiceRecovery.canConfirm(speaker: tooShort))
 }
 
-@Test func candidatePreValidationDecodesCleanClipsWordsAndHidesUnplayableOrMissing() async throws {
-    let host = newHost()
-    let seenBodies = Mutex<[Data]>([])
-    let candidateJSON = #"""
-        {
-          "candidates": [
-            {
-              "jobId": "00000000-0000-4000-8000-000000000099",
-              "turnIndex": 2,
-              "start": 10.0,
-              "end": 13.8,
-              "day": "2026-12-21",
-              "words": [
-                {"text": "Hey", "start": 10.0, "end": 10.3},
-                {"text": "Life,", "start": 10.35, "end": 10.7},
-                {"text": "check", "start": 10.8, "end": 11.2},
-                {"text": "tomorrow.", "start": 11.25, "end": 11.9}
-              ]
-            }
-          ]
+@MainActor
+@Test func candidateBatcherSendsOneBatchedRequestCachesByPairingAndLimitsInFlightToOne() async throws {
+    let batcher = OwnerVoiceCandidateBatcher()
+    let calls = Mutex<[[OwnerVoiceTurnInput]]>([])
+    let activeCount = Mutex(0)
+    let maxActiveCount = Mutex(0)
+
+    let validClip = OwnerVoiceCandidate(
+        jobId: validJobId,
+        turnIndex: 1,
+        start: 10.0,
+        end: 13.5,
+        day: "2026-12-21",
+        words: [
+            .init(text: "Hey", start: 10.0, end: 10.3),
+            .init(text: "Life", start: 10.35, end: 10.7),
+        ]
+    )
+    let wordlessClip = OwnerVoiceCandidate(
+        jobId: secondJobId,
+        turnIndex: 0,
+        start: 0.0,
+        end: 4.0,
+        day: "2026-12-21",
+        words: []
+    )
+
+    let fetch: @Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate] = { turns in
+        let active = activeCount.withLock {
+            $0 += 1
+            return $0
         }
-        """#
-    let session = Stub.session(host: host) { request in
-        seenBodies.withLock { $0.append(request.body) }
-        if request.url.path == "/voice/owner-voice/candidates" {
-            return .json(candidateJSON)
-        }
-        if request.url.path == "/voice/owner-voice/confirm" {
-            return .json(#"{"state":"added"}"#)
-        }
-        return .json("{}", status: 404)
+        maxActiveCount.withLock { $0 = max($0, active) }
+        defer { activeCount.withLock { $0 -= 1 } }
+        calls.withLock { $0.append(turns) }
+        try? await Task.sleep(for: .milliseconds(25))
+        return [validClip, wordlessClip]
     }
-    let serverURL = try #require(URL(string: "https://\(host)/voice"))
-    let client = ServerClient(server: { serverURL }, session: session, token: { "dev-token" })
 
-    // Matching candidate decodes clean-clips word objects into Wire TimedWords covering the whole text.
-    let clip = try #require(await client.ownerVoiceRecoveryCandidate(jobId: validJobId, turnIndex: 2))
-    #expect(clip.isPlayable)
-    #expect(clip.text == "Hey Life, check tomorrow.")
-    let ranges = try #require(clip.timedWords.ranges(in: clip.text))
-    #expect(ranges.count == 4)
-    #expect(clip.timedWords.spokenIndex(at: 0) == 0)
-    #expect(clip.timedWords.spokenIndex(at: 850) == 2)
+    let firstTurns = [
+        OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1),
+        OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 0),
+        OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1),  // duplicate
+    ]
 
-    // Non-matching turn index returns nil (no action shown).
-    let missing = await client.ownerVoiceRecoveryCandidate(jobId: validJobId, turnIndex: 7)
-    #expect(missing == nil)
+    // First call sends one batched request with deduplicated turns.
+    batcher.resolve(pairing: "server-a", turns: firstTurns, fetch: fetch)
+    // A second call arriving while the first is in flight coalesces rather than starting a concurrent request.
+    batcher.resolve(
+        pairing: "server-a",
+        turns: [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)],
+        fetch: fetch
+    )
+    await batcher.waitForIdle()
 
-    // Confirm sends `{ jobId, turnIndex, start, end }`.
-    let reply = try await client.confirmOwnerVoiceSpan(
-        jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
-    #expect(reply.state == .added)
+    #expect(maxActiveCount.withLock { $0 } == 1)
+    let recorded = calls.withLock { $0 }
+    #expect(recorded.count == 2)
+    #expect(recorded[0].count == 2)
+    #expect(recorded[1] == [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)])
 
-    struct ConfirmBody: Decodable {
-        let jobId: String
-        let turnIndex: Int
-        let start: Double
-        let end: Double
-    }
-    let bodies = seenBodies.withLock { $0 }
-    let confirmPayload = try JSONDecoder().decode(ConfirmBody.self, from: try #require(bodies.last))
-    #expect(confirmPayload.jobId == validJobId)
-    #expect(confirmPayload.turnIndex == 2)
-    #expect(confirmPayload.start == 10.0)
-    #expect(confirmPayload.end == 13.8)
-}
+    // Playable candidate is cached; wordless clip and missing turn are negatively cached.
+    let resolved = try #require(batcher.candidate(pairing: "server-a", jobId: validJobId, turnIndex: 1))
+    #expect(resolved.id == validClip.id)
+    #expect(batcher.candidate(pairing: "server-a", jobId: secondJobId, turnIndex: 0) == nil)
+    #expect(batcher.candidate(pairing: "server-a", jobId: secondJobId, turnIndex: 3) == nil)
 
-@Test func candidateWithoutWordsNeverShowsBarePlayButton() async throws {
-    let host = newHost()
-    let session = Stub.session(host: host) { request in
-        if request.url.path == "/voice/owner-voice/candidates" {
-            return .json(
-                #"{"candidates":[{"jobId":"00000000-0000-4000-8000-000000000099","turnIndex":0,"start":0,"end":4,"day":"2026-12-21"}]}"#
-            )
-        }
-        return .json(#"{"error":"not_found","message":"no such turn"}"#, status: 404)
-    }
-    let serverURL = try #require(URL(string: "https://\(host)/voice"))
-    let client = ServerClient(server: { serverURL }, session: session, token: { "dev-token" })
+    // Re-requesting already-cached turns (both positive and negative) fires zero network calls.
+    batcher.resolve(
+        pairing: "server-a",
+        turns: firstTurns + [OwnerVoiceTurnInput(jobId: secondJobId, turnIndex: 3)],
+        fetch: fetch
+    )
+    await batcher.waitForIdle()
+    #expect(calls.withLock { $0 }.count == 2)
 
-    // No words on candidate and 404 from /turns/clip -> returns nil (never a bare play button).
-    let clip = await client.ownerVoiceRecoveryCandidate(jobId: validJobId, turnIndex: 0)
-    #expect(clip == nil)
+    // Switching pairing is isolated by `(pairing, jobId, turnIndex)` and issues one fresh batch.
+    #expect(batcher.candidate(pairing: "server-b", jobId: validJobId, turnIndex: 1) == nil)
+    batcher.resolve(pairing: "server-b", turns: [OwnerVoiceTurnInput(jobId: validJobId, turnIndex: 1)], fetch: fetch)
+    await batcher.waitForIdle()
+    #expect(calls.withLock { $0 }.count == 3)
+    #expect(batcher.candidate(pairing: "server-b", jobId: validJobId, turnIndex: 1)?.id == validClip.id)
 }
 
 @Test func confirmCopyMatchesDesignReviewAndRetriesOnceBeforeHidingQuietly() async {
@@ -216,10 +216,11 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(oldHost == .hidden)
 }
 
-@Test func readinessCollapsesWhenReadyAndShowsOnlyFirstCurrentBlocker() throws {
+@Test func readinessCollapsesWhenReadyNeverFlagsPausedPendantAndShowsFirstCurrentBlocker() throws {
     let now = Date(timeIntervalSince1970: 1_797_862_620)
 
     // Ready state: even with a historical provider failure timestamp and 1 missed wake out of 19, collapses to ready.
+    // A deliberately paused pendant passes `isPendantDisconnected: false` and is never flagged.
     let readyPayload = HeyLifeReadiness(
         observedAt: now,
         missedWakeTurns: [],
@@ -230,9 +231,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     let ready = try #require(
         HeyLifeReadinessModel(
             readiness: readyPayload,
-            isPendantListening: true,
-            isInstantFeedbackOn: true,
-            didOptOutInstantFeedback: false,
+            isPendantDisconnected: false,
             isAIAccountExpired: false
         ))
     #expect(ready.isReady)
@@ -240,19 +239,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(HeyLifeReadinessModel.readyHeadline == "Hey Life is ready")
     assertPlainCopy(HeyLifeReadinessModel.readyHeadline)
 
-    // Deliberate opt-out of instant feedback is respected and never flagged as a blocker.
-    let optedOut = try #require(
-        HeyLifeReadinessModel(
-            readiness: readyPayload,
-            isPendantListening: true,
-            isInstantFeedbackOn: false,
-            didOptOutInstantFeedback: true,
-            isAIAccountExpired: false
-        ))
-    #expect(optedOut.isReady)
-    #expect(optedOut.blocker == nil)
-
-    // Chain order: Pendant -> Instant feedback -> Computer -> Voice -> AI account expired.
+    // Chain order: Pendant disconnected -> Computer unreachable -> Voice often missed -> AI account expired.
     let allBlockedPayload = HeyLifeReadiness(
         observedAt: now,
         missedWakeTurns: [],
@@ -263,31 +250,16 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 
     let pendant = HeyLifeReadinessModel(
         readiness: allBlockedPayload,
-        isPendantListening: false,
-        isInstantFeedbackOn: false,
-        didOptOutInstantFeedback: false,
+        isPendantDisconnected: true,
         isAIAccountExpired: true
     )
     #expect(pendant?.blocker == .pendantDisconnected)
     #expect(pendant?.blocker?.message == "Bring your pendant closer to your phone.")
     #expect(pendant?.blocker?.actionTitle == nil)
 
-    let feedback = HeyLifeReadinessModel(
-        readiness: allBlockedPayload,
-        isPendantListening: true,
-        isInstantFeedbackOn: false,
-        didOptOutInstantFeedback: false,
-        isAIAccountExpired: true
-    )
-    #expect(feedback?.blocker == .instantFeedbackOff)
-    #expect(feedback?.blocker?.message == "Turn on instant feedback to hear Life respond right away.")
-    #expect(feedback?.blocker?.actionTitle == "Turn on")
-
     let computer = HeyLifeReadinessModel(
         readiness: allBlockedPayload,
-        isPendantListening: true,
-        isInstantFeedbackOn: true,
-        didOptOutInstantFeedback: false,
+        isPendantDisconnected: false,
         isAIAccountExpired: true
     )
     #expect(computer?.blocker == .computerUnreachable)
@@ -303,9 +275,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     )
     let voice = HeyLifeReadinessModel(
         readiness: voicePayload,
-        isPendantListening: true,
-        isInstantFeedbackOn: true,
-        didOptOutInstantFeedback: false,
+        isPendantDisconnected: false,
         isAIAccountExpired: true
     )
     #expect(voice?.blocker == .voiceOftenMissed)
@@ -314,9 +284,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 
     let aiExpired = HeyLifeReadinessModel(
         readiness: readyPayload,
-        isPendantListening: true,
-        isInstantFeedbackOn: true,
-        didOptOutInstantFeedback: false,
+        isPendantDisconnected: false,
         isAIAccountExpired: true
     )
     #expect(aiExpired?.blocker == .aiAccountExpired)
@@ -330,9 +298,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 }
 
 @Test func readinessHidesOnOlderHostsWithoutTool() async {
-    #expect(
-        HeyLifeReadinessModel(
-            readiness: nil, isPendantListening: true, isInstantFeedbackOn: true) == nil)
+    #expect(HeyLifeReadinessModel(readiness: nil, isPendantDisconnected: false) == nil)
 
     let host = newHost()
     let session = Stub.session(host: host) { _ in
@@ -345,9 +311,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 
     let loaded = await HeyLifeReadinessModel.load(using: api)
     #expect(loaded == nil)
-    #expect(
-        HeyLifeReadinessModel(
-            readiness: loaded, isPendantListening: true, isInstantFeedbackOn: true) == nil)
+    #expect(HeyLifeReadinessModel(readiness: loaded, isPendantDisconnected: false) == nil)
 }
 
 @Test func aiAccountExpiredDetectsConfirmedSignInFailureOnly() throws {

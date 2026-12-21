@@ -27,69 +27,53 @@
         private static let demoJob = "00000000-0000-4000-8000-000000000099"
         private static let fixedNow = Date(timeIntervalSince1970: 1_797_862_620)
 
-        private static var refusalClip: OwnerVoiceRecoveryClip {
-            let built = OwnerVoiceRecoveryClip.buildTimedWords(
-                from: [
-                    .init(text: "Hey", start: 0.0, end: 0.28),
-                    .init(text: "Life,", start: 0.30, end: 0.65),
-                    .init(text: "remind", start: 0.72, end: 1.15),
-                    .init(text: "me", start: 1.18, end: 1.38),
-                    .init(text: "to", start: 1.40, end: 1.56),
-                    .init(text: "call", start: 1.58, end: 1.92),
-                    .init(text: "the", start: 1.94, end: 2.12),
-                    .init(text: "garage", start: 2.15, end: 2.68),
-                    .init(text: "before", start: 2.72, end: 3.16),
-                    .init(text: "noon.", start: 3.20, end: 3.68),
-                ],
-                clipStart: 0,
-                clipEnd: 4.0
-            )
-            return OwnerVoiceRecoveryClip(
-                jobId: demoJob,
-                turnIndex: 0,
-                start: 0,
-                end: 4.0,
-                day: "2026-12-21",
-                text: built.text,
-                timedWords: built.timedWords
-            )
-        }
+        private static let refusalClip = OwnerVoiceCandidate(
+            jobId: demoJob,
+            turnIndex: 0,
+            start: 0,
+            end: 4.0,
+            day: "2026-12-21",
+            words: [
+                .init(text: "Hey", start: 0.0, end: 0.28),
+                .init(text: "Life,", start: 0.30, end: 0.65),
+                .init(text: "remind", start: 0.72, end: 1.15),
+                .init(text: "me", start: 1.18, end: 1.38),
+                .init(text: "to", start: 1.40, end: 1.56),
+                .init(text: "call", start: 1.58, end: 1.92),
+                .init(text: "the", start: 1.94, end: 2.12),
+                .init(text: "garage", start: 2.15, end: 2.68),
+                .init(text: "before", start: 2.72, end: 3.16),
+                .init(text: "noon.", start: 3.20, end: 3.68),
+            ]
+        )
 
-        private static var maybeYouClip: OwnerVoiceRecoveryClip {
-            let built = OwnerVoiceRecoveryClip.buildTimedWords(
-                from: [
-                    .init(text: "Hey", start: 0.0, end: 0.25),
-                    .init(text: "Life,", start: 0.28, end: 0.62),
-                    .init(text: "remind", start: 0.70, end: 1.10),
-                    .init(text: "me", start: 1.12, end: 1.30),
-                    .init(text: "to", start: 1.32, end: 1.48),
-                    .init(text: "send", start: 1.50, end: 1.84),
-                    .init(text: "the", start: 1.86, end: 2.02),
-                    .init(text: "contract", start: 2.05, end: 2.60),
-                    .init(text: "before", start: 2.65, end: 3.05),
-                    .init(text: "four.", start: 3.08, end: 3.55),
-                ],
-                clipStart: 0,
-                clipEnd: 4.0
-            )
-            return OwnerVoiceRecoveryClip(
-                jobId: demoJob,
-                turnIndex: 0,
-                start: 0,
-                end: 4.0,
-                day: "2026-12-21",
-                text: built.text,
-                timedWords: built.timedWords
-            )
-        }
+        private static let maybeYouClip = OwnerVoiceCandidate(
+            jobId: demoJob,
+            turnIndex: 0,
+            start: 0,
+            end: 4.0,
+            day: "2026-12-21",
+            words: [
+                .init(text: "Hey", start: 0.0, end: 0.25),
+                .init(text: "Life,", start: 0.28, end: 0.62),
+                .init(text: "remind", start: 0.70, end: 1.10),
+                .init(text: "me", start: 1.12, end: 1.30),
+                .init(text: "to", start: 1.32, end: 1.48),
+                .init(text: "send", start: 1.50, end: 1.84),
+                .init(text: "the", start: 1.86, end: 2.02),
+                .init(text: "contract", start: 2.05, end: 2.60),
+                .init(text: "before", start: 2.65, end: 3.05),
+                .init(text: "four.", start: 3.08, end: 3.55),
+            ]
+        )
 
         var body: some View {
             Group {
                 switch state {
                 case .refusalBefore:
-                    threadPose(controlState: .ready(Self.refusalClip))
+                    threadPose(controlState: .ready)
                 case .refusalClip:
-                    threadPose(controlState: .listening(Self.refusalClip))
+                    threadPose(controlState: .listening)
                 case .refusalAfter:
                     threadPose(controlState: .added)
                 case .maybeYou:
@@ -119,14 +103,12 @@
                             .foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
                         OwnerVoiceConfirmControl(
-                            jobId: Self.demoJob,
-                            turnIndex: 0,
+                            candidate: Self.refusalClip,
                             actionLabel: OwnerVoiceRecovery.actionLabel,
                             autoplays: false,
                             topPadding: Metrics.Spacing.m,
                             accessibilityPrefix: "ownerVoice.refusal",
                             initialState: controlState,
-                            loadCandidate: { _, _ in Self.refusalClip },
                             confirmAction: { _ in OwnerVoiceConfirmation(state: .added) }
                         )
                     }
@@ -170,11 +152,14 @@
                 ],
                 wordless: .init()
             )
+            let demoJob = Self.demoJob
+            let clip = Self.maybeYouClip
             return ScrollView {
                 LatestTurnsView(
                     latest: latest,
-                    loadCandidate: { jobId, turnIndex in
-                        jobId == Self.demoJob && turnIndex == 0 ? Self.maybeYouClip : nil
+                    loadCandidates: { turns in
+                        turns.contains(where: { $0.jobId == demoJob && $0.turnIndex == 0 })
+                            ? [clip] : []
                     },
                     confirmOwnerVoice: { _ in OwnerVoiceConfirmation(state: .added) }
                 )
@@ -205,8 +190,7 @@
                 )
             let model = HeyLifeReadinessModel(
                 readiness: readiness,
-                isPendantListening: true,
-                isInstantFeedbackOn: true
+                isPendantDisconnected: false
             )
             return ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.gutter) {

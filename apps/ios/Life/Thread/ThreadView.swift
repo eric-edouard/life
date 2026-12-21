@@ -17,10 +17,13 @@ struct ThreadView: View {
     @State private var hasUserScrolled = false
     @State private var prependAnchorID: UUID?
     @State private var scrollOffset = ScrollOffset()
+    /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
+    @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
     @Environment(\.designCatalog) private var catalog
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.calendar) private var calendar
     @Environment(LifeStore.self) private var life
+    @Environment(SyncStore.self) private var sync
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
 
@@ -97,9 +100,34 @@ struct ThreadView: View {
             } else if let response = turn.response {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
-                    entry: response, thread: thread, isLatestAsk: entry.id == thread.entries.last?.id, actions: actions)
+                    entry: response,
+                    thread: thread,
+                    isLatestAsk: entry.id == thread.entries.last?.id,
+                    actions: actions,
+                    voiceCandidate: candidate(for: response)
+                )
             }
         }
+    }
+
+    private var refusedVoiceTurns: [OwnerVoiceTurnInput] {
+        thread.entries.compactMap { entry in
+            guard let turn = entry.spoken?.turn,
+                OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                    isFailed: entry.phase == .failed,
+                    hasAnswer: entry.answer != nil,
+                    jobId: turn.jobId,
+                    turnIndex: turn.turnIndex,
+                    isHostSupported: sync.client != nil
+                )
+            else { return nil }
+            return OwnerVoiceTurnInput(jobId: turn.jobId, turnIndex: turn.turnIndex)
+        }
+    }
+
+    private func candidate(for entry: ThreadEntry) -> OwnerVoiceCandidate? {
+        guard let pairing = sync.pairedServerID, let turn = entry.spoken?.turn else { return nil }
+        return voiceCandidates.candidate(pairing: pairing, jobId: turn.jobId, turnIndex: turn.turnIndex)
     }
 
     /// Nothing said yet: the setup interview's question on a first run, else a calm mark.
@@ -237,6 +265,17 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = true
             position.scrollTo(edge: .bottom)
         }
+        .task(
+            id:
+                "\(sync.pairedServerID ?? ""):\(refusedVoiceTurns.map { "\($0.jobId)#\($0.turnIndex)" }.joined(separator: ","))"
+        ) {
+            guard let pairing = sync.pairedServerID, let client = sync.client, !refusedVoiceTurns.isEmpty else {
+                return
+            }
+            voiceCandidates.resolve(pairing: pairing, turns: refusedVoiceTurns) { turns in
+                try await client.ownerVoiceCandidates(turns: turns)
+            }
+        }
         .timesFirstRender("thread", ready: life.cards.read.value != nil, rows: thread.entries.count)
     }
 
@@ -261,9 +300,9 @@ private struct EntryView: View {
     let thread: LifeThread
     let isLatestAsk: Bool
     let actions: BlockActions
+    var voiceCandidate: OwnerVoiceCandidate?
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(LifeStore.self) private var life
-    @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
@@ -360,25 +399,20 @@ private struct EntryView: View {
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        if let turn = entry.spoken?.turn,
-                            OwnerVoiceRecovery.canConfirmSpokenRefusal(
-                                isFailed: true,
-                                hasAnswer: entry.answer != nil,
-                                jobId: turn.jobId,
-                                turnIndex: turn.turnIndex,
-                                isHostSupported: sync.client != nil
-                            )
-                        {
+                        if let voiceCandidate {
                             Text(OwnerVoiceRecovery.refusalMessage)
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
                             OwnerVoiceConfirmControl(
-                                jobId: turn.jobId,
-                                turnIndex: turn.turnIndex,
+                                candidate: voiceCandidate,
                                 actionLabel: OwnerVoiceRecovery.actionLabel,
                                 topPadding: Metrics.Spacing.m,
                                 accessibilityPrefix: "ownerVoice.refusal"
                             )
+                        } else if entry.spoken?.turn != nil {
+                            Text(OwnerVoiceRecovery.refusalMessage)
+                                .font(.threadSecondary)
+                                .foregroundStyle(Palette.fg)
                         } else {
                             Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
                         }

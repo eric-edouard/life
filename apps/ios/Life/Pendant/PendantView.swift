@@ -37,8 +37,6 @@ struct PendantView: View {
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
             latest: latest, journey: journey,
             readiness: readiness,
-            isInstantFeedbackOn: sync.feed.switches?.heyLife == true,
-            didOptOutInstantFeedback: didOptOutInstantFeedback,
             isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: life.integrations.value),
             isReadinessActionBusy: isReadinessActionBusy,
             onReadinessAction: { blocker in Task { await handleReadinessAction(blocker) } },
@@ -61,10 +59,6 @@ struct PendantView: View {
             }
             readiness = await HeyLifeReadinessModel.load(using: life.api)
         }
-        .onChange(of: sync.feed.switches?.heyLife, initial: true) { _, enabled in
-            guard enabled == true, let server = sync.pairedServerID else { return }
-            Self.markFeedbackSeenEnabled(for: server)
-        }
         .notesOpening(.pendant)
     }
 
@@ -82,38 +76,9 @@ struct PendantView: View {
         return false
     }
 
-    private var didOptOutInstantFeedback: Bool {
-        let wasEnabled = sync.pairedServerID.map(Self.wasFeedbackSeenEnabled(for:)) ?? false
-        return HeyLifeReadinessModel.didOptOutInstantFeedback(
-            settings: life.settings.value,
-            previouslyEnabledOnPairing: wasEnabled
-        )
-    }
-
-    private static let feedbackSeenKey = "heyLife.feedbackSeenEnabledServers"
-
-    private static func wasFeedbackSeenEnabled(for server: String) -> Bool {
-        Set(UserDefaults.standard.stringArray(forKey: feedbackSeenKey) ?? []).contains(server)
-    }
-
-    private static func markFeedbackSeenEnabled(for server: String) {
-        var seen = Set(UserDefaults.standard.stringArray(forKey: feedbackSeenKey) ?? [])
-        guard seen.insert(server).inserted else { return }
-        UserDefaults.standard.set(Array(seen), forKey: feedbackSeenKey)
-    }
-
     private func handleReadinessAction(_ blocker: HeyLifeReadinessModel.Blocker) async {
         guard !isReadinessActionBusy else { return }
         switch blocker {
-        case .instantFeedbackOff:
-            isReadinessActionBusy = true
-            defer { isReadinessActionBusy = false }
-            let failure = await life.enableHeyLife()
-            if failure == nil {
-                if let server = sync.pairedServerID { Self.markFeedbackSeenEnabled(for: server) }
-                sync.run()
-                readiness = await HeyLifeReadinessModel.load(using: life.api)
-            }
         case .voiceOftenMissed:
             isReadinessActionBusy = true
             defer { isReadinessActionBusy = false }
