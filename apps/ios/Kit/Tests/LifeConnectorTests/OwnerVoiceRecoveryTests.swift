@@ -328,11 +328,11 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
 @Test func confirmCopyMatchesDesignReviewAndRetriesOnceBeforeHidingQuietly() async {
     #expect(
         OwnerVoiceRecovery.refusalMessage
-            == "Life couldn’t recognize your voice, so your request didn’t run. Say “Hey Life” and ask again.")
+            == "Voice not recognized. Say “Hey Life” to try again.")
     #expect(OwnerVoiceRecovery.actionLabel == "That was me")
-    #expect(OwnerVoiceRecovery.confirmPrompt == "Is this your voice? This helps Life recognize you next time.")
+    #expect(OwnerVoiceRecovery.confirmPrompt == "Is this you?")
     #expect(OwnerVoiceRecovery.confirmButtonLabel == "Me")
-    #expect(OwnerVoiceRecovery.addedMessage == "Life knows your voice better.")
+    #expect(OwnerVoiceRecovery.addedMessage == "Voice updated")
     assertPlainCopy(OwnerVoiceRecovery.refusalMessage)
     assertPlainCopy(OwnerVoiceRecovery.confirmPrompt)
     assertPlainCopy(OwnerVoiceRecovery.addedMessage)
@@ -351,7 +351,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     }
     #expect(retryAttempts.withLock { $0 } == 2)
     #expect(recovered == .added)
-    #expect(recovered.resultMessage == "Life knows your voice better.")
+    #expect(recovered.resultMessage == "Voice updated")
 
     // Two consecutive failures hide quietly with no error text.
     let failAttempts = Mutex(0)
@@ -421,7 +421,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
         isAIAccountExpired: true
     )
     #expect(pendant?.blocker == .pendantDisconnected)
-    #expect(pendant?.blocker?.message == "Bring your pendant closer to your phone.")
+    #expect(pendant?.blocker?.message == "Pendant out of range. Move it closer.")
     #expect(pendant?.blocker?.actionTitle == nil)
 
     let computer = HeyLifeReadinessModel(
@@ -430,7 +430,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
         isAIAccountExpired: true
     )
     #expect(computer?.blocker == .computerUnreachable)
-    #expect(computer?.blocker?.message == "Life can’t reach your computer. Reconnecting…")
+    #expect(computer?.blocker?.message == "Computer offline. Reconnecting…")
     #expect(computer?.blocker?.actionTitle == nil)
 
     let voicePayload = HeyLifeReadiness(
@@ -446,8 +446,8 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
         isAIAccountExpired: true
     )
     #expect(voice?.blocker == .voiceOftenMissed)
-    #expect(voice?.blocker?.message == "Help Life recognize your voice.")
-    #expect(voice?.blocker?.actionTitle == "Review recordings")
+    #expect(voice?.blocker?.message == "Voice needs more clips.")
+    #expect(voice?.blocker?.actionTitle == "Review clips")
 
     let aiExpired = HeyLifeReadinessModel(
         readiness: readyPayload,
@@ -455,7 +455,7 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
         isAIAccountExpired: true
     )
     #expect(aiExpired?.blocker == .aiAccountExpired)
-    #expect(aiExpired?.blocker?.message == "Sign in again on your computer to get answers.")
+    #expect(aiExpired?.blocker?.message == "AI account signed out. Sign in on your computer.")
     #expect(aiExpired?.blocker?.actionTitle == nil)
 
     for blocker in HeyLifeReadinessModel.Blocker.allCases {

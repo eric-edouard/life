@@ -23,19 +23,19 @@ public struct HeyLifeReadinessModel: Sendable, Equatable {
         public var message: String {
             switch self {
             case .pendantDisconnected:
-                "Bring your pendant closer to your phone."
+                "Pendant out of range. Move it closer."
             case .computerUnreachable:
-                "Life can’t reach your computer. Reconnecting…"
+                "Computer offline. Reconnecting…"
             case .voiceOftenMissed:
-                "Help Life recognize your voice."
+                "Voice needs more clips."
             case .aiAccountExpired:
-                "Sign in again on your computer to get answers."
+                "AI account signed out. Sign in on your computer."
             }
         }
 
         public var actionTitle: String? {
             switch self {
-            case .voiceOftenMissed: "Review recordings"
+            case .voiceOftenMissed: "Review clips"
             case .pendantDisconnected, .computerUnreachable, .aiAccountExpired: nil
             }
         }

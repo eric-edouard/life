@@ -82,7 +82,7 @@ struct OwnerVoiceConfirmControl: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             Text(OwnerVoiceRecovery.confirmPrompt)
                 .font(.line)
-                .foregroundStyle(Palette.muted)
+                .foregroundStyle(colorScheme == .dark ? Palette.fg.opacity(0.76) : Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("\(accessibilityPrefix).prompt")
 

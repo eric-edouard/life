@@ -391,19 +391,19 @@ public final class OwnerVoiceCandidateBatcher {
 public enum OwnerVoiceRecovery {
     /// Refusal line shown on voice-refused spoken entries (`Palette.fg` in both light and dark modes).
     public static let refusalMessage =
-        "Life couldn’t recognize your voice, so your request didn’t run. Say “Hey Life” and ask again."
+        "Voice not recognized. Say “Hey Life” to try again."
 
     /// Action button label shared across voice-refused entries and Pendant "Maybe you" rows.
     public static let actionLabel = "That was me"
 
     /// Prompt shown above the `ReadAlong` player when confirming a clip.
-    public static let confirmPrompt = "Is this your voice? This helps Life recognize you next time."
+    public static let confirmPrompt = "Is this you?"
 
     /// Primary confirmation button label beneath the player.
     public static let confirmButtonLabel = "Me"
 
     /// Exact success line shown after `POST /owner-voice/confirm` returns `added` (no repeat instruction).
-    public static let addedMessage = "Life knows your voice better."
+    public static let addedMessage = "Voice updated"
 
     /// Inline "That was me" on Pendant rows applies strictly to owner guesses ("Maybe you"), never other people
     /// or already-confirmed turns.
