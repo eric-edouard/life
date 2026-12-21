@@ -8,6 +8,7 @@ struct OwnerVoiceClipsPresentation {
     let clips: [OwnerVoiceCandidate]
     let initialExemplars: Int
     let confirm: @MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation
+    let readStatus: @MainActor @Sendable () async throws -> OwnerVoiceStatus
     let onFinished: @MainActor (Int) -> Void
 }
 
@@ -49,6 +50,12 @@ struct OwnerVoiceClipsSheet: View {
             .background(Palette.sheet)
             .presentationBackground(Palette.sheet)
             .accessibilityIdentifier("ownerVoice.clipsSheet")
+            .task(id: session.phase == .finishing) {
+                guard session.phase == .finishing else { return }
+                let latest = try? await presentation.readStatus()
+                guard !Task.isCancelled else { return }
+                Motion.animate(Motion.standard) { session.applyFinalStatus(latest) }
+            }
             .onDisappear {
                 confirmTask?.cancel()
                 confirmTask = nil
@@ -58,8 +65,10 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     private var headerTitle: String? {
-        if case .finished = session.phase { return nil }
-        return "Is this you?"
+        switch session.phase {
+        case .finishing, .finished: nil
+        case .clip, .confirming, .refused: "Is this you?"
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -70,6 +79,15 @@ struct OwnerVoiceClipsSheet: View {
                     .id(clip.id)
                     .appears(Motion.nextStep)
             }
+        case .finishing:
+            VStack(spacing: Metrics.Spacing.m) {
+                Spinner()
+                Text("Updating your voice samples…")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Metrics.Spacing.xxl)
         case .finished:
             endContent
                 .appears(Motion.nextStep)
@@ -173,6 +191,8 @@ struct OwnerVoiceClipsSheet: View {
             }
             .buttonStyle(.pill(.filled, size: .large))
             .accessibilityIdentifier("ownerVoice.clips.next")
+        case .finishing:
+            EmptyView()
         case .finished:
             Button("Done") { finishAndClose() }
                 .buttonStyle(.pill(.filled, size: .large))

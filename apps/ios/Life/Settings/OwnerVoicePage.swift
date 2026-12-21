@@ -1,11 +1,12 @@
 import CaptureTypes
 import CryptoKit
 import LifeNavigation
-import Timeline
 import LifeTransport
 import LifeUI
+import LifeWire
 import ServerAPI
 import SwiftUI
+import Timeline
 import UIKit
 
 private enum VoiceSetupSkipped {
@@ -152,8 +153,8 @@ struct OwnerVoicePage: View {
         var demoFixture: DemoFixture?
     #endif
 
-    /// Host missed wake turns reader (lane 2 dependency; defaults to empty until wired to the host connector).
-    var missedWakes: any MissedWakeTurnsSource = StaticMissedWakeTurns()
+    /// Optional override for tests/previews; `nil` reads `read_hey_life_readiness` from the paired Life host.
+    var missedWakes: (any MissedWakeTurnsSource)?
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
@@ -177,9 +178,19 @@ struct OwnerVoicePage: View {
     }
 }
 
+private struct LiveMissedWakeTurns: MissedWakeTurnsSource {
+    let api: any LifeAPI
+
+    func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
+        try await api.readHeyLifeReadiness().missedWakeTurns.map {
+            OwnerVoiceTurnInput(jobId: $0.jobId, turnIndex: $0.turnIndex)
+        }
+    }
+}
+
 private struct OwnerVoiceSetup: View {
     let server: String
-    let missedWakes: any MissedWakeTurnsSource
+    let missedWakes: (any MissedWakeTurnsSource)?
     #if DEBUG
         var demoFixture: OwnerVoicePage.DemoFixture?
     #endif
@@ -495,6 +506,9 @@ private struct OwnerVoiceSetup: View {
                     initialExemplars: initial,
                     confirm: { clip in
                         try await client.confirmOwnerVoice(jobId: clip.jobId, turnIndex: clip.turnIndex)
+                    },
+                    readStatus: {
+                        try await client.readOwnerVoice()
                     },
                     onFinished: { total in
                         let updated = OwnerVoiceStatus(state: .ready, exemplars: total)
@@ -979,8 +993,9 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func loadCandidates(using client: ServerClient) async -> [OwnerVoiceCandidate] {
-        let turns: [MissedWakeTurn]
-        do { turns = try await missedWakes.readMissedWakeTurns() } catch { turns = [] }
+        let source: any MissedWakeTurnsSource = missedWakes ?? LiveMissedWakeTurns(api: life.api)
+        let turns: [OwnerVoiceTurnInput]
+        do { turns = try await source.readMissedWakeTurns() } catch { turns = [] }
         guard !Task.isCancelled else { return [] }
         do {
             return try await client.ownerVoiceCandidates(turns: turns)

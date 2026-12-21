@@ -24,6 +24,8 @@ public protocol LifeAPI: Sendable {
     func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList>
     /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
+    /// Hey Life readiness counts and 30-day missed wake turns (`read_hey_life_readiness`), local and deterministic.
+    func readHeyLifeReadiness() async throws -> HeyLifeReadiness
     /// His settings (`read_settings`), as `SettingsView`.
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
     /// His tap on a setting (`change_setting`): each as it now stands.
@@ -208,6 +210,9 @@ public struct MCPLifeAPI: LifeAPI {
     public func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
         try await VersionedReadResponse.decoded(
             try await client.call("read_integrations", [String: String]()), parse: IntegrationList.parsed)
+    }
+    public func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
+        try HeyLifeReadiness.parsed(try await client.call("read_hey_life_readiness", [String: String]()))
     }
     public func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView> {
         try await VersionedReadResponse.decoded(

@@ -113,6 +113,7 @@
                 clips: clips,
                 initialExemplars: 1,
                 confirm: { _ in OwnerVoiceConfirmation(state: .added) },
+                readStatus: { OwnerVoiceStatus(state: .ready, exemplars: 4) },
                 onFinished: { _ in Self.noOp() }
             )
         }

@@ -85,68 +85,88 @@ import Testing
     #expect(throws: ServerClient.ClientError.notPaired) { try ServerClient.unpaired.ownerVoiceConfirmRequest() }
 }
 
-@Test func candidatesAndMissedWakeDecodingAreTolerantOfOldAndNewHostShapes() async throws {
-    // Bare array of candidates, capped at 8.
+@Test func candidatesAndReadinessTurnsDecodingMatchLane1AndLane2Contracts() async throws {
+    // Lane 1 OpenAPI: `{ "candidates": [{ jobId, turnIndex, start, end, day }] }`, capped at 8.
     let items = (0..<10).map { i in
         #"{"jobId":"00000000-0000-4000-8000-00000000000\#(i)","turnIndex":\#(i),"start":1.0,"end":5.5,"day":"2026-12-20"}"#
     }.joined(separator: ",")
-    let bare = try OwnerVoiceCandidatesReply.decode(Data("[\(items)]".utf8))
-    #expect(bare.count == 8)
-    #expect(bare[0].jobId == "00000000-0000-4000-8000-000000000000")
-    #expect(bare[0].turnIndex == 0)
-    #expect(bare[0].start == 1.0)
-    #expect(bare[0].end == 5.5)
-    #expect(bare[0].day == "2026-12-20")
+    let wrapped = try OwnerVoiceCandidatesReply.decode(Data(#"{"candidates":[\#(items)]}"#.utf8))
+    #expect(wrapped.count == 8)
+    #expect(wrapped[0].jobId == "00000000-0000-4000-8000-000000000000")
+    #expect(wrapped[0].turnIndex == 0)
+    #expect(wrapped[0].start == 1.0)
+    #expect(wrapped[0].end == 5.5)
+    #expect(wrapped[0].day == "2026-12-20")
 
-    // Wrapped candidates object and older host missing fields.
-    let wrapped = try OwnerVoiceCandidatesReply.decode(
-        Data(#"{"candidates":[{"jobId":"job-1","turnIndex":2,"start":0,"end":3.2,"day":"2026-12-19"}]}"#.utf8))
-    #expect(wrapped.count == 1)
-    #expect(wrapped[0].jobId == "job-1")
+    // Older host omitting `candidates` decodes cleanly to empty, hiding the flow.
     let olderEmpty = try OwnerVoiceCandidatesReply.decode(Data("{}".utf8))
     #expect(olderEmpty.isEmpty)
 
-    // Missed wake turns: array, object with turns, missing `at`, and older host empty object.
-    let bareTurns = try MissedWakeTurnsReply.decode(
-        Data(#"[{"jobId":"job-a","turnIndex":0,"at":"2026-12-20T10:00:00Z"},{"jobId":"job-b","turnIndex":1}]"#.utf8))
-    #expect(bareTurns.count == 2)
-    #expect(bareTurns[0].jobId == "job-a")
-    #expect(bareTurns[0].at != nil)
-    #expect(bareTurns[1].at == nil)
-    #expect(try MissedWakeTurnsReply.decode(Data("{}".utf8)).isEmpty)
+    // Lane 1 request body caps turns at 500 (`maxItems: 500`).
+    let manyTurns = (0..<520).map { OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-000000000001", turnIndex: $0) }
+    let encodedBody = try ServerClient.encodeCandidatesBody(manyTurns)
+    struct DecodedBody: Decodable { let turns: [OwnerVoiceTurnInput] }
+    let decodedBody = try JSONDecoder().decode(DecodedBody.self, from: encodedBody)
+    #expect(decodedBody.turns.count == 500)
 
-    let fake: any MissedWakeTurnsSource = StaticMissedWakeTurns(bareTurns)
-    #expect(try await fake.readMissedWakeTurns() == bareTurns)
+    // Lane 2 `read_hey_life_readiness` JSON shape: `{ observedAt, missedWakeTurns, wakes, provider, voiceServerReachable }`.
+    let readinessJSON = #"""
+        {
+          "observedAt": "2026-12-21T12:00:00.000Z",
+          "missedWakeTurns": [
+            {"jobId": "00000000-0000-4000-8000-00000000000a", "turnIndex": 0, "at": "2026-12-20T10:00:00.000Z"},
+            {"jobId": "00000000-0000-4000-8000-00000000000b", "turnIndex": 2, "at": "2026-12-19T14:30:00.000Z"}
+          ],
+          "wakes": {"verified": 4, "refusedForVoice": 3, "windowDays": 7},
+          "provider": {"lastAnswerAt": "2026-12-21T11:55:00.000Z", "lastFailureAt": null},
+          "voiceServerReachable": true
+        }
+        """#
+    let turns = try OwnerVoiceReadinessTurns.decode(Data(readinessJSON.utf8))
+    #expect(
+        turns == [
+            OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-00000000000a", turnIndex: 0),
+            OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-00000000000b", turnIndex: 2),
+        ])
+    // Older host missing `missedWakeTurns` decodes cleanly to empty.
+    #expect(try OwnerVoiceReadinessTurns.decode(Data("{}".utf8)).isEmpty)
+
+    let fake: any MissedWakeTurnsSource = StaticMissedWakeTurns(turns)
+    #expect(try await fake.readMissedWakeTurns() == turns)
 }
 
-@Test func confirmDecodingAndRefusalReasonsProducePlainDashFreeWords() throws {
+@Test func confirmDecodingAndRefusalReasonsMatchAllLane1OpenAPIEnumValues() throws {
     let added = try JSONDecoder().decode(
-        OwnerVoiceConfirmation.self, from: Data(#"{"state":"added","reason":null,"exemplars":3}"#.utf8))
+        OwnerVoiceConfirmation.self, from: Data(#"{"state":"added","reason":null}"#.utf8))
     #expect(added.state == .added)
-    #expect(added.exemplars == 3)
+    #expect(added.reason == nil)
 
     let refused = try JSONDecoder().decode(
         OwnerVoiceConfirmation.self, from: Data(#"{"state":"refused","reason":"too_recent"}"#.utf8))
     #expect(refused.state == .refused)
     #expect(refused.plainReason.contains("too recent"))
-    #expect(!refused.plainReason.contains("—"))
-    #expect(!refused.plainReason.contains("–"))
-    #expect(!refused.plainReason.contains("%"))
 
-    for code in [
-        "overlap", "too_short", "media", "quiet_range", "no_audio", "model_mismatch", "already_answered",
-        "unknown_code", nil,
-    ] {
+    // Every reason enum value from lane 1 OpenAPI `OwnerVoiceConfirm` plus lane 2's `someone_else`.
+    let openAPIReasons = [
+        "too_short", "overlap", "media", "quiet", "no_audio",
+        "too_recent", "answered", "someone_else", "model_unavailable", "identity_unavailable",
+    ]
+    let fallback = OwnerVoiceConfirmation.plainWords(for: nil)
+    var seen = Set<String>()
+    for code in openAPIReasons {
         let plain = OwnerVoiceConfirmation.plainWords(for: code)
         #expect(!plain.isEmpty)
+        #expect(plain != fallback, "Expected dedicated plain wording for \(code)")
+        #expect(seen.insert(plain).inserted, "Expected distinct plain wording for \(code)")
         #expect(!plain.contains("—"))
         #expect(!plain.contains("–"))
         #expect(!plain.contains("%"))
         #expect(!plain.lowercased().contains("sorry"))
     }
+    #expect(OwnerVoiceConfirmation.plainWords(for: "unrecognized_code") == fallback)
 }
 
-@Test func clipSessionStateMachineHandlesMeNotMeSkipRefusalAndEndStates() throws {
+@Test func clipSessionStateMachineHandlesMeNotMeSkipRefusalAndFinalReread() throws {
     let clips = (0..<5).map { i in
         OwnerVoiceCandidate(
             jobId: "00000000-0000-4000-8000-00000000000\(i)", turnIndex: i, start: 0, end: 4.0, day: "2026-12-20")
@@ -160,25 +180,21 @@ import Testing
     let first = session.beginConfirm()
     #expect(first == clips[0])
     #expect(session.phase == .confirming)
-    // Duplicate beginConfirm while confirming is ignored.
     let duplicate = session.beginConfirm()
     #expect(duplicate == nil)
-    session.finishConfirm(OwnerVoiceConfirmation(state: .added, reason: nil, exemplars: 2))
+    session.finishConfirm(OwnerVoiceConfirmation(state: .added, reason: nil))
     #expect(session.confirmedCount == 1)
-    #expect(session.totalExemplars == 2)
     #expect(session.phase == .clip)
     #expect(session.currentClip == clips[1])
 
     // Clip 1: "Not me" -> hides clip, writes nothing, advances.
     session.markNotMe()
     #expect(session.confirmedCount == 1)
-    #expect(session.totalExemplars == 2)
     #expect(session.currentClip == clips[2])
 
     // Clip 2: "Skip" -> writes nothing, advances.
     session.skip()
     #expect(session.confirmedCount == 1)
-    #expect(session.totalExemplars == 2)
     #expect(session.currentClip == clips[3])
 
     // Clip 3: "Me" -> server refuses -> stays on refusal until Next.
@@ -196,30 +212,51 @@ import Testing
     #expect(session.phase == .clip)
     #expect(session.currentClip == clips[4])
 
-    // Clip 4: "Me" -> added without explicit exemplars increments totalExemplars, finishes.
+    // Clip 4 (same conversation as clip 0): "Me" -> enters `.finishing` so sheet re-reads GET /owner-voice.
+    // Server groups both clips into one conversation exemplar (2 total, not provisional 3).
     let fifth = session.beginConfirm()
     #expect(fifth == clips[4])
     session.finishConfirm(OwnerVoiceConfirmation(state: .added))
     #expect(session.confirmedCount == 2)
-    #expect(session.totalExemplars == 3)
+    #expect(session.phase == .finishing)
+    session.applyFinalStatus(OwnerVoiceStatus(state: .ready, exemplars: 2))
     #expect(session.phase == .finished)
-    #expect(session.endHeadline == "Life now has 3 samples of your voice.")
-    // Fewer than 3 confirmed in session -> shows still-learning line.
+    #expect(session.totalExemplars == 2)
+    #expect(session.endHeadline == "Life now has 2 samples of your voice.")
     #expect(session.isStillLearning)
     #expect(session.endDetail == "Life is still learning your voice. Confirm a request when it asks.")
 
-    // Session with 3 confirmed clips hides the still-learning detail.
+    // Session with 3 confirmed clips applies server's authoritative exemplar count and hides still-learning line.
     var readySession = OwnerVoiceClipSession(clips: Array(clips.prefix(3)), initialExemplars: 1)
     for _ in 0..<3 {
         let clip = readySession.beginConfirm()
         #expect(clip != nil)
         readySession.finishConfirm(OwnerVoiceConfirmation(state: .added))
     }
+    #expect(readySession.phase == .finishing)
+    readySession.applyFinalStatus(OwnerVoiceStatus(state: .ready, exemplars: 4))
     #expect(readySession.phase == .finished)
     #expect(readySession.totalExemplars == 4)
     #expect(readySession.endHeadline == "Life now has 4 samples of your voice.")
     #expect(!readySession.isStillLearning)
     #expect(readySession.endDetail == nil)
+
+    // If final GET /owner-voice fails (nil), still transitions cleanly to `.finished`.
+    var offlineEnd = OwnerVoiceClipSession(clips: Array(clips.prefix(1)), initialExemplars: 1)
+    #expect(offlineEnd.beginConfirm() != nil)
+    offlineEnd.finishConfirm(OwnerVoiceConfirmation(state: .added))
+    #expect(offlineEnd.phase == .finishing)
+    offlineEnd.applyFinalStatus(nil)
+    #expect(offlineEnd.phase == .finished)
+    #expect(offlineEnd.totalExemplars == 2)
+
+    // Skipping all clips with 0 confirmations goes straight to `.finished` without `.finishing`.
+    var allSkipped = OwnerVoiceClipSession(clips: Array(clips.prefix(2)), initialExemplars: 1)
+    allSkipped.skip()
+    allSkipped.markNotMe()
+    #expect(allSkipped.phase == .finished)
+    #expect(allSkipped.totalExemplars == 1)
+    #expect(allSkipped.endHeadline == "Life now has 1 sample of your voice.")
 }
 
 @Test func wakeSeedRequiresASeparateBoundedSaveOnThePairedComputer() throws {

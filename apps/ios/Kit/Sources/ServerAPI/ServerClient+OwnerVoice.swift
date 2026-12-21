@@ -120,17 +120,16 @@ extension ServerClient {
         return try decode(OwnerVoiceStatus.self, await send(ownerVoiceRequest(sample: sample), body: sample))
     }
 
-    public func ownerVoiceCandidates(turns: [MissedWakeTurn]) async throws -> [OwnerVoiceCandidate] {
-        struct Body: Encodable, Sendable {
-            struct Turn: Encodable, Sendable {
-                let jobId: String
-                let turnIndex: Int
-            }
-            let turns: [Turn]
-        }
-        let body = Body(turns: turns.map { .init(jobId: $0.jobId, turnIndex: $0.turnIndex) })
-        let data = try await send(ownerVoiceCandidatesRequest(), body: try Self.encode(body))
+    public func ownerVoiceCandidates(turns: [OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate] {
+        let data = try await send(ownerVoiceCandidatesRequest(), body: try Self.encodeCandidatesBody(turns))
         return try OwnerVoiceCandidatesReply.decode(data)
+    }
+
+    static func encodeCandidatesBody(_ turns: [OwnerVoiceTurnInput]) throws -> Data {
+        struct Body: Encodable, Sendable {
+            let turns: [OwnerVoiceTurnInput]
+        }
+        return try encode(Body(turns: Array(turns.prefix(OwnerVoiceCandidate.maxRequestTurns))))
     }
 
     public func confirmOwnerVoice(jobId: String, turnIndex: Int) async throws -> OwnerVoiceConfirmation {

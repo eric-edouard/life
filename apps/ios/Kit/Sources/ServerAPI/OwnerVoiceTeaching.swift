@@ -1,67 +1,55 @@
 import Foundation
 import Wire
 
-/// One missed wake turn reported by the paired Life host over the last 30 days (lane 2 contract).
-public struct MissedWakeTurn: Sendable, Codable, Equatable {
+/// Minimal turn reference sent to `POST /owner-voice/candidates` (`{ jobId, turnIndex }`).
+/// Kept distinct from lane 2's `HeyLifeReadiness.MissedWakeTurn` and `ThreadWireEntry.VoiceTurnRef` in `LifeWire`
+/// so rebasing on `main` after PR #4349 creates no duplicate types.
+public struct OwnerVoiceTurnInput: Sendable, Codable, Equatable {
     public let jobId: String
     public let turnIndex: Int
-    public let at: Date?
 
-    private enum CodingKeys: String, CodingKey {
-        case jobId, turnIndex, at
-    }
-
-    public init(jobId: String, turnIndex: Int, at: Date? = nil) {
+    public init(jobId: String, turnIndex: Int) {
         self.jobId = jobId
         self.turnIndex = turnIndex
-        self.at = at
-    }
-
-    public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        jobId = try container.decode(String.self, forKey: .jobId)
-        turnIndex = try container.decode(Int.self, forKey: .turnIndex)
-        at = try? container.decodeIfPresent(Date.self, forKey: .at)
     }
 }
 
-/// Decodes missed wake turns from either a bare array or an object `{ "turns": [...] }`.
+/// Decodes `missedWakeTurns` from the host's `read_hey_life_readiness` JSON payload
+/// (`{ observedAt, missedWakeTurns: [{ jobId, turnIndex, at }], wakes, provider, voiceServerReachable }`).
 /// Missing fields on older hosts decode cleanly to an empty list, hiding the new flow.
-public enum MissedWakeTurnsReply {
-    private struct Wrapped: Decodable {
-        let turns: [MissedWakeTurn]?
+public enum OwnerVoiceReadinessTurns {
+    private struct Payload: Decodable {
+        let missedWakeTurns: [OwnerVoiceTurnInput]?
     }
 
-    public static func decode(_ data: Data) throws -> [MissedWakeTurn] {
-        let decoder = JSONDecoder.wire
-        if let list = try? decoder.decode([MissedWakeTurn].self, from: data) {
-            return list
-        }
-        return try decoder.decode(Wrapped.self, from: data).turns ?? []
+    public static func decode(_ data: Data) throws -> [OwnerVoiceTurnInput] {
+        try JSONDecoder.wire.decode(Payload.self, from: data).missedWakeTurns ?? []
     }
 }
 
-/// Reads deduplicated missed wake turns over 30 days from the paired Life host (lane 2 dependency).
+/// Supplies deduplicated 30-day missed wake turns from the paired Life host's `read_hey_life_readiness` tool
+/// (lane 2 PR #4349; wired to `HeyLifeReadiness.missedWakeTurns` once #4349 lands on `main`).
 public protocol MissedWakeTurnsSource: Sendable {
-    func readMissedWakeTurns() async throws -> [MissedWakeTurn]
+    func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput]
 }
 
 /// Fake or empty missed wake turns source for tests, previews, and hosts before lane 2 lands.
 public struct StaticMissedWakeTurns: MissedWakeTurnsSource {
-    public let turns: [MissedWakeTurn]
+    public let turns: [OwnerVoiceTurnInput]
 
-    public init(_ turns: [MissedWakeTurn] = []) {
+    public init(_ turns: [OwnerVoiceTurnInput] = []) {
         self.turns = turns
     }
 
-    public func readMissedWakeTurns() async throws -> [MissedWakeTurn] {
+    public func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
         turns
     }
 }
 
-/// One candidate clip returned by `POST /owner-voice/candidates` (max 8).
+/// One candidate clip returned by `POST /owner-voice/candidates` (`{ candidates: [...] }`, max 8).
 public struct OwnerVoiceCandidate: Sendable, Codable, Equatable, Identifiable {
     public static let maxCount = 8
+    public static let maxRequestTurns = 500
     public static let minimumToOffer = 3
 
     public let jobId: String
@@ -91,26 +79,20 @@ public struct OwnerVoiceCandidate: Sendable, Codable, Equatable, Identifiable {
     }
 }
 
-/// Decodes candidate clips from a bare array or an object `{ "candidates": [...] }` / `{ "clips": [...] }`,
-/// capped at `OwnerVoiceCandidate.maxCount`. Older hosts missing the field decode to `[]`.
+/// Decodes `POST /owner-voice/candidates` response `{ "candidates": [...] }` (lane 1 OpenAPI `OwnerVoiceCandidates`),
+/// capped at `OwnerVoiceCandidate.maxCount`. Older hosts omitting `candidates` decode to `[]`.
 public enum OwnerVoiceCandidatesReply {
     private struct Wrapped: Decodable {
         let candidates: [OwnerVoiceCandidate]?
-        let clips: [OwnerVoiceCandidate]?
     }
 
     public static func decode(_ data: Data) throws -> [OwnerVoiceCandidate] {
-        let decoder = JSONDecoder.wire
-        if let list = try? decoder.decode([OwnerVoiceCandidate].self, from: data) {
-            return Array(list.prefix(OwnerVoiceCandidate.maxCount))
-        }
-        let wrapped = try decoder.decode(Wrapped.self, from: data)
-        let list = wrapped.candidates ?? wrapped.clips ?? []
+        let list = try JSONDecoder.wire.decode(Wrapped.self, from: data).candidates ?? []
         return Array(list.prefix(OwnerVoiceCandidate.maxCount))
     }
 }
 
-/// Result of `POST /owner-voice/confirm`.
+/// Result of `POST /owner-voice/confirm` (lane 1 OpenAPI `OwnerVoiceConfirm`).
 public struct OwnerVoiceConfirmation: Sendable, Decodable, Equatable {
     public enum State: String, Sendable, UnknownTolerant {
         case added, refused, unknown
@@ -136,20 +118,26 @@ public struct OwnerVoiceConfirmation: Sendable, Decodable, Equatable {
             return "Couldn’t use this clip as a voice sample."
         }
         switch raw.lowercased() {
-        case "too_recent", "recent", "held", "still_held", "no_final_outcome", "pending_outcome":
+        case "too_recent":
             return "This request is too recent to confirm yet. Wait a couple of minutes and try again."
-        case "too_short", "short":
+        case "too_short":
             return "This clip is too short to use as a voice sample."
-        case "overlap", "overlapping", "mixed", "mixed_speech", "not_single_speaker", "multiple_speakers":
+        case "overlap":
             return "More than one voice was speaking in this clip."
-        case "media", "quiet", "quiet_range", "playback":
+        case "media":
             return "This clip includes playback or background audio and can’t be used."
-        case "no_audio", "audio_unavailable", "audio_unplayable", "missing_audio", "not_found":
+        case "quiet":
+            return "This clip was recorded during quiet playback and can’t be used."
+        case "no_audio":
             return "The audio for this clip isn’t available on your computer."
-        case "model_mismatch", "wrong_model", "stale_model", "unavailable", "no_model":
-            return "Your computer’s voice model changed. Try a newer clip."
-        case "already_answered", "duplicate":
+        case "answered":
             return "This clip was already answered."
+        case "someone_else":
+            return "Life thinks this was someone else."
+        case "model_unavailable":
+            return "Local speech recognition isn’t ready on your computer."
+        case "identity_unavailable":
+            return "Voice recognition isn’t available on your computer right now. Try again in a moment."
         default:
             guard raw.contains(" ") else {
                 return "Couldn’t use this clip as a voice sample."
@@ -168,6 +156,7 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         case clip
         case confirming
         case refused(String)
+        case finishing
         case finished
     }
 
@@ -246,6 +235,16 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         phase = .refused(message)
     }
 
+    /// Applies the authoritative `GET /owner-voice` exemplar count before showing the end screen.
+    /// The server groups evidence by conversation, so this overrides the provisional per-clip count.
+    public mutating func applyFinalStatus(_ status: OwnerVoiceStatus?) {
+        guard phase == .finishing else { return }
+        if let exemplars = status?.exemplars {
+            totalExemplars = max(0, exemplars)
+        }
+        phase = .finished
+    }
+
     /// Hides the clip and writes nothing to the server.
     public mutating func markNotMe() {
         guard phase == .clip else { return }
@@ -265,6 +264,10 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
 
     private mutating func advance() {
         index += 1
-        phase = clips.indices.contains(index) ? .clip : .finished
+        if clips.indices.contains(index) {
+            phase = .clip
+        } else {
+            phase = confirmedCount > 0 ? .finishing : .finished
+        }
     }
 }
