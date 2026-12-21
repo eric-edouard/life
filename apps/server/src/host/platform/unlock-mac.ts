@@ -84,8 +84,10 @@ export const installScriptOf = (o: {
     `/usr/bin/install -m 0755 -o root -g wheel "$H/life-unlock" ${UNLOCK_HELPER}`,
     // A re-install (a new phone key) swaps the plug-in: our rule leaves the right first, and the swap stops while it
     // is still there; the last line puts it back.
-    `if ${HAS_OUR_RULE}; then ${UNLOCK_HELPER} remove; fi`,
-    `if ${HAS_OUR_RULE}; then exit 1; fi`,
+    READ_RIGHT,
+    ifOurRule(`${UNLOCK_HELPER} remove`),
+    READ_RIGHT,
+    ifOurRule("exit 1"),
     `/bin/rm -rf ${BUNDLE}`,
     `/usr/bin/ditto "$H/LifeUnlock.bundle" ${BUNDLE}`,
     `/usr/sbin/chown -R root:wheel ${BUNDLE}`,
@@ -106,8 +108,13 @@ export const installScriptOf = (o: {
   ].join("\n");
 };
 
-/** Shell: true while our rule is still in the lock screen's right (the bundle must then never go). */
-const HAS_OUR_RULE = `/usr/bin/security authorizationdb read ${RIGHT} 2>/dev/null | /usr/bin/grep -q '<string>${RULE}</string>'`;
+/**
+ * Shell: reads the lock screen's right into `$R`, fatal under `set -e` when it can't be read (an unknown state never
+ * reads as "no rule"); then `ifOurRule(cmd)` runs `cmd` while `$R` names us.
+ */
+const READ_RIGHT = `R="$(/usr/bin/security authorizationdb read ${RIGHT} 2>/dev/null)"`;
+const ifOurRule = (cmd: string) =>
+  `case "$R" in *'<string>${RULE}</string>'*) ${cmd} ;; esac`;
 
 /**
  * The root script his admin prompt runs to turn it off (pure): our place in the right first (the installed helper, or
@@ -127,8 +134,10 @@ export const removeScriptOf = (helpers?: string) => {
       : [
           `if [ ! -x "$HELPER" ] && /usr/bin/codesign --verify --strict ${fallback}; then HELPER=${fallback}; fi`,
         ]),
-    `if ${HAS_OUR_RULE}; then "$HELPER" remove; fi`,
-    `if ${HAS_OUR_RULE}; then echo "our rule is still in the lock screen" >&2; exit 1; fi`,
+    READ_RIGHT,
+    ifOurRule('"$HELPER" remove'),
+    READ_RIGHT,
+    ifOurRule('echo "our rule is still in the lock screen" >&2; exit 1'),
     `/usr/bin/security authorizationdb remove ${RULE} || true`,
     `/bin/rm -rf ${BUNDLE}`,
     `/bin/rm -f ${RULE_FILE} ${UNLOCK_HELPER}`,

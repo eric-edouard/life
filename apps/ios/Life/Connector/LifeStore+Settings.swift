@@ -106,10 +106,9 @@ extension LifeStore {
             } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
                 return nil
             } catch {
-                // Face ID changed since setup (`.biometryCurrentSet`): this key can never sign again.
-                UnlockKey.drop()
-                await refreshSettings()
-                return "Face ID changed since you set this up. Set up again."
+                // Never drops the key: a missed face, a lockout or a call coming in look the same here, and setting up
+                // again needs his Mac. Turning the switch off and on is his way to a new key.
+                return "Face ID didn’t work. Try again, or turn Unlock from iPhone off and on if Face ID changed."
             }
             let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
             await refreshSettings()

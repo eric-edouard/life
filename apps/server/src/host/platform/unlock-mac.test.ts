@@ -104,6 +104,20 @@ test("unlock-remove-order: our place in the right goes first, the plug-in after"
   expect(() => removeScriptOf("/x'y")).toThrow();
 });
 
+test("unlock-right-read-fails-closed: the right is read whole, never as the left side of a pipe", () => {
+  for (const s of [
+    removeScriptOf(),
+    installScriptOf({ helpers: "/x", keyHex: KEY, uid: 501, user: "alex" }),
+  ]) {
+    // Under set -e a failed read in an assignment stops the script; in a pipe its status would be grep's ("no rule").
+    expect(s).not.toMatch(/authorizationdb read[^\n]*\|/);
+    expect(s).toContain(
+      'R="$(/usr/bin/security authorizationdb read system.login.screensaver'
+    );
+    expect(s.split("\n")[0]).toBe("set -e");
+  }
+});
+
 test("unlock-reinstall-order: our rule leaves the right before the plug-in is swapped", () => {
   const s = installScriptOf({
     helpers: "/x",
@@ -116,7 +130,7 @@ test("unlock-reinstall-order: our rule leaves the right before the plug-in is sw
     "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle"
   );
   expect(at(s, "app.life.unlock remove")).toBeLessThan(swap);
-  expect(at(s, "then exit 1; fi")).toBeLessThan(swap);
+  expect(at(s, ") exit 1 ;; esac")).toBeLessThan(swap);
   expect(at(s, "app.life.unlock install")).toBeGreaterThan(swap);
 });
 
