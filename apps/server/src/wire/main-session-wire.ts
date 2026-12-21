@@ -694,9 +694,13 @@ export const MainSessionAsk = MainSessionAskFields.refine(
         Object.values(rest).every((v) => v === undefined)),
     { message: "`siri` goes only with `words` and a key" }
   )
-  .refine((a) => a.wakeStart === undefined || a.words !== undefined, {
-    message: "`wakeStart` goes only with `words`",
-  })
+  .refine(
+    (a) =>
+      a.wakeStart === undefined || a.words !== undefined || a.stop === true,
+    {
+      message: "`wakeStart` goes only with `words` or `stop`",
+    }
+  )
   .refine((a) => a.speechStart === undefined || a.wakeStart !== undefined, {
     message: "`speechStart` goes only with `wakeStart`",
   });

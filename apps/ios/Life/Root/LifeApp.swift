@@ -229,6 +229,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.onShortPress = { [sync] press in sync.pressTriggered(press) }
+        life.thread.onCancelHeyLife = { [weak self] in
+            self?.verifyingTask?.cancel()
+            self?.verifyingTask = nil
+        }
         sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
             capture.heyLifeShadow.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
             capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
@@ -611,7 +615,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Seconds and a reason only, never the words: live tuning of the verified send.
         let since = String(format: "%.1f", Date.now.timeIntervalSince(speechEnd))
         guard let verified else {
-            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": why.value ?? "no_verdict"])
+            let reason = why.value ?? "no_verdict"
+            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": reason])
+            if reason == "held" {
+                // Mac dictation quiet range held this wake; batch upload will also hold it, so clear the composer.
+                life.thread.dismissHeldHeyLife(ask: ask)
+            }
             return
         }
         guard !Task.isCancelled,

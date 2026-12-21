@@ -873,9 +873,24 @@ public final class LifeThread {
             words, screen: MainSessionScreen(), wakeStart: wake, speechStart: start, at: end, key: key)
     }
 
-    /// Stops listening and cancels a local "Hey Life" ask bubble before Life has an entry for it.
+    /// Called synchronously when the owner cancels an active "Hey Life" wake so the app can abort in-flight verification.
+    public var onCancelHeyLife: (@MainActor () -> Void)?
+
+    /// Quietly clears a `.transcribing` wake held by Mac dictation (no error card, no host cancel needed).
+    public func dismissHeldHeyLife(ask id: UUID) {
+        heyLife.dismissHeld(ask: id)
+    }
+
+    /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
+    /// the host when an active wake was listening or confirming.
     public func cancelHeyLife(ask id: UUID) {
-        heyLife.cancel(ask: id)
+        onCancelHeyLife?()
+        guard let wakeStart = heyLife.cancel(ask: id) else { return }
+        let pairing = currentPairing
+        Task { [weak self] in
+            guard let self, pairing == self.currentPairing else { return }
+            _ = try? await self.api.askLife(.cancelWake(wakeStart), answerKey: nil) { _ in }
+        }
     }
 
     /// Ask about the open item or matter.

@@ -8,6 +8,8 @@ struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
     var spoken: ThreadWireEntry.Spoken?
+    /// True when the ask originated from the pendant (either batch `spoken` or fast verified `wakeStart`).
+    var isFromPendant = false
     /// The photos and files that went with his words, over them.
     var files: [ThreadFile] = []
     var state = State.sent
@@ -62,7 +64,7 @@ struct ThreadTurnQuestion: View {
     }
 
     private var isSpokenSent: Bool {
-        spoken != nil && heyLife == nil
+        (spoken != nil || isFromPendant) && heyLife == nil
     }
 
     private var question: some View {

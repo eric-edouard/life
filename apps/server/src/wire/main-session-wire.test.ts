@@ -290,7 +290,7 @@ test("a wake's start goes only with his words, as an instant, and speechStart go
   ).toBe(false);
   expect(MainSessionAsk.safeParse({ wakeStart: at }).success).toBe(false);
   expect(MainSessionAsk.safeParse({ stop: true, wakeStart: at }).success).toBe(
-    false
+    true
   );
   expect(
     MainSessionAsk.safeParse({ wakeStart: "soon", words: "made-up ask" })

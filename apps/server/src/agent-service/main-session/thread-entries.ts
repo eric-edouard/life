@@ -6,8 +6,10 @@ import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue } from "../store/agent-service-writes";
 import {
+  insertCancelledWakeEntry,
   insertLateReplyEntry,
   insertThreadEntryWithFiles,
+  readLiveEntryAskKey,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
   tappedWakeEntriesSinceOf,
@@ -95,7 +97,13 @@ export function tappedEntryHolding(
         isSameWake(Date.parse(said.wakeStart), Date.parse(e.wakeStart))) ||
       isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
   );
-  return held && { id: held.id, sentAt: tapSentAtOf(held) };
+  return (
+    held && {
+      id: held.id,
+      isCancelled: held.isCancelled === 1,
+      sentAt: tapSentAtOf(held),
+    }
+  );
 }
 
 /**
@@ -142,6 +150,28 @@ export function wakeEntryOf(
 /** When a pendant ask's speech was said, as the span rule reads it: its matched wake's start, else its first turn's. */
 export const saidAtOf = (a: { saidAt: string; wakeStart?: string }) =>
   Date.parse(a.wakeStart ?? a.saidAt);
+
+/**
+ * Marks a "Hey Life" wake cancelled on the host: if a live entry already owns `wakeStart`, returns its `askKey` so
+ * the caller can stop it; otherwise records a deleted tombstone entry owning `wakeStart` so neither a racing verified
+ * send nor a later batch upload will run it.
+ */
+export const cancelWakeEntry = (
+  db: AgentService["db"],
+  wakeStart: string,
+  sentAt?: string
+): { alreadyAskedKey?: string; id: number } =>
+  db.transaction(() => {
+    const at = sentAt ?? clock().toISOString();
+    const existing = wakeEntryOf(db, wakeStart, at);
+    if (existing !== undefined) {
+      return {
+        alreadyAskedKey: readLiveEntryAskKey(db, existing) ?? undefined,
+        id: existing,
+      };
+    }
+    return { id: insertCancelledWakeEntry(db, { at, wakeStart }) };
+  })();
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and

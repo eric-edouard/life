@@ -116,7 +116,13 @@ const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
     return { why: "ended silently" as const };
   }
   const held = sentByTapOf(db, a);
-  return held === undefined || laterWordsOf(a, held.sentAt) !== undefined
+  if (held === undefined) {
+    return undefined;
+  }
+  if (held.isCancelled) {
+    return { entryId: held.id, why: "cancelled by owner" as const };
+  }
+  return laterWordsOf(a, held.sentAt) !== undefined
     ? undefined
     : { entryId: held.id, why: "sent by tap" as const };
 };
@@ -147,7 +153,7 @@ const laterWordsOf = (a: LedgerEntry, sentAt: number) => {
 /** The later turns of ask `a` a send holds (`laterWordsOf`), or undefined when no send holds it. */
 const heldLaterWordsOf = (db: AgentService["db"], a: LedgerEntry) => {
   const held = sentByTapOf(db, a);
-  return held && laterWordsOf(a, held.sentAt);
+  return held && !held.isCancelled ? laterWordsOf(a, held.sentAt) : undefined;
 };
 
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted, or dropped. */

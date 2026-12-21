@@ -94,7 +94,8 @@ struct ThreadView: View {
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
             if turn.hasQuestion {
                 ThreadTurnQuestion(
-                    words: entry.words, spoken: entry.spoken, files: entry.files ?? [],
+                    words: entry.words, spoken: entry.spoken, isFromPendant: entry.wakeStart != nil,
+                    files: entry.files ?? [],
                     state: entry.phase == .waiting
                         ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                     reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))

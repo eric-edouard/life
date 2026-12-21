@@ -60,7 +60,7 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import { askLife } from "./main-session";
+import { askLife, cancelMainSessionWake } from "./main-session";
 import { COULD_NOT_START } from "./main-turn-end";
 import {
   AMBIGUOUS_TIMING,
@@ -2005,6 +2005,76 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       expect(row?.value).toBe(preGreeting);
       // Wake ownership stays strictly on wakeStart, independent of pre-greeting speechStart.
       expect(wakeEntryOf(d.s.agentService.db, wakeStart, tapEnd)).toBe(entryId);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("cancelMainSessionWake blocks both racing verified sends and later batch uploads (including post-cancel turns) without showing a thread row", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = new Date(Date.now() - 10_000).toISOString();
+      const cancelAt = new Date(Date.now() - 8_000).toISOString();
+      const laterTurnAt = new Date(Date.now() - 6_000).toISOString();
+
+      await cancelMainSessionWake(d.s.agentService, wakeStart, cancelAt);
+
+      // Hidden from the visible thread (tombstone is deleted).
+      const visible = d.s.agentService.db
+        .query<{ id: number }, []>(
+          "select id from thread_entry where deleted_at is null"
+        )
+        .all();
+      expect(visible).toHaveLength(0);
+
+      // A racing fast-verified send for the same wake is rejected as already handled.
+      const racing = await askLife(
+        d.s.agentService,
+        {
+          key: "racing-cancel-key",
+          wakeStart,
+          words: "Hey Life cancel me",
+          wroteAt: cancelAt,
+        },
+        () => {}
+      );
+      expect(racing.kind).toBe("error");
+      if (racing.kind === "error") {
+        expect(racing.code).toBe("wake_already_asked");
+      }
+
+      // A later batch upload for the same wake — even with a turn spoken after cancelAt — is dropped.
+      n += 1;
+      ask(
+        {
+          at: wakeStart,
+          quote: "Hey Life cancel me. And more words",
+          ref: `cancel-batch-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-cancel",
+          turns: [0, 1],
+          turnsSaid: [
+            { at: wakeStart, quote: "Hey Life cancel me." },
+            { at: laterTurnAt, quote: "And more words" },
+          ],
+          wakeStart,
+        },
+        "watch",
+        "heard its wake"
+      );
+      await d.receive();
+      const visibleAfter = d.s.agentService.db
+        .query<{ id: number }, []>(
+          "select id from thread_entry where deleted_at is null"
+        )
+        .all();
+      expect(visibleAfter).toHaveLength(0);
     } finally {
       pushes.mockRestore();
       heyLife.mockRestore();

@@ -54,7 +54,9 @@ struct ProblemLine: View {
             Spacer(minLength: Metrics.Spacing.xs)
             if let link = problem.fix { QuietChip(link.title, action: fix).fixedSize() }
             if problem.hasSavedAudio, let discard {
-                Button(action: discard) {
+                Button {
+                    Motion.animate(Motion.standard) { discard() }
+                } label: {
                     Glyph(.close, size: 14).foregroundStyle(Palette.muted)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))
@@ -104,7 +106,9 @@ struct PendantNoticeLine: View {
             if let label = notice.actionLabel, let action = notice.action {
                 QuietChip(label, action: action).fixedSize()
             }
-            Button(action: notice.dismiss) {
+            Button {
+                Motion.animate(Motion.standard) { notice.dismiss() }
+            } label: {
                 Glyph(.close, size: 14).foregroundStyle(Palette.muted)
                     .frame(width: 28, height: 28)
                     .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))

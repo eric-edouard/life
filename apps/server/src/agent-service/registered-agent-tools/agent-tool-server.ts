@@ -35,6 +35,7 @@ import {
 } from "../../wire/main-session-wire";
 import {
   askLife,
+  cancelMainSessionWake,
   keepMainSession,
   reactToEntry,
   STOP_NEEDS_KEY,
@@ -108,10 +109,18 @@ async function mainSessionFetch(
     const { react, stop } = ask.data;
     let why: string | undefined;
     if (stop) {
-      why =
-        ask.data.key === undefined
-          ? STOP_NEEDS_KEY
-          : await stopMainSession(agentService, ask.data.key);
+      if (ask.data.wakeStart !== undefined) {
+        await cancelMainSessionWake(
+          agentService,
+          ask.data.wakeStart,
+          ask.data.wroteAt
+        );
+      } else {
+        why =
+          ask.data.key === undefined
+            ? STOP_NEEDS_KEY
+            : await stopMainSession(agentService, ask.data.key);
+      }
     } else if (react) {
       why = reactToEntry(agentService, react.entry, react.with);
     } else {

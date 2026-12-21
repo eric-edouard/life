@@ -61,23 +61,21 @@ struct AskComposer<Plus: View>: View {
     @State private var arrivingWords: HeardWords?
     @State private var arrivalTask: Task<Void, Never>?
 
-    private var bannerAnimationKey: String {
-        "\(run.dictation.problem != nil):\(pendantNotice?.id.uuidString ?? "")"
-    }
-
     var body: some View {
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
                 ComposerErrorCard {
-                    run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }
+                    run.problemLine(problem) {
+                        Motion.animate(Motion.standard) { run.fix(problem, text: text, focused: focused) }
+                    }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             } else if let pendantNotice {
                 ComposerErrorCard {
                     PendantNoticeLine(notice: pendantNotice)
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.opacity)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -209,8 +207,6 @@ struct AskComposer<Plus: View>: View {
             .motion(Motion.standard, value: isPendantActive)
             .motion(Motion.keyboard, value: isStacked)
         }
-        .clipped()
-        .motion(Motion.standard, value: bannerAnimationKey)
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
@@ -302,6 +298,16 @@ struct AskComposer<Plus: View>: View {
 
     private func pendantKeys(_ pendant: PendantComposer, dictation: Dictation) -> some View {
         HStack(spacing: Metrics.Spacing.xs) {
+            Button(action: pendant.cancel) {
+                Glyph(.close, size: 16)
+                    .foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                    .background(Circle().fill(Palette.fg.opacity(Metrics.Opacity.well)))
+                    .frame(width: Metrics.Dictation.cardDiscMin, height: Metrics.tapTarget)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel Hey Life")
             SendKey(dictation: dictation, isLit: pendant.ask.canSend, send: pendant.send, isCard: true)
         }
     }

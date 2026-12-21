@@ -448,10 +448,36 @@ public struct HeyLifeAsks: Equatable, Sendable {
     }
 
     /// Dismisses an ended local "Hey Life" notice from the UI. Active wakes require host-side cancellation.
-    public mutating func cancel(ask: UUID) {
+    /// Dismisses a local "Hey Life" ask bubble or cancels an active listening/confirming wake before Life has an entry
+    /// for it. Returns the cancelled `wakeStart` when an active wake should also be cancelled on the host, or `nil`
+    /// when merely dismissing an ended notice.
+    @discardableResult
+    public mutating func cancel(ask: UUID) -> Date? {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }),
+            let active = tracked[index].active
+        else { return nil }
+        let hostWakeStart: Date? =
+            switch active.kind {
+            case .listening, .transcribing:
+                active.wakeStart ?? tracked[index].wakes.last?.start
+            case .ended:
+                nil
+            }
+        if tracked[index].entries.isEmpty {
+            tracked.remove(at: index)
+        } else {
+            tracked[index].active = nil
+            tracked[index].windowClosed = true
+        }
+        rebuildProjected()
+        return hostWakeStart
+    }
+
+    /// Quietly clears a `.transcribing` wake that was held by Mac dictation (no error card, no host cancel needed).
+    public mutating func dismissHeld(ask: UUID) {
         guard let index = tracked.firstIndex(where: { $0.id == ask }),
             let active = tracked[index].active,
-            case .ended = active.kind
+            active.kind == .transcribing
         else { return }
         if tracked[index].entries.isEmpty {
             tracked.remove(at: index)

@@ -177,6 +177,7 @@ struct AskField: View {
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .barGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
         .motion(Motion.standard, value: attachments)
+        .motion(Motion.standard, value: pendantNotice?.id)
         .onChange(of: draftEdit?.ref) { _, ref in focusDraftEdit(ref) }
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {

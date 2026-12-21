@@ -82,6 +82,7 @@ import {
 import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
+  cancelWakeEntry,
   endEntryWith,
   openEntry,
   react,
@@ -758,6 +759,25 @@ export const reactToEntry = (
 
 /** Why a Stop is refused without its ask's key (`life/answerKey`). */
 export const STOP_NEEDS_KEY = "Stop needs its ask's key (life/answerKey).";
+
+/**
+ * Cancels an active "Hey Life" wake on the host: stops its running turn if an entry already started, otherwise records
+ * a deleted tombstone owning `wakeStart` so neither a racing verified send nor a later batch upload executes it.
+ */
+export async function cancelMainSessionWake(
+  agentService: AgentService,
+  wakeStart: string,
+  wroteAt?: string
+): Promise<void> {
+  const { alreadyAskedKey } = cancelWakeEntry(
+    agentService.db,
+    wakeStart,
+    wroteAt
+  );
+  if (alreadyAskedKey !== undefined) {
+    await stopMainSession(agentService, alreadyAskedKey);
+  }
+}
 
 /**
  * His Stop of the exact queued, opening, or running ask kept under `key` (a late Stop leaves the next ask alone). Why

@@ -66,6 +66,31 @@ export function insertThreadEntryWithFiles(
   return id;
 }
 
+/**
+ * Inserts a deleted tombstone `thread_entry` for a cancelled "Hey Life" wake so neither a racing verified send nor a
+ * later batch upload runs it, while keeping it invisible in the chat thread.
+ */
+export function insertCancelledWakeEntry(
+  db: Database,
+  e: { at: string; wakeStart: string }
+) {
+  return Number(
+    runWrite(
+      db,
+      "insert into thread_entry (ask_key, asked_at, words, screen, wake_start, wake_sent_at, deleted_at) values (null, ?, '', null, ?, ?, ?)",
+      [e.at, e.wakeStart, e.at, e.at]
+    ).lastInsertRowid
+  );
+}
+
+/** The `ask_key` of a live (non-deleted) `thread_entry`, or null. */
+export const readLiveEntryAskKey = (db: Database, id: number) =>
+  db
+    .query<{ ask_key: string | null }, [number]>(
+      "select ask_key from thread_entry where id = ? and deleted_at is null"
+    )
+    .get(id)?.ask_key ?? null;
+
 /** Inserts an agent late-reply `thread_entry` following `follows` while not deleted. Returns its id or null. */
 export function insertLateReplyEntry(
   db: Database,
@@ -302,12 +327,13 @@ export const tappedWakeEntriesSinceOf = (db: Database, sinceIso: string) =>
       {
         askedAt: string;
         id: number;
+        isCancelled: number;
         sentAt: string | null;
         wakeStart: string;
       },
       [string]
     >(
-      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt from thread_entry where wake_start is not null and asked_at >= ?"
+      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt, (deleted_at is not null and words = '') as isCancelled from thread_entry where wake_start is not null and asked_at >= ?"
     )
     .all(sinceIso);
 
