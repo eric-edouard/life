@@ -99,13 +99,17 @@ const checks: Record<string, () => void> = {
   },
   "pendant-live-words": () => {
     const list = app("Pendant/LatestTurnsView");
-    expect(list).toContain(
+    expect(list).toContain("line.speaker.displayName");
+    expect(list).toContain("hues[line.speaker.voice]");
+    const model = read("apps/ios/Kit/Sources/ServerAPI/LatestTurns.swift");
+    expect(model).toContain(
       "case .pending, .unmatched, .tooShort, .unknown: nil"
     );
-    expect(list).toContain("hues[line.speaker.voice]");
-    expect(list).toContain('"Maybe \\($0)"');
+    expect(model).toContain('"Maybe \\($0)"');
     const page = app("Pendant/PendantScreen");
-    expect(page).toContain("SoundJourneyView(journey: journey)");
+    expect(page).toContain(
+      "SoundJourneyView(journey: journey, reading: reading)"
+    );
     expect(page).toContain(".scrollPosition(id: $readRow, anchor: .top)");
   },
   "ask-row-marks": () => {
