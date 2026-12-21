@@ -142,8 +142,13 @@ export function resticFor(
     await ensureRepository();
     const date = localDate(now);
     const previous = await readFile(`${staging}.date`, "utf8").catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") {
+      (error: unknown) => {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "ENOENT"
+        ) {
           return null;
         }
         throw error;
@@ -181,7 +186,9 @@ export function resticFor(
     recordResticSnapshot(db, summary, localDate(now));
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
-      await run(args).catch((error: Error) => missed.push(error.message));
+      await run(args).catch((error: unknown) =>
+        missed.push(error instanceof Error ? error.message : String(error))
+      );
     }
     return missed.join("; ") || null;
   }

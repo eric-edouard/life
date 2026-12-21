@@ -404,7 +404,8 @@ export async function search(
   const [{ note, vector }, summaries] = await Promise.all([
     embedQuery(words),
     currentSummaries(readStore).catch(
-      (error: Error) => `(conversation summaries unavailable: ${error.message})`
+      (error: unknown) =>
+        `(conversation summaries unavailable: ${error instanceof Error ? error.message : String(error)})`
     ),
   ]);
   const corrections = readCorrections();

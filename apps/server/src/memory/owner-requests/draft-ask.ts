@@ -231,9 +231,9 @@ async function resolveDraftChat(
     draft.to;
   const opened = chats.length
     ? undefined
-    : await send.opens?.(draft.to).catch((error: Error) => {
+    : await send.opens?.(draft.to).catch((error: unknown) => {
         throw notDone(
-          `${s.name} couldn't say whether ${draft.to} exists: ${error.message}.`
+          `${s.name} couldn't say whether ${draft.to} exists: ${error instanceof Error ? error.message : String(error)}.`
         );
       });
   if (opened) {

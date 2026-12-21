@@ -193,11 +193,14 @@ export const reminders: TodoListBackend = {
     // Once a move gave it a new id, a failure is a partial: the record must keep the new id, or the moved reminder reads as his.
     const r =
       flags.length > 0
-        ? await remctl(["edit", num(to), ...flags]).catch((error: Error) => {
+        ? await remctl(["edit", num(to), ...flags]).catch((error: unknown) => {
             if (to === id) {
               throw error;
             }
-            return { message: error.message, status: "partial" };
+            return {
+              message: error instanceof Error ? error.message : String(error),
+              status: "partial",
+            };
           })
         : {};
     return { error: partial(r), id: to };

@@ -200,7 +200,7 @@ export async function pageProcessingBench() {
     });
     if (stop === "fails") {
       // Not `rejects`: it waits without letting the worker's answers in.
-      const error = await labelAll(labelBatch).catch((e: Error) => e);
+      const error = await labelAll(labelBatch).catch((e: unknown) => e);
       expect(String(error)).toContain("the worker stopped");
     } else {
       await labelAll(labelBatch);

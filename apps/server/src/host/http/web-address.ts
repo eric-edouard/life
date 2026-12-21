@@ -427,8 +427,10 @@ async function installCertificate(extra?: string) {
       certificateTries += 1;
       certificateRetry = setTimeout(() => {
         certificateRetry = undefined;
-        hourly().catch((error: Error) =>
-          console.error(`Life: the web address's certificate: ${error.message}`)
+        hourly().catch((error: unknown) =>
+          console.error(
+            `Life: the web address's certificate: ${error instanceof Error ? error.message : String(error)}`
+          )
         );
       }, wait);
       certificateRetry.unref();
@@ -840,8 +842,10 @@ export function startWebAddress(
     serveSafely();
   }
   const tick = () =>
-    hourly().catch((error: Error) =>
-      console.error(`Life: the web address's check failed: ${error.message}`)
+    hourly().catch((error: unknown) =>
+      console.error(
+        `Life: the web address's check failed: ${error instanceof Error ? error.message : String(error)}`
+      )
     );
   tick();
   const timer = setInterval(tick, HOUR_MS);

@@ -7,6 +7,7 @@
   const status = (message) => {
     el("status").textContent = message;
   };
+  const showError = (e) => status(e instanceof Error ? e.message : String(e));
   let data;
   let selected;
   let audioUrl;
@@ -26,7 +27,7 @@
     node.type = "button";
     node.textContent = text;
     node.addEventListener("click", () =>
-      Promise.resolve(action()).catch((e) => status(e.message))
+      Promise.resolve(action()).catch(showError)
     );
     return node;
   };
@@ -108,7 +109,7 @@
     if (autoplay) {
       const clip = card.clips.find((c) => c.audio);
       if (clip) {
-        play(clip).catch((e) => status(e.message));
+        play(clip).catch(showError);
       }
     }
   }
@@ -397,7 +398,7 @@
     const response = await request("/speakers/map");
     const next = await response.json();
     if (next.building) {
-      refresh = setTimeout(() => load().catch((e) => status(e.message)), 500);
+      refresh = setTimeout(() => load().catch(showError), 500);
     }
     if (response.status === 202) {
       status("Building the voice map…");
@@ -431,19 +432,17 @@
       }
     };
   }
-  el("refresh").onclick = () => load().catch((e) => status(e.message));
-  el("model").onchange = () => draw().catch((e) => status(e.message));
+  el("refresh").onclick = () => load().catch(showError);
+  el("model").onchange = () => draw().catch(showError);
   el("name-form").onsubmit = (event) => {
     event.preventDefault();
     const name = el("name").value.trim();
     if (name) {
-      answer({ kind: "confirm", name }).catch((e) => status(e.message));
+      answer({ kind: "confirm", name }).catch(showError);
     }
   };
-  el("ignore").onclick = () =>
-    answer({ kind: "stranger" }).catch((e) => status(e.message));
-  el("media").onclick = () =>
-    answer({ kind: "media" }).catch((e) => status(e.message));
+  el("ignore").onclick = () => answer({ kind: "stranger" }).catch(showError);
+  el("media").onclick = () => answer({ kind: "media" }).catch(showError);
   el("several").onclick = () => {
     isSeveral = true;
     showClips(selected);
@@ -462,14 +461,14 @@
       kind: "several",
       people: [...chosen].filter((id) => id !== "unknown"),
       unknown: chosen.has("unknown"),
-    }).catch((e) => status(e.message));
+    }).catch(showError);
   };
   window.addEventListener("pagehide", () => {
     clearTimeout(refresh);
     stopAudio();
   });
   if (token) {
-    load().catch((e) => status(e.message));
+    load().catch(showError);
   } else {
     status("Open this page with bun run voices on your Mac.");
   }

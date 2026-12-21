@@ -186,8 +186,8 @@ async function link(n: Network, flow?: string): Promise<void> {
 
 async function remove(n: Network): Promise<void> {
   await inBridgeTurn(async (): Promise<void> => {
-    await unlinkBridge(n.name).catch((e: Error): void =>
-      console.error(`logout: ${e.message}`)
+    await unlinkBridge(n.name).catch((e: unknown): void =>
+      console.error(`logout: ${e instanceof Error ? e.message : String(e)}`)
     );
     rmSync(join(BRIDGES, n.name), { force: true, recursive: true });
     forgetForm(n.name);

@@ -236,8 +236,10 @@ export async function sendDraft(
   try {
     refuseOutwardInCopy("a send");
     const { bytes, s } = await readySend(draft, steps, sources).catch(
-      (e: Error) => {
-        throw refusalKindOf(e) === "not_sent" ? e : notSent(e.message);
+      (e: unknown) => {
+        throw refusalKindOf(e) === "not_sent"
+          ? e
+          : notSent(e instanceof Error ? e.message : String(e));
       }
     );
     const ids = await sendBubbles(draft, txn, {

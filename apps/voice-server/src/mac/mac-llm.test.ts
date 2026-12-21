@@ -570,7 +570,8 @@ test("the Mac gets 4 calls at once, the rest wait; a timeout fails only its own 
       })
       .then(
         (answer) => answer.text,
-        (error: Error) => error.name
+        (error: unknown) =>
+          error instanceof Error ? error.name : String(error)
       );
   const reply = (prompt: string) => {
     const call = calls.find((c) => c.prompt === prompt);

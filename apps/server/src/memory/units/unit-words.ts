@@ -77,14 +77,17 @@ export function transcripts(
   return readEach(
     turns.map((t) => t.jobId),
     (job) =>
-      readRequiredTranscript(job, withTiming).catch(
-        (e: { status?: number }) => {
-          if (e.status === 404) {
-            return [];
-          }
-          throw e;
+      readRequiredTranscript(job, withTiming).catch((e: unknown) => {
+        if (
+          typeof e === "object" &&
+          e !== null &&
+          "status" in e &&
+          e.status === 404
+        ) {
+          return [];
         }
-      )
+        throw e;
+      })
   );
 }
 

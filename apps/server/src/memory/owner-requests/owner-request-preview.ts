@@ -34,7 +34,7 @@ export class RecentOwnerMailWarning extends Error {
 
 /** An agent's card submission result, converting a recent-owner-mail warning into a structured non-error response. */
 export const askedOrRecentMailWarningOf = <T>(asking: Promise<T>) =>
-  asking.catch((e) => {
+  asking.catch((e: unknown) => {
     if (e instanceof RecentOwnerMailWarning) {
       return {
         asked: false as const,

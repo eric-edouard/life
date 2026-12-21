@@ -184,7 +184,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
   const old = { ...stored, to: "Test Ana (WA) (1@s.whatsapp.net)" }; // Regression case recipient-cleaned-everywhere: the refusal carries the message it found, by its chat's name even from a draft stored with a bridge tag and account id.
   const refusal = await sendDraft(old, "t3", opts, [
     net([at("2026-11-18T09:05:00.000Z")]),
-  ]).catch((e) => e);
+  ]).catch((e: unknown) => e);
   expect(refusal).toMatchObject({
     message: "not sent: someone wrote in Test Ana since this card was asked",
     wrote: { at: "2026-11-18T09:05:00.000Z", by: "Test Ana" },
@@ -212,7 +212,7 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
     [net]
   );
   const off = await sendDraft(stored, "t", { since: SINCE }, []).catch(
-    (e) => e
+    (e: unknown) => e
   );
   expect(off).toMatchObject({ canRetry: false });
   const blocked = source("sendnet", [ana()], false);
@@ -221,10 +221,12 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
     block: async () => "the bridge is down",
   };
   const later = await sendDraft(stored, "t", { since: SINCE }, [blocked]).catch(
-    (e) => e
+    (e: unknown) => e
   );
-  expect(later.message).toBe("not sent: the bridge is down");
-  expect(later.canRetry).toBeUndefined();
+  expect(later).toMatchObject({
+    canRetry: undefined,
+    message: "not sent: the bridge is down",
+  });
 });
 
 // 19 Nov 2026 (review A, B4): the archive read throwing (busy) was stored as a raw error, read as "may have gone".

@@ -42,7 +42,7 @@ const screenHeldArrivals = async (now: Date) => {
 };
 
 export const runNightlyMatterSweep = async (now: Date) => {
-  await screenHeldArrivals(now).catch((e: Error) =>
+  await screenHeldArrivals(now).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "matter.held" })
   );
   // A matter resting only on mail Mail since moved to junk or trash closes (case junked-mail-closes-matter).
@@ -57,7 +57,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
     log("run.error", { ...errorOf(e), step: "matter.junked" });
   }
   await sweepMatters({ now, readers: hostObserverReaders(now) }).catch(
-    (e: Error) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
+    (e: unknown) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
   if (!isOn("agentService")) {
     recordInboxDelivered(now);

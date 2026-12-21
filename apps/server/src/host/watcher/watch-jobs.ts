@@ -175,7 +175,7 @@ const appointments = supervisedJob({
 export const appointmentsEvery = appointments.run;
 
 export function embedEvery(units?: readonly string[]) {
-  embedSearched(units).catch((e: Error) =>
+  embedSearched(units).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "watch.embed" })
   );
 }

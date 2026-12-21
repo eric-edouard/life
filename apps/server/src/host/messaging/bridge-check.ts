@@ -110,9 +110,9 @@ async function bridgeChecksNow() {
   const found = await Promise.all(
     networks.map(async (n) => ({
       // One network's failing check never freezes the others'.
-      check: await readBridgeCheck(n).catch((error): BridgeCheck => ({
+      check: await readBridgeCheck(n).catch((error: unknown): BridgeCheck => ({
         ok: false,
-        text: (error as Error).message,
+        text: error instanceof Error ? error.message : String(error),
       })),
       name: n.name,
     }))

@@ -309,7 +309,7 @@ test("missing bridge is auto-added on start via ensureBridgeAdded", async (): Pr
       added.push(n.name);
       return Promise.reject(notDone("no messenger binary"));
     },
-  }).catch((e: Error) => e.message);
+  }).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
   expect(added).toStrictEqual(["messenger"]);
   expect(res).toBe("Not done: no messenger binary");
   const failure = await signInToNetwork({ network: "messenger" }, noop, {
@@ -331,7 +331,7 @@ test("a refused step says so in his words, never with what he typed", async (): 
     network: "line",
     stepId: "s1",
     type: "user_input",
-  }).catch((e: Error) => e.message);
+  }).catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
   refuseStep = false;
   expect(err).toBe("Not done: LINE didn't accept that. Try again.");
   expect(err).not.toContain(PASSWORD);

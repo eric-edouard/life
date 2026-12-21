@@ -286,7 +286,7 @@ export async function runArchiveLoop({
   const launch = (some = stores()) => {
     const pass = copyAll(failing, some).then(
       () => undefined,
-      (error) => {
+      (error: unknown) => {
         log("run.error", { ...errorOf(error), step: "archive" });
       }
     );

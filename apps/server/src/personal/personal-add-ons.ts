@@ -61,7 +61,7 @@ const historiesStep = {
   prepare: async (ctx: AddOnStepContext, deps: AddOnStepDeps) => {
     ctx.historyWork = await readHistoryWork(await deps.people(), {
       today: localDate(ctx.now.toISOString()),
-    }).catch((e: Error) => {
+    }).catch((e: unknown) => {
       log("run.error", { ...errorOf(e), step: "memory.history" });
       return null;
     });

@@ -187,8 +187,8 @@ export async function readRefusedScopes(
     SCOPE_PROBES.map((p) =>
       gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
         () => [],
-        (e: Error) => {
-          if (INSUFFICIENT.test(e.message)) {
+        (e: unknown) => {
+          if (INSUFFICIENT.test(e instanceof Error ? e.message : String(e))) {
             return [p.scope];
           }
           throw new Error("Could not check Google permissions. Try again.", {

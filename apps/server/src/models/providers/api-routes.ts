@@ -338,7 +338,7 @@ async function askHost(
       signal: AbortSignal.any([stalled.signal, deadline]),
       // Bun's 5-minute idle timer is the stall's to decide, chunk by chunk.
       timeout: false,
-    }).catch((e) => {
+    }).catch((e: unknown) => {
       throw failure(e);
     });
     if (!(res.ok && res.body)) {

@@ -60,7 +60,7 @@ export async function notifyPhone(push: Push) {
       }
       return a.sent === true;
     })
-    .catch((e) => {
+    .catch((e: unknown) => {
       log("voice.write", { ...errorOf(e), phase: "failed" });
       return false;
     });

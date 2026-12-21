@@ -258,9 +258,9 @@ async function readVoice(c: Pick<RequestForOwner, "ref">): Promise<Voice> {
     undefined,
     undefined,
     people
-  ).catch((e: Error) => {
+  ).catch((e: unknown) => {
     throw notDone(
-      `the voice guesses behind ${c.ref} cannot be read now (${e.message}).`
+      `the voice guesses behind ${c.ref} cannot be read now (${e instanceof Error ? e.message : String(e)}).`
     );
   });
   const item = queue.find(

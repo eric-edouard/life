@@ -143,8 +143,8 @@ export function google(
       let error: string | undefined;
       for (const s of c.subtasks ?? []) {
         await gog(["add", listId, ...taskArgs(s), `--parent=${id}`]).catch(
-          (e: Error) => {
-            error ??= `partial: subtask: ${e.message}`;
+          (e: unknown) => {
+            error ??= `partial: subtask: ${e instanceof Error ? e.message : String(e)}`;
           }
         );
       }

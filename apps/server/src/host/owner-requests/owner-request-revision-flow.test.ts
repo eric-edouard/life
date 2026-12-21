@@ -131,7 +131,7 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
     answerSubmittedRequest(id, ["send"])
   ).then(
     () => "",
-    (e: Error) => e.message
+    (e: unknown) => (e instanceof Error ? e.message : String(e))
   );
   expect(sent).not.toContain("change its draft");
 });

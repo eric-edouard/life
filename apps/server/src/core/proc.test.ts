@@ -84,7 +84,7 @@ test("execOk throws TimedOut for a program killed at its timeout, a plain Error 
   await expect(execOk(["sleep", "5"], { timeout: 100 })).rejects.toBeInstanceOf(
     TimedOut
   );
-  const failed = await execOk(["false"]).catch((e: Error) => e);
+  const failed = await execOk(["false"]).catch((e: unknown) => e);
   expect(failed).toBeInstanceOf(Error);
   expect(failed).not.toBeInstanceOf(TimedOut);
 });

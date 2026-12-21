@@ -42,8 +42,10 @@ export async function redactMatrixEvent(
       method: "PUT",
       signal: AbortSignal.timeout(10_000),
     }
-  ).catch((e: Error) => {
-    throw notDeleted(`the homeserver didn't answer: ${e.message}`);
+  ).catch((e: unknown) => {
+    throw notDeleted(
+      `the homeserver didn't answer: ${e instanceof Error ? e.message : String(e)}`
+    );
   });
   if (!res.ok) {
     throw notDeleted(`the homeserver refused it: ${res.status}`, {

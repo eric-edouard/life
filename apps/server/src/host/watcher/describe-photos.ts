@@ -76,8 +76,11 @@ export async function describePhotos(
                   text,
                   uuid,
                 }),
-                (e: Error): PhotoDescriptionRow => ({
-                  error: e.message.slice(0, ERROR_MAX),
+                (e: unknown): PhotoDescriptionRow => ({
+                  error: (e instanceof Error ? e.message : String(e)).slice(
+                    0,
+                    ERROR_MAX
+                  ),
                   model: DESCRIBER_MODEL,
                   outcome: "failed",
                   uuid,

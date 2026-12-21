@@ -239,7 +239,7 @@ export function backupRoutes({ audio, config, db }: Services) {
         return tooLarge();
       }
     } finally {
-      await rm(path, { force: true }).catch((error) =>
+      await rm(path, { force: true }).catch((error: unknown) =>
         reportError(db, "backup staging cleanup", error)
       );
     }

@@ -375,7 +375,8 @@ try {
     const t = performance.now();
     const stepError = await run(step).then(
       () => null,
-      (error_: Error) => error_.message
+      (error_: unknown) =>
+        error_ instanceof Error ? error_.message : String(error_)
     );
     // A screenshot that fails is this step's failure, never the set-up's.
     const shotError = await screenshot(
@@ -384,7 +385,8 @@ try {
       join(shots, `${n}-${step.name.replaceAll(/\W+/gu, "-")}.png`)
     ).then(
       () => null,
-      (error_: Error) => `no screenshot: ${error_.message}`
+      (error_: unknown) =>
+        `no screenshot: ${error_ instanceof Error ? error_.message : String(error_)}`
     );
     // Both, when both failed: neither hides the other.
     const error = [stepError, shotError].filter(Boolean).join("; ") || null;

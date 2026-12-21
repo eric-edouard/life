@@ -550,7 +550,7 @@ test("several parts: each handed with its id as its PUT returns, before the brid
   const refused = fakeHomeserver(200, 200, ["$ev1"], 2);
   const e = await pathWith({ "!full": FULL }, refused)
     .send({ chat: ROOM_, files: [file("a"), file("b")] }, "dec_000000000020")
-    .catch((error: Error & { sentIds?: string[] }) => error)
+    .catch((error: unknown) => error)
     .finally(() => refused.server.stop());
   expect(e).toMatchObject({ sentIds: [`fake:${ROOM_}/101`] });
 });

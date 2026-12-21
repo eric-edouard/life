@@ -85,8 +85,13 @@ async function flushParents(folder: string) {
 // One archive owner, before ingest starts: interrupted writes never enter backup/export.
 export async function clearAudioParts(dir: string) {
   const files = await readdir(dir, { recursive: true }).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") {
+    (error: unknown) => {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "ENOENT"
+      ) {
         return [];
       }
       throw error;

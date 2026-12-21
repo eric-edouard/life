@@ -192,7 +192,7 @@ async function startWith(
           setStarted(n.name, { retryAt: now + RETRY_EVERY });
         }
       })
-      .catch((error: Error) =>
+      .catch((error: unknown) =>
         log("run.error", { ...errorOf(error), step: "watch.sign-back-in" })
       );
   } catch {

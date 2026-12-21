@@ -20,7 +20,8 @@ const refusalOf = (
 ): Promise<string> =>
   submitOwnerRequest(OWNER_ASKER, request, NOW, undefined, held).then(
     (): string => "",
-    (error: Error): string => error.message
+    (error: unknown): string =>
+      error instanceof Error ? error.message : String(error)
   );
 
 describe("a refused card", () => {

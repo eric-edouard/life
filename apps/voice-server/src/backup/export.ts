@@ -54,7 +54,7 @@ const missing = (error: unknown) =>
 // Every file under `dir` (none when it doesn't exist), as paths relative to it with `/`, as audio keys and the
 // manifest write them on every OS.
 async function* filesUnder(dir: string, prefix = ""): AsyncGenerator<string> {
-  const entries = await opendir(dir).catch((error) =>
+  const entries = await opendir(dir).catch((error: unknown) =>
     missing(error) ? undefined : Promise.reject(error)
   );
   if (!entries) {
@@ -214,7 +214,8 @@ export async function exportArchive(
           continue;
         }
         await copyKept(join(audioDir, key), join(folder, AUDIO, key)).catch(
-          (error) => (missing(error) ? undefined : Promise.reject(error))
+          (error: unknown) =>
+            missing(error) ? undefined : Promise.reject(error)
         );
       }
     };

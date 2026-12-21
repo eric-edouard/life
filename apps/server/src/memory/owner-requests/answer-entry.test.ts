@@ -40,7 +40,10 @@ const submitRequestForOwner = () =>
 const refusalOf = (p: Promise<unknown>) =>
   p.then(
     () => undefined,
-    (e: Error) => ({ kind: refusalKindOf(e), message: e.message })
+    (e: unknown) => ({
+      kind: refusalKindOf(e),
+      message: e instanceof Error ? e.message : String(e),
+    })
   );
 
 beforeEach(() => {

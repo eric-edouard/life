@@ -80,8 +80,10 @@ export function startMacLinkOnceKeyed() {
     if (!existsSync(SECRETS.macLinkKey)) {
       return false;
     }
-    startMacLink().catch((e: Error) =>
-      console.error(`Life: the Mac link is off: ${e.message}`)
+    startMacLink().catch((e: unknown) =>
+      console.error(
+        `Life: the Mac link is off: ${e instanceof Error ? e.message : String(e)}`
+      )
     );
     return true;
   };
@@ -265,8 +267,8 @@ export async function pipe(
   const socket = connectPort(port);
   try {
     await once(socket, "connect");
-    toPort(recv, socket, port === WEB_PORT).catch((e: Error) =>
-      socket.destroy(e)
+    toPort(recv, socket, port === WEB_PORT).catch((e: unknown) =>
+      socket.destroy(e instanceof Error ? e : new Error(String(e)))
     );
     for await (const chunk of socket) {
       await send.writeAll([...(chunk as Buffer)]);

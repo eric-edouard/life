@@ -91,7 +91,7 @@ async function sendAndCrash(
     },
     now: NOW,
     via: "connector",
-  }).catch((e) => {
+  }).catch((e: unknown) => {
     if (!(e instanceof Crash)) {
       throw e;
     }

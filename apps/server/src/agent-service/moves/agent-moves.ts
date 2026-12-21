@@ -339,7 +339,7 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
       // Stop the old runtime's session at commit so nothing stays open on it.
       await runtimeFor(agentService, a.runtime)
         ?.stop(a.session)
-        .catch((e) =>
+        .catch((e: unknown) =>
           log("agent-service.move", {
             ask: m.ask,
             ...errorOf(e),
@@ -449,7 +449,7 @@ async function advanceStarting(agentService: AgentService, m: MoveRow) {
   if (switched?.session) {
     await runtimeFor(agentService, switched.runtime)
       ?.stop(switched.session)
-      .catch((e: Error) =>
+      .catch((e: unknown) =>
         log("agent-service.move", {
           ask: m.ask,
           ...errorOf(e),
@@ -514,8 +514,8 @@ export async function writeRuntimeBlocks(agentService: AgentService) {
       async (runtime) =>
         [
           runtime,
-          (await blockOf(agentService, runtime).catch(
-            (e: Error) => e.message
+          (await blockOf(agentService, runtime).catch((e: unknown) =>
+            e instanceof Error ? e.message : String(e)
           )) ?? null,
         ] as const
     )

@@ -155,7 +155,7 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; while
           via: "connector",
         }).then(
           () => "sent",
-          (e: Error) => e.message
+          (e: unknown) => (e instanceof Error ? e.message : String(e))
         )
       );
       return ["$sent"];
@@ -250,7 +250,7 @@ test("no merge happens while the held card's send runs", async () => {
     deliver: async () => {
       const w = await ask(ASKER, later(MIN));
       refused = await ask(HOLDER, later(MIN), { merges: w.id }).catch(
-        (e: Error) => e.message
+        (e: unknown) => (e instanceof Error ? e.message : String(e))
       );
       return ["$sent"];
     },

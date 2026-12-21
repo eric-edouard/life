@@ -68,7 +68,7 @@ export function startTodoListRead(): () => void {
     fallbackMs: HOUR,
     job: "todo.pull",
     run: (byFallback) =>
-      readTodoList(byFallback).catch((e: Error) => {
+      readTodoList(byFallback).catch((e: unknown) => {
         log("run.error", { ...errorOf(e), step: "todo.read" });
         return { againInMs: MIN };
       }),

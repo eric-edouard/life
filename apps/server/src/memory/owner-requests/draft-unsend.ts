@@ -78,10 +78,10 @@ export async function unsendDraft(
   // A record that fails costs only a retry of parts already gone: never the network's own words.
   const record = async () => {
     if (gone.length > deleted.length) {
-      await onDeleted?.(gone).catch((e: Error) =>
+      await onDeleted?.(gone).catch((e: unknown) =>
         log("draft.send", {
           channel: draft.channel,
-          error: e.message,
+          error: e instanceof Error ? e.message : String(e),
           ok: false,
           outcome: "deleted-unrecorded",
         })
@@ -92,8 +92,11 @@ export async function unsendDraft(
     if (gone.includes(eventId)) {
       continue;
     }
-    await path.unsend(chat, eventId).catch(async (e: Error) => {
-      const why = refusalWordsOf(e, "not_deleted");
+    await path.unsend(chat, eventId).catch(async (e: unknown) => {
+      const why = refusalWordsOf(
+        e instanceof Error ? e : new Error(String(e)),
+        "not_deleted"
+      );
       await record();
       throw notDeleted(
         `${why}${gone.length > 0 ? ` (${gone.length} of its ${eventIds.length} parts were deleted)` : ""}`

@@ -78,8 +78,13 @@ export async function readMapToken(run = exec) {
 }
 
 async function activate(file: string, hash: string) {
-  const stat = await lstat(file).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") {
+  const stat = await lstat(file).catch((error: unknown) => {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
       return null;
     }
     throw error;

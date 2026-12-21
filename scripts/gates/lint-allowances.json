@@ -115,7 +115,6 @@
     "typescript/prefer-ts-expect-error": "style",
     "typescript/return-await": "style",
     "typescript/unified-signatures": "style",
-    "typescript/use-unknown-in-catch-callback-variable": "style",
     "unicorn/consistent-empty-array-spread": "style",
     "unicorn/consistent-existence-index-check": "style",
     "unicorn/consistent-template-literal-escape": "style",

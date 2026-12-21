@@ -251,7 +251,7 @@ async function prepareYearWork(ctx: NightProcessingContext, from: string) {
     }
   }
   ctx.exchangeReadWork = await exchangeReadWorkIn(ctx, from).catch(
-    (error: Error) => {
+    (error: unknown) => {
       log("run.error", { ...errorOf(error), step: "memory.exchange-reads" });
       return null;
     }
@@ -356,7 +356,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     run: async (ctx) => {
       const people = await peopleIn(ctx);
       ctx.records = await readMatterRecords(people).catch(
-        (error): undefined => {
+        (error: unknown): undefined => {
           log("run.error", {
             ...errorOf(error),
             step: "memory.matter-records",
@@ -377,7 +377,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const open = await openMattersForIcons(
         await peopleIn(ctx),
         ctx.records
-      ).catch((error) => {
+      ).catch((error: unknown) => {
         log("run.error", { ...errorOf(error), step: "memory.icons" });
         return [];
       });

@@ -3366,7 +3366,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
       "count": 1
@@ -5854,15 +5854,6 @@
     "require-await": {
       "count": 8
     },
-    "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 2
-    },
-    "typescript/no-unsafe-return": {
-      "count": 3
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 6
     }
@@ -6017,7 +6008,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-sentences.test.ts": {
@@ -8856,9 +8847,6 @@
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
-    "typescript/only-throw-error": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 6
     }
@@ -10948,7 +10936,7 @@
       "count": 47
     },
     "typescript/no-unsafe-member-access": {
-      "count": 128
+      "count": 118
     },
     "typescript/no-unsafe-return": {
       "count": 15

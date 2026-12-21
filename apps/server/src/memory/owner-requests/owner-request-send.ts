@@ -23,7 +23,6 @@ import { TYPED_DEADLINE_MS } from "./request-submission";
 import { ACT_GRACE, TURN_NEVER_CAME } from "./send-outcome";
 import type {
   Answered,
-  SendFailed,
   Sent,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
@@ -33,6 +32,7 @@ import {
   isOwnerComposedMessage,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
+  SendFailed,
   SendStarted,
   SubmittedRequestEvent,
   sentIdsOf,
@@ -249,9 +249,9 @@ async function sendInTurn(
     };
     appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
     return { draft: stored.draft, started, stored };
-  }).catch((e: Error) => {
+  }).catch((e: unknown) => {
     // Only a turn never taken handed nothing off; a write that failed in it may have landed, and stands as it is.
-    if (e.message.endsWith(OWNER_REQUESTS_BUSY)) {
+    if (e instanceof Error && e.message.endsWith(OWNER_REQUESTS_BUSY)) {
       return { why: OWNER_REQUESTS_BUSY };
     }
     throw e;
@@ -274,21 +274,33 @@ async function sendInTurn(
       since,
     }).then(
       (ids) => ({ ...sentIdsOf(ids), kind: "sent" as const }),
-      (
-        e: Error & {
-          canRetry?: false;
-          sentIds?: string[];
-          stopped?: SendFailed["stopped"];
-          wrote?: SendFailed["wrote"];
-        }
-      ) => ({
-        error: e.message,
-        kind: "send-failed" as const,
-        ...(e.canRetry === false ? { canRetry: false as const } : {}),
-        ...(e.sentIds?.length ? sentIdsOf(e.sentIds) : {}),
-        ...(e.stopped ? { stopped: e.stopped } : {}),
-        ...(e.wrote ? { wrote: e.wrote } : {}),
-      })
+      (e: unknown) => {
+        const fields = typeof e === "object" && e !== null ? e : {};
+        const sentIds =
+          "sentIds" in fields && Array.isArray(fields.sentIds)
+            ? fields.sentIds.filter(
+                (id): id is string => typeof id === "string"
+              )
+            : [];
+        const stopped =
+          "stopped" in fields
+            ? SendFailed.shape.stopped.safeParse(fields.stopped).data
+            : undefined;
+        const wrote =
+          "wrote" in fields
+            ? SendFailed.shape.wrote.safeParse(fields.wrote).data
+            : undefined;
+        return {
+          error: e instanceof Error ? e.message : String(e),
+          kind: "send-failed" as const,
+          ...("canRetry" in fields && fields.canRetry === false
+            ? { canRetry: false as const }
+            : {}),
+          ...(sentIds.length > 0 ? sentIdsOf(sentIds) : {}),
+          ...(stopped ? { stopped } : {}),
+          ...(wrote ? { wrote } : {}),
+        };
+      }
     );
     // The card as stored at its turn, with the draft that went: a remainder copies those words, never the answer's read.
     return appendOutcome({ ...stored, draft }, outcome);

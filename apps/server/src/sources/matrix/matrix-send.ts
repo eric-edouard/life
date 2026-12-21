@@ -1,10 +1,10 @@
 import { clock } from "../../core/clock";
-import type { Refused } from "../../core/refused";
 import {
   mayHaveGone,
   mayHaveHappened,
   notDoneLower,
   notSent,
+  Refused,
 } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
 import { thrownErrorOf } from "../../core/thrown-error";
@@ -90,8 +90,8 @@ async function sendEvent(
   }
   const id = encodeURIComponent(room);
   await joinRoom(room, { homeserver: at.homeserver, token: at.token }).catch(
-    (e: Error) => {
-      throw notSent(`${bridge} room not joined: ${e.message}`);
+    (e: unknown) => {
+      throw notSent(`${bridge} room not joined: ${thrownErrorOf(e).message}`);
     }
   );
   // Uploads alone send nothing: whatever fails there, nothing went.
@@ -110,8 +110,10 @@ async function sendEvent(
       at,
       onHanded,
       txn: i === 0 ? txn : `${txn}.f${i}`,
-    }).catch((e: Error) => {
-      throw i === 0 ? e : laterPartFailed(e, events, parts.length);
+    }).catch((e: unknown) => {
+      throw i === 0
+        ? e
+        : laterPartFailed(thrownErrorOf(e), events, parts.length);
     });
     events.push(event);
   }
@@ -180,8 +182,8 @@ async function upload(
       method: "POST",
       signal: AbortSignal.timeout(UPLOAD_MS),
     }
-  ).catch((e: Error) => {
-    throw notSent(`the file didn't upload: ${e.message}`);
+  ).catch((e: unknown) => {
+    throw notSent(`the file didn't upload: ${thrownErrorOf(e).message}`);
   });
   const body = (await res.json().catch(() => ({}))) as { content_uri?: string };
   if (!(res.ok && body.content_uri)) {
@@ -291,11 +293,12 @@ const editCountOf = (bridge: string, event: string, bridges: string) =>
 
 /** A chat act's call as him (`matrixCall`), its failure worded: a refusal did nothing (`not done:`), else it may have happened. */
 const actCall = (url: string, token: string, init: RequestInit) =>
-  matrixCall(url, token, init).catch((e: Error) => {
-    throw REFUSED.test(e.message)
-      ? notDoneLower(`the homeserver refused it: ${e.message}`)
+  matrixCall(url, token, init).catch((e: unknown) => {
+    const { message } = thrownErrorOf(e);
+    throw REFUSED.test(message)
+      ? notDoneLower(`the homeserver refused it: ${message}`)
       : mayHaveHappened(
-          `the homeserver didn't answer (${e.message}): read the chat`
+          `the homeserver didn't answer (${message}): read the chat`
         );
   });
 
@@ -485,8 +488,10 @@ export function matrixSend(
           (await provision(bridge, `create_dm/${handle(d.chat)}`, {
             body: "{}",
             method: "POST",
-          }).catch((e: Error) => {
-            throw notSent(`${bridge} chat not opened: ${e.message}`);
+          }).catch((e: unknown) => {
+            throw notSent(
+              `${bridge} chat not opened: ${thrownErrorOf(e).message}`
+            );
           })) as Resolved
         ).dm_room_mxid;
       }
@@ -501,8 +506,9 @@ export function matrixSend(
       const sent = sendEvent(bridge, room, d, named, txn, w, (e) =>
         onHanded?.(ids([e]))
       );
-      return sent.then(ids, (e: Error & { sentIds?: string[] }) => {
-        throw Object.assign(e, e.sentIds && { sentIds: ids(e.sentIds) });
+      return sent.then(ids, (e: unknown) => {
+        const err = thrownErrorOf(e) as Error & { sentIds?: string[] };
+        throw Object.assign(err, err.sentIds && { sentIds: ids(err.sentIds) });
       });
     },
     takes: (chat) => {
@@ -514,8 +520,10 @@ export function matrixSend(
       await actCall(`${path}/typing/${encodeURIComponent(OWNER)}`, token, {
         body: JSON.stringify({ timeout: 15_000, typing: on }),
         method: "PUT",
-      }).catch((e: Refused) => {
-        throw e.kind === "may_have_happened" ? notDoneLower(e.words ?? "") : e;
+      }).catch((e: unknown) => {
+        throw e instanceof Refused && e.kind === "may_have_happened"
+          ? notDoneLower(e.words ?? "")
+          : e;
       });
     },
     // Only his own reaction of that key, not yet removed, sent from his account or, made in the network's own app, by
@@ -540,7 +548,10 @@ export function matrixSend(
           BRIDGE_REACTION_SHAPE,
           w.bridges
         );
-      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: Refused) => {
+      await redactMatrixEvent(room, mine.id, w, isGone).catch((e: unknown) => {
+        if (!(e instanceof Refused)) {
+          throw e;
+        }
         // Without double puppeting his app's reaction is his login's ghost's, which his account may not redact.
         if (mine.sender !== OWNER && e.reason === "homeserver-refused") {
           throw notDoneLower(

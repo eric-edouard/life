@@ -229,7 +229,7 @@ export function startChild(
       .then(() => {
         whatsapp.detached(child);
       })
-      .catch((error) => {
+      .catch((error: unknown) => {
         log("run.error", {
           ...errorOf(error),
           step: "windows.child-exit",

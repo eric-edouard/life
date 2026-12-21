@@ -283,7 +283,7 @@ const pairStep = async (page: Page): Promise<void> => {
   }
   const refused = await proveCode(first, gateway.addresses).then(
     (ok) => `answered ${ok ? "ok" : "refused"}`,
-    (error: Error) => error.message
+    (error: unknown) => (error instanceof Error ? error.message : String(error))
   );
   if (
     !(

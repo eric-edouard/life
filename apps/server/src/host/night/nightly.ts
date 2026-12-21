@@ -211,7 +211,7 @@ async function runNightly(
     return { failed: 0 };
   }
   if (!force && settings().updateChecks !== false) {
-    await installCodex("daily").catch((error) =>
+    await installCodex("daily").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "codex.update" })
     );
   }
@@ -242,14 +242,14 @@ async function runNightly(
         emit({ kind: "past", result: r });
       }
     },
-    (e) => log("run.error", { ...errorOf(e), step: "past" })
+    (e: unknown) => log("run.error", { ...errorOf(e), step: "past" })
   );
   // The bridges' daily restart (`healBridges`), before the source alert judges them; a failure only logs.
   const night = readState(tick);
   if (!force && afterNightDue(tick, night, readState(tick, "bridges"))) {
     const healed = await healBridges().then(
       () => true,
-      (e) => {
+      (e: unknown) => {
         log("run.error", { ...errorOf(e), step: "bridges" });
         return false;
       }
@@ -274,7 +274,7 @@ async function runNightly(
   // The backfill drains over ticks once today's night succeeded (`isBackfillTurn`), one twenty-minute turn per tick;
   // it never runs before `FIRST_HOUR` or on a day whose night failed. A failure only logs; the next turn retries or skips stuck weeks.
   if (!force && isBackfillTurn(tick, night)) {
-    await backfill(now).catch((e: Error) =>
+    await backfill(now).catch((e: unknown) =>
       log("run.error", { ...errorOf(e), step: "backfill" })
     );
   }

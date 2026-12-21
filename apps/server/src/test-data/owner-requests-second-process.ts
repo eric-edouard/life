@@ -31,7 +31,12 @@ if (action === "hold-and-edit") {
   });
   say("released");
 } else if (action === "edit") {
-  say("edited", await edit().catch((e: Error) => ({ refused: e.message })));
+  say(
+    "edited",
+    await edit().catch((e: unknown) => ({
+      refused: e instanceof Error ? e.message : String(e),
+    }))
+  );
 } else {
   throw new Error(`unknown action ${action}`);
 }

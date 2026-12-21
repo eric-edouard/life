@@ -25,7 +25,7 @@ test("the VAD worker failing on a batch's second piece: the first piece is kept 
   const sent = watching((n) =>
     n === 2 ? new Error("the worker stopped") : undefined
   );
-  expect(String(await pages.run().catch((error: Error) => error))).toContain(
+  expect(String(await pages.run().catch((error: unknown) => error))).toContain(
     "the worker stopped"
   );
   expect(pieces()[0]?.first).toBe(expected.pieces[0].first);
@@ -45,7 +45,7 @@ test("the VAD worker failing on a piece carried over from the batch before: it i
       ? new Error("the worker stopped")
       : undefined;
   });
-  expect(String(await pages.run().catch((error: Error) => error))).toContain(
+  expect(String(await pages.run().catch((error: unknown) => error))).toContain(
     "the worker stopped"
   );
   await pages.run();

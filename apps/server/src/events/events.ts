@@ -698,7 +698,7 @@ export async function readMessageEvents<T>(
   await Promise.race([
     hearVoiceNotes(read.filter((e) => chats.has(e.source))),
     Bun.sleep(HEAR_VOICE_NOTES_MS),
-  ]).catch((error) =>
+  ]).catch((error: unknown) =>
     log("source.read", { ...errorOf(error), ok: false, what: "voice notes" })
   );
   // What a filter matches is the text every reader sees: its files' lines included.

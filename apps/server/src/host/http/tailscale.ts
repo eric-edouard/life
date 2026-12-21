@@ -33,8 +33,10 @@ const Status = z.object({
 export async function tailnetName(run = tailscale) {
   const s = Status.parse(
     JSON.parse(
-      await run(["status", "--json"]).catch((e: Error) => {
-        throw new Error(`Tailscale is not running: ${e.message}`);
+      await run(["status", "--json"]).catch((e: unknown) => {
+        throw new Error(
+          `Tailscale is not running: ${e instanceof Error ? e.message : String(e)}`
+        );
       })
     )
   );

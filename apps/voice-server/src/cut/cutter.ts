@@ -409,7 +409,7 @@ const close = async (
     if (!(admitted || hasJobAudio(db, key))) {
       await audio
         .delete(key)
-        .catch((error) => reportError(db, "orphan block", error));
+        .catch((error: unknown) => reportError(db, "orphan block", error));
     }
   }
   await Promise.all(own.map((f) => dropAudio(db, audio, f)));
@@ -537,7 +537,7 @@ export const storeFragment = async (
     if (owned === undefined) {
       await audio
         .delete(key)
-        .catch((error) => reportError(db, "orphan fragment", error));
+        .catch((error: unknown) => reportError(db, "orphan fragment", error));
     }
   }
 };

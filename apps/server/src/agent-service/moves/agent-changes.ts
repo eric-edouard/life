@@ -520,7 +520,7 @@ const finishAppliedAsk = async (
     agentService.db,
     { agent_id: r.id },
     "he stopped its agent"
-  ).catch((e: Error) =>
+  ).catch((e: unknown) =>
     log("agent-service.change", {
       ask: ask.id,
       ...errorOf(e),

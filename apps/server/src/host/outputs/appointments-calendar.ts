@@ -549,7 +549,8 @@ export const restoreAppointment = (id: string, now = clock()) =>
     appendEvent("restored", last, now);
     const error = await sync(now).then(
       () => null,
-      (error: Error) => error.message
+      (error: unknown) =>
+        error instanceof Error ? error.message : String(error)
     );
     // Its own outcome, never the whole sync's: written again, it is restored whatever failed after it.
     if (readAppointmentEvents().byAppointment.get(id)?.op === "created") {

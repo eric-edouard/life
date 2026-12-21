@@ -181,7 +181,10 @@ async function lookOnAnswer(
   onStep?.("looking");
   const outcome = await look(d).then(
     (seen) => seen ?? { state: "not_found" as const },
-    (e: Error) => ({ error: e.message, state: "not_found" as const })
+    (e: unknown) => ({
+      error: e instanceof Error ? e.message : String(e),
+      state: "not_found" as const,
+    })
   );
   const line = recordDoneSeen(d.id, outcome);
   onStep?.("done_seen", doneSeenShownOf(line, d.needs) ?? undefined);
@@ -202,7 +205,7 @@ async function settleOnAnswer(
         added: r as Pick<Added, "account" | "calendar" | "eventId">,
         ended: {},
       })[kind],
-    (e: Error) => ({ error: e.message })
+    (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })
   );
   const line = {
     at: clock().toISOString(),
@@ -505,8 +508,11 @@ async function actOnAnswer(
     }
   );
   // His message's outcome is his answer's whatever follows: a busy turn here leaves the other cards open, logged.
-  await preemptChatAfter(stored, preempted, send, now).catch((e: Error) =>
-    log("draft.send", { id: stored.id, preemptError: e.message })
+  await preemptChatAfter(stored, preempted, send, now).catch((e: unknown) =>
+    log("draft.send", {
+      id: stored.id,
+      preemptError: e instanceof Error ? e.message : String(e),
+    })
   );
   return [send];
 }

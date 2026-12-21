@@ -243,7 +243,7 @@ export async function checkMessagesAutomation(
   if (shown.computerHandoff !== undefined) {
     return shown;
   }
-  prove(readOwnerHandles()).catch((e: Error) =>
+  prove(readOwnerHandles()).catch((e: unknown) =>
     log("run.error", { ...errorOf(e), step: "imessage-automation.check" })
   );
   return { at: shown.at, kind: "messages-check" };

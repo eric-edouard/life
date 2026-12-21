@@ -284,8 +284,10 @@ export async function applyPatches(
     await execOk(["git", "apply", "--check", file], {
       cwd: src,
       env: gitEnv,
-    }).catch((e: Error) => {
-      throw new Error(`patch ${p.file} does not apply: ${e.message}`);
+    }).catch((e: unknown) => {
+      throw new Error(
+        `patch ${p.file} does not apply: ${e instanceof Error ? e.message : String(e)}`
+      );
     });
     await execOk(["git", "apply", file], { cwd: src, env: gitEnv });
   }

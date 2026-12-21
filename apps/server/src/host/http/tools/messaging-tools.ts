@@ -445,5 +445,8 @@ export const MESSAGING_TOOLS = messagingToolsOf(
 export const warmChatFold = () =>
   liveList({}, true).then(
     () => undefined,
-    (e: Error) => console.warn(`Life: chat fold not warmed: ${e.message}`)
+    (e: unknown) =>
+      console.warn(
+        `Life: chat fold not warmed: ${e instanceof Error ? e.message : String(e)}`
+      )
   );

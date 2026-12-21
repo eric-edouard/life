@@ -322,7 +322,9 @@ export function setupLines(ask: SetupAsk) {
   const line = (value: unknown) =>
     writer.write(`${JSON.stringify(value)}\n`).catch(() => undefined);
   answerSetupAsk(ask, (stage) => line({ stage }))
-    .then(line, (e: Error) => line({ error: e.message }))
+    .then(line, (e: unknown) =>
+      line({ error: e instanceof Error ? e.message : String(e) })
+    )
     .finally(() => writer.close().catch(() => undefined));
   return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
     headers: { ...HEADERS, "content-type": "application/x-ndjson" },

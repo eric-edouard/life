@@ -492,10 +492,12 @@ export function t3ClientOf(
         title,
         type: "project.create",
         workspaceRoot,
-      }).catch((error: Error) => {
+      }).catch((error: unknown) => {
         // T3 refuses a second create of an id as an invalid command: the project Life made before, kept (a launch on
         // a project that is truly missing fails on its own).
-        if (!error.message.includes("invalid_command")) {
+        if (
+          !(error instanceof Error && error.message.includes("invalid_command"))
+        ) {
           throw error;
         }
       });

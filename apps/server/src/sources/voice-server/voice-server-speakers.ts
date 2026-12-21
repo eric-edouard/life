@@ -48,8 +48,13 @@ export interface VoiceKind {
 export async function readVoiceKinds(conversationId: string) {
   const answer = await call(
     `/conversations/${encodeURIComponent(conversationId)}`
-  ).catch((error: { status?: number }) => {
-    if (error.status === 404) {
+  ).catch((error: unknown) => {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "status" in error &&
+      error.status === 404
+    ) {
       return { latestRun: null };
     }
     throw error;
@@ -115,8 +120,11 @@ export async function readSpeakerVoices(from: Date, to: Date) {
       );
       return call(`/speakers/voices?from=${start}&to=${end}`)
         .then((rows) => Voices.parse(rows))
-        .catch((error: { status?: number }) => {
-          throw error.status === 404
+        .catch((error: unknown) => {
+          throw typeof error === "object" &&
+            error !== null &&
+            "status" in error &&
+            error.status === 404
             ? new Error("voice naming needs a newer voice server", {
                 cause: error,
               })
@@ -249,8 +257,13 @@ export const readTurnClip = (jobId: string, turnIndex: number) =>
     `/turns/clip?jobId=${encodeURIComponent(jobId)}&turnIndex=${turnIndex}`
   ).then(
     (clip) => Clip.parse(clip),
-    (error: { status?: number }) => {
-      if (error.status === 404) {
+    (error: unknown) => {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "status" in error &&
+        error.status === 404
+      ) {
         return null;
       }
       throw error;
@@ -336,7 +349,7 @@ const refresh = (
       isDown = false;
       return since === answered ? queue : (cache.kept ?? []);
     })
-    .catch((error: Error) => {
+    .catch((error: unknown) => {
       if (!isDown) {
         log("run.error", { ...errorOf(error), step: "naming-queue" });
       }

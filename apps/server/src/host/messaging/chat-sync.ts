@@ -449,7 +449,7 @@ export function joinInvitedPortals(
   );
   for (const room of portals) {
     tried.add(room);
-    deps.join(room).catch((error) => {
+    deps.join(room).catch((error: unknown) => {
       log("run.error", { ...errorOf(error), room, step: "chat-sync.join" });
     });
   }

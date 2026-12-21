@@ -108,11 +108,11 @@ export function readVoicesScoped(
   const task = (async () => {
     const guessed = await readPeople()
       .then((p) => withVoiceGuesses(queue, undefined, undefined, undefined, p))
-      .catch((e) => {
+      .catch((e: unknown) => {
         log("run.error", { ...errorOf(e), step: "voice.guesses" });
         return queue;
       });
-    return withConversations(guessed).catch((e) => {
+    return withConversations(guessed).catch((e: unknown) => {
       log("run.error", { ...errorOf(e), step: "voice.conversations" });
       return guessed;
     });
