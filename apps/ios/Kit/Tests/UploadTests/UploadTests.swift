@@ -91,6 +91,27 @@ private func next(_ kept: [Range<Double>], speech: [Range<Double>]? = nil, pages
             heardThrough: at(4), cutInstants: []) == nil)
 }
 
+@Test internal func exactBoundaryAndFirstKeptCutsKeepWholePagesIntact() throws {
+    // Exact boundary cut at 3.0 s inside continuous speech cuts through page 2 (end == 3.0 s).
+    let boundary: SpeechFragment = try #require(
+        SpeechFragment.next(
+            kept: instants([0..<15]), runs: runs(0..<15), speech: instants([0..<15]),
+            heardThrough: nil, cutInstants: [at(3), at(8.4)]))
+    #expect(boundary.pages == [0...2] && boundary.last == 2 && boundary.segments == instants([0..<3]))
+    // Once 3.0 s is retired, the in-page cut at 8.4 s cuts [3...8] without splitting page 8.
+    let inPage: SpeechFragment = try #require(
+        SpeechFragment.next(
+            kept: instants([3..<15]), runs: runs(3..<15), speech: instants([3..<15]),
+            heardThrough: nil, cutInstants: [at(8.4)]))
+    #expect(inPage.pages == [3...8] && inPage.last == 8 && inPage.segments == instants([3..<9]))
+    // A pending cut at the exact first kept instant (3.0 s) still cuts its covering page 3.
+    let atFirstKept: SpeechFragment = try #require(
+        SpeechFragment.next(
+            kept: instants([3..<15]), runs: runs(3..<15), speech: instants([3..<15]),
+            heardThrough: nil, cutInstants: [at(3)]))
+    #expect(atFirstKept.pages == [3...3] && atFirstKept.last == 3 && atFirstKept.segments == instants([3..<4]))
+}
+
 // MARK: Server
 
 /// A server for the rebuild's routes, one state per host so tests run in parallel. Each request is recorded;

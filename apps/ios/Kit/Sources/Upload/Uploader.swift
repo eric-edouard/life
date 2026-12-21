@@ -208,9 +208,8 @@ public actor Uploader {
         }
         done("presses")
         let analyzed: CaptureInstant? = try await analyzedEnd(timeline)
-        let cuts: [CaptureInstant] = pendingPresses.map(\.at) + cutInstants
         let unsent: CaptureInstant? = try await sendSpeech(
-            timeline, heardThrough: heard, state: &state, cutInstants: cuts)
+            timeline, heardThrough: heard, state: &state, pressCuts: pendingPresses.map(\.at))
         done("speech")
         // Every kept second before `unsent` (or all heard, with none waiting) went: cuts before it did their work.
         if let through = unsent ?? heard { cutInstants.removeAll { $0 < through } }
@@ -333,7 +332,7 @@ public actor Uploader {
     /// waiting from there in the window it stopped in.
     private func sendSpeech(
         _ timeline: TimelineSnapshot, heardThrough: CaptureInstant?, state: inout State,
-        cutInstants: [CaptureInstant]
+        pressCuts: [CaptureInstant]
     )
         async throws -> CaptureInstant?
     {
@@ -346,6 +345,7 @@ public actor Uploader {
         let deadline = ContinuousClock.now + configuration.budget
         var span = Self.windowMillis
         var refused: UInt64?
+        var activePressCuts: [CaptureInstant] = pressCuts
         while let run = try await scanner.firstRun(from: state.nextPage), run.start < end {
             let from = run.start
             let timeline = timeline.recording(at: run.page)
@@ -373,7 +373,7 @@ public actor Uploader {
             let speech = try await timeline.windows(overlapping: [from..<whole]).speech()
             if let fragment = SpeechFragment.next(
                 kept: free.kept, runs: runs, speech: speech, heardThrough: heardThrough,
-                cutInstants: cutInstants)
+                cutInstants: activePressCuts + cutInstants)
             {
                 if !fragment.segments.isEmpty {
                     guard canSendSpeech(), ContinuousClock.now < deadline, (failure?.retryAt ?? .now) <= .now,
@@ -393,8 +393,18 @@ public actor Uploader {
                         continue
                     }
                 }
+                let fragmentEnd: CaptureInstant? = runs.last { $0.page == fragment.last }?.end
                 state.nextPage = fragment.last + 1
-                try save(state)
+                let committedState: State = state
+                try db.transaction {
+                    try save(committedState)
+                    if let fragmentEnd { try retireCoveredPresses(through: fragmentEnd) }
+                }
+                // Cuts satisfied by this committed fragment cannot fire again when the next kept range starts at `fragmentEnd`.
+                if let fragmentEnd {
+                    activePressCuts.removeAll { $0 <= fragmentEnd }
+                    cutInstants.removeAll { $0 <= fragmentEnd }
+                }
                 span = Self.windowMillis
             } else if free.kept.isEmpty, let last = complete.map(\.page).max(), last + 1 > state.nextPage {
                 state.nextPage = last + 1
