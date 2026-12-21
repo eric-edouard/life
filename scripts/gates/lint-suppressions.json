@@ -4667,25 +4667,25 @@
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-assignment": {
-      "count": 58
+      "count": 34
     },
     "typescript/no-unsafe-call": {
-      "count": 70
+      "count": 48
     },
     "typescript/no-unsafe-member-access": {
-      "count": 292
+      "count": 216
     },
     "typescript/no-unsafe-return": {
-      "count": 11
-    },
-    "typescript/prefer-nullish-coalescing": {
       "count": 6
     },
+    "typescript/prefer-nullish-coalescing": {
+      "count": 4
+    },
     "typescript/strict-boolean-expressions": {
-      "count": 86
+      "count": 64
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {

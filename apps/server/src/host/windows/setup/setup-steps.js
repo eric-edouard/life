@@ -1,5 +1,14 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
+import {
+  AGENTS,
+  agentsPage,
+  codexControls,
+  esc,
+  mark,
+  whyLine,
+} from "./setup-agents.js";
+
 /** The page's one clock, in ms: every elapsed time and wait on the page reads it (the browser can't import `core/clock`). */
 export const pageNow = () => Date.now();
 
@@ -150,90 +159,74 @@ const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
   return at !== -1 ? FAR[at] : null;
 };
 
+const addressAnswerOf = (S) => {
+  const { web } =
+    /** @type {{ web?: { address?: string | null, customPick?: string | boolean | null } | null }} */ (
+      /** @type {unknown} */ (S)
+    );
+  return web !== null &&
+    web !== undefined &&
+    (web.address ?? "") === "" &&
+    web.customPick !== true &&
+    (typeof web.customPick !== "string" || web.customPick === "")
+    ? "Keep random address"
+    : "Continue";
+};
+
+const backupAnswerOf = (S) => {
+  if (S.backupKey) {
+    return "I saved it";
+  }
+  return S.folders.length === 0 ? "Skip for now" : "Back up here";
+};
+
+const langsAnswerOf = (S) => {
+  if (S.computer?.speech && S.speechChoice !== "mai") {
+    if (S.saveWhy) {
+      return "Try again";
+    }
+    if (S.speechChoice === S.computer.speech.recheck) {
+      return "Check this model";
+    }
+    return S.speechChoice === S.computer.speech.model
+      ? "Use this model"
+      : "Install on this PC";
+  }
+  return S.voiceKeySet ? "Use cloud transcription" : null;
+};
+
+const sourcesStepAnswerOf = (S, sources) => {
+  const label = sourcesAnswerOf(sources(), S.picked);
+  const { settings } = /** @type {{ settings?: { sources?: string[] } }} */ (
+    /** @type {unknown} */ (S)
+  );
+  return label === "Skip for now" &&
+    settings?.sources?.includes("whatsapp") === true
+    ? "Continue"
+    : label;
+};
+
+const STEP_ANSWERS = {
+  address: ({ S }) => addressAnswerOf(S),
+  agents: () => (AGENTS.signIn ? null : "Done"),
+  ai: ({ S }) => (S.flows.ai?.done === true ? "Continue" : null),
+  backup: ({ S }) => backupAnswerOf(S),
+  computer: () => "Start",
+  done: () => "Done",
+  far: (ctx) => farAnswerOf(ctx),
+  langs: ({ S }) => langsAnswerOf(S),
+  sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
+  you: ({ S }) =>
+    S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null,
+};
+
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
 export function stepAnswerOf(id, ctx) {
-  const { S, sources } = ctx;
-  if ((id === "pair" || id === "agents") && S.app?.started === false) {
+  if ((id === "pair" || id === "agents") && ctx.S.app?.started === false) {
     return "Set up Life…";
   }
-  switch (id) {
-    case "address": {
-      const { web } =
-        /** @type {{ web?: { address?: string | null, customPick?: string | boolean | null } | null }} */ (
-          /** @type {unknown} */ (S)
-        );
-      return web !== null &&
-        web !== undefined &&
-        (web.address ?? "") === "" &&
-        web.customPick !== true &&
-        (typeof web.customPick !== "string" || web.customPick === "")
-        ? "Keep random address"
-        : "Continue";
-    }
-    case "ai": {
-      return S.flows.ai?.done === true ? "Continue" : null;
-    }
-    case "agents": {
-      return AGENTS.signIn ? null : "Done";
-    }
-    case "backup": {
-      if (S.backupKey) {
-        return "I saved it";
-      }
-      return S.folders.length === 0 ? "Skip for now" : "Back up here";
-    }
-    case "computer": {
-      return "Start";
-    }
-    case "done": {
-      return "Done";
-    }
-    case "far": {
-      return farAnswerOf(ctx);
-    }
-    case "langs": {
-      if (S.computer?.speech && S.speechChoice !== "mai") {
-        if (S.saveWhy) {
-          return "Try again";
-        }
-        if (S.speechChoice === S.computer.speech.recheck) {
-          return "Check this model";
-        }
-        return S.speechChoice === S.computer.speech.model
-          ? "Use this model"
-          : "Install on this PC";
-      }
-      return S.voiceKeySet ? "Use cloud transcription" : null;
-    }
-    case "sources": {
-      const label = sourcesAnswerOf(sources(), S.picked);
-      const { settings } =
-        /** @type {{ settings?: { sources?: string[] } }} */ (
-          /** @type {unknown} */ (S)
-        );
-      return label === "Skip for now" &&
-        settings?.sources?.includes("whatsapp") === true
-        ? "Continue"
-        : label;
-    }
-    case "you": {
-      return S.name.trim() && !invalidPhone(S.phone) ? "That’s me" : null;
-    }
-    default: {
-      return null;
-    }
-  }
+  return STEP_ANSWERS[id]?.(ctx) ?? null;
 }
-
-export const esc = (text) =>
-  String(text ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-
-/** The mark: Life's L, in the page's cream (`setup-server.ts` serves it in `currentColor`). */
-export const mark = () => '<div class="mark"></div>';
 
 /** How long the pairing step waits before it says what to check. */
 export const PAIR_LATE_MS = 180_000;
@@ -282,10 +275,6 @@ export function speechStatusOf(job) {
   }
   return `<div class="say">${esc(job.line ?? "")}</div>${job.state === "installed" ? "" : '<button type="button" class="chip" data-cancel="retry-speech">Retry speech setup</button>'}`;
 }
-
-/** A step's failure, in the helper's own words. */
-export const whyLine = (why) =>
-  why ? `<div class="why">${esc(why)}</div>` : "";
 
 /** A source's state as the row shows it. */
 export function srcState(x) {
@@ -380,510 +369,6 @@ export function optionCard(o) {
       ? providerMarksHtml(providerId)
       : "";
   return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i>${marks}<span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
-}
-
-const CODEX_BUSY_LABELS = {
-  models: "Loading compatible models…",
-  removing: "Removing Codex…",
-  selecting: "Saving model…",
-  updating: "Updating Codex…",
-};
-
-const isStringList = (value) =>
-  Array.isArray(value) && value.every((item) => typeof item === "string");
-
-const codexBodyHtml = (S) => {
-  if (S.codexBusy) {
-    const label = CODEX_BUSY_LABELS[S.codexBusy] ?? "Working…";
-    return `<div class="num"><span class="spin"></span>${esc(label)}<button type="button" class="chip sm" data-codex-cancel>Cancel</button></div>`;
-  }
-  const models = Array.isArray(S.codexModels) ? S.codexModels : [];
-  const list =
-    models.length > 0
-      ? `<div class="vals">${models
-          .map(
-            (model) =>
-              `<button type="button" class="val" data-codex-model="${esc(model)}" aria-pressed="${String(S.codexSelectedModel === model)}">${esc(model)}</button>`
-          )
-          .join("")}</div>`
-      : '<div class="say">No compatible models loaded yet.</div>';
-  return `<h3 class="grp">Compatible models</h3>${list}<div class="chips"><button type="button" class="chip sm" data-codex-update>Update Codex</button><button type="button" class="chip sm" data-codex-remove>Remove Codex</button><button type="button" class="chip sm" data-codex-models>Refresh models</button></div>`;
-};
-
-/** Codex update, remove and compatible model controls shown inside the existing AI step once Codex setup is done. */
-const codexControls = (S) => {
-  const isCodex = S.ai === "codex" || (!S.ai && S.settings?.engine === "codex");
-  const { app, flows, settings } =
-    /** @type {{ app?: { started?: boolean }, flows?: { ai?: { done?: boolean, running?: boolean } }, settings?: { engine?: string } }} */ (
-      /** @type {unknown} */ (S)
-    );
-  const aiFlow = flows?.ai;
-  const ready =
-    aiFlow !== undefined
-      ? aiFlow.done === true && aiFlow.running !== true
-      : app?.started === true && settings?.engine === "codex";
-  if (!isCodex || !ready) {
-    return "";
-  }
-  const status = S.codexStatus
-    ? `<div class="say ok">${esc(S.codexStatus)}</div>`
-    : "";
-  const retry = S.codexLastAction
-    ? '<button type="button" class="chip sm" data-codex-retry>Try again</button>'
-    : "";
-  const why = S.codexWhy
-    ? `<div class="why">${esc(S.codexWhy)}${retry}</div>`
-    : "";
-  const updatesNote =
-    S.app?.updateChecks === false
-      ? "Automatic update checks are off in Settings."
-      : "Automatic update checks follow Settings.";
-  return `<details class="codex-advanced"><summary>Advanced settings</summary><div class="tile">${codexBodyHtml(S)}${status}${why}<div class="priv">${updatesNote}</div></div></details>`;
-};
-
-const patchCodex = (S, patch) => {
-  Object.assign(S, patch);
-};
-
-const updatedStatusOf = (version) =>
-  version ? `Updated Codex to ${version}.` : "Codex is up to date.";
-
-const beginCodexAction = (ctx, kind, isClearingStatus) => {
-  ctx.aborts.action?.abort();
-  const controller = new AbortController();
-  Object.assign(ctx.aborts, { action: controller });
-  patchCodex(ctx.state, {
-    codexBusy: kind,
-    ...(isClearingStatus ? { codexStatus: "" } : {}),
-    codexWhy: "",
-  });
-  ctx.draw();
-  return controller.signal;
-};
-
-const finishCodexAction = (ctx, patch) => {
-  Object.assign(ctx.aborts, { action: undefined });
-  patchCodex(ctx.state, { ...patch, codexBusy: "" });
-  ctx.draw();
-};
-
-const recordCodexFailure = (ctx, action, why) => {
-  finishCodexAction(ctx, { codexLastAction: action, codexWhy: why });
-};
-
-const runCodexManaged = async (ctx, opts) => {
-  let result;
-  if (!ctx.state.codexBusy) {
-    const signal = beginCodexAction(ctx, opts.busy, opts.clearStatus);
-    const out = await ctx.command(opts.args, undefined, opts.onLine, signal);
-    if (out.aborted || out.code !== 0) {
-      recordCodexFailure(
-        ctx,
-        opts.action,
-        out.aborted ? "Cancelled." : out.error || opts.fallbackError
-      );
-    } else {
-      result = out;
-    }
-  }
-  return result;
-};
-
-const loadCodexModels = async (ctx) => {
-  const out = await runCodexManaged(ctx, {
-    action: { kind: "models" },
-    args: ["sign-in", "codex", "models"],
-    busy: "models",
-    clearStatus: false,
-    fallbackError: "Couldn’t load compatible Codex models.",
-  });
-  if (!out) {
-    return false;
-  }
-  const parsed = ctx.json(out.out);
-  if (!isStringList(parsed)) {
-    recordCodexFailure(
-      ctx,
-      { kind: "models" },
-      "Couldn’t load compatible Codex models."
-    );
-    return false;
-  }
-  const kept = parsed.includes(ctx.state.codexSelectedModel)
-    ? ctx.state.codexSelectedModel
-    : "";
-  finishCodexAction(ctx, {
-    codexLastAction: undefined,
-    codexModels: parsed,
-    codexSelectedModel: kept,
-  });
-  return true;
-};
-
-const selectCodexModel = async (ctx, model) => {
-  if (!model) {
-    return false;
-  }
-  const out = await runCodexManaged(ctx, {
-    action: { kind: "select", model },
-    args: ["sign-in", "codex", "model", model],
-    busy: "selecting",
-    clearStatus: true,
-    fallbackError: `Couldn’t select ${model}.`,
-  });
-  if (!out) {
-    return false;
-  }
-  finishCodexAction(ctx, {
-    codexLastAction: undefined,
-    codexSelectedModel: model,
-    codexStatus: `Model set to ${model}.`,
-  });
-  return true;
-};
-
-const updateCodexBinary = async (ctx) => {
-  let version = "";
-  const out = await runCodexManaged(ctx, {
-    action: { kind: "update" },
-    args: ["sign-in", "codex", "update"],
-    busy: "updating",
-    clearStatus: true,
-    fallbackError: "Codex couldn’t update.",
-    onLine: (line) => {
-      if (line.startsWith("updated: ")) {
-        version = line.slice("updated: ".length).trim();
-      }
-    },
-  });
-  if (!out) {
-    return false;
-  }
-  await ctx.readState?.();
-  finishCodexAction(ctx, {
-    codexLastAction: undefined,
-    codexStatus: updatedStatusOf(version),
-  });
-  await loadCodexModels(ctx);
-  return true;
-};
-
-const removeCodexBinary = async (ctx) => {
-  const out = await runCodexManaged(ctx, {
-    action: { kind: "remove" },
-    args: ["sign-in", "codex", "remove"],
-    busy: "removing",
-    clearStatus: true,
-    fallbackError: "Codex couldn’t be removed.",
-  });
-  if (!out) {
-    return false;
-  }
-  Object.assign(ctx.state.flows, { ai: undefined });
-  await ctx.readState?.();
-  finishCodexAction(ctx, {
-    codexLastAction: undefined,
-    codexModels: [],
-    codexSelectedModel: "",
-    codexStatus: "Codex removed. Your sign-in and pending work were kept.",
-  });
-  return true;
-};
-
-const retryCodexAction = (ctx) => {
-  const last = ctx.state.codexLastAction;
-  const actions = {
-    models: () => loadCodexModels(ctx),
-    remove: () => removeCodexBinary(ctx),
-    select: () => selectCodexModel(ctx, last?.model ?? ""),
-    update: () => updateCodexBinary(ctx),
-  };
-  return actions[last?.kind]?.() ?? Promise.resolve(false);
-};
-
-const CODEX_WAIT_TEXT = {
-  installing: "Installing Codex…",
-  "signing-in": "Waiting for sign-in…",
-  "signing-in-again": "One more sign-in, for Life’s memory…",
-};
-
-const updateCodexWait = (ctx, line, text) => {
-  const nextWait = CODEX_WAIT_TEXT[text] ?? "";
-  if (nextWait) {
-    Object.assign(line, { wait: nextWait });
-    ctx.draw();
-  }
-};
-
-const finishCodexInstallLine = async (ctx, line, out) => {
-  if (out.aborted) {
-    return { ok: false, why: "Cancelled." };
-  }
-  if (out.code !== 0) {
-    return { ok: false, why: out.error || line.why };
-  }
-  patchCodex(ctx.state, { codexStatus: "", codexWhy: "" });
-  await loadCodexModels(ctx);
-  return { ok: true };
-};
-
-const runCodexInstallLine = async (ctx, line) => {
-  ctx.aborts.ai?.abort();
-  const controller = new AbortController();
-  Object.assign(ctx.aborts, { ai: controller });
-  Object.assign(line, { wait: "Checking Codex…" });
-  ctx.draw();
-  try {
-    const out = await ctx.command(
-      ["sign-in", "codex"],
-      undefined,
-      (text) => updateCodexWait(ctx, line, text),
-      controller.signal
-    );
-    return await finishCodexInstallLine(ctx, line, out);
-  } finally {
-    Object.assign(ctx.aborts, { ai: undefined });
-  }
-};
-
-const runCodexTapQuiet = (work) => {
-  work().catch(() => {
-    // Action failures are recorded on `codexWhy`.
-  });
-};
-
-const codexTapActionOf = (ctx, dataset) => {
-  const candidates = [
-    [dataset.cancel === "ai", () => ctx.aborts.ai?.abort()],
-    [dataset.codexCancel !== undefined, () => ctx.aborts.action?.abort()],
-    [
-      Boolean(dataset.codexModel),
-      () => runCodexTapQuiet(() => selectCodexModel(ctx, dataset.codexModel)),
-    ],
-    [
-      dataset.codexModels !== undefined,
-      () => runCodexTapQuiet(() => loadCodexModels(ctx)),
-    ],
-    [
-      dataset.codexRemove !== undefined,
-      () => runCodexTapQuiet(() => removeCodexBinary(ctx)),
-    ],
-    [
-      dataset.codexRetry !== undefined,
-      () => runCodexTapQuiet(() => retryCodexAction(ctx)),
-    ],
-    [
-      dataset.codexUpdate !== undefined,
-      () => runCodexTapQuiet(() => updateCodexBinary(ctx)),
-    ],
-  ];
-  return candidates.find(([isMatch]) => Boolean(isMatch))?.[1];
-};
-
-const isCodexTapHandled = (ctx, el) => {
-  const action = codexTapActionOf(ctx, el.dataset);
-  if (!action) {
-    return false;
-  }
-  action();
-  return true;
-};
-
-/** Builds managed Codex actions bound to the shared setup state and command runner. */
-const createCodexActions = (deps) => {
-  const ctx = { ...deps, aborts: { action: undefined, ai: undefined } };
-  return {
-    cancelAction: () => {
-      ctx.aborts.action?.abort();
-    },
-    cancelAiFlow: () => {
-      ctx.aborts.ai?.abort();
-    },
-    codexLines: () => {
-      const line = {
-        fix: "Try again",
-        run: () => runCodexInstallLine(ctx, line),
-        t: "Install and sign in to Codex",
-        wait: "Checking Codex…",
-        why: "Codex couldn’t finish setup.",
-      };
-      return [line];
-    },
-    isCodexTap: (el) => isCodexTapHandled(ctx, el),
-    loadModels: () => loadCodexModels(ctx),
-    remove: () => removeCodexBinary(ctx),
-    retryAction: () => retryCodexAction(ctx),
-    selectModel: (model) => selectCodexModel(ctx, model),
-    update: () => updateCodexBinary(ctx),
-  };
-};
-
-/**
- * One agent account as T3 lists it (`agent-service providers`' rows, `ProviderRow`).
- * @typedef {{ account?: string, canAddAccount: boolean, canInstall: boolean, canRemove: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
- *   enabled: boolean, instanceId: string, label: string, note?: string, ready: boolean, signedIn: boolean }} AgentRow
- * A sign-in T3 runs (`SignInStep`).
- * @typedef {{ fields?: { label: string, name: string, secret: boolean }[], flowId?: string, interactionId?: string,
- *   message?: string, pasteBack?: string, phase: string, terminal?: boolean, url?: string, userCode?: string }} AgentStep
- */
-
-/** The agents page's own state, typed (the page's `S` declares no shape): his accounts as T3 lists them (none until
- * read), a sign-in he started, the account whose Sign out or Remove he tapped (each asks once), and why the last ask
- * failed. */
-export const AGENTS = {
-  /** @type {AgentRow[] | undefined} */
-  rows: undefined,
-  /** @type {{ instanceId: string, step: AgentStep } | undefined} */
-  signIn: undefined,
-  /** @type {string | undefined} */
-  removing: undefined,
-  /** @type {string | undefined} */
-  signingOut: undefined,
-  why: "",
-};
-
-/** Whether `value` is T3's list of accounts. Pure.
- * @param {unknown} value
- * @returns {value is AgentRow[]} */
-export const isAgentRows = (value) =>
-  Array.isArray(value) &&
-  value.every(
-    (row) => typeof row === "object" && row !== null && "instanceId" in row
-  );
-
-/** Whether `value` is a sign-in's step from T3. Pure.
- * @param {unknown} value
- * @returns {value is AgentStep} */
-export const isAgentStep = (value) =>
-  typeof value === "object" && value !== null && "phase" in value;
-
-/** A command's JSON answer, or null. Pure.
- * @param {string} text
- * @returns {unknown} */
-export const parsedOf = (text) => {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-};
-
-/** One agent account's line as T3 tells it: signed in (with the account), ready, off, or T3's own words.
- * @param {AgentRow} a */
-const agentStateOf = (a) => {
-  if (!a.enabled) {
-    return "Off";
-  }
-  if (a.signedIn) {
-    return a.account === undefined ? "Signed in" : `Signed in as ${a.account}`;
-  }
-  if (AGENTS.signIn?.instanceId === a.instanceId) {
-    return "Signing in…";
-  }
-  if (a.canInstall) {
-    return "Not installed";
-  }
-  if (a.canSignIn) {
-    return "Not signed in";
-  }
-  return a.note ?? (a.ready ? "Not signed in" : "Not ready");
-};
-
-const AGENT_CANCEL =
-  '<button type="button" class="chip" data-agent-cancel>Cancel</button>';
-
-/** A running sign-in: the page T3 opened, the code to enter there, and what he pastes or types back.
- * @param {AgentRow} a */
-const agentSignInOf = (a) => {
-  const flow = AGENTS.signIn;
-  if (flow?.instanceId !== a.instanceId) {
-    return "";
-  }
-  const { step } = flow;
-  if (step.terminal === true) {
-    return `<div class="say">This account requires signing in from a terminal.</div><div class="chips">${AGENT_CANCEL}</div>`;
-  }
-  const page =
-    step.url === undefined
-      ? step.phase === "starting"
-        ? '<div class="say">Preparing to sign in.</div>'
-        : ""
-      : `<div class="say">${step.pasteBack === "code" ? "Copy the code from the other tab, then come back here." : "Finish signing in on the page in your browser."} <a href="${esc(step.url)}" target="_blank" rel="noopener noreferrer">Open it again</a></div>`;
-  const code =
-    step.userCode === undefined
-      ? ""
-      : `<div class="kv"><span>Code</span><b>${esc(step.userCode)}</b></div>`;
-  const paste =
-    step.pasteBack === undefined
-      ? ""
-      : `<div class="field"><label for="agent-paste">${step.pasteBack === "code" ? "Paste the code from the page" : "Paste the address the page ended on"}</label><input type="password" id="agent-paste" autocomplete="off" spellcheck="false"></div>`;
-  const fields = (step.fields ?? [])
-    .map(
-      (f) =>
-        `<div class="field"><label for="agent-field-${esc(f.name)}">${esc(f.label)}</label><input id="agent-field-${esc(f.name)}" data-agent-field="${esc(f.name)}" type="${f.secret ? "password" : "text"}" autocomplete="off"></div>`
-    )
-    .join("");
-  const finish =
-    paste !== "" || fields !== ""
-      ? '<button type="button" class="chip" data-agent-finish>Continue</button>'
-      : "";
-  return `${page}${code}${paste}${fields}<div class="chips">${finish}${AGENT_CANCEL}</div>`;
-};
-
-/** The controls T3 says apply to an account now; Sign out and Remove ask once first.
- * @param {AgentRow} a */
-const agentChipsOf = (a) => {
-  const id = esc(a.instanceId);
-  if (AGENTS.signIn?.instanceId === a.instanceId) {
-    return "";
-  }
-  if (AGENTS.signingOut === a.instanceId) {
-    return `<div class="say">Sign out of ${esc(a.label)}? This signs you out across this computer and stops any running agents.</div><div class="chips"><button type="button" class="chip" data-agent-leave="${id}">Sign out</button><button type="button" class="chip" data-agent-stay>Cancel</button></div>`;
-  }
-  if (AGENTS.removing === a.instanceId) {
-    return `<div class="say">Remove ${esc(a.label)}? Agents set to use it will stop.</div><div class="chips"><button type="button" class="chip" data-agent-drop="${id}">Remove</button><button type="button" class="chip" data-agent-keep>Cancel</button></div>`;
-  }
-  const chips = [
-    a.canInstall
-      ? `<button type="button" class="chip" data-agent-install="${id}">Install</button>`
-      : "",
-    a.canSignIn
-      ? `<button type="button" class="chip" data-agent-sign-in="${id}">Sign in</button>`
-      : "",
-    a.canUpdate
-      ? `<button type="button" class="chip" data-agent-update="${id}">Update</button>`
-      : "",
-    a.canSignOut
-      ? `<button type="button" class="chip" data-agent-sign-out="${id}">Sign out</button>`
-      : "",
-    a.canAddAccount
-      ? `<button type="button" class="chip" data-agent-add-account="${id}">Add another account</button>`
-      : "",
-    a.canRemove
-      ? `<button type="button" class="chip" data-agent-remove="${id}">Remove</button>`
-      : "",
-    a.enabled
-      ? `<button type="button" class="chip" data-agent-off="${id}">Turn off</button>`
-      : `<button type="button" class="chip" data-agent-on="${id}">Turn on</button>`,
-  ].join("");
-  return `<div class="chips">${chips}</div>`;
-};
-
-/** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
-export function agentsPage() {
-  const lead =
-    '<p class="lead">Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on.</p>';
-  if (AGENTS.rows === undefined) {
-    return `${mark()}<h2 class="q">AI accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
-  }
-  // The why sits in a block that is always there, so a refusal redraws it alone and never blanks what he typed.
-  const rows = AGENTS.rows
-    .map(
-      (a) =>
-        `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`
-    )
-    .join("");
-  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${rows}<div${AGENTS.why ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
@@ -1194,5 +679,3 @@ export function createStepsUI(ctx) {
     },
   };
 }
-
-export { createCodexActions };

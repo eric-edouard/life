@@ -1,0 +1,442 @@
+/* an option: a radio, the name, one line of facts, its cost */
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opt {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  text-align: left;
+  background: var(--tile);
+  border-radius: var(--block-radius);
+  transition: background 0.2s;
+}
+
+.opt[aria-checked="true"] {
+  background: color-mix(in srgb, var(--fg) 9%, var(--tile));
+}
+
+.opt > i {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  background: var(--tint);
+  border-radius: 10px;
+}
+
+.opt[aria-checked="true"] > i {
+  background: var(--fg);
+}
+
+.opt[aria-checked="true"] > i::after {
+  width: 8px;
+  height: 8px;
+  content: "";
+  background: var(--on);
+  border-radius: 4px;
+}
+
+.opt > span:not(.opt-marks):not(.fig) {
+  flex: 1;
+}
+
+.opt b {
+  display: block;
+  font-size: var(--text-title);
+  font-weight: 650;
+}
+
+.opt small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-line);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.opt .fig {
+  flex: none;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: right;
+}
+
+.opt .fig small {
+  font-weight: 450;
+}
+
+.opt-marks {
+  display: flex;
+  flex: none;
+  gap: 5px;
+  align-items: center;
+  margin-top: 2px;
+}
+
+.opt-mark {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  -webkit-mask: var(--mark-url) center / contain no-repeat;
+  mask: var(--mark-url) center / contain no-repeat;
+}
+
+.opt-mark.tone-flag {
+  background: var(--flag);
+}
+
+.opt-mark.tone-fg {
+  background: var(--fg);
+}
+
+.opt-mark.tone-ai {
+  background: var(--ai);
+}
+
+.more-opts,
+.codex-advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.more-opts > summary,
+.codex-advanced > summary {
+  font-size: var(--text-line);
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.more-opts > summary::-webkit-details-marker,
+.codex-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-opts > summary::before,
+.codex-advanced > summary::before {
+  display: inline-block;
+  margin-right: 6px;
+  content: "▸";
+  transition: transform 0.18s ease;
+}
+
+.more-opts[open] > summary::before,
+.codex-advanced[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+/* an integration row: tick, its name, what it is good for, what leaves, its state */
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.irow {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+.irow .tk {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--on);
+  background: var(--tint);
+  border-radius: 6px;
+  transition: background 0.2s;
+}
+
+.irow[aria-checked="true"] .tk {
+  background: var(--fg);
+}
+
+.irow[aria-checked="true"] .tk::after {
+  content: "✓";
+}
+
+.irow .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.irow b {
+  font-size: var(--text-title);
+  font-weight: 650;
+}
+
+.irow b small {
+  font-size: var(--text-line);
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.irow .vl {
+  font-size: var(--text-line);
+  line-height: 1.4;
+}
+
+.irow .vl q {
+  quotes: "“" "”";
+}
+
+.irow .vl span {
+  color: var(--muted);
+}
+
+.irow .st {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  min-height: 22px;
+  margin-top: 6px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+/* meaning: it worked, it needs him, a guess of Life's */
+.ok {
+  font-weight: 650;
+  color: var(--ok);
+}
+.flag {
+  color: var(--flag);
+}
+.ai {
+  color: var(--ai);
+}
+
+.spin {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.8px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 7px;
+  animation: spin 0.8s linear infinite;
+}
+
+/* what leaves, in one quiet line with its lock */
+.priv {
+  display: flex;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.priv::before {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+  content: "";
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+/* a step's own failure, and the one fix it offers */
+.why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--flag);
+}
+
+/* a smaller pill: Copy, Save, Try again */
+.chips {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.tile .chip {
+  align-self: flex-start;
+}
+
+.chip {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: var(--tint);
+  border-radius: 17px;
+}
+
+.chip.sm {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  color: var(--fg);
+}
+
+h3.grp {
+  margin: 8px 0 -4px;
+  font-size: var(--text-heading);
+  font-weight: 650;
+  color: var(--muted);
+}
+
+h3.grp small {
+  margin-left: 6px;
+  font-weight: 450;
+}
+
+/* the page a command opened in his browser */
+.opened {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.opened a {
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.opened a:hover {
+  color: var(--fg);
+}
+
+/* the recovery key, shown once */
+.key {
+  padding: 18px;
+  font-family: var(--font-mono);
+  font-size: 19px;
+  text-align: center;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+  background: var(--paper);
+  border-radius: var(--block-radius);
+}
+
+/* the pairing step: two numbered moves, the code and its QR */
+.two-up {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 620px) {
+  .two-up {
+    grid-template-columns: 1fr;
+  }
+}
+
+.num {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.num i {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+  color: var(--fg);
+  background: var(--glass);
+  border-radius: 11px;
+}
+
+.qrw {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+.qr {
+  width: 168px;
+  height: 168px;
+  padding: 10px;
+  background: var(--fg);
+  border-radius: var(--block-radius);
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.code {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.code b {
+  font-family: var(--font-mono);
+  font-weight: 450;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+/* a short list inside a tile: the closing screen's what-now, the pairing step's what to check */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 0 18px;
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.tile h3.grp {
+  margin: 0;
+}
+
+.tile.late[hidden],
+.dots[hidden],
+.closed[hidden] {
+  display: none;
+}
+
+.closed {
+  color: var(--muted);
+}

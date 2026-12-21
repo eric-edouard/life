@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
+import { AGENTS, createCodexActions } from "./setup/setup-agents.js";
 import {
   aiCommand,
   aiPicks,
@@ -17,9 +18,7 @@ import {
   stepNow,
 } from "./setup/setup-state.js";
 import {
-  AGENTS,
   createClaudeLines,
-  createCodexActions,
   createStepsUI,
   elapsedOf,
   progressOf,

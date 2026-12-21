@@ -4,6 +4,13 @@
 // answer is one command, one settings write or one page in his browser.
 
 import {
+  AGENTS,
+  createCodexActions,
+  isAgentRows,
+  isAgentStep,
+  parsedOf,
+} from "./setup-agents.js";
+import {
   json,
   READ_TIMEOUT_MS,
   readJson,
@@ -39,15 +46,10 @@ import {
   stepNow,
 } from "./setup-state.js";
 import {
-  AGENTS,
   createClaudeLines,
-  createCodexActions,
   createStepsUI,
   elapsedOf,
-  isAgentRows,
-  isAgentStep,
   pageNow,
-  parsedOf,
   progressOf,
   speechStatusOf,
   runFlowSteps,
