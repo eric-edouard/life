@@ -55,6 +55,22 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
+    /// Non-blocking phone quiet guard preventing active dictation and stored quiet ranges from entering pre-roll,
+    /// live previews, retained chunks, or verified fast-path audio.
+    public struct QuietGuard: Sendable {
+        public let isActiveDictation: @Sendable (Date) -> Bool
+        public let quietRanges: @Sendable (Range<CaptureInstant>) -> [Range<CaptureInstant>]
+
+        @preconcurrency
+        public init(
+            isActiveDictation: @escaping @Sendable (Date) -> Bool,
+            quietRanges: @escaping @Sendable (Range<CaptureInstant>) -> [Range<CaptureInstant>]
+        ) {
+            self.isActiveDictation = isActiveDictation
+            self.quietRanges = quietRanges
+        }
+    }
+
     /// Retained trigger and ask audio with actual packet-bounded `from`..`to` for later verification.
     public struct RetainedAudio: Equatable, Sendable {
         public let packets: [Data]
@@ -96,7 +112,15 @@ public final class HeyLifeLiveWords: Sendable {
         let to: Date
         let audioStart: Date
         let audioEnd: Date
+        let lastReceivedAt: Date
         let isContinuation: Bool
+    }
+
+    private enum NextHearing: Sendable {
+        case stop
+        case wait
+        case emptyRehear
+        case hear(HearingSnapshot)
     }
 
     private struct VerifySnapshot: Sendable {
@@ -105,6 +129,8 @@ public final class HeyLifeLiveWords: Sendable {
         let to: Date
         let audioStart: Date
         let audioEnd: Date
+        let audioSpan: Range<CaptureInstant>
+        let lastReceivedAt: Date
         let generation: Int
     }
 
@@ -141,6 +167,9 @@ public final class HeyLifeLiveWords: Sendable {
         var isHearing = false
         var isListening = true
         var isStopped = false
+        /// True when quiet/dictation filtering dropped audio after this utterance already captured packets, so
+        /// `verifiedWords` never joins separate pieces or auto-sends a truncated instruction.
+        var hadQuietDrop = false
         /// Each run's own monotonic number: only the newest run may update, hear, or verify for this ask.
         var generation = 0
     }
@@ -157,12 +186,18 @@ public final class HeyLifeLiveWords: Sendable {
     private let state: Mutex<State>
     private let run = Mutex<Task<Void, Never>?>(nil)
     private let verification = Mutex<ActiveVerification?>(nil)
+    private let quietGuard = Mutex<QuietGuard?>(nil)
 
     /// `every`: the pace of hearings (the pendant's own pace by default); each takes everything since the wake, so a
     /// slower beat only delays words. `enabled`: whether live pages may be retained in RAM.
     public init(every: Duration = .seconds(1), enabled: Bool = true) {
         self.every = every
         self.state = Mutex(State(isEnabled: enabled))
+    }
+
+    /// Installs or clears the non-blocking quiet guard for live packet retention and reads.
+    public func setQuietGuard(_ quiet: QuietGuard?) {
+        quietGuard.withLock { $0 = quiet }
     }
 
     /// Enables or disables live packet retention; disabling immediately clears RAM buffers and stops any hearing or
@@ -211,16 +246,33 @@ public final class HeyLifeLiveWords: Sendable {
 
         let isFreshForPreRoll = receivedAt.timeIntervalSince(pageEnd) <= Self.maxPreRollLagSeconds
         let pageStamp = pageIndex.map { PageStamp(pageIndex: $0, deviceTimeMillis: deviceTimeMillis) }
-        let timed = Self.timedPackets(
+        let quiet = quietGuard.withLock { $0 }
+        if quiet?.isActiveDictation(receivedAt) == true {
+            state.withLock { state in
+                guard state.isEnabled, var now = state.listened, now.isListening, !now.isStopped,
+                    !now.packets.isEmpty, Double(pageEndMs) / 1000.0 > now.cutoffSeconds
+                else { return }
+                now.hadQuietDrop = true
+                state.listened = now
+            }
+            return
+        }
+        let allTimed = Self.timedPackets(
             packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt, pageStamp: pageStamp)
+        let timed = Self.nonQuiet(allTimed, guard: quiet)
+        let hadPageQuietDrop = timed.count < allTimed.count
 
         state.withLock { state in
             guard state.isEnabled else { return }
-            if isFreshForPreRoll {
+            if !timed.isEmpty, isFreshForPreRoll {
                 _ = Self.merge(timed, pageStamp: pageStamp, into: &state.preRoll, seenPages: &state.preRollSeenPages)
                 Self.trimPreRoll(&state.preRoll, seenPages: &state.preRollSeenPages)
             }
             guard var now = state.listened, now.isListening, !now.isStopped else { return }
+            if hadPageQuietDrop, !now.packets.isEmpty, Double(pageEndMs) / 1000.0 > now.cutoffSeconds {
+                now.hadQuietDrop = true
+                state.listened = now
+            }
             let kept = timed.filter { Double($0.endMs) / 1000.0 > now.cutoffSeconds }
             guard !kept.isEmpty else { return }
             if Self.merge(kept, pageStamp: pageStamp, into: &now.packets, seenPages: &now.seenPages) > 0 {
@@ -243,12 +295,14 @@ public final class HeyLifeLiveWords: Sendable {
         words: @escaping @Sendable (Preview) async -> Void,
         onEmptyRehear: (@Sendable (UUID, Date) async -> Void)? = nil
     ) {
+        let quiet = quietGuard.withLock { $0 }
         guard let ask, let since else {
             let shouldCancel = state.withLock { state -> Bool in
                 guard var now = state.listened else { return false }
                 now.isListening = false
                 state.listened = now
-                return !now.isHearing && now.version == now.lastHeardVersion
+                let isDictating = quiet?.isActiveDictation(now.packets.last?.receivedAt ?? .now) == true
+                return !now.isHearing && (now.version == now.lastHeardVersion || isDictating)
             }
             if shouldCancel { cancelHearing() }
             return
@@ -257,7 +311,7 @@ public final class HeyLifeLiveWords: Sendable {
             isContinuation
             ? since.timeIntervalSince1970
             : since.timeIntervalSince1970 - Self.wakePreRollSeconds
-        enum StartAction { case ignore, hear(Int), emptyRehear(Int) }
+        enum StartAction { case ignore, stop, hear(Int), emptyRehear(Int) }
         let start = state.withLock { state -> StartAction in
             guard state.isEnabled else { return .ignore }
             if var same = state.listened, same.ask == ask {
@@ -269,9 +323,12 @@ public final class HeyLifeLiveWords: Sendable {
                     same.isContinuation = isContinuation
                     same.isRehearOnce = rehearOnce
                     same.isStopped = false
+                    same.hadQuietDrop = false
                     same.packets.removeAll { Double($0.endMs) / 1000.0 <= cutoffSeconds }
+                    same.packets = Self.nonQuiet(same.packets, guard: quiet)
                     same.seenPages = Set(same.packets.compactMap(\.pageStamp))
-                    let catchUp = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+                    let catchUp = Self.nonQuiet(
+                        state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
                     _ = Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
                     same.isListening = !rehearOnce
                     same.isHearing = false
@@ -281,10 +338,18 @@ public final class HeyLifeLiveWords: Sendable {
                     same.generation = state.nextGeneration
                     state.listened = same
                     if rehearOnce && same.packets.isEmpty { return .emptyRehear(same.generation) }
+                    if rehearOnce, let last = same.packets.last, quiet?.isActiveDictation(last.receivedAt) == true {
+                        return .stop
+                    }
                     return .hear(same.generation)
                 }
                 if rehearOnce {
-                    guard !same.isStopped, !same.isHearing else { return .ignore }
+                    guard !same.isStopped, !(same.isRehearOnce && same.isHearing) else { return .ignore }
+                    same.packets = Self.nonQuiet(same.packets, guard: quiet)
+                    same.seenPages = Set(same.packets.compactMap(\.pageStamp))
+                    let catchUp = Self.nonQuiet(
+                        state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }, guard: quiet)
+                    _ = Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
                     same.isListening = false
                     same.isRehearOnce = true
                     state.nextGeneration += 1
@@ -292,6 +357,10 @@ public final class HeyLifeLiveWords: Sendable {
                     if same.packets.isEmpty {
                         state.listened = same
                         return .emptyRehear(same.generation)
+                    }
+                    if let last = same.packets.last, quiet?.isActiveDictation(last.receivedAt) == true {
+                        state.listened = same
+                        return .stop
                     }
                     same.lastHeardVersion = 0
                     same.version = max(same.version, 1)
@@ -305,7 +374,16 @@ public final class HeyLifeLiveWords: Sendable {
                     state.listened = same
                     return .ignore
                 }
-                let catchUp = state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }
+                let filtered = Self.nonQuiet(same.packets, guard: quiet)
+                if filtered.count < same.packets.count,
+                    filtered.isEmpty || same.packets[same.packets.count - filtered.count].startMs != filtered[0].startMs
+                {
+                    same.hadQuietDrop = true
+                }
+                same.packets = filtered
+                same.seenPages = Set(same.packets.compactMap(\.pageStamp))
+                let catchUp = Self.nonQuiet(
+                    state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }, guard: quiet)
                 if Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages) > 0 {
                     same.version += 1
                 }
@@ -320,16 +398,23 @@ public final class HeyLifeLiveWords: Sendable {
             var next = Listened(
                 ask: ask, since: since, cutoffSeconds: cutoffSeconds, isContinuation: isContinuation,
                 isRehearOnce: rehearOnce, isListening: !rehearOnce, generation: generation)
-            let seed = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+            let seed = Self.nonQuiet(
+                state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
             if Self.mergeSeed(seed, into: &next.packets, seenPages: &next.seenPages) > 0 {
                 next.version = 1
             }
             state.listened = next
             if rehearOnce && next.packets.isEmpty { return .emptyRehear(generation) }
+            if rehearOnce, let last = next.packets.last, quiet?.isActiveDictation(last.receivedAt) == true {
+                return .stop
+            }
             return .hear(generation)
         }
         switch start {
         case .ignore: return
+        case .stop:
+            if !rehearOnce { cancelVerification() }
+            cancelHearing()
         case .emptyRehear(let generation):
             run.withLock { old in
                 old?.cancel()
@@ -355,28 +440,42 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// His speech for `ask` ended: stops listening, drops any preview hearing under way, and sends one precise
     /// retained packet snapshot with conservative Mac bounds (`from`..`to`) to `verify`. Returns its words and exact
-    /// captured audio bounds, or nil: not his, nothing kept, disabled/reset/re-armed while waiting, or no verdict
-    /// within `within` (dropped even while the mux or request is still busy).
+    /// captured audio bounds, or nil: not his, nothing kept, disabled/reset/re-armed while waiting, quiet/dictation
+    /// active or stripped in the middle/tail, or no verdict within `within` (dropped even while the mux or request is
+    /// still busy).
     public func verifiedWords(ask: UUID, within: Duration, verify: @escaping Verify) async -> VerifiedWords? {
+        let quiet = quietGuard.withLock { $0 }
         let snapshot = state.withLock { state -> VerifySnapshot? in
             guard state.isEnabled, var now = state.listened, now.ask == ask, !now.isContinuation,
-                !now.isStopped, !now.packets.isEmpty,
-                let bounds = Self.bounds(of: now.packets)
+                !now.isStopped, !now.hadQuietDrop
             else { return nil }
+            let packets = Self.nonQuiet(now.packets, guard: quiet)
+            guard !packets.isEmpty, let bounds = Self.bounds(of: packets) else { return nil }
+            // Never auto-verify if quiet stripping cut off the middle or end of already-captured speech.
+            guard now.packets[now.packets.count - packets.count].startMs == packets[0].startMs else { return nil }
+            let lastReceivedAt = packets.last?.receivedAt ?? .now
+            if quiet?.isActiveDictation(lastReceivedAt) == true { return nil }
+            // Never join separate pieces across any stripped quiet range (even a single 20 ms packet).
+            let audioSpan =
+                CaptureInstant(millis: packets[0].startMs)..<CaptureInstant(millis: packets[packets.count - 1].endMs)
+            if let quiet, !quiet.quietRanges(audioSpan).isEmpty { return nil }
             // Muxing joins packets without silence. A missing word can reverse an instruction.
             // Allow one packet of clock jitter, then leave the request to the ordinary spoken path.
-            for (left, right) in zip(now.packets, now.packets.dropFirst()) {
+            for (left, right) in zip(packets, packets.dropFirst()) {
                 guard right.startMs - left.endMs <= DeviceKind.packetMillis else { return nil }
             }
             state.nextGeneration += 1
             let generation = state.nextGeneration
+            now.packets = packets
+            now.seenPages = Set(packets.compactMap(\.pageStamp))
             now.isListening = false
             now.isHearing = false
             now.generation = generation
             state.listened = now
             return VerifySnapshot(
-                packets: now.packets.map(\.data), from: bounds.from, to: bounds.to,
-                audioStart: bounds.audioStart, audioEnd: bounds.audioEnd, generation: generation)
+                packets: packets.map(\.data), from: bounds.from, to: bounds.to,
+                audioStart: bounds.audioStart, audioEnd: bounds.audioEnd,
+                audioSpan: audioSpan, lastReceivedAt: lastReceivedAt, generation: generation)
         }
         guard let snapshot else { return nil }
         cancelHearing()
@@ -385,7 +484,8 @@ public final class HeyLifeLiveWords: Sendable {
             guard let self, let ogg = Self.oggOf(snapshot.packets), !Task.isCancelled else { return nil }
             let text = await verify(ogg, snapshot.from, snapshot.to)?.trimmingCharacters(in: .whitespacesAndNewlines)
             guard let text, !text.isEmpty, !Task.isCancelled,
-                self.isCurrentVerification(ask: ask, generation: snapshot.generation)
+                self.isCurrentVerification(ask: ask, generation: snapshot.generation),
+                self.isQuietFree(for: snapshot)
             else { return nil }
             return text
         }
@@ -419,19 +519,22 @@ public final class HeyLifeLiveWords: Sendable {
             }
         }
         timer.cancel()
-        guard let result, isCurrentVerification(ask: ask, generation: snapshot.generation) else { return nil }
+        guard let result, isCurrentVerification(ask: ask, generation: snapshot.generation),
+            isQuietFree(for: snapshot)
+        else { return nil }
         return VerifiedWords(text: result, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd)
     }
 
     /// Retained deduplicated packets and exact packet bounds for `ask`, kept even after listening stops for later
     /// verification until a newer ask or `reset()`.
     public func retainedAudio(for ask: UUID) -> RetainedAudio? {
-        state.withLock { state in
-            guard let now = state.listened, now.ask == ask, !now.isStopped, !now.packets.isEmpty,
-                let bounds = Self.bounds(of: now.packets)
-            else { return nil }
+        let quiet = quietGuard.withLock { $0 }
+        return state.withLock { state in
+            guard let now = state.listened, now.ask == ask, !now.isStopped else { return nil }
+            let packets = Self.nonQuiet(now.packets, guard: quiet)
+            guard !packets.isEmpty, let bounds = Self.bounds(of: packets) else { return nil }
             return RetainedAudio(
-                packets: now.packets.map(\.data),
+                packets: packets.map(\.data),
                 from: bounds.from,
                 to: bounds.to,
                 audioStart: bounds.audioStart,
@@ -441,15 +544,18 @@ public final class HeyLifeLiveWords: Sendable {
 
     /// Deduplicated contiguous packet runs from `cutoff` onward, for later speech-end seeding from the same tail.
     public func retainedChunks(since cutoff: Date) -> [RetainedChunk] {
+        let quiet = quietGuard.withLock { $0 }
         let cutoffSeconds = cutoff.timeIntervalSince1970
         return state.withLock { state in
             var merged: [TimedPacket] = []
             var seen: Set<PageStamp> = []
             if let active = state.listened, !active.isStopped {
-                let kept = active.packets.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+                let kept = Self.nonQuiet(
+                    active.packets.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
                 _ = Self.mergeSeed(kept, into: &merged, seenPages: &seen)
             }
-            let tail = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+            let tail = Self.nonQuiet(
+                state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }, guard: quiet)
             _ = Self.mergeSeed(tail, into: &merged, seenPages: &seen)
             return Self.contiguousChunks(from: merged)
         }
@@ -501,6 +607,11 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
+    private func isQuietFree(for snapshot: VerifySnapshot) -> Bool {
+        guard let quiet = quietGuard.withLock({ $0 }) else { return true }
+        return !quiet.isActiveDictation(snapshot.lastReceivedAt) && quiet.quietRanges(snapshot.audioSpan).isEmpty
+    }
+
     private func hear(
         _ ask: UUID, since: Date, generation: Int, hear: Hear,
         words: @escaping @Sendable (Preview) async -> Void,
@@ -513,16 +624,24 @@ public final class HeyLifeLiveWords: Sendable {
             if needsSleep {
                 do { try await Task.sleep(for: every) } catch { return }
             }
-            guard let snapshot = nextHearingSnapshot(ask: ask, generation: generation), !Task.isCancelled else {
+            guard !Task.isCancelled else { return }
+            switch nextHearing(ask: ask, generation: generation) {
+            case .stop:
                 return
-            }
-            if await runOneHearing(
-                snapshot, ask: ask, since: since, generation: generation, hear: hear, words: words,
-                onEmptyRehear: onEmptyRehear)
-            {
+            case .wait:
+                continue
+            case .emptyRehear:
+                await onEmptyRehear?(ask, since)
                 return
+            case .hear(let snapshot):
+                if await runOneHearing(
+                    snapshot, ask: ask, since: since, generation: generation, hear: hear, words: words,
+                    onEmptyRehear: onEmptyRehear)
+                {
+                    return
+                }
+                guard shouldContinueHearing(ask: ask, generation: generation) else { return }
             }
-            guard shouldContinueHearing(ask: ask, generation: generation) else { return }
         }
     }
 
@@ -533,20 +652,44 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
-    private func nextHearingSnapshot(ask: UUID, generation: Int) -> HearingSnapshot? {
-        state.withLock { state in
-            guard var now = state.listened, now.ask == ask, now.generation == generation else { return nil }
-            guard now.version > now.lastHeardVersion, let bounds = Self.bounds(of: now.packets) else {
-                return HearingSnapshot(
-                    packets: [], from: .distantPast, to: .distantPast,
-                    audioStart: .distantPast, audioEnd: .distantPast, isContinuation: now.isContinuation)
+    private func nextHearing(ask: UUID, generation: Int) -> NextHearing {
+        let quiet = quietGuard.withLock { $0 }
+        return state.withLock { state in
+            guard var now = state.listened, now.ask == ask, now.generation == generation else { return .stop }
+            let packets = Self.nonQuiet(now.packets, guard: quiet)
+            if packets.count != now.packets.count {
+                if packets.isEmpty || now.packets[now.packets.count - packets.count].startMs != packets[0].startMs {
+                    now.hadQuietDrop = true
+                }
+                now.packets = packets
+                now.seenPages = Set(packets.compactMap(\.pageStamp))
+            }
+            if packets.isEmpty {
+                if now.isRehearOnce && !now.isListening {
+                    now.lastHeardVersion = now.version
+                    state.listened = now
+                    return .emptyRehear
+                }
+                state.listened = now
+                return now.isListening ? .wait : .stop
+            }
+            let lastReceivedAt = packets.last?.receivedAt ?? .now
+            if quiet?.isActiveDictation(lastReceivedAt) == true {
+                state.listened = now
+                return now.isListening ? .wait : .stop
+            }
+            guard now.version > now.lastHeardVersion, let bounds = Self.bounds(of: packets) else {
+                state.listened = now
+                return now.isListening ? .wait : .stop
             }
             now.lastHeardVersion = now.version
             now.isHearing = true
             state.listened = now
-            return HearingSnapshot(
-                packets: now.packets.map(\.data), from: bounds.from, to: bounds.to,
-                audioStart: bounds.audioStart, audioEnd: bounds.audioEnd, isContinuation: now.isContinuation)
+            return .hear(
+                HearingSnapshot(
+                    packets: packets.map(\.data), from: bounds.from, to: bounds.to,
+                    audioStart: bounds.audioStart, audioEnd: bounds.audioEnd,
+                    lastReceivedAt: lastReceivedAt, isContinuation: now.isContinuation))
         }
     }
 
@@ -575,7 +718,12 @@ public final class HeyLifeLiveWords: Sendable {
         case .words(let text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
-                if !Task.isCancelled,
+                let quiet = quietGuard.withLock { $0 }
+                let span = CaptureInstant(snapshot.audioStart)..<CaptureInstant(snapshot.audioEnd)
+                let suppressed =
+                    quiet.map { $0.isActiveDictation(snapshot.lastReceivedAt) || !$0.quietRanges(span).isEmpty }
+                    ?? false
+                if !suppressed, !Task.isCancelled,
                     state.withLock({ $0.listened?.ask == ask && $0.listened?.generation == generation })
                 {
                     await words(
@@ -607,6 +755,18 @@ public final class HeyLifeLiveWords: Sendable {
 
     private static func oggOf(_ packets: [Data]) -> Data? {
         do { return try DictationRecording.oggOpus(pendantPackets: packets) } catch { return nil }
+    }
+
+    private static func nonQuiet(_ packets: [TimedPacket], guard quiet: QuietGuard?) -> [TimedPacket] {
+        guard let quiet, let first = packets.first, let last = packets.last else { return packets }
+        let span = CaptureInstant(millis: first.startMs)..<CaptureInstant(millis: last.endMs)
+        let overlapping = quiet.quietRanges(span)
+        guard !overlapping.isEmpty else { return packets }
+        return packets.filter { packet in
+            !overlapping.contains { quietRange in
+                quietRange.lowerBound.millis < packet.endMs && quietRange.upperBound.millis > packet.startMs
+            }
+        }
     }
 
     private static func timedPackets(

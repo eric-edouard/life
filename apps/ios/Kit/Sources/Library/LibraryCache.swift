@@ -119,6 +119,9 @@ extension LibraryStore {
                     [.text(cursor)])
             }
         }
+        if rows.contains(where: { $0.kind == "quietRanges" }) || dropped.contains(where: { $0.0 == "quietRanges" }) {
+            try refreshFeedQuietMirror()
+        }
         return (cursor, more)
     }
 
@@ -150,6 +153,7 @@ extension LibraryStore {
             try db.run("UPDATE observations SET sent = 0")
             try db.run("UPDATE visits SET sent = 0")
         }
+        clearFeedQuietMirror()
     }
 
     // MARK: Reads

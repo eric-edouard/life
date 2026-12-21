@@ -1,7 +1,8 @@
-import Wire
 import Foundation
 import SourceStore
+import Synchronization
 import Timeline
+import Wire
 
 public enum LibraryStoreError: Error, Equatable {
     /// Written by a newer app. Fail closed rather than show an empty or half-read library.
@@ -20,6 +21,8 @@ public actor LibraryStore {
     /// Audio files of conversations imported from the old app (`ImportedAudio.file`). Nothing rebuilds them, so they
     /// live beside the library and go into backups.
     nonisolated public let importedAudio: URL
+    /// Non-blocking mirror of active phone dictations and the most recent quiet ranges for live audio paths.
+    nonisolated private let quietMirror = Mutex(QuietMirror())
     // Sorted keys: stored JSON is compared byte for byte (visits, markSent), and key order is otherwise unstable.
     private let encoder = {
         let e = JSONEncoder(); e.outputFormatting = .sortedKeys; return e
@@ -39,6 +42,11 @@ public actor LibraryStore {
         // Statistics for the planner, refreshed where they are stale; cheap, and SQLite's advice for a long-lived
         // connection. Only a speed-up: a full disk must not close the library.
         try? db.execute("PRAGMA optimize = 0x10002")
+        let mirror = QuietMirror(
+            openDictations: try Self.readOpenDictations(from: db),
+            localRanges: try Self.readLocalQuietRanges(from: db),
+            feedRanges: try Self.readFeedQuietRanges(from: db))
+        quietMirror.withLock { $0 = mirror }
     }
 
     // MARK: Quiet ranges
@@ -51,6 +59,13 @@ public actor LibraryStore {
     /// replaces the one stored with the same source and start, so the latest end wins.
     /// `open`: a dictation still recording, closed by `closeDictation` (ServerAPI), which also queues it for the server.
     public func setQuiet(_ source: QuietSource, _ range: Range<CaptureInstant>, open: Bool = false) throws {
+        guard !range.isEmpty else { return }
+        try writeQuiet(source, range, open: open)
+        try refreshLocalQuietMirror()
+    }
+
+    /// Writes a local quiet range without refreshing the mirror; callers inside a transaction refresh once after.
+    package func writeQuiet(_ source: QuietSource, _ range: Range<CaptureInstant>, open: Bool = false) throws {
         guard !range.isEmpty else { return }
         try db.run(
             "INSERT OR REPLACE INTO quiet_ranges (source, start_ms, end_ms, open) VALUES (?1, ?2, ?3, ?4)",
@@ -86,6 +101,111 @@ public actor LibraryStore {
             ORDER BY start_ms, end_ms
             """, [.int(range.lowerBound.millis), .int(range.upperBound.millis)]
         ) { CaptureInstant(millis: $0.int(0))..<CaptureInstant(millis: $0.int(1)) }
+    }
+
+    /// Whether any phone dictation is actively open at `now` (within its capped stretch), or `range` overlaps any
+    /// stored quiet range (phone dictation, playback, or feed quiet ranges).
+    public func isQuietOrDictating(overlapping range: Range<CaptureInstant>, at now: Date = .now) throws -> Bool {
+        if isQuietOrDictatingNow(overlapping: range, at: now) { return true }
+        let nowInstant = CaptureInstant(now)
+        if try openDictations().contains(where: { nowInstant < $0.upperBound }) { return true }
+        return try !quietRanges(in: Self.nonEmpty(range)).isEmpty
+    }
+
+    /// Non-blocking snapshot check: whether any phone dictation is actively open at `now`.
+    nonisolated public func hasActiveDictation(at now: Date = .now) -> Bool {
+        let nowInstant = CaptureInstant(now)
+        return quietMirror.withLock { state in
+            state.openDictations.contains { nowInstant < $0.upperBound }
+        }
+    }
+
+    /// Non-blocking snapshot check: whether `range` overlaps any open or recently stored quiet range.
+    nonisolated public func hasRecentQuietRange(overlapping range: Range<CaptureInstant>) -> Bool {
+        let queryRange = Self.nonEmpty(range)
+        return quietMirror.withLock { state in
+            state.openDictations.contains { Self.overlaps($0, queryRange) }
+                || state.localRanges.contains { Self.overlaps($0, queryRange) }
+                || state.feedRanges.contains { Self.overlaps($0, queryRange) }
+        }
+    }
+
+    /// Non-blocking snapshot of open or recently stored quiet ranges overlapping `range` (one lock for the whole span).
+    nonisolated public func recentQuietRanges(overlapping range: Range<CaptureInstant>) -> [Range<CaptureInstant>] {
+        let queryRange = Self.nonEmpty(range)
+        return quietMirror.withLock { state in
+            var matches: [Range<CaptureInstant>] = []
+            for quiet in state.openDictations where Self.overlaps(quiet, queryRange) { matches.append(quiet) }
+            for quiet in state.localRanges where Self.overlaps(quiet, queryRange) { matches.append(quiet) }
+            for quiet in state.feedRanges where Self.overlaps(quiet, queryRange) { matches.append(quiet) }
+            return matches
+        }
+    }
+
+    /// Non-blocking snapshot check: whether a phone dictation is actively open at `now`, or `range` overlaps an open
+    /// or recently stored quiet range.
+    nonisolated public func isQuietOrDictatingNow(
+        overlapping range: Range<CaptureInstant>, at now: Date = .now
+    ) -> Bool {
+        let nowInstant = CaptureInstant(now)
+        let queryRange = Self.nonEmpty(range)
+        return quietMirror.withLock { state in
+            state.openDictations.contains { nowInstant < $0.upperBound || Self.overlaps($0, queryRange) }
+                || state.localRanges.contains { Self.overlaps($0, queryRange) }
+                || state.feedRanges.contains { Self.overlaps($0, queryRange) }
+        }
+    }
+
+    /// Refreshes only the local `quiet_ranges` half of the in-memory mirror (never scanning `feed_rows`).
+    package func refreshLocalQuietMirror() throws {
+        let open = try Self.readOpenDictations(from: db)
+        let local = try Self.readLocalQuietRanges(from: db)
+        quietMirror.withLock {
+            $0.openDictations = open
+            $0.localRanges = local
+        }
+    }
+
+    /// Refreshes only the server-feed `quietRanges` half of the in-memory mirror after feed quiet-range changes.
+    package func refreshFeedQuietMirror() throws {
+        let feed = try Self.readFeedQuietRanges(from: db)
+        quietMirror.withLock { $0.feedRanges = feed }
+    }
+
+    /// Clears the server-feed half of the in-memory mirror after `resetServerState()`.
+    package func clearFeedQuietMirror() {
+        quietMirror.withLock { $0.feedRanges = [] }
+    }
+
+    nonisolated private static func readOpenDictations(from db: SQLite) throws -> [Range<CaptureInstant>] {
+        try db.query("SELECT start_ms, end_ms FROM quiet_ranges WHERE source = 'dictation' AND open = 1") {
+            CaptureInstant(millis: $0.int(0))..<CaptureInstant(millis: $0.int(1))
+        }
+    }
+
+    nonisolated private static func readLocalQuietRanges(from db: SQLite) throws -> [Range<CaptureInstant>] {
+        try db.query("SELECT start_ms, end_ms FROM quiet_ranges ORDER BY end_ms DESC, start_ms DESC LIMIT 64") {
+            CaptureInstant(millis: $0.int(0))..<CaptureInstant(millis: $0.int(1))
+        }
+    }
+
+    nonisolated private static func readFeedQuietRanges(from db: SQLite) throws -> [Range<CaptureInstant>] {
+        try db.query(
+            """
+            SELECT start_ms, end_ms FROM feed_rows
+            WHERE kind = 'quietRanges' AND start_ms IS NOT NULL AND end_ms IS NOT NULL
+            ORDER BY end_ms DESC, start_ms DESC
+            LIMIT 64
+            """
+        ) { CaptureInstant(millis: $0.int(0))..<CaptureInstant(millis: $0.int(1)) }
+    }
+
+    nonisolated private static func nonEmpty(_ range: Range<CaptureInstant>) -> Range<CaptureInstant> {
+        range.isEmpty ? range.lowerBound..<range.lowerBound.advanced(by: 1) : range
+    }
+
+    nonisolated private static func overlaps(_ lhs: Range<CaptureInstant>, _ rhs: Range<CaptureInstant>) -> Bool {
+        lhs.lowerBound < rhs.upperBound && lhs.upperBound > rhs.lowerBound
     }
 
     // MARK: Location history
@@ -300,4 +420,10 @@ public actor LibraryStore {
         // The feed's words nothing on the phone reads go (Dec 19): turns, chapters, people and edits.
         "DELETE FROM feed_rows WHERE kind NOT IN ('conversations', 'quietRanges');",
     ]
+}
+
+private struct QuietMirror: Sendable {
+    var openDictations: [Range<CaptureInstant>] = []
+    var localRanges: [Range<CaptureInstant>] = []
+    var feedRanges: [Range<CaptureInstant>] = []
 }
