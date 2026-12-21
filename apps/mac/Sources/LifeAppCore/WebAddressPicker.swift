@@ -50,6 +50,8 @@ public final class WebAddressPicker {
     public var passed: Set<WebAddressPickLine.Stage> = []
     /// The relay's refusal of the name he picked, at Continue: he picks another.
     public var refused: String?
+    /// Requested replacement URL while renaming an existing random address, so reading the old address never masquerades as success.
+    private var requestedRenameAddress: String?
     private var checking: Task<Void, Never>?
 
     public init(
@@ -97,7 +99,10 @@ public final class WebAddressPicker {
                 .replacing("https://", with: "")
                 .replacing(suffix, with: "")
             shown = canChange && pendingName == nil && !label.isEmpty ? label : nil
-            if let ready = answer.readyAddress, !canChange || phase != .picking {
+            let renameMatches =
+                requestedRenameAddress == nil || answer.readyAddress == requestedRenameAddress
+            if let ready = answer.readyAddress, pendingName == nil, renameMatches, !canChange || phase != .picking {
+                requestedRenameAddress = nil
                 phase = .ready(address: ready)
             }
         } else {
@@ -120,6 +125,7 @@ public final class WebAddressPicker {
         name = ""
         check = .none
         refused = nil
+        requestedRenameAddress = nil
     }
 
     static let checkDebounce: Duration = .milliseconds(450)
@@ -185,11 +191,13 @@ public final class WebAddressPicker {
         stop()
         if currentAddress != nil {
             if !isOwn || name.isEmpty {
+                requestedRenameAddress = nil
                 phase = readyAddress.map { .ready(address: $0) } ?? .later
                 return
             }
             passed = []
             phase = .making
+            requestedRenameAddress = "https://\(name)\(suffix)"
             guard let status else {
                 phase = .later
                 return
@@ -202,9 +210,11 @@ public final class WebAddressPicker {
                     readyAddress = address
                     canChange = false
                     pendingName = nil
+                    requestedRenameAddress = nil
                     phase = .ready(address: address)
                 case .waiting: phase = .waiting
                 case .refused(let why):
+                    requestedRenameAddress = nil
                     refused = why
                     check = .none
                     phase = .picking
@@ -215,6 +225,7 @@ public final class WebAddressPicker {
             if phase == .later { await read() }
             return
         }
+        requestedRenameAddress = nil
         passed = []
         phase = .making
         let end = progress?.start(.webAddressPick, at: .address)

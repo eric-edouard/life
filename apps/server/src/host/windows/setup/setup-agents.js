@@ -922,6 +922,20 @@ const agentsReadinessOf = (engine, overview) => {
   // Follow the server's effective agent selection first whenever `aiOverview` is available.
   if (overview !== undefined) {
     if (
+      overview.askLife.source === "unset" &&
+      overview.askLife.effective === "Off"
+    ) {
+      return {
+        detail:
+          status ??
+          (overview.askLife.configured !== ""
+            ? overview.askLife.configured
+            : "Agents are turned off."),
+        kind: "not_ready",
+        label: "Not ready",
+      };
+    }
+    if (
       overview.askLife.source === "memory_only" ||
       (engine === "openrouter" && overview.askLife.hasNoAccount === true)
     ) {

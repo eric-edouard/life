@@ -1191,7 +1191,7 @@ test.skipIf(!browser)(
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
-          path: `${captureDir}/win-pair-waiting.png`,
+          path: `${captureDir}/windows-pair-waiting.png`,
         });
       }
 
@@ -1205,7 +1205,7 @@ test.skipIf(!browser)(
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
-          path: `${captureDir}/win-almost-ready.png`,
+          path: `${captureDir}/windows-almost-ready.png`,
         });
       }
 
@@ -1227,7 +1227,7 @@ test.skipIf(!browser)(
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
-          path: `${captureDir}/win-connected.png`,
+          path: `${captureDir}/windows-connected.png`,
         });
       }
 

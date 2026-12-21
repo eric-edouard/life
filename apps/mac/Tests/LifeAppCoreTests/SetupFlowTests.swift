@@ -275,6 +275,76 @@ struct SetupReplayGateway: WebAddressGateway {
         picker.name = "garden"
         await picker.pick()
         #expect(picker.phase == .ready(address: "https://garden.hostedbyme.app"))
+
+        // Failed rename followed by reading the old certified random address MUST NOT masquerade as success.
+        let failedGateway = SetupReplayGateway(
+            name: nil,
+            lines: [],
+            changeLines: [.error("gateway timeout")],
+            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            readyAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            canChange: true
+        )
+        let failedPicker = WebAddressPicker(supervisor: replay.supervisor) { failedGateway }
+        await failedPicker.read()
+        failedPicker.pickOwn()
+        failedPicker.name = "garden"
+        await failedPicker.pick()
+        #expect(failedPicker.phase == .later)
+        #expect(failedPicker.canChange)
+
+        // Interrupted rename with pendingName beside the old certified address stays out of `.ready(oldAddress)`.
+        let pendingGateway = SetupReplayGateway(
+            name: nil,
+            lines: [],
+            changeLines: [.error("lost reply")],
+            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            readyAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            canChange: true,
+            pendingName: "garden"
+        )
+        let pendingPicker = WebAddressPicker(supervisor: replay.supervisor) { pendingGateway }
+        await pendingPicker.read()
+        pendingPicker.pickOwn()
+        pendingPicker.name = "garden"
+        await pendingPicker.pick()
+        #expect(pendingPicker.phase == .later)
+        #expect(pendingPicker.pendingName == "garden")
+    }
+
+    @Test("d5-agents-off-never-claims-ready: disabled agent service stays notReady even with a signed-in Claude row")
+    func disabledAgentServiceNeverClaimsReady() async throws {
+        let replay = try Replay(started: true, paired: true)
+        defer { replay.supervisor.stop() }
+        replay.info = try JSONDecoder().decode(
+            Info.self,
+            from: Data(
+                """
+                {"started":true,"phonePaired":true,"openAtLogin":true,"updateChecks":true,"restartAfterSeconds":5,\
+                "nightlyEveryMinutes":60,"gatewayCommand":["gateway"],"nightlyCommand":["night"],"supervised":[],\
+                "status":{"url":"http://127.0.0.1:1/","key":"k"},\
+                "aiOverview":{"at":"2026-12-21T22:30:00Z","memory":{"provider":"Claude"},\
+                "agents":{"configured":"Agents are turned off","effective":"Off"},\
+                "askLife":{"configured":"Agents are turned off","effective":"Off","source":"unset"}},\
+                "setup":{"firstRunPages":["computer","you","ai","pair"],"outsidePages":["ai","agents","pair"],\
+                "languages":[{"code":"en","name":"English"}],"farAnswers":["a","b","c"],\
+                "aiPicks":[{"id":"claude","name":"Claude","line":"l","fig":"f"}],\
+                "addressSuffix":".hostedbyme.app","automationActs":[]}}
+                """.utf8))
+        replay.replies["agent-service providers"] = (
+            0,
+            """
+            [{"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":true,"signedIn":true,\
+            "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]
+            """,
+            ""
+        )
+        let setup = replay.setup(step: .ai)
+        defer { setup.pause() }
+        await setup.refresh()
+        setup.ai = .claude
+        await setup.readAgents()
+        #expect(setup.aiReadiness?.agents == .notReady("Agents are turned off"))
     }
 
     @Test("setup-phone-paired-at-entry: a phone already paired when he comes never closes the window")

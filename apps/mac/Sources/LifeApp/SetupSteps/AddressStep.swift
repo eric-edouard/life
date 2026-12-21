@@ -156,11 +156,26 @@ struct AddressStep: View {
                 )
             }
         case .later:
-            Part(at: 1) { Question("It finishes by itself") }
-            Part(at: 2) {
-                Lead(
-                    "Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window."
-                )
+            if let pending = picker.pendingName {
+                Part(at: 1) { Question("Finishing your new address") }
+                Part(at: 2) {
+                    Lead("Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active.")
+                }
+            } else if picker.currentAddress != nil && picker.canChange {
+                Part(at: 1) { Question("Couldn’t finish the rename yet") }
+                Part(at: 2) {
+                    Lead("Your existing address still works. You can try again now or come back later.")
+                }
+                Part(at: 3) {
+                    Chip(words: "Try again") { picker.phase = .picking }
+                }
+            } else {
+                Part(at: 1) { Question("It finishes by itself") }
+                Part(at: 2) {
+                    Lead(
+                        "Your address isn’t ready yet, and it’ll show up in Life on its own. Nothing to do; you can close this window."
+                    )
+                }
             }
         case .making, .picking:
             if let pending = picker.pendingName {

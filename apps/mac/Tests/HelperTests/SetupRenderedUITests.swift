@@ -731,7 +731,16 @@ internal struct SetupRenderedUITests {
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
-        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: false, fullDiskAccess: true)
+        let info: Info = try RenderedSetupHarness.makeInfo(
+            started: true,
+            paired: false,
+            aiOverview: [
+                "at": "2026-12-21T22:30:00Z",
+                "memory": ["provider": "Claude"],
+                "agents": ["configured": "Claude", "effective": "Claude"],
+                "askLife": ["configured": "Claude", "effective": "Claude", "source": "unset"],
+            ],
+            fullDiskAccess: true)
         let aiWorking: Integration = try RenderedSetupHarness.makeIntegration(
             id: "ai", name: "Claude", state: "working", overrides: [:])
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [aiWorking])
@@ -838,7 +847,20 @@ internal struct SetupRenderedUITests {
         let supervisor: Supervisor = Supervisor(
             readInfo: {
                 do {
-                    return .success(try RenderedSetupHarness.makeInfo(started: true, paired: isPaired.withLock { $0 }))
+                    return .success(
+                        try RenderedSetupHarness.makeInfo(
+                            started: true,
+                            paired: isPaired.withLock { $0 },
+                            aiOverview: [
+                                "at": "2026-12-21T22:30:00Z",
+                                "memory": ["provider": "Claude"],
+                                "agents": ["configured": "Claude", "effective": "Claude"],
+                                "askLife": [
+                                    "configured": "Claude",
+                                    "effective": "Claude",
+                                    "source": "inherited_agents",
+                                ],
+                            ]))
                 } catch {
                     return .failure(.decode)
                 }

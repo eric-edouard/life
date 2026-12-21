@@ -162,5 +162,30 @@ import Testing
         release2.finish()
         await optedOut.pending?.value
         #expect(afterOptOut == [["address"]])
+
+        // 3. Concurrent second finish() (e.g., Done tapped while pairing finish is draining) is idempotent and does not cancel finish.
+        var concurrentEvents: [[String]] = []
+        let (gate3, release3) = AsyncStream<Void>.makeStream()
+        defer { release3.finish() }
+        let concurrent = SetupProgress(firstStall: .seconds(60)) { args in
+            if args == ["settings", "setup-report", "status"] { return (0, #""on""#, "") }
+            if args == ["settings", "setup-report", "pair"] {
+                for await _ in gate3 { break }
+            }
+            if args.count >= 2 && args[1] == "setup-report" {
+                concurrentEvents.append(Array(args.dropFirst(2)))
+            }
+            return (0, "", "")
+        }
+        await concurrent.read()
+        concurrent.reached(.pair)
+        let firstFinish = Task { await concurrent.finish() }
+        await Task.yield()
+        let secondFinish = Task { await concurrent.finish() }
+        await Task.yield()
+        release3.finish()
+        await firstFinish.value
+        await secondFinish.value
+        #expect(concurrentEvents == [["pair"], ["finish"]])
     }
 }

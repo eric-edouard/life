@@ -22,6 +22,7 @@ public final class SetupProgress {
     private let run: @MainActor ([String]) async -> SetupHost.Ran
     private let firstStall: Duration
     private(set) var pending: Task<Void, Never>?
+    private var finishingTask: Task<Void, Never>?
     private var generation = 0
     private var isFinishing = false
     public private(set) var isReady = false
@@ -78,6 +79,7 @@ public final class SetupProgress {
         guard !isSaving else { return }
         generation += 1
         isFinishing = false
+        finishingTask = nil
         isOn = false
         isSaving = true
         failed = false
@@ -108,8 +110,14 @@ public final class SetupProgress {
     }
 
     /// Marks setup finished at phone pairing confirmation, drains accepted queued events,
-    /// emits `setup_finished`, and turns off reporting. Immediate opt-out (`set(false)`) still cancels draining.
+    /// emits `setup_finished`, and turns off reporting. Idempotent while already draining so a second call (for example
+    /// tapping Done) awaits the in-flight completion instead of cancelling it. Immediate opt-out (`set(false)`) still
+    /// cancels draining.
     public func finish() async {
+        if let active = finishingTask {
+            await active.value
+            return
+        }
         recordLocal(step: "finish", outcome: "ok")
         let wasOn = isOn
         let finishVersion = generation
@@ -122,11 +130,16 @@ public final class SetupProgress {
             return
         }
         isFinishing = true
-        await queued?.value
-        guard generation == finishVersion, isFinishing else { return }
-        isFinishing = false
-        generation += 1
-        _ = await run(["settings", "setup-report", "finish"])
+        let task = Task { [run] in
+            await queued?.value
+            guard generation == finishVersion, isFinishing else { return }
+            isFinishing = false
+            generation += 1
+            _ = await run(["settings", "setup-report", "finish"])
+            if finishingTask != nil { finishingTask = nil }
+        }
+        finishingTask = task
+        await task.value
     }
 
     enum Outcome: String { case ok, failed, cancelled }

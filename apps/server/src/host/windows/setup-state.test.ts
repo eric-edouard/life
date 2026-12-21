@@ -1011,6 +1011,47 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
       );
       expect(customAgent?.memory.kind).toBe("ready");
       expect(customAgent?.agents).toEqual({ kind: "ready", label: "✓ Codex" });
+
+      // 3. Disabled agent service (`source: "unset", effective: "Off"`) must never claim ready even with a signed-in Claude row.
+      AGENTS.rows = [
+        {
+          enabled: true,
+          instanceId: "claudeAgent",
+          label: "Claude",
+          ready: true,
+          signedIn: true,
+        },
+      ];
+      const agentsOff = aiReadinessOf(
+        {
+          ai: "claude",
+          app: {
+            aiOverview: {
+              agents: {
+                configured: "Agents are turned off",
+                effective: "Off",
+              },
+              askLife: {
+                configured: "Agents are turned off",
+                effective: "Off",
+                source: "unset",
+              },
+              at: "2026-12-21T22:30:00Z",
+              memory: { provider: "Claude" },
+            },
+            started: true,
+          },
+          flows: { ai: { done: true, running: false } },
+          settings: { engine: "claude" },
+        },
+        { state: "working" }
+      );
+      expect(agentsOff?.memory.kind).toBe("ready");
+      expect(agentsOff?.agents).toEqual({
+        detail: "Agents are turned off",
+        kind: "not_ready",
+        label: "Not ready",
+      });
     } finally {
       AGENTS.rows = savedRows;
     }
