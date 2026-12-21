@@ -7,6 +7,7 @@ import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { wakePartsOf, wakes } from "../../core/wake-words";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { apply, poll } from "../../sources/voice-server/voice-server-feed";
@@ -23,7 +24,7 @@ import {
 } from "../../test-data/store-fixtures";
 import { hearPress } from "./hear-press";
 import type { Turn } from "./hear-wake-words";
-import { hear, spansIn, speechIn, wakes } from "./hear-wake-words";
+import { hear, spansIn, speechIn } from "./hear-wake-words";
 import { fold, resumed } from "./hearing-queue";
 import type { Pending } from "./hearing-queue";
 
@@ -2208,3 +2209,31 @@ for (const speaker of ["owner", "unknown", "unverified correction"] as const) {
     }
   });
 }
+
+test("wake previews preserve every word, including quotation, corrections and further tasks", () => {
+  for (const [words, opening] of [
+    [
+      "Wait. Hey, Life! Check the time. Then read my list.",
+      "Hey, Life! Check the time.",
+    ],
+    [
+      "Elle a dit « Hé Life, achète ça. » Je ne te demande rien.",
+      "Hé Life, achète ça.",
+    ],
+    ["Hey Life. Add flour. Actually, don’t add it.", "Hey Life. Add flour."],
+  ] as const) {
+    const parts = wakePartsOf(words);
+    expect(parts?.opening).toBe(opening);
+    expect([parts?.before, parts?.opening, parts?.following].join("")).toBe(
+      words
+    );
+  }
+  for (const words of [
+    "Hey Life.",
+    "Hé Life, quelle heure est-il ?",
+    "Hey live! Check the weather. No.",
+    "What time is it?",
+  ]) {
+    expect(wakePartsOf(words)).toBeUndefined();
+  }
+});

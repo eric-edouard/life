@@ -85,7 +85,8 @@ private let notFields: Set<String> = ["via", "schemaVersion", "seenAt", "draftVe
     #expect(!handed.isEmpty && handed.contains { $0.estimateMs != nil })
     // Its row says what is being done and opens the matter its work is on.
     #expect(handed.map(\.matter) == ["matter_plumber", nil])
-    #expect(handed.map(\.title) == ["Researching it", "Writing the reply"])
+    #expect(handed.map(\.running) == [true, false])
+    #expect(handed.map(\.title) == ["Researching it", "Reply"])
     #expect(read.entries.contains { !$0.reactions.isEmpty })
 }
 

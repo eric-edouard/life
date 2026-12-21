@@ -18,6 +18,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public let at: Date
     public var timeZone: String?
     public let words: String
+    public var spoken: ThreadWireEntry.Spoken?
     public var files: [ThreadFile]?
     /// The key that makes a retry ask once.
     public var key: String
@@ -509,7 +510,7 @@ public final class LifeThread {
         let tail = String(format: "%012d", w.id)
         return ThreadEntry(
             id: rowIDs[w.id] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID(), at: w.at,
-            timeZone: w.timeZone, words: w.words ?? "", files: w.files, key: "",
+            timeZone: w.timeZone, words: w.words ?? "", spoken: w.spoken, files: w.files, key: "",
             phase: w.error != nil ? .failed : w.answer == nil ? .sending : .answered,
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
@@ -738,7 +739,10 @@ public final class LifeThread {
 
     /// A tap on his question when Life couldn't answer: the same words, as a new ask. Never an interrupted one.
     public func askAgain(_ id: UUID, screen: MainSessionScreen) {
-        guard entries.first(where: { $0.id == id })?.isInterrupted != true else { return }
+        // A recording needs review in the composer. Never replay it as a typed instruction.
+        guard let entry = entries.first(where: { $0.id == id }), !entry.isInterrupted, entry.spoken == nil else {
+            return
+        }
         guard let at = pending.firstIndex(where: { $0.id == id && $0.phase == .failed }) else {
             guard let old = entries.first(where: { $0.id == id && $0.phase == .failed && $0.follows == nil }),
                 let number = old.entry

@@ -6,6 +6,8 @@ import UIKit
 struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
+    var spoken: ThreadWireEntry.Spoken?
+    @State private var showsCapture = false
     /// The photos and files that went with his words, over them.
     var files: [ThreadFile] = []
     var state = State.sent
@@ -47,7 +49,7 @@ struct ThreadTurnQuestion: View {
     }
 
     private var question: some View {
-        Text(words).font(.ownerMessage).foregroundStyle(foreground)
+        Text(showsCapture ? words : (spoken?.opening ?? words)).font(.ownerMessage).foregroundStyle(foreground)
             .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
             .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
             .card(background)
@@ -68,9 +70,12 @@ struct ThreadTurnQuestion: View {
             if !words.isEmpty { question }
         }
         // Only a failed question is a button: a disabled one would dim his words.
-        .onTapGesture { if state == .failed { retry() } }
+        .onTapGesture {
+            guard state == .failed else { return }
+            if spoken != nil { fillAsk?(words) } else { retry() }
+        }
         .accessibilityAddTraits(state == .failed ? .isButton : [])
-        .accessibilityHint(state == .failed ? "Not sent. Tap to try again" : "")
+        .accessibilityHint(state == .failed ? retryHint : "")
         .overlay(alignment: .topLeading) {
             if let reaction {
                 ReactionMark(reaction: reaction).frame(width: mark, height: mark)
@@ -84,9 +89,17 @@ struct ThreadTurnQuestion: View {
         .motion(Motion.react, value: reaction)
     }
 
+    private var retryHint: String {
+        spoken == nil ? "Not sent. Tap to try again" : "Tap to review the recording before asking again"
+    }
+
     var body: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
             asked
+            if spoken?.opening != nil {
+                Button(showsCapture ? "Show opening" : "Show full transcript") { showsCapture.toggle() }
+                    .font(.threadCaption)
+            }
             if state == .waiting {
                 // As the prototype's `.q`: a clock and when it goes.
                 HStack(spacing: Metrics.Spacing.xs) {

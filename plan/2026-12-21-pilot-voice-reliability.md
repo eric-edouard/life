@@ -1,4 +1,4 @@
-# From pendant speech to a verifiable result [IMPLEMENTING]
+# From pendant speech to a verifiable result [REVIEWING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
@@ -36,7 +36,7 @@ Sanitized observations from five screens. Displayed answers are evidence of what
 - [x] Investigate · Trace voice, execution, in-app follow-up, reminders, calendar alerts, diagnostics and the pendant against shipped and development code.
 - [x] Plan · Reconcile overlapping work, priorities, prerequisites, risks and regression checks.
 - [x] Review · One independent Opus 5.5 review of the systemic diagnosis, authority and end-to-end checks.
-- [ ] Implement · Carry out the reviewed changes in parallel by consumer, with synthetic regression checks.
+- [x] Implement · Carry out the reviewed changes in parallel by consumer, with synthetic regression checks.
 - [ ] Land · Independently review and land the changes on main.
 - [ ] Verify · Use intent-verifier on the delivered commits with the exact owner grid plus firmware. Report missing live proof separately.
 
@@ -126,3 +126,7 @@ On the combined tree, 223 synthetic host checks passed across 13 files, includin
 The first independent check reproduced one owner turn containing unrelated words, a wake question and a remark to somebody else. The watcher takes the complete turn. The phone renders it all as the request and the wrapper calls it all speech directed to Life. The words have no per-sentence addressee. A punctuation cut would lose corrections, negations and second tasks.
 
 Preserve the verified capture, speaker checks, timings, stored words, deletion checks and quote permissions. Derive a verbatim opening excerpt at read time from the same actual greeting matcher as the watcher. On a confirmed wake only, show the question starting at the greeting with visible access to the full capture when more was heard. A sentence boundary is an excerpt limit only. Never let a preview become the retry, quote authority or model input on its own. For the main session, distinguish preceding context, wake opening and following speech as data in the existing wrapper, preserving all words and corrections for its existing judgment. No new model call or prompt version, classifier, stored field or permission. Keep typed, press, continuation, refusal, uncertain and deleted cases unchanged. Reuse the thread's ledger read for the optional phone excerpt and preserve wakeStart. Check the actual message, thread and phone adoption, including a split greeting, bare greeting, an intentional quote of a wake, French, multiple sentences, a cancellation, a later task, a guest, an unknown voice and a replay. Check the parallel listening tests and rerun affected prompt fixtures. If there is no reliable boundary, keep the full recording available and make no claim to know where intent ended.
+
+Independent follow-up review flagged a separate typed retry path and the limits of a verbatim match. A failed spoken row opens the complete text for review. A tap never reissues recorded speech as a typed request. The model sees that quoted wakes and surrounding speech addressed elsewhere grant no authority. Test imperatives on both sides, a retry, corrections and cancellations. Preserve the existing permission checks.
+
+The mixed-speech regression failed before repair in both the host wrapper and phone response. The updated response shows a verbatim opening and keeps the original transcript accessible. Continue and new sessions identify historical captures separately from typed asks. Four tool-free, fictional checks with the main prompt and real wrapper preserved two intended lookups and declined unrelated send commands, a quoted greeting and a cancelled request. These are judgment samples, not a guarantee of speech accuracy or a change to the quote or send checks. The phone adoption test covers failed spoken retry. The broader Swift check also caught a stale assertion expecting an active reply for an assignment marked as not running.

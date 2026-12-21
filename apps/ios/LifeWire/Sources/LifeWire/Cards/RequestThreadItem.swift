@@ -296,6 +296,11 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// A spoken ask's matched on-device wake start (the `start` this phone posted), else nil: the one key that moves
     /// that wake's `HeyLifeState` on.
     public var wakeStart: Date?
+    /// The full capture stays in words. The opening, when present, is only a preview.
+    public struct Spoken: Codable, Sendable, Equatable {
+        public let opening: String?
+    }
+    public var spoken: Spoken?
 }
 
 /// One page of `read_life_conversation`: its asks and its entries.

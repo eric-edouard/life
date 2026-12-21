@@ -29,6 +29,7 @@ import { clock, DAY } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
+import { wakePartsOf } from "../../core/wake-words";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
 import {
@@ -176,6 +177,7 @@ function wireThreadEntryOf(
     reactions: JSON.parse(e.reactions) as unknown[],
     refs: JSON.parse(e.refs) as string[],
     timeZone: readEventZone(e.asked_at),
+    spoken: isHisPhone === true ? e.spoken : undefined,
     wakeStart: e.wakeStart,
     words: e.words,
   };
@@ -190,25 +192,28 @@ export const STALLED = "Life did not answer.";
  * Each spoken entry's matched on-device wake start (`wakeStart` on its ask, `hear-wake-words.ts`): the key his phone
  * ends that wake's "Listening…" by, so an older entry landing after a newer wake never clears it.
  */
-function wakeStartsOf(rows: readonly ThreadEntryRow[]) {
+function spokenAsksOf(rows: readonly ThreadEntryRow[]) {
   const keys = rows.flatMap((e) =>
     e.askKey !== null && SPOKEN_KEY.test(e.askKey) ? [e.askKey] : []
   );
-  const starts = new Map<string, string>();
+  const asks = new Map<string, { wakeStart?: string; wake: boolean }>();
   // Newest line first: an ask's own line wins over any later reading of it.
   for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
+    if (asks.has(a.id) || a.via !== "watch") continue;
     const start = a.after.wakeStart;
-    if (typeof start === "string" && !starts.has(a.id)) {
-      starts.set(a.id, start);
-    }
+    asks.set(a.id, {
+      wake: a.after.confidence === "high" && a.after.trigger === undefined,
+      ...(typeof start === "string" ? { wakeStart: start } : {}),
+    });
   }
-  return starts;
+  return asks;
 }
 
 /** Shapes raw thread_entry rows with files, handed work, and grounded in-flight progress. */
 function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
-  const wakeStarts = wakeStartsOf(rows);
+  const spoken = spokenAsksOf(rows);
   return rows.map((e) => {
+    const source = e.askKey === null ? undefined : spoken.get(e.askKey);
     const error =
       e.error ??
       (e.answer === null &&
@@ -223,7 +228,19 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
-      wakeStart: e.askKey === null ? undefined : wakeStarts.get(e.askKey),
+      wakeStart: source?.wakeStart,
+      spoken:
+        e.askKey !== null &&
+        SPOKEN_KEY.test(e.askKey) &&
+        e.words !== null &&
+        e.words !== ""
+          ? {
+              opening:
+                source?.wake === true
+                  ? wakePartsOf(e.words)?.opening
+                  : undefined,
+            }
+          : undefined,
       files: shownAskFilesOf(db, e.id),
       handed: handedWorkOfEntry(db, e.id).map((h) => {
         const activity = handedActivityOf(

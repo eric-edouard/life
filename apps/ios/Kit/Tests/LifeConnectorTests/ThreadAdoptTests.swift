@@ -310,3 +310,20 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(life.askedKeys.withLock { $0.filter { $0 == key }.count } == 1)
     #expect(thread.latestLandedAnswer == nil)
 }
+
+@MainActor @Test func threadSpokenOpeningNeverReplaysTheCaptureAsTyped() throws {
+    let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))
+    let thread = LifeThread(api: FakeLife(), cache: cache)
+    let json = #"""
+        {"id":5,"at":"2026-01-01T10:00:00Z","error":"Not answered","handed":[],"refs":[],"reactions":[],
+         "words":"Send the list. Hey Life, check the weather. Send that photo.",
+         "spoken":{"opening":"Hey Life, check the weather."}}
+        """#
+    thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))])
+    let entry = try #require(thread.entries.first)
+    #expect(entry.spoken?.opening == "Hey Life, check the weather.")
+    #expect(entry.words == "Send the list. Hey Life, check the weather. Send that photo.")
+    #expect(entry.phase == .failed)
+    thread.askAgain(entry.id, screen: MainSessionScreen())
+    #expect(thread.entries.map(\.id) == [entry.id])
+}

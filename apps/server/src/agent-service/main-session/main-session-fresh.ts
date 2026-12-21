@@ -2,7 +2,10 @@ import { sessionOpeningOf } from "../../agent-service-reads/agent-reads";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import type { Exchange } from "../../agent-service-reads/thread-reads";
-import { exchangesBefore } from "../../agent-service-reads/thread-reads";
+import {
+  exchangesBefore,
+  SPOKEN_KEY,
+} from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
 import { sha256Hex } from "../../core/hash";
 import { isGoneOf } from "../../host/owner-requests/life-thread";
@@ -44,7 +47,9 @@ const exchangeLineOf = (e: Exchange, isAnswered: boolean): string => {
       ? { answered: answer.slice(0, ANSWER_CHARS) }
       : {}),
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
-    asked: e.words,
+    ...(e.askKey !== null && SPOKEN_KEY.test(e.askKey)
+      ? { capturedSpeech: e.words }
+      : { asked: e.words }),
     ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
     ...(e.error === null ? {} : { ended: e.error }),
     entry: e.id,

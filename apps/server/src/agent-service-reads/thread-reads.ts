@@ -120,6 +120,7 @@ export const recentOwnerAsksBefore = (
 
 /** What was said on one entry of his thread: his words, their answer or why none, and their files' names; or, with no words, what an agent posted on entry `follows`. */
 export interface Exchange {
+  askKey: string | null;
   acts: string;
   answer: string | null;
   error: string | null;
@@ -138,12 +139,13 @@ export const exchangesBefore = (
 ): Exchange[] =>
   db
     .query<Exchange, [number, number]>(
-      `select e.id, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
+      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.acts, (select group_concat(name, ', ') from thread_entry_file f where f.entry_id = e.id) as files from thread_entry e where e.id < ? and e.deleted_at is null and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
     )
     .all(entry, limit);
 
 /** An ask and how it ended, when it ended without an answer. */
 export interface EndedAsk {
+  askKey: string | null;
   acts: string;
   refs: string;
   error: string | null;
@@ -159,7 +161,7 @@ export const endedAsksBefore = (
 ): EndedAsk[] =>
   db
     .query<EndedAsk, [number, number]>(
-      "select id, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
+      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null order by id desc limit ?"
     )
     .all(entry, limit);
 
@@ -167,7 +169,7 @@ export const endedAsksBefore = (
 export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
   db
     .query<EndedAsk, [number]>(
-      "select id, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
+      "select id, ask_key as askKey, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
     )
     .get(entry) ?? undefined;
 

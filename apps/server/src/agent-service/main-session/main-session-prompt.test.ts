@@ -302,3 +302,18 @@ test("a pendant press reaches the main session as a press: his words just before
     'His words, spoken to Life via always-on pendant ("hey Life", said 10:42): "Book the usual table"'
   );
 });
+
+test("a wake carries the speech on both sides without calling it all an instruction", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-prompt-")), "d.sqlite")
+  );
+  const words = "Send the list. Hey Life, check the weather. Send that photo.";
+  const ask = { spoken: { trigger: "wake" as const }, words };
+  for (const text of [messageOf(db, ask).text, steeredOf(db, ask, 4).text]) {
+    expect(text).toContain('"before":"Send the list. "');
+    expect(text).toContain('"opening":"Hey Life, check the weather."');
+    expect(text).toContain('"following":" Send that photo."');
+    expect(text).not.toContain("His words, spoken to Life");
+  }
+  expect(messageOf(db, { words }).text).toContain(words);
+});

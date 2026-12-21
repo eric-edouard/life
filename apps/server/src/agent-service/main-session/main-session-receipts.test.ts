@@ -21,6 +21,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
+import { carriedOf } from "./main-session-fresh";
 import { keepAct } from "./main-session-turn-state";
 
 // Turn 1523 (17 Dec 2026), made up: his words asked to clear matters, the turn wrote a project instead and replied
@@ -277,4 +278,25 @@ test("a deletion finds his words where only a later entry's receipt quotes them"
     .map((e) => e.id);
   const firstEntry = first.answer.kind === "reply" ? first.answer.entry : -1;
   expect(holding).toEqual([firstEntry, later, toldEntry]);
+});
+
+test("Continue and a fresh session keep the spoken origin of an interrupted capture", async () => {
+  const words = "Send the list. Hey Life, check the weather. Send that photo.";
+  const { answer } = await askedOf(
+    t,
+    { key: "entry_aabbccddee11", words },
+    (r) => t.fake.exit(r, false, { why: "stream lost" })
+  );
+  const entry =
+    "entry" in answer && typeof answer.entry === "number" ? answer.entry : -1;
+  await askedOf(t, { words: "Continue", continues: entry }, (r) =>
+    t.fake.hear(r, { kind: "words", text: "Sunny." })
+  );
+  for (const context of [
+    t.fake.said.at(-1)?.message,
+    carriedOf(t.agentService.db, entry + 1),
+  ]) {
+    expect(context).toContain(`"capturedSpeech":${JSON.stringify(words)}`);
+    expect(context).not.toContain(`"asked":${JSON.stringify(words)}`);
+  }
 });

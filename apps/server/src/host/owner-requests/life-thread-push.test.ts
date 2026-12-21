@@ -262,9 +262,11 @@ describe("a spoken ask's wake", (): void => {
           ]
         );
       };
-      addEntry("Hey Life, water the plants");
-      addEntry("Hey Life, check the mail");
-      addEntry("Typed, never spoken");
+      const mixed =
+        "We had lunch. Hey Life, check the weather. Your tea is ready.";
+      addEntry(mixed);
+      addEntry("Hé Life. Note le rendez-vous. En fait, annule.");
+      addEntry(mixed);
       db.run("update thread_entry set ask_key = ? where id = 1", [
         keyOf(marked),
       ]);
@@ -292,6 +294,22 @@ describe("a spoken ask's wake", (): void => {
         [3, null],
       ]);
       expect(page).toMatchObject({ askJoinGapMs: ASK_JOIN_GAP_MS });
+      expect(page).toMatchObject({
+        items: [
+          { words: mixed, spoken: { opening: "Hey Life, check the weather." } },
+          { spoken: { opening: "Hé Life. Note le rendez-vous." } },
+          { words: mixed },
+        ],
+      });
+      const { items } = z
+        .object({
+          items: z.array(z.object({ spoken: z.unknown().optional() })),
+        })
+        .parse(page);
+      expect(items[2]?.spoken).toBeUndefined();
+      expect(JSON.stringify(await readLifeConversation())).not.toContain(
+        '"spoken":'
+      );
       const pushed = await readLifeConversation({
         pushId: pushIdOf("thread:1"),
       });

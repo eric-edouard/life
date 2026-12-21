@@ -234,7 +234,7 @@ the watcher, every 30 minutes, brings that calendar in line, through the client 
 
 A mark is his words to Life, to keep: the unit is always read, every fact extracted, each at its own importance (at least
 `KEEP_AT`). Three ways in, none of which acts or sends. "hey Life" in a recording is Life's own wake word
-(`LIFE_WAKE`, `host/watcher/hear-wake-words.ts`): the hearing records the span (`spansIn`, `writeMarks`, refs only) and an ask of the agent service,
+(`LIFE_WAKE`, `core/wake-words.ts`): the hearing records the span (`spansIn`, `writeMarks`, refs only) and an ask of the agent service,
 which asks it of the main session (`agent-service/main-session/spoken-and-told-ask-intake.ts`: his words in his thread, one push "Life
 heard you", then its answer or a line saying why not; the main session hands work on with `forward_owner_ask_to_agent`).
 The watcher keeps pending conversations in `LIFE_STATE_DIR/watch/cursor.json.hearings` through transcript outages and restarts.
