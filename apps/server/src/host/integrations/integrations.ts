@@ -288,7 +288,7 @@ const sourceFactsOf = (
       ? { at: quietestAt(read.value), ok: true as const }
       : { error: read.error, ok: false as const },
     silentAfter: d.silentAfter,
-    source: d.name,
+    isWhatsappDesktop: d.name === "whatsapp" && d.storeAbsent !== undefined,
     storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing: failing && String(failing.error ?? "its copy fails"),
   };
@@ -767,7 +767,12 @@ export const networkIntegrationsOf = (
       id: `network:${n.name}`,
       isHomeserverMissing: reads.isHomeserverMissing,
       name: n.label,
-      ...(b?.needsSignIn && { needsSignIn: true }),
+      ...(b?.needsSignIn &&
+        !(
+          facts.kind === "source" &&
+          facts.isWhatsappDesktop === true &&
+          (facts.awaitingArchive === true || facts.firstCopyInProgress === true)
+        ) && { needsSignIn: true }),
       source: d.name,
       terms: d.integration as IntegrationTerms,
     });

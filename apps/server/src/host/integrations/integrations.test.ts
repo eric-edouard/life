@@ -22,6 +22,7 @@ import {
 } from "../../sources/whatsapp/whatsapp-source";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
+import { networkReachOf } from "../messaging/network-reach";
 import type { HoldingSource } from "../night/backfill";
 import * as macAccess from "../setup/mac-access";
 import {
@@ -1003,6 +1004,52 @@ describe("WhatsApp Desktop recovery and progress", () => {
     ).toBeUndefined();
   });
 
+  it("keeps a failed WhatsApp archive read private and waits for Desktop even when sending needs sign-in", () => {
+    const r = reads({
+      fullDiskAccess: "done",
+      newest: new Map([
+        ["whatsapp", { ok: false, error: "SQLITE_BUSY /private/chat.sqlite" }],
+      ]),
+      on: new Set(["whatsapp"]),
+    });
+    const facts = () => integrationFactsOf(whatsappSource, r);
+    expect(integrationHealthOf(facts())).toMatchObject({
+      state: "broken",
+      why: WHATSAPP_COPY_FAILED_WHY,
+    });
+    expect(networkReachOf(facts())).toStrictEqual({
+      state: "down",
+      why: WHATSAPP_COPY_FAILED_WHY,
+    });
+    expect(
+      integrationHealthOf(integrationFactsOf(linkedWhatsappSource, r)).why
+    ).not.toBe(WHATSAPP_COPY_FAILED_WHY);
+    r.missing.set("whatsapp", WAITING_FOR_WHATSAPP);
+    r.bridges.set("whatsapp", {
+      canReconnectFromPhone: true,
+      isAdded: true,
+      needsSignIn: true,
+      ok: false,
+      signedIn: false,
+      text: "logged out",
+    });
+    expect(integrationHealthOf(facts())).toMatchObject({
+      state: "connecting",
+      why: WAITING_FOR_WHATSAPP,
+    });
+    expect(networkReachOf(facts())).toStrictEqual({ state: "connecting" });
+    r.failingStores.set("whatsapp", {
+      at: r.now.toISOString(),
+      error: "SQLITE_BUSY",
+      kind: "run.error",
+      step: "archive.whatsapp",
+    });
+    expect(networkReachOf(facts())).toStrictEqual({
+      state: "down",
+      why: WHATSAPP_COPY_FAILED_WHY,
+    });
+  });
+
   it("projects absent Desktop file, first-copy progress, failed copy, read-only and healthy states into network:whatsapp", () => {
     const waRow = (
       over: Partial<IntegrationReads>,
@@ -1054,8 +1101,22 @@ describe("WhatsApp Desktop recovery and progress", () => {
 
     // Waiting before archive file exists -> connecting with waiting backfill and why.
     const waiting = waRow({
+      bridges: new Map([
+        [
+          "whatsapp",
+          {
+            canReconnectFromPhone: true,
+            isAdded: true,
+            needsSignIn: true,
+            ok: false,
+            signedIn: false,
+            text: "logged out",
+          },
+        ],
+      ]),
       missing: new Map([["whatsapp", WAITING_FOR_WHATSAPP]]),
     });
+    expect(waiting?.needsSignIn).toBeUndefined();
     expect(waiting).toMatchObject({
       backfill: "Waiting for first copy of WhatsApp chats…",
       state: "connecting",

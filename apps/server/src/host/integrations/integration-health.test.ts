@@ -335,7 +335,7 @@ test("WhatsApp Desktop storeAbsent is broken with Desktop recovery after disable
       read: { at: ago(MIN), ok: true },
       requirements: fda(true),
       silentAfter: DAY,
-      source: "whatsapp",
+      isWhatsappDesktop: true,
       storeAbsent: true,
     })
   ).toEqual({ state: "off", tone: "idle", word: "off" });
@@ -351,7 +351,7 @@ test("WhatsApp Desktop storeAbsent is broken with Desktop recovery after disable
       read: { error: "ENOENT", ok: false },
       requirements: fda(false),
       silentAfter: DAY,
-      source: "whatsapp",
+      isWhatsappDesktop: true,
       storeAbsent: true,
     })
   ).toEqual({
@@ -372,7 +372,7 @@ test("WhatsApp Desktop storeAbsent is broken with Desktop recovery after disable
       read: { error: "ENOENT", ok: false },
       requirements: fda(true),
       silentAfter: DAY,
-      source: "whatsapp",
+      isWhatsappDesktop: true,
       storeAbsent: true,
     })
   ).toEqual({
@@ -391,7 +391,7 @@ test("WhatsApp Desktop storeAbsent is broken with Desktop recovery after disable
       read: { at: ago(MIN), ok: true },
       requirements: fda(true),
       silentAfter: DAY,
-      source: "whatsapp",
+      isWhatsappDesktop: true,
       storeAbsent: true,
     })
   ).toEqual({
@@ -416,7 +416,7 @@ test("WhatsApp first copy is connecting, copy failure hides raw errors with retr
       },
     ],
     silentAfter: DAY,
-    source: "whatsapp",
+    isWhatsappDesktop: true,
     storeAbsent: false,
   };
   // Active first copy stays connecting even when oldest copied rows predate silentAfter.

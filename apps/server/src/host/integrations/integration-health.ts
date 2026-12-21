@@ -99,7 +99,7 @@ export type IntegrationFacts = {
       firstCopyInProgress?: boolean;
       imported?: boolean;
       read: { ok: true; at: string | null } | { ok: false; error: string };
-      source?: string;
+      isWhatsappDesktop?: boolean;
       storeAbsent?: boolean;
       storeFailing?: string;
       bridgeDown?: string;
@@ -138,13 +138,15 @@ const storeFailingWhyOf = (
   if (failing === undefined) {
     return undefined;
   }
-  return f.source === "whatsapp" ? WHATSAPP_COPY_FAILED_WHY : failing;
+  return f.isWhatsappDesktop === true ? WHATSAPP_COPY_FAILED_WHY : failing;
 };
 
 const awaitingArchiveHealthOf = (
   f: Extract<IntegrationFacts, { kind: "source" }>
 ): IntegrationHealth => {
-  const failure = storeFailingWhyOf(f) ?? nonEmpty(f.bridgeDown);
+  const failure =
+    storeFailingWhyOf(f) ??
+    (f.isWhatsappDesktop === true ? undefined : nonEmpty(f.bridgeDown));
   return failure !== undefined
     ? { state: "broken", tone: "bad", why: failure, word: "unreadable" }
     : {
@@ -212,7 +214,7 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     return { state: "off", tone: "idle", word: "off" };
   }
   // WhatsApp's absent Desktop store is checked after disabled and access checks, ahead of Photos' storeAbsent + missing and awaitingArchive.
-  if (f.kind === "source" && f.source === "whatsapp") {
+  if (f.kind === "source" && f.isWhatsappDesktop === true) {
     const unmetHealth = unmetRequirementHealthOf(f);
     if (unmetHealth) {
       return unmetHealth;
@@ -277,7 +279,8 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
     return {
       state: "broken",
       tone: "bad",
-      why: f.read.error,
+      why:
+        f.isWhatsappDesktop === true ? WHATSAPP_COPY_FAILED_WHY : f.read.error,
       word: "unreadable",
     };
   }

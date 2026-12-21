@@ -94,7 +94,7 @@ describe("network availability", () => {
           bridgeDown: "logged out",
           canReconnectFromPhone: true,
           requirements: fda,
-          source: "whatsapp",
+          isWhatsappDesktop: true,
           storeAbsent: true,
         })
       )
@@ -112,7 +112,7 @@ describe("network availability", () => {
           requirements: [
             { check: "full_disk_access", done: false, kind: "permission" },
           ],
-          source: "whatsapp",
+          isWhatsappDesktop: true,
           storeAbsent: true,
         })
       )
@@ -126,7 +126,7 @@ describe("network availability", () => {
       source({
         firstCopyInProgress: true,
         requirements: fda,
-        source: "whatsapp",
+        isWhatsappDesktop: true,
         storeFailing: "SQLITE_BUSY: database is locked",
       })
     );
@@ -144,7 +144,7 @@ describe("network availability", () => {
           firstCopyInProgress: true,
           read: { at: "2020-01-01T00:00:00.000Z", ok: true },
           requirements: fda,
-          source: "whatsapp",
+          isWhatsappDesktop: true,
         })
       );
       const pass2 = networkReachOf(
@@ -152,7 +152,7 @@ describe("network availability", () => {
           firstCopyInProgress: true,
           read: { at: "2024-06-01T00:00:00.000Z", ok: true },
           requirements: fda,
-          source: "whatsapp",
+          isWhatsappDesktop: true,
         })
       );
       expect(pass1).toStrictEqual({ state: "connecting" });
