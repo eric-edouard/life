@@ -9,6 +9,7 @@ import { digest } from "../../core/hash";
 import { hold, release } from "../../core/lock";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { readBackfillEngine } from "../../core/settings";
+import { llmFor } from "../../models/llm";
 import { isPromptVersion } from "../../models/prompt-parts";
 import type { MadeBy } from "../../records/fields";
 import type { Imported } from "../../records/imported";
@@ -22,7 +23,7 @@ import type {
 import { loadTruth } from "../identity/read-truth";
 import { meContext } from "../runs/model-context";
 import { begin, checkedEntries, chunks, inBatches, readsOf } from "../runs/run";
-import { spareQuota } from "../runs/schedule";
+import { historyLimitOf, spareQuota } from "../runs/schedule";
 import { localDate, wall, wallClockAt } from "../time/zone-store";
 import { describeFiles } from "../units/message-files";
 import { readJudgments, readKeptConversations } from "../units/read-units";
@@ -206,7 +207,7 @@ const utcDaysOf = (
 async function importJudged(folder: string, guard: SpendGuard) {
   const plan = planOf(folder);
   const { isKept, label, source } = plan;
-  const engine = readBackfillEngine();
+  const engine = llmFor("fast", readBackfillEngine()).engine;
   await guard(engine);
   plan.keep();
   const step = await begin(
@@ -224,41 +225,46 @@ async function importJudged(folder: string, guard: SpendGuard) {
   const context = meContext(await loadTruth());
   let invalid = 0;
   // One bad call costs only its conversations: they are asked again on the next run.
-  await inBatches(chunks(due, PER_CALL), step, async (batch, dir) => {
-    await guard(engine);
-    await step.attempt(async () => {
-      const json = await step.ask({
-        context,
-        dir,
-        input: {
-          assistant: label,
-          conversations: batch.map((c) => ({
-            id: c.id,
-            text: gist(c, isKept),
-            title: c.title,
-          })),
-        },
-        prompt: IMPORT_KEEP_PROMPT,
-        reads: readsOf(batch.map((c) => ({ source, unit: c.id }))),
+  await inBatches(
+    chunks(due, PER_CALL),
+    step,
+    async (batch, dir) => {
+      await guard(engine);
+      await step.attempt(async () => {
+        const json = await step.ask({
+          context,
+          dir,
+          input: {
+            assistant: label,
+            conversations: batch.map((c) => ({
+              id: c.id,
+              text: gist(c, isKept),
+              title: c.title,
+            })),
+          },
+          prompt: IMPORT_KEEP_PROMPT,
+          reads: readsOf(batch.map((c) => ({ source, unit: c.id }))),
+        });
+        const checked = parseJudged(
+          json,
+          new Map(
+            batch.map((c) => [
+              c.id,
+              gistHash(
+                (plan.after.get(c.id) as { latest: ExportConversation }).latest,
+                isKept
+              ),
+            ])
+          ),
+          ctx
+        );
+        // Written as each call ends: a stopped run resumes from them.
+        recordImported(checked.records);
+        invalid += checked.invalid;
       });
-      const checked = parseJudged(
-        json,
-        new Map(
-          batch.map((c) => [
-            c.id,
-            gistHash(
-              (plan.after.get(c.id) as { latest: ExportConversation }).latest,
-              isKept
-            ),
-          ])
-        ),
-        ctx
-      );
-      // Written as each call ends: a stopped run resumes from them.
-      recordImported(checked.records);
-      invalid += checked.invalid;
-    });
-  });
+    },
+    historyLimitOf(engine)
+  );
   // Model eligibility counts kept conversations; search collects every pruned owner message.
   const keptKeys = readKeptConversations();
   const days = [
@@ -361,7 +367,7 @@ export async function importFolder(
     return await importJudged(path, guard);
   }
   const ctx = await exportContextNow();
-  const engine = readBackfillEngine();
+  const engine = llmFor("fast", readBackfillEngine()).engine;
   await guard(engine);
   const done = await keepExport(path, source, ctx);
   const { filesOf } = source.exports;
@@ -370,6 +376,7 @@ export async function importFolder(
   }
   const described = await describeFiles(filesOf(new Date(done.first)), {
     engine,
+    guard: historyLimitOf(engine) ? () => guard(engine) : undefined,
   });
   return {
     ...done.counts,

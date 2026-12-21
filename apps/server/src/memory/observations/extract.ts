@@ -408,7 +408,8 @@ export interface ExtractMatters {
 /** Extracts the kept units of `evidence` (its window, `gather`) not read yet by this prompt. */
 export async function extract(
   evidence: Evidence,
-  { endStepsOnRecords, mattersSince }: ExtractMatters
+  { endStepsOnRecords, mattersSince }: ExtractMatters,
+  limit?: number
 ) {
   const step = await begin(
     "extract",
@@ -531,7 +532,8 @@ export async function extract(
     BUDGET,
     groupSize
   );
-  const lanes = lanesOf(calls);
+  // Each call contains whole units. Finish the selected prefix under the usual lane writer.
+  const lanes = lanesOf(calls.slice(0, limit));
   const unkept = unkeptOf(demoted, calls);
 
   // Refs are checked against the whole directory, not only what a call was shown.

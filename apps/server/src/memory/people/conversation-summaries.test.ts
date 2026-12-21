@@ -627,3 +627,11 @@ describe("summary-validation-stamp-ignores-newer-turns", () => {
     }
   });
 });
+
+test("one summary per backfill turn resumes from the stored part", async () => {
+  const s = sceneOf([{ day: 0, turns: 160 }]);
+  expect((await run(s, () => SAID, 1)).done).toEqual({ calls: 1, stored: 1 });
+  expect((await run(s, () => SAID, 1)).done).toEqual({ calls: 1, stored: 1 });
+  expect(asked[0]?.previous).toBe(SAID.summary);
+  expect((await run(s, () => SAID, 1)).done.calls).toBe(0);
+});

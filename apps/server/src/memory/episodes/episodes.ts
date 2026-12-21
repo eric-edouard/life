@@ -290,7 +290,7 @@ export function heldDaysOf(
 }
 
 /** Reads the days of `evidence`'s units (its window, `gather`), oldest first, each one not read yet. */
-export async function episodes(evidence: Evidence) {
+export async function episodes(evidence: Evidence, limit = Infinity) {
   const step = await begin(
     "episodes",
     "deep",
@@ -360,7 +360,10 @@ export async function episodes(evidence: Evidence) {
     // The new conversations' words, fetched once for the day: each part takes the ones still new.
     let heard: Built[] | undefined;
     let before = lines.filter((m) => m.day === day);
-    while (unread(units, verdicts, rereads)) {
+    while (
+      step.stats.calls + step.stats.failed < limit &&
+      unread(units, verdicts, rereads)
+    ) {
       // Who they are today, as the units and the directory show them; his corrections as they stand now, so a hide or
       // deletion recorded while an earlier day or part was read is not shown standing (cached: `readCorrections`).
       const earlier = earlierFor(day, lines, readCorrections()).map((m) =>

@@ -123,6 +123,7 @@ type ProcessingStepName = keyof ProcessingStepResults;
 
 interface ProcessingStep<K extends ProcessingStepName = ProcessingStepName> {
   inNight?: boolean;
+  enrichment?: boolean;
   /** When set, a failure is caught and logged under this step name instead of stopping the run. */
   logStep?: string;
   metered?: boolean;
@@ -221,7 +222,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       const evidence = await evidenceIn(ctx, opts);
       return opts.publishUnits
         ? await episodesStep(evidence)
-        : await episodes(evidence);
+        : await episodes(evidence, opts.limit);
     },
   }),
   defineStep({
@@ -231,10 +232,14 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     perNight:
       "The unread units of the episodes the night changed (`Extracted.lines` per lane), never the whole ledger.",
     run: async (ctx, opts = {}) =>
-      await extract(await evidenceIn(ctx, opts), {
-        endStepsOnRecords,
-        mattersSince: (from) => readMattersSince(from),
-      }),
+      await extract(
+        await evidenceIn(ctx, opts),
+        {
+          endStepsOnRecords,
+          mattersSince: (from) => readMattersSince(from),
+        },
+        opts.limit
+      ),
   }),
   defineStep({
     inNight: true,
@@ -268,6 +273,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   defineStep({
     inNight: true,
     logStep: "memory.icons",
+    enrichment: true,
     name: "icons",
     perNight:
       "The open matters and open cards without icons, one bounded model call per pass.",
@@ -292,6 +298,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   defineStep({
     inNight: true,
     logStep: "memory.project-situations",
+    enrichment: true,
     name: "project-situations",
     nightName: "project situations",
     perNight:
@@ -374,6 +381,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   defineStep({
     inNight: true,
     metered: true,
+    enrichment: true,
     name: "pages",
     perNight:
       "The observations filed to each page due tonight (its cap), with their page files.",
@@ -387,6 +395,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   defineStep({
     inNight: true,
     logStep: "memory.communication-style",
+    enrichment: true,
     name: "communication-styles",
     nightName: "communication styles",
     perNight:
@@ -395,6 +404,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   }),
   defineStep({
     inNight: true,
+    enrichment: true,
     name: "situations",
     perNight:
       "Each paged person's latest episodes and page, redone when its stored digest moved.",
@@ -441,6 +451,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   defineStep({
     inNight: true,
     logStep: "memory.conversation-summaries",
+    enrichment: true,
     name: "conversation-summaries",
     nightName: "conversation summaries",
     perNight:
@@ -468,6 +479,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
   defineStep({
     inNight: true,
     logStep: "memory.voice-naming",
+    enrichment: true,
     name: "voice-naming",
     nightWhen: (ctx) =>
       Boolean(listening() && ctx.summaryWork && settings().voiceNaming),
@@ -642,6 +654,7 @@ async function runNightProcessing(
     if (!entry.inNight || (entry.nightWhen && !entry.nightWhen(ctx))) {
       continue;
     }
+    if (entry.enrichment && ctx.mayEnrich && !(await ctx.mayEnrich())) continue;
     const result = await runNightStep(entry, steps, ctx);
     Object.assign(results, { [entry.name]: result });
   }

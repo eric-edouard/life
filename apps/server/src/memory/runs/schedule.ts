@@ -4,7 +4,15 @@ import { clock, daysBefore, HOUR, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
 import { systemZone } from "../../core/platform";
-import { llmFor, providerOf, quota, readEngine } from "../../models/llm";
+import { settings } from "../../core/settings";
+import {
+  billingBasisOf,
+  llmFor,
+  providerOf,
+  quota,
+  readEngine,
+  readMemoryLoginStamp,
+} from "../../models/llm";
 import type { Quota } from "../../models/model-call";
 import { OUT } from "../store/memory-paths";
 import { dayStart, localTime, wall } from "../time/zone-store";
@@ -85,15 +93,20 @@ export const afterNightDue = (
   (isDoneFor(tick, night) || tick.hour >= AFTER_NIGHT_HOUR) &&
   decide(tick, job) === "run";
 
-/** Preserve capacity for the night only on the subscription it uses. */
-const RESERVE = 75;
+/** One subscription call at a time even when usage is unavailable. Metered engines keep their own limits. */
+export const historyLimitOf = (engine: Engine) =>
+  billingBasisOf(engine) === "meteredUsageCost" ? undefined : 1;
+
+/** Preserve interactive capacity on each subscription. */
+export const reservePercent = () => settings().subscriptionReservePercent ?? 75;
 
 /** True while `q` is over the reserve, until its window resets; an unread quota holds nothing. */
 export const reserved = (
   q: Partial<Quota> | undefined,
   now = clock().getTime()
 ) =>
-  (q?.used ?? 0) > RESERVE && !(q?.resetsAt && Date.parse(q.resetsAt) <= now);
+  (q?.used ?? 0) > reservePercent() &&
+  !(q?.resetsAt && Date.parse(q.resetsAt) <= now);
 
 /** The nightly email's line on the quota. */
 export const quotaLine = (
@@ -101,15 +114,19 @@ export const quotaLine = (
   now = clock().getTime(),
   engine = readEngine()
 ) =>
-  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${RESERVE}%, imports and evaluations using this provider wait` : ""}`;
+  `${providerOf(engine).label} quota: ${q ? `${q.used}% used${q.resetsAt ? `, resets ${localTime(q.resetsAt)}` : ""}` : "not read"}${reserved(q, now) ? `: over ${reservePercent()}%, imports and evaluations using this provider wait` : ""}`;
 
 /** A bench or evaluation can override the workload provider without changing the nightly settings. */
 export async function spareQuota(engine?: Engine) {
   const workload = llmFor("main", engine).engine;
-  if (workload !== readEngine()) {
-    return;
-  }
+  const login = readMemoryLoginStamp(workload);
   const q = await quota(workload);
+  if (
+    login !== readMemoryLoginStamp(workload) ||
+    workload !== llmFor("main", engine).engine
+  ) {
+    throw new Error("Memory login changed during the quota check");
+  }
   if (reserved(q)) {
     throw new Error(quotaLine(q, clock().getTime(), workload));
   }

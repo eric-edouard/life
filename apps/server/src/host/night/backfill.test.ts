@@ -440,3 +440,62 @@ describe("backfill stuck-week handling", (): void => {
     expect(readBackfillState()?.weeks["2024-01-03"]).toBeDefined();
   });
 });
+
+it("subscription turns yield at saved calls without consuming retries or keeping the lock", async () => {
+  setSettings({ backfillEngine: "codex", backfillFrom: FROM });
+  writeJson(STATE, done(...WEEKS.slice(1)));
+  const calls: string[] = [];
+  const { steps } = madeUp({
+    episodes: async (_, limit) => {
+      expect(limit).toBe(1);
+      if (calls.length) return { calls: 0, failed: 0 };
+      calls.push("episodes");
+      return { calls: 1, failed: 0 };
+    },
+    extract: async (_, limit) => {
+      expect(limit).toBe(1);
+      if (calls.length > 1) return { calls: 0, failed: 0 };
+      calls.push("extract");
+      return { calls: 1, failed: 0 };
+    },
+    summaries: async (_, engine) => {
+      expect(engine).toBe("codex");
+      calls.push("summary");
+      return calls.length === 4;
+    },
+  });
+  try {
+    for (let turn = 1; turn <= 4; turn++) {
+      await backfill(NOW, steps);
+      expect(calls).toHaveLength(turn);
+      expect(isLocked()).toBe(false);
+      expect(readBackfillState()?.failed).toBeUndefined();
+      expect(readBackfillState()?.phaseB).toBe(turn === 4 ? "done" : undefined);
+      expect(Object.keys(readBackfillState()?.weeks ?? {})).toHaveLength(
+        WEEKS.length - Number(turn < 3)
+      );
+    }
+  } finally {
+    setSettings({ backfillEngine: null });
+  }
+});
+
+it("a changed history selection cannot spend on the previous admission", async () => {
+  setSettings({ backfillEngine: "openrouter", backfillFrom: FROM });
+  writeJson(STATE, done());
+  const run = madeUp({
+    canStart: async (_, engine) => {
+      expect(engine).toBe("openrouter");
+      setSettings({ backfillEngine: "codex" });
+      return true;
+    },
+  });
+  try {
+    await backfill(NOW, run.steps);
+    expect(run.heard).toEqual([]);
+    expect(readBackfillState()?.failed).toBeUndefined();
+    expect(isLocked()).toBe(false);
+  } finally {
+    setSettings({ backfillEngine: null });
+  }
+});

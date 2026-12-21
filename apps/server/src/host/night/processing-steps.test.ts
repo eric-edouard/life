@@ -132,3 +132,26 @@ describe("night phase inventory", (): void => {
     expect(ctx.records && isMatterRecordsCurrent(ctx.records)).toBe(false);
   });
 });
+
+it("reserve leaves current evidence and local processing active and rechecks optional work", async () => {
+  const visited: string[] = [];
+  const inventory = PROCESSING_STEPS.map((step) => ({
+    ...step,
+    nightWhen: undefined,
+    run: async (): Promise<never> => {
+      visited.push(step.name);
+      return { failed: 0 } as never;
+    },
+  }));
+  let checks = 0;
+  await runNightProcessing(
+    { at: "", step: (_name, work) => work() },
+    { now: new Date(), mayEnrich: async () => ++checks === 1 },
+    inventory
+  );
+  expect(visited).toContain("icons");
+  expect(visited).toContain("extract");
+  expect(visited).toContain("index");
+  expect(visited).not.toContain("pages");
+  expect(visited).not.toContain("conversation-summaries");
+});

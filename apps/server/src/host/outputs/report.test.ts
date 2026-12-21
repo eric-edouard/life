@@ -138,7 +138,7 @@ const night = (facts: number) =>
       "Model use, backfill of 2026-10-16 13:00: under 1% of the quota, 812k tokens (600k cached)",
       "Model use, this night: +3% of the quota, 2.1M tokens (1.4M cached)",
     ],
-  }) as unknown as Night;
+  }) as unknown as Night & { paged: NonNullable<Night["paged"]> };
 
 test("the success email includes every fact, counts pages and lists models once", () => {
   const { subject, text, html, attachments } = successReport(
@@ -187,7 +187,12 @@ test("every report section includes all rows beyond the former 15-row cap", () =
   for (let i = 0; i < 20; i += 1) {
     n.acted.problems.push(`problem ${i}`);
     n.episodes.people.push({ name: `person ${i}`, relation: `relation ${i}` });
-    n.paged.changes.push({ added: i, moved: 1, page: `page ${i}`, removed: 0 });
+    n.paged.changes.push({
+      added: i,
+      moved: 1,
+      page: `page ${i}`,
+      removed: 0,
+    });
   }
   const { text, html } = successReport("2026-10-15", 1000, n);
   for (const body of [text, html]) {
@@ -539,4 +544,12 @@ test("the Done section lists the matters that ended on the night's day, and how;
   ];
   const { text } = successReport("2026-10-15", 1000, n);
   expect(text).toContain("Done (1)\n- Mend Gran's watch: Post the watch back");
+});
+
+test("the night can report current work while pages wait for reserve", () => {
+  const { text } = successReport("2026-10-15", 1000, {
+    ...night(1),
+    paged: null,
+  });
+  expect(text).toContain("Pages paused");
 });

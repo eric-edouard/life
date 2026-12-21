@@ -25,6 +25,7 @@ import {
   FIRST_HOUR,
   isOutOfTries,
   quotaLine,
+  spareQuota,
   readState,
   recordState,
   scheduleAt,
@@ -380,6 +381,11 @@ export async function runNight(
   try {
     const stepCtx: Parameters<typeof runNightProcessing>[1] = {
       closedDays: closedDays(window, day),
+      mayEnrich: () =>
+        spareQuota().then(
+          () => true,
+          () => false
+        ),
       now,
       since,
       window,
@@ -388,7 +394,7 @@ export async function runNight(
     const evidence = reportInputOf(results.gather);
     const found = reportInputOf(results.episodes);
     const extracted = reportInputOf(results.extract);
-    const paged = reportInputOf(results.pages);
+    const paged = results.pages ? reportInputOf(results.pages) : null;
     const facts = reportInputOf(results["report-facts"]);
     const { keyObservations, marked, observed, retired } = facts;
     steps.at = "actions";

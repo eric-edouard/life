@@ -69,7 +69,7 @@ export interface Night {
   marked: { name: string; relation: string }[];
   /** Observations that show and whose source line was first cited since the last good night (`newSince`): hand runs' included. */
   observed: number;
-  paged: Result<typeof pages>;
+  paged: Result<typeof pages> | null;
   /** His engine's quota as the night ended (`quotaLine`), when it has one. */
   quota?: string;
   /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
@@ -171,7 +171,7 @@ function watcherLine() {
 /** The email of a night that committed. */
 export function successReport(day: string, ms: number, n: Night) {
   const { date, weekday } = when(day);
-  const { changes } = n.paged;
+  const changes = n.paged?.changes ?? [];
   const { actions: done, problems } = n.acted;
   const a = n.episodes.agreement;
   const requestsForOwner = n.requestsForOwner.flatMap((c) =>
@@ -181,7 +181,9 @@ export function successReport(day: string, ms: number, n: Night) {
     (c) => c.kind !== "agent question"
   );
   const models = [
-    ...new Set([n.episodes, n.extracted, n.paged].map((s) => s.model)),
+    ...new Set(
+      [n.episodes, n.extracted, n.paged].flatMap((s) => (s ? [s.model] : []))
+    ),
   ].join(", ");
   const mail = compose(
     `${date} · ${count(n.keyObservations.length, "new key observation")}, ${count(changes.length, "page")}${done.length > 0 ? `, ${count(done.length, "action")}` : ""}`,
@@ -190,13 +192,15 @@ export function successReport(day: string, ms: number, n: Night) {
       failure: null,
       models,
       notes: [
-        `Corrections applied: ${n.paged.corrections}; observations retired: ${n.retired}`,
+        n.paged
+          ? `Corrections applied: ${n.paged.corrections}; observations retired: ${n.retired}`
+          : `Pages paused for subscription reserve. Observations retired: ${n.retired}`,
         ...(lifeRequests.length > 0
           ? [
               "Checks: Life keeps using its guesses; to settle one, tell Life in a chat or the app.",
             ]
           : []),
-        ...(n.paged.dropped.length > 0
+        ...(n.paged && n.paged.dropped.length > 0
           ? [
               `Pages no longer kept (git has them): ${n.paged.dropped.join(", ")}`,
             ]

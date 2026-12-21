@@ -422,3 +422,28 @@ describe("historical confirmation extraction replay", () => {
     });
   });
 });
+
+test("bounded extraction resumes with the next whole unit and drains without duplicates", async () => {
+  const built = [
+    note("unit_00000000ec01", "2026-11-01", "Fixed the gate."),
+    note("unit_00000000ec02", "2026-11-02", "Painted the shed."),
+  ];
+  using ask = spyOn(
+    await import("../../models/llm"),
+    "askOnce"
+  ).mockResolvedValue({ observations: [] });
+  try {
+    appendVerdicts(built.map(({ unit }) => verdict(unit)));
+    const evidence = await replayEvidenceOf(built);
+    for (const calls of [1, 1, 0]) {
+      expect(await extract(evidence, noMatters, 1)).toMatchObject({
+        calls,
+        failed: 0,
+      });
+    }
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(extractedUnits()).toEqual(built.map((b) => b.unit.id));
+  } finally {
+    await cleanupReplayFiles();
+  }
+});

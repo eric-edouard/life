@@ -55,6 +55,7 @@ export interface ProcessingStepOptions {
 
 /** Shared per-run inputs for a batch of processing steps: each heavy read runs once and is reused by later steps. */
 interface NightProcessingInputs {
+  mayEnrich?: () => Promise<boolean>;
   evidenceRead?: Promise<Evidence>;
   isNight?: boolean;
   peopleRead?: Promise<People>;

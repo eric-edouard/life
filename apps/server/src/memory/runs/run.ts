@@ -301,7 +301,8 @@ export const chunks = <T>(list: T[], n: number) =>
 export async function inBatches<T>(
   batches: T[],
   step: Pick<Step, "dir" | "llm">,
-  one: (batch: T, bdir: string) => Promise<void>
+  one: (batch: T, bdir: string) => Promise<void>,
+  concurrency = callsAtOnceOf(step.llm)
 ) {
   let next = 0;
   let failed = false;
@@ -321,10 +322,7 @@ export async function inBatches<T>(
   };
   // Every started batch ends before the step does, so no call outlives a refused one (or its lock).
   const settled = await Promise.allSettled(
-    Array.from(
-      { length: Math.min(callsAtOnceOf(step.llm), batches.length) },
-      work
-    )
+    Array.from({ length: Math.min(concurrency, batches.length) }, work)
   );
   const refused = settled.find((e) => e.status === "rejected");
   if (refused) {

@@ -252,7 +252,7 @@ export function monthBudgetOf(today = dayNow()) {
 
 /**
  * The one guard of a run that spends (a backfill week, an import, an eval, a bench, a manual histories or personas run):
- * his month's amount first, then the quota's reserve (`spareQuota`; an unreadable quota passes). Throws why it waits.
+ * his month's amount first, then the executing subscription's reserve (`spareQuota`; an unreadable quota passes). Throws why it waits.
  * `memory/` and `personal/` never import it: their host entry runs it, or passes it in.
  */
 export async function spendGuard(engine?: Engine, today = dayNow()) {

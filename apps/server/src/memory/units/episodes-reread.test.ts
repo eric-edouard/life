@@ -248,3 +248,34 @@ test("episodes-earlier-sees-fresh-corrections: an episode he hides while one day
     }
   );
 });
+
+test("bounded episodes resume at the next unread day", async () => {
+  const date = "2026-10-24";
+  const b = unit({ date, id: "unit_0000000000c2", source: "notes" });
+  let calls = 0;
+  await oneDay(
+    EPISODES_PROMPT,
+    async () => ({
+      episodes: [],
+      verdicts:
+        calls++ === 0 ? judged.verdicts : [{ ...judged.verdicts[0], id: b.id }],
+    }),
+    async ({ evidence }) => {
+      const both = {
+        ...evidence,
+        built: [
+          ...evidence.built,
+          { messages: [], text: "Watered the roses.", unit: b },
+        ],
+      };
+      try {
+        for (const read of [1, 1, 0]) {
+          expect(await episodes(both, 1)).toMatchObject({ failed: 0, read });
+        }
+        expect(calls).toBe(2);
+      } finally {
+        rmSync(join(EPISODES, `${date}.jsonl`), { force: true });
+      }
+    }
+  );
+});

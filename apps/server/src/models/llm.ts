@@ -8,11 +8,13 @@ import { z } from "zod";
 
 import { clock, DAY } from "../core/clock";
 import { CHARS_PER_TOKEN, Engine } from "../core/engine";
+import { readFileStamp } from "../core/file-stamp";
 import { readJson, writeJson } from "../core/files";
+import { digest } from "../core/hash";
 import { log, timedLocalModel } from "../core/log";
 import { errorOf, fromModel } from "../core/log-line";
 import { MEMORY_QUOTA_STATE, OWNER_DATA_DIR } from "../core/paths";
-import { isOwnLife } from "../core/platform";
+import { HOME, isOwnLife } from "../core/platform";
 import { settings } from "../core/settings";
 import type {
   Answer,
@@ -30,8 +32,8 @@ import {
   openrouter,
 } from "./providers/api-engines";
 import { MAX_TOKENS } from "./providers/api-routes";
-import { claude } from "./providers/claude";
-import { codex } from "./providers/codex";
+import { claude, readClaudeLoginDir } from "./providers/claude";
+import { codex, CODEX_HOME } from "./providers/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
 /**
@@ -115,7 +117,21 @@ export const PROVIDERS: Record<Engine, Provider> = {
   openrouter,
 };
 
+// Detect changes of login directory or credential file without reading credentials. Only fresh probes admit work.
+export function readMemoryLoginStamp(engine: Engine) {
+  if (!hasQuota(engine)) return undefined;
+  const file =
+    engine === "codex"
+      ? join(CODEX_HOME, "auth.json")
+      : join(
+          readClaudeLoginDir() ?? join(HOME, ".claude"),
+          ".credentials.json"
+        );
+  return digest("sha256", JSON.stringify([file, readFileStamp(file)]), 32);
+}
+
 const StoredMemoryQuota = z.object({
+  login: z.string(),
   at: z.iso.datetime(),
   engine: Engine,
   quota: z
@@ -140,11 +156,15 @@ export function readLatestMemoryQuota(
     return undefined;
   }
   const parsed = StoredMemoryQuota.safeParse(readJson(path));
-  if (!parsed.success || parsed.data.engine !== engine) {
+  if (
+    !parsed.success ||
+    parsed.data.engine !== engine ||
+    parsed.data.login !== readMemoryLoginStamp(engine)
+  ) {
     return undefined;
   }
   const { at, quota: stored } = parsed.data;
-  if (stored === null) {
+  if (stored === null || Date.parse(at) + DAY <= now.getTime()) {
     return undefined;
   }
   if (stored.resetsAt !== null) {
@@ -153,10 +173,7 @@ export function readLatestMemoryQuota(
       ? stored
       : undefined;
   }
-  const readAtMs = Date.parse(at);
-  return Number.isFinite(readAtMs) && readAtMs + DAY > now.getTime()
-    ? stored
-    : undefined;
+  return stored;
 }
 
 /**
@@ -169,17 +186,20 @@ export async function quota(engine?: Engine) {
     return;
   }
   const resolved = llmFor("main", engine).engine;
+  const login = readMemoryLoginStamp(resolved);
   let q: Quota | undefined;
   try {
     q = await PROVIDERS[resolved].quota?.();
   } catch {
     // Unread.
   }
+  if (login !== readMemoryLoginStamp(resolved)) q = undefined;
   log("quota.read", { engine: resolved, ...q });
   try {
     writeJson(MEMORY_QUOTA_STATE, {
       at: clock().toISOString(),
       engine: resolved,
+      login,
       quota: q ?? null,
     });
   } catch {

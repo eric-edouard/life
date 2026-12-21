@@ -9,7 +9,7 @@ import {
 import type { ProcessingStepName } from "../host/night/processing-steps";
 import { PROCESSING_STEPS } from "../host/night/processing-steps";
 import * as spending from "../host/status/spending";
-import { reserved, spareQuota } from "../memory/runs/schedule";
+import { historyLimitOf, reserved, spareQuota } from "../memory/runs/schedule";
 import { billingBasisOf, PROVIDERS } from "../models/llm";
 import { TIERS } from "../models/model-call";
 import { claudeQuotaOf } from "../models/providers/claude";
@@ -26,6 +26,10 @@ test("provider registration supplies every tier and spend basis without caller b
     expect(provider.integration).toBeDefined();
   }
   expect(billingBasisOf("unknown")).toBeUndefined();
+  expect(Engine.options.filter((e) => historyLimitOf(e) === 1).sort()).toEqual([
+    "claude",
+    "codex",
+  ]);
   const before = PROVIDERS.allmodels;
   PROVIDERS.allmodels = {
     ...before,
@@ -117,7 +121,7 @@ test("model-cli-steps-check-spend: every model step rejects before its heavy pre
   }
 });
 
-test("model-cli-steps-check-spend: nightly-reserve-shared-provider: only work sharing the nightly subscription waits", async (): Promise<void> => {
+test("model-cli-steps-check-spend: nightly-reserve-shared-provider: each workload checks its own subscription", async (): Promise<void> => {
   const before = settings().engine;
   const entry = PROCESSING_STEPS.find((step) => step.name === "episodes");
   if (!entry) {
@@ -132,19 +136,53 @@ test("model-cli-steps-check-spend: nightly-reserve-shared-provider: only work sh
   });
   try {
     setSettings({ engine: "openrouter" });
-    await spareQuota("codex");
+    await spareQuota("openrouter");
     expect(quotaRead).not.toHaveBeenCalled();
+    await expect(spareQuota("codex")).rejects.toThrow("Codex quota: 99%");
     setSettings({ engine: "codex" });
     await expect(
       buildMemoryCommand({ code: 0 }).parseAsync(["episodes"], {
         from: "user",
       })
     ).rejects.toThrow("Codex quota: 99%");
-    expect(quotaRead).toHaveBeenCalledTimes(1);
+    expect(quotaRead).toHaveBeenCalledTimes(2);
     expect(heavy).not.toHaveBeenCalled();
   } finally {
     quotaRead.mockRestore();
     heavy.mockRestore();
     setSettings({ engine: before ?? null });
+  }
+});
+
+test("changing Claude login invalidates a prior reading and a probe in progress", async () => {
+  const { WINDOWS, HOME } = await import("../core/platform");
+  if (WINDOWS) return; // Windows uses a fixed machine directory.
+  const { join } = await import("node:path");
+  const { readLatestMemoryQuota } = await import("../models/llm");
+  const before = settings().agentService;
+  const choose = (name: string) =>
+    setSettings({
+      agentService: { claudeLogin: { configDir: join(HOME, name) } },
+    });
+  using probe = spyOn(PROVIDERS.claude, "quota").mockResolvedValue({
+    used: 89,
+    resetsAt: null,
+  });
+  try {
+    choose("first");
+    await expect(spareQuota("claude")).rejects.toThrow("89%");
+    expect(readLatestMemoryQuota("claude")?.used).toBe(89);
+    choose("second");
+    expect(readLatestMemoryQuota("claude")).toBeUndefined();
+    probe.mockImplementationOnce(async () => {
+      choose("third");
+      return { used: 1, resetsAt: null };
+    });
+    await expect(spareQuota("claude")).rejects.toThrow("login changed");
+    expect(readLatestMemoryQuota("claude")).toBeUndefined();
+    probe.mockResolvedValue(undefined);
+    await spareQuota("claude");
+  } finally {
+    setSettings({ agentService: before ?? null });
   }
 });

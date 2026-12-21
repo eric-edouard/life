@@ -326,7 +326,11 @@ const Reply = z.object({
  */
 export async function describeFiles(
   events: SourceEvent[],
-  { atMost, engine }: { atMost?: number; engine?: Engine } = {}
+  {
+    atMost,
+    engine,
+    guard,
+  }: { atMost?: number; engine?: Engine; guard?: () => Promise<void> } = {}
 ) {
   const step = await begin(
     "files",
@@ -398,6 +402,7 @@ export async function describeFiles(
       if (batch.length === 0) {
         return;
       }
+      await guard?.();
       const reply = await step.attempt(async () =>
         Reply.parse(
           await step.ask({
@@ -429,7 +434,12 @@ export async function describeFiles(
       }
       recordDescriptions(batch, reply);
     };
-    await inBatches(chunks(shown, PER_CALL), step, describe);
+    await inBatches(
+      chunks(shown, PER_CALL),
+      step,
+      describe,
+      guard ? 1 : undefined
+    );
     const have = readFiles();
     const d = deletionsNow();
     const waiting = new Set(
