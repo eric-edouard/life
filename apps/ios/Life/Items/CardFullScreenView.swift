@@ -247,7 +247,13 @@ struct CardFullScreenView: View {
             ) {
                 if !isOriginAllowed {
                     settledNotice
-                } else if let fetched = fetchedLink.value {
+                } else if let fetched = LifeLinkRead.shownValue(
+                    fetchedLink.value,
+                    isFailed: {
+                        if case .failed = fetchedLink.phase { return true }; return false
+                    }(),
+                    ref: linkRef
+                ) {
                     FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody, allowsVisual: true)
                         .padding(.top, Metrics.Spacing.s)
                 } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {

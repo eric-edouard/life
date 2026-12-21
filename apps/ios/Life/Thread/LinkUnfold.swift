@@ -11,9 +11,14 @@ struct LinkUnfold: View {
 
     private var read: ReadState<LifeLinkRead> { life.links[ref] ?? ReadState() }
 
+    private var isFailed: Bool {
+        if case .failed = read.phase { return true }
+        return false
+    }
+
     var body: some View {
         Group {
-            if let value = read.value {
+            if let value = LifeLinkRead.shownValue(read.value, isFailed: isFailed, ref: ref) {
                 FetchedLinkBody(read: value, ref: ref, allowsVisual: allowsVisual)
             } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

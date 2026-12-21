@@ -152,7 +152,8 @@ export function extractThreadVisuals(answer: string): VisualBody[] {
 export function readThreadVisual(
   db: Database,
   entryId: number,
-  index = 0
+  index = 0,
+  gone: ReadonlySet<string> = deletionsNow().refs
 ): VisualBody | undefined {
   if (
     !Number.isInteger(entryId) ||
@@ -165,17 +166,29 @@ export function readThreadVisual(
   if (!hasTable(db, "thread_entry")) {
     return undefined;
   }
-  const gone = deletionsNow().refs;
   if (gone.has(`thread:${entryId}`)) {
     return undefined;
   }
   const row = db
-    .query<{ answer: string | null }, [number]>(
-      "select answer from thread_entry where id = ? and deleted_at is null and answered_at is not null"
+    .query<{ answer: string | null; refs: string | null }, [number]>(
+      "select answer, refs from thread_entry where id = ? and deleted_at is null and answered_at is not null"
     )
     .get(entryId);
   if (!row?.answer) {
     return undefined;
+  }
+  if (row.refs) {
+    try {
+      const cited = JSON.parse(row.refs) as unknown;
+      if (
+        Array.isArray(cited) &&
+        cited.some((r) => typeof r === "string" && gone.has(r))
+      ) {
+        return undefined;
+      }
+    } catch {
+      return undefined;
+    }
   }
   return extractThreadVisuals(row.answer)[index];
 }

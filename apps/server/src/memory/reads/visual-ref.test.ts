@@ -15,6 +15,7 @@ function makeThreadDb() {
     create table thread_entry (
       id integer primary key,
       answer text,
+      refs text,
       answered_at text,
       deleted_at text
     );
@@ -53,15 +54,15 @@ describe("life:visual:<entryId> systemic refs", () => {
       `\`\`\`life:visual\n{"html":"<p>unclosed</p>","fallback":"unclosed"}`,
     ].join("\n");
     db.query(
-      "insert into thread_entry (id, answer, answered_at, deleted_at) values (42, ?, '2026-12-22T00:00:00Z', null)"
+      "insert into thread_entry (id, answer, refs, answered_at, deleted_at) values (42, ?, '[\"msg:whatsapp|ok\"]', '2026-12-22T00:00:00Z', null)"
     ).run(answer);
     // Incomplete (unanswered) entry must not resolve.
     db.query(
-      "insert into thread_entry (id, answer, answered_at, deleted_at) values (43, ?, null, null)"
+      "insert into thread_entry (id, answer, refs, answered_at, deleted_at) values (43, ?, '[]', null, null)"
     ).run(`\`\`\`life:visual\n${JSON.stringify(v0)}\n\`\`\``);
     // Deleted entry must not resolve.
     db.query(
-      "insert into thread_entry (id, answer, answered_at, deleted_at) values (44, ?, '2026-12-22T00:00:00Z', '2026-12-22T00:05:00Z')"
+      "insert into thread_entry (id, answer, refs, answered_at, deleted_at) values (44, ?, '[]', '2026-12-22T00:00:00Z', '2026-12-22T00:05:00Z')"
     ).run(`\`\`\`life:visual\n${JSON.stringify(v0)}\n\`\`\``);
 
     expect(extractThreadVisuals(answer)).toEqual([v0, v1]);
@@ -70,6 +71,10 @@ describe("life:visual:<entryId> systemic refs", () => {
     expect(readThreadVisual(db, 42, 2)).toBeUndefined();
     expect(readThreadVisual(db, 43, 0)).toBeUndefined();
     expect(readThreadVisual(db, 44, 0)).toBeUndefined();
+    // Privacy: entry citing a deleted ref must be hidden even when deleted_at is null.
+    expect(
+      readThreadVisual(db, 42, 0, new Set(["msg:whatsapp|ok"]))
+    ).toBeUndefined();
 
     const reads = readsOnce(undefined, (id, idx) =>
       readThreadVisual(db, id, idx)

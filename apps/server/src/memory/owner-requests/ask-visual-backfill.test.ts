@@ -21,6 +21,7 @@ const sampleCard: AskVisualCandidate = {
   draft: undefined,
   handEditedAt: undefined,
   id: "dec_aaaaaaaaaaaa",
+  matter: "matter_111111111111",
   needs: undefined,
   options: [
     { id: "ok", label: "Approve" },
@@ -28,6 +29,7 @@ const sampleCard: AskVisualCandidate = {
   ],
   origin: undefined,
   question: "Approve the invoice?",
+  subject: "obs_222222222222",
   title: "Check invoice",
   visual: undefined,
 };
@@ -58,10 +60,16 @@ describe("ask-visual-cache & backfill hygiene", () => {
         )
       ).toBeNull();
 
-      // Changed context invalidates hash.
+      // Changed context or merged matter invalidates hash.
       expect(
         readCachedAskVisual(
           { ...sampleCard, context: "Updated amount €750." },
+          dir
+        )
+      ).toBeNull();
+      expect(
+        readCachedAskVisual(
+          { ...sampleCard, matter: "matter_999999999999" },
           dir
         )
       ).toBeNull();

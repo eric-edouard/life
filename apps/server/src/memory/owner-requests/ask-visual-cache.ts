@@ -34,10 +34,12 @@ export type AskVisualCandidate = Pick<
   | "draft"
   | "handEditedAt"
   | "id"
+  | "matter"
   | "needs"
   | "options"
   | "origin"
   | "question"
+  | "subject"
   | "title"
   | "visual"
 >;
@@ -47,9 +49,11 @@ export const askVisualInputOf = (d: AskVisualCandidate) => ({
   context: d.context,
   draftTo: d.draft?.to ?? null,
   hasDraft: d.draft !== undefined,
+  matter: d.matter ?? null,
   needs: d.needs?.map((n) => n.kind) ?? [],
   options: d.options.map((o) => o.label),
   question: d.question,
+  subject: d.subject ?? null,
   title: d.title,
 });
 

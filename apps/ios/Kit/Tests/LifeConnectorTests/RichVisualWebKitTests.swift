@@ -544,4 +544,9 @@ import Testing
     if case .visual = wrongRef {
         Issue.record("Non-visual ref must never decode as .visual")
     }
+
+    // Stale cached visual must be suppressed when refresh transitions to .failed.
+    #expect(LifeLinkRead.shownValue(decoded, isFailed: false, ref: "visual:42") == decoded)
+    #expect(LifeLinkRead.shownValue(decoded, isFailed: true, ref: "visual:42") == nil)
+    #expect(LifeLinkRead.shownValue(.text("kept"), isFailed: true, ref: "msg:whatsapp|1") == .text("kept"))
 }
