@@ -16,6 +16,7 @@ import type {
 import {
   assignIn,
   centroid,
+  cleanClipRange,
   isValidEmbedding,
   NO_PROFILES,
   profilesWithout,
@@ -23,7 +24,6 @@ import {
   readIdentityModel,
   readProfiles,
   RECOGNITION,
-  sampleRange,
 } from "../speakers/index";
 import type { AudioStore } from "../store/index";
 import {
@@ -44,6 +44,7 @@ import {
   readTurnSample,
   replaceTurnSample,
   speakerOf,
+  switches,
   touchesQuiet,
   voiceId,
 } from "../store/index";
@@ -71,12 +72,24 @@ export interface OwnerVoiceTurnRef {
   turnIndex: number;
 }
 
+export interface OwnerVoiceConfirmInput extends OwnerVoiceTurnRef {
+  end?: number | undefined;
+  start?: number | undefined;
+}
+
+export interface OwnerVoiceWord {
+  end: number;
+  start: number;
+  text: string;
+}
+
 export interface OwnerVoiceCandidate {
   day: string;
   end: number;
   jobId: string;
   start: number;
   turnIndex: number;
+  words: OwnerVoiceWord[];
 }
 
 export type OwnerVoiceConfirmResult =
@@ -87,6 +100,8 @@ const CANDIDATE_WINDOW_DAYS = 30;
 const MIN_TURN_AGE_MS = 2 * MIN;
 const MAX_CANDIDATES = 8;
 const MAX_PER_CONVERSATION = 2;
+const RANGE_TOLERANCE_SECONDS = 0.05;
+const SAMPLE_DURATION_SLOP_SECONDS = 0.5;
 
 interface ValidatedTurn {
   clipped: [number, number];
@@ -101,6 +116,7 @@ interface ValidatedTurn {
   speakerLabel: string;
   startAt: Date;
   turnIndex: number;
+  words: OwnerVoiceWord[];
 }
 
 type Validation =
@@ -126,6 +142,7 @@ function checkTurnQuality(
       ok: true;
       speakerLabel: string;
       turn: { end: number; start: number };
+      words: OwnerVoiceWord[];
     }
   | { ok: false; reason: OwnerVoiceRefusalReason } {
   const transcript = loadTranscript(db, ref.jobId);
@@ -147,27 +164,43 @@ function checkTurnQuality(
   if (assignment?.source === "owner") {
     return { ok: false, reason: "answered" };
   }
-  if (turn.speakerId === null || turn.speakerId === "") {
+  if (
+    turn.speakerId === null ||
+    turn.speakerId === "" ||
+    turn.end - turn.start < RECOGNITION.minEvidenceSeconds
+  ) {
     return { ok: false, reason: "too_short" };
   }
-  const hasOverlap = transcript.parsed.turns.some(
-    (other) =>
-      other.speakerId !== turn.speakerId &&
-      other.start < turn.end &&
-      turn.start < other.end
+  const range = cleanClipRange(
+    transcript.parsed,
+    ref.turnIndex,
+    RECOGNITION.minEvidenceSeconds
   );
-  if (hasOverlap) {
-    return { ok: false, reason: "overlap" };
+  if (!range) {
+    const hasOverlap = transcript.parsed.turns.some(
+      (other) =>
+        other.speakerId !== turn.speakerId &&
+        other.start < turn.end &&
+        turn.start < other.end
+    );
+    return { ok: false, reason: hasOverlap ? "overlap" : "too_short" };
   }
-  const range = sampleRange(transcript.parsed, ref.turnIndex);
-  if (!range || range[1] - range[0] < RECOGNITION.minEvidenceSeconds) {
-    return { ok: false, reason: "too_short" };
-  }
+  const clipped = excerptRange(range);
+  const words: OwnerVoiceWord[] = transcript.parsed.words
+    .filter(
+      (w) =>
+        (w.speakerId === null || w.speakerId === turn.speakerId) &&
+        w.start >= clipped[0] &&
+        w.end <= clipped[1] &&
+        w.text.trim().length > 0
+    )
+    .map((w) => ({ end: w.end, start: w.start, text: w.text }));
   return {
-    clipped: excerptRange(range),
+    clipped,
     ok: true,
     speakerLabel: turn.speakerId,
     turn,
+    words,
   };
 }
 
@@ -175,17 +208,40 @@ function usableSampleFor(
   db: Db,
   model: IdentityModel,
   ref: OwnerVoiceTurnRef,
-  speakerLabel: string
+  speakerLabel: string,
+  clipped: [number, number]
 ) {
   const existing = readTurnSample(db, ref.jobId, ref.turnIndex);
+  const targetSeconds = clipped[1] - clipped[0];
   return existing !== undefined &&
     existing.modelId === model.modelId &&
     existing.modelRevision === model.modelRevision &&
     existing.speakerLabel === speakerLabel &&
     existing.durationSeconds >= RECOGNITION.minEvidenceSeconds &&
+    Math.abs(existing.durationSeconds - targetSeconds) <=
+      SAMPLE_DURATION_SLOP_SECONDS &&
     isValidEmbedding(existing.embedding)
     ? existing
     : null;
+}
+
+function resolvedEmbedRange(
+  derived: [number, number],
+  requested: { end?: number | undefined; start?: number | undefined }
+): [number, number] {
+  if (
+    requested.start !== undefined &&
+    requested.end !== undefined &&
+    Math.abs(requested.start - derived[0]) <= RANGE_TOLERANCE_SECONDS &&
+    Math.abs(requested.end - derived[1]) <= RANGE_TOLERANCE_SECONDS
+  ) {
+    const start = Math.max(derived[0], requested.start);
+    const end = Math.min(derived[1], requested.end);
+    if (end - start >= RECOGNITION.minEvidenceSeconds) {
+      return [start, end];
+    }
+  }
+  return derived;
 }
 
 const coversRange = (
@@ -244,9 +300,13 @@ function validateTurnDb(
     return { ok: false, reason: "no_audio" };
   }
   const hasUsableSample =
-    usableSampleFor(db, model, ref, quality.speakerLabel) !== null;
+    usableSampleFor(db, model, ref, quality.speakerLabel, quality.clipped) !==
+    null;
   if (!hasUsableSample && !isBlockKey(job.objectKey)) {
     return { ok: false, reason: "quiet" };
+  }
+  if (!hasUsableSample && !switches().transcription) {
+    return { ok: false, reason: "identity_unavailable" };
   }
   return {
     ok: true,
@@ -263,6 +323,7 @@ function validateTurnDb(
       speakerLabel: quality.speakerLabel,
       startAt: new Date(startMs),
       turnIndex: ref.turnIndex,
+      words: quality.words,
     },
   };
 }
@@ -390,6 +451,7 @@ export async function ownerVoiceCandidates(
       jobId: item.jobId,
       start: item.clipped[0],
       turnIndex: item.turnIndex,
+      words: item.words,
     });
   }
   return picked;
@@ -401,6 +463,7 @@ function commitConfirmedTurn(
   model: IdentityModel,
   ref: OwnerVoiceTurnRef,
   validated: ValidatedTurn,
+  embedRange: [number, number],
   fresh?: {
     durationSeconds: number;
     embedding: number[];
@@ -446,7 +509,13 @@ function commitConfirmedTurn(
           turnIndex: ref.turnIndex,
         });
       }
-      const sample = usableSampleFor(tx, model, ref, validated.speakerLabel);
+      const sample = usableSampleFor(
+        tx,
+        model,
+        ref,
+        validated.speakerLabel,
+        embedRange
+      );
       if (!sample) {
         throw new RefusedTx("identity_unavailable");
       }
@@ -485,7 +554,7 @@ export async function confirmOwnerVoiceTurn(
     queue: Pick<QueueCache, "invalidateStale">;
     speakerUpkeep: Pick<VoiceUpkeep, "soon">;
   },
-  ref: OwnerVoiceTurnRef,
+  ref: OwnerVoiceConfirmInput,
   signal: AbortSignal
 ): Promise<OwnerVoiceConfirmResult> {
   const model = await readIdentityModel(config, signal);
@@ -498,8 +567,9 @@ export async function confirmOwnerVoiceTurn(
     return { reason: check.reason, state: "refused" };
   }
   const validated = check.value;
+  const embedRange = resolvedEmbedRange(validated.clipped, ref);
   const ogg = await audio.get(validated.job.objectKey).catch(() => null);
-  if (!ogg || !coversRange(oggOpusSeconds(ogg), validated.clipped)) {
+  if (!ogg || !coversRange(oggOpusSeconds(ogg), embedRange)) {
     return { reason: "no_audio", state: "refused" };
   }
 
@@ -515,7 +585,7 @@ export async function confirmOwnerVoiceTurn(
     const result = await embedRanges(
       config,
       ogg,
-      [validated.clipped],
+      [embedRange],
       () => heldBack(db, validated.job, vouched) !== null,
       "interactive",
       { localOnly: true, signal }
@@ -537,7 +607,7 @@ export async function confirmOwnerVoiceTurn(
     }
     const durationSeconds = Math.min(
       embedded.durationSeconds,
-      validated.clipped[1] - validated.clipped[0]
+      embedRange[1] - embedRange[0]
     );
     if (durationSeconds < RECOGNITION.minEvidenceSeconds) {
       return { reason: "too_short", state: "refused" };
@@ -556,6 +626,7 @@ export async function confirmOwnerVoiceTurn(
     model,
     ref,
     validated,
+    embedRange,
     fresh
   );
   if (outcome.state === "added") {

@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import { DAY, MIN } from "@life/server/src/core/clock";
+import type { Turn, Word } from "@voice/db/schema";
 import {
   conversations,
   ownerVoice,
@@ -53,6 +54,7 @@ const sink = Bun.serve({
 });
 
 let modelAnswer: () => Response = () => Response.json(pin);
+const embedRangesSeen: [number, number][][] = [];
 let embedAnswer: (ranges: [number, number][]) => Response = (ranges) =>
   Response.json({
     embeddings: ranges.map(([s, e]) => ({
@@ -78,6 +80,7 @@ const worker = Bun.serve({
       const ranges = z
         .array(z.tuple([z.number(), z.number()]))
         .parse(JSON.parse(req.headers.get("X-Ranges") ?? "[]"));
+      embedRangesSeen.push(ranges);
       return embedAnswer(ranges);
     }
     return new Response(null, { status: 404 });
@@ -97,6 +100,7 @@ beforeEach(() => {
   setSwitches(env.db, { transcription: true });
   audio.objects.clear();
   sinkHits = 0;
+  embedRangesSeen.length = 0;
   modelAnswer = () => Response.json(pin);
   embedAnswer = (ranges) =>
     Response.json({
@@ -171,16 +175,33 @@ function seedOwner() {
   return owner;
 }
 
+const FullCandidatesReply = z.object({
+  candidates: z.array(
+    z.object({
+      day: z.string(),
+      end: z.number(),
+      jobId: z.uuid(),
+      start: z.number(),
+      turnIndex: z.int(),
+      words: z.array(
+        z.object({ end: z.number(), start: z.number(), text: z.string() })
+      ),
+    })
+  ),
+});
+
 function seedTurnJob(
   bytes: Uint8Array,
-  { at = NOW - 15 * MIN, retired = false } = {}
+  {
+    at = NOW - 15 * MIN,
+    retired = false,
+    turns = [
+      { end: 8, speakerId: "speaker_0", start: 2, text: "hello there" },
+    ] as Turn[],
+    words = [] as Word[],
+  } = {}
 ) {
-  const jobId = seedTranscript(
-    env.db,
-    [{ end: 8, speakerId: "speaker_0", start: 2, text: "hello there" }],
-    [],
-    new Date(at)
-  );
+  const jobId = seedTranscript(env.db, turns, words, new Date(at));
   const key = `blocks/pendant/${jobId}.ogg`;
   env.db
     .update(transcriptionJobs)
@@ -446,4 +467,196 @@ test("candidates and confirm refuse turns attributed to another person (recogniz
   });
   expect(env.db.select().from(voiceProfiles).all()).toHaveLength(1);
   expect(upkeepCalls()).toBe(1);
+});
+
+test("overlapping and stretched turns become their clean run with in-range words, every candidate confirms added, and identity down yields empty list", async () => {
+  seedOwner();
+  const word = (
+    start: number,
+    end: number,
+    text: string,
+    speakerId = "speaker_0"
+  ): Word => ({
+    end,
+    logprob: null,
+    spacing: " ",
+    speakerId,
+    start,
+    text,
+  });
+
+  // 1. Overlapping turn cut down to its clean run [0.2, 6.8]; word crossing into overlap [6.9, 9.5] is dropped.
+  const cutOverlap = seedTurnJob(oggOpus(60), {
+    at: NOW - 12 * MIN,
+    turns: [
+      {
+        end: 10,
+        speakerId: "speaker_0",
+        start: 0,
+        text: "Hey Life check weather now",
+      },
+      { end: 12, speakerId: "speaker_1", start: 7, text: "excuse me" },
+    ],
+    words: [
+      word(0.2, 2, "Hey"),
+      word(2.1, 4, "Life"),
+      word(4.1, 6.8, "weather"),
+      word(6.9, 9.5, "now"),
+      word(7.1, 9, "excuse", "speaker_1"),
+    ],
+  });
+
+  // 2. Overlapping turn whose clean run is under 3 s (2.5 s) -> excluded from candidates.
+  const shortOverlap = seedTurnJob(oggOpus(60), {
+    at: NOW - 14 * MIN,
+    turns: [
+      { end: 6, speakerId: "speaker_0", start: 0, text: "short" },
+      { end: 9, speakerId: "speaker_1", start: 2.5, text: "interrupt" },
+    ],
+  });
+
+  // 3. Stretched word cut out, keeping clean run [5.0, 9.5] and only words in that run.
+  const stretched = seedTurnJob(oggOpus(60), {
+    at: NOW - 16 * MIN,
+    turns: [
+      { end: 10, speakerId: "speaker_0", start: 0, text: "um hey life timer" },
+    ],
+    words: [
+      word(0, 1, "um"),
+      word(1.2, 4.8, "stretched"),
+      word(5, 6.5, "hey"),
+      word(6.6, 8, "life"),
+      word(8.1, 9.5, "timer"),
+    ],
+  });
+
+  // 4. Clean turn with an existing sample.
+  const existing = seedTurnJob(oggOpus(60), {
+    at: NOW - 18 * MIN,
+    turns: [
+      { end: 8, speakerId: "speaker_0", start: 2, text: "good morning friend" },
+    ],
+    words: [
+      word(2.1, 4.2, "good"),
+      word(4.3, 6.1, "morning"),
+      word(6.2, 7.8, "friend"),
+    ],
+  });
+  env.db
+    .insert(voiceSamples)
+    .values({
+      conversationId: existing.conversationId,
+      durationSeconds: 6,
+      embedding: ownerVec,
+      jobId: existing.jobId,
+      modelId: pin.modelId,
+      modelRevision: pin.modelRevision,
+      speakerLabel: "speaker_0",
+      turnIndex: 0,
+    })
+    .run();
+
+  const { app } = buildApp();
+  const candRes = await post(app, "/owner-voice/candidates", {
+    turns: [
+      { jobId: cutOverlap.jobId, turnIndex: 0 },
+      { jobId: shortOverlap.jobId, turnIndex: 0 },
+      { jobId: stretched.jobId, turnIndex: 0 },
+      { jobId: existing.jobId, turnIndex: 0 },
+    ],
+  });
+  expect(candRes.status).toBe(200);
+  const { candidates } = FullCandidatesReply.parse(await candRes.json());
+
+  expect(candidates.map((c) => c.jobId)).toEqual([
+    cutOverlap.jobId,
+    stretched.jobId,
+    existing.jobId,
+  ]);
+  expect(candidates[0]).toMatchObject({
+    end: 6.8,
+    jobId: cutOverlap.jobId,
+    start: 0.2,
+    words: [
+      { end: 2, start: 0.2, text: "Hey" },
+      { end: 4, start: 2.1, text: "Life" },
+      { end: 6.8, start: 4.1, text: "weather" },
+    ],
+  });
+  expect(candidates[1]).toMatchObject({
+    end: 9.5,
+    jobId: stretched.jobId,
+    start: 5,
+    words: [
+      { end: 6.5, start: 5, text: "hey" },
+      { end: 8, start: 6.6, text: "life" },
+      { end: 9.5, start: 8.1, text: "timer" },
+    ],
+  });
+
+  // Every word is strictly inside its candidate's clip range.
+  for (const c of candidates) {
+    for (const w of c.words) {
+      expect(w.start).toBeGreaterThanOrEqual(c.start);
+      expect(w.end).toBeGreaterThanOrEqual(w.start);
+      expect(w.end).toBeLessThanOrEqual(c.end);
+    }
+  }
+
+  // Every returned candidate confirms `added` when echoed back with its start/end.
+  for (const c of candidates) {
+    const res = await post(app, "/owner-voice/confirm", {
+      end: c.end,
+      jobId: c.jobId,
+      start: c.start,
+      turnIndex: c.turnIndex,
+    });
+    expect(res.status).toBe(200);
+    expect(ConfirmReply.parse(await res.json())).toEqual({
+      reason: null,
+      state: "added",
+    });
+  }
+  expect(embedRangesSeen).toEqual([[[0.2, 6.8]], [[5, 9.5]]]);
+
+  // Passing a stale/mismatched range (> 50 ms off) recomputes server-side and embeds the clean run.
+  embedRangesSeen.length = 0;
+  const mismatched = seedTurnJob(oggOpus(60), {
+    at: NOW - 20 * MIN,
+    turns: [
+      { end: 10, speakerId: "speaker_0", start: 0, text: "clean part" },
+      { end: 12, speakerId: "speaker_1", start: 7, text: "other" },
+    ],
+  });
+  const misRes = await post(app, "/owner-voice/confirm", {
+    end: 10,
+    jobId: mismatched.jobId,
+    start: 0,
+    turnIndex: 0,
+  });
+  expect(ConfirmReply.parse(await misRes.json())).toEqual({
+    reason: null,
+    state: "added",
+  });
+  expect(embedRangesSeen).toEqual([[[0, 7]]]);
+
+  // Identity down (503 on /owner-voice) -> empty candidate list even for a valid turn.
+  const validTurn = seedTurnJob(oggOpus(60), { at: NOW - 22 * MIN });
+  modelAnswer = () => new Response(null, { status: 503 });
+  const downRes = await post(app, "/owner-voice/candidates", {
+    turns: [{ jobId: validTurn.jobId, turnIndex: 0 }],
+  });
+  expect(FullCandidatesReply.parse(await downRes.json())).toEqual({
+    candidates: [],
+  });
+
+  // Transcription paused -> expired turn cannot be embedded, so candidates returns empty.
+  modelAnswer = () => Response.json(pin);
+  setSwitches(env.db, { transcription: false });
+  const pausedRes = await post(app, "/owner-voice/candidates", {
+    turns: [{ jobId: validTurn.jobId, turnIndex: 0 }],
+  });
+  expect(FullCandidatesReply.parse(await pausedRes.json())).toEqual({
+    candidates: [],
+  });
 });

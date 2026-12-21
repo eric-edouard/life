@@ -1398,9 +1398,30 @@
           "turnIndex": {
             "type": "integer",
             "minimum": 0
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerVoiceWord"
+            }
           }
         },
-        "required": ["day", "end", "jobId", "start", "turnIndex"]
+        "required": ["day", "end", "jobId", "start", "turnIndex", "words"]
+      },
+      "OwnerVoiceWord": {
+        "type": "object",
+        "properties": {
+          "end": {
+            "type": "number"
+          },
+          "start": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["end", "start", "text"]
       },
       "OwnerVoiceConfirm": {
         "type": "object",
@@ -4914,7 +4935,7 @@
     },
     "/owner-voice/confirm": {
       "post": {
-        "description": "Confirm a clean single-speaker turn as the owner's voice. Revalidates every rule, re-embeds an expired sample locally through /embed-ranges if needed, writes the owner's per-turn answer and evidence, and schedules upkeep.",
+        "description": "Confirm a clean single-speaker clip as the owner's voice. Revalidates every rule, derives the clean range (matching the caller's start/end within 50 ms or recomputing), re-embeds locally through /embed-ranges if needed, writes the owner's per-turn answer and evidence, and schedules upkeep.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4928,6 +4949,14 @@
                   },
                   "turnIndex": {
                     "type": "integer",
+                    "minimum": 0
+                  },
+                  "end": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "start": {
+                    "type": "number",
                     "minimum": 0
                   }
                 },

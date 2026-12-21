@@ -252,18 +252,22 @@ created. Wake and recognition thresholds stay the same.
 
 To recover recognition from existing history, `POST /owner-voice/candidates` (device token) unions
 caller-supplied turns (such as refused wakes) with the owner's unnamed "Maybe you" turns of the
-last 30 days, validates each turn (clean single-speaker turn of at least 3 s by `sampleRange`, not
-media, not attributed to another person, no quiet range in its block, playable stored audio, current
-model available, no owner answer yet, and ended at least 2 minutes ago), ranks them by recency then
-length, and returns at most 2 per conversation and 8 overall, playable through
-`GET /transcripts/{jobId}/audio`. `POST /owner-voice/confirm` (device token) revalidates the same
-rules on one turn and refuses with a reason code (`too_short`, `overlap`, `media`, `someone_else`,
-`quiet`, `no_audio`, `too_recent`, `answered`, `model_unavailable`, `identity_unavailable`) instead
-of silently adding nothing. When a confirmed
-turn's sample expired, the server cuts its `sampleRange` from the stored block Ogg and embeds it
-locally through `POST /embed-ranges` (a job with no live conversation is its own exemplar group),
-then runs the per-turn owner answer and evidence path and schedules speaker upkeep. Only explicit
-owner confirmation adds evidence; recognized turns never do, and nothing is written on refusal.
+last 30 days, cuts overlapping or stretched-word turns down to their longest clean single-speaker
+run of at least 3 s (`cleanClipRange`), runs the full confirm validation (not media, not attributed
+to another person, no quiet range or unvouched audio in its block, playable Ogg covering the clip
+range, current model and local speech available, no owner answer yet, and ended at least 2 minutes
+ago), ranks them by recency then length, and returns at most 2 per conversation and 8 overall, each
+with its clean `[start, end]` seconds in `GET /transcripts/{jobId}/audio` and the transcript `words`
+inside that range for read-along highlighting. If the model or identity service is unavailable, it
+returns an empty list. `POST /owner-voice/confirm` (device token, `{ jobId, turnIndex, start, end }`)
+revalidates the same rules, checks the clip range against the server's derivation (within 50 ms,
+else recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`,
+`someone_else`, `quiet`, `no_audio`, `too_recent`, `answered`, `model_unavailable`,
+`identity_unavailable`) for races instead of silently adding nothing. When a confirmed turn needs an
+embedding, the server embeds that exact clean range locally through `POST /embed-ranges` (a job with
+no live conversation is its own exemplar group), then runs the per-turn owner answer and evidence
+path and schedules speaker upkeep. Only explicit owner confirmation adds evidence; recognized turns
+never do, words stay between the server and the paired phone, and nothing is written on refusal.
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes

@@ -110,6 +110,9 @@ const CandidatesReply = z.object({
       jobId: z.uuid(),
       start: z.number(),
       turnIndex: z.int().min(0),
+      words: z.array(
+        z.object({ end: z.number(), start: z.number(), text: z.string() })
+      ),
     })
   ),
 });
@@ -341,7 +344,7 @@ test("candidates unions refused turns with 30-day Maybe-you turns, filters every
   });
   const overlapJob = seedJob({
     at: NOW - 10 * MIN,
-    turns: [turn("speaker_0", 0, 6), turn("speaker_1", 3, 8)],
+    turns: [turn("speaker_0", 0, 6), turn("speaker_1", 2.5, 8)],
   });
   const mediaJob = seedJob({
     at: NOW - 10 * MIN,
@@ -439,6 +442,7 @@ test("candidates unions refused turns with 30-day Maybe-you turns, filters every
     jobId: sameConv.jobId,
     start: 20,
     turnIndex: 2,
+    words: [],
   });
   expect(candidates[1]).toEqual({
     day: "2026-12-21",
@@ -446,6 +450,7 @@ test("candidates unions refused turns with 30-day Maybe-you turns, filters every
     jobId: sameConv.jobId,
     start: 10,
     turnIndex: 1,
+    words: [],
   });
   expect(candidates.filter((c) => c.jobId === sameConv.jobId)).toHaveLength(2);
   expect(candidates[2]?.jobId).toBe(tieLong.jobId);
@@ -658,7 +663,7 @@ test("confirm refuses every refusal reason and writes nothing on refusal", async
     app,
     seedJob({
       at: at10m,
-      turns: [turn("speaker_0", 0, 6), turn("speaker_1", 5, 9)],
+      turns: [turn("speaker_0", 0, 6), turn("speaker_1", 2, 9)],
     }).jobId,
     "overlap"
   );

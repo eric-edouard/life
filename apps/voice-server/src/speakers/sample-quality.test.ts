@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { ParsedTranscript, Turn, Word } from "@voice/db/schema";
 
-import { cleanRunOf, sampleRange } from "./sample-quality";
+import { cleanClipRange, cleanRunOf, sampleRange } from "./sample-quality";
 
 const word = (start: number, end: number): Word => ({
   end,
@@ -69,4 +69,28 @@ test("two stretched words: the run between them; none when all are stretched", (
   expect(cleanRunOf([word(0, 4), word(4, 8)], 3)).toBeNull();
   const clean = [word(0, 1)];
   expect(cleanRunOf(clean, 3)).toBe(clean);
+});
+
+test("cleanClipRange cuts overlapping turns to their longest clean single-speaker run of at least 3 s", () => {
+  // Trailing overlap cut off (no words): 0..10 overlapped at 7..12 -> 0..7.
+  expect(
+    cleanClipRange(parsed([turn(0, 10), turn(7, 12, "speaker_1")], []), 0)
+  ).toEqual([0, 7]);
+  // Middle overlap splits into 0..2 and 4..12 -> picks longest 4..12.
+  expect(
+    cleanClipRange(parsed([turn(0, 12), turn(2, 4, "speaker_1")], []), 0)
+  ).toEqual([4, 12]);
+  // With timed words, drops words crossing into the overlap and keeps clean word bounds.
+  const words = [word(0.2, 2), word(2.1, 4), word(4.1, 6.8), word(6.9, 9.5)];
+  expect(
+    cleanClipRange(parsed([turn(0, 10), turn(7, 12, "speaker_1")], words), 0)
+  ).toEqual([0.2, 6.8]);
+  // Clean run under 3 s returns null.
+  expect(
+    cleanClipRange(parsed([turn(0, 5), turn(2.5, 8, "speaker_1")], []), 0)
+  ).toBeNull();
+  // Fully overlapped turn returns null.
+  expect(
+    cleanClipRange(parsed([turn(2, 6), turn(0, 8, "speaker_1")], []), 0)
+  ).toBeNull();
 });

@@ -41,6 +41,108 @@ export function sampleRange(
   return best && best[1] - best[0] >= RECOGNITION.minTurnSeconds ? best : null;
 }
 
+function nonOverlappingSpans(
+  start: number,
+  end: number,
+  others: readonly { end: number; start: number }[]
+): [number, number][] {
+  const spans: [number, number][] = [];
+  let cursor = start;
+  for (const o of others) {
+    if (o.start > cursor) {
+      spans.push([cursor, Math.min(o.start, end)]);
+    }
+    cursor = Math.max(cursor, o.end);
+    if (cursor >= end) {
+      break;
+    }
+  }
+  if (cursor < end) {
+    spans.push([cursor, end]);
+  }
+  return spans;
+}
+
+function cleanSpanRange(
+  [spanStart, spanEnd]: [number, number],
+  turnRange: [number, number],
+  turnWords: { end: number; start: number }[],
+  hasOverlap: boolean
+): [number, number] | null {
+  if (turnWords.length === 0) {
+    return [spanStart, spanEnd];
+  }
+  const inSpan = turnWords.filter(
+    (w) => w.start >= spanStart && w.end <= spanEnd
+  );
+  const run = cleanRunOf(inSpan, RECOGNITION.maxWordSeconds);
+  if (!hasOverlap && run === inSpan && inSpan.length === turnWords.length) {
+    return turnRange;
+  }
+  const first = run?.[0];
+  const last = run?.at(-1);
+  return first && last ? [first.start, Math.min(last.end, spanEnd)] : null;
+}
+
+/**
+ * The longest clean single-speaker stretch of a turn (at least `minSeconds`), or null when none remains:
+ * subtracts intervals overlapped by any other speaker, then takes the longest run of words without a word
+ * stretched past `maxWordSeconds` (`cleanRunOf`). Unlike `sampleRange` (which drops overlapping turns for
+ * automatic background sampling), this cuts an overlapping turn down to its clean single-speaker portion
+ * so the owner can hear and confirm it.
+ */
+export function cleanClipRange(
+  parsed: ParsedTranscript,
+  index: number,
+  minSeconds: number = RECOGNITION.minEvidenceSeconds
+): [number, number] | null {
+  const { turns, words } = parsed;
+  const turn = turns[index];
+  if (
+    turn?.speakerId === undefined ||
+    turn.speakerId === null ||
+    turn.speakerId === "" ||
+    turn.end - turn.start < minSeconds
+  ) {
+    return null;
+  }
+  const others = turns
+    .filter(
+      (o) =>
+        o.speakerId !== turn.speakerId &&
+        o.start < turn.end &&
+        turn.start < o.end
+    )
+    .toSorted((a, b) => a.start - b.start);
+  const spans = nonOverlappingSpans(turn.start, turn.end, others);
+  if (spans.length === 0) {
+    return null;
+  }
+  const turnWords = words.filter(
+    (w) =>
+      w.start >= turn.start &&
+      w.start < turn.end &&
+      (w.speakerId === null || w.speakerId === turn.speakerId)
+  );
+  let best: [number, number] | null = null;
+  for (const span of spans) {
+    const candidate = cleanSpanRange(
+      span,
+      [turn.start, turn.end],
+      turnWords,
+      others.length > 0
+    );
+    if (
+      candidate &&
+      candidate[1] - candidate[0] >= minSeconds &&
+      (!best || candidate[1] - candidate[0] > best[1] - best[0])
+    ) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 /**
  * The longest run of `words` between ones stretched past `maxLength` (same unit as the words' times), the first on
  * a tie; `words` itself when none is stretched, null when all are.

@@ -37,6 +37,19 @@ const TurnRef = z.object({
   turnIndex: z.int().min(0),
 });
 
+const ConfirmBody = TurnRef.extend({
+  end: z.number().min(0).optional(),
+  start: z.number().min(0).optional(),
+});
+
+const OwnerVoiceWord = z
+  .object({
+    end: z.number(),
+    start: z.number(),
+    text: z.string(),
+  })
+  .openapi("OwnerVoiceWord");
+
 const OwnerVoiceCandidate = z
   .object({
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -44,6 +57,7 @@ const OwnerVoiceCandidate = z
     jobId: z.uuid(),
     start: z.number(),
     turnIndex: z.int().min(0),
+    words: z.array(OwnerVoiceWord),
   })
   .openapi("OwnerVoiceCandidate");
 
@@ -150,12 +164,12 @@ export function ownerVoiceRoutes({
     .openapi(
       createRoute({
         description:
-          "Confirm a clean single-speaker turn as the owner's voice. Revalidates every rule, re-embeds an expired sample locally through /embed-ranges if needed, writes the owner's per-turn answer and evidence, and schedules upkeep.",
+          "Confirm a clean single-speaker clip as the owner's voice. Revalidates every rule, derives the clean range (matching the caller's start/end within 50 ms or recomputing), re-embeds locally through /embed-ranges if needed, writes the owner's per-turn answer and evidence, and schedules upkeep.",
         method: "post",
         path: "/owner-voice/confirm",
         request: {
           body: {
-            content: { "application/json": { schema: TurnRef } },
+            content: { "application/json": { schema: ConfirmBody } },
             required: true,
           },
         },
