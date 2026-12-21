@@ -1,10 +1,7 @@
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { SECOND } from "../../core/clock";
-import {
-  type ProviderDiagnostic,
-  providerDiagnosticOf,
-} from "../../core/developer-reporting";
+import type { ProviderDiagnostic } from "../../core/developer-reporting";
 import { log } from "../../core/log";
 import { settings } from "../../core/settings";
 import { lifeRefsOf } from "../../memory/refs/refs";
@@ -25,6 +22,7 @@ import {
   errorAnswerOf,
 } from "../../wire/main-session-wire";
 import type { Run, RunEnd, Runtime } from "../runtimes/contract";
+import { runProviderDiagnosticOf } from "../runtimes/run-provider-diagnostic";
 import type { AgentService } from "../store/agent-service-writes";
 import { BEGIN_WITHIN_MS } from "../wakes/wake-rule";
 import type { hearAnswer } from "./main-session-lines";
@@ -151,24 +149,7 @@ export async function settleMainSessionAnswer(
       what: "main.failed",
       why: end.why ?? "no reason",
     });
-    // Privacy: only the allowlisted provider family and outcome may leave under Share error reports.
-    const provider = end.providerUsage?.provider;
-    const driver =
-      provider === "Claude"
-        ? "claudeAgent"
-        : provider === "Codex"
-          ? "codex"
-          : instanceId;
-    const limited = end.providerFailure === "usage_limit";
-    const cause = !limited
-      ? "failed"
-      : end.providerUsage?.limit
-        ? "plan_limit"
-        : "limit_unknown";
-    const category = providerDiagnosticOf(
-      driver,
-      end.usedBackup === true ? `backup_${cause}` : cause
-    );
+    const category = runProviderDiagnosticOf(end, instanceId);
     if (
       end.failure === "provider" &&
       end.providerFailure === "usage_limit" &&
