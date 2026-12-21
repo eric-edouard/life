@@ -212,8 +212,8 @@ public actor Uploader {
         let unsent: CaptureInstant? = try await sendSpeech(
             timeline, heardThrough: heard, state: &state, cutInstants: cuts)
         done("speech")
-        // Every kept second before `unsent` (or all heard, with none waiting) went: cuts before it did their work.
-        if let through = unsent ?? heard { cutInstants.removeAll { $0 < through } }
+        // Every kept second before `unsent` (or all analyzed/heard, with none waiting) went: cuts at or before it did their work.
+        if let through = unsent ?? analyzed ?? heard { cutInstants.removeAll { $0 <= through } }
         let pending = try await scanner.pendingStart(from: state.nextPage)
         var sentThrough: CaptureInstant? = unsent ?? heard
         if let pending, deviceID == DeviceKind.omi.deviceID {

@@ -44,3 +44,18 @@ import Timeline
     try await uploader.run(savedThrough: nil)
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 2)
 }
+
+/// A lead cut landing on an exact page boundary retires once the page before it went and never slices the next page.
+@Test func aBoundaryLeadCutRetiresWithoutSplittingTheNextPage() async throws {
+    let host = "wake-boundary-cut-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<10)
+    let uploader = try makeUploader(fixture, host: host)
+    await uploader.noteCut(at: at(3))
+    try await uploader.run(savedThrough: nil)
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 2]]])
+    #expect(await uploader.cutInstants.isEmpty)
+    try await uploader.run(savedThrough: nil)
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/").count == 1)
+}

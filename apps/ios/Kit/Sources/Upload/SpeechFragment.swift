@@ -54,7 +54,7 @@ extension SpeechFragment {
                 pause = index
             }
             if instantCut == nil, let firstKept = kept.first?.lowerBound,
-                sortedCuts.contains(where: { $0 >= firstKept && end >= $0 })
+                sortedCuts.contains(where: { $0 > firstKept && end >= $0 })
             {
                 instantCut = index
                 if pause == nil { break }
