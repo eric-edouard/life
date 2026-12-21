@@ -48,7 +48,7 @@ const zones: Zone[] = [
   [
     "core-io",
     words(
-      `apps/server/src/core/add-ons.ts apps/server/src/core/agent-acts.ts apps/server/src/core/chat-file-token.ts apps/server/src/core/developer-reporting.ts apps/server/src/core/embedder.ts apps/server/src/core/file-access.ts
+      `apps/server/src/core/add-ons.ts apps/server/src/core/agent-acts.ts apps/server/src/core/chat-file-token.ts apps/server/src/core/codex-login.ts apps/server/src/core/developer-reporting.ts apps/server/src/core/embedder.ts apps/server/src/core/file-access.ts
 apps/server/src/core/file-lines.ts apps/server/src/core/file-read-cache.ts apps/server/src/core/file-stamp.ts apps/server/src/core/file-trigger.ts apps/server/src/core/files.ts
 apps/server/src/core/git.ts apps/server/src/core/gog.ts apps/server/src/core/hash.ts apps/server/src/core/helper-environment.ts apps/server/src/core/imessage-automation.ts
 apps/server/src/core/jsonl.ts apps/server/src/core/lock.ts apps/server/src/core/log.ts apps/server/src/core/outputs.ts apps/server/src/core/paths.ts apps/server/src/core/pinned.ts
@@ -706,6 +706,14 @@ const config = {
     "apps/server/src/agent-service/runtimes/send-guard-hook.ts",
     "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts",
     "apps/server/src/host/search/search-worker.ts",
+    // Bun Worker entrypoints, loaded by URL from worker-urls.ts.
+    "apps/voice-server/src/thin-phone/vad-worker.ts",
+    "apps/voice-server/src/naming/voice-map-worker.ts",
+    "apps/voice-server/src/backup/archive-copy-worker.ts",
+    // Tool configs: bun fmt and bun lint load these (and lint's plugin) by path.
+    "oxfmt.config.ts",
+    "oxlint.config.ts",
+    "rules/lint/life.ts",
     // Spawned by its race tests as a second process, by path.
     "apps/server/src/test-data/owner-requests-second-process.ts",
   ],
