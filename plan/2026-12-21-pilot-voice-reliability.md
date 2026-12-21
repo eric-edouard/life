@@ -1,4 +1,4 @@
-# From pendant speech to a verifiable result [REVIEWING]
+# From pendant speech to a verifiable result [IMPLEMENTING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
@@ -36,8 +36,8 @@ Sanitized observations from five screens. Displayed answers are evidence of what
 - [x] Investigate · Trace voice, execution, in-app follow-up, reminders, calendar alerts, diagnostics and the pendant against shipped and development code.
 - [x] Plan · Reconcile overlapping work, priorities, prerequisites, risks and regression checks.
 - [x] Review · One independent Opus 5.5 review of the systemic diagnosis, authority and end-to-end checks.
-- [x] Implement · Carry out the reviewed changes in parallel by consumer, with synthetic regression checks.
-- [x] Land · Independently review and land the changes on main.
+- [ ] Implement · Carry out the reviewed changes in parallel by consumer, with synthetic regression checks.
+- [ ] Land · Independently review and land the changes on main.
 - [ ] Verify · Use intent-verifier on the delivered commits with the exact owner grid plus firmware. Report missing live proof separately.
 
 ## What broke across features
@@ -120,3 +120,9 @@ Six changes reached main. The pendant explains the firmware limit and distinguis
 A further report showed failures on ordinary chat and Continue while an AI account showed signed in. The shipped host uses one line for several run failures. The phone separately reports an unreachable computer. The account list checks sign-in, not whether a model answered. The local turn failure is not a developer run-error event. Without host evidence the original cause remains unknown. No extra data leaves the computer.
 
 On the combined tree, 223 synthetic host checks passed across 13 files, including marked wake endings and the parallel listening work. Prompt exercises used fictional inputs. The earlier prompt also passed the small comparison, so the results do not measure a reliability gain. One broader settings snapshot differed outside this work. Changed-file lint flagged existing nullable checks in the wire file. Phone presentation tests and Swift parsing are partial evidence. Speaker recognition and transcription accuracy on real audio, device layout, live alarms, native Windows behavior and delivery to the affected installation remain unverified. No speaker threshold changed. No old task was replayed.
+
+### Reopened 09, request boundaries
+
+The first independent check reproduced one owner turn containing unrelated words, a wake question and a remark to somebody else. The watcher takes the complete turn. The phone renders it all as the request and the wrapper calls it all speech directed to Life. The words have no per-sentence addressee. A punctuation cut would lose corrections, negations and second tasks.
+
+Preserve the verified capture, speaker checks, timings, stored words, deletion checks and quote permissions. Derive a verbatim opening excerpt at read time from the same actual greeting matcher as the watcher. On a confirmed wake only, show the question starting at the greeting with visible access to the full capture when more was heard. A sentence boundary is an excerpt limit only. Never let a preview become the retry, quote authority or model input on its own. For the main session, distinguish preceding context, wake opening and following speech as data in the existing wrapper, preserving all words and corrections for its existing judgment. No new model call or prompt version, classifier, stored field or permission. Keep typed, press, continuation, refusal, uncertain and deleted cases unchanged. Reuse the thread's ledger read for the optional phone excerpt and preserve wakeStart. Check the actual message, thread and phone adoption, including a split greeting, bare greeting, an intentional quote of a wake, French, multiple sentences, a cancellation, a later task, a guest, an unknown voice and a replay. Check the parallel listening tests and rerun affected prompt fixtures. If there is no reliable boundary, keep the full recording available and make no claim to know where intent ended.
