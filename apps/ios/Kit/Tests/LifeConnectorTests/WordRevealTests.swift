@@ -10,7 +10,7 @@ private func reveal(_ updates: String...) -> WordReveal {
 
 @Test func firstWordsAllFadeIn() {
     let first = reveal("remind me")
-    #expect(first.steady == "")
+    #expect(first.steady.isEmpty)
     #expect(first.fresh == "remind me")
 }
 
