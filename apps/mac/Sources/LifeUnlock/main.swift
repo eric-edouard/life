@@ -56,9 +56,14 @@ func key(_ code: CGKeyCode) {
 }
 
 /// Wakes the display, reveals the password field and submits it empty: Apple's rule refuses, ours reads the grant.
-func pressAtLockScreen() {
+/// Tells macOS someone is at the keyboard: loginwindow asks the plug-in only while user activity is declared.
+func declareActivity() {
     var id = IOPMAssertionID(0)
     _ = IOPMAssertionDeclareUserActivity("Life unlock" as CFString, kIOPMUserActiveLocal, &id)
+}
+
+func pressAtLockScreen() {
+    declareActivity()
     sleep(1)
     key(56)  // shift: wakes the lock screen
     sleep(1)
@@ -130,8 +135,11 @@ case .grant:
     guard writeRootFile("grant", grant) else { refuse("no grant written") }
     pressAtLockScreen()
     var unlocked = false
-    for _ in 0..<10 where !unlocked {
-        usleep(500_000)
+    // loginwindow waits ~5 s for user activity after Return before it asks the plug-in; one declaration before the
+    // keys lets it give up two times in three (VM re-proof, 21 Dec 2026), so it is declared again every 300 ms.
+    for _ in 0..<20 where !unlocked {
+        declareActivity()
+        usleep(300_000)
         unlocked = !isLocked()
     }
     // Whatever happened, nothing usable stays behind for the next Return at the keyboard.
