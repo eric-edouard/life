@@ -1,6 +1,6 @@
 import Foundation
 
-// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 4), the source of truth: change that file first, then this.
+// Mirror of `apps/server/src/wire/answer-blocks.ts` (catalog 5), the source of truth: change that file first, then this.
 
 /// One of Life's components in an answer: a fenced block, ```` ```life:<kind> ````, around its JSON
 /// (`wire/answer-blocks.ts`, the one catalog). The server requests every block before the phone sees it; this reads the
@@ -35,6 +35,23 @@ public enum LifeBlock: Equatable, Sendable {
         public let rows: [[String]]
         public let total: String?
     }
+    public struct Visual: Equatable, Sendable {
+        public static let maxHTMLBytes = 64_000
+        public static let maxFallbackBytes = 1_000
+        public static let maxRefs = 20
+
+        public let html: String
+        public let fallback: String
+        public let title: String?
+        public let refs: [String]
+
+        public init(html: String, fallback: String, title: String? = nil, refs: [String] = []) {
+            self.html = html
+            self.fallback = fallback
+            self.title = title
+            self.refs = refs
+        }
+    }
     case document(Document)
     case items([String])
     case phrase(Phrase)
@@ -44,11 +61,12 @@ public enum LifeBlock: Equatable, Sendable {
     case settings(keys: [String]?, offer: Offer?)
     case table(Table)
     case timeline(Timeline)
+    case visual(Visual)
     /// Several people a name could be, drawn as face tiles; a tap sends the tile's words, `<name> (<line>)`, as his words.
     case whichPerson([Party])
 
     /// The version of Life's blocks this phone draws, sent with every ask.
-    public static let catalog = 4
+    public static let catalog = 5
 
     public init?(kind: String, json: Data) {
         guard let body = try? JSONSerialization.jsonObject(with: json, options: .fragmentsAllowed) else { return nil }
@@ -94,6 +112,24 @@ public enum LifeBlock: Equatable, Sendable {
         case "timeline":
             guard let timeline = Timeline(rows: o["items"]) else { return nil }
             self = .timeline(timeline)
+        case "visual":
+            guard let rawHTML = string("html")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawHTML.isEmpty,
+                rawHTML.utf8.count <= Visual.maxHTMLBytes,
+                let rawFallback = string("fallback")?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawFallback.isEmpty,
+                rawFallback.utf8.count <= Visual.maxFallbackBytes
+            else { return nil }
+            let rawRefs: [String]
+            if let value = o["refs"] {
+                guard let parsed = strings(value), parsed.count <= Visual.maxRefs else { return nil }
+                rawRefs = refs(parsed).filter { !$0.isEmpty }
+            } else {
+                rawRefs = []
+            }
+            let title = string("title")?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let title, title.count > 120 { return nil }
+            self = .visual(Visual(html: rawHTML, fallback: rawFallback, title: title, refs: rawRefs))
         default: return nil
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }
@@ -141,14 +177,17 @@ public enum AnswerPart: Equatable, Sendable {
         scan(text).compactMap { piece in
             switch piece {
             case .prose(let text): return .markdown(text)
-            case .fence(let kind, let json): return LifeBlock(kind: kind, json: json).map(AnswerPart.block)
+            case .fence(let kind, let json, let isClosed):
+                // An unclosed `visual` fence never executes (prevents truncated/stored fragments from rendering).
+                if kind == "visual", !isClosed { return nil }
+                return LifeBlock(kind: kind, json: json).map(AnswerPart.block)
             }
         }
     }
 
     private enum Piece {
         case prose(String)
-        case fence(kind: String, json: Data)
+        case fence(kind: String, json: Data, isClosed: Bool)
     }
 
     private static func scan(_ text: String) -> [Piece] {
@@ -176,17 +215,19 @@ public enum AnswerPart: Equatable, Sendable {
             guard ticks.count >= 3, info.hasPrefix("life:") else { prose.append(line); continue }
             let kind = String(info.dropFirst(5).prefix { !$0.isWhitespace })
             var body: [Substring] = []
+            var isClosed = false
             while let next = lines.popFirst() {
                 let n = unquoted(next).drop { $0 == " " || $0 == "\t" }
                 if n.prefix(while: { $0 == fence }).count >= ticks.count,
                     n.drop(while: { $0 == fence }).allSatisfy(\.isWhitespace)
                 {
+                    isClosed = true
                     break
                 }
                 body.append(unquoted(next))
             }
             flush()
-            parts.append(.fence(kind: kind, json: Data(body.joined(separator: "\n").utf8)))
+            parts.append(.fence(kind: kind, json: Data(body.joined(separator: "\n").utf8), isClosed: isClosed))
         }
         flush()
         return parts

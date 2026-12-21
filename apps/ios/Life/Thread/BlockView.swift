@@ -41,6 +41,8 @@ struct BlockView: View {
                                 .joined(separator: " ")
                         })
                 }
+        case .visual(let visual):
+            RichVisualView(visual: visual)
         case .settings(let keys, let offer):
             // A key the read doesn't have is left out.
             SettingsAnswerBlock(keys: keys, offer: offer, say: actions.say)

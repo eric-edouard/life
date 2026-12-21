@@ -9,7 +9,12 @@ import { SETTING_DEFINITIONS } from "./settings/setting-definitions";
 // grammar (`parseRef`). No style, and nothing in a block acts but Life's own items.
 
 /** The catalog's version: the phone says which it draws (`MainSessionAsk.catalog`); a kind newer than that is dropped. */
-const CATALOG = 4;
+const CATALOG = 5;
+
+/** Visual block limits in UTF-8 bytes (aligned with `AnswerBlocks.swift` on iOS). */
+export const VISUAL_HTML_MAX_BYTES = 64_000;
+export const VISUAL_FALLBACK_MAX_BYTES = 1_000;
+const VISUAL_REFS_MAX = 20;
 
 const LIFE = "life:";
 /** A ref written `life:<ref>`; one written bare, as `read_pending_owner_requests` gives an ask's `ref`, is taken as the same ref. */
@@ -258,6 +263,47 @@ export const BLOCKS = {
     since: 4,
   },
   /**
+   * A bespoke HTML/CSS/SVG/local-JS visual rendered in an isolated offline WebView on the phone: fragment-only HTML
+   * wrapped by the host in Life's brand tokens (`assets/brand/tokens.css`) and layout helpers, with a required plain
+   * `fallback` and optional read-only `refs` that `<a href="life:...">` links may open on a trusted tap.
+   */
+  visual: {
+    body: z
+      .object({
+        fallback: z
+          .string()
+          .trim()
+          .min(1)
+          .refine(
+            (s) => Buffer.byteLength(s, "utf8") <= VISUAL_FALLBACK_MAX_BYTES,
+            {
+              message: `fallback must be at most ${VISUAL_FALLBACK_MAX_BYTES} UTF-8 bytes`,
+            }
+          ),
+        html: z
+          .string()
+          .trim()
+          .min(1)
+          .refine(
+            (s) => Buffer.byteLength(s, "utf8") <= VISUAL_HTML_MAX_BYTES,
+            {
+              message: `html must be at most ${VISUAL_HTML_MAX_BYTES} UTF-8 bytes`,
+            }
+          ),
+        refs: z.array(LifeRef).max(VISUAL_REFS_MAX).optional(),
+        title: z.string().trim().min(1).max(120).optional(),
+      })
+      .strict(),
+    example: {
+      fallback: "Coffee 90 THB, Lunch 240 THB (Total 330 THB).",
+      html: '<div class="card stack"><div class="row"><span>Coffee</span><span class="num">90 THB</span></div><div class="row"><span>Lunch</span><span class="num">240 THB</span></div><div class="row"><strong>Total</strong><strong class="num">330 THB</strong></div></div>',
+      title: "Today's spending",
+    },
+    guide:
+      'a bespoke interactive HTML/CSS/SVG/local-JS visual when layout, charts, comparisons, diffs or breakdowns beat prose (never wrap a short plain answer): `html` (inner fragment only, no `<html>`/`<head>`/`<body>`, <=64 KB UTF-8; host injects Life\'s light/dark CSS tokens `--bg`, `--fg`, `--card`, `--tile`, `--muted`, `--flag`, `--ai`, `--ok`, `--tint`, `--block-radius` and helpers `.card`, `.stack`, `.row`, `.grid-2`, `.num`, `.muted`, `.pill`, `.quote`; phone-first 340-390pt, zero horizontal scroll, >=44pt touch targets, zero borders/shadows, tabular numbers, no em-dashes, zero external URLs or CDN scripts), `fallback` (concise plain summary <=1 KB UTF-8 shown if WebKit is unavailable), optional `title`, optional `refs` (up to 20 `life:<ref>` read-only refs that `<a href="life:...">` links inside `html` may open on a tap)',
+    since: 5,
+  },
+  /**
    * People he may mean, drawn as faces he taps; a tap sends `<name> (<line>)` as his words, and the same person is
    * named once.
    */
@@ -343,6 +389,13 @@ export const timelineOf = (b: AnswerBlock): TimelineBody | undefined =>
     ? BLOCKS.timeline.body.safeParse(b.body).data
     : undefined;
 
+/** A visual block's body as checked. */
+export type VisualBody = z.infer<(typeof BLOCKS)["visual"]["body"]>;
+
+/** A checked block's visual body, if it is a visual. */
+export const visualOf = (b: AnswerBlock): VisualBody | undefined =>
+  b.kind === "visual" ? BLOCKS.visual.body.safeParse(b.body).data : undefined;
+
 /** The source a block's written values are checked against, if any (a ref, `life:` dropped). */
 export const blockSourceOf = ({ body, kind }: AnswerBlock) =>
   kind === "table" || kind === "document"
@@ -358,6 +411,9 @@ export function blockRefsOf(b: AnswerBlock): string[] {
     return (timelineOf(b)?.items ?? []).flatMap((i) =>
       i.ref ? [i.ref.slice(LIFE.length)] : []
     );
+  }
+  if (b.kind === "visual") {
+    return (visualOf(b)?.refs ?? []).map((r) => r.slice(LIFE.length));
   }
   const from = blockSourceOf(b);
   return from ? [from] : [];

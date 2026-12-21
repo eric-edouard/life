@@ -340,3 +340,64 @@ describe("timeline block's rows", () => {
     ).toStrictEqual({ error: "shape" });
   });
 });
+
+describe("visual block", () => {
+  const VISUAL_CATALOG = 5;
+
+  test("draws on catalog 5 with normalized life: refs, drops on catalog 4, and enforces UTF-8 byte limits", () => {
+    const json = JSON.stringify({
+      fallback: "Coffee 90 THB",
+      html: '<div class="card">Coffee 90 THB</div>',
+      refs: ["matter_aaaaaaaaaaaa", "life:msg:whatsapp|1"],
+      title: "Spending",
+    });
+    expect(parseBlock({ json, kind: "visual" }, 4)).toStrictEqual({
+      error: "kind",
+    });
+    const drawn = parseBlock({ json, kind: "visual" }, VISUAL_CATALOG);
+    expect(drawn).toStrictEqual({
+      body: {
+        fallback: "Coffee 90 THB",
+        html: '<div class="card">Coffee 90 THB</div>',
+        refs: ["life:matter_aaaaaaaaaaaa", "life:msg:whatsapp|1"],
+        title: "Spending",
+      },
+      kind: "visual",
+    });
+    if ("error" in drawn) {
+      throw new Error(drawn.error);
+    }
+    expect(blockRefsOf(drawn)).toStrictEqual([
+      "matter_aaaaaaaaaaaa",
+      "msg:whatsapp|1",
+    ]);
+
+    // Multi-byte UTF-8 > 64,000 bytes is rejected (16,001 * 4 = 64,004 bytes).
+    const bigHtml = JSON.stringify({
+      fallback: "Too big",
+      html: "😀".repeat(16_001),
+    });
+    expect(
+      parseBlock({ json: bigHtml, kind: "visual" }, VISUAL_CATALOG)
+    ).toStrictEqual({
+      error: "shape",
+    });
+
+    // Multi-byte UTF-8 fallback > 1,000 bytes is rejected (501 * 2 = 1,002 bytes).
+    const bigFallback = JSON.stringify({
+      fallback: "é".repeat(501),
+      html: "<p>ok</p>",
+    });
+    expect(
+      parseBlock({ json: bigFallback, kind: "visual" }, VISUAL_CATALOG)
+    ).toStrictEqual({ error: "shape" });
+
+    // Missing fallback is rejected.
+    expect(
+      parseBlock(
+        { json: JSON.stringify({ html: "<p>ok</p>" }), kind: "visual" },
+        VISUAL_CATALOG
+      )
+    ).toStrictEqual({ error: "shape" });
+  });
+});

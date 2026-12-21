@@ -1,0 +1,325 @@
+#if canImport(WebKit)
+    import Foundation
+    import WebKit
+    import os
+
+    /// Shared WebKit configuration, host brand shell, strict CSP/WebRTC lockdown, isolated `.defaultClient` bridges
+    /// and navigation policy for in-thread generative `visual` blocks (used by both the iOS app and macOS Kit tests).
+    @preconcurrency @MainActor
+    public enum RichVisualWebKit {
+        public static let heightHandlerName = "lifeHeight"
+        public static let linkHandlerName = "lifeLink"
+        public static let minHeight: CGFloat = 44
+        public static let maxHeight: CGFloat = 2400
+        public static let contentBlockingIdentifier = "life-rich-visual-network-block-v1"
+
+        /// Engine-level defense in depth: blocks every network scheme (`http`, `https`, `ws`, `wss`, `ftp`).
+        /// WebKit's content-blocker regex engine does not support `|` disjunctions, so each scheme gets its own rule.
+        public static let contentBlockingRulesJSON = """
+            [
+              { "trigger": { "url-filter": "^https?:", "url-filter-is-case-sensitive": false }, "action": { "type": "block" } },
+              { "trigger": { "url-filter": "^wss?:", "url-filter-is-case-sensitive": false }, "action": { "type": "block" } },
+              { "trigger": { "url-filter": "^ftp:", "url-filter-is-case-sensitive": false }, "action": { "type": "block" } }
+            ]
+            """
+
+        /// Strict CSP permitting inline CSS/JS and `data:` media/fonts only; blocks all network, forms, bases, objects, frames.
+        public static let contentSecurityPolicy =
+            "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; connect-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:;"
+
+        /// Injected at `.atDocumentStart` in `.page` before any visual script runs: removes WebRTC / mediaDevices / sendBeacon
+        /// APIs with non-configurable properties so ICE/STUN UDP traffic cannot bypass CSP.
+        public static let webrtcLockdownScript = """
+            (() => {
+              "use strict";
+              const kill = (obj, prop) => {
+                if (!obj) return;
+                try {
+                  Object.defineProperty(obj, prop, {
+                    value: undefined,
+                    writable: false,
+                    enumerable: false,
+                    configurable: false
+                  });
+                } catch (_) {}
+              };
+              const rtcNames = [
+                "RTCPeerConnection",
+                "webkitRTCPeerConnection",
+                "mozRTCPeerConnection",
+                "RTCDataChannel",
+                "RTCSessionDescription",
+                "RTCIceCandidate",
+                "RTCIceTransport",
+                "RTCDtlsTransport",
+                "RTCRtpSender",
+                "RTCRtpReceiver",
+                "RTCRtpTransceiver",
+                "RTCSctpTransport"
+              ];
+              for (const name of rtcNames) {
+                kill(window, name);
+              }
+              kill(navigator, "mediaDevices");
+              kill(navigator, "getUserMedia");
+              kill(navigator, "webkitGetUserMedia");
+              kill(navigator, "sendBeacon");
+            })();
+            """
+
+        /// Injected in `WKContentWorld.defaultClient` (isolated from generated `.page` JS):
+        /// 1. Reports document height changes via `lifeHeight` (unforgeable by page scripts).
+        /// 2. Captures only genuine `event.isTrusted === true` clicks on `<a href="life:...">` and posts to `lifeLink`.
+        public static let isolatedBridgeScript = """
+            (() => {
+              "use strict";
+              const postHeight = () => {
+                const body = document.body;
+                const doc = document.documentElement;
+                if (!body || !doc) return;
+                const root = document.getElementById("life-visual-root");
+                const measured = root
+                  ? Math.ceil(root.getBoundingClientRect().height)
+                  : Math.ceil(Math.max(body.scrollHeight, doc.scrollHeight));
+                if (Number.isFinite(measured) && measured > 0) {
+                  try {
+                    window.webkit.messageHandlers.\(heightHandlerName).postMessage(measured);
+                  } catch (_) {}
+                }
+              };
+              if (typeof ResizeObserver !== "undefined") {
+                const ro = new ResizeObserver(postHeight);
+                if (document.body) ro.observe(document.body);
+                const root = document.getElementById("life-visual-root");
+                if (root) ro.observe(root);
+              }
+              window.addEventListener("load", postHeight);
+              postHeight();
+              setTimeout(postHeight, 0);
+              if (typeof requestAnimationFrame !== "undefined") {
+                requestAnimationFrame(postHeight);
+              }
+              document.addEventListener("click", (ev) => {
+                if (!ev || ev.isTrusted !== true) return;
+                let node = ev.target;
+                while (node && node.nodeType === 1) {
+                  if (node.tagName === "A") {
+                    const href = node.getAttribute("href") || "";
+                    if (href.startsWith("life:")) {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      try {
+                        window.webkit.messageHandlers.\(linkHandlerName).postMessage(href);
+                      } catch (_) {}
+                    }
+                    return;
+                  }
+                  node = node.parentElement;
+                }
+              }, true);
+            })();
+            """
+
+        /// Life brand tokens (matching `assets/brand/tokens.css`, without remote `@import`) + small zero-border micro-kit.
+        private static let brandCSS = """
+            :root {
+              --bg: light-dark(#f3f4f5, #000000);
+              --fg: light-dark(#0d0e11, #fff8ea);
+              --card: light-dark(#e8e9eb, #0b0c0e);
+              --tile: light-dark(#e8e9eb, #111214);
+              --sheet: light-dark(#f3f4f5, #000000);
+              --paper: light-dark(#fbfbfa, #131416);
+              --muted: light-dark(#57544f, #8a867e);
+              --faint: light-dark(#6c6964, #85817a);
+              --line: light-dark(#d8d9dc, #1f2024);
+              --flag: light-dark(#b3412b, #f0896f);
+              --ai: light-dark(#33468f, #9aa8ec);
+              --ok: light-dark(#2c7a4b, #78b88a);
+              --on: light-dark(#f3f4f5, #000000);
+              --sans: "DM Sans", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+              --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+              --tint: color-mix(in srgb, var(--fg) 10%, transparent);
+              --glass: color-mix(in srgb, var(--fg) 14%, transparent);
+              --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+              --control-radius: 12px;
+              --block-radius: 18px;
+              --panel-radius: 22px;
+              --text-thread-body: 17px;
+              --text-header: 19px;
+              --text-title: 16px;
+              --text-body: 15px;
+              --text-line: 13.5px;
+              --text-heading: 13px;
+              --text-meta: 11.5px;
+              --scale: 1;
+              color-scheme: light dark;
+            }
+            :root[data-theme="light"] { color-scheme: light; }
+            :root[data-theme="dark"] { color-scheme: dark; }
+            *, *::before, *::after { box-sizing: border-box; }
+            html, body {
+              margin: 0;
+              padding: 0;
+              background: transparent;
+              color: var(--fg);
+              font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+              font-size: calc(var(--text-body) * var(--scale));
+              line-height: 1.42;
+              -webkit-text-size-adjust: 100%;
+              overflow-x: hidden;
+            }
+            #life-visual-root { width: 100%; overflow-x: hidden; }
+            h1, h2, h3 { font-family: var(--sans); margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+            p { margin: 0; }
+            a { color: var(--ai); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+            button {
+              font: inherit;
+              color: inherit;
+              background: var(--tint);
+              border: 0;
+              border-radius: 999px;
+              padding: 10px 16px;
+              min-height: 44px;
+              cursor: pointer;
+              -webkit-tap-highlight-color: transparent;
+              user-select: none;
+            }
+            .card { background: var(--card); border-radius: var(--block-radius); padding: 16px; border: 0; box-shadow: none; }
+            .tile { background: var(--tile); border-radius: var(--control-radius); padding: 12px; border: 0; }
+            .stack { display: flex; flex-direction: column; gap: 10px; }
+            .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+            .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+            .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+            .muted { color: var(--muted); font-size: calc(var(--text-line) * var(--scale)); }
+            .meta { color: var(--faint); font-size: calc(var(--text-meta) * var(--scale)); }
+            .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--tint); font-size: calc(var(--text-heading) * var(--scale)); font-weight: 600; }
+            .quote { border-left: 2px solid var(--line); padding-left: 12px; color: var(--muted); }
+            .flag { color: var(--flag); }
+            .ai { color: var(--ai); }
+            .ok { color: var(--ok); }
+            """
+
+        /// Compiles the fail-closed network-blocking `WKContentRuleList`.
+        public static func compileBlockingRules(
+            identifier: String = contentBlockingIdentifier
+        ) async -> WKContentRuleList? {
+            guard let store = WKContentRuleListStore.default() else { return nil }
+            do {
+                return try await store.compileContentRuleList(
+                    forIdentifier: identifier,
+                    encodedContentRuleList: contentBlockingRulesJSON
+                )
+            } catch {
+                Logger(subsystem: "com.ericedouard.life", category: "rich-visual")
+                    .error("Failed to compile rich-visual content rules: \(String(describing: type(of: error)))")
+                return nil
+            }
+        }
+
+        /// Wraps a model HTML fragment inside the host brand shell with strict CSP.
+        public static func wrappedHTML(
+            fragment: String,
+            isDark: Bool,
+            textScale: Double = 1.0,
+            fontFaceCSS: String = ""
+        ) -> String {
+            let theme = isDark ? "dark" : "light"
+            let safeScale = textScale.isFinite && textScale > 0 ? min(max(textScale, 0.75), 2.5) : 1.0
+            return """
+                <!doctype html>
+                <html lang="en" data-theme="\(theme)">
+                <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+                <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy)">
+                <style>
+                \(fontFaceCSS)
+                \(brandCSS)
+                :root { --scale: \(safeScale); }
+                </style>
+                </head>
+                <body><div id="life-visual-root">\(fragment)</div></body>
+                </html>
+                """
+        }
+
+        /// Builds a fresh per-visual isolated `WKWebViewConfiguration`.
+        public static func makeConfiguration(
+            contentRuleList: WKContentRuleList,
+            heightHandler: any WKScriptMessageHandler,
+            linkHandler: any WKScriptMessageHandler
+        ) -> WKWebViewConfiguration {
+            let configuration = WKWebViewConfiguration()
+            // Fresh ephemeral store per visual prevents cross-visual in-memory state sharing.
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+            #if os(iOS)
+                configuration.allowsInlineMediaPlayback = false
+                configuration.mediaTypesRequiringUserActionForPlayback = .all
+            #endif
+            configuration.userContentController.add(contentRuleList)
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: webrtcLockdownScript,
+                    injectionTime: .atDocumentStart,
+                    forMainFrameOnly: false,
+                    in: .page
+                )
+            )
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: isolatedBridgeScript,
+                    injectionTime: .atDocumentEnd,
+                    forMainFrameOnly: true,
+                    in: .defaultClient
+                )
+            )
+            configuration.userContentController.add(
+                heightHandler, contentWorld: .defaultClient, name: heightHandlerName)
+            configuration.userContentController.add(linkHandler, contentWorld: .defaultClient, name: linkHandlerName)
+            return configuration
+        }
+
+        /// Allows ONLY the initial `about:blank` main-frame load; cancels every other navigation unconditionally
+        /// (including `life:*`, `http`, `https`, `file`, `data`, `blob`, `javascript`, subframes and meta refresh).
+        public static func decidePolicy(
+            for navigationAction: WKNavigationAction
+        ) -> WKNavigationActionPolicy {
+            guard let targetFrame = navigationAction.targetFrame,
+                targetFrame.isMainFrame,
+                navigationAction.navigationType == .other,
+                let url = navigationAction.request.url,
+                url.absoluteString == "about:blank"
+            else {
+                return .cancel
+            }
+            return .allow
+        }
+
+        /// Validates and clamps a height message posted from `WKContentWorld.defaultClient`.
+        public static func validatedHeight(from body: Any) -> CGFloat? {
+            if body is Bool { return nil }
+            guard let number = body as? NSNumber else { return nil }
+            let raw = number.doubleValue
+            guard raw.isFinite, raw > 0 else { return nil }
+            return min(max(CGFloat(raw), minHeight), maxHeight)
+        }
+
+        /// Validates a `life:` link posted from `WKContentWorld.defaultClient`'s trusted click listener against
+        /// the server-validated read-only `allowedRefs` set.
+        public static func validatedLifeURL(from body: Any, allowedRefs: Set<String>) -> URL? {
+            guard let raw = body as? String, raw.hasPrefix("life:") else { return nil }
+            let bare = String(raw.dropFirst(5))
+            guard !bare.isEmpty, allowedRefs.contains(bare) else { return nil }
+            return URL(string: "life:\(bare)")
+        }
+
+        /// Script evaluated in `.defaultClient` to switch theme & text scale without reloading the WebView.
+        public static func themeUpdateScript(isDark: Bool, textScale: Double) -> String {
+            let theme = isDark ? "dark" : "light"
+            let safeScale = textScale.isFinite && textScale > 0 ? min(max(textScale, 0.75), 2.5) : 1.0
+            return
+                "document.documentElement.dataset.theme='\(theme)';document.documentElement.style.setProperty('--scale','\(safeScale)');"
+        }
+    }
+#endif

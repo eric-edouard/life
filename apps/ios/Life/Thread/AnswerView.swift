@@ -8,6 +8,8 @@ struct AnswerView: View {
     let actions: BlockActions
     /// It just landed: its parts arrive one after another, each from blur.
     var arrives = false
+    /// Only explicit live-chat/preview consumers execute `visual` blocks; others render `visual.fallback`.
+    var allowsVisual = false
 
     @Environment(\.designCatalog) private var catalog
     @Environment(\.openURL) private var openURL
@@ -30,6 +32,15 @@ struct AnswerView: View {
                         BlockView(block: .timeline(timeline), actions: actions)
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
                         if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
+                    case .block(.visual(let visual)):
+                        if allowsVisual {
+                            BlockView(block: .visual(visual), actions: actions)
+                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
+                            if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
+                        } else {
+                            MarkdownView(text: visual.fallback, isAnswer: true)
+                                .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
+                        }
                     case .block(let block): BlockView(block: block, actions: actions)
                     }
                 }

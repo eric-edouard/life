@@ -23,6 +23,7 @@ import {
   flush,
   setup,
 } from "../test-support/test-agent-service";
+import { checkedTextOf } from "./main-session-lines";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act
 // already there. Made-up matters, receipts and words.
@@ -459,4 +460,53 @@ test("a short answer can lead as a heading, with evidence and public verificatio
   expect(brief).toContain(
     "A question about a Matter leaves it, its drafts and its waits as they are"
   );
+});
+
+describe("visual block", () => {
+  test("streams visual blocks with verified refs kept, unverified refs dropped, and handles checkedTextOf", async () => {
+    const refs = spyOn(findRefs, "readRefsProblem").mockImplementation(
+      async (list) =>
+        list.includes("msg:whatsapp|bad") ? "not found" : undefined
+    );
+    try {
+      const payload = {
+        fallback: "Coffee 90 THB",
+        html: '<div class="card"><a href="life:msg:whatsapp|ok">Coffee</a> 90 THB</div>',
+        refs: ["life:msg:whatsapp|ok", "life:msg:whatsapp|bad"],
+        title: "Spending",
+      };
+      const expectedBody = {
+        fallback: "Coffee 90 THB",
+        html: '<div class="card"><a href="life:msg:whatsapp|ok">Coffee</a> 90 THB</div>',
+        refs: ["life:msg:whatsapp|ok"],
+        title: "Spending",
+      };
+      const { answer, lines } = await asked("Show my coffee spend", (r) => {
+        const text = `Here is your breakdown.\n${fenced("visual", payload)}`;
+        for (let i = 0; i < text.length; i += 11) {
+          t.fake.hear(r, { kind: "words", text: text.slice(i, i + 11) });
+        }
+      });
+      expect(lines.filter((l) => l.kind === "block")).toEqual([
+        { block: expectedBody, kind: "block", type: "visual" },
+      ]);
+      expect(answer).toMatchObject({
+        kind: "reply",
+        refs: ["msg:whatsapp|ok"],
+        text: `Here is your breakdown.\n${fenced("visual", expectedBody)}`.trim(),
+      });
+
+      // Also verify non-streaming checkedTextOf (used by follow-ups & delegated late replies).
+      const late = await checkedTextOf(
+        t.agentService.db,
+        `Late update.\n${fenced("visual", payload)}`
+      );
+      expect(late.refs).toEqual(["msg:whatsapp|ok"]);
+      expect(late.text).toBe(
+        `Late update.\n${fenced("visual", expectedBody)}`.trim()
+      );
+    } finally {
+      refs.mockRestore();
+    }
+  });
 });

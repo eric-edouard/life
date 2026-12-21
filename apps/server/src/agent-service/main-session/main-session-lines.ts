@@ -11,6 +11,7 @@ import type {
   AnswerBlock,
   FencedBlock,
   TimelineBody,
+  VisualBody,
 } from "../../wire/answer-blocks";
 import {
   blockRefsOf,
@@ -20,6 +21,7 @@ import {
   tableLastColumnSumOf,
   timelineOf,
   valueProblemOf,
+  visualOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import type { Update } from "../runtimes/contract";
@@ -97,7 +99,22 @@ export const checkedBlockOf = (
     why: `check: ${errorOf(e).error}`,
   }));
 
-/** A timeline's rows, each `ref` among `dropped` (`life:` dropped) taken off its row; the row stays. */
+/** A visual's body with any `ref` among `dropped` (`life:` dropped) removed from its allowed `refs`; the visual stays. */
+const visualWithoutRefsOf = (
+  body: VisualBody,
+  dropped: string[]
+): VisualBody => {
+  if (!body.refs) {
+    return body;
+  }
+  const gone = new Set(dropped);
+  const kept = body.refs.filter((r) => !gone.has(r.slice("life:".length)));
+  if (kept.length === 0) {
+    const { refs: _gone, ...rest } = body;
+    return rest;
+  }
+  return { ...body, refs: kept };
+};
 const timelineWithoutRefsOf = (
   body: TimelineBody,
   dropped: string[]
@@ -152,20 +169,23 @@ async function readBlockCheck(
   };
   const bad = await Promise.all(all.map(isBad));
   const isList = b.kind === "items" || b.kind === "pictures";
-  // A list fails only when none of its refs opens; a timeline never fails on refs (each row stands without its ref).
+  // A list fails only when none of its refs opens; a timeline or visual never fails on refs (unverified refs are dropped).
   const isRefusedOnRefs = isList
     ? bad.every(Boolean) && all.length > 0
-    : b.kind !== "timeline" && bad.some(Boolean);
+    : b.kind !== "timeline" && b.kind !== "visual" && bad.some(Boolean);
   if (isRefusedOnRefs) {
     return { why: "refs" };
   }
   const dropped = all.filter((_, i) => bad[i]);
   const timeline = timelineOf(b);
+  const visual = visualOf(b);
   let block: AnswerBlock = b;
   if (isList) {
     block = { ...b, body: (b.body as string[]).filter((_, i) => !bad[i]) };
   } else if (timeline) {
     block = { ...b, body: timelineWithoutRefsOf(timeline, dropped) };
+  } else if (visual) {
+    block = { ...b, body: visualWithoutRefsOf(visual, dropped) };
   }
   const from = blockSourceOf(b);
   if (!from) {

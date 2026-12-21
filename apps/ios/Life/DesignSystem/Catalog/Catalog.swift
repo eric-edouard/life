@@ -387,6 +387,21 @@ struct CatalogView: View {
             },
             Sample("WhichPersonBlock", model: .which_person) { WhichPersonBlock(people: Self.people) },
             Sample("TimelineBlock", model: .timeline) { timelineSamples },
+            Sample("RichVisualView", model: .visual) {
+                RichVisualView(
+                    visual: LifeBlock.Visual(
+                        html: """
+                            <div class="card stack">
+                              <div class="row"><h3>This week</h3><span class="pill num">330 THB</span></div>
+                              <div class="row"><span>Coffee</span><span class="num muted">90 THB</span></div>
+                              <div class="row"><span>Lunch</span><span class="num muted">240 THB</span></div>
+                            </div>
+                            """,
+                        fallback: "Coffee 90 THB, Lunch 240 THB (Total 330 THB).",
+                        title: "This week"
+                    )
+                )
+            },
             Sample("SettingRow", model: .settings) { settingRows },
             Sample("SettingName") {
                 SettingName(title: "Ask ahead", info: Self.settingsSample.first?.info)

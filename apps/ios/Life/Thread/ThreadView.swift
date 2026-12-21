@@ -445,17 +445,20 @@ private struct EntryView: View {
                     WriteReceiptRow(receipt: receipt)
                 }
                 if entry.answer != nil {
-                    AnswerView(parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed)
-                        // A long press selects his words in place; his reaction is in the selection's menu.
-                        .selectionMenu { _ in
-                            [
-                                UIMenu(
-                                    title: "React", options: .displayInline,
-                                    children: Self.reactions.map { e in
-                                        UIAction(title: e) { _ in react(e) }
-                                    })
-                            ]
-                        }
+                    AnswerView(
+                        parts: thread.parts(of: entry), actions: actions, arrives: wasLive && !wasStreamed,
+                        allowsVisual: true
+                    )
+                    // A long press selects his words in place; his reaction is in the selection's menu.
+                    .selectionMenu { _ in
+                        [
+                            UIMenu(
+                                title: "React", options: .displayInline,
+                                children: Self.reactions.map { e in
+                                    UIAction(title: e) { _ in react(e) }
+                                })
+                        ]
+                    }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -563,7 +566,7 @@ private struct LateReplyView: View {
             }
             .buttonStyle(.plain)
             if let text = late.answer {
-                AnswerView(parts: AnswerPart.parts(of: text), actions: actions)
+                AnswerView(parts: AnswerPart.parts(of: text), actions: actions, allowsVisual: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

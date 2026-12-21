@@ -33,7 +33,7 @@ Use Life's approved tokens (`Palette`, `Metrics`, `Typography`, `Glyph`, `PillSt
 - **Messaging tab:** Messaging's chats are his real chats; they match their native network look (`ChatLook`), with no field until the chat's own composer; draft notifications (`"Draft for X is ready"`) land straight on that chat through a skeleton (messages never notify).
 - **Cards:** question or verb-first title, what/why/consequence, one full-width primary action, equal secondary pills, ≤3-word sentence-case button labels, never show agent/model/system names. Quoted messages use a quiet muted left bar with a muted source row beneath (channel mark, who, channel, day, open mark). Card rhythm: 8 pt within a control group, 12 pt from draft to right-aligned chips, 24 pt between sections.
 - **Copy & follow-ups:** direct, zero-fluff copy; never use em dashes (`—`) or en dashes (`–`) in user-facing UI text; control line breaks intentionally on centered titles/captions; be explicit that Life on Mac lives in the menu bar. Show 2–3 useful follow-ups only under latest answer; no rotating empty-field suggestions.
-- Semantic blocks only: `document`, `items`, `phrase`, `pictures`, `place`, `question`, `settings`, `table`, `timeline`, `which_person`.
+- Semantic blocks only: `document`, `items`, `phrase`, `pictures`, `place`, `question`, `settings`, `table`, `timeline`, `visual`, `which_person`.
 - **Verification & variants:** follow `.claude/rules/surfaces.md` for live light/dark checks and the independent visual review loop (never commit personal data or screenshots). Review UI/design changes with the owner before building; A/B/C variants must be real structural differences, never alignment-only tweaks.
 
 ## Lookup
