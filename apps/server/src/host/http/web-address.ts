@@ -471,8 +471,13 @@ function takeAsOrigin(origin: string, previous?: string) {
   });
 }
 
-const coversNames = (pem: string, names: string[]): boolean =>
-  certificateCoversNames(pem, readFileSync(TLS_KEY), names);
+const coversNames = (pem: string, names: string[]): boolean => {
+  try {
+    return certificateCoversNames(pem, readFileSync(TLS_KEY), names);
+  } catch {
+    return false;
+  }
+};
 
 // The pending choice survives a lost reply and a crash between certificate and settings writes.
 function changeAddress(name: string) {
