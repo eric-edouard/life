@@ -158,7 +158,7 @@ const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
         }),
       });
 
-/** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
+/** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger, and whether someone else spoke in between. */
 const spokenOf = (a: LedgerEntry) => {
   const { conversation, trigger, turns } = a.after;
   const turn = Array.isArray(turns) ? turns[0] : undefined;
@@ -169,9 +169,13 @@ const spokenOf = (a: LedgerEntry) => {
         ? ("continuation" as const)
         : ("wake" as const);
   const at = localTime(a.instruction?.at ?? a.at);
+  // Someone else spoke between his words (`hear-wake-words.ts`): only that fact, never their words.
+  const between = a.after.interjected === true && {
+    interjected: true as const,
+  };
   return typeof conversation === "string" && typeof turn === "number"
-    ? { at, conversation, trigger: how, turn }
-    : { at, trigger: how };
+    ? { at, conversation, ...between, trigger: how, turn }
+    : { at, ...between, trigger: how };
 };
 
 /** What he sees on a spoken ask said before his requests-only boundary (`ownerWorkSince`). */

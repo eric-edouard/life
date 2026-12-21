@@ -301,6 +301,15 @@ test("a pendant press reaches the main session as a press: his words just before
   expect(lineOf("wake")).toContain(
     'His words, spoken to Life via always-on pendant ("hey Life", said 10:42): "Book the usual table"'
   );
+  // Case hey-life-interjection-keeps-his-words: only that someone else spoke, never their words.
+  expect(
+    messageOf(db, {
+      spoken: { at: "10:42", interjected: true, trigger: "wake" },
+      words: "Book the usual table",
+    }).text
+  ).toContain(
+    'His words, spoken to Life via always-on pendant ("hey Life", said 10:42) (someone else spoke in between: their words are left out, and what he said after may be meant for them): "Book the usual table"'
+  );
 });
 
 test("a wake carries the speech on both sides without calling it all an instruction", () => {

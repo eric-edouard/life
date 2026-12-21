@@ -21,7 +21,8 @@ import {
 import { ask, readAskForRef } from "../owner-requests/asks";
 import { NAMING_MS } from "./hearing-queue";
 
-// Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
+// Hears "hey Life" in his recorded speech: his turns that follow are a span (someone else's words in between are left
+// out and end nothing; the ask says only that someone spoke, `interjected`). Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to
 // one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`). No model call: the two words wake it, and the agent judges the rest.
 
@@ -89,9 +90,71 @@ const overlapsWakeRange = (
 const isWakeMarkedLeadingName = (t: Turn): boolean =>
   t.who !== "other" && LEADING_NAME.test(t.text) && overlapsWakeRange(t);
 
+/** Another speaker's turn that wakes Life ("hey Life", or the name over the phone's wake mark): it ends his ask. */
+const isOthersWake = (t: Turn): boolean =>
+  t.who === "other" &&
+  (wakeWords(t).length > 0 ||
+    (LEADING_NAME.test(t.text) && overlapsWakeRange(t)));
+
+/**
+ * The span of an ask opened at turn `i`: his and unattributed turns after it, until one that `isCut`, another speaker's
+ * wake or a pause over `ASK_JOIN_GAP_MS` since the last turn it took. Someone else's turn in between is left out and ends
+ * nothing: his ask goes on after it (`interjected` once one came before a turn it took).
+ */
+const spanFrom = (
+  turns: readonly Turn[],
+  i: number,
+  isCut: (n: Turn, k: number) => boolean
+) => {
+  const first = turns[i];
+  if (!first) {
+    return undefined;
+  }
+  const taken = [i];
+  let last = first;
+  let skipped = false;
+  let interjected = false;
+  for (let k = i + 1; k < turns.length; k += 1) {
+    const n = turns[k];
+    if (
+      !n ||
+      Date.parse(n.at) - Date.parse(last.end) > ASK_JOIN_GAP_MS ||
+      isOthersWake(n)
+    ) {
+      break;
+    }
+    if (n.who === "other") {
+      skipped = true;
+      continue;
+    }
+    if (isCut(n, k)) {
+      break;
+    }
+    taken.push(k);
+    last = n;
+    interjected ||= skipped;
+  }
+  const span = taken.flatMap((k) => turns[k] ?? []);
+  return {
+    at: first.at,
+    ...(interjected && { interjected: true as const }),
+    quote: span
+      .map((s) => s.text.trim())
+      .filter(Boolean)
+      .join(" "),
+    ref: first.ref,
+    timing: {
+      arrived: span.reduce((a, s) => (s.seen > a ? s.seen : a), first.seen),
+      ended: last.end,
+    },
+    turns: taken,
+  };
+};
+
 /**
  * The spans in a conversation's turns (all of them, in order, so the indexes are `fetch --from-turn`'s), woken at or
- * after `from`: candidate wake and follow-up turns until another speaker, a 15 s pause or a new wake.
+ * after `from`: candidate wake and follow-up turns until another speaker's wake, a 15 s pause since his last turn or a
+ * new wake; another speaker's words in between are left out (`spanFrom`).
  * Unnamed turns stay in the candidate for verification before dispatch.
  */
 export const spansIn = (turns: Turn[], from: string) =>
@@ -107,29 +170,15 @@ export const spansIn = (turns: Turn[], from: string) =>
       return [];
     }
     const isSplitRoot = wakeOf(t) === undefined && isSplitWake(t, turns[i + 1]);
-    const rest = turns.slice(i + 1);
-    const cut = rest.findIndex(
+    const span = spanFrom(
+      turns,
+      i,
       (n, k) =>
-        n.who === "other" ||
         wakeOf(n) !== undefined ||
-        isSplitWake(n, rest[k + 1]) ||
-        (!(isSplitRoot && k === 0) && isWakeMarkedLeadingName(n)) ||
-        Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > ASK_JOIN_GAP_MS
+        isSplitWake(n, turns[k + 1]) ||
+        (!(isSplitRoot && k === i + 1) && isWakeMarkedLeadingName(n))
     );
-    const span = turns.slice(i, cut === -1 ? turns.length : i + 1 + cut);
-    return [
-      {
-        at: t.at,
-        confidence,
-        quote: span.map((s) => s.text.trim()).join(" "),
-        ref: t.ref,
-        timing: {
-          arrived: span.reduce((a, s) => (s.seen > a ? s.seen : a), t.seen),
-          ended: (span.at(-1) ?? t).end,
-        },
-        turns: span.map((_, k) => i + k),
-      },
-    ];
+    return span ? [{ ...span, confidence }] : [];
   });
 
 /**
@@ -156,24 +205,29 @@ const isBareGreeting = (quote: string) =>
     .replace(LEADING_NAME, "")
     .replaceAll(/[\s.,!?;:'"()-]+/g, "").length === 0;
 
-/** Replay can start inside a multi-turn ask. Skip only its already heard owner
- * turns, respecting the same speaker, press and pause boundaries in both directions. */
+/** Replay can start inside a multi-turn ask. Skip only its already heard owner turns, respecting the same speaker,
+ * press and pause boundaries in both directions; another speaker's turn without a wake ends nothing (`spanFrom`). */
 const continuationStart = (
   turns: readonly Turn[],
   conversation: string,
   firstAtFrom: number
 ): number | undefined => {
+  let next = turns[firstAtFrom];
+  let latest: Turn | undefined;
   for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
     const prev = turns[i];
-    const next = turns[i + 1];
+    if (!prev || !next || isOthersWake(prev)) {
+      return undefined;
+    }
+    if (prev.who === "other") continue;
     if (
-      !prev ||
-      !next ||
       prev.who !== "me" ||
       Date.parse(next.at) - Date.parse(prev.end) > ASK_JOIN_GAP_MS
     ) {
       return undefined;
     }
+    latest ??= prev;
+    next = prev;
     const prior = readAskForRef(prev.ref);
     if (!prior) continue;
     if (
@@ -186,17 +240,19 @@ const continuationStart = (
     const priorEnded = prior.timing?.ended ?? "";
     if (priorEnded === "") return firstAtFrom;
     const end = Date.parse(priorEnded);
+    let before = latest;
     for (let j = firstAtFrom; j < turns.length; j += 1) {
       const t = turns[j];
-      const before = turns[j - 1];
       if (
         !t ||
-        !before ||
-        Date.parse(t.at) - Date.parse(before.end) > ASK_JOIN_GAP_MS
+        Date.parse(t.at) - Date.parse(before.end) > ASK_JOIN_GAP_MS ||
+        isOthersWake(t)
       )
         return undefined;
+      if (t.who === "other") continue;
       if (Date.parse(t.end) > end) return j;
       if (t.who !== "me" || readAskForRef(t.ref)) return undefined;
+      before = t;
     }
     return undefined;
   }
@@ -205,7 +261,8 @@ const continuationStart = (
 
 /**
  * Continuation span for turns starting at `firstAtFrom` when he kept speaking after a fast-cut
- * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= ASK_JOIN_GAP_MS).
+ * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= ASK_JOIN_GAP_MS), or after someone
+ * else spoke in between (`interjected`, their words left out).
  * Excludes any turn with wake words (including unattributed misheard wakes like "hey live") so the
  * misheard-wake naming safeguard is never bypassed.
  */
@@ -220,37 +277,23 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
   ) {
     return undefined;
   }
-  const rest = turns.slice(firstAtFrom + 1);
-  const cut = rest.findIndex(
-    (n, k) =>
-      n.who === "other" ||
-      wakeWords(n).length > 0 ||
-      isSplitWake(n, rest[k + 1]) ||
-      isWakeMarkedLeadingName(n) ||
-      Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) >
-        ASK_JOIN_GAP_MS
-  );
-  const span = turns.slice(
+  const span = spanFrom(
+    turns,
     firstAtFrom,
-    cut === -1 ? turns.length : firstAtFrom + 1 + cut
+    (n, k) =>
+      wakeWords(n).length > 0 ||
+      isSplitWake(n, turns[k + 1]) ||
+      isWakeMarkedLeadingName(n)
   );
-  const quote = span
-    .map((s) => s.text.trim())
-    .filter(Boolean)
-    .join(" ");
-  if (quote.length === 0) {
+  if (!span || span.quote.length === 0) {
     return undefined;
   }
+  const interjected =
+    span.interjected === true || turns[firstAtFrom - 1]?.who === "other";
   return {
-    at: first.at,
+    ...span,
     confidence: "high" as const,
-    quote,
-    ref: first.ref,
-    timing: {
-      arrived: span.reduce((a, s) => (s.seen > a ? s.seen : a), first.seen),
-      ended: (span.at(-1) ?? first).end,
-    },
-    turns: span.map((_, k) => firstAtFrom + k),
+    ...(interjected && { interjected: true as const }),
   };
 };
 
@@ -490,6 +533,7 @@ export const hear = async (
         agent: AGENT_SERVICE_ID,
         confidence: cont.confidence,
         conversation,
+        ...(cont.interjected && { interjected: true }),
         trigger: "continuation",
         turns: cont.turns,
       },
@@ -506,6 +550,7 @@ export const hear = async (
         agent: AGENT_SERVICE_ID,
         confidence: a.confidence,
         conversation,
+        ...(a.interjected && { interjected: true }),
         turns: a.turns,
         ...markOfTurns(turns, a.turns),
       },

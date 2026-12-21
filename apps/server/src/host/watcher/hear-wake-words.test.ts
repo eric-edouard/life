@@ -131,7 +131,7 @@ test("his own “hey Live” is lifelog mishearing “hey Life”: a low ask, ne
   ]);
 });
 
-test("an ask runs over his following turns until another speaker, a 15 s pause or a new wake", (): void => {
+test("an ask runs over his following turns, past another speaker's words, until a 15 s pause or a new wake", (): void => {
   const turns = [
     turn(0, "other", "what should we do?"),
     turn(5, "me", "Hey, Life."),
@@ -144,10 +144,11 @@ test("an ask runs over his following turns until another speaker, a 15 s pause o
     turn(126, "me", "too late for the ask"),
     turn(130, "me", "hey Life, one more"),
     turn(135, "unknown", "and an unnamed turn"),
-    turn(140, "other", "someone else ends his ask"),
+    turn(140, "other", "someone else after his ask"),
   ];
   expect(spansIn(turns, "").map((a) => [a.turns, a.quote])).toStrictEqual([
-    [[1, 2, 3], "Hey, Life. find a flight to Oslo for Friday"],
+    // "and a hotel" is someone else's: left out, and his "not this one" 10 s after his last turn goes on.
+    [[1, 2, 3, 5], "Hey, Life. find a flight to Oslo for Friday not this one"],
     [[6, 7], "hey life, remind me to call mum"],
     [[9, 10], "hey Life, one more and an unnamed turn"],
   ]);
@@ -621,7 +622,7 @@ test("continuing after a 2 s pause on a fast-cut wake fires continuation asks wi
       },
     ]);
 
-    // Bystander between wake and owner's reply blocks continuation.
+    // A bystander between his wake and his next words is left out; his words still join (case hey-life-interjection-keeps-his-words).
     apply(
       store,
       pageFixture({
@@ -677,8 +678,9 @@ test("continuing after a 2 s pause on a fast-cut wake fires continuation asks wi
       "Hey Life, I want to review the launch",
       "specifically the landing page copy",
       "and also check the pricing table",
-      "Hey Life, check my flights",
+      "Hey Life, check my flights Yeah sure one sec",
     ]);
+    expect(readTasks().at(-1)?.ask.after.interjected).toBe(true);
   } finally {
     server.close();
     await rm(LEDGER, { force: true });

@@ -362,7 +362,11 @@ for (const speaker of ["owner", "unknown", "unverified correction"] as const) {
           ask.after.wakeStart,
         ])
       ).toEqual([
-        [speaker === "owner" ? "Hé Life, check Lyon non, Lille" : "", iso(2)],
+        // The guest's "background" is left out; his "unrelated" 2 s later is still his ask.
+        [
+          speaker === "owner" ? "Hé Life, check Lyon non, Lille unrelated" : "",
+          iso(2),
+        ],
       ]);
     } finally {
       store.db.close();
