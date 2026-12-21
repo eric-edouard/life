@@ -70,7 +70,7 @@ export const S = {
   folders: [],
   hasBackup: false,
   ints: [],
-  keepsAwake: true,
+  keepsAwake: globalThis.sessionStorage?.getItem("keepsAwake") !== "false",
   key: "",
   langs: {},
   link: "",

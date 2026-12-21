@@ -189,7 +189,7 @@ internal struct SetupRenderedUITests {
             return (0, "{}", "")
         }
         let setup: Setup = .init(
-            supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "ai")
+            supervisor: supervisor, step: .ai, host: host, gateway: { RenderedAddressGateway { true } })
         defer { setup.pause() }
         await setup.refresh()
         setup.name = "Ada Example"

@@ -955,9 +955,11 @@ test.skipIf(!browser)(
       await page.locator("#phone").fill("");
       await page.locator("#go", { hasText: "That’s me" }).waitFor();
 
-      // Turn Always On off and verify init receives --never-sleep false.
+      // Turn Always On off, advance to AI, reload the browser tab, and verify init STILL receives --never-sleep false.
       await page.locator("[data-never-sleep]").uncheck();
       await page.locator("#go").click();
+      await page.locator('[data-ai="claude"]').waitFor();
+      await page.reload();
       await page.locator('[data-ai="claude"]').click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(initCommands).toHaveLength(1);

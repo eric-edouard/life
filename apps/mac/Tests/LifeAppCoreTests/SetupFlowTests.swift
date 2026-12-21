@@ -64,8 +64,8 @@ struct SetupReplayGateway: WebAddressGateway {
     let defaults: UserDefaults
     let supervisor: Supervisor
 
-    init(started: Bool = true, paired: Bool = false) throws {
-        info = try answer(started: started, paired: paired, wanted: [])
+    init(started: Bool = true, paired: Bool = false, fullDiskAccess: Bool? = true) throws {
+        info = try answer(started: started, paired: paired, wanted: [], fullDiskAccess: fullDiskAccess)
         let suite = "setup-flow-\(UUID().uuidString)"
         defaults = try #require(UserDefaults(suiteName: suite))
         defaults.removePersistentDomain(forName: suite)
@@ -88,6 +88,7 @@ struct SetupReplayGateway: WebAddressGateway {
 
     func setup(
         step: SetupStep? = nil, gateway: any WebAddressGateway = SetupReplayGateway(),
+        pageID: String? = nil,
         streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
     ) -> Setup {
         Setup(
@@ -122,7 +123,8 @@ struct SetupReplayGateway: WebAddressGateway {
                     // The 3 s after a pairing passes at once; the code's 5 minutes don't pass in a test.
                     if wait > .seconds(10) { try await Task.sleep(for: wait) }
                 }),
-            gateway: { gateway })
+            gateway: { gateway },
+            pageID: pageID)
     }
 }
 
@@ -785,10 +787,11 @@ func secondarySetupFailuresSurface() async throws {
 }
 
 @MainActor @Test("phone validation stays inline on You and init receives a cleaned valid number")
-func phoneValidationStaysOnYou() throws {
+func phoneValidationStaysOnYou() async throws {
     let replay = try Replay(started: false)
     let setup = replay.setup()
     defer { replay.supervisor.stop() }
+    await setup.refresh()
     setup.name = "Sam"
     setup.ai = .claude
     for invalid in ["06123456", "+12", "not a phone"] {
@@ -1635,4 +1638,52 @@ internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
         #expect(!setup.canGoBack)
         #expect(setup.progressSteps.isEmpty)
     }
+}
+
+@MainActor
+@Test("pre-init URL scheme cannot bypass required Full Disk Access or YouStep; Always On OFF survives Quit & Reopen")
+internal func preInitDeepLinkAndAlwaysOnPersistence() async throws {
+    let catalog = try setupCatalog()
+    let firstRun = SetupStep.firstRun(catalog)
+    // 1. Pure navigation rule refuses explicit jump to .ai while .fullDiskAccess is still unanswered.
+    let liveWithFDA = SetupStep.live(firstRun: firstRun, explicit: .ai) { _ in false }
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: liveWithFDA) == .fullDiskAccess)
+
+    // 2. Opening life-setup://ai before init with Full Disk Access missing clamps to .fullDiskAccess and refuses init.
+    let missingFDA = try Replay(started: false, fullDiskAccess: false)
+    defer { missingFDA.supervisor.stop() }
+    let blockedSetup = missingFDA.setup(pageID: "ai")
+    defer { blockedSetup.pause() }
+    await blockedSetup.refresh()
+    #expect(blockedSetup.step == .fullDiskAccess)
+    blockedSetup.ai = .claude
+    #expect(blockedSetup.aiCommand == nil)
+    await blockedSetup.pick(.claude)
+    #expect(!missingFDA.ran.contains { $0.first == "init" })
+
+    // 3. With Full Disk Access granted before init, life-setup://ai still lands on YouStep so Always On is disclosed.
+    let withFDA = try Replay(started: false, fullDiskAccess: true)
+    defer { withFDA.supervisor.stop() }
+    let disclosedSetup = withFDA.setup(pageID: "ai")
+    defer { disclosedSetup.pause() }
+    await disclosedSetup.refresh()
+    #expect(disclosedSetup.step == .you)
+
+    // 4. Turn Always On OFF on YouStep, advance to AI, Quit & Reopen (new Setup sharing UserDefaults): keepsAwake stays false.
+    disclosedSetup.name = "Sample Owner"
+    disclosedSetup.keepsAwake = false
+    disclosedSetup.advance()
+    #expect(disclosedSetup.step == .ai)
+    disclosedSetup.pause()
+
+    let reopened = withFDA.setup()
+    defer { reopened.pause() }
+    await reopened.refresh()
+    #expect(reopened.step == .ai)
+    #expect(reopened.keepsAwake == false)
+    await reopened.pick(.claude)
+    let initRun = try #require(withFDA.ran.first { $0.first == "init" })
+    let nsIndex = try #require(initRun.firstIndex(of: "--never-sleep"))
+    #expect(initRun[nsIndex + 1] == "false")
+    #expect(!withFDA.ran.contains { $0 == ["settings", "never-sleep", "grant"] })
 }

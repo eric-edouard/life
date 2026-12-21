@@ -72,6 +72,7 @@ extension Setup {
         explicit = nil
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
+        host.defaults.removeObject(forKey: Self.keptNeverSleep)
         closingState = .connected
         Task { await host.progress.finish() }
         Task { await address.read() }
@@ -110,6 +111,7 @@ extension Setup {
         closingState = nil
         host.defaults.removeObject(forKey: Self.keptStep)
         host.defaults.removeObject(forKey: Self.keptTicked)
+        host.defaults.removeObject(forKey: Self.keptNeverSleep)
         Task { await host.progress.finish() }
         host.closeWindow()
     }

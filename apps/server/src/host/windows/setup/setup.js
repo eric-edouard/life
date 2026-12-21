@@ -688,6 +688,7 @@ function finish() {
   S.explicitStep = "";
   sessionStorage.removeItem("step");
   sessionStorage.removeItem("explicitStep");
+  sessionStorage.removeItem("keepsAwake");
   // A reload keeps the closing screen, also when he chose to pair later.
   sessionStorage.setItem("done", "1");
   reportStep("done");

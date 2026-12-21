@@ -296,12 +296,18 @@ private actor Gateway {
 
 @Test func theStepShownIsTheOneReachedOrTheNextStillUnanswered() throws {
     let firstRun = SetupStep.firstRun(try setupCatalog())
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: firstRun) == .ai)
-    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: firstRun.filter { $0 != .ai }) == .pair)
+    let afterFDA = firstRun.filter { $0 != .fullDiskAccess }
+    // Required Full Disk Access cannot be bypassed while still unanswered in `live`.
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, explicit: .ai, live: firstRun) == .fullDiskAccess)
+    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: firstRun) == .fullDiskAccess)
+    #expect(SetupStep.shown(reached: .computer, firstRun: firstRun, live: firstRun) == .computer)
+    // Once Full Disk Access is granted, navigation follows reached or next unanswered step.
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterFDA) == .ai)
+    #expect(SetupStep.shown(reached: .ai, firstRun: firstRun, live: afterFDA.filter { $0 != .ai }) == .pair)
     #expect(SetupStep.shown(reached: .backup, firstRun: firstRun, live: [.computer, .sources]) == .computer)
     #expect(SetupStep.shown(reached: .you, firstRun: firstRun, live: []) == .pair)
     // An obsolete saved step outside `firstRun` (such as `.address` or `.power`) falls back cleanly.
-    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: firstRun) == .computer)
+    #expect(SetupStep.shown(reached: .address, firstRun: firstRun, live: afterFDA) == .computer)
     #expect(SetupStep.shown(reached: .power, firstRun: firstRun, live: [.pair, .backup]) == .pair)
     // The catalog decides which steps a link opens: setup's first two never do.
     #expect(SetupStep.opened("pair", try setupCatalog()) == .pair)

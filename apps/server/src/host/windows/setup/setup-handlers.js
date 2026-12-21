@@ -687,6 +687,10 @@ export function createSetupHandlers(rawCtx) {
     if (neverSleep !== null) {
       neverSleep.onchange = () => {
         S.keepsAwake = neverSleep.checked;
+        globalThis.sessionStorage?.setItem(
+          "keepsAwake",
+          S.keepsAwake ? "true" : "false"
+        );
       };
     }
     /** @type {HTMLInputElement | null} */

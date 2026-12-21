@@ -12,6 +12,7 @@ public final class Setup {
     /// setup ends (`finish`).
     public static let keptStep = "setupStep"
     public static let keptTicked = "setupTickedSources"
+    public static let keptNeverSleep = "setupNeverSleep"
     public static let returningFromSettings = "setupReturningFromSettings"
 
     /// Closing screen state shown after pairing confirmation (`.connected`) or explicit deferral (`.pairLater`).
@@ -105,8 +106,15 @@ public final class Setup {
     /// What the helper said when it refused a settings write: the step that asked shows it.
     public internal(set) var saveWhy: String?
     /// Never sleep: his answer once given (`host.neverSleep` in the settings), and whether the pick shows on.
+    /// Persisted in defaults prior to `init` so Quit & Reopen between You and AI keeps an explicit OFF choice.
     public internal(set) var neverSleepAnswered: Bool?
-    public var keepsAwake = true
+    public var keepsAwake = true {
+        didSet {
+            if supervisor.info?.started != true {
+                host.defaults.set(keepsAwake, forKey: Self.keptNeverSleep)
+            }
+        }
+    }
     public internal(set) var grantingNeverSleep = false
     /// Non-blocking note shown when the one-time macOS password prompt for Always on was declined after `init`.
     public internal(set) var neverSleepNote: String?
@@ -186,6 +194,9 @@ public final class Setup {
             inSourceFlow = step == .sources
         }
         ticked = Set(host.defaults.stringArray(forKey: Self.keptTicked) ?? [])
+        if host.defaults.object(forKey: Self.keptNeverSleep) != nil {
+            keepsAwake = host.defaults.bool(forKey: Self.keptNeverSleep)
+        }
         seedLanguages()
     }
 
@@ -290,7 +301,15 @@ public final class Setup {
         guard let catalog else { return }
         if let id = pendingPageID {
             let target = SetupStep.opened(id, catalog)
-            if target == .ai, supervisor.info?.started == true, SetupStep.opened("agents", catalog) == .agents {
+            if supervisor.info?.started != true {
+                if !fullDiskAccess, let target, target != .computer {
+                    jump(to: .fullDiskAccess)
+                } else if target == .ai, current != .ai {
+                    jump(to: .you)
+                } else {
+                    jump(to: target)
+                }
+            } else if target == .ai, SetupStep.opened("agents", catalog) == .agents {
                 jump(to: .agents)
             } else {
                 jump(to: target)
@@ -386,6 +405,7 @@ public final class Setup {
         sources = read.sources ?? []
         if let answered = read.host?.neverSleep, neverSleepAnswered == nil {
             keepsAwake = answered
+            host.defaults.removeObject(forKey: Self.keptNeverSleep)
         }
         neverSleepAnswered = read.host?.neverSleep
         unlockWanted = read.host?.unlockFromPhone == true
