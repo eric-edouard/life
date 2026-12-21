@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { MIN } from "../../core/clock";
 import { isNewMessageDraft, isSendable } from "../asks/draft";
 import { eventOf } from "../asks/needs";
-import { CHANGED_DRAFT, chatKeyOf, isPending } from "./draft-contest";
+import { chatKeyOf, isPending } from "./draft-contest";
 import { sendLimitMs } from "./draft-send-parts";
 import { ADD_LIMIT_MS, addNeverEndedOf } from "./owner-request-add";
 import { deliveryOf } from "./owner-request-delivery";
@@ -26,7 +26,6 @@ import type {
   SubmittedRequestDetails,
   SubmittedRequestForOwner,
   SubmittedRequestState,
-  Withdrawn,
 } from "./submitted-request-events";
 import {
   doneSeenByOf,
@@ -489,6 +488,16 @@ export const askerStateOf = (
 
 export type Act = "add" | "end" | "look" | "send";
 
+const isStepClosingReplyOf = (
+  d: Pick<SubmittedRequestForOwner, "draft" | "matter" | "origin" | "subject">,
+  o: FoldedOption
+): boolean =>
+  d.matter !== undefined &&
+  d.subject !== undefined &&
+  d.subject !== "" &&
+  d.subject !== d.matter &&
+  isDraftNoReplyOptionOf(d, o);
+
 /** What an option does when he picks it alone with no words: Life's read-time draft options (`takesOver` -> none; `closesReply` -> `end` only on an open step subject, never `send`), else `send` (`outgoing`), `look` (`looks`), `end` (`ends`), `add`, or nothing. */
 export const actOfOption = (
   d: Pick<
@@ -497,31 +506,22 @@ export const actOfOption = (
   >,
   o?: FoldedOption
 ) => {
-  if (o?.takesOver === true) {
+  if (!o || o.takesOver === true) {
     return undefined;
   }
-  if (o?.closesReply === true) {
-    return d.matter !== undefined &&
-      d.subject !== undefined &&
-      d.subject !== "" &&
-      d.subject !== d.matter &&
-      isDraftNoReplyOptionOf(d, o)
-      ? "end"
-      : undefined;
+  if (o.closesReply === true) {
+    return isStepClosingReplyOf(d, o) ? "end" : undefined;
   }
-  if (o?.adds && eventOf(d.needs)) {
+  if (o.adds && eventOf(d.needs)) {
     return "add";
   }
-  if (o?.outgoing && isSendable(d.draft)) {
+  if (o.outgoing && isSendable(d.draft)) {
     return "send";
   }
-  if (o?.looks && doneSeenByOf(d) !== "tap") {
+  if (o.looks && doneSeenByOf(d) !== "tap") {
     return "look";
   }
-  if (o?.ends) {
-    return "end";
-  }
-  return undefined;
+  return o.ends ? "end" : undefined;
 };
 
 /** What an answer does besides being recorded: its one option picked alone, with no words of his changing it (`actOfOption`), resolving Life-owned read-time options before any asker id match. */
@@ -709,99 +709,3 @@ export function withOutcomeOf(
         },
       };
 }
-
-/** Whether its asker did not withdraw it itself: he answered in its draft's chat himself or withdrew it by his word (`byOwner`), or another card took its place (`replacedBy`). */
-const isWithdrawnForIt = (w?: Withdrawn) =>
-  w?.answeredInChatAt !== undefined ||
-  w?.byOwner === true ||
-  (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
-
-/**
- * When a request settled, as its asker hears it: its act's outcome when his answer sent its draft or ended its step
- * (none while the act runs), else his answer's instant, the withdrawal's line (never his message's instant, which a
- * poll's window may have passed), or the deadline for a lapse.
- */
-export const settledAtOf = (d: SubmittedRequestForOwner) => {
-  if (d.state === "seen") {
-    return d.doneSeen?.at;
-  }
-  const act = actDueOf(d);
-  return act
-    ? actOutcomeOf(d, act)?.at
-    : (d.answer?.at ??
-        d.withdrawn?.at ??
-        // A lapse whose answer a `not sent:` voided after the deadline settles then, so a poll past the deadline still sees it.
-        (d.notSent && Date.parse(d.notSent.at) > Date.parse(d.deadline)
-          ? d.notSent.at
-          : d.deadline));
-};
-
-/**
- * The requests answered, seen done, or withdrawn for their asker (`isWithdrawnForIt`) in [`from`, `to`), by when they
- * settled (`settledAtOf`; the asker's own withdrawal is its own act). Half-open, so a poll's next window starts at this
- * one's end and none is seen twice or skipped. Lapses are `lapsedBetween`'s.
- */
-export const settledBetween = (
-  list: SubmittedRequestForOwner[],
-  from: Date,
-  to: Date
-) =>
-  between(
-    list.filter(
-      (d) =>
-        d.state === "answered" ||
-        d.state === "seen" ||
-        (d.state === "withdrawn" && isWithdrawnForIt(d.withdrawn))
-    ),
-    settledAtOf,
-    from,
-    to
-  );
-
-/** The cards of `list` whose instant (`atOf`) is in [`from`, `to`), by it. */
-const between = (
-  list: SubmittedRequestForOwner[],
-  atOf: (d: SubmittedRequestForOwner) => string | undefined,
-  from: Date,
-  to: Date
-) =>
-  list
-    .map((d) => ({ at: Date.parse(atOf(d) ?? ""), d }))
-    .filter(({ at }) => at >= from.getTime() && at < to.getTime())
-    .toSorted((a, b) => a.at - b.at)
-    .map((x) => x.d);
-
-/**
- * When `d` lapsed for its asker: its deadline, reached before his answer, its withdrawal or its step seen done, whatever
- * came after (an answer given by it and voided past it: then); none for a card that never reached him (held, sent back).
- */
-export const lapsedAtOf = (d: SubmittedRequestForOwner) => {
-  if (d.state === "held" || d.state === "sent_back") {
-    return;
-  }
-  const ended =
-    d.answer?.at ??
-    d.withdrawn?.at ??
-    (d.doneSeen?.state === "seen" ? d.doneSeen.at : undefined);
-  if (ended && Date.parse(ended) <= Date.parse(d.deadline)) {
-    return;
-  }
-  // Answered at its deadline, it lapsed when that answer was voided after it (a `not sent:`, a `not_found`, his Undo):
-  // fixed once written, so a poll never hears it twice.
-  const deadline = Date.parse(d.deadline);
-  const voidedAt = d.voided
-    ?.filter((v) => Date.parse(v.answer.at) <= deadline)
-    .map((v) => v.notSent?.at ?? v.doneSeen?.at ?? v.undone?.at)
-    .find((at) => at && Date.parse(at) > deadline);
-  return voidedAt ?? d.deadline;
-};
-
-/**
- * The requests that lapsed for their asker in [`from`, `to`) (`lapsedAtOf`), by when, his later answer or withdrawal
- * included: a poll after both still hears the lapse first. Half-open like `settledBetween`.
- */
-export const lapsedBetween = (
-  list: SubmittedRequestForOwner[],
-  from: Date,
-  to: Date
-) => between(list, lapsedAtOf, from, to);

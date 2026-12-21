@@ -10,7 +10,7 @@ import { deliveredAtOf } from "./owner-request-delivery";
 import { askRevision } from "./owner-request-revision";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
-import { settledBetween } from "./submitted-request-state";
+import { settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // A draft's contest, made up: two agents each draft into Noa's group chat.

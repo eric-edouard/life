@@ -14,13 +14,13 @@ import {
   eventIdsOf,
   sentIdsOf,
 } from "../memory/owner-requests/submitted-request-events";
+import { isPaidRequestOf } from "../memory/owner-requests/submitted-request-state";
 import {
-  isPaidRequestOf,
   lapsedAtOf,
   lapsedBetween,
   settledAtOf,
   settledBetween,
-} from "../memory/owner-requests/submitted-request-state";
+} from "../memory/owner-requests/submitted-request-windows";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 import { directChats } from "../memory/people/closeness";
 import type { People } from "../memory/people/read-people";

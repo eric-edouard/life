@@ -5655,7 +5655,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 21
+      "count": 14
     }
   },
   "apps/server/src/memory/owner-requests/answer-submitted-request.ts": {
@@ -5895,7 +5895,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-pages.ts": {
@@ -6107,7 +6107,7 @@
   },
   "apps/server/src/memory/owner-requests/submitted-request-state.ts": {
     "typescript/consistent-return": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
@@ -6119,7 +6119,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 8
     },
     "typescript/switch-exhaustiveness-check": {
       "count": 1
