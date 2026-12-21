@@ -268,9 +268,7 @@ private struct OwnerVoiceSetup: View {
         .onAppear { check() }
         .onDisappear { discard() }
         .onChange(of: scene) { _, phase in
-            if phase == .active, case .ready = stage, feedbackEnabled, pendant.hasKnownPendant {
-                Task { await onboarding.permissions.refresh() }
-            }
+            if phase == .active, case .ready = stage { refreshPermissionsIfNeeded() }
             if phase == .background || (usingPendant && phase != .active) {
                 stopPlayback()
                 switch stage {
@@ -370,9 +368,7 @@ private struct OwnerVoiceSetup: View {
     private func enterReadyState() {
         stage = .ready
         if liveWake == nil { liveWake = LiveWakeConfirmation(enteredReadyAt: .now) }
-        if feedbackEnabled && pendant.hasKnownPendant {
-            Task { await onboarding.permissions.refresh() }
-        }
+        refreshPermissionsIfNeeded()
     }
 
     @ViewBuilder private var practice: some View {
@@ -717,6 +713,11 @@ private struct OwnerVoiceSetup: View {
 
     private func startEnableFeedback() {
         work = Task { await enableFeedback() }
+    }
+
+    private func refreshPermissionsIfNeeded() {
+        guard feedbackEnabled, pendant.hasKnownPendant else { return }
+        Task { await onboarding.permissions.refresh() }
     }
 
     private func enableFeedback() async {

@@ -81,7 +81,6 @@ struct AskComposer<Plus: View>: View {
                         PromptSuggestionPlaceholder(
                             suggestion: offered,
                             isStacked: isStacked,
-                            isAccessibilitySize: dynamicTypeSize.isAccessibilitySize,
                             opacity: promptOpacity,
                             colorScheme: colorScheme,
                             displayScale: displayScale
@@ -249,9 +248,11 @@ private struct ComposerLayout: Layout {
 /// Predicted follow-up placeholder with an inline outlined `"Space to use"` pill (mirroring T3 mobile's
 /// `composerHintPill`). Single-line truncated while unfocused so the bar never jumps in height; up to 4 lines stacked.
 private struct PromptSuggestionPlaceholder: View {
+    private static let stackedLines: Int = 4
+    private static let accessibilityLines: Int = 2
+
     let suggestion: String
     let isStacked: Bool
-    let isAccessibilitySize: Bool
     let opacity: Double
     let colorScheme: ColorScheme
     let displayScale: CGFloat
@@ -271,7 +272,10 @@ private struct PromptSuggestionPlaceholder: View {
                     .baselineOffset(-((pill.size.height - UIFont.preferredFont(forTextStyle: .body).capHeight) / 2))
             } ?? Text("")
         Text("\(Text(suggestion).foregroundStyle(ink))\u{2002}\(pillText)")
-            .lineLimit(isStacked ? 1...4 : (isAccessibilitySize ? 1...2 : 1...1))
+            .accessibleLineLimit(
+                isStacked ? Self.stackedLines : 1,
+                accessibility: isStacked ? Self.stackedLines : Self.accessibilityLines
+            )
             .truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

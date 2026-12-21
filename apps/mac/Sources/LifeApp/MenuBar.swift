@@ -82,19 +82,7 @@ struct MenuBar: View {
         .foregroundStyle(Brand.fg)
         .environment(\.colorScheme, .dark)
         .onDisappear { checked = false }
-        .task {
-            await supervisor.refreshIntegrations()
-            guard !Task.isCancelled else { return }
-            checked = true
-            await supervisor.refreshHandoffs()
-            while !Task.isCancelled
-                && (supervisor.embedderModel?.state == .downloading
-                    || (supervisor.embedderResumedInMenu && supervisor.embedderModel?.state == .pending))
-            {
-                do { try await Task.sleep(for: .seconds(2)) } catch { break }
-                await supervisor.refreshEmbedderModel()
-            }
-        }
+        .task { await refreshOnOpen() }
     }
 
     @ViewBuilder
@@ -300,5 +288,19 @@ struct MenuBar: View {
             await Helper.run(["voice", verb, url.path]).code
         }
         await supervisor.refreshIntegrations()
+    }
+
+    private func refreshOnOpen() async {
+        await supervisor.refreshIntegrations()
+        guard !Task.isCancelled else { return }
+        checked = true
+        await supervisor.refreshHandoffs()
+        while !Task.isCancelled
+            && (supervisor.embedderModel?.state == .downloading
+                || (supervisor.embedderResumedInMenu && supervisor.embedderModel?.state == .pending))
+        {
+            do { try await Task.sleep(for: .seconds(2)) } catch { break }
+            await supervisor.refreshEmbedderModel()
+        }
     }
 }
