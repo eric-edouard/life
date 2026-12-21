@@ -3,6 +3,7 @@ import { afterAll, beforeEach, expect, setSystemTime, test } from "bun:test";
 import type { Pusher } from "@life/push-relay/apns-request";
 import { activityIdOf } from "@life/push-relay/apns-request";
 import type { RelayPush } from "@life/push-relay/push";
+import { HeyLifeActivityPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 
 import { createApp } from "../app";
@@ -162,7 +163,9 @@ test("a state kept for the token survives a restart, and pushes for one ask go i
     { answering: { entry: 8 } },
     "Book a table"
   );
-  expect(readHeyLifeAsk(env.db, ASK)?.latest?.state.phase).toEqual({
+  expect(
+    HeyLifeActivityPush.parse(readHeyLifeAsk(env.db, ASK)?.latest).state.phase
+  ).toEqual({
     answering: { entry: 8 },
   });
   // A new process: the token arrives and the kept state goes.

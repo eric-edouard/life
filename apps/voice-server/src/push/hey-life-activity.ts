@@ -15,7 +15,7 @@ import {
   heyLifeActivityPushOf,
   isFinalPhase,
 } from "@life/push-relay/apns-request";
-import type { HeyLifeActivityPush } from "@life/push-relay/push";
+import { HeyLifeActivityPush } from "@life/push-relay/push";
 import { clock } from "@life/server/src/core/clock";
 import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
@@ -60,6 +60,10 @@ const PRUNE_EVERY_MS = 5 * 60 * 1000;
 const phaseName = (phase: Phase) => Object.keys(phase)[0] ?? "unknown";
 const isGone = (status: number, body: string) =>
   status === 410 || body.includes("BadDeviceToken");
+const latestPushOf = (raw: unknown): HeyLifeActivityPush | null => {
+  const parsed = HeyLifeActivityPush.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+};
 
 export function heyLifeActivities(
   db: Db,
@@ -123,7 +127,7 @@ export function heyLifeActivities(
   /** Sends ask `askId`'s latest state to each activity still owed it, or holds it for the first activity's token. */
   const flush = async (askId: string): Promise<HeyLifeTold> => {
     const ask = readHeyLifeAsk(db, askId);
-    const push = ask?.latest;
+    const push = latestPushOf(ask?.latest);
     if (!ask || !push) {
       return NOTHING_OWED;
     }
@@ -181,7 +185,7 @@ export function heyLifeActivities(
     { asked, wake }: { asked?: string | null; wake: Wake }
   ) => {
     const ask = readHeyLifeAsk(db, askId);
-    const latest = ask?.latest;
+    const latest = latestPushOf(ask?.latest);
     if (
       ask?.isOver === true ||
       (latest && isFinalPhase(latest.state.phase) && !isFinalPhase(phase))
@@ -263,7 +267,7 @@ export function heyLifeActivities(
     transcribing(wakeStart: number): Promise<HeyLifeTold> {
       const askId = askOf(wakeStart);
       return inOrder(askId, () => {
-        const latest = readHeyLifeAsk(db, askId)?.latest;
+        const latest = latestPushOf(readHeyLifeAsk(db, askId)?.latest);
         if (!latest || !("listening" in latest.state.phase)) {
           return Promise.resolve(NOTHING_OWED);
         }
