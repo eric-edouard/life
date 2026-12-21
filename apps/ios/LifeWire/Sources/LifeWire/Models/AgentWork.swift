@@ -14,7 +14,14 @@ public struct AgentWorkNow: Decodable, Sendable, Equatable, VersionedRead, Parse
         self.finished = finished
     }
 
-    /// The pill's words: the one turn's step or what it's about, else how many run.
+    /// Keep a short step or subject intact. The page and VoiceOver keep the full description.
+    public var pillLabel: String? {
+        guard running.count == 1, let work = running.first else { return label }
+        return [work.doing, work.title].compactMap { $0 }.first {
+            !$0.isEmpty && $0.count <= 20 && !$0.contains(where: \.isNewline)
+        } ?? "Working"
+    }
+
     public var label: String? {
         switch running.count {
         case 0: nil
@@ -97,7 +104,7 @@ public struct AgentWork: Decodable, Sendable, Equatable, Identifiable {
     }
 
     /// Whether it ended well, for a finished turn's mark.
-    public var isDone: Bool { endedAt != nil && (outcome == nil || outcome == "done" || outcome == "waited") }
+    public var isDone: Bool { endedAt != nil && (outcome == nil || outcome == "finished" || outcome == "waited") }
 
     /// "Step 3 of 5 · 6 min": where it stands and how long it has run (or how long ago it finished).
     public func meta(at now: Date) -> String {

@@ -85,7 +85,7 @@ private struct WorkRow: View {
     var body: some View {
         Button(action: openMatter) {
             HStack(alignment: .top, spacing: Metrics.Spacing.m) {
-                WorkRing(work: work, size: 30)
+                WorkRing(work: work, diameter: .workPage)
                     .padding(.top, Metrics.Spacing.optical)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.tight) {
                     title

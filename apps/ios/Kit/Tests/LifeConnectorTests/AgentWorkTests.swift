@@ -24,10 +24,22 @@ private let read = #"""
     #expect(now.running[0].runsOn?.words == "Claude · Opus 5.5")
     #expect(now.running[1].runsOn?.words == "Codex (ChatGPT)")
     let one = AgentWorkNow(running: [now.running[0]], finished: [])
+    #expect(now.pillLabel == "2 agents working")
+    #expect(one.pillLabel == "Car for Saturday")
     #expect(one.label == "Comparing the last two quotes")
     let titled = AgentWorkNow(running: [now.running[1]], finished: [])
     #expect(titled.label == "Tax receipts")
     #expect(AgentWorkNow(running: [], finished: []).label == nil)
+}
+
+@Test func longWorkStaysOffThePill() {
+    let title = "Get a quote for the repairs before the next inspection"
+    let work = AgentWork(turn: 1, title: title, since: .now)
+    let now = AgentWorkNow(running: [work], finished: [])
+    #expect(now.pillLabel == "Working")
+    #expect(now.label == title)
+    let step = AgentWork(turn: 2, title: title, doing: "Checking quotes", since: .now)
+    #expect(AgentWorkNow(running: [step], finished: []).pillLabel == "Checking quotes")
 }
 
 @Test func agentWorkProgressComesFromItsTaskListElseItsEstimate() throws {
@@ -48,7 +60,7 @@ private let read = #"""
 @Test func aFinishedTurnSaysHowItEnded() {
     let since = Date(timeIntervalSince1970: 1_000_000)
     let done = AgentWork(
-        turn: 1, title: "x", since: since, endedAt: since.addingTimeInterval(60), outcome: "done")
+        turn: 1, title: "x", since: since, endedAt: since.addingTimeInterval(60), outcome: "finished")
     #expect(done.isDone)
     #expect(done.meta(at: since.addingTimeInterval(4 * 60)) == "Done 3 min ago")
     let failed = AgentWork(

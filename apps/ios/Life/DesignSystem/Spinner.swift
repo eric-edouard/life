@@ -5,7 +5,7 @@ import SwiftUI
 /// the colour of what it sits in (`foregroundStyle`: `fg` on a quiet button, `on` on the filled one, `ai` for an agent),
 /// a full turn every 0.8 s, linear (18, or 14 in a row or a line). With Reduce Motion the arc stands still and pulses.
 struct Spinner: View {
-    enum Size: CGFloat { case regular = 18, small = 14 }
+    enum Size: CGFloat { case regular = 18, small = 14, workPill = 22, workPage = 30 }
     var size: Size = .regular
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
