@@ -7,6 +7,7 @@ import type { StoreShape } from "../../core/sqlite";
 import { readOnlyNativeKept, readStoreStamp } from "../../core/sqlite";
 import {
   BRIDGES,
+  OWNER,
   bridgeDbFile,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
@@ -67,7 +68,7 @@ const readBridgeLidPhones = (bridges: string) =>
 export function whatsappChatKeysOf(
   chat: string,
   bridges = BRIDGES,
-  whatsapp = WHATSAPP
+  whatsapp?: string
 ) {
   const phone = phoneOf(chat);
   if (!phone) {
@@ -80,11 +81,11 @@ export function whatsappChatKeysOf(
 }
 
 const keptLidPhones = keptOver(
-  (bridges: string, whatsapp: string) =>
-    `${readStoreStamp(addressBookOf(whatsapp))}/${readStoreStamp(bridgeDbFile("whatsapp", bridges))}`,
-  (bridges: string, whatsapp: string) =>
+  (bridges: string, whatsapp?: string) =>
+    `${whatsapp && readStoreStamp(addressBookOf(whatsapp))}/${readStoreStamp(bridgeDbFile("whatsapp", bridges))}`,
+  (bridges: string, whatsapp?: string) =>
     new Map([
-      ...readAddressBookLidPhones(whatsapp),
+      ...(whatsapp ? readAddressBookLidPhones(whatsapp) : []),
       ...readBridgeLidPhones(bridges),
     ])
 );
@@ -94,7 +95,7 @@ const keptLidPhones = keptOver(
  * reader, the copy and `who.ts` take, so a `@lid` is one phone's everywhere (whatsapp-lid-one-phone). Kept until either
  * store moves (`readStoreStamp`); shared, never mutated.
  */
-export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp = WHATSAPP) =>
+export const readWhatsappLidPhones = (bridges = BRIDGES, whatsapp?: string) =>
   keptLidPhones(bridges, whatsapp);
 
 /** The chat a key is read under, the reverse of `whatsappChatKeysOf` over the same `lids`: a `@lid`'s phone JID when its phone is known, else itself. */
@@ -117,3 +118,133 @@ export const phoneOf = (jid: string) =>
 /** A sender as Life reads it from a WhatsApp id (`phones` from `readWhatsappLidPhones`): its phone when known, else the id. */
 export const senderOf = (phones: Map<string, string>) => (jid: string) =>
   phones.get(jid) ?? phoneOf(jid) ?? jid;
+
+export const WHATSAPP_READER_SHAPE: StoreShape = {
+  ...WHATSAPP_LID_MAP_SHAPE,
+  user_login: ["bridge_id", "user_mxid", "id"],
+  user_portal: [
+    "bridge_id",
+    "user_mxid",
+    "login_id",
+    "portal_id",
+    "portal_receiver",
+    "tag",
+    "muted_until",
+  ],
+  portal: [
+    "bridge_id",
+    "id",
+    "receiver",
+    "mxid",
+    "avatar_mxc",
+    "other_user_id",
+  ],
+};
+
+interface Portal {
+  bridge: string;
+  login: string;
+  id: string;
+  receiver: string;
+  room: string;
+  muted: number | null;
+  tag: string | null;
+  avatar: string;
+  peer: string | null;
+}
+
+/** Only an owner's single login and unambiguous rooms can decorate the archive. */
+export const readWhatsappPortals = keptOver(
+  (bridges: string) => readStoreStamp(bridgeDbFile("whatsapp", bridges)),
+  (bridges: string) => {
+    const phones = readWhatsappLidPhones(bridges);
+    const rows =
+      withBridgeDb(
+        "whatsapp",
+        (db) =>
+          db
+            .query<Portal, [string]>(
+              `select p.bridge_id bridge, l.id login, p.id, p.receiver, p.mxid room, u.muted_until muted,
+      u.tag, p.avatar_mxc avatar, p.other_user_id peer
+     from user_login l join user_portal u on u.bridge_id=l.bridge_id and u.login_id=l.id and u.user_mxid=l.user_mxid
+     join portal p on p.bridge_id=u.bridge_id and p.id=u.portal_id and p.receiver=u.portal_receiver
+     where l.user_mxid=? and (select count(*) from user_login)=1 and p.mxid <> ''
+       and (p.receiver=l.id or (p.receiver='' and p.id like '%@g.us'))`
+            )
+            .all(OWNER),
+        WHATSAPP_READER_SHAPE,
+        bridges
+      ) ?? [];
+    // Whatsmeow keys settings by device JID and stores mute times in seconds. Portal tags
+    // and millisecond mutes remain available when a device has no local settings row.
+    const login = rows[0]?.login;
+    const settings =
+      login &&
+      withBridgeDb(
+        "whatsapp",
+        (db) => {
+          if (
+            !db
+              .query(
+                "select 1 from sqlite_master where name='whatsmeow_chat_settings'"
+              )
+              .get()
+          )
+            return;
+          return Map.groupBy(
+            db
+              .query<
+                {
+                  chat: string;
+                  muted: number;
+                  pinned: number;
+                  archived: number;
+                },
+                [string]
+              >(
+                `select chat_jid chat, muted_until muted, pinned, archived from whatsmeow_chat_settings
+         where our_jid = ?1 || '@s.whatsapp.net' or our_jid glob ?1 || ':[0-9]*@s.whatsapp.net'`
+              )
+              .all(login),
+            (r) => whatsappChatKeyOf(r.chat, phones)
+          );
+        },
+        WHATSAPP_READER_SHAPE,
+        bridges
+      );
+    const portals = rows
+      .filter(
+        (p) =>
+          /^\d+$/.test(p.login) &&
+          /^(?:\d+@(s\.whatsapp\.net|lid)|\d+(-\d+)?@g\.us)$/.test(p.id)
+      )
+      .map((p) => {
+        const chat = whatsappChatKeyOf(p.id, phones);
+        const matches = settings ? settings.get(chat) : undefined;
+        const local = matches?.length === 1 ? matches[0] : undefined;
+        return {
+          ...p,
+          chat,
+          archived: local
+            ? Boolean(local.archived)
+            : p.tag === "m.lowpriority"
+              ? true
+              : null,
+          pinned: (local ? local.pinned : p.tag === "m.favourite") ? 0 : null,
+          muted: local ? local.muted * 1000 : p.muted,
+        };
+      });
+    const rooms = Map.groupBy(portals, (p) => p.room);
+    const chats = Map.groupBy(portals, (p) => p.chat);
+    return portals.filter(
+      (p) => rooms.get(p.room)?.length === 1 && chats.get(p.chat)?.length === 1
+    );
+  }
+);
+
+export const whatsappGhostJidOf = (id: string) =>
+  /^lid-\d+$/.test(id)
+    ? `${id.slice(4)}@lid`
+    : /^\d+$/.test(id)
+      ? whatsappJidOf(id)
+      : undefined;

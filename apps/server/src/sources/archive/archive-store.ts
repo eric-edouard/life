@@ -152,7 +152,9 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
   drop view if exists deleted;
   create view deleted as
     select m.*, d.seenAt as deletedSeenAt from messages m
-      join messages d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe and d.type = 14
+      join messages d on d.chat is m.chat and d.type = 14 and
+        (d.id = 'bridge-delete:' || m.id or
+         (d.id not glob 'bridge-delete:*' and d.at = m.at and d.fromMe = m.fromMe))
      where m.type <> 14 and (m.text <> '' or m.media <> '');
   -- A call's details, one row per version seen: its length lands only once it ends.
   create table if not exists phone_calls (chat text, id text not null, details blob not null, seenAt text not null,
