@@ -26,6 +26,7 @@ import {
   COULD_NOT_FINISH,
   errorAnswerOf,
   hisOwnWordsOf,
+  WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { readMainBrief } from "../assignments/agent-packet";
@@ -74,7 +75,9 @@ import {
   openEntry,
   react,
   recordTold,
+  wakeEntryOf,
 } from "./thread-entries";
+import { pushHeyLifeState } from "./thread-pushes";
 
 export { storedAnswerOf } from "./stored-ask-answers";
 
@@ -747,6 +750,15 @@ export function askLife(
       ? replayKnownAsk(known, hear, left)
       : Promise.resolve({ kind: "error", what: "This ask is unavailable." });
   }
+  // His tap sends a "Hey Life" wake's live words once: never beside its spoken ask's entry or an earlier tap's.
+  const wakeEntry =
+    stored === undefined && ask.wakeStart !== undefined
+      ? wakeEntryOf(agentService.db, ask.wakeStart)
+      : undefined;
+  if (wakeEntry !== undefined) {
+    log("spoken.direct", { entryId: wakeEntry, what: "wake already asked" });
+    return Promise.resolve(errorAnswerOf(wakeEntry, WAKE_ALREADY_ASKED));
+  }
   if (stored?.kind) {
     // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
     if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
@@ -767,6 +779,10 @@ export function askLife(
   let isAsked = false;
   const received = clock().getTime();
   const entry = stored?.entry ?? openEntry(agentService.db, ask);
+  if (ask.wakeStart !== undefined && stored === undefined) {
+    // His tapped wake's Live Activity moves to "Life is answering" at once, with the words he sent.
+    void pushHeyLifeState(agentService.db, entry);
+  }
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {

@@ -94,6 +94,9 @@ const PhoneChanges = z
     })
   );
 
+/** What his tap on a "Hey Life" bubble's Send hears when that wake is already an entry (an earlier tap, or the spoken ask). */
+export const WAKE_ALREADY_ASKED = "Life already has this request.";
+
 /** What he sees when an ask's turn ended before its answer because its runtime failed. */
 export const COULD_NOT_FINISH =
   "Life was interrupted. Continue to check what finished.";
@@ -527,6 +530,8 @@ export const MainSessionAskFields = z
     siri: z.literal(true).optional(),
     stop: z.literal(true).optional(),
     tap: z.literal(true).optional(),
+    /** The "Hey Life" wake (its phone mark's `start`) whose live words these are, sent by his tap in its bubble. */
+    wakeStart: z.iso.datetime().optional(),
     words: z.string().trim().min(1).max(8000).optional(),
     wroteAt: z.iso.datetime().optional(),
   })
@@ -554,7 +559,10 @@ export const MainSessionAsk = MainSessionAskFields.refine(
         words !== undefined &&
         Object.values(rest).every((v) => v === undefined)),
     { message: "`siri` goes only with `words` and a key" }
-  );
+  )
+  .refine((a) => a.wakeStart === undefined || a.words !== undefined, {
+    message: "`wakeStart` goes only with `words`",
+  });
 export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
 
 /**

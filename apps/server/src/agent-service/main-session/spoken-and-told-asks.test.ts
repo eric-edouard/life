@@ -37,7 +37,10 @@ import {
   voiceServer,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { CUT_BY_RESTART } from "../../wire/main-session-wire";
+import {
+  CUT_BY_RESTART,
+  WAKE_ALREADY_ASKED,
+} from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
@@ -1469,5 +1472,113 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.pushes.mock.calls.map(([p]) => p.kind)).toEqual([
       "thread.answered",
     ]);
+  });
+});
+
+describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
+  const wakeAsk = (wakeStart: string, words: string) => {
+    n += 1;
+    return ask(
+      {
+        at: new Date().toISOString(),
+        quote: `hey Life, ${words}`,
+        ref: `job-tap${n}:0@x`,
+      },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        conversation: `conv_tap${n}`,
+        turns: [0],
+        wakeStart,
+      },
+      "watch",
+      "heard its wake"
+    ).id;
+  };
+
+  test("the spoken ask of a wake he already sent by his tap opens no second entry and runs no second turn", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = "2026-10-19T11:00:00.000Z";
+      const tapped = askLife(
+        d.s.agentService,
+        {
+          key: "8d3c1f2a-0b4e-4c5d-9e6f-7a8b9c0d1e2f",
+          wakeStart,
+          words: "add test oat milk",
+        },
+        () => undefined
+      );
+      const ref = await d.toldMain(1);
+      const tappedEntry = d.s.agentService.db
+        .query<{ id: number; wake_start: string }, []>(
+          "select id, wake_start from thread_entry where ask_key = '8d3c1f2a-0b4e-4c5d-9e6f-7a8b9c0d1e2f'"
+        )
+        .get();
+      expect(tappedEntry?.wake_start).toBe(wakeStart);
+      // His wake's Live Activity moves to "Life is answering" at once, with the words he sent.
+      expect(heyLife.mock.calls[0]?.[0]).toEqual({
+        asked: "add test oat milk",
+        phase: { answering: { entry: tappedEntry?.id ?? 0 } },
+        wakeStart,
+      });
+      d.s.fake.hear(ref, { kind: "words", text: "Added." });
+      d.s.fake.exit(ref, true);
+      await tapped;
+      await settle();
+      // The pendant's own ask of that wake (he kept talking: more words) arrives later: already sent.
+      const later = wakeAsk(wakeStart, "add test oat milk and also bread");
+      await d.receive();
+      await settle();
+      expect(d.entryOf(later)).toBeNull();
+      expect(d.s.fake.said).toHaveLength(1);
+      expect(
+        readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
+      ).not.toContain(later);
+      // Its outcome reaches the Live Activity like a spoken ask's.
+      expect(
+        heyLife.mock.calls.some(([s]) => "answered" in s.phase)
+      ).toBeTrue();
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("a tap after the spoken ask of its wake already landed asks nothing again", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = "2026-10-19T12:00:00.000Z";
+      const spokenId = wakeAsk(wakeStart, "water test plants");
+      await d.receive();
+      await d.toldMain(1);
+      const answer = await askLife(
+        d.s.agentService,
+        {
+          key: "1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b",
+          wakeStart,
+          words: "water test plants",
+        },
+        () => undefined
+      );
+      expect(answer).toMatchObject({
+        entry: d.entryOf(spokenId)?.id,
+        kind: "error",
+        what: WAKE_ALREADY_ASKED,
+      });
+      expect(d.s.fake.said).toHaveLength(1);
+      expect(
+        d.s.agentService.db
+          .query("select 1 from thread_entry where wake_start is not null")
+          .all()
+      ).toEqual([]);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
   });
 });

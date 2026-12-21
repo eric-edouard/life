@@ -31,14 +31,15 @@ export function insertThreadEntryWithFiles(
     files?: readonly { id: string; name: string; type: string }[];
     key: string | null;
     screen: string | null;
+    wakeStart?: string;
     words: string;
   }
 ) {
   const id = Number(
     runWrite(
       db,
-      "insert into thread_entry (ask_key, asked_at, words, screen) values (?, ?, ?, ?)",
-      [e.key, e.askedAt, e.words, e.screen]
+      "insert into thread_entry (ask_key, asked_at, words, screen, wake_start) values (?, ?, ?, ?, ?)",
+      [e.key, e.askedAt, e.words, e.screen, e.wakeStart ?? null]
     ).lastInsertRowid
   );
   for (const [position, f] of (e.files ?? []).entries()) {
@@ -103,10 +104,10 @@ export function recordThreadEntryOutcome(
     ]);
     const row = db
       .query<
-        { key: string | null },
+        { key: string | null; wakeStart: string | null },
         [string | null, string, string | null, string | null, number]
       >(
-        "update thread_entry set answer = ?, refs = ?, error = ?, answered_at = ? where id = ? and deleted_at is null and answered_at is null returning ask_key as key"
+        "update thread_entry set answer = ?, refs = ?, error = ?, answered_at = ? where id = ? and deleted_at is null and answered_at is null returning ask_key as key, wake_start as wakeStart"
       )
       .get(
         "answer" in outcome ? outcome.answer : null,
@@ -115,7 +116,12 @@ export function recordThreadEntryOutcome(
         outcome.answeredAt,
         entryId
       );
-    if (outcome.answeredAt !== null && SPOKEN_KEY.test(row?.key ?? "")) {
+    // A spoken ask, or a wake's live words his tap sent: its Live Activity and his phone hear how it ended.
+    if (
+      outcome.answeredAt !== null &&
+      (SPOKEN_KEY.test(row?.key ?? "") ||
+        (row?.wakeStart !== null && row?.wakeStart !== undefined))
+    ) {
       oweThreadPush(
         db,
         "answer" in outcome ? "thread.answered" : "thread.failed",

@@ -56,6 +56,7 @@ interface HeyLifeEntry {
   ask_key: string | null;
   error: string | null;
   id: number;
+  wake_start: string | null;
   words: string | null;
 }
 
@@ -98,13 +99,14 @@ function heyLifePhaseOf(db: Store, e: HeyLifeEntry) {
 export async function pushHeyLifeState(db: Store, id: number) {
   const e = db
     .query<HeyLifeEntry, [number]>(
-      "select id, ask_key, words, answer, error from thread_entry where id = ? and deleted_at is null"
+      "select id, ask_key, words, answer, error, wake_start from thread_entry where id = ? and deleted_at is null"
     )
     .get(id);
   const wakeStart =
-    !e || e.ask_key === null
+    e?.wake_start ??
+    (!e || e.ask_key === null
       ? undefined
-      : spokenAsksOf([{ askKey: e.ask_key }]).get(e.ask_key)?.wakeStart;
+      : spokenAsksOf([{ askKey: e.ask_key }]).get(e.ask_key)?.wakeStart);
   if (!e || wakeStart === undefined) {
     return true;
   }

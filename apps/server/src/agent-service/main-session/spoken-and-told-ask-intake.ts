@@ -45,6 +45,7 @@ import {
   askEntryOf,
   endEntryWith,
   openEntry,
+  tappedWakeEntryOf,
 } from "./thread-entries";
 import {
   pushHeyLifeState,
@@ -112,7 +113,7 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   }
   const e = askEntryOf(db, a.id);
   if (!e) {
-    return isOvertakenEnd(a);
+    return isOvertakenEnd(a) || isSentByTap(db, a);
   }
   return Boolean(e.deleted_at || e.answered_at);
 }
@@ -125,6 +126,23 @@ const isOvertakenEnd = (a: LedgerEntry) =>
   a.after.turnRefs.some(
     (ref) => typeof ref === "string" && readAskForRef(ref) !== undefined
   );
+
+/**
+ * A spoken ask (or a marked wake's end) of a "Hey Life" wake whose live words he already sent by his tap in the bubble
+ * (`wakeStart` on that entry): the entry his tap made is its answer, so it opens none. Words he said after the tap in
+ * the same span are not asked again: the tap was his "this is my ask", and the recording keeps them in his memory.
+ */
+const isSentByTap = (db: AgentService["db"], a: LedgerEntry) => {
+  const start = a.after.wakeStart;
+  if (typeof start !== "string") {
+    return false;
+  }
+  const entry = tappedWakeEntryOf(db, start);
+  if (entry !== undefined) {
+    log("spoken.direct", { askId: a.id, entryId: entry, what: "sent by tap" });
+  }
+  return entry !== undefined;
+};
 
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
 const spokenOf = (a: LedgerEntry) => {

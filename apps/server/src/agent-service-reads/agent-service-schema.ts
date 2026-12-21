@@ -172,8 +172,12 @@ create table if not exists thread_entry (
   -- The cards its prompt was told were posted (a JSON list of ids), written with the prompt: told once (\`postedSinceOf\`).
   told text not null default '[]',
   -- What its turn's writes confirmed, in order (a JSON list of \`MainSessionAct\`), kept as each write lands (\`keepAct\`).
-  acts text not null default '[]'
+  acts text not null default '[]',
+  -- The "Hey Life" wake (its phone mark's \`start\`) whose live words he sent by his tap in the bubble: the later spoken
+  -- ask of that wake is then already sent (\`spoken-and-told-ask-intake.ts\`).
+  wake_start text
 );
+create index if not exists thread_entry_by_wake on thread_entry (wake_start) where wake_start is not null;
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);
 create index if not exists thread_entry_by_deleted on thread_entry (deleted_at) where deleted_at is not null;
 create index if not exists thread_entry_reacted on thread_entry (id) where reactions != '[]' and deleted_at is null;

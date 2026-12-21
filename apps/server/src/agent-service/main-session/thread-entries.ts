@@ -1,5 +1,7 @@
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { REPLY_REACTED } from "../../events/events";
+import { spokenAsksOf } from "../../host/owner-requests/life-thread";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue } from "../store/agent-service-writes";
@@ -26,9 +28,37 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
       files: ask.files,
       key: ask.key ?? null,
       screen: ask.screen ? JSON.stringify(ask.screen) : null,
+      ...(ask.wakeStart !== undefined && { wakeStart: ask.wakeStart }),
       words: ask.words ?? "",
     })
   )();
+
+/** The entry his tap sent for the "Hey Life" wake that started at `wakeStart` (its live words), if any. */
+export const tappedWakeEntryOf = (db: AgentService["db"], wakeStart: string) =>
+  db
+    .query<{ id: number }, [string]>(
+      "select id from thread_entry where wake_start = ? and deleted_at is null"
+    )
+    .get(wakeStart)?.id;
+
+/**
+ * The entry that already holds the "Hey Life" wake that started at `wakeStart`: the one his tap sent, or the spoken
+ * ask the hearing matched to that wake (asked after it), if any.
+ */
+export function wakeEntryOf(db: AgentService["db"], wakeStart: string) {
+  const tapped = tappedWakeEntryOf(db, wakeStart);
+  if (tapped !== undefined) {
+    return tapped;
+  }
+  const spoken = db
+    .query<{ askKey: string; id: number }, [string]>(
+      "select id, ask_key as askKey from thread_entry where asked_at >= ? and ask_key is not null and deleted_at is null"
+    )
+    .all(wakeStart)
+    .filter((e) => SPOKEN_KEY.test(e.askKey));
+  const asks = spokenAsksOf(spoken);
+  return spoken.find((e) => asks.get(e.askKey)?.wakeStart === wakeStart)?.id;
+}
 
 /**
  * An entry with no words of his that follows his ask `entry` while it stands (not deleted): `checked`, its words and

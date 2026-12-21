@@ -298,6 +298,19 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "turn-plan",
     isBefore: (db) => !hasTable(db, "turn_plan"),
   },
+  {
+    // The wake whose live words he sent by his tap (21 Dec 2026): older entries truly have none, nothing converted.
+    change: (db) => {
+      db.run("alter table thread_entry add column wake_start text");
+      db.run(
+        "create index if not exists thread_entry_by_wake on thread_entry (wake_start) where wake_start is not null"
+      );
+    },
+    id: "thread-entry-wake-start",
+    isBefore: (db) =>
+      hasTable(db, "thread_entry") &&
+      !hasColumn(db, "thread_entry", "wake_start"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

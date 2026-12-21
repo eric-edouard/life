@@ -250,6 +250,9 @@ function wordsLineOf(ask: Ask) {
     ask.screen?.title !== undefined && ask.screen.title !== ""
       ? `, about ${JSON.stringify(ask.screen.title)} (open on his screen; its title, never his words)`
       : "";
+  if (ask.wakeStart !== undefined && words) {
+    return `His words after "hey Life" to his pendant, written down live on his phone and sent by his own tap once he saw them${about} (live transcription: it may hold a slip): ${JSON.stringify(words)}`;
+  }
   return words
     ? `His words, through Ask Life${lateOf(ask.wroteAt)}${about}: ${JSON.stringify(words)}`
     : `He sent files alone, through Ask Life${lateOf(ask.wroteAt)}${about}, with no words: say what you see and what you can do with them.`;

@@ -247,7 +247,7 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     return {
       ...e,
       error,
-      wakeStart: source?.wakeStart,
+      wakeStart: e.wakeStart ?? source?.wakeStart,
       spoken:
         e.askKey !== null &&
         SPOKEN_KEY.test(e.askKey) &&

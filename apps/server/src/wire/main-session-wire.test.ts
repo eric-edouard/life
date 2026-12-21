@@ -270,3 +270,18 @@ test("provider usage limits format local reset day/time across midnight and dist
     "Codex limited this request. Wait a moment, or check AI accounts on your computer."
   );
 });
+
+test("a wake's start goes only with his words, as an instant", () => {
+  const at = "2026-12-21T10:00:00.000Z";
+  expect(
+    MainSessionAsk.safeParse({ wakeStart: at, words: "made-up ask" }).success
+  ).toBe(true);
+  expect(MainSessionAsk.safeParse({ wakeStart: at }).success).toBe(false);
+  expect(MainSessionAsk.safeParse({ stop: true, wakeStart: at }).success).toBe(
+    false
+  );
+  expect(
+    MainSessionAsk.safeParse({ wakeStart: "soon", words: "made-up ask" })
+      .success
+  ).toBe(false);
+});
