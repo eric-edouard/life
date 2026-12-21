@@ -64,7 +64,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       .literal(true)
       .optional()
       .describe(
-        "The main session only, on his explicit ask in this turn to send this message (`said` quoting where he asks): Life sends the draft at once, without his Send, unless code says it waits (he set Always ask before sending there, Life can't tell exactly who it goes to, or another card holds the chat: then the card stays for his Send and `why` says so). Your judgment: use it when he would expect it to just go."
+        "Main session only, on his explicit ask in this turn to send this message (`said` quoting his ask): sends at once unless code holds it (Always ask before sending there, unclear recipient, or another card holds the chat; then the card waits for his Send with `why`). Use when he expects it to go."
       ),
     typed: TypedPart.optional(),
   }),
@@ -147,9 +147,9 @@ export const ASK_OWNER_TO_UNLOCK_HOST = sharedWrite({
   name: "ask_owner_to_unlock_host",
   run: (args, caller) => askOwnerToUnlockHost(args, caller),
   says: [
-    "Ask the owner to unlock his locked computer from his iPhone (Face ID): pass `why` (shown on the card), or `ref` to keep waiting. Only his Face ID tap unlocks. Waits ~50 s; returns `unlocked`, `still_locked`, `declined`, `expired`, `withdrawn`, `pending` (with `ref`) or `unavailable` (with `why`).",
+    "Ask the owner to unlock his computer with Face ID (`why` or `ref`); waits ~50 s.",
     [
-      "Ask the owner to unlock his computer when your work needs it unlocked (the screen is locked): an ask of him, never an act; only his Face ID tap on his iPhone unlocks it, through his own Unlock from iPhone.",
+      "Ask the owner to unlock his computer when work needs it unlocked (the screen is locked): an ask of him, never an act; only his Face ID tap on his iPhone unlocks it, through his own Unlock from iPhone.",
       "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to his paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (he unlocked it and the computer reads unlocked now), `still_locked` (he answered with Face ID but the computer still reads locked), `declined` (Not now), `answered_without_face_id` (his words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
     ].join(" "),
   ],
