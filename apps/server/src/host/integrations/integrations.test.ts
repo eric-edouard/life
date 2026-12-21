@@ -725,3 +725,10 @@ describe("google-revoked-second-account", () => {
     ]);
   });
 });
+
+test("each messaging network reads the source of its own name: Your data hides it by that name", () => {
+  for (const n of NETWORKS) {
+    const bridged = SOURCES.filter((d) => d.bridge === n);
+    expect(bridged.map((d) => d.name)).toEqual([n.name]);
+  }
+});

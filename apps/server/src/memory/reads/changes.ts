@@ -31,7 +31,10 @@ import {
   isObservationDeleted,
   NO_DELETIONS,
 } from "../corrections/deletions";
-import { isSourceHidden } from "../corrections/hidden-sources";
+import {
+  hiddenRecordWordsOf,
+  isSourceHidden,
+} from "../corrections/hidden-sources";
 import {
   hides,
   hiding,
@@ -748,9 +751,7 @@ export async function readObservation(id: string) {
     throw new Error(`observation ${id} was deleted`);
   }
   if (isSourceHidden(o.source.channel)) {
-    throw new Error(
-      `observation ${id} is hidden: the owner hid ${o.source.channel} from memory`
-    );
+    throw new Error(hiddenRecordWordsOf(id));
   }
   const people = await readPeople();
   const unit = await readUnit(o.unit);

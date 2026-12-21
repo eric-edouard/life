@@ -80,23 +80,16 @@ export function hiddenIdsIn(
         .map((r) => r.id)
     );
   // The projected `units` and the raw `unit_lines` both: either may lag the other until the next sync.
-  const units = ids(
-    "select id from units where source in (select value from json_each(?1)) union select id from unit_lines where source in (select value from json_each(?1))"
-  );
-  const episodes = new Set(
-    db
-      .query<{ id: string }, [string]>(
-        "select distinct episode as id from episode_units where unit in (select value from json_each(?))"
-      )
-      .all(JSON.stringify([...units]))
-      .map((r) => r.id)
-  );
+  const hiddenUnitsSql =
+    "select id from units where source in (select value from json_each(?1)) union select id from unit_lines where source in (select value from json_each(?1))";
   return {
-    episodes,
-    observations: ids(
-      "select id from observations where channel in (select value from json_each(?))"
+    episodes: ids(
+      `select distinct episode as id from episode_units where unit in (${hiddenUnitsSql})`
     ),
-    units,
+    observations: ids(
+      "select id from observations where channel in (select value from json_each(?1))"
+    ),
+    units: ids(hiddenUnitsSql),
   };
 }
 

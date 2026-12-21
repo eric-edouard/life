@@ -115,14 +115,15 @@ His words (21 Dec 2026): "wipe = hide it from memory everywhere, keep the raw ar
     pages, `person-units`, `search`, passages, `memory-reads`' voice units);
   - episodes joined through `episode_units` to `units.source` (a line with any hidden unit is hidden);
   - observations by `source.channel`;
-  - matters: evidence, quotes and sources by channel (an `obs_` ref resolved through its record), and a matter whose
-    every raw source is hidden; the matter index stamp gains an explicit `hiddenSources` term.
-  - A gate test lists these doors and fails on a new memory reader of `units`, `unit_lines`, `passages` or episodes
-    without the clause (writers allowlisted).
-- **Aggregate layers** (situations, personas, styles, histories, pages): said plainly, they may paraphrase the source
-  until their next natural rebuild. Builders leave hidden units out of the prompt only, never out of the `inputs`
-  digest, so hiding forces no rebuild and no spend. Hiding summaries by `madeBy.reads` is cut (recording the field is
-  fine; acting on it is his pick, since it blanks most of them until a paid rebuild).
+  - matters: each step by its source (its channel, its message's source, or its observation, episode or unit), and a
+    matter left with no step (`visibleMatterBookOf`); the matter rows' cache key carries the hidden list (the index and
+    its stamp stay raw, shared with the writers);
+  - voice turns and conversation summaries (recorded conversations alone) with `voice`.
+  - A gate test lists these doors and fails on a new memory reader of `units`, `unit_lines`, `passages`, episodes or
+    `observations` without the filter (writers and raw reads filed with their reason).
+- **Aggregate layers** (situations, personas, styles, histories, pages, matter bodies): builders, writers and digests
+  are raw, so hiding forces no rebuild and no spend, and Show in memory stays exact. Said plainly: they may mention the
+  source for as long as it is hidden.
 - **Agents told:** `read_settings` and the agent packet state the fact "hidden from memory by the owner; don't carry it
   into memory". `search_chat_messages` and the Messaging reads still reach the archive; the model judges.
 - **iPhone:** each Your data row gets "Hide from memory" / "Show in memory" behind "Are you sure?". A hidden row reads
@@ -135,10 +136,10 @@ No model call, no write and no restart, either way. Episodes and extraction keep
 ### Limits, said plainly
 
 - An episode mixing sources is hidden whole.
-- Summaries may paraphrase the source until they next rebuild.
+- Summaries (situations, pages, personas, histories, matter bodies) may mention the source while it is hidden.
 - Not filtered (no source on them): Life thread entries and the main session's history, quiet lines and native
   sessions, instructions, the action log, to-do items, calendar events, delivered pushes, closeness, inferred people,
-  titled chats, conversation summaries, aliases, pictures.
+  titled chats, aliases, pictures.
 - Pending request cards from the source stay in his inbox.
 
 ### Tests

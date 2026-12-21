@@ -52,10 +52,9 @@ export function visibleMatterOf<
 }
 
 /** The matter book as memory's read doors show it: `book` itself while nothing is hidden. */
-export function visibleMatterBookOf<V extends MatterView>(
-  book: readonly V[],
-  hidden: readonly string[] = hiddenSourcesNow()
-): V[] {
+export function visibleMatterBookOf<
+  V extends Pick<MatterView, "newestOpenStep" | "openSteps" | "steps">,
+>(book: readonly V[], hidden: readonly string[] = hiddenSourcesNow()): V[] {
   if (hidden.length === 0) {
     return [...book];
   }

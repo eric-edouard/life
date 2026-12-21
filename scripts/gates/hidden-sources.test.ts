@@ -27,6 +27,9 @@ const DOORS: Record<string, string> = {
   "memory/reads/changes.ts": "read_observation, read_memory_changes",
   "memory/reads/find-refs.ts": "fetch: units, episodes, observations, matters",
   "memory/reads/matter-thread.ts": "a matter's thread",
+  "memory/reads/read-appointments.ts":
+    "an appointment's matter (its card's source observation stays raw: pending cards stay, a stated limit)",
+  "memory/reads/read-open-items.ts": "read_day's due and done: the matter book",
   "memory/reads/read-area-page.ts": "topics by area",
   "memory/reads/read-day.ts": "read_day: units, episodes, facts",
   "memory/reads/read-person-page.ts": "a person's held units and episodes",
@@ -36,13 +39,17 @@ const DOORS: Record<string, string> = {
   "memory/units/passages.ts": "search's chat and mail passages",
 };
 
-/** SQL readers of units, passages and episodes that stay raw, and why. */
+/** SQL readers of units, passages, episodes and observations that stay raw, and why. */
 const RAW: Record<string, string> = {
   "memory/index/memory-reads.ts":
     "raw unit and episode lines for writers, deletions and builders' digests",
   "memory/index/memory-store.ts": "the JSONL mirror's writer",
   "memory/people/contact-people-writer.ts": "a writer",
   "memory/people/titled-chats.ts": "chat titles: the archive's chat reads",
+  "memory/reads/past-events.ts":
+    "the Past calendar's projection, an output writer",
+  "memory/reads/payment-evidence.ts":
+    "a payment card's safety check reads its evidence raw (pending cards stay, a stated limit)",
   "memory/reads/source-use.ts": "per-source counts for the nightly report",
   "memory/search/index-dirty.ts": "the index's dirty set",
   "memory/search/index-writer.ts": "the index writer",
@@ -50,6 +57,16 @@ const RAW: Record<string, string> = {
   "memory/units/passage-writer.ts": "the passage writer",
   "memory/units/read-units.ts":
     "units by id for writers, deletions and fetch (fetch filters at find-refs)",
+};
+
+/** Readers of the whole matter book that stay raw, and why: none shows a step's words. */
+const RAW_MATTER_BOOKS: Record<string, string> = {
+  "agent-service/owner-requests/owner-request-home.ts":
+    "routes an assignment's card to its matter: the agent service's own bookkeeping",
+  "host/owner-requests/life-thread.ts":
+    "a card's matter icon and status by id, on cards he already holds",
+  "memory/reads/instructions-view.ts":
+    "the names of his own instructions' matter scopes",
 };
 
 /** Capture, deletions and writers: never the filter. */
@@ -67,10 +84,11 @@ const NEVER = [
   "personal/personas.ts",
   "personal/histories.ts",
   "memory/communication-styles/communication-styles.ts",
+  ...Object.keys(RAW_MATTER_BOOKS),
 ];
 
 const SQL_READ =
-  /\b(?:from|join)\s+(?:units|unit_lines|passages|episode_units|episode_lines)\b/i;
+  /\b(?:from|join)\s+(?:units|unit_lines|passages|episode_units|episode_lines|observations)\b/i;
 
 const sources = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -93,7 +111,7 @@ test("hidden-sources: every read door applies the filter", () => {
   expect(missing).toEqual([]);
 });
 
-test("hidden-sources: every SQL reader of units, passages or episodes is a door or filed raw", () => {
+test("hidden-sources: every SQL reader of units, passages, episodes or observations is a door or filed raw", () => {
   const unfiled = all.filter(
     (f) => !isFilter(f) && SQL_READ.test(text(f)) && !(f in DOORS || f in RAW)
   );

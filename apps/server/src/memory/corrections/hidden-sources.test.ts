@@ -17,17 +17,25 @@ import {
   withoutHiddenEpisodes,
   withoutIds,
 } from "../index/hidden-source-reads";
-import { readRawUnitsByIds } from "../index/memory-reads";
+import {
+  readEpisodesOverlapping,
+  readRawUnitsByIds,
+} from "../index/memory-reads";
 import { openMemoryStore } from "../index/memory-store";
 import {
   isStepHiddenOf,
   visibleMatterOf,
 } from "../matters/matter-hidden-sources";
+import { situationInputOf } from "../pages/situations";
+import { findTurn } from "../reads/find-refs";
 import { readDayParts } from "../reads/read-day";
+import { inputsOf } from "../runs/run";
+import { search } from "../search/search";
 import { EPISODES, INDEX, UNITS } from "../store/memory-paths";
 import { readUnitDays } from "../units/read-units";
 import { deletionsNow } from "./corrections";
 import {
+  hiddenRecordWordsOf,
   hiddenSourcesLineOf,
   hiddenSourcesNow,
   isSourceHidden,
@@ -59,7 +67,7 @@ test("hidden-sources: the setting, the predicate, the SQL term and the agents' f
     sql: "u.source not in (select value from json_each(?))",
   });
   expect(hiddenSourcesLineOf()).toContain(
-    "Hidden from memory by the owner: whatsapp."
+    "The owner asked that these sources stay out of memory: whatsapp."
   );
   const facts = [
     { id: "a", source: { channel: "whatsapp" } },
@@ -207,6 +215,57 @@ describe("a day, its episodes and its facts", () => {
       } finally {
         db.close();
       }
+    } finally {
+      await clean();
+    }
+  });
+
+  test("a summary's digest stays the same while a source is hidden: builders read raw", async () => {
+    try {
+      seed();
+      const digestNow = () =>
+        inputsOf(
+          "situation",
+          situationInputOf(
+            readEpisodesOverlapping({ from: day, to: day }, []),
+            (ref) => ref
+          )
+        );
+      const before = digestNow();
+      hide(["whatsapp", "voice"]);
+      expect(digestNow()).toBe(before);
+    } finally {
+      await clean();
+    }
+  });
+
+  test("hiding voice hides its turns, conversations and summaries at fetch, search and read_day", async () => {
+    try {
+      seed();
+      hide(["voice"]);
+      const turn = await findTurn(
+        "turn:job-1#0",
+        { jobId: "job-1", turnIndex: 0 },
+        () => {
+          throw new Error("a hidden voice store is never opened");
+        }
+      );
+      expect(turn).toEqual({
+        found: false,
+        why: hiddenRecordWordsOf("turn:job-1#0"),
+      });
+      const parts = await readDayParts(day);
+      if (typeof parts === "string") {
+        throw new TypeError(parts);
+      }
+      expect(parts.summaries).toEqual([]);
+      expect(parts.units.map((u) => u.id)).toEqual([chat.id]);
+      const found = await search(
+        "kitchen",
+        { busyMs: 0, from: day, to: day },
+        () => []
+      );
+      expect(String(found)).toContain("(voice: the owner hid it from memory)");
     } finally {
       await clean();
     }

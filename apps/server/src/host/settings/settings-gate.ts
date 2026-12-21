@@ -730,6 +730,7 @@ export async function readSettingsView(
   const visibleSteps = steps.filter((step) => statuses.has(step.id));
   const includes = (section: string) =>
     q.key === undefined && (q.section ?? section) === section;
+  const hiddenFromMemory = hiddenSourcesLineOf();
   return {
     ...(visibleSteps.length > 0 && {
       macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
@@ -758,9 +759,7 @@ export async function readSettingsView(
     ...(includes("profile") && { profile: readProfile() }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&
-      hiddenSourcesLineOf() !== undefined && {
-        hiddenFromMemory: hiddenSourcesLineOf(),
-      }),
+      hiddenFromMemory !== undefined && { hiddenFromMemory }),
     // What never sleep is doing now (Your Mac / Your PC's live line).
     ...(includes("host") && { hostPower: await readPower() }),
     sections: SETTING_SECTIONS.filter(

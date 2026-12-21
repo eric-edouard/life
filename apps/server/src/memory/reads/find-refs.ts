@@ -11,7 +11,10 @@ import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
-import { isSourceHidden } from "../corrections/hidden-sources";
+import {
+  hiddenRecordWordsOf,
+  isSourceHidden,
+} from "../corrections/hidden-sources";
 import { readEpisode } from "../episodes/person-episodes";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
 import { visibleMatterBookOf } from "../matters/matter-hidden-sources";
@@ -158,9 +161,12 @@ export function findChat(
 /** A unit by its id. */
 export async function findUnit(id: string) {
   const unit = await readUnit(id);
-  return unit && !isSourceHidden(unit.source)
-    ? hit({ kind: "unit", unit })
-    : miss(`no unit ${id}`);
+  if (!unit) {
+    return miss(`no unit ${id}`);
+  }
+  return isSourceHidden(unit.source)
+    ? miss(hiddenRecordWordsOf(id))
+    : hit({ kind: "unit", unit });
 }
 
 /** A turn of the voice server's store, where it is in its conversation. */
@@ -169,6 +175,9 @@ export async function findTurn(
   t: { jobId: string; turnIndex: number },
   open = openStore
 ) {
+  if (isSourceHidden("voice")) {
+    return miss(hiddenRecordWordsOf(id));
+  }
   const place = await withStore(
     (store) => turnPlace(store, t.jobId, t.turnIndex),
     open
@@ -289,9 +298,13 @@ function findFile(ref: string) {
 
 /** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
 async function findEpisode(id: string) {
-  const read = await readEpisode(id);
-  const [episode] = read ? withoutHiddenEpisodes([read]) : [];
-  return episode ? hit({ episode, kind: "episode" }) : miss(`no episode ${id}`);
+  const episode = await readEpisode(id);
+  if (!episode) {
+    return miss(`no episode ${id}`);
+  }
+  return withoutHiddenEpisodes([episode]).length === 0
+    ? miss(hiddenRecordWordsOf(id))
+    : hit({ episode, kind: "episode" });
 }
 
 /** An appointment, as `read_life_calendar_appointment` shows it. */
@@ -304,14 +317,19 @@ async function findAppointment(id: string, reads: SharedReads) {
 
 /** A conversation, imported or recorded. */
 async function findConversation(id: string, open = openStore) {
-  return readConversationFromSources(id) ||
-    (await withStore(
-      (store) =>
-        store.db
-          .query("select 1 from turns where conversation_id = ? limit 1")
-          .get(id),
-      open
-    ))
+  if (readConversationFromSources(id)) {
+    return hit({ kind: "conversation" });
+  }
+  if (isSourceHidden("voice")) {
+    return miss(hiddenRecordWordsOf(id));
+  }
+  return (await withStore(
+    (store) =>
+      store.db
+        .query("select 1 from turns where conversation_id = ? limit 1")
+        .get(id),
+    open
+  ))
     ? hit({ kind: "conversation" })
     : miss(`no conversation ${id}`);
 }
@@ -381,7 +399,10 @@ async function findMatterOrObservation(
     return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
   }
   const observation = findIndexedObservation(id);
-  return observation && !isSourceHidden(observation.channel ?? undefined)
+  if (observation && isSourceHidden(observation.channel ?? undefined)) {
+    return miss(hiddenRecordWordsOf(id));
+  }
+  return observation
     ? hit({
         kind: "observation",
         observation: {

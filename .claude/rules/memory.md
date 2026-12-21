@@ -138,13 +138,15 @@ and `histories/` never remove a file.
 ## Hidden sources: read doors only
 
 His "hide it from memory everywhere, keep the raw archive, reversible" (21 Dec 2026) is one setting,
-`memory.hiddenSources`, changed by `changeSetting` alone; no correction, no `memory/` write. `isSourceHidden`
-(`memory/corrections/hidden-sources.ts`) filters memory's read doors only: units, `unit_lines` and passages by their
-`source`, episodes through `episode_units`, observations by `source.channel`, matters by their sources' channels (the
-matter index stamp holds the hidden list). Never inside `Deletions`, `deletedReadOf`, `deletedEventsOf` or
-`deletionsNow()` (capture's own readers), never in a writer's read (`writeUnits`, `gather`, `publishTodayUnits`,
-`heldDaysOf`), never in a summary's `inputs` digest: builders leave hidden items out of the prompt only. The doors are
-listed by `scripts/gates/hidden-sources.test.ts`.
+`memory.hiddenSources`, changed by `changeSetting` alone; no correction, no `memory/` write. Filtering happens at memory's
+read doors only (`isSourceHidden`, `memory/corrections/hidden-sources.ts`): units, `unit_lines` and passages by their
+`source`, episodes through their units, observations by `source.channel`, matter steps by their source (a matter left
+with no step goes, `visibleMatterBookOf`), voice turns and conversation summaries with `voice`. The matter rows' cache
+key carries the hidden list. Builders, writers and every `inputs` digest are raw, so summaries (situations, pages,
+personas, histories, matter bodies) may mention a hidden source while it stays hidden. Never inside `Deletions`,
+`deletedReadOf`, `deletedEventsOf` or `deletionsNow()` (capture's own readers), never in a writer's read (`writeUnits`,
+`gather`, `publishTodayUnits`, `heldDaysOf`). `scripts/gates/hidden-sources.test.ts` lists the doors and files every
+other reader as raw.
 
 ## The voice server's chapter units stay as stored
 

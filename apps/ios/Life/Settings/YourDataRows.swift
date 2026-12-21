@@ -19,7 +19,7 @@ struct YourDataRows: View {
                 Part(title: "What Life holds") {
                     RowGroup {
                         ForEach(sources) { source in
-                            let name = HiddenSources.sourceName(ofIntegration: source.id)
+                            let name = source.source
                             let isHidden = name.map(hidden.contains) ?? false
                             Row(title: source.name, detail: source.holds ?? source.backfill) {
                                 if let name, let setting {
@@ -58,7 +58,7 @@ struct YourDataRows: View {
                     title: isHidden ? "Show \(title) in memory?" : "Hide \(title) from memory?",
                     message: isHidden
                         ? "Everything Life read from \(title) comes back into your days, search, people and matters."
-                        : "Life keeps reading and archiving it, but your days, search, people and matters leave it out. Summaries may still mention it until they’re next rewritten. You can show it again anytime.",
+                        : "Your days, search, people and matters leave it out. Life keeps reading it so Show in memory is instant; summaries about people and projects may still mention it.",
                     action: isHidden ? "Show in memory" : "Hide from memory", isDestructive: !isHidden
                 ) {
                     failure = nil

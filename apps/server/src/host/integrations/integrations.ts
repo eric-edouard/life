@@ -328,6 +328,8 @@ export interface Integration {
   privacy: string;
   requirements: MetRequirement[];
   state: IntegrationState;
+  /** The source it reads (`SourceName`), a messaging network's its own: what Your data's Hide from memory names (`memory.hiddenSources`); none for the AI or payments. */
+  source?: string;
   /** True when the underlying local store path itself is absent (`ENOENT`), distinct from missing Full Disk Access. */
   storeAbsent?: true;
   value: { answer: string; ask: string };
@@ -370,6 +372,7 @@ export function integrationOf(
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
     requirements: [...o.facts.requirements],
+    ...(o.source === undefined ? {} : { source: o.source }),
     state: h.state,
     ...(o.facts.kind === "source" && o.facts.storeAbsent === true
       ? { storeAbsent: true as const }
@@ -605,6 +608,7 @@ export const sourceIntegrationsOf = (
       id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
       isHiddenInSetup: isHiddenInSetupOf(d, reads),
       name: d.label,
+      source: d.name,
       terms: d.integration as IntegrationTerms,
     })
   );
@@ -631,6 +635,7 @@ export const networkIntegrationsOf = (
       isHomeserverMissing: reads.isHomeserverMissing,
       name: n.label,
       ...(b?.needsSignIn && { needsSignIn: true }),
+      source: d.name,
       terms: d.integration as IntegrationTerms,
     });
   });

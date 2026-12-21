@@ -40,12 +40,16 @@ export const observationSourceOf = (o: { source: { channel: string } }) =>
   o.source.channel;
 
 /**
- * The fact an agent is told while he hides a source (`read_settings`, the agent packet): which, and that memory leaves
- * them out though the archive still holds them. Undefined while nothing is hidden.
+ * The fact an agent is told while he hides a source (`read_settings`, the agent packet): his intent, which sources, and
+ * where they still are. Undefined while nothing is hidden.
  */
 export const hiddenSourcesLineOf = (
   hidden: readonly string[] = hiddenSourcesNow()
 ) =>
   hidden.length === 0
     ? undefined
-    : `Hidden from memory by the owner: ${hidden.join(", ")}. Life still reads and archives ${hidden.length === 1 ? "it" : "them"} (chat and mail reads reach the archive), but memory leaves ${hidden.length === 1 ? "it" : "them"} out; don't carry ${hidden.length === 1 ? "it" : "them"} into memory.`;
+    : `The owner asked that these sources stay out of memory: ${hidden.join(", ")}. Memory's reads leave them out; Life still reads and archives them, and chat and mail reads still reach the archive.`;
+
+/** What a memory read answers for a record of a hidden source, the same for every kind (`fetch`, `read_observation`). */
+export const hiddenRecordWordsOf = (id: string) =>
+  `${id} is hidden: the owner hid its source from memory`;

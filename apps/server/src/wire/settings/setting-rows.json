@@ -841,7 +841,7 @@
       "what": "Sources you hid from your memory. Life keeps reading and archiving them, but leaves them out of what your memory shows you and your agents.",
       "effect": "Hiding a source takes it out of your days, search, people, facts and matters at once. Showing it again brings everything back as it was.",
       "default": "None, so every source you turned on shows in your memory.",
-      "note": "Summaries written before you hid a source may still mention it until they are next rewritten."
+      "note": "Life keeps reading a hidden source so showing it again is instant; summaries about people and projects may still mention it while it is hidden."
     },
     "unit": {
       "isBefore": false,

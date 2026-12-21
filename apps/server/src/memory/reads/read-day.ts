@@ -13,7 +13,10 @@ import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { isDeleted, isGone } from "../corrections/deletions";
-import { visibleSourceSqlOf } from "../corrections/hidden-sources";
+import {
+  isSourceHidden,
+  visibleSourceSqlOf,
+} from "../corrections/hidden-sources";
 import { readBy } from "../episodes/read-episodes";
 import { tiesNow } from "../identity/ties";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
@@ -460,7 +463,12 @@ export const readDayParts = async (
       ? readStays({ at: date }).catch(() => null)
       : Promise.resolve([]),
     dueContext(date, people, shared?.matters),
-    shared?.summaries ? Promise.resolve(shared.summaries) : currentSummaries(),
+    // Conversation summaries are of recorded conversations alone: they hide with voice.
+    isSourceHidden("voice")
+      ? Promise.resolve([])
+      : shared?.summaries
+        ? Promise.resolve(shared.summaries)
+        : currentSummaries(),
   ]);
   const born = bornList.map(
     (b) => `- ${b.name} (\`person ${b.id}\`): ${b.text}`

@@ -64,6 +64,7 @@
         "done": false
       }
     ],
+    "source": "notes",
     "state": "off",
     "value": {
       "answer": "Your note from 4 October: the order for Sam's birthday, to collect at 10.",
@@ -84,6 +85,7 @@
         "done": false
       }
     ],
+    "source": "gmail",
     "state": "off",
     "value": {
       "answer": "Ana wrote on Monday about the invoice; you said you would send it that week.",
@@ -114,6 +116,7 @@
         "done": false
       }
     ],
+    "source": "telegram",
     "state": "waiting_on_user",
     "value": {
       "answer": "Sam's message: the link to the new docs, on Tuesday.",
@@ -139,6 +142,7 @@
         "done": true
       }
     ],
+    "source": "voice",
     "state": "off",
     "value": {
       "answer": "Sam said he'd send the quote by Friday.",
@@ -153,6 +157,7 @@
     "name": "Apple Health",
     "privacy": "Sent by your phone's app to this computer; what Life reads goes to the AI you chose, and turning the source off stops it.",
     "requirements": [],
+    "source": "apple-health",
     "state": "off",
     "value": {
       "answer": "Six hours a night on average, with the best night on Thursday.",
