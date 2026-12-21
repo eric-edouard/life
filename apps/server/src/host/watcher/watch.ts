@@ -21,6 +21,7 @@ import {
   readMatterBook,
 } from "../../memory/matters/matters";
 import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
+import { backfillOpenAskVisuals } from "../../memory/owner-requests/ask-visual-backfill";
 import {
   shownClipsForQueueOf,
   shownClipsOf,
@@ -248,6 +249,9 @@ export async function watch(
   if (!isMeasuredCopy()) {
     installCodex("startup").catch((error: unknown) =>
       log("run.error", { ...errorOf(error), step: "watch.codex" })
+    );
+    backfillOpenAskVisuals().catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "watch.ask-visual-backfill" })
     );
   }
   const started = clock();

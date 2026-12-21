@@ -160,6 +160,8 @@ function shownOf(
       const slip = readPaymentSlip(hit.card);
       return "refused" in slip ? asData([`(${slip.refused})`]) : slip;
     }
+    case "visual":
+      return { kind: "visual", visual: hit.visual };
     case "conversation":
     case "person":
     case "turn":

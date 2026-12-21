@@ -19,6 +19,7 @@ public enum LifeLinkRead: Sendable, Equatable {
 
     case person(name: String, line: String?)
     case entries([Entry], empty: String, next: Continuation?)
+    case visual(LifeBlock.Visual)
     case text(String)
 
     /// `HEADER` in `memory/words.ts`, the line a text read opens with (`LifesEnumsTests` checks the wording).
@@ -42,6 +43,11 @@ public enum LifeLinkRead: Sendable, Equatable {
         let matter: String?
         let nextBefore: String?
         let thread: [Entry]
+    }
+
+    private struct VisualEnvelope: Decodable {
+        let kind: String?
+        @LifeBlock.LossyVisual var visual: LifeBlock.Visual?
     }
 
     private struct PaymentSlips: Decodable {
@@ -75,6 +81,11 @@ public enum LifeLinkRead: Sendable, Equatable {
             case .matter where read.isThread:
                 (try? JSONDecoder().decode(MatterThread.self, from: data)).map { Self.thread($0, ref) }
             case .slip: (try? JSONDecoder().decode(PaymentSlips.self, from: data)).map(Self.slips)
+            case .visual:
+                (try? JSONDecoder().decode(VisualEnvelope.self, from: data)).flatMap { envelope in
+                    guard envelope.kind == "visual", let visual = envelope.visual else { return nil }
+                    return Self.visual(visual)
+                }
             case .appointment: (try? Appointment.parsed(text)).map { Self.appointment($0, timeZone) }
             case .message: Self.isMissingReply(body) ? nil : Self.message(body)
             case .file:

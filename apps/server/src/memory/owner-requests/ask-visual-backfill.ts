@@ -1,0 +1,178 @@
+import { z } from "zod";
+
+import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import type { VisualBody } from "../../wire/answer-blocks";
+import { BLOCKS } from "../../wire/answer-blocks";
+import { findRef, readsOnce } from "../reads/find-refs";
+import { lifeRefsOf, parseRef } from "../refs/refs";
+import { begin, readsOf } from "../runs/run";
+import {
+  ASK_VISUAL_PROMPT,
+  ASK_VISUALS_DIR,
+  askVisualInputHashOf,
+  askVisualInputOf,
+  isAskVisualBackfillEligible,
+  readCachedAskVisualEntry,
+  writeCachedAskVisual,
+} from "./ask-visual-cache";
+import type { SubmittedRequestForOwner } from "./submitted-request-events";
+import { agentQuestionsNow } from "./submitted-requests";
+
+// Non-blocking host startup backfill for open agent requests created before `Ask.visual`.
+// Writes only to `LIFE_STATE_DIR/visuals/asks/<id>.json` (never holds request locks across inference).
+
+const MAX_PER_PASS = 25;
+const CONCURRENCY = 2;
+const MAX_CONSECUTIVE_FAILURES = 3;
+
+const BackfillReply = z.object({
+  visual: BLOCKS.visual.body.nullable(),
+});
+
+/** Bare refs already present on the card that are allowed to appear in a backfilled visual's `refs`. */
+export function allowedCardRefsOf(
+  d: Pick<SubmittedRequestForOwner, "context" | "matter" | "subject">
+): string[] {
+  const refs = new Set<string>(lifeRefsOf(d.context));
+  if (d.subject) {
+    refs.add(d.subject);
+  }
+  if (d.matter) {
+    refs.add(d.matter);
+  }
+  return [...refs];
+}
+
+/** Filters `candidate.refs` to only refs in `allowedBareRefs` that currently resolve via `findRef`. */
+export async function sanitizeBackfilledVisual(
+  candidate: VisualBody,
+  allowedBareRefs: readonly string[],
+  reads = readsOnce()
+): Promise<VisualBody> {
+  const allowed = new Set(allowedBareRefs);
+  const verified: string[] = [];
+  for (const raw of candidate.refs ?? []) {
+    const bare = raw.startsWith("life:") ? raw.slice(5) : raw;
+    if (!allowed.has(bare)) {
+      continue;
+    }
+    const parsed = parseRef(bare);
+    if ("error" in parsed) {
+      continue;
+    }
+    const found = await findRef(parsed, reads);
+    if (found.found) {
+      verified.push(`life:${bare}`);
+    }
+  }
+  return {
+    ...candidate,
+    ...(verified.length > 0 ? { refs: verified } : { refs: undefined }),
+  };
+}
+
+/**
+ * Generates host-local `visual` caches for open agent requests that lack one (`LIFE_STATE_DIR/visuals/asks/`).
+ * Bounded by `MAX_PER_PASS`, `CONCURRENCY`, and `MAX_CONSECUTIVE_FAILURES`; never holds locks across inference.
+ */
+export async function backfillOpenAskVisuals(dir = ASK_VISUALS_DIR): Promise<{
+  generated: number;
+  skipped: number;
+  plain: number;
+  failed: number;
+}> {
+  const now = clock();
+  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
+  const todo = open
+    .filter(
+      (d) =>
+        isAskVisualBackfillEligible(d) &&
+        readCachedAskVisualEntry(d, dir) === undefined
+    )
+    .slice(0, MAX_PER_PASS);
+  if (todo.length === 0) {
+    return { failed: 0, generated: 0, plain: 0, skipped: open.length };
+  }
+
+  const run = await begin("memory.ask-visual-backfill", {
+    tier: "fast",
+  });
+  const reads = readsOnce();
+  let generated = 0;
+  let plain = 0;
+  let failed = 0;
+  let consecutiveFailures = 0;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (
+      cursor < todo.length &&
+      consecutiveFailures < MAX_CONSECUTIVE_FAILURES
+    ) {
+      const idx = cursor;
+      cursor += 1;
+      const card = todo[idx];
+      if (!card) {
+        return;
+      }
+      const inputHash = askVisualInputHashOf(card);
+      const allowedBare = allowedCardRefsOf(card);
+      const input = {
+        ...askVisualInputOf(card),
+        allowedRefs: allowedBare.map((r) => `life:${r}`),
+      };
+      try {
+        const reply = await run.ask({
+          input: JSON.stringify(input),
+          prompt: ASK_VISUAL_PROMPT,
+          reads: readsOf([{ source: "memory", unit: card.id }]),
+          schema: BackfillReply,
+        });
+        consecutiveFailures = 0;
+        // Recheck eligibility against current state before publishing (a hand edit or answer may have landed during inference).
+        const latest = agentQuestionsNow(clock()).find((c) => c.id === card.id);
+        if (
+          !latest ||
+          latest.state !== "open" ||
+          !isAskVisualBackfillEligible(latest) ||
+          askVisualInputHashOf(latest) !== inputHash
+        ) {
+          continue;
+        }
+        if (reply.visual === null) {
+          writeCachedAskVisual(card.id, inputHash, null, clock(), dir);
+          plain += 1;
+        } else {
+          const clean = await sanitizeBackfilledVisual(
+            reply.visual,
+            allowedBare,
+            reads
+          );
+          writeCachedAskVisual(card.id, inputHash, clean, clock(), dir);
+          generated += 1;
+        }
+      } catch (error) {
+        failed += 1;
+        consecutiveFailures += 1;
+        log("run.error", {
+          ...errorOf(error),
+          id: card.id,
+          step: "memory.ask-visual-backfill",
+        });
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(CONCURRENCY, todo.length) }, () => worker())
+  );
+  await run.end({ failed, generated, plain, total: todo.length });
+  return {
+    failed,
+    generated,
+    plain,
+    skipped: open.length - todo.length,
+  };
+}

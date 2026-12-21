@@ -28,6 +28,7 @@ public struct LifeRef: Sendable, Equatable {
         if ref.hasPrefix("file:") { return (.file, nil, false) }
         if ref.hasPrefix("payments-days:") { return (.payments, nil, false) }
         if ref.hasPrefix("payment-slip:") { return (.slip, nil, false) }
+        if ref.wholeMatch(of: /visual:[1-9]\d*(?::(?:0|[1-9]\d*))?/) != nil { return (.visual, nil, false) }
         // Ids told by their form: a prefix, then 12 lowercase hex. A to-do item's key opens the matter holding it.
         let forms: [(String, Kind)] = [
             ("apt_", .appointment), ("dec_", .requestForOwner), ("ep_", .episode), ("matter_", .matter),

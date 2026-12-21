@@ -7,6 +7,7 @@ import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import { openStore, withStore } from "../../sources/voice-server/voice-store";
 import { LIVE, turnPlace } from "../../sources/voice-server/voice-turns";
+import type { VisualBody } from "../../wire/answer-blocks";
 import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
@@ -67,9 +68,11 @@ export interface SharedReads {
   book: () => Promise<BookMatter[]>;
   people: () => Promise<People>;
   published?: AppointmentReads["published"];
+  visual?: (entryId: number, index: number) => VisualBody | undefined;
 }
 export function readsOnce(
-  published?: AppointmentReads["published"]
+  published?: AppointmentReads["published"],
+  visual?: (entryId: number, index: number) => VisualBody | undefined
 ): SharedReads {
   let people: Promise<People> | undefined;
   let book: Promise<BookMatter[]> | undefined;
@@ -84,6 +87,7 @@ export function readsOnce(
     },
     people: readPeopleOnce,
     published,
+    visual,
   };
 }
 
@@ -113,7 +117,8 @@ export type Hit =
   | { kind: "person" }
   | { card: string; kind: "slip" }
   | { kind: "turn"; place: { conversation: string; offset: number } }
-  | { kind: "unit"; unit: Unit };
+  | { kind: "unit"; unit: Unit }
+  | { kind: "visual"; visual: VisualBody };
 
 const hit = <T extends Hit>(h: T): Found<T> => ({ found: true, ...h });
 const miss = (why: string): { found: false; why: string } => ({
@@ -285,6 +290,12 @@ export async function findRef(
       return await findTurn(ref.id, ref, open);
     case "conversation":
       return await findConversation(ref.id, open);
+    case "visual": {
+      const visual = reads.visual?.(ref.entryId, ref.index);
+      return visual
+        ? hit({ kind: "visual", visual })
+        : miss("visual not found");
+    }
     default:
       return ref satisfies never;
   }

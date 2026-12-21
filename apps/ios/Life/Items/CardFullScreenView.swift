@@ -248,7 +248,7 @@ struct CardFullScreenView: View {
                 if !isOriginAllowed {
                     settledNotice
                 } else if let fetched = fetchedLink.value {
-                    FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody)
+                    FetchedLinkBody(read: fetched, ref: linkRef, paragraph: .threadBody, allowsVisual: true)
                         .padding(.top, Metrics.Spacing.s)
                 } else if fetchedLink.phase == .unreachable || resolution.phase == .unreachable {
                     PageLoadNotice.unreachable(isDisabled: resolution.isResolving) { resolveCard() }

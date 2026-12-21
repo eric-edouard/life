@@ -26,18 +26,24 @@ struct AnswerView: View {
                     case .markdown(let text):
                         MarkdownView(text: text, isAnswer: true)
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
+                        if let ref = unfolded[i] {
+                            LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
+                        }
                     case .block(.timeline(let timeline)):
                         // A row's ref opens through the same router as a link in the words; only here, so other
                         // blocks keep the openURL they had.
                         BlockView(block: .timeline(timeline), actions: actions)
                             .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                        if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
+                        if let ref = unfolded[i] {
+                            LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
+                        }
                     case .block(.visual(let visual)):
                         if RichVisualWebKit.shouldRenderVisual(allowsVisual: allowsVisual, failed: false) {
                             BlockView(block: .visual(visual), actions: actions)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })
-                            if let ref = unfolded[i] { LinkUnfold(ref: ref).id(ref).transition(Motion.appears) }
+                            if let ref = unfolded[i] {
+                                LinkUnfold(ref: ref, allowsVisual: allowsVisual).id(ref).transition(Motion.appears)
+                            }
                         } else {
                             MarkdownView(text: visual.fallback, isAnswer: true)
                                 .environment(\.openURL, OpenURLAction { handleLink($0, in: i) })

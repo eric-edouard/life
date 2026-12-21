@@ -1,5 +1,6 @@
 import { Command } from "commander";
 
+import { readThreadVisualFromStore } from "../../agent-service-reads/thread-reads";
 import { isMeasuredCopy } from "../../core/clock";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
@@ -343,7 +344,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
           count(v.fromTurn),
           count(v.limit),
           readPeopleAndOrganizations,
-          readsOnce(readPublishedMeeting),
+          readsOnce(readPublishedMeeting, readThreadVisualFromStore),
           { at: v.at, until: v.until }
         ),
         cmd

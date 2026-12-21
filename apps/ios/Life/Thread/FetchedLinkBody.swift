@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeWire
 import LifeUI
 import ServerAPI
@@ -10,6 +11,8 @@ struct FetchedLinkBody: View {
     /// The link's ref, for what it plays.
     internal var ref: String?
     var paragraph: TypeStep = .body15
+    /// Explicit opt-in for isolated WebKit execution on `visual:` refs; non-chat/fallback consumers stay `false`.
+    var allowsVisual = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -60,6 +63,19 @@ struct FetchedLinkBody: View {
                             .foregroundStyle(Palette.muted)
                     }
                 }
+            }
+        case .visual(let visual):
+            if RichVisualWebKit.shouldRenderVisual(
+                allowsVisual: allowsVisual && (ref?.hasPrefix("visual:") == true),
+                failed: false
+            ) {
+                RichVisualView(visual: visual)
+            } else {
+                Text(visual.fallback)
+                    .font(paragraph)
+                    .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             }
         case .text(let text):
             MarkdownView(text: text, paragraph: paragraph, tone: Palette.fg)

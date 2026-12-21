@@ -225,7 +225,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// What a ref names (`RefKind`, `memory/refs.ts`).
         public enum Kind: String, UnknownTolerant, Sendable {
             case appointment, ask, chat, conversation, requestForOwner, episode, file, instruction, matter, message,
-                observation, payments, person, slip, turn, unit
+                observation, payments, person, slip, turn, unit, visual
             case unknown
         }
         public let ref: String

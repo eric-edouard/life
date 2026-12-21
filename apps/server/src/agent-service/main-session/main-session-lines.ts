@@ -1,3 +1,4 @@
+import { readThreadVisual } from "../../agent-service-reads/thread-reads";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { recordSpan } from "../../core/trace";
@@ -383,7 +384,9 @@ export function hearAnswer(
   onReaction: (emoji: string) => void,
   traceOf?: () => string | undefined
 ) {
-  const reads = readsOnce();
+  const reads = readsOnce(undefined, (entryId, index) =>
+    readThreadVisual(agentService.db, entryId, index)
+  );
   let parts: string[] = [];
   let refs: string[] = [];
   let reaction: string | undefined;
@@ -562,7 +565,9 @@ export function hearAnswer(
  * `checkedBlockOf`, in order; with the refs it cites.
  */
 export async function checkedTextOf(db: AgentService["db"], text: string) {
-  const reads = readsOnce();
+  const reads = readsOnce(undefined, (entryId, index) =>
+    readThreadVisual(db, entryId, index)
+  );
   const parts: (string | Promise<string>)[] = [];
   const refs: string[] = [];
   const splitter = blockSplitter({

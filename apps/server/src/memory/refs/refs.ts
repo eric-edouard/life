@@ -42,6 +42,7 @@ export type Ref = { id: string } & (
   | { card: string; kind: "slip" }
   | { jobId: string; kind: "turn"; turnIndex: number }
   | { kind: "unit" }
+  | { entryId: number; index: number; kind: "visual" }
 );
 export type RefKind = Ref["kind"];
 
@@ -69,6 +70,8 @@ const PAYMENTS = "payments-days:";
 const PAYMENT_DAYS_MAX = 366;
 /** A paid payment card's slip in his Photos (`readPaymentSlip`): `payment-slip:<dec_id>`. */
 const SLIP = "payment-slip:";
+/** A previously drawn thread visual (`visual:<entryId>` or zero-based `visual:<entryId>:<index>`). */
+const VISUAL = /^visual:([1-9]\d*)(?::(0|[1-9]\d*))?$/;
 /** A day that is on the calendar (`2026-02-30` is not). */
 const isRealDay = (d: string) => {
   const at = Date.parse(`${d}T00:00:00Z`);
@@ -145,6 +148,20 @@ export function parseRef(id: string): Ref | { error: string } {
     return SubmittedRequestId.safeParse(card).success
       ? { card, id, kind: "slip" }
       : { error: `"${id}" is not a slip ref (payment-slip:<dec_id>)` };
+  }
+  if (id.startsWith("visual:")) {
+    const m = VISUAL.exec(id);
+    if (!m) {
+      return {
+        error: `"${id}" is not a visual ref (visual:<entryId> or visual:<entryId>:<index>)`,
+      };
+    }
+    return {
+      entryId: Number(m[1]),
+      id,
+      index: m[2] ? Number(m[2]) : 0,
+      kind: "visual",
+    };
   }
   const form = BY_FORM.find((f) => f.is(id));
   if (form) {

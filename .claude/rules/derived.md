@@ -41,6 +41,7 @@ Host's own rebuildable state, also never exported: `chat-files/`, a chat file's 
 its next pass starts fresh, his app rereading once.
 `chat-leases.json` (the chats his phone has open now, 60 s leases, `host/messaging/chat-leases.ts`): deleted, his
 phone's next read takes them again.
+`visuals/` (`visuals/asks/<id>.json`, host-local backfilled request visuals, `memory/owner-requests/ask-visual-cache.ts`): deleted, `watch` startup regenerates open requests missing a visual.
 
 A derived store reset preserves Life-local columns and gates new judgments until caught up; display reads keep stored output available, never create/reset an off source, and never fail a night on refolding.
 

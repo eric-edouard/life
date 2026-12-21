@@ -2,8 +2,14 @@ import type { Database } from "bun:sqlite";
 
 import { SECOND } from "../core/clock";
 import { deletionsNow } from "../memory/corrections/corrections";
+import type { VisualBody } from "../wire/answer-blocks";
+import { blockSplitter, parseBlock, visualOf } from "../wire/answer-blocks";
 import { isProviderFailure } from "../wire/main-session-wire";
-import { AGENT_SERVICE_RUN, MAIN_ASK } from "./agent-service-read";
+import {
+  AGENT_SERVICE_RUN,
+  MAIN_ASK,
+  readAgentServiceStore,
+} from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import type { HandedKind } from "./agent-service-turn-reads";
 import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
@@ -117,6 +123,70 @@ export const wasAwaitingAnswer = (
     (end) => typeof end !== "string" || Date.parse(end) > Date.parse(at)
   );
 };
+
+/** Extracts valid, closed `life:visual` blocks in zero-based order from a completed answer text. */
+export function extractThreadVisuals(answer: string): VisualBody[] {
+  const visuals: VisualBody[] = [];
+  const splitter = blockSplitter({
+    block: (f, isOpen) => {
+      if (isOpen || f.kind !== "visual") {
+        return;
+      }
+      const parsed = parseBlock(f);
+      if ("error" in parsed) {
+        return;
+      }
+      const visual = visualOf(parsed);
+      if (visual) {
+        visuals.push(visual);
+      }
+    },
+    words: () => undefined,
+  });
+  splitter.push(answer);
+  splitter.end();
+  return visuals;
+}
+
+/** Looks up the zero-based `index`-th closed `life:visual` block from an undeleted, completed thread entry. */
+export function readThreadVisual(
+  db: Database,
+  entryId: number,
+  index = 0
+): VisualBody | undefined {
+  if (
+    !Number.isInteger(entryId) ||
+    entryId < 1 ||
+    !Number.isInteger(index) ||
+    index < 0
+  ) {
+    return undefined;
+  }
+  if (!hasTable(db, "thread_entry")) {
+    return undefined;
+  }
+  const gone = deletionsNow().refs;
+  if (gone.has(`thread:${entryId}`)) {
+    return undefined;
+  }
+  const row = db
+    .query<{ answer: string | null }, [number]>(
+      "select answer from thread_entry where id = ? and deleted_at is null and answered_at is not null"
+    )
+    .get(entryId);
+  if (!row?.answer) {
+    return undefined;
+  }
+  return extractThreadVisuals(row.answer)[index];
+}
+
+/** Read-only store wrapper for `readThreadVisual` (safe when the agent service store is absent or unmigrated). */
+export const readThreadVisualFromStore = (
+  entryId: number,
+  index = 0
+): VisualBody | undefined =>
+  readAgentServiceStore((db) => readThreadVisual(db, entryId, index)) ??
+  undefined;
 
 /** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
 export const recentOwnerAsksBefore = (

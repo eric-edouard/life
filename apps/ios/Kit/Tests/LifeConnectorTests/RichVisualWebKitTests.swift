@@ -516,3 +516,32 @@ import Testing
     #expect(edited.visual != nil)
     #expect(edited.activeVisual == nil)
 }
+
+@Test internal func lifeLinkReadDecodesVisualRefAndFailsClosedOnMissingOrMalformed() {
+    #expect(LifeRef("visual:42").kind == .visual)
+    #expect(LifeRef("visual:42:1").kind == .visual)
+    #expect(LifeRef("visual:0").kind != .visual)
+
+    let validJSON =
+        #"{"kind":"visual","visual":{"html":"<div class='card'>€32</div>","fallback":"€32 spent","refs":["life:matter_aaaaaaaaaaaa"]}}"#
+    let decoded = LifeLinkRead(validJSON, ref: "visual:42")
+    if case .visual(let visual) = decoded {
+        #expect(visual.html == "<div class='card'>€32</div>")
+        #expect(visual.fallback == "€32 spent")
+        #expect(visual.refs == ["matter_aaaaaaaaaaaa"])
+    } else {
+        Issue.record("Expected .visual for valid visual:42 payload")
+    }
+
+    // Deleted/missing server response after a prior fetch decodes as .text (isMissing) — never stale .visual.
+    let deleted = LifeLinkRead("(visual not found)", ref: "visual:42")
+    if case .visual = deleted {
+        Issue.record("Deleted visual ref must not decode as .visual")
+    }
+
+    // Non-visual ref must never decode as .visual even if its JSON contains a visual envelope.
+    let wrongRef = LifeLinkRead(validJSON, ref: "msg:whatsapp|1")
+    if case .visual = wrongRef {
+        Issue.record("Non-visual ref must never decode as .visual")
+    }
+}

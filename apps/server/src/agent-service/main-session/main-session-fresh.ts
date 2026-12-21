@@ -4,6 +4,7 @@ import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import type { Exchange } from "../../agent-service-reads/thread-reads";
 import {
   exchangesBefore,
+  extractThreadVisuals,
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
@@ -87,6 +88,18 @@ const exchangeLineOf = (
       : { ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error }),
     entry: e.id,
     ...(e.files === undefined ? {} : { files: e.files }),
+    ...(isAnswered
+      ? (() => {
+          const count = extractThreadVisuals(answer).length;
+          return count > 0
+            ? {
+                visuals: Array.from({ length: count }, (_, i) =>
+                  i === 0 ? `life:visual:${e.id}` : `life:visual:${e.id}:${i}`
+                ),
+              }
+            : {};
+        })()
+      : {}),
   });
 };
 

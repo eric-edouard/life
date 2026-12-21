@@ -5,6 +5,8 @@ import SwiftUI
 
 struct LinkUnfold: View {
     let ref: String
+    /// Propagated from the enclosing consumer (`AnswerView.allowsVisual`); defaults `false` in fallback-only surfaces.
+    var allowsVisual = false
     @Environment(LifeStore.self) private var life
 
     private var read: ReadState<LifeLinkRead> { life.links[ref] ?? ReadState() }
@@ -12,7 +14,7 @@ struct LinkUnfold: View {
     var body: some View {
         Group {
             if let value = read.value {
-                FetchedLinkBody(read: value, ref: ref)
+                FetchedLinkBody(read: value, ref: ref, allowsVisual: allowsVisual)
             } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(GlanceCopy.canTReachYourComputer)

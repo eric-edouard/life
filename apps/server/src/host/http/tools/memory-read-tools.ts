@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 
+import { readThreadVisualFromStore } from "../../../agent-service-reads/thread-reads";
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
 import { standingInstructionsFor } from "../../../memory/ledger/instructions";
@@ -100,7 +101,7 @@ const openFetched = async (
     fromTurn,
     limit,
     readPeopleAndOrganizations,
-    readsOnce(readPublishedMeeting),
+    readsOnce(readPublishedMeeting, readThreadVisualFromStore),
     { at, until, spokenEvidence: server.spokenEvidence },
     server.pages
   );

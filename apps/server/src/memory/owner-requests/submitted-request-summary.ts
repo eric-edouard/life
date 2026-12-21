@@ -7,6 +7,7 @@ import {
 } from "../../wire/answer-icon";
 import type { AccessStatuses } from "../asks/access";
 import { needsShownOf } from "../asks/needs";
+import { readCachedAskVisual } from "./ask-visual-cache";
 import { effectiveAskAgainAtOf } from "./later-time";
 import { notSentOf } from "./owner-request-after-answer";
 import type { MatterId } from "./owner-request-context";
@@ -76,7 +77,7 @@ export const submittedRequestOf = (
   replaces: d.replaces ?? null,
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
-  visual: d.visual ?? null,
+  visual: d.visual ?? readCachedAskVisual(d),
 });
 
 /** His ask to change card `d`'s draft as every reader shows it: being redone, or not changed once `REVISION_WAIT` passed. */
