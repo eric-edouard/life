@@ -598,10 +598,13 @@ public final class LifeThread {
     /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
-    /// Whether the active turn has a stoppable key (`pending` or a `wire` turn carrying an `askKey`).
+    private var stoppableWireKey: String? {
+        wire.last(where: { $0.answer == nil && $0.error == nil })?.askKey
+    }
+
+    /// Whether the active turn has a stoppable key (`pending` or the latest running `wire` turn carrying an `askKey`).
     public var canStop: Bool {
-        pending.contains { $0.phase == .sending && !stopped.contains($0.id) }
-            || wire.contains { $0.answer == nil && $0.error == nil && $0.askKey != nil }
+        pending.contains { $0.phase == .sending && !stopped.contains($0.id) } || stoppableWireKey != nil
     }
 
     /// One working line while follow-ups are in transit (including recent server-originated spoken asks). Only the server can join their answers.
@@ -988,9 +991,7 @@ public final class LifeThread {
         }
         // A pendant- or server-originated turn lives in `wire` rather than `pending`; pass its `askKey` so the
         // server's stop endpoint accepts and cancels the active turn.
-        guard isWorking, pairing == currentPairing,
-            let wireKey = wire.last(where: { $0.answer == nil && $0.error == nil })?.askKey
-        else { return }
+        guard isWorking, pairing == currentPairing, let wireKey = stoppableWireKey else { return }
         _ = try? await api.askLife(.stop, answerKey: wireKey) { _ in }
     }
 
