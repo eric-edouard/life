@@ -62,7 +62,9 @@ internal enum HelperStream {
         if alreadyCancelled || Task.isCancelled {
             cancelGroup(lock: lock)
         }
-        async let stderrData: Data = readBounded(fd: spawned.stderrFD, limit: stderrCaptureLimit)
+        async let stderrData: Data = offPool {
+            readBounded(fd: spawned.stderrFD, limit: stderrCaptureLimit)
+        }
         let stdoutHandle: FileHandle = .init(fileDescriptor: spawned.stdoutFD, closeOnDealloc: true)
         var readFailed: Bool = false
         do {
@@ -74,7 +76,7 @@ internal enum HelperStream {
             let wasCancelled: Bool = lock.withLock { $0.isCancelled }
             if !wasCancelled { HelperRead.log(error) }
         }
-        let code: Int32 = await waitProcess(pid: spawned.pid)
+        let code: Int32 = await offPool { waitProcess(pid: spawned.pid) }
         if lock.withLock({ $0.isCancelled }), spawned.pid > 1 {
             _ = kill(-spawned.pid, SIGKILL)
         }
@@ -188,7 +190,16 @@ internal enum HelperStream {
         return (childPid, outPipe.read, errPipe.read)
     }
 
-    @concurrent private static func readBounded(fd descriptor: Int32, limit: Int) async -> Data {
+    private static func offPool<Output: Sendable>(_ work: @escaping @Sendable () -> Output) async -> Output {
+        await withCheckedContinuation { continuation in
+            // Blocking POSIX read/waitpid must stay off Swift's cooperative pool or concurrent streams starve async tasks.
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: work())
+            }
+        }
+    }
+
+    private static func readBounded(fd descriptor: Int32, limit: Int) -> Data {
         defer { close(descriptor) }
         var captured: Data = .init()
         var buffer: [UInt8] = .init(repeating: 0, count: readBufferSize)
@@ -210,7 +221,7 @@ internal enum HelperStream {
         return captured
     }
 
-    @concurrent private static func waitProcess(pid: pid_t) async -> Int32 {
+    private static func waitProcess(pid: pid_t) -> Int32 {
         var status: Int32 = 0
         while true {
             let waited: pid_t = waitpid(pid, &status, 0)

@@ -119,7 +119,6 @@ internal struct HelperTests {
         let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let pidFile: URL = directory.appending(path: "pids.txt")
-        let ready: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
         let script: String = """
             trap '' TERM
             sleep 60 &
@@ -128,23 +127,13 @@ internal struct HelperTests {
             printf 'ready\\n'
             wait "$child"
             """
-        let task: Task<HelperStream.StreamResult, Never> = Task {
-            await HelperStream.run(
-                executable: URL(filePath: "/bin/sh"), ["-c", script],
-                environment: ["PATH": "/usr/bin:/bin"], directory: directory
-            ) { line in
-                if line == "ready" { ready.withLock { $0 = true } }
-            }
-        }
-        let waitStart: ContinuousClock.Instant = .now
-        while !ready.withLock({ $0 }), (ContinuousClock.now - waitStart) < .seconds(5) {
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(ready.withLock { $0 })
+        let startedStream: (task: Task<HelperStream.StreamResult, Never>, isReady: Bool) = await startUntilReady(
+            executable: URL(filePath: "/bin/sh"), ["-c", script], directory: directory, readyLine: "ready")
+        #expect(startedStream.isReady)
 
         let cancelStart: ContinuousClock.Instant = .now
-        task.cancel()
-        let result: HelperStream.StreamResult = await task.value
+        startedStream.task.cancel()
+        let result: HelperStream.StreamResult = await startedStream.task.value
         let elapsed: Duration = .now - cancelStart
         #expect(elapsed < .seconds(5))
         #expect(result.code != 0)
@@ -163,7 +152,6 @@ internal struct HelperTests {
         let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let pidFile: URL = directory.appending(path: "stderr-child.txt")
-        let ready: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
         // Descendant closes stdout, inherits stderr alone, and outlives the leader so HelperStream blocks on stderr EOF.
         let script: String = """
             (exec >/dev/null; sleep 60) &
@@ -172,25 +160,15 @@ internal struct HelperTests {
             printf 'leader-done\\n'
             exit 0
             """
-        let task: Task<HelperStream.StreamResult, Never> = Task {
-            await HelperStream.run(
-                executable: URL(filePath: "/bin/sh"), ["-c", script],
-                environment: ["PATH": "/usr/bin:/bin"], directory: directory
-            ) { line in
-                if line == "leader-done" { ready.withLock { $0 = true } }
-            }
-        }
-        let waitStart: ContinuousClock.Instant = .now
-        while !ready.withLock({ $0 }), (ContinuousClock.now - waitStart) < .seconds(5) {
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(ready.withLock { $0 })
+        let startedStream: (task: Task<HelperStream.StreamResult, Never>, isReady: Bool) = await startUntilReady(
+            executable: URL(filePath: "/bin/sh"), ["-c", script], directory: directory, readyLine: "leader-done")
+        #expect(startedStream.isReady)
         // Give the leader a moment to finish exiting so cancellation arrives while awaiting stderr EOF.
         try? await Task.sleep(for: .milliseconds(100))
 
         let cancelStart: ContinuousClock.Instant = .now
-        task.cancel()
-        _ = await task.value
+        startedStream.task.cancel()
+        _ = await startedStream.task.value
         let elapsed: Duration = .now - cancelStart
         #expect(elapsed < .seconds(5))
 
@@ -207,7 +185,6 @@ internal struct HelperTests {
         let directory: URL = .temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let pidFile: URL = directory.appending(path: "nested-pids.txt")
-        let ready: OSAllocatedUnfairLock<Bool> = .init(initialState: false)
         // Simulates `life sign-in codex`: parent runs in HelperStream's pgroup, spawns a TERM-ignoring detached
         // grandchild in its own session, handles SIGTERM by escalating SIGKILL to the grandchild after 250 ms, then exits.
         let pythonScript: String = """
@@ -236,23 +213,14 @@ internal struct HelperTests {
             print("ready", flush=True)
             time.sleep(60)
             """
-        let task: Task<HelperStream.StreamResult, Never> = Task {
-            await HelperStream.run(
-                executable: URL(filePath: "/usr/bin/python3"), ["-c", pythonScript, pidFile.path],
-                environment: ["PATH": "/usr/bin:/bin"], directory: directory
-            ) { line in
-                if line == "ready" { ready.withLock { $0 = true } }
-            }
-        }
-        let waitStart: ContinuousClock.Instant = .now
-        while !ready.withLock({ $0 }), (ContinuousClock.now - waitStart) < .seconds(5) {
-            try? await Task.sleep(for: .milliseconds(25))
-        }
-        #expect(ready.withLock { $0 })
+        let startedStream: (task: Task<HelperStream.StreamResult, Never>, isReady: Bool) = await startUntilReady(
+            executable: URL(filePath: "/usr/bin/python3"), ["-c", pythonScript, pidFile.path], directory: directory,
+            readyLine: "ready")
+        #expect(startedStream.isReady)
 
         let cancelStart: ContinuousClock.Instant = .now
-        task.cancel()
-        let result: HelperStream.StreamResult = await task.value
+        startedStream.task.cancel()
+        let result: HelperStream.StreamResult = await startedStream.task.value
         let elapsed: Duration = .now - cancelStart
         #expect(elapsed < .seconds(5))
         #expect(result.code == 1)
@@ -264,5 +232,28 @@ internal struct HelperTests {
             let alive: Bool = kill(pid, 0) == 0
             #expect(!alive)
         }
+    }
+
+    private func startUntilReady(
+        executable: URL, _ args: [String], directory: URL, readyLine: String
+    ) async -> (task: Task<HelperStream.StreamResult, Never>, isReady: Bool) {
+        let gate: (stream: AsyncStream<Bool>, continuation: AsyncStream<Bool>.Continuation) = AsyncStream.makeStream()
+        let task: Task<HelperStream.StreamResult, Never> = Task {
+            let result: HelperStream.StreamResult = await HelperStream.run(
+                executable: executable, args,
+                environment: ["PATH": "/usr/bin:/bin"], directory: directory
+            ) { line in
+                if line == readyLine {
+                    gate.continuation.yield(true)
+                    gate.continuation.finish()
+                }
+            }
+            gate.continuation.yield(false)
+            gate.continuation.finish()
+            return result
+        }
+        var iterator: AsyncStream<Bool>.AsyncIterator = gate.stream.makeAsyncIterator()
+        let isReady: Bool = await iterator.next() ?? false
+        return (task, isReady)
     }
 }
