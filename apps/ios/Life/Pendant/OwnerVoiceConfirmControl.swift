@@ -91,13 +91,18 @@ struct OwnerVoiceConfirmControl: View {
                     source: source,
                     isDimmedBeforePlay: false,
                     isVoiceCard: true,
-                    autoplays: autoplays,
                     showsSpeed: false,
                     transcriptFont: .clipTranscript,
                     wordRowSpacing: 6,
                     unlitStyle: AnyShapeStyle(colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted)
                 )
                 .id(candidate.id)
+                .task(id: candidate.id) {
+                    guard autoplays, !isConfirming, source.audio != nil, playback.playingID != source.playbackID
+                    else { return }
+                    let played = await playback.play(source, at: 0, id: source.playbackID)
+                    if played, Task.isCancelled, playback.playingID == source.playbackID { playback.stop() }
+                }
                 .accessibilityIdentifier("\(accessibilityPrefix).player")
             }
 

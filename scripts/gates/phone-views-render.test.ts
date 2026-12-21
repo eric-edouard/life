@@ -95,8 +95,15 @@ test("the decode scan refuses UIImage(data:) in a body, not in a function beside
 describe("live dictation", () => {
   test("revisions keep shown words lit", () => {
     const preview = read(`${APP}/Field/DictationPreview.swift`);
-    expect(preview).toContain("shownCount = max(shown, tokens.count)");
-    expect(preview).toContain("tokens[firstNew].startIndex");
+    const heard = read(`${APP}UI/HeardWords.swift`);
+    const reveal = read("apps/ios/Kit/Sources/Glance/WordReveal.swift");
+    expect(preview).toContain("HeardWords(previous: heard, current: current)");
+    expect(preview).toContain("HeardWordsText(");
+    expect(heard).toContain(
+      "WordReveal(previous: previous?.reveal, current: current)"
+    );
+    expect(reveal).toContain("shownCount = max(shown, tokens.count)");
+    expect(reveal).toContain("tokens[firstNew].startIndex");
   });
   test("the preview follows the full transcript", () => {
     const preview = read(`${APP}/Field/DictationPreview.swift`);

@@ -16,6 +16,7 @@ import { apply } from "../../sources/voice-server/voice-server-feed";
 import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
 import { turnRef } from "../../sources/voice-server/voice-turns";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   conversation,
   pageFixture,
@@ -621,6 +622,7 @@ describe("readHeyLifeReadiness and read_hey_life_readiness connector tool", () =
         windowDays: 7,
       },
     });
+    expectWire("read_hey_life_readiness", ok);
     expect(JSON.stringify(ok)).not.toContain("secret");
 
     const down = await readHeyLifeReadiness(new Date(NOW), () =>

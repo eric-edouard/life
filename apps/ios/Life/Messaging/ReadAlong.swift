@@ -12,8 +12,6 @@ struct ReadAlong: View {
     var isDimmedBeforePlay = true
     /// Circular 44 pt Play disc with inline playback progress and controls beside the transcript.
     var isVoiceCard = false
-    /// Start playback automatically when this clip appears (used by the owner voice clip sheet).
-    var autoplays = false
     /// Show the playback speed pill (`1×`); short confirmation clips omit it.
     var showsSpeed = true
     /// Optional transcript typography override; defaults to `.threadBody` (voice card) or `.body15`.
@@ -101,9 +99,6 @@ struct ReadAlong: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .task(id: id) {
-            if autoplays, source.audio != nil, !isCurrent { begin(at: 0) }
         }
         .onDisappear {
             fetch?.cancel()

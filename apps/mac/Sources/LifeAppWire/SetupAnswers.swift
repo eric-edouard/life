@@ -223,3 +223,13 @@ public struct UnlockAnswer: Decodable, Sendable {
     public let removed: Bool?
     public let declined: Bool?
 }
+
+/// `life archive whatsapp-history status|start` (`whatsappHistory`, `sources/whatsapp/whatsapp-history.ts`).
+public struct WhatsAppHistory: Decodable, Equatable, Sendable {
+    public enum Phase: String, Decodable, Equatable, Sendable {
+        case ready, copying, access, missing, unverified, disconnected, failed, done
+    }
+
+    public let phase: Phase
+    public let added: Int
+}

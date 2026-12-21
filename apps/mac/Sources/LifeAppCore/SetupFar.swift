@@ -66,14 +66,6 @@ extension Setup {
         canImportWhatsApp && (explicit == .messaging || aiIntegration?.howFarBack?.picked != nil)
     }
 
-    public struct WhatsAppHistory: Decodable {
-        public enum Phase: String, Decodable {
-            case ready, copying, access, missing, unverified, disconnected, failed, done
-        }
-        public let phase: Phase
-        public let added: Int
-    }
-
     /// The helper only queues work. Closing setup leaves the archive process to finish.
     public func whatsAppHistory(start: Bool) async -> WhatsAppHistory? {
         let answer = await host.run(["archive", "whatsapp-history", start ? "start" : "status"])

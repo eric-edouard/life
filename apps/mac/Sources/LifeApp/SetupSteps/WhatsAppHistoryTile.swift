@@ -6,7 +6,7 @@ import SwiftUI
 
 struct WhatsAppHistoryTile: View {
     let setup: Setup
-    @State private var status: Setup.WhatsAppHistory?
+    @State private var status: WhatsAppHistory?
     @State private var request = 0
     @State private var started = 0
     @State private var busy = true
@@ -68,7 +68,7 @@ struct WhatsAppHistoryTile: View {
                 busy = false
                 guard next?.phase == .copying else { return }
                 start = false
-                try? await Task.sleep(for: .seconds(4))
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
             } while !Task.isCancelled
         }
     }

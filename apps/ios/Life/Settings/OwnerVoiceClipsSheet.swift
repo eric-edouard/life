@@ -147,13 +147,18 @@ struct OwnerVoiceClipsSheet: View {
                 source: source,
                 isDimmedBeforePlay: false,
                 isVoiceCard: true,
-                autoplays: autoplays,
                 showsSpeed: false,
                 transcriptFont: .clipTranscript,
                 wordRowSpacing: 6,
                 unlitStyle: upcomingWordInk
             )
             .id(clip.id)
+            .task(id: clip.id) {
+                guard autoplays, session.phase == .clip, source.audio != nil, playback.playingID != source.playbackID
+                else { return }
+                let played = await playback.play(source, at: 0, id: source.playbackID)
+                if played, Task.isCancelled, playback.playingID == source.playbackID { playback.stop() }
+            }
             .padding(Metrics.Spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .card(Palette.tint)
@@ -196,7 +201,7 @@ struct OwnerVoiceClipsSheet: View {
                 .buttonStyle(.pill(.quiet, size: .large))
                 .disabled(isConfirming)
                 .accessibilityIdentifier("ownerVoice.clips.notMe")
-                Button("Skip") {
+                Button(UICopy.skip) {
                     playback.stop()
                     Motion.animate(Motion.standard) { session.skip() }
                 }
