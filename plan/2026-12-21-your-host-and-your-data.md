@@ -98,68 +98,55 @@ His words (21 Dec 2026): "wipe = hide it from memory everywhere, keep the raw ar
   matter event's `channel`. The ids are `SOURCE_NAMES` (`core/source-name.ts`).
 - The `sources` setting stops reading. Readers don't filter on it, so a source switched off still shows what it read.
 
-### Shape (reshaped after plan review FAIL, 21 Dec)
+### Shape (third cut, from the second review's "smaller honest shape", 21 Dec)
 
-- **One setting, `memory.hiddenSources: SourceName[]`** (default `[]`; rules `typed` + `confirm`; `changeSetting` alone,
-  so it gets his "Are you sure?", `owner-changes.jsonl` and Undo). Spoken "hide WhatsApp" gets a settings card to tap,
-  as with any typed setting. It is listed in `one-way.md` beside `sources` as his data choice. No connector tool, no
-  correction kind, no `memory/` write.
-- **Capture is untouched.** `sources` is not changed. The archive, bridges, Messaging (its tab, receipts, sends),
-  voice listening and embeddings keep running. Hiding is memory only. (That he keeps Messaging is my default; it is
-  his pick.)
-- **One choke point.** `deletionsNow()` carries `hiddenSources`, so its stamp changes on a toggle and the matter index
-  and other caches refold. `isDeleted`, `isObservationDeleted` and `deletedEventsOf` / `deletedReadOf` consult it
-  through the channel or source they already receive. Unit reads get one filter in `read-units.ts`, by `u.source`. A
-  gate test fails when a unit or observation reader bypasses them (the ~80 `deletionsNow`/`isDeleted`/`isGone` call
-  sites keep working unchanged).
-- **Hidden at read**, past and future:
-  - units, passages, vectors and search rows of the source;
-  - observations whose `source.channel` it is;
-  - its messages in memory reads (`search_chat_messages` and Messaging's own pages stay: they are the archive);
-  - voice turns for `voice`;
-  - an episode line any of whose `units` is the source's;
-  - matter evidence, quotes and sources whose channel it is, an `obs_`/episode ref resolved through its record, and a
-    matter whose every raw source is hidden (its worker gets no wakes from hidden-channel events; the assignment stays
-    dormant and shows again with the matter);
-  - situation parts citing a hidden ref (`partsCitingOnly`);
-  - people and area pages' lines citing a hidden ref;
-  - agent packets, `reads/changes`, payment evidence, `find-refs`, activity days, past events, appointments citing
-    only hidden refs, `files.jsonl` descriptions of the source's files;
-  - pending request cards whose draft or quotes come from the hidden channel: hidden from his inbox, not withdrawn.
-- **Builders skip the source's inputs from now on**, without dropping anything stored: `gather` keeps its units (as
-  for a skipped source); the episode builder, extraction, situations, personas, styles and histories leave hidden units
-  out of their input. Days built while it is hidden lack it in their episodes; showing again brings back units,
-  observations and everything above at once, and those days' episodes come back with their next re-read (his ask).
-
-### Summaries: the one real limit (live check, 21 Dec)
-
-No stored persona (53), situation (36 + 8 project + 87 matter), style (88) or history (72 people) records which sources
-it read (`madeBy.reads` is absent on all of them), and history quotes carry no channel. So a summary can't be hidden by
-source. Default (A): they stay visible, may still paraphrase the hidden source, and are rewritten without it on their
-next natural rebuild (new evidence); histories keep their digest and are not re-read. From this PR on, every summary
-stores `madeBy.reads`, so a later hide hides exactly the ones that read the source.
-His pick (B), spend: hide every summary at once and rebuild them all without the source: ~270 summary calls tonight,
-histories excluded (re-reading histories is years of months: only on a counted yes).
+- **Door:** one setting, `memory.hiddenSources: SourceName[]` (default `[]`).
+  - Rules: `typed` + `confirm`, written by `changeSetting` alone (his "Are you sure?", `owner-changes.jsonl`, Undo).
+  - Listed in `one-way.md` beside `sources` as his data choice.
+  - No connector tool, no correction kind, no `memory/` write.
+- **Capture and builders are untouched.** `sources`, the archive, bridges, Messaging, voice, `gather`, `writeUnits`,
+  episodes, extraction and `heldDaysOf` all run as before. The hidden source keeps spending episode and extraction
+  calls while hidden; that is the price of an exact, instant undo.
+- **Not inside `Deletions`.** `deletedReadOf`, `deletedEventsOf` and `deletionsNow()` never see it, because they are capture's own
+  readers. Writers keep their raw reads.
+- **Per-unit layers, filtered at the read doors only** by a separate `isSourceHidden(source)`
+  (`memory/corrections/hidden-sources.ts`):
+  - a `source` clause on the projected `units`, `unit_lines` and `passages` SQL for memory reads (`read-day`, area
+    pages, `person-units`, `search`, passages, `memory-reads`' voice units);
+  - episodes joined through `episode_units` to `units.source` (a line with any hidden unit is hidden);
+  - observations by `source.channel`;
+  - matters: evidence, quotes and sources by channel (an `obs_` ref resolved through its record), and a matter whose
+    every raw source is hidden; the matter index stamp gains an explicit `hiddenSources` term.
+  - A gate test lists these doors and fails on a new memory reader of `units`, `unit_lines`, `passages` or episodes
+    without the clause (writers allowlisted).
+- **Aggregate layers** (situations, personas, styles, histories, pages): said plainly, they may paraphrase the source
+  until their next natural rebuild. Builders leave hidden units out of the prompt only, never out of the `inputs`
+  digest, so hiding forces no rebuild and no spend. Hiding summaries by `madeBy.reads` is cut (recording the field is
+  fine; acting on it is his pick, since it blanks most of them until a paid rebuild).
+- **Agents told:** `read_settings` and the agent packet state the fact "hidden from memory by the owner; don't carry it
+  into memory". `search_chat_messages` and the Messaging reads still reach the archive; the model judges.
+- **iPhone:** each Your data row gets "Hide from memory" / "Show in memory" behind "Are you sure?". A hidden row reads
+  "Hidden" and still shows what it holds.
 
 ### Cost
 
-Hiding and showing: no model call, no day re-read, no restart. Afterwards: summaries only as they rebuild naturally
-(A). No archive re-run.
+No model call, no write and no restart, either way. Episodes and extraction keep running for the hidden source.
 
 ### Limits, said plainly
 
-- An episode that mixes sources is hidden whole (all its lines) while the source is hidden.
-- Words about the source in another source (a voice note quoting a chat) stay.
-- Not filtered (no source on them): his Life thread entries and the main session's history, agents' quiet lines and
-  native sessions (no forced fresh session, unlike a deletion), instructions, the action log, to-do items and calendar
-  events already written, pushes already delivered, closeness, inferred people, titled chats, conversation summaries,
-  aliases and pictures.
+- An episode mixing sources is hidden whole.
+- Summaries may paraphrase the source until they next rebuild.
+- Not filtered (no source on them): Life thread entries and the main session's history, quiet lines and native
+  sessions, instructions, the action log, to-do items, calendar events, delivered pushes, closeness, inferred people,
+  titled chats, conversation summaries, aliases, pictures.
+- Pending request cards from the source stay in his inbox.
 
 ### Tests
 
-The choke point across units, observations, messages, episodes, matters, pages, cards and packets with made-up
-records; hide → read → show keeps every read identical to before; the night after hiding writes no unit drop and holds
-no day; the gate against bypassing readers; a summary built after this PR carries `madeBy.reads`.
+- Each door hides and shows, with made-up records.
+- The night after hiding drops nothing. The fixture holds a frozen voice unit, a stored-only import and a skipped source.
+- The digest stays the same while a source is hidden.
+- The gate.
 
 ## Part 4: Unlock from iPhone (U01)
 
