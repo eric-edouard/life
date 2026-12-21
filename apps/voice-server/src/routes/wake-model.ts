@@ -4,11 +4,8 @@ import { basename } from "node:path";
 import { createRoute, z } from "@hono/zod-openapi";
 import { sha256Hex } from "@life/server/src/core/hash";
 
-import {
-  defaultWakeModelPath,
-  effectiveWakeThreshold,
-  type WakeModelConfig,
-} from "../wake/index";
+import { defaultWakeModelPath, effectiveWakeThreshold } from "../wake/index";
+import type { WakeModelConfig } from "../wake/index";
 import { router } from "./common";
 
 const stripQuotes = (value: string | undefined): string =>

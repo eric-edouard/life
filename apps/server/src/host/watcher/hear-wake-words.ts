@@ -37,7 +37,8 @@ import {
   readAskForRef,
   readLatestSpokenAsk,
 } from "../owner-requests/asks";
-import { NAMING_MS, type Pending } from "./hearing-queue";
+import { NAMING_MS } from "./hearing-queue";
+import type { Pending } from "./hearing-queue";
 
 // Hears "hey Life" in his recorded speech: his turns that follow are a span. Every span is recorded in the store as a
 // mark (`writeMarks`): Life keeps what he says to it. Every span is also an ask of the agent service (`ask`), which routes it to

@@ -2,10 +2,6 @@ import { clock } from "@life/server/src/core/clock";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
 import { connect, holdArchive, migrateDb } from "@voice/db";
 
-// Strip BUN_BE_BUN immediately so child processes spawned by the voice server (restic, ffmpeg, etc.)
-// never inherit Bun CLI mode from the shared packaged `life` runtime.
-delete process.env.BUN_BE_BUN;
-
 import { createApp } from "./app";
 import { runCommand, snapshotArchive } from "./backup/index";
 import { regroupDirty } from "./cut/index";
@@ -25,6 +21,10 @@ import {
   settleInterruptedSends,
 } from "./store/index";
 import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
+
+// Strip BUN_BE_BUN immediately so child processes spawned by the voice server (restic, ffmpeg, etc.)
+// never inherit Bun CLI mode from the shared packaged `life` runtime.
+delete process.env.BUN_BE_BUN;
 
 // `voice-server export|import <folder>`: the archive as a folder (export.ts), and no server.
 const [command] = process.argv.slice(2);

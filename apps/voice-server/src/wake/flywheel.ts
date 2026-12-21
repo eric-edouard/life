@@ -28,11 +28,8 @@ import { cleanupFlywheelWork, extractWakeClips } from "./clips";
 import { assessWakeDrift } from "./drift";
 import type { WakeDriftAssessment } from "./drift";
 import { countSeedWavs, seedsDirOf } from "./seeds";
-import {
-  activeWakeModelPath,
-  type WakeModelConfig,
-  wakeStateDirOf,
-} from "./wake-model-files";
+import { activeWakeModelPath, wakeStateDirOf } from "./wake-model-files";
+import type { WakeModelConfig } from "./wake-model-files";
 
 const MAX_MAC_LOAD_1M = 12;
 const RETRAIN_COOLDOWN_MS = 30 * 60_000;

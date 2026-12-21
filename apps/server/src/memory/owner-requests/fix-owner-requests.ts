@@ -12,14 +12,13 @@ import { writePrivate } from "../../core/secret";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
-
-const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
-
 import type { PhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readPhonePushFailing } from "../../sources/voice-server/voice-server-push";
 import { readAccessStatuses } from "../asks/access";
 import type { RequestNeed } from "../asks/needs";
 import { localDate } from "../time/zone-store";
+
+const { BRIDGES, isBridgeAdded, readLogins, readPin, signInOf } = matrixService;
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, the month's amount about to be passed, and iMessage automation

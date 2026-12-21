@@ -1,5 +1,6 @@
 import "./only-in-tests";
 import { Database } from "bun:sqlite";
+
 export interface ExplainedQuery {
   name?: string;
   plan: string[];

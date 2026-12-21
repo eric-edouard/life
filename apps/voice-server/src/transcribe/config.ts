@@ -1,5 +1,6 @@
 // One transcription connection and concurrency budget, supplied by wiring (tests supply local transports).
 import type { AlertConfig } from "../push/index";
+
 export type CloudSpeechScope = "hybrid" | "mai";
 export interface MaiTransport {
   baseUrl: string;

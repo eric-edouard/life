@@ -8,6 +8,15 @@ import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-s
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
+import { pendingAppKeys } from "./app-keys";
+import type { BridgeStage } from "./bridges";
+import {
+  afterLinked,
+  ensureBridgeAdded,
+  hasCompleteBridgeSetup,
+  refuseBridges,
+  saveAppKeys,
+} from "./bridges";
 
 const {
   isBridgeAdded,
@@ -20,16 +29,6 @@ const {
   submitLoginStep,
   submitRememberedForm,
 } = matrixService;
-
-import { pendingAppKeys } from "./app-keys";
-import type { BridgeStage } from "./bridges";
-import {
-  afterLinked,
-  ensureBridgeAdded,
-  hasCompleteBridgeSetup,
-  refuseBridges,
-  saveAppKeys,
-} from "./bridges";
 
 // The Mac app's local sign-in to a messaging network (`POST /network/sign-in` on `LOCAL_PORT`, never `/mcp`):
 // one bridge login step per call, by the network's `loginFlow` (or `fallbackLoginFlow`), on loopback. Life keeps no

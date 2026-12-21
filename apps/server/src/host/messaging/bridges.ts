@@ -35,6 +35,12 @@ import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
 import { hostPlatform } from "../platform/host-platform";
+import { recordOwnerChange } from "../settings/owner-changes";
+import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
+import { forgetBridgeChecks } from "./bridge-check";
+import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
+import type { PortalJoins } from "./portal-joins";
+import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
 const {
   BRIDGES,
@@ -49,13 +55,6 @@ const {
 } = matrixService;
 
 const { keepRunning } = hostPlatform.launchd;
-
-import { recordOwnerChange } from "../settings/owner-changes";
-import { configPath, needsAppKeys, pendingAppKeys } from "./app-keys";
-import { forgetBridgeChecks } from "./bridge-check";
-import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
-import type { PortalJoins } from "./portal-joins";
-import { isPortalJoinGateOpen, readPortalJoins } from "./portal-joins";
 
 // `bun life bridge [status]|add|link|remove [network]` (docs/use/bridges.md): the one way to set up and remove a bridge;
 // linked by it or by the Mac app's local sign-in (`host/messaging/network-sign-in.ts`), both through the network's `loginFlow`. A network is added when its folder holds its config (`MACHINE_DIR/bridges/<network>`). The homeserver and each

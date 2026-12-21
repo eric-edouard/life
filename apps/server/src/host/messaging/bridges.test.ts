@@ -27,7 +27,6 @@ import { pendingKeysOf } from "./app-keys";
 import { ensureOwnerHomeserverToken } from "./bridge-homeserver-token";
 import {
   BRIDGES_JOB,
-  type BridgeStage,
   bridgeConfigOf,
   doublePuppetTokenOf,
   ensureBridgeAdded,
@@ -39,6 +38,7 @@ import {
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
+import type { BridgeStage } from "./bridges";
 import type { PortalJoins } from "./portal-joins";
 import { readPortalJoins } from "./portal-joins";
 

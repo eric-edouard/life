@@ -23,9 +23,8 @@ import {
   activeWakeModelSha,
   effectiveWakeThreshold,
   readWakeManifestBaseline,
-  type WakeModelBaseline,
-  type WakeModelConfig,
 } from "./wake-model-files";
+import type { WakeModelBaseline, WakeModelConfig } from "./wake-model-files";
 
 const SETTLE_MS = 2 * 60_000;
 const MATCH_TOLERANCE_MS = 2000;

@@ -1,10 +1,3 @@
-const VOICE_ROOT = /^apps\/voice-server\/src\//;
-const ZONE_ENTRY = /^index(?:\.ts)?$/;
-const SQL_METHOD =
-  /^(?:transaction|select|selectDistinct|insert|update|delete|all|get|run|query|findFirst|findMany|prepare|exec|execute|pragma)$/;
-const DB_TYPE = /\b(?:Db|Database|SQLiteDatabase)\b/;
-const STORE_MODULE = /(?:^|\/)store(?:\/|$)/;
-
 import { expect, test } from "bun:test";
 import {
   mkdirSync,
@@ -15,7 +8,33 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, resolve } from "node:path";
+
+import type { Node, SourceFile } from "typescript/unstable/ast";
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isNamedExports,
+  isNamedImports,
+  isNewExpression,
+  isParameterDeclaration,
+  isPropertyAccessExpression,
+  isStringLiteral,
+  isTaggedTemplateExpression,
+  isVariableDeclaration,
+  SyntaxKind,
+} from "typescript/unstable/ast";
+// TS7's compiler API supplies parsed syntax; no regex over comments/strings or table allowlist.
+import { API } from "typescript/unstable/async";
+
+const VOICE_ROOT = /^apps\/voice-server\/src\//;
+const ZONE_ENTRY = /^index(?:\.ts)?$/;
+const SQL_METHOD =
+  /^(?:transaction|select|selectDistinct|insert|update|delete|all|get|run|query|findFirst|findMany|prepare|exec|execute|pragma)$/;
+const DB_TYPE = /\b(?:Db|Database|SQLiteDatabase)\b/;
+const STORE_MODULE = /(?:^|\/)store(?:\/|$)/;
 
 // The voice server's src root holds only wiring and shared plumbing; every stage lives in its folder.
 const ROOT = ["app.ts", "index.ts", "services.ts", "worker-urls.ts"];
@@ -126,27 +145,6 @@ test("voice-zones-routes-thin: Fallow's real rules reject a reverse stage import
     rmSync(root, { force: true, recursive: true });
   }
 });
-
-import { posix, resolve } from "node:path";
-
-import type { Node, SourceFile } from "typescript/unstable/ast";
-import {
-  isCallExpression,
-  isExportDeclaration,
-  isIdentifier,
-  isImportDeclaration,
-  isNamedExports,
-  isNamedImports,
-  isNewExpression,
-  isParameterDeclaration,
-  isPropertyAccessExpression,
-  isStringLiteral,
-  isTaggedTemplateExpression,
-  isVariableDeclaration,
-  SyntaxKind,
-} from "typescript/unstable/ast";
-// TS7's compiler API supplies parsed syntax; no regex over comments/strings or table allowlist.
-import { API } from "typescript/unstable/async";
 
 class SqlScope {
   private readonly handles = new Set(["db", "tx"]);

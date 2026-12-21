@@ -2,31 +2,6 @@ import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-/** What setup.js snippets expect beside injected state (`new Function` saw the realm globals). */
-const setupVmSandbox = (extra: Record<string, unknown>) =>
-  ({
-    AbortController: globalThis.AbortController,
-    clearInterval: globalThis.clearInterval,
-    clearTimeout: globalThis.clearTimeout,
-    Promise: globalThis.Promise,
-    queueMicrotask: globalThis.queueMicrotask,
-    setInterval: globalThis.setInterval,
-    setTimeout: globalThis.setTimeout,
-    ...extra,
-  }) satisfies Record<string, unknown>;
-
-const vmValueOf = <T>(
-  code: string,
-  sandbox: Record<string, unknown>,
-  is: (value: unknown) => value is T
-): T => {
-  const value: unknown = runInNewContext(code, setupVmSandbox(sandbox));
-  if (!is(value)) {
-    throw new TypeError("vm value mismatch");
-  }
-  return value;
-};
-
 import {
   aiCommand,
   aiPicks,
@@ -52,6 +27,31 @@ import {
   runFlowSteps,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
+
+/** What setup.js snippets expect beside injected state (`new Function` saw the realm globals). */
+const setupVmSandbox = (extra: Record<string, unknown>) =>
+  ({
+    AbortController: globalThis.AbortController,
+    clearInterval: globalThis.clearInterval,
+    clearTimeout: globalThis.clearTimeout,
+    Promise: globalThis.Promise,
+    queueMicrotask: globalThis.queueMicrotask,
+    setInterval: globalThis.setInterval,
+    setTimeout: globalThis.setTimeout,
+    ...extra,
+  }) satisfies Record<string, unknown>;
+
+const vmValueOf = <T>(
+  code: string,
+  sandbox: Record<string, unknown>,
+  is: (value: unknown) => value is T
+): T => {
+  const value: unknown = runInNewContext(code, setupVmSandbox(sandbox));
+  if (!is(value)) {
+    throw new TypeError("vm value mismatch");
+  }
+  return value;
+};
 
 const before = structuredClone(S);
 afterEach(() => Object.assign(S, structuredClone(before)));

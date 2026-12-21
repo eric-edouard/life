@@ -1,5 +1,6 @@
 // Public fast subset of the semantic suite; the main check already runs these with all gate tests.
 import { execSyncResult } from "../shared/script-cli";
+
 const tests = [
   "baselines",
   "exemptions",

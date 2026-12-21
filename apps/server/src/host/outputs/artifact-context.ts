@@ -9,17 +9,12 @@ import { isOn } from "../../core/outputs";
 import { ARTIFACTS_DIR, real } from "../../core/paths";
 import { HOME } from "../../core/platform";
 import { SECRET_DIRS, SECRETS } from "../../core/secret";
-import {
-  ARTIFACT_DESIGN_SKILL_NAME_PATTERN,
-  type ArtifactPreferences,
-} from "../../wire/artifact-wire";
+import { ARTIFACT_DESIGN_SKILL_NAME_PATTERN } from "../../wire/artifact-wire";
+import type { ArtifactPreferences } from "../../wire/artifact-wire";
 import { readOAuthState } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
-import {
-  type ArtifactDraftSummary,
-  listArtifactDrafts,
-  readArtifactPreferences,
-} from "./artifact-store";
+import { listArtifactDrafts, readArtifactPreferences } from "./artifact-store";
+import type { ArtifactDraftSummary } from "./artifact-store";
 
 // Read-only discovery of effective artifact preferences, installed design skills and actual host capabilities.
 // Never installs skills, never contacts the network, never mutates state.

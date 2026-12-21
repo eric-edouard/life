@@ -10,6 +10,7 @@ import { isOpenTodoItem } from "../../todo-list/todo-items-from-ledger";
 import { OWNER } from "../identity/read-truth";
 import { successorsOf } from "../observations/re-read-succession";
 import { dayStart, localDate } from "../time/zone-store";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
 
 // Derive steps from current records. An unfinished to-do, promise or wait keeps its matter open.
 // Matters without those steps stay open until QUIET_DAYS after the last step and date.
@@ -29,9 +30,6 @@ type MatterStatus = (typeof STATUSES)[number];
 const MOVING_DAYS = 14;
 /** An open step's date passed this many days ago or less: the matter is stuck; an older one has no say (nor is it a your move card's deadline). */
 export const STUCK_DAYS = 30;
-
-/** A matter with nothing to do is done once its last step and every date are this many days past. */
-import { isClosingMatter, isOpenMatter } from "./matter-events";
 
 /** Days without activity before a step-less matter goes quiet. */
 export const QUIET_DAYS = 7;

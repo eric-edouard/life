@@ -10,6 +10,7 @@ import {
   readSpeechModel,
   speechToRecheck,
 } from "./speech-windows";
+
 export const readComputerOnWindows = () => {
   const { bavail, bsize } = statfsSync(parse(APP_DATA).root);
   const model = readSpeechModel();

@@ -8,8 +8,8 @@ import {
   transcriptionJobs,
   transcripts,
   UNTIL_CREDITS,
-  type JobMap,
 } from "@voice/db/schema";
+import type { JobMap } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import { oggOpusSeconds } from "../cut/index";

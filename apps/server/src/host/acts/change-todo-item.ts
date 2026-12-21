@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock, HOUR, MIN } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { appendJsonl } from "../../core/jsonl";
 import { oneAtATime, oneAtATimeAcross } from "../../core/lock";
@@ -287,7 +287,7 @@ export function changeAskedTodoItem(
 }
 
 /** The most one tick takes: both backends' commands are killed after a minute (`exec`'s default). */
-export const TICK_LIMIT_MS = MIN;
+export { MIN as TICK_LIMIT_MS } from "../../core/clock";
 
 /** What his word does to a matter's to-do items: the change it makes, and why (the ledger's line). */
 const MATTER_CHANGE = {

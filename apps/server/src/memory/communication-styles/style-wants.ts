@@ -2,7 +2,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { parseLenientJsonlLines } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
@@ -33,4 +32,4 @@ export const readStyleWants = (path = STYLE_WANTS) =>
   parseLenientJsonlLines(linesOf(path), StyleWant);
 
 /** How long a want stays in the wants file at most, made or not. */
-export const WANT_KEPT = DAY;
+export { DAY as WANT_KEPT } from "../../core/clock";

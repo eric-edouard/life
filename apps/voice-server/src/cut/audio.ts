@@ -2,7 +2,7 @@
 // client-declared duration, and joins speech fragments into one job's audio by moving packets.
 import type { JobMap } from "@voice/db/schema";
 
-import { oggOpusSeconds, readOggOpus, startsOf } from "../shared/index";
+import { readOggOpus, startsOf } from "../shared/index";
 
 const OGG_CAPTURE = 0x4f_67_67_53; // "OggS"
 const GRANULES_PER_MS = 48;
@@ -22,7 +22,7 @@ const TAGS = new Uint8Array([
 export const oggOpusPackets = (bytes: Uint8Array) =>
   readOggOpus(bytes)?.audio ?? null;
 
-export { oggOpusSeconds };
+export { oggOpusSeconds } from "../shared/index";
 
 // 48 kHz samples of an Opus frame by its TOC configuration (RFC 6716, 3.1): SILK, hybrid, CELT.
 const FRAME_SAMPLES = [

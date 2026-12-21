@@ -5,10 +5,8 @@ import { isReplayedCopy } from "@life/server/src/core/clock";
 // claim, so `tool()` keeps every write as that agent's intent. Prints its port on its first line.
 import { same } from "@life/server/src/core/secret";
 import type { Verify } from "@life/server/src/host/http/auth";
-import { SCOPE } from "@life/server/src/host/http/auth";
+import { admittedPort, SCOPE } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
-
-import { admittedPort } from "../../apps/server/src/host/http/auth";
 
 /** The run's tokens as a connector check: a known token is its agent's, any other is refused. Pure. */
 export const replayTokens =

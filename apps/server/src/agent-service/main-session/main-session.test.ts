@@ -16,8 +16,10 @@ import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestio
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import * as lifeLog from "../../core/log";
-import { AGENT_SERVICE_STORE } from "../../core/paths";
-import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
+import {
+  AGENT_SERVICE_STORE,
+  AGENT_SERVICE_PROMPT_SUGGESTION,
+} from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/owner-requests/asks";

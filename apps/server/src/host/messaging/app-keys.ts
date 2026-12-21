@@ -4,10 +4,9 @@ import { join } from "node:path";
 
 import { execOk } from "../../core/proc";
 import { matrixService } from "../../sources/matrix/matrix-service";
+import type { Network } from "../../sources/shared/networks";
 
 const { BRIDGES, readYaml } = matrixService;
-
-import type { Network } from "../../sources/shared/networks";
 
 // A bridge that exits until he fills in his own keys (`appKeys` in `NETWORKS`): which keys are still the example's.
 

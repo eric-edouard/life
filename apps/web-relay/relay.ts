@@ -4,9 +4,6 @@ import { createServer } from "node:net";
 import type { Connection, Endpoint, Incoming } from "@number0/iroh";
 
 import { ADMIN_PORT, adminHandler, newNameAlertOf } from "./admin";
-
-type Iroh = typeof import("@number0/iroh");
-
 import { porkbunDns } from "./dns";
 import { DOMAIN, nameOfHost } from "./names";
 import { signupDesk } from "./signup";
@@ -21,6 +18,8 @@ import {
 } from "./sni";
 import type { Store } from "./store";
 import { openStore } from "./store";
+
+type Iroh = typeof import("@number0/iroh");
 
 // The web relay, `relay.hostedbyme.app` on Fly: it gives each Life install a web address, `<name>.hostedbyme.app`, and
 // reaches that install's Mac over iroh by the Mac link's key. Privacy: on 443 it reads only the name a visitor's TLS

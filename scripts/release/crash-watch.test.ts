@@ -1,11 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
 
-import {
-  crashesToRepair,
-  type DiagnosticGroup,
-  keyOf,
-  SPIKE_PER_HOUR,
-} from "./crash-watch";
+import { crashesToRepair, keyOf, SPIKE_PER_HOUR } from "./crash-watch";
+import type { DiagnosticGroup } from "./crash-watch";
 
 // Synthetic diagnostics only: made-up signatures, builds and ids.
 const BUILD = "20300101.1200";

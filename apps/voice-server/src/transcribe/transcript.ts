@@ -13,9 +13,8 @@ import type {
 } from "@voice/db/schema";
 
 import { startsOf } from "../shared/index";
-import { overlapsWake } from "../store/index";
-import type { quietIn, WakeMark } from "../store/index";
 import {
+  overlapsWake,
   assignmentsByJob,
   earliestBusyCapture,
   jobTurns,
@@ -25,6 +24,7 @@ import {
   turnsIn,
   voiceId,
 } from "../store/index";
+import type { quietIn, WakeMark } from "../store/index";
 import { textOf } from "./mai";
 
 // Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start

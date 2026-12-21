@@ -1,4 +1,3 @@
-import { MIN } from "../../core/clock";
 import { refusalOfWords } from "../../core/refused";
 import type {
   SendFailed,
@@ -12,7 +11,7 @@ import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
 type Send = NonNullable<SubmittedRequestForOwner["send"]>;
 
 /** An act with no outcome this long past its own limit never ended (a crash): the reads before it and the line's write. */
-export const ACT_GRACE = MIN;
+export { MIN as ACT_GRACE } from "../../core/clock";
 /** Why a send waiting its turn in its chat went nowhere: the send ahead passed its own limit, or its turn never came. */
 export const TURN_NEVER_CAME = "another send into this chat didn't end";
 

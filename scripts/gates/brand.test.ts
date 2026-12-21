@@ -3,13 +3,12 @@ import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { C, RADIUS, SANS } from "@life/server/src/memory/units/email";
 
 const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/u;
 const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/u;
 const THREAD_HEADLINE = /--text-thread-headline:\s*([\d.]+)px/u;
 const IS_MONO = /isMono/u;
-
-import { C, RADIUS, SANS } from "@life/server/src/memory/units/email";
 
 // Life's brand has one source, assets/brand/tokens.css; the email and the app, which can't read it, copy its values.
 // This fails when a copy drifts from it.

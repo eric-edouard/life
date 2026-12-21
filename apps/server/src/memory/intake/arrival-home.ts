@@ -1,6 +1,5 @@
 import { join } from "node:path";
 
-import { DAY } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { OUT } from "../store/memory-paths";
 
@@ -9,7 +8,7 @@ import { OUT } from "../store/memory-paths";
 // (kept by the agent service's `later_home` step, `agent-service/owner-requests/later-home.ts`).
 
 /** How long a Later that waits for home holds at most. */
-export const HOME_LATER_FOR = DAY;
+export { DAY as HOME_LATER_FOR } from "../../core/clock";
 
 /** His last arrival home the agent service saw, while a Later waited for it (`recordArrivalHome`): Life's state, never his data. */
 export const HOME_ARRIVAL = join(OUT, "home-arrival.json");

@@ -3,7 +3,7 @@ import {
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
-import { clock, MIN } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { ownerWorkSince } from "../../core/settings";
@@ -32,7 +32,7 @@ import { followEntry } from "./thread-entries";
 // stays answerable until a turn of its assignment that began after it ends, in the store across a restart of the helper.
 
 /** How long the main session waits for a question's reply unless it names its own wait (`wait_seconds`): past it, it answers from the record and the reply comes later. */
-export const QUESTION_WAIT = MIN;
+export { MIN as QUESTION_WAIT } from "../../core/clock";
 
 interface QuestionRow {
   asked_at: string;
