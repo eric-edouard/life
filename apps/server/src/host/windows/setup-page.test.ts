@@ -1285,7 +1285,7 @@ test.skipIf(!browser)(
       await page.getByRole("button", { name: "Show the code" }).click();
       await page.locator("#qr svg").waitFor();
       await page.locator("[data-pair-later]").first().waitFor();
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1299,7 +1299,7 @@ test.skipIf(!browser)(
       expect(await page.locator("body").innerText()).not.toContain(
         "You’re connected"
       );
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1321,7 +1321,7 @@ test.skipIf(!browser)(
       expect(pendingText).not.toContain("https://k7p2m9x4qa.hostedbyme.app");
       expect(pendingText).toContain("Connect your sources");
       expect(await page.locator("#qr").count()).toBe(0);
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1490,7 +1490,10 @@ test.skipIf(!browser)(
           args[1] === "set" &&
           args[2] === "backfillFrom"
         ) {
-          savedBackfillFrom = JSON.parse(args[3] ?? '""');
+          const parsed: unknown = JSON.parse(args[3] ?? '""');
+          if (typeof parsed === "string") {
+            savedBackfillFrom = parsed;
+          }
           await route.fulfill({ body: "exit: 0" });
           return;
         }
@@ -1510,7 +1513,7 @@ test.skipIf(!browser)(
       await page
         .locator('[data-open-step="backup"]', { hasText: "Backup" })
         .waitFor();
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1523,7 +1526,7 @@ test.skipIf(!browser)(
       await page
         .locator("h2.q", { hasText: "Which languages are spoken around you?" })
         .waitFor();
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1547,7 +1550,7 @@ test.skipIf(!browser)(
       expect(await page.locator("#body").textContent()).toContain(
         "Google Workspace"
       );
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1558,7 +1561,7 @@ test.skipIf(!browser)(
       await page
         .locator("h2.q", { hasText: "How far back should Life read?" })
         .waitFor();
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,
@@ -1587,7 +1590,7 @@ test.skipIf(!browser)(
         .locator("h2.q", { hasText: "Where should Life keep a copy?" })
         .waitFor();
       await page.getByText("OneDrive", { exact: true }).waitFor();
-      if (captureDir) {
+      if (captureDir !== undefined && captureDir !== "") {
         await page.waitForTimeout(750);
         await page.screenshot({
           fullPage: true,

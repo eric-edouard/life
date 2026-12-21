@@ -111,8 +111,7 @@ import { whatsappPanel, whatsappSetup } from "./setup-whatsapp.js";
  * @property {SetupBusy | null} busy
  */
 
-/** @type {SetupPageState} */
-const S = setupState;
+const S = /** @type {SetupPageState} */ (/** @type {unknown} */ (setupState));
 
 // MARK: - The supervisor
 /** A helper command (`runCommand`); a page it opened in his browser (`open: <url>`) is drawn at once: the supervisor
@@ -324,7 +323,7 @@ function enterDrawnStep(step) {
 function syncFooter() {
   const dots = document.querySelector("#dots");
   const dotsSteps = S.done ? [] : progressSteps();
-  const currentIdx = Math.max(0, dotsSteps.indexOf(stepNow()));
+  const currentIdx = Math.max(0, dotsSteps.indexOf(String(stepNow())));
   dots.hidden = S.done || dotsSteps.length <= 1;
   if (!dots.hidden) {
     dots.setAttribute("role", "progressbar");
@@ -630,7 +629,7 @@ async function readAgents(isPoll = false) {
   ) {
     AGENTS.popupBlocked = false;
     setSignIn(undefined);
-    window.focus?.();
+    window.focus();
   }
 }
 
@@ -710,7 +709,7 @@ function closePage() {
   window.close();
   setTimeout(() => {
     const closed = document.querySelector("#closed");
-    if (closed && !window.closed) {
+    if (closed instanceof HTMLElement && !window.closed) {
       closed.hidden = false;
     }
   }, 300);
@@ -842,7 +841,12 @@ async function poll() {
     if (
       shownStep() === "done" &&
       S.app?.phonePaired === true &&
-      !(S.web?.address && S.web?.expires)
+      !(
+        typeof S.web?.address === "string" &&
+        S.web.address !== "" &&
+        typeof S.web.expires === "string" &&
+        S.web.expires !== ""
+      )
     ) {
       void actions
         .readWebStatus()

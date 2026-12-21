@@ -28,6 +28,10 @@ export const FAR = SETUP_CATALOG.farAnswers;
 /** Where OpenRouter's credits are bought. */
 export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
 
+const storage = /** @type {Storage | undefined} */ (
+  /** @type {unknown} */ (globalThis.sessionStorage)
+);
+
 /** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
  * @type {any} */
 export const S = {
@@ -56,7 +60,7 @@ export const S = {
   computer: null,
   current: "computer",
   // The closing screen is shown: set by `finish()`, or at start on a finished install.
-  done: Boolean(globalThis.sessionStorage?.getItem("done")),
+  done: Boolean(storage?.getItem("done")),
   // `start` entered the page's step: until then nothing ends the setup by itself. Read from the page, not a literal,
   // so the linter does not fold it to a constant.
   started: Boolean(globalThis.document?.body?.dataset.started),
@@ -70,7 +74,7 @@ export const S = {
   folders: [],
   hasBackup: false,
   ints: [],
-  keepsAwake: globalThis.sessionStorage?.getItem("keepsAwake") !== "false",
+  keepsAwake: storage?.getItem("keepsAwake") !== "false",
   key: "",
   langs: {},
   link: "",
@@ -145,7 +149,7 @@ export function isKnown(id) {
       return started() && S.ai === null && aiIntegration()?.state === "working";
     }
     case "backup": {
-      return S.hasBackup && S.backupKey === null;
+      return S.hasBackup === true && S.backupKey === null;
     }
     case "far": {
       return aiIntegration()?.howFarBack?.picked !== undefined;
@@ -163,15 +167,20 @@ export function isKnown(id) {
 export const savedStepOf = (id) => (id === "phone" ? "pair" : id);
 
 export const live = () => {
+  const { explicitStep } = /** @type {{ explicitStep: string }} */ (
+    /** @type {unknown} */ (S)
+  );
+  /** @type {string[]} */
   const steps = FIRST_RUN_STEPS.filter(
-    (id) => id === S.explicitStep || !isKnown(id)
+    (id) => id === explicitStep || !isKnown(id)
   );
   if (
-    S.explicitStep !== "" &&
-    (OUTSIDE_STEPS.includes(S.explicitStep) || S.explicitStep === "far") &&
-    !steps.includes(S.explicitStep)
+    explicitStep !== "" &&
+    (OUTSIDE_STEPS.some((id) => id === explicitStep) ||
+      explicitStep === "far") &&
+    !steps.includes(explicitStep)
   ) {
-    steps.push(S.explicitStep);
+    steps.push(explicitStep);
   }
   return steps;
 };
@@ -213,19 +222,22 @@ export function stepNow() {
 }
 
 /** The step's place among the ones he still has to answer. */
-export const stepAt = () => live().indexOf(stepNow());
+export const stepAt = () => live().indexOf(String(stepNow()));
 
 /** Progress dots shown in the footer: first-run steps during initial setup, `sources -> far` during deferred source
  * connection, and empty on standalone outside pages (backup, langs, address, agents). */
 export function progressSteps() {
-  const current = stepNow();
+  const current = String(stepNow());
   if (
-    !FIRST_RUN_STEPS.includes("sources") &&
+    !FIRST_RUN_STEPS.some((id) => id === "sources") &&
     (current === "sources" || current === "far")
   ) {
     return isKnown("far") ? ["sources"] : ["sources", "far"];
   }
-  if (S.explicitStep !== "" && !FIRST_RUN_STEPS.includes(current)) {
+  const { explicitStep } = /** @type {{ explicitStep: string }} */ (
+    /** @type {unknown} */ (S)
+  );
+  if (explicitStep !== "" && !FIRST_RUN_STEPS.some((id) => id === current)) {
     return [];
   }
   return live();
@@ -233,7 +245,13 @@ export function progressSteps() {
 
 /** The sources setup offers (`isHiddenInSetup` is the server's), Google first; macOS ones are never served here (`appHere`). */
 export function sources() {
-  const all = S.ints.filter((x) => x.group === "sources" && !x.isHiddenInSetup);
+  const { ints } =
+    /** @type {{ ints: { group?: string, id: string, isHiddenInSetup?: boolean, state?: string }[] }} */ (
+      /** @type {unknown} */ (S)
+    );
+  const all = ints.filter(
+    (x) => x.group === "sources" && x.isHiddenInSetup !== true
+  );
   return [
     ...all.filter((x) => x.id === "google"),
     ...all.filter((x) => x.id !== "google"),
@@ -304,7 +322,11 @@ export const creditsDone = () =>
 
 /** Why Windows cannot show a phone pairing QR yet, as computed by the setup server (`phonePairProblemOf`). */
 export function phoneOriginProblem() {
-  return S.app?.phonePairProblem ?? "";
+  const { app } =
+    /** @type {{ app?: { phonePairProblem?: string } | null }} */ (
+      /** @type {unknown} */ (S)
+    );
+  return app?.phonePairProblem ?? "";
 }
 
 /**

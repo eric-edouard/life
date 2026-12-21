@@ -62,6 +62,7 @@ declare module "*/setup-state.js" {
   export const nextStep: () => string;
   export const live: () => string[];
   export const phoneOriginProblem: () => string;
+  export const progressSteps: () => string[];
   export const savedStepOf: (id: string) => string;
   export const stepNow: () => string;
   const path: string;
@@ -70,6 +71,13 @@ declare module "*/setup-state.js" {
 
 declare module "*/setup-agents.js" {
   export function agentsPage(): string;
+  export function aiReadinessOf(
+    rawState: unknown,
+    aiInt?: { problem?: string; state?: string }
+  ): {
+    agents: { detail?: string; kind: string; label: string };
+    memory: { detail?: string; kind: string; label: string };
+  } | null;
   export function agentLimitSummaryOf(
     account: {
       label: string;
@@ -164,11 +172,14 @@ declare module "*/setup-steps.js" {
     address: () => string;
     agents: () => string;
     ai: () => string;
+    backup: () => string;
     computer: () => string;
     done: () => string;
     far: () => string;
     langs: () => string;
     pair: () => string;
+    sources: () => string;
+    you: () => string;
   };
   export function elapsedOf(ms: number): string;
   export function progressOf(line: unknown): {

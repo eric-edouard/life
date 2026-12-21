@@ -233,11 +233,11 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
 const STEP_ANSWERS = {
   address: ({ S }) => addressAnswerOf(S),
   agents: () => (AGENTS.signIn ? null : "Done"),
-  ai: (ctx) => aiStepAnswerOf(ctx),
+  ai: aiStepAnswerOf,
   backup: ({ S }) => backupAnswerOf(S),
   computer: () => "Start",
   done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Pair your iPhone"),
-  far: (ctx) => farAnswerOf(ctx),
+  far: farAnswerOf,
   langs: ({ S }) => langsAnswerOf(S),
   sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
   you: ({ S }) =>
@@ -451,10 +451,14 @@ export function createStepsUI(ctx) {
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
+      const readAiIntegration =
+        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+          /** @type {unknown} */ (aiIntegration)
+        );
       const readiness =
         S.confirmingDeepSeek === true
           ? ""
-          : aiReadinessTileOf(S, aiIntegration?.());
+          : aiReadinessTileOf(S, readAiIntegration?.());
       const later =
         selected === "claude" &&
         S.app?.started &&
@@ -649,11 +653,25 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Install Life from TestFlight on your iPhone.</div><div><div class="qrw">${scan}</div></div></div>${originWhy ? "" : waiting}`;
     },
     done() {
-      const isPaired = S.app?.phonePaired === true;
-      const aiInt = aiIntegration?.();
+      const state =
+        /** @type {{
+         *   app?: { phonePaired?: boolean, transcriptionStatus?: string } | null,
+         *   hasBackup?: boolean,
+         *   settings?: { sources?: string[], voice?: { transcriber?: string } } | null,
+         *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null
+         * }} */ (/** @type {unknown} */ (S));
+      const readAiIntegration =
+        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+          /** @type {unknown} */ (aiIntegration)
+        );
+      const readHasEnabledSources = /** @type {() => boolean} */ (
+        /** @type {unknown} */ (hasEnabledSources)
+      );
+      const isPaired = state.app?.phonePaired === true;
+      const aiInt = readAiIntegration?.();
       const readiness = aiReadinessOf(S, aiInt);
-      const voice = (S.settings?.sources ?? []).includes("voice");
-      const transcriber = S.settings?.voice?.transcriber;
+      const voice = (state.settings?.sources ?? []).includes("voice");
+      const transcriber = state.settings?.voice?.transcriber;
       const voiceWhere =
         transcriber === "local"
           ? "Voice notes are transcribed here on this PC."
@@ -661,37 +679,36 @@ export function createStepsUI(ctx) {
             ? "Voice notes are transcribed in the cloud, as you chose."
             : "Voice notes are transcribed as you chose in setup.";
       const webReadyAddress =
-        typeof S.web?.address === "string" &&
-        S.web.address !== "" &&
-        typeof S.web?.expires === "string" &&
-        S.web.expires !== ""
-          ? S.web.address
+        typeof state.web?.address === "string" &&
+        state.web.address !== "" &&
+        typeof state.web.expires === "string" &&
+        state.web.expires !== ""
+          ? state.web.address
           : null;
-      const webRow = webReadyAddress
-        ? `<div class="kv"><span>Web address</span><b>${esc(webReadyAddress)}</b></div>`
-        : `<div class="kv"><span>Web address</span><span>Setting up in the background</span></div>`;
+      const webRow =
+        webReadyAddress !== null
+          ? `<div class="kv"><span>Web address</span><b>${esc(webReadyAddress)}</b></div>`
+          : `<div class="kv"><span>Web address</span><span>Setting up in the background</span></div>`;
       const memoryStatus =
-        readiness?.memory?.kind === "ready"
+        readiness?.memory.kind === "ready"
           ? `<span class="ok">${esc(readiness.memory.label)}</span>`
           : esc(
-              readiness?.memory?.detail ??
-                readiness?.memory?.label ??
+              readiness?.memory.detail ??
+                readiness?.memory.label ??
                 "Setting up"
             );
       const agentStatus =
-        readiness?.agents?.kind === "ready"
+        readiness?.agents.kind === "ready"
           ? `<span class="ok">${esc(readiness.agents.label)}</span>`
           : esc(
-              readiness?.agents?.detail ??
-                readiness?.agents?.label ??
-                "Checking…"
+              readiness?.agents.detail ?? readiness?.agents.label ?? "Checking…"
             );
       const agentUnready =
-        readiness?.agents?.kind === "memory_only" ||
-        readiness?.agents?.kind === "not_ready";
+        readiness?.agents.kind === "memory_only" ||
+        readiness?.agents.kind === "not_ready";
       const transcriptionNeeded =
-        S.app?.transcriptionStatus !== undefined
-          ? S.app.transcriptionStatus !== "done"
+        state.app?.transcriptionStatus !== undefined
+          ? state.app.transcriptionStatus !== "done"
           : !voice;
       const nextAction = !isPaired
         ? null
@@ -703,7 +720,7 @@ export function createStepsUI(ctx) {
               step: "agents",
               title: "Set up Ask Life",
             }
-          : !hasEnabledSources()
+          : !readHasEnabledSources()
             ? {
                 actionLabel: "Connect sources",
                 detail:
@@ -719,7 +736,7 @@ export function createStepsUI(ctx) {
                   step: "langs",
                   title: "Set up voice transcription",
                 }
-              : !S.hasBackup
+              : state.hasBackup !== true
                 ? {
                     actionLabel: "Set up backup",
                     detail:
@@ -727,7 +744,8 @@ export function createStepsUI(ctx) {
                     step: "backup",
                     title: "Turn on encrypted backup",
                   }
-                : S.web?.canChange === true && !S.web?.pendingName
+                : state.web?.canChange === true &&
+                    (state.web.pendingName ?? "") === ""
                   ? {
                       actionLabel: "Web address",
                       detail: "Keep your random address, or rename it once.",
@@ -747,9 +765,10 @@ export function createStepsUI(ctx) {
           ? `<div class="say">${voiceWhere}</div>`
           : "";
       const nextChipClass = isPaired ? "chip sm" : "chip sm primary";
-      const nextTile = nextAction
-        ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="${nextChipClass}" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
-        : "";
+      const nextTile =
+        nextAction !== null
+          ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="${nextChipClass}" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
+          : "";
       const closeChip = isPaired
         ? ""
         : '<button type="button" class="chip sm quiet" data-close-page>Close for now</button>';
@@ -777,16 +796,31 @@ export function createStepsUI(ctx) {
       return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p><div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : phoneRow}${voiceNote}</div>${nextTile}<div class="tile"><h3 class="grp">Where Life lives</h3><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b> and <b>Quit Life</b>.</div></div><div class="chips">${closeChip}${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-review>Review setup</button></div><div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
-      const list = sources();
-      const rows = list
+      const sourceRows =
+        /** @type {{ id: string, name?: string, privacy?: string, state: string, value?: { answer?: string, ask?: string } | null }[]} */ (
+          /** @type {unknown} */ (sources())
+        );
+      const {
+        busy,
+        email,
+        extraGoogle,
+        picked: pickedSources,
+        rowWhy,
+      } = /** @type {{ busy?: unknown, email?: string, extraGoogle?: string, picked: Record<string, boolean | undefined>, rowWhy?: Record<string, string | null | undefined> }} */ (
+        /** @type {unknown} */ (S)
+      );
+      const rows = sourceRows
         .map((x) => {
-          const ticked = Boolean(S.picked[x.id]) || x.state !== "off";
-          const value = x.value
-            ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
-            : "";
-          const why = S.rowWhy?.[x.id]
-            ? `<span class="why">${esc(S.rowWhy[x.id])}</span>`
-            : `<span class="priv">${esc(x.privacy)}</span>`;
+          const ticked = pickedSources[x.id] === true || x.state !== "off";
+          const value =
+            x.value !== undefined && x.value !== null
+              ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
+              : "";
+          const rowError = rowWhy?.[x.id];
+          const why =
+            typeof rowError === "string" && rowError !== ""
+              ? `<span class="why">${esc(rowError)}</span>`
+              : `<span class="priv">${esc(x.privacy)}</span>`;
           const state = ticked ? srcState(x) : "";
           return `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span><span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
         })
@@ -798,17 +832,10 @@ export function createStepsUI(ctx) {
         '<div class="priv">Google may warn that Life isn’t verified: choose Advanced, then Go to Life. If you use Google Workspace, your admin may need to allow Life.</div>';
       const anotherGoogle =
         googleConnected || retryGoogle
-          ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(S.extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(S.rowWhy.google)}</div>`
-          : S.picked.google
-            ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(S.email)}" autocomplete="email"></div>${googleDisclosure}</div>`
+          ? `<div class="tile"><div class="field"><label for="extra-google">${retryGoogle ? "Reconnect Google" : "Add another Google account"}</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips"><button type="button" class="chip" data-add-google>Connect account</button></div>${whyLine(rowWhy?.google)}</div>`
+          : pickedSources.google === true
+            ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${googleDisclosure}</div>`
             : "";
-      const sourceRows = /** @type {{ id: string, state: string }[]} */ (
-        /** @type {unknown} */ (list)
-      );
-      const { busy, picked: pickedSources } =
-        /** @type {{ busy?: unknown, picked: Record<string, boolean | undefined> }} */ (
-          /** @type {unknown} */ (S)
-        );
       const hasTicked = sourceRows.some(
         (x) => pickedSources[x.id] === true && x.state === "off"
       );

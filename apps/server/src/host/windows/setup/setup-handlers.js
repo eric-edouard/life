@@ -166,7 +166,7 @@ export function createSetupHandlers(rawCtx) {
     if (isOver) {
       AGENTS.popupBlocked = false;
       if (step.phase === "succeeded") {
-        window.focus?.();
+        window.focus();
       }
     }
     setSignIn(isOver ? undefined : { instanceId, step });
@@ -687,10 +687,7 @@ export function createSetupHandlers(rawCtx) {
     if (neverSleep !== null) {
       neverSleep.onchange = () => {
         S.keepsAwake = neverSleep.checked;
-        globalThis.sessionStorage?.setItem(
-          "keepsAwake",
-          S.keepsAwake ? "true" : "false"
-        );
+        sessionStorage.setItem("keepsAwake", S.keepsAwake ? "true" : "false");
       };
     }
     /** @type {HTMLInputElement | null} */

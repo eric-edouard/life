@@ -445,8 +445,8 @@ export function createSetupActions(rawCtx) {
               }
               S.needsAI = false;
               if (args?.[0] === "init") {
-                globalThis.sessionStorage?.removeItem("keepsAwake");
-                globalThis.sessionStorage?.removeItem("youConfirmed");
+                sessionStorage.removeItem("keepsAwake");
+                sessionStorage.removeItem("youConfirmed");
               }
               await readState();
               return "";
@@ -466,7 +466,7 @@ export function createSetupActions(rawCtx) {
     await readState();
     if (id === "ai" && ok) {
       await readAgents?.();
-      window.focus?.();
+      window.focus();
     }
     draw();
   }
@@ -508,7 +508,13 @@ export function createSetupActions(rawCtx) {
             }
             return out.code === 0
               ? { ok: true }
-              : { ok: false, why: out.error || authLine.why };
+              : {
+                  ok: false,
+                  why:
+                    out.error !== undefined && out.error !== ""
+                      ? out.error
+                      : authLine.why,
+                };
           } finally {
             clearTimeout(timer);
             if (authLine.controller === controller) {
@@ -635,7 +641,7 @@ export function createSetupActions(rawCtx) {
     }
     const alreadyOpenRouter =
       S.ai === "openrouter" ||
-      (S.app?.started === true && S.settings?.engine === "openrouter");
+      (S.app?.started === true && S.settings.engine === "openrouter");
     if (choice === "openrouter") {
       if (S.confirmingDeepSeek === true) {
         return;

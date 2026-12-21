@@ -726,20 +726,28 @@ test("windows-answered-page: first-run ends at pair, deferred sources chains inl
 });
 
 test("D6 Windows sources disclose Google unverified/Workspace warning and closing state surfaces langs when voice is absent", () => {
+  const intsOf = (): { group?: string; id: string }[] =>
+    Array.isArray(S.ints)
+      ? S.ints.filter(
+          (x: unknown): x is { group?: string; id: string } =>
+            typeof x === "object" &&
+            x !== null &&
+            "id" in x &&
+            typeof x.id === "string"
+        )
+      : [];
   const ui = createStepsUI({
     aiIntegration: () => undefined,
     aiPicks: () => [],
     FAR: [],
     hasEnabledSources: () => true,
-    integrationWithId: (id: string) =>
-      S.ints.find((x: { id: string }) => x.id === id),
+    integrationWithId: (id: string) => intsOf().find((x) => x.id === id),
     LANGS,
     phoneOriginProblem: () => "",
     picked: () => null,
     provider: () => "Life",
     S,
-    sources: () =>
-      S.ints.filter((x: { group?: string }) => x.group === "sources"),
+    sources: () => intsOf().filter((x) => x.group === "sources"),
   });
   S.ints = [
     {
