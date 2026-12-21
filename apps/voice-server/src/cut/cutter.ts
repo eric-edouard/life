@@ -104,6 +104,53 @@ const widestGap = (open: Span[], from: number, to: number, said: number) => {
 // 3. 30 s after its end by the server's clock, when nothing kept came in those 30 s: the next
 //    fragment starts later, and the phone sent through them or had nothing left (`sent` reached
 //    `heard`).
+const closedDecisionOf = (
+  splitAt: number | null,
+  last: number,
+  onSilence: boolean
+) =>
+  splitAt !== null
+    ? { last: splitAt, onSilence: false, wakeAt: null }
+    : { last, onSilence, wakeAt: null };
+
+const hasPressClosingAt = (
+  presses: readonly number[],
+  fromStart: number,
+  step: { end: number; next: number },
+  cursor: { heard: number | null; idle: boolean; said: number }
+): boolean =>
+  presses.some(
+    (p) =>
+      (p <= step.end && p >= fromStart) ||
+      (p > step.end &&
+        step.next > p &&
+        (cursor.said >= p ||
+          (cursor.idle && cursor.heard !== null && cursor.heard >= p)))
+  );
+
+const isGreetingHit = (
+  span: Span | undefined,
+  greeting: { end: number; start: number } | undefined
+): boolean =>
+  greeting !== undefined &&
+  span !== undefined &&
+  overlapsWake(span.start, span.end, greeting);
+
+const spanStepOf = (open: Span[], k: number, said: number, idle: boolean) => {
+  const span = open[k];
+  const end = span?.end ?? 0;
+  const next = open[k + 1]?.start ?? Number.POSITIVE_INFINITY;
+  const seen = Math.min(next, said) - end;
+  return {
+    end,
+    kept: span?.kept ?? 0,
+    next,
+    seen,
+    silent: idle ? next - end : seen,
+    span,
+  };
+};
+
 export const blockFrom = (
   open: Span[],
   from: number,
@@ -115,24 +162,21 @@ export const blockFrom = (
 ): { last: number | null; onSilence: boolean; wakeAt: number | null } => {
   const said = sent ?? Number.NEGATIVE_INFINITY;
   const idle = sent !== null && heard !== null && sent >= heard;
+  const cursor = { heard, idle, said };
+  const fromStart = open[from]?.start ?? 0;
   let kept = 0;
   let wakeAt: number | null = null;
   let marked = false;
   let wakeStart: number | null = null;
   for (let k = from; k < open.length; k += 1) {
-    const { end, kept: length } = open[k] ?? { end: 0, kept: 0 };
-    const start = open[k]?.start;
-    if (
-      greeting !== undefined &&
-      start !== undefined &&
-      overlapsWake(start, end, greeting)
-    ) {
+    const step = spanStepOf(open, k, said, idle);
+    if (isGreetingHit(step.span, greeting)) {
       marked = true;
       wakeStart ??= k;
     }
     const splitAt =
       wakeStart !== null && wakeStart > from ? wakeStart - 1 : null;
-    kept += length;
+    kept += step.kept;
     if (kept >= CAP_MS) {
       return {
         last: splitAt ?? widestGap(open, from, k, said),
@@ -140,43 +184,21 @@ export const blockFrom = (
         wakeAt: null,
       };
     }
-    const next = open[k + 1]?.start ?? Number.POSITIVE_INFINITY;
-    const seen = Math.min(next, said) - end;
-    const silent = idle ? next - end : seen;
-    const rule = closesNow(seen, silent, kept, now - end);
+    const rule = closesNow(step.seen, step.silent, kept, now - step.end);
     if (rule !== null) {
       // Split pre-wake fragments off when closing so the wake job stays small and claims first.
-      if (splitAt !== null) {
-        return { last: splitAt, onSilence: false, wakeAt: null };
-      }
-      return { last: k, onSilence: rule === "silence", wakeAt: null };
+      return closedDecisionOf(splitAt, k, rule === "silence");
     }
-    if (marked && seen >= WAKE_PAUSE_MS) {
-      if (splitAt !== null) {
-        return { last: splitAt, onSilence: false, wakeAt: null };
-      }
-      // A short pause does not prove the recording ended (endedOnSilence).
-      return { last: k, onSilence: false, wakeAt: null };
+    // A short wake pause or pending button press closes the block without proving endedOnSilence.
+    if (
+      (marked && step.seen >= WAKE_PAUSE_MS) ||
+      hasPressClosingAt(presses, fromStart, step, cursor)
+    ) {
+      return closedDecisionOf(splitAt, k, false);
     }
-    // A pending button press closes the block right at the fragment covering it, or at the last
-    // fragment before it once the phone confirms no further speech up to the press.
-    const pressed = presses.some(
-      (p) =>
-        (p <= end && p >= (open[from]?.start ?? 0)) ||
-        (p > end &&
-          next > p &&
-          (said >= p || (idle && heard !== null && heard >= p)))
-    );
-    if (pressed) {
-      if (splitAt !== null) {
-        return { last: splitAt, onSilence: false, wakeAt: null };
-      }
-      return { last: k, onSilence: false, wakeAt: null };
+    if (wakeAt === null && step.silent >= RECORDING_ENDS_ON_SILENCE_AFTER) {
+      wakeAt = step.end + RECORDING_ENDS_ON_SILENCE_AFTER;
     }
-    wakeAt ??=
-      silent >= RECORDING_ENDS_ON_SILENCE_AFTER
-        ? end + RECORDING_ENDS_ON_SILENCE_AFTER
-        : null;
   }
   return { last: null, onSilence: false, wakeAt };
 };

@@ -260,6 +260,70 @@ export function loadTurns(db: Db, conversationId: string) {
   };
 }
 
+function isSameBeforeSpeaker(
+  t: ReturnType<typeof turnsIn>[number],
+  prev: ReturnType<typeof turnsIn>[number],
+  curPerson: ReturnType<typeof personOf>,
+  prevPerson: ReturnType<typeof personOf>
+): boolean {
+  const isSameSpeakerLabel =
+    prev.jobId === t.jobId &&
+    prev.speakerLabel !== null &&
+    prev.speakerLabel === t.speakerLabel;
+  const isSamePerson =
+    curPerson !== null && prevPerson !== null && curPerson.id === prevPerson.id;
+  return isSameSpeakerLabel || isSamePerson;
+}
+
+function turnBeforeOf(
+  t: ReturnType<typeof turnsIn>[number],
+  prev: ReturnType<typeof turnsIn>[number],
+  assigned: ReturnType<typeof assignmentsByJob>,
+  quiet: ReturnType<typeof quietForTurns>
+): TurnBefore | null {
+  const curAssigned = speakerOf(
+    assigned.get(t.jobId),
+    t.speakerLabel,
+    t.turnIndex
+  );
+  const prevAssigned = speakerOf(
+    assigned.get(prev.jobId),
+    prev.speakerLabel,
+    prev.turnIndex
+  );
+  const curVisible = visibleWords(t, curAssigned?.status === "media", quiet);
+  const prevVisible = visibleWords(
+    prev,
+    prevAssigned?.status === "media",
+    quiet
+  );
+  if (
+    curVisible === null ||
+    prevVisible === null ||
+    prevVisible.text.trim() === ""
+  ) {
+    return null;
+  }
+  const curPerson = personOf(curAssigned);
+  const prevPerson = personOf(prevAssigned);
+  if (isSameBeforeSpeaker(t, prev, curPerson, prevPerson)) {
+    return null;
+  }
+  const curStartMs = curVisible.kept[0]?.start ?? t.startAt.getTime();
+  const prevStartMs = prevVisible.kept[0]?.start ?? prev.startAt.getTime();
+  const prevEndMs = prevVisible.kept.at(-1)?.end ?? prev.endAt.getTime();
+  if ((curStartMs - prevEndMs) / 1000 > MAX_BEFORE_GAP_SECONDS) {
+    return null;
+  }
+  return {
+    at: new Date(prevStartMs).toISOString(),
+    jobId: prev.jobId,
+    personId: prevPerson?.id ?? null,
+    text: prevVisible.text,
+    turnIndex: prev.turnIndex,
+  };
+}
+
 /**
  * Computes the immediately preceding visible turn (`TurnBefore`) for each turn in a conversation,
  * called only by clip readers (`naming-clips.ts`), never by every `loadTurns`.
@@ -294,55 +358,10 @@ export function readConversationBefores(
     if (!(t && prev)) {
       continue;
     }
-    const curAssigned = speakerOf(
-      assigned.get(t.jobId),
-      t.speakerLabel,
-      t.turnIndex
-    );
-    const prevAssigned = speakerOf(
-      assigned.get(prev.jobId),
-      prev.speakerLabel,
-      prev.turnIndex
-    );
-    const curVisible = visibleWords(t, curAssigned?.status === "media", quiet);
-    const prevVisible = visibleWords(
-      prev,
-      prevAssigned?.status === "media",
-      quiet
-    );
-    if (
-      curVisible === null ||
-      prevVisible === null ||
-      prevVisible.text.trim() === ""
-    ) {
-      continue;
+    const before = turnBeforeOf(t, prev, assigned, quiet);
+    if (before) {
+      out.set(`${t.jobId}:${t.turnIndex}`, before);
     }
-    const curPerson = personOf(curAssigned);
-    const prevPerson = personOf(prevAssigned);
-    const isSameSpeakerLabel =
-      prev.jobId === t.jobId &&
-      prev.speakerLabel !== null &&
-      prev.speakerLabel === t.speakerLabel;
-    const isSamePerson =
-      curPerson !== null &&
-      prevPerson !== null &&
-      curPerson.id === prevPerson.id;
-    if (isSameSpeakerLabel || isSamePerson) {
-      continue;
-    }
-    const curStartMs = curVisible.kept[0]?.start ?? t.startAt.getTime();
-    const prevStartMs = prevVisible.kept[0]?.start ?? prev.startAt.getTime();
-    const prevEndMs = prevVisible.kept.at(-1)?.end ?? prev.endAt.getTime();
-    if ((curStartMs - prevEndMs) / 1000 > MAX_BEFORE_GAP_SECONDS) {
-      continue;
-    }
-    out.set(`${t.jobId}:${t.turnIndex}`, {
-      at: new Date(prevStartMs).toISOString(),
-      jobId: prev.jobId,
-      personId: prevPerson?.id ?? null,
-      text: prevVisible.text,
-      turnIndex: prev.turnIndex,
-    });
   }
   return out;
 }
