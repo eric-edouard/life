@@ -211,26 +211,26 @@ public actor DerivedAudioWorker {
     /// Deletes the playback files of every device whose audio ended over a week before `now`, to save space: they are
     /// about twice the size of the source packs. Each sidecar stays, analysis windows and decode gaps included, marked
     /// evicted. A file written in the last day stays. Returns how many files were deleted.
+    ///
+    /// Only the playback files still on disk are looked at, and a sidecar is decoded only once its file is past the
+    /// grace day: decoding every sidecar ever written (the archive's thousands, evicted ones included) took the phone
+    /// 84 s of a sync run while a "Hey Life" ask waited behind it (21 Dec 2026). A cancelled run stops between files.
     @discardableResult
     public func evictPlayback(now: Date = .now) throws -> Int {
         let ended = CaptureInstant(now.addingTimeInterval(-Self.keepSeconds))
         let written = now.addingTimeInterval(-Self.graceSeconds)
         var count = 0
         for device in try output.devices() {
-            let segments = try output.manifest(deviceID: device).segments
-            for var segment in segments where segment.interval.upperBound < ended {
-                let audio = output.audioURL(device, pages: segment.pages)
-                guard
-                    let modified = try? audio.resourceValues(forKeys: [.contentModificationDateKey])
-                        .contentModificationDate,
-                    modified < written
+            for (pages, modified) in try output.playbackFiles(deviceID: device) where modified < written {
+                try Task.checkCancellation()
+                guard var segment = output.segment(device, pages: pages), segment.interval.upperBound < ended
                 else { continue }
                 // Marked first: a crash in between leaves an evicted sidecar beside its file, never a file lost.
                 if segment.evicted != true {
                     segment.evicted = true
                     try output.write(segment)
                 }
-                try FileManager.default.removeItem(at: audio)
+                try FileManager.default.removeItem(at: output.audioURL(device, pages: pages))
                 count += 1
             }
         }

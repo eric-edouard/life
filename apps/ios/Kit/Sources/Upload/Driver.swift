@@ -22,12 +22,13 @@ var cpuMillis: Int64 { Int64(clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1
 ///    derived audio or a backlog.
 /// 2. **The push token**, until the paired server has it (`PushToken`): the server wakes the phone only with it, so
 ///    it never waits on the feed.
-/// 3. **Derived audio**: playback files and speech labels for new pages; once a day, playback files whose audio ended
-///    over a week ago go (playing one rebuilds it).
+/// 3. **Derived audio**: playback files and speech labels for new pages.
 /// 4. **The feed**, pulled into the cache: the newest quiet ranges, so fragments leave the Mac's dictation out, and
 ///    the fragments the server withdrew, whose pages go again.
 /// 5. **The uploader**: speech fragments, then timeline facts.
-/// 6. **The location history**.
+/// 6. **Eviction**, once a day: playback files whose audio ended over a week ago go (playing one rebuilds it). After
+///    the uploader, so new speech never waits for it.
+/// 7. **The location history**.
 ///
 /// The raw backup is no step: one item can take minutes, so it goes in a lane of its own beside the runs
 /// (`Uploader.backUp`, which the app starts), and new speech never waits for it. A step that can't reach the server
@@ -115,10 +116,6 @@ public struct Driver: Sendable {
         if let capture {
             try? await capture.worker.requeueStaleAnalysis()
             await capture.worker.run { try await capture.uploader.scanner.index($0) }
-            let evicted = defaults.object(forKey: Self.evictedKey) as? Date ?? .distantPast
-            if Date.now.timeIntervalSince(evicted) > 86_400, (try? await capture.worker.evictPlayback()) != nil {
-                defaults.set(Date.now, forKey: Self.evictedKey)
-            }
             done("audio")
         }
         if let unsent { throw unsent }
@@ -137,6 +134,16 @@ public struct Driver: Sendable {
         if let capture, mayUpload {
             try await capture.uploader.run(savedThrough: savedThrough, savedPage: status.backlog?.value.savedPage)
             done("upload")
+        }
+        // The day's eviction comes after the speech went, so a "Hey Life" ask never waits behind it (21 Dec 2026).
+        if let capture {
+            let evicted = defaults.object(forKey: Self.evictedKey) as? Date ?? .distantPast
+            if Date.now.timeIntervalSince(evicted) > 86_400 {
+                if (try? await capture.worker.evictPlayback()) != nil {
+                    defaults.set(Date.now, forKey: Self.evictedKey)
+                }
+                done("evict")
+            }
         }
         if let unpulled { throw unpulled }
         guard capture != nil else { return changed }

@@ -9,9 +9,9 @@ enum the app doesn't know decodes as `unknown` (`UnknownTolerant`).
 
 ## The driver
 
-One run does all of it: Kit's `Driver.run`, whose steps `Driver.swift` lists: the outbox, the push token, derived audio
-(and, once a day, old playback files evicted), one pull of the feed, the uploader (speech fragments, then timeline
-facts with `sentThrough`) and the location history. The push token goes with the runs, never only at launch, until the
+One run does all of it: Kit's `Driver.run`, whose steps `Driver.swift` lists: the outbox, the push token, derived audio, one
+pull of the feed, the uploader (speech fragments, then timeline facts with `sentThrough`), once a day old playback
+files evicted (after the uploader, so a "Hey Life" ask never waits for it), and the location history. The push token goes with the runs, never only at launch, until the
 paired server has it, once more after each launch, and again on any background wake whenever `GET /changes` reports `pushTokenRegistered: false` (`PushToken`): iOS hands it over before pairing or offline, the
 server drops a token APNs refuses, and a phone whose token the server lacks re-registers with APNs on its next sync instead of waiting for a relaunch. It never waits on the
 feed: a failing pull would leave the owner's notifications on a stale token.

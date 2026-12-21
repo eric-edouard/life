@@ -269,6 +269,26 @@ private func derivedArchive() async throws
     #expect(!FileManager.default.fileExists(atPath: output.audioURL(device, pages: old.pages).path))
 }
 
+/// The day's eviction decodes only the sidecars of playback files still on disk and past the grace day: an archive's
+/// thousands of evicted sidecars took a sync run 84 s while a "Hey Life" ask waited (21 Dec 2026). Unreadable sidecars
+/// stand in for ones that must not be decoded.
+@Test func evictionReadsNoSidecarWhoseAudioIsGoneOrStillInItsGraceDay() async throws {
+    let (_, worker, output, old) = try await derivedArchive()
+    let unreadable = Data("not a sidecar".utf8)
+    try unreadable.write(to: output.sidecarURL(device, pages: 500...501))  // evicted long ago: no audio
+    try unreadable.write(to: output.sidecarURL(device, pages: 600...601))  // written just now
+    try Data().write(to: output.audioURL(device, pages: 600...601))
+    let later = Date.now.addingTimeInterval(2 * 86_400)
+    // Written an hour before `later`: inside its grace day then.
+    try FileManager.default.setAttributes(
+        [.modificationDate: later.addingTimeInterval(-3_600)],
+        ofItemAtPath: output.audioURL(device, pages: 600...601).path)
+
+    #expect(try await worker.evictPlayback(now: later) == 1)
+    #expect(output.segment(device, pages: old.pages)?.evicted == true)
+    #expect(FileManager.default.fileExists(atPath: output.audioURL(device, pages: 600...601).path))
+}
+
 /// Samples from an array, starting at `start`.
 private struct ArrayAudio: CaptureAudio {
     let start: CaptureInstant

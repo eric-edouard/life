@@ -132,6 +132,22 @@ public struct DerivedAudioDirectory: Sendable {
         }
     }
 
+    /// The device's playback files still on disk (evicted ones are gone), by their pages, each with when it was
+    /// written. Listing only: no sidecar is decoded.
+    func playbackFiles(deviceID: String) throws -> [(pages: ClosedRange<UInt64>, modified: Date)] {
+        let directory = directory(deviceID)
+        guard FileManager.default.fileExists(atPath: directory.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+        ).compactMap { file in
+            let name = file.lastPathComponent
+            guard name.hasSuffix(".m4a"), !name.hasSuffix(".partial.m4a"), let pages = Self.pages(ofSidecar: name)
+            else { return nil }
+            let modified = try file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            return (pages, modified ?? .distantFuture)
+        }
+    }
+
     /// One playback sidecar, by its file name (`sidecarFiles`).
     public func segment(deviceID: String, named name: String) throws -> PlaybackSegment {
         try JSONDecoder.json().decode(

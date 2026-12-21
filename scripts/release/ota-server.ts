@@ -356,11 +356,16 @@ const announceTo = async (
   if (last === undefined) {
     return 0;
   }
-  return await pushAll({
+  const sent = await pushAll({
     body: announcementOf(latest, last),
     tag: "build",
     title: "New Life build",
   });
+  // His tap on the page is the only way a build installs, and this push is what asks for it: say whether it went.
+  console.log(
+    `${new Date().toISOString()} build ${latest.build} announced: ${sent} push service(s) accepted it`
+  );
+  return sent;
 };
 
 /** The push side: its keys, his subscriptions, and one announcement per new build. */

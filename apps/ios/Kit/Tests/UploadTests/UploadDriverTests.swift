@@ -94,9 +94,13 @@ func status(at seconds: Double) -> CaptureStatus {
         canRunHeavyWork: { true }, event: log)
     try await fixture.library.enqueue(.playbackQuiet(from: at(1).date, to: at(2).date))
     try await fixture.library.record(PlaceObservation(at: at(100), latitude: 21.0, longitude: 105.8, accuracyMeters: 9))
+    // The day's eviction is due only from the second run on, so it shows where it runs.
+    let suite = "driver-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defaults.set(Date.now, forKey: "playbackEvictedAt")
     let driver = Driver(
         library: fixture.library, client: RebuildServer.client(host),
-        capture: .init(worker: fixture.worker, uploader: uploader), event: log)
+        capture: .init(worker: fixture.worker, uploader: uploader), event: log, tokenSuite: suite)
     let run = status(at: 400)
 
     // The edit goes first, never behind uploads. The feed first, so fragments leave out the newest dictation; offline
@@ -115,6 +119,7 @@ func status(at seconds: Double) -> CaptureStatus {
     #expect(try await fixture.library.unsentLocations(limit: 10).fixes.count == 1)
 
     let before = RebuildServer.hosts.withLock { $0[host]?.requests.count ?? 0 }
+    defaults.removeObject(forKey: "playbackEvictedAt")
     try await driver.run(run)
     let order = Array(RebuildServer.hosts.withLock { $0[host]?.requests ?? [] }.map(\.path).dropFirst(before))
     #expect(order.firstIndex(of: "/changes") ?? .max < order.firstIndex(of: "/location-history") ?? .min, "\(order)")
@@ -131,6 +136,8 @@ func status(at seconds: Double) -> CaptureStatus {
     }
     #expect(runs.count == 3)
     #expect(runs.first == ["outbox", "audio"])
+    // The day's eviction goes after the speech, never ahead of a "Hey Life" ask's upload (21 Dec 2026), once a day.
+    #expect(runs.dropFirst().first == ["outbox", "audio", "feed", "upload", "evict", "locations"])
     #expect(runs.last == ["outbox", "audio", "feed", "upload", "locations"])
     let sent = logged.filter { $0.0 == "upload.sent" }.map(\.1)
     #expect(sent.map { $0["firstPage"] } == ["0"])
