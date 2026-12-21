@@ -38,7 +38,7 @@ export const conversationMetaOf = (
 /**
  * The most recent live conversation (`LIVE`: never dictation, silence or retired) that started at or before `at` and
  * ended within `maxAgeMs` before `at` (default 24 h: covers same-day and midnight-crossing speech before nightly
- * units exist). Compares instants numerically (`Date.parse`) so offsets and midnight edges stay exact.
+ * units exist). Compares instants numerically in SQLite so offsets and midnight edges stay exact.
  */
 export function latestLiveConversationBefore(
   store: Store,
@@ -52,63 +52,17 @@ export function latestLiveConversationBefore(
   if (!Number.isFinite(atMs)) {
     return undefined;
   }
-  const floorMs = atMs - maxAgeMs;
-  const rows = store.db
-    .query<{ end_at: string; id: string; start_at: string; state: string }, []>(
-      `select c.id, c.start_at, c.end_at, c.state from conversations c where ${LIVE}`
+  // Keep old recordings out of the prompt path. Offsets can differ across midnight.
+  const recent = store.db
+    .query<LiveConversationRef, [string, string]>(
+      `select c.id, c.start_at as startedAt, c.end_at as endedAt, c.state
+       from conversations c where ${LIVE}
+       and julianday(c.start_at) <= julianday(?)
+       and julianday(c.end_at) >= julianday(?)
+       order by julianday(c.end_at) desc, julianday(c.start_at) desc, c.id desc`
     )
-    .all();
-  let best:
-    | {
-        endMs: number;
-        endedAt: string;
-        id: string;
-        startMs: number;
-        startedAt: string;
-        state: string;
-      }
-    | undefined;
-  for (const r of rows) {
-    if (isExcluded?.(r.id) === true) {
-      continue;
-    }
-    const startMs = Date.parse(r.start_at);
-    const endMs = Date.parse(r.end_at);
-    if (
-      !(
-        Number.isFinite(startMs) &&
-        Number.isFinite(endMs) &&
-        startMs <= atMs &&
-        endMs >= floorMs
-      )
-    ) {
-      continue;
-    }
-    if (
-      best === undefined ||
-      endMs > best.endMs ||
-      (endMs === best.endMs &&
-        (startMs > best.startMs ||
-          (startMs === best.startMs && r.id > best.id)))
-    ) {
-      best = {
-        endMs,
-        endedAt: r.end_at,
-        id: r.id,
-        startMs,
-        startedAt: r.start_at,
-        state: r.state,
-      };
-    }
-  }
-  return (
-    best && {
-      endedAt: best.endedAt,
-      id: best.id,
-      startedAt: best.startedAt,
-      state: best.state,
-    }
-  );
+    .all(new Date(atMs).toISOString(), new Date(atMs - maxAgeMs).toISOString());
+  return recent.find((row) => isExcluded?.(row.id) !== true);
 }
 
 /**
