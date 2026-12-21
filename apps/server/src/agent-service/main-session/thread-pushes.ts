@@ -1,14 +1,21 @@
+import { activityWordsOf } from "@life/push-relay/apns-request";
+
 import {
   isEntryOpen,
   threadEntryOf,
+  threadEntryProgressOf,
 } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
+import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import {
+  notifyHeyLife,
+  notifyPhone,
+} from "../../sources/voice-server/voice-server-push";
+import { isInterrupted } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import {
@@ -19,7 +26,8 @@ import {
 } from "../store/thread-push-queue";
 
 // The thread's notifications: an opaque id and a kind, never his words (SECURITY.md, "What leaves the Mac"). His phone reads the
-// entry itself.
+// entry itself. One exception, the owner's of 21 Dec 2026: the Hey Life Live Activity of an ask his phone marked gets the
+// entry's state with its words (`pushHeyLifeState`), on each change: answering, each step, the outcome.
 
 /**
  * One opaque push ID per thread exchange so APNs replaces the "heard" receipt with the answer or failure
@@ -41,6 +49,64 @@ async function pushThread(stage: ThreadPush, entryId: number) {
 }
 
 type Store = AgentService["db"];
+
+interface HeyLifeEntry {
+  answer: string | null;
+  ask_key: string | null;
+  error: string | null;
+  id: number;
+  words: string | null;
+}
+
+/** The phone's own reading of an entry (`HeyLifeAsks.phase(of:)`): its answer's first line, its end, or its latest step. */
+function heyLifePhaseOf(db: Store, e: HeyLifeEntry) {
+  const answer = e.answer?.trim();
+  if (answer) {
+    const firstLine = activityWordsOf(answer.split(/\r?\n/)[0]);
+    return { answered: { entry: e.id, ...(firstLine ? { firstLine } : {}) } };
+  }
+  const line = activityWordsOf(e.error);
+  if (line !== undefined) {
+    return {
+      entryEnded: { canContinue: isInterrupted(e.error), entry: e.id, line },
+    };
+  }
+  const progress = threadEntryProgressOf(db, e.id);
+  const step = activityWordsOf(
+    progress ? `${progress.verb} ${progress.what}` : undefined
+  );
+  return { answering: { entry: e.id, ...(step ? { step } : {}) } };
+}
+
+/**
+ * Entry `id`'s state, pushed to the Live Activity of the wake his phone marked for it (its ask's `wakeStart`): true
+ * once the voice server took it, or when no marked wake asked it. Never throws.
+ */
+export async function pushHeyLifeState(db: Store, id: number) {
+  const e = db
+    .query<HeyLifeEntry, [number]>(
+      "select id, ask_key, words, answer, error from thread_entry where id = ? and deleted_at is null"
+    )
+    .get(id);
+  const wakeStart =
+    e?.ask_key == null
+      ? undefined
+      : spokenAsksOf([{ askKey: e.ask_key }]).get(e.ask_key)?.wakeStart;
+  if (!e || wakeStart === undefined) {
+    return true;
+  }
+  const asked = activityWordsOf(e.words);
+  const taken = await notifyHeyLife({
+    ...(asked ? { asked } : {}),
+    phase: heyLifePhaseOf(db, e),
+    wakeStart,
+  });
+  if (taken) {
+    log("thread.accepted", { entryId: id, stage: "heyLife" });
+  }
+  return taken;
+}
+
 // One flight per collapse ID, including receipts. Keep retries serial without delaying a fresh outcome.
 const sending = new WeakMap<Store, Set<number | undefined>>();
 
@@ -94,7 +160,11 @@ function sendOutcome(db: Store, id: number) {
     ) {
       replaceUnsentThreadPush(db, item);
     } else {
-      const delivered = await pushThread(item.kind, id);
+      // The activity's final state rides the outcome's retries: every marked wake's ask ends on his Lock Screen too.
+      // Each is owed until it went, and a retry sends only what didn't: never his alert twice.
+      const shown = await pushHeyLifeState(db, id);
+      const alerted =
+        item.alerted === true || (await pushThread(item.kind, id));
       const attempts = item.attempts + 1;
       const nextAt = new Date(
         clock().getTime() + retryBackoffMs(attempts)
@@ -102,7 +172,7 @@ function sendOutcome(db: Store, id: number) {
       replaceUnsentThreadPush(
         db,
         item,
-        delivered ? undefined : { ...item, attempts, nextAt }
+        alerted && shown ? undefined : { ...item, alerted, attempts, nextAt }
       );
     }
   });

@@ -1,7 +1,8 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 
-import type { Push } from "@life/push-relay/push";
+import type { HeyLifePhase, Push } from "@life/push-relay/push";
+import type { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { readJson } from "../../core/files";
@@ -62,6 +63,33 @@ export async function notifyPhone(push: Push) {
     })
     .catch((e: unknown) => {
       log("voice.write", { ...errorOf(e), phase: "failed" });
+      return false;
+    });
+}
+
+/**
+ * A Hey Life ask's state for its Live Activity on his phone, through the voice server (`POST /notifications/hey-life`),
+ * which sends it to that wake's activity or holds it until the phone hands the activity's token over. The words he
+ * asked, Life's step, the answer's first line or its end's line leave the Mac this way (the owner's ruling of 21 Dec
+ * 2026; SECURITY.md, "What leaves the Mac"). Whether the voice server took it (sent or held): false is retried by the
+ * caller. Never throws.
+ */
+export async function notifyHeyLife(state: {
+  asked?: string;
+  phase: z.infer<typeof HeyLifePhase>;
+  wakeStart: string;
+}) {
+  if (voiceServerMissing() !== undefined) {
+    return false;
+  }
+  return await writeVoiceServer({
+    body: state,
+    method: "POST",
+    path: "/notifications/hey-life",
+  })
+    .then((answer) => (answer as { stored?: boolean } | null)?.stored === true)
+    .catch((e: unknown) => {
+      log("voice.write", { ...errorOf(e), phase: "failed", what: "heyLife" });
       return false;
     });
 }

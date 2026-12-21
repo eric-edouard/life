@@ -94,6 +94,7 @@ export const VOICE_SERVER_WRITES = [
   "PUT /conversations/{id}/title",
   "POST /naming-queue/answer",
   "POST /notifications",
+  "POST /notifications/hey-life",
   "PUT /switches",
   "PUT /vocabulary",
 ];

@@ -215,9 +215,11 @@ targets:
         LifeBundleID: $(PHONE_BUNDLE_ID)
         # remote-notification: the server's silent push when a transcript or summary is ready.
         UIBackgroundModes: [bluetooth-central, processing, audio, remote-notification]
-        # A "Hey Life" ask on the Lock Screen and the Dynamic Island (`HeyLifeLiveActivity`), started and updated by the
-        # app alone: no push token is asked for.
+        # A "Hey Life" ask on the Lock Screen and the Dynamic Island (`HeyLifeLiveActivity`): started by the app in
+        # front, else by the Mac's push, which moves it on at priority 10 at each change of state. Frequent updates
+        # raise that hourly budget; he can turn them off in Settings.
         NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
         BGTaskSchedulerPermittedIdentifiers: [$(PHONE_BUNDLE_ID).processing]
         # Pairing links from the server's Mac (`life://pair?url=…&token=…`), opened from a QR code.
         CFBundleURLTypes:

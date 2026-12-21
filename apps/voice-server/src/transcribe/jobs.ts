@@ -124,6 +124,8 @@ interface Worker {
   config: TranscriptionConfig;
   db: Db;
   mark: () => WakeMark | undefined;
+  // A job goes to transcription: when it holds the marked wake, the phone's ask moves on to transcribing.
+  sending: (job: Job) => void;
   paidComposerSend: ReturnType<typeof paidComposerSendOf>;
   paidSend: ReturnType<typeof paidSendOf>;
   slots: Slots;
@@ -462,6 +464,7 @@ async function drainPool(
   };
   const launchJob = (job: Job, transcriber: "mai" | "speech") => {
     inFlightIds.add(job.id);
+    w.sending(job);
     const isWake = transcriber === "speech" && coversWake(job, w.mark());
     if (transcriber === "speech") {
       speechInFlight += 1;
@@ -539,6 +542,8 @@ export function jobWorker(
   let wake: ReturnType<typeof setTimeout> | undefined;
   // One live Pendant. Losing this hint on restart or to a later wake leaves the normal transcript path.
   let mark: WakeMark | undefined;
+  // Set once by services.ts, like `onCompleted`: the Hey Life Live Activity's transcribing push.
+  let onWakeSending: (mark: WakeMark) => void = () => undefined;
   // Set once by services.ts; nothing follows in tests that build a worker alone.
   let onCompleted: (job: Job, isWake: boolean) => Promise<void> = () =>
     Promise.resolve();
@@ -570,6 +575,12 @@ export function jobWorker(
     mark: () => (switches().heyLife ? mark : undefined),
     paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
+    sending: (job) => {
+      const held = w.mark();
+      if (held && coversWake(job, held)) {
+        onWakeSending(held);
+      }
+    },
     slots,
     vouched: () => mac.vouchedThrough(),
   };
@@ -653,6 +664,10 @@ export function jobWorker(
       }
       mark = next;
       return true;
+    },
+    // What follows a job holding the marked wake going to transcription (services.ts).
+    onWakeSending(then: typeof onWakeSending) {
+      onWakeSending = then;
     },
     // What follows every stored transcript (services.ts).
     onCompleted(then: typeof onCompleted) {

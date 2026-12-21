@@ -14,7 +14,14 @@ import { macProvider, macSocket } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
 import { excerptSampler, queueCache } from "./naming/index";
 import type { Notice, Nudge } from "./push/index";
-import { APP_TOPIC, phoneNotice, phoneNudger, pusherFor } from "./push/index";
+import type { HeyLifeActivities } from "./push/index";
+import {
+  APP_TOPIC,
+  heyLifeActivities,
+  phoneNotice,
+  phoneNudger,
+  pusherFor,
+} from "./push/index";
 import type { ConversationStates } from "./reads/index";
 import { conversationStates } from "./reads/index";
 import type { Search } from "./search/index";
@@ -59,6 +66,8 @@ export function services(
     queue = queueCache(db, VOICE_MAP_WORKER_URL),
     // A push another app of the owner's asks for (Life: each voice ask it heard, its cards).
     notice = phoneNotice(db, apns),
+    // The Hey Life Live Activity's pushes: its start at the wake mark, then each change of state.
+    heyLife = heyLifeActivities(db, apns),
     // The voices read, window by window as conversations go on, on the Mac.
     rolling = rollingVoices(db, { mac: intelligence, nudge }),
     // At voice's embedder, which index.ts passes; none for tests, so none calls it.
@@ -90,6 +99,7 @@ export function services(
     audio?: AudioStore;
     excerpts?: ExcerptSampler;
     health?: HealthWatch;
+    heyLife?: HeyLifeActivities;
     intelligence?: MacModel | null;
     mac?: MacSocket;
     vad?: VadWorker;
@@ -124,6 +134,11 @@ export function services(
     await nudge("transcript", { job: job.id });
     states.refresh();
   });
+  worker.onWakeSending((mark) => {
+    heyLife
+      .transcribing(mark.start)
+      .catch((error: unknown) => reportError(db, "heyLife", error));
+  });
   // The Mac woke up or came back: what waits for it runs now.
   mac.onAble(() => {
     rolling.drain();
@@ -148,6 +163,7 @@ export function services(
     db,
     excerpts,
     health,
+    heyLife,
     intelligence,
     mac,
     notice,

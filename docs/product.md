@@ -117,20 +117,25 @@ that safe.
 
 ### A "Hey Life" ask outside Life
 
-While Life is in front, one Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where
-the phone has one): "Life is listening…" (after the owner's "Hey Life request heard" alert; the pendant's live level;
+One Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the phone has one), started
+by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
+later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
+alert; the pendant's live level while Life is in front;
 "You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing…, Life is
-answering (its latest step), Life answered you (the answer's first line), or ended with the reason in full. One mark
+answering (its latest step, else his words), Life answered you (the answer's first line), or ended with the reason in
+full. One mark
 carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
 activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
 that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
 keeps it, and Life's entry moves it on once his words get through; an answer stays 5 minutes, a final reason 15, or
 until he swipes it away. With no news it says so (before an entry after 3 minutes, while answering after 10).
-Elsewhere (iOS refuses a start in the background) one notification says the same, replaced in place, gone by itself
-15 minutes after its last change. In the app his own "Hey Life…" bubble says it inside, under his words, until
-Life's entry lands (listening, transcribing, or a reason with its pill; never on Life's side, which shows only Life's
-work), and the toast away from the thread (a reason at reading weight, its action as the bubble's pill) draws the
-same words and mark (`HeyLifePresentation`, `HeyLifeMark`).
+In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
+gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
+it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
+the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands (listening, transcribing,
+or a reason with its pill; never on Life's side, which shows only Life's work), and the toast away from the thread (a
+reason at reading weight, its action as the bubble's pill) draws the same words and mark (`HeyLifePresentation`,
+`HeyLifeMark`).
 
 ### iPhone updates
 

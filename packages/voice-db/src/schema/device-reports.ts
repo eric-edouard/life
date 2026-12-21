@@ -178,6 +178,39 @@ export const alertPushToken = sqliteTable("alert_push_token", {
   updatedAt,
 });
 
+// The Hey Life Live Activity the Mac drives by push (voice-server `push/hey-life-activity.ts`), one row per ask, keyed
+// by the ask's id (the phone's and the Mac's alike, `activityIdOf`): its activity's push token once the phone hands it
+// over, its first wake, and the latest state composed for it, held until it is sent (`sentSeq` reaches `latestSeq`).
+// Gone a day after its first wake.
+export const heyLifeAsk = sqliteTable("hey_life_ask", {
+  askId: text("ask_id").primaryKey(),
+  latest: json("latest"),
+  latestSeq: integer("latest_seq").notNull().default(0),
+  sentSeq: integer("sent_seq").notNull().default(0),
+  token: text("token"),
+  updatedAt,
+  wakeEnd: instant("wake_end").notNull(),
+  wakeStart: instant("wake_start").notNull(),
+});
+
+// Each wake the phone marked, and the ask it belongs to: a wake inside Life's join gap joins the phone's ask, so Life's
+// entry, which names one wake's start, finds that ask's activity.
+export const heyLifeWake = sqliteTable(
+  "hey_life_wake",
+  {
+    askId: text("ask_id").notNull(),
+    wakeStart: instant("wake_start").primaryKey(),
+  },
+  (t) => [index("hey_life_wake_ask").on(t.askId)]
+);
+
+// Each phone's Live Activity push-to-start token: every one gets a wake's start, like alerts. Replaced when iOS rotates
+// it, dropped when Apple refuses it.
+export const liveActivityStartToken = sqliteTable("live_activity_start_token", {
+  token: text("token").primaryKey(),
+  updatedAt,
+});
+
 // Every change the feed carries, in commit order; GET /changes reads it by `seq`. Written in the
 // same transaction as the change (change-log.ts `logChange`).
 export const changeLog = sqliteTable(

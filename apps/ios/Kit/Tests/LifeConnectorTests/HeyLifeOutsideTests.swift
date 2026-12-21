@@ -13,14 +13,29 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
         joinsUntil: t0.addingTimeInterval(16), level: level)
 }
 
-@Test func aLaunchEndsWhatAnEarlierRunLeft() {
-    #expect(HeyLifeOutside().launched() == [.endAll, .clearNotification])
+@Test func aLaunchEndsStaleLeftoversAndKeepsTheLiveActivityAPushStarted() {
+    #expect(HeyLifeOutside().launched() == [.endStale, .clearNotification])
+}
+
+@Test func anActivityTheMacPushedReplacesTheNotificationStandingInForIt() {
+    var outside = HeyLifeOutside()
+    let listening = ask(.listening)
+    _ = outside.follow(listening, now: t0)
+    #expect(outside.refused() == [.notify(listening, isFirst: true)])
+    #expect(outside.adopted(now: t0) == [.clearNotification, .expireAt(listening.activityEndsAt(now: t0))])
+    #expect(outside.mode == .activity)
+    var transcribing = listening
+    transcribing.phase = .transcribing
+    #expect(
+        outside.follow(transcribing, now: t0) == [
+            .update(transcribing), .expireAt(transcribing.activityEndsAt(now: t0)),
+        ])
 }
 
 @Test func aNewAskEndsTheOldOneStartsItsOwnAndExpiresWhenNothingMovesItOn() {
     var outside = HeyLifeOutside()
     let listening = ask(.listening)
-    #expect(outside.follow(listening, now: t0) == [.endAll, .start(listening)])
+    #expect(outside.follow(listening, now: t0) == [.endAll(except: listening.id), .start(listening)])
     #expect(outside.started(now: t0) == [.expireAt(listening.activityEndsAt(now: t0))])
     #expect(outside.mode == .activity)
 

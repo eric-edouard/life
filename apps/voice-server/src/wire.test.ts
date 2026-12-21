@@ -8,8 +8,11 @@ import {
   setSystemTime,
 } from "bun:test";
 
-import { apnsRequestOf } from "@life/push-relay/apns-request";
-import { Push } from "@life/push-relay/push";
+import {
+  apnsRequestOf,
+  heyLifeActivityPushOf,
+} from "@life/push-relay/apns-request";
+import { RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import {
@@ -520,7 +523,7 @@ describe("apns-wire-fixtures-route", (): void => {
   const byLex = (a: string, b: string): number => a.localeCompare(b);
 
   it("apns-wire-fixtures-route: every Push kind's APNs payload matches fixtures/wire/apns-payloads.json", async (): Promise<void> => {
-    const samples: Push[] = [
+    const samples: RelayPush[] = [
       { kind: "calendar.added", pushId: calendarId },
       { kind: "exactAlert.matched", pushId: calendarId },
       { kind: "requestForOwner.new", pushId: cardId },
@@ -530,20 +533,30 @@ describe("apns-wire-fixtures-route", (): void => {
       { kind: "thread.heard", pushId: calendarId },
       { kind: "voice.ready" },
       { kind: "voice.waiting" },
+      // The phone decodes its `content-state` as `HeyLifeState` (Kit's `HeyLifePushContractTests`).
+      heyLifeActivityPushOf({
+        asked: "What is on tomorrow",
+        now: 1_798_000_005_000,
+        phase: { answering: { entry: 4127, step: "Reading the calendar" } },
+        wake: { end: 1_798_000_002_500, start: 1_798_000_000_000 },
+      }),
     ];
-    const schemaKinds = Push.options
+    const schemaKinds = RelayPush.options
       .map((o): string => o.shape.kind.value)
       .toSorted(byLex);
     expect(samples.map((p): string => p.kind).toSorted(byLex)).toStrictEqual(
       schemaKinds
     );
     const payloads: Record<string, unknown> = {};
+    // A Live Activity push carries the instant it was sent.
+    setSystemTime(new Date(1_798_000_005_000));
     for (const push of samples) {
-      Push.parse(push);
+      RelayPush.parse(push);
       payloads[push.kind] = JSON.parse(
         apnsRequestOf(push, "com.example.life").body
       );
     }
+    setSystemTime();
     await expectWire("apns-payloads", payloads);
   });
 });

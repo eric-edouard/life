@@ -102,5 +102,29 @@
       "sound": "default"
     },
     "kind": "voice.waiting"
+  },
+  "heyLife.activity": {
+    "aps": {
+      "content-state": {
+        "asked": "What is on tomorrow",
+        "id": "59357cc1-6eb5-438d-88c2-85fc9484d6c0",
+        "joinsUntil": 819692802.5,
+        "phase": {
+          "answering": {
+            "entry": 4127,
+            "step": "Reading the calendar"
+          }
+        },
+        "wakes": [
+          {
+            "end": 819692802.5,
+            "start": 819692800
+          }
+        ]
+      },
+      "event": "update",
+      "timestamp": 1798000005,
+      "stale-date": 1798000605
+    }
   }
 }

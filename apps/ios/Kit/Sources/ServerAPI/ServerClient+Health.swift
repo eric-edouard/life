@@ -24,6 +24,16 @@ extension ServerClient {
         _ = try await send(request, body: body)
     }
 
+    /// A Live Activity push token (hex): with no `askId`, the app's push-to-start one; with one, the token of the
+    /// activity showing that ask (`HeyLifeState.id`), which the Mac pushes the ask's states to.
+    public func setLiveActivityToken(_ hex: String, askId: UUID?) async throws {
+        struct Body: Encodable {
+            var askId: UUID?
+            var token: String
+        }
+        _ = try await send("notifications/live-activity-token", method: "PUT", Body(askId: askId, token: hex))
+    }
+
     /// The app's push token (hex), for the server's silent pushes and alerts (a push names its kind and ids, never words).
     public func setNotificationPushToken(_ hex: String) async throws {
         struct Body: Encodable { var token: String }

@@ -155,11 +155,38 @@ one case per silent-drop code in phase 1b (`notYou`, `noRequest`, `wordsFailed`)
 3. **Preview must not slow the ask:** `/dictate` in flight holds `embedRanges` (attribution) (`speech-service.ts:318`).
    Stop the preview at the server's marked-job cut (2 s pause, `cutter.ts:61`) or let interactive `embedRanges` through;
    gate phase 2 on end-of-speech → entry measured with preview on vs off.
-4. **Live Activity path:** start locally in the wake callback (`LifeApp.swift:222-234`), no push-to-start. End states
-   via the existing `thread.answered` / `thread.failed` pushes waking the app (`remote-notification` on). `noNews` =
-   ActivityKit `staleDate`, no timer. If a background start is refused: drive the existing replace-in-place local
-   notification (`HeyLifeLocalFeedback`, `IncidentNotifier.swift:401-425`) from the same presentation; that is also the
-   no-Dynamic-Island path. The spike proves start AND end on a locked phone.
+4. **Live Activity path (rewritten 21 Dec, the owner's pick "A! with some of the best of B"; supersedes the local-only
+   spike, which iOS refuses in the background: `Activity.request` throws `visibility`, a Darwin ping wakes no suspended
+   app).** The Mac drives the activity through Apple's push service; the phone adds what only it knows while awake.
+   - **Start:** the phone registers its push-to-start token (`Activity<HeyLifeActivityAttributes>.pushToStartTokenUpdates`,
+     iOS 17.2+) with the voice server like its push token (`PUT /notifications/live-activity-token`). On an accepted wake
+     mark (`POST /sources/{id}/wakes`, now with `hasActivity`) the voice server sends push-to-start at once: priority 10,
+     an alert ("Hey Life request heard" / "Life is listening…"), `input-push-token: 1` (iOS 18: the system wakes the app
+     with the new activity's update token, which it registers under the wake's start), `stale-date`. Nothing waits on
+     transcription or Life. With Life in front the phone starts its own first and says `hasActivity: true`: no second.
+   - **Every transition pushed at once, priority 10:** transcribing (voice server: the wake's job leaves its join window),
+     answering (Life: the entry with this `wakeStart` exists; its ask text; each new grounded step), answered (entry id,
+     the answer's first line), ended (entry error line, or a phone-free reason code). Life sends them to the voice server
+     (`POST /notifications/live-activity`, `{wakeStart, event, state}`), which holds the tokens and sends directly or
+     through the relay. `NSSupportsLiveActivitiesFrequentUpdates` on. Level and live words never pushed (local only, the
+     app is awake on Bluetooth then): the budget only ever pays for state changes.
+   - **Content (the owner's ruling, 21 Dec: "privacy not an issue, ITS LITTERALLY THEIR PHONE AND DECIDED TO TALK TO
+     IT"):** a pushed state carries the ask text once Life has it, the current step, the answer's first line, the reason
+     line, entry id and instants; never per word. `HeyLifeState` gains `asked: String?`. Plaintext through the relay and
+     Apple; the relay logs and keeps none of it. AGENTS.md's "relay, push … ids only" invariant gets this one narrow
+     exception, quoting him; SECURITY.md "What leaves the Mac" names it and how to turn it off (iOS Settings › Life ›
+     Live Activities).
+   - **Never stuck:** every pushed state has a `stale-date` (`HeyLifeState.staleAt`). Every marked wake ends in an entry
+     outcome (#4224's marked-wake ends), so Life pushes its final state; the voice server also ends any started wake with
+     no final push within 15 min (`noNews`). Regression check: a marked wake always produces a final pushed state.
+   - **One activity:** the phone keys activities by the wake's start: a pushed one for a wake it already shows is ended at
+     once (local wins), a local start adopts a pushed one. Woken for any reason, the phone reconciles its activity with
+     the thread. The instant local "Life is listening…" notification goes as soon as an activity shows for its wake, if
+     the app is awake to do it (push-to-start wakes it); if not, it clears itself 15 min after its last change.
+   - **Offline Mac:** no push comes; the local notification and the bubble carry the ask and end with the phone's reason.
+   - **Measured:** the phone logs wake → visible (local or pushed) and wake → each state (`hey_life.activity`, ms since
+     the wake's start); the voice server logs each send (`apns.sent`, kind `heyLife.activity`, event, phase, ms since
+     the wake). Numbers reported after his phone test.
 5. **Entry-backed ends show the entry's own line** (+ `canContinue`); `HeyLifeEnd` keeps only phone-local and
    silent-drop codes (drops ~9 codes, no copy in two places).
 6. **Silent drops reuse the existing end path:** a marked wake that would drop (`notYou`, `noRequest`, `wordsFailed`)

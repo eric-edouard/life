@@ -158,8 +158,11 @@ final class SyncStore {
     /// `ended`: no ask comes of this wake, as the voice server says: it turned the mark down (Hey Life is off on the
     /// Mac, `wakeRefused`), its words wait on something only he can change (`transcriptionOff`), or the Mac is behind
     /// on them (`macBehind`, a delay, said only if it still holds `HeyLifeEnd.holds` later).
+    /// `ask`: the phone's ask this wake opened or joined; `hasActivity`: its Live Activity shows already, so the Mac
+    /// starts none by push.
     func wakeTriggered(
-        source: String, start: Date, end: Date, ended: @escaping @MainActor (HeyLifeEnd) -> Void
+        source: String, start: Date, end: Date, ask: UUID?, hasActivity: Bool,
+        ended: @escaping @MainActor (HeyLifeEnd) -> Void
     ) {
         guard feed.switches?.heyLife == true else { return }
         lastWakeHeardAt = .now
@@ -175,7 +178,8 @@ final class SyncStore {
             Task {
                 let isAccepted: Bool
                 do {
-                    isAccepted = try await client.postWake(source: source, start: start, end: end)
+                    isAccepted = try await client.postWake(
+                        source: source, start: start, end: end, ask: ask, hasActivity: hasActivity)
                 } catch {
                     appEvent("wake.post_failed", ["error": "\(error)"])
                     run(audio: false)
@@ -672,6 +676,21 @@ final class SyncStore {
             if let fields = await PushToken.send(with: client) {
                 appEvent("push.device_token", fields)
             }
+        }
+    }
+
+    /// Hands the voice server a Live Activity token (`HeyLifeLiveActivity`): its push-to-start one (no `askId`), or one
+    /// activity's, keyed by its ask, which the Mac pushes the ask's states to. A short background wake is enough.
+    func setLiveActivityToken(_ hex: String, askId: UUID?) async {
+        guard let client else { return }
+        let taskID = Awake()
+        taskID.id = UIApplication.shared.beginBackgroundTask(withName: "live-activity-token") { taskID.end() }
+        defer { taskID.end() }
+        do {
+            try await client.setLiveActivityToken(hex, askId: askId)
+            appEvent("hey_life.token_sent", ["kind": askId == nil ? "start" : "activity"])
+        } catch {
+            appEvent("hey_life.token_failed", ["error": "\(error)"])
         }
     }
 

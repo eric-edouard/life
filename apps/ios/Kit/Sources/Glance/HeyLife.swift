@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// One "Hey Life" ask as his phone follows it, from the wake to Life's answer or why none came. A plain value, so every
@@ -51,19 +52,39 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     public var joinsUntil: Date
     /// The pendant's live loudness while listening, 0 to 1, as the mark's bars draw it; nil when the phone has none.
     public var level: Double?
+    /// The words he asked, once Life has them: the Mac pushes them with "Life is answering" (the owner's ruling of
+    /// 21 Dec 2026), and its line shows them until a step replaces them.
+    public var asked: String?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
     public static let speechLevel: Double = 0.3
 
     public init(
-        id: UUID = UUID(), wakes: [Wake], phase: Phase = .listening, joinsUntil: Date, level: Double? = nil
+        id: UUID? = nil, wakes: [Wake], phase: Phase = .listening, joinsUntil: Date, level: Double? = nil,
+        asked: String? = nil
     ) {
-        self.id = id
+        self.id = id ?? wakes.first.map { Self.id(wakeStart: $0.start) } ?? UUID()
         self.wakes = wakes
         self.phase = phase
         self.joinsUntil = joinsUntil
         self.level = level
+        self.asked = asked
+    }
+
+    /// One id per ask, the same from the phone and the Mac (`@life/push-relay/apns-request` `activityIdOf`): a UUID
+    /// drawn from its first wake's start in whole milliseconds, so a pushed Live Activity and the phone's own are known
+    /// as one.
+    public static func id(wakeStart: Date) -> UUID {
+        let ms = Int64((wakeStart.timeIntervalSince1970 * 1000).rounded(.down))
+        var bytes = Array(SHA256.hash(data: Data("hey-life:\(ms)".utf8)).prefix(16))
+        bytes[6] = 0x40 | (bytes[6] & 0x0F)
+        bytes[8] = 0x80 | (bytes[8] & 0x3F)
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8], bytes[9],
+                bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+            ))
     }
 
     /// Whether Life has no entry for it yet: the bubble stands in for the entry only then.
@@ -252,7 +273,9 @@ public struct HeyLifePresentation: Hashable, Sendable {
             (title, subline, glyph, action, word) = ("Transcribing…", nil, .transcribing, nil, "Transcribing")
             entry = nil
         case .answering(let id, let step):
-            (title, subline, glyph, action, word) = ("Life is answering", step, .answering, nil, "Answering")
+            (title, subline, glyph, action, word) = (
+                "Life is answering", step ?? state.asked.map { "“\($0)”" }, .answering, nil, "Answering"
+            )
             entry = id
         case .answered(let id, let firstLine):
             (title, subline, glyph, action, word) = (

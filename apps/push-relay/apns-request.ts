@@ -4,11 +4,16 @@
 // imports nothing outside this folder (`imports.test.ts` checks).
 
 import type { KeyObject } from "node:crypto";
-import { createPrivateKey, sign } from "node:crypto";
+import { createHash, createPrivateKey, sign } from "node:crypto";
 import type { ClientHttp2Session } from "node:http2";
 import { connect } from "node:http2";
 
-import type { Push } from "./push";
+import type {
+  HeyLifeActivityPush,
+  HeyLifeActivityState,
+  Push,
+  RelayPush,
+} from "./push";
 
 /** The phone's push token, hex: what the app uploads (`routes/health.ts`) and what the relay accepts on the wire. */
 export const PUSH_TOKEN = /^[0-9a-f]{16,512}$/;
@@ -153,7 +158,7 @@ export const http2Post: Transport = (origin, request) =>
   });
 
 /** Sends one push to the phone's token, as APNs answers. */
-export type Pusher = (token: string, push: Push) => Promise<PushResponse>;
+export type Pusher = (token: string, push: RelayPush) => Promise<PushResponse>;
 
 type ApnsHost = keyof typeof ORIGINS;
 
@@ -225,7 +230,7 @@ export const apnsPusher = (
       return await sendWithRetry(to, req, tried, attempt + 1);
     }
   };
-  return async (pushToken: string, push: Push): Promise<PushResponse> => {
+  return async (pushToken: string, push: RelayPush): Promise<PushResponse> => {
     const now = Math.floor(Date.now() / MS_PER_SECOND);
     if (now - issuedAt >= TOKEN_RENEW_S) {
       issuedAt = now;
@@ -359,6 +364,55 @@ const backgroundOf = (
   },
 });
 
+/** The owner's words for a wake just heard (21 Dec 2026): the alert that starts the activity, as the phone's own says. */
+const HEARD = { body: "Life is listening…", title: "Hey Life request heard" };
+const SECONDS = 1000;
+const ANSWER_STAYS_S = 300;
+const END_STAYS_S = 900;
+
+/**
+ * A Hey Life Live Activity push (`liveactivity`, its own topic): the phone's state as `content-state`, Apple's
+ * `timestamp` so the newest wins, its `stale-date`. A start is push-to-start: the activity's type, an alert (Apple
+ * requires one, so the phone lights up as its local start does) and `input-push-token` (iOS 18: the system wakes the
+ * app with the new activity's update token). Always priority 10: only a state's change is ever pushed, never its level
+ * or words as he speaks, so Apple's budget pays for news alone.
+ */
+const liveActivityOf = (
+  push: HeyLifeActivityPush,
+  topic: string
+): Omit<PushRequest, "path"> => ({
+  body: JSON.stringify({
+    aps: {
+      "content-state": push.state,
+      event: push.event,
+      timestamp: Math.floor(Date.now() / SECONDS),
+      ...(push.staleAt === undefined ? {} : { "stale-date": push.staleAt }),
+      // An end stays as the phone's own does (`HeyLifeActivityStep`): an answer 5 minutes, a reason 15.
+      ...(push.event === "end"
+        ? {
+            "dismissal-date":
+              Math.floor(Date.now() / SECONDS) +
+              ("answered" in push.state.phase ? ANSWER_STAYS_S : END_STAYS_S),
+          }
+        : {}),
+      ...(push.event === "start"
+        ? {
+            // No sound: the phone's own notification already sounded for this wake (`HeyLifeLiveActivity`).
+            alert: HEARD,
+            attributes: {},
+            "attributes-type": "HeyLifeActivityAttributes",
+            "input-push-token": 1,
+          }
+        : {}),
+    },
+  }),
+  headers: {
+    "apns-priority": "10",
+    "apns-push-type": "liveactivity",
+    "apns-topic": `${topic}.push-type.liveactivity`,
+  },
+});
+
 /**
  * One push, composed: what it says and how it interrupts. An alert carries the kind's fixed words, `level` as Apple's
  * `interruption-level` (a passive one makes no sound), and the app's own `kind` beside `aps` for local wording:
@@ -367,9 +421,12 @@ const backgroundOf = (
  * them on one) and goes at priority 5, where iOS may hold it: what it says is also read in the foreground.
  */
 export const apnsRequestOf = (
-  push: Push,
+  push: RelayPush,
   topic: string
 ): Omit<PushRequest, "path"> => {
+  if (push.kind === "heyLife.activity") {
+    return liveActivityOf(push, topic);
+  }
   if (push.kind === "requestsForOwner.removed") {
     return backgroundOf(topic, { removed: push.removed });
   }
@@ -400,3 +457,125 @@ export const apnsRequestOf = (
     },
   };
 };
+
+// A Hey Life ask's Live Activity state as the Mac pushes it (`HeyLifeActivityPush`): one composer for the voice server
+// (start, transcribing) and Life's states it forwards (answering, answered, ended), so both write the phone's
+// `HeyLifeState` the same way.
+
+/** 1 January 2001 in seconds since 1970: the phone's default `Date` coding counts from it. */
+const REFERENCE_EPOCH_S = 978_307_200;
+/** The longest words a state carries (`push.ts`): a longer one is cut at a word, with an ellipsis. */
+const MAX_WORDS = 300;
+/** How long after its join window an ask with no entry turns stale (the phone's `HeyLifeState.noNewsAfter`). */
+export const NO_NEWS_AFTER_MS = 180_000;
+/** How long an answering ask with no newer step stays trusted (the phone's `answeringStaleAfter`). */
+export const ANSWERING_STALE_AFTER_MS = 600_000;
+
+/** An instant (ms since 1970) as the phone decodes a `Date`. */
+export const referenceSecondsOf = (ms: number) =>
+  ms / MS_PER_SECOND - REFERENCE_EPOCH_S;
+
+/** One id per wake, the same from either sender: a UUID drawn from its start. */
+export const activityIdOf = (wakeStartMs: number) => {
+  const hex = createHash("sha256")
+    .update(`hey-life:${wakeStartMs}`)
+    .digest("hex");
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `${((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join("-");
+};
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/**
+ * Words as a state carries them: trimmed, none for empty, cut at `MAX_WORDS` UTF-16 units (what the schema counts) on a
+ * word, or else a grapheme, boundary, never inside an emoji or a surrogate pair, with an ellipsis.
+ */
+export const activityWordsOf = (text: string | null | undefined) => {
+  const words = text?.trim().replaceAll(/\s+/g, " ") ?? "";
+  if (words === "") {
+    return undefined;
+  }
+  if (words.length <= MAX_WORDS) {
+    return words;
+  }
+  let cut = "";
+  for (const { segment } of GRAPHEMES.segment(words)) {
+    if (cut.length + segment.length > MAX_WORDS - 1) {
+      break;
+    }
+    cut += segment;
+  }
+  const space = cut.lastIndexOf(" ");
+  return `${space >= MAX_WORDS / 2 ? cut.slice(0, space) : cut}…`;
+};
+
+export interface Wake {
+  end: number;
+  start: number;
+}
+
+type Phase = HeyLifeActivityState["phase"];
+
+/** When a state turns stale, in seconds since 1970: before an entry its no-news bound, answering its step's bound. */
+const staleAtOf = (phase: Phase, joinsUntilMs: number, nowMs: number) => {
+  if ("listening" in phase || "transcribing" in phase) {
+    return Math.ceil((joinsUntilMs + NO_NEWS_AFTER_MS) / MS_PER_SECOND);
+  }
+  if ("answering" in phase) {
+    return Math.ceil((nowMs + ANSWERING_STALE_AFTER_MS) / MS_PER_SECOND);
+  }
+  return undefined;
+};
+
+/** Whether nothing moves the ask on after this phase: an answer, or an entry ended without one. */
+export const isFinalPhase = (phase: Phase) =>
+  "answered" in phase || "entryEnded" in phase;
+
+/**
+ * The push for a wake's state: `start` for its first, `end` for an outcome or an end, `update` between. `joinsUntil`
+ * defaults to the wake's end (Life no longer knows the join window once the entry exists).
+ */
+export function heyLifeActivityPushOf({
+  asked,
+  id,
+  isStart = false,
+  joinsUntil,
+  now,
+  phase,
+  wake,
+}: {
+  asked?: string | null | undefined;
+  /** The ask's id: the phone's, which names it from its first wake (`activityIdOf` of `wake.start` by default). */
+  id?: string;
+  isStart?: boolean;
+  joinsUntil?: number;
+  now: number;
+  phase: Phase;
+  wake: Wake;
+}): HeyLifeActivityPush {
+  const until = joinsUntil ?? wake.end;
+  const words = activityWordsOf(asked);
+  const staleAt = staleAtOf(phase, until, now);
+  return {
+    event: isStart ? "start" : isFinalPhase(phase) ? "end" : "update",
+    kind: "heyLife.activity",
+    state: {
+      ...(words === undefined ? {} : { asked: words }),
+      id: id ?? activityIdOf(wake.start),
+      joinsUntil: referenceSecondsOf(until),
+      phase,
+      wakes: [
+        {
+          end: referenceSecondsOf(wake.end),
+          start: referenceSecondsOf(wake.start),
+        },
+      ],
+    },
+    ...(staleAt === undefined ? {} : { staleAt }),
+  };
+}
