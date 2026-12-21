@@ -147,6 +147,8 @@ public struct HeyLifeWords: View {
 
     /// The words' last two lines' worth: a long ask's older words cut at a word, so the head truncation
     /// (which cuts by line) can't leave his first lines showing.
+    // shortcut: 90 characters is about two lines at `.threadCaption` on a default-size phone; larger Dynamic Type
+    // or the narrower Dynamic Island view overflow it, and head truncation then leaves a gap mid-ask.
     static func tail(_ words: String, keeping limit: Int = 90) -> String {
         guard words.count > limit else { return words }
         let cut = words.suffix(limit)

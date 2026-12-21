@@ -317,17 +317,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     /// One hearing of a "Hey Life" ask's live words by the paired computer: `held` (it may be his dictation to the
-    /// Mac) or a failed request tries again with more; Hey Life or transcription off, or no speech service, stops.
+    /// Mac) or a failed request tries again with more; Hey Life or transcription off, no speech service, or a refusal stops.
     private static func hearLiveWords(
         _ sync: SyncStore, _ ogg: Data, from: Date, to: Date
     ) async -> HeyLifeLiveWords.Heard {
         guard let client = sync.client else { return .held }
         do {
             return .words(try await client.heyLifeWords(ogg, from: from, to: to))
-        } catch ServerClient.ClientError.server(status: 503, let code, _) where code == "held" {
+        } catch ServerClient.ClientError.server(status: 503, "held"?, _) {
             return .held
-        } catch ServerClient.ClientError.server {
-            // `transcription_off`, `identity_busy`, or a refusal (404, 413…): asking again won't help this ask.
+        } catch ServerClient.ClientError.server(status: 503, _?, _) {
+            // `transcription_off`, `identity_busy`: asking again won't help this ask.
+            return .stop
+        } catch ServerClient.ClientError.server(let status, _, _) where ServerClient.refuses(status) {
+            // A refusal (404, 413…): asking again won't help. A 5xx or a busy answer tries again with more.
             return .stop
         } catch {
             return .held

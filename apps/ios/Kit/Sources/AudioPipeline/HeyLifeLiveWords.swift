@@ -12,7 +12,7 @@ import Timeline
 /// that is plausible; `to` is the newest page's receipt. Pages the pendant stamped before the wake are left out.
 public final class HeyLifeLiveWords: Sendable {
     /// What one hearing brought: his words so far, held (it may be his dictation to the Mac: try again with more), or
-    /// stop (Hey Life or transcription off, no speech service: nothing more comes of this ask).
+    /// stop (Hey Life or transcription off, no speech service, a refusal: nothing more comes of this ask).
     public enum Heard: Equatable, Sendable {
         case words(String)
         case held
