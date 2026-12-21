@@ -73,3 +73,21 @@ verified pick: not an agent, the Mac, another of his paired apps, a notification
 - [x] iOS door · M3
 - [x] Docs + help · M4
 - [ ] Review, proof, land · M5
+
+## Amendment 1: inline Face ID in Ask Life [IMPLEMENTING]
+
+His comment after #4269 landed (21 Dec 2026): the card is right for async, but a direct ask should verify seamlessly on the main screen, with beautiful states and transitions. His pick: **auto-prompt**.
+
+- When the main session calls `request_owner_face_id` during his Ask Life turn sent from his phone's app, its live answer
+  streams a `face_id` line carrying the card's `ref` (a new `MainSessionLine` kind; the tool tells the turn's stream, no
+  model in the loop). Never inferred on the phone from pending cards.
+- The phone, with that entry live on screen, runs Face ID at once (no tap) through the existing answer path
+  (`answerTapped`, `ownerVerified: true`). The server guard is unchanged.
+- Row states (his pick): "Confirming it's you" with the `faceid` glyph and a soft pulse; on pass the glyph morphs to a
+  checkmark, "Verified", fading after about 0.8 s as the answer streams; on cancel or failure "Not confirmed" with one
+  Try again glass button. Native symbol transitions and Life's motion tokens (`apple-motion-feel`); no other new element.
+- No card in the thread and no push while it is handled inline. If it is still unverified after a short grace (about
+  20 s, he left the app), the card's push goes out as today. Spoken, Siri and worker asks keep the card and push.
+- Checks: server test that a phone Ask Life turn's call streams the `face_id` line with the right `ref` and holds the push
+  inside the grace; a voice ask still pushes at once. Kit tests for the line's decoding and the row's state machine. One
+  simulator run of the flow (enrolled match, non-match, cancel then Try again), light and dark, iPhone 18 and Duo.
