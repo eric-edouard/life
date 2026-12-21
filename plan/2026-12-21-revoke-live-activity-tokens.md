@@ -30,7 +30,7 @@ Astra's independent privacy audit blocked `v0.15.0` on `fc8842d130053cfab35f6e99
      - `heyLifeActivities(db, pusher, { isClientPaired, ... })` accepts `isClientPaired(clientId: string): Promise<"paired" | "revoked" | "unavailable">`.
      - Before **every** `sendTo(...)` call — `marked()` (push-to-start), `flush()` (updates, finalization, startup sweep, retries, and `tokenStored()` replay of active or `isOver` completed asks):
        - Unattributed (`clientId === null || clientId === ""`) → drop token immediately, send nothing.
-       - `"revoked"` → drop that token immediately (`dropHeyLifeToken` / `deleteStartToken`); if it was the last token of an `isOver` ask, clear `latest = null`; send nothing.
+       - `"revoked"` → drop that token immediately (`dropHeyLifeToken` / `deleteStartToken`) and send nothing (preserve bounded `latest` replay so a still-paired phone B whose token has not arrived yet still receives its answer; normal 15-min pruning expires `latest`, and `DELETE` with `clearAsks=true` clears it immediately when no paired phones remain).
        - `"unavailable"` → fail closed (do not send, do not drop token; return `"failed"` so retry runs once Life is reachable).
        - `"paired"` → send normally.
      - Production `isClientPaired` calls `GET ${LIFE_PAIRED_CHECK_URL}/paired-phones/${encodeURIComponent(clientId)}` with `Authorization: Bearer ${LIFE_PAIRED_CHECK_TOKEN}` and a bounded 2 s timeout. Returns `"paired"` only on HTTP 200 with `{ paired: true }`, `"revoked"` on HTTP 200 with `{ paired: false }`, and `"unavailable"` on missing config, network error, timeout, or non-200.
@@ -59,7 +59,7 @@ Astra's independent privacy audit blocked `v0.15.0` on `fc8842d130053cfab35f6e99
 1. **Two phones + revocation + re-registration attempt:** Phone A and Phone B both register start + active-ask tokens; Phone A is revoked (`DELETE ?clientId=A`). Phone B continues receiving updates for the active ask and future asks; Phone A receives zero pushes, its OAuth `PUT /live-activity-token` returns `401`, and a direct voice-server `PUT /notifications/live-activity-token` with `DEVICE_TOKEN` returns `403`.
 2. **Failed `DELETE` + restart + autonomous finalization / startup sweep / retry:** Phone A is revoked while voice-server is unreachable (`DELETE` fails). On restart, `finalizeDue` / startup sweep / retry queries `isClientPaired(A)`:
    - When `"unavailable"`, sends **0** pushes and retains token (fails closed).
-   - When `"revoked"`, drops Phone A's token and sends **0** pushes (no intervening `POST /notifications/hey-life`).
+   - When `"revoked"`, drops Phone A's token and sends **0** pushes (no intervening `POST /notifications/hey-life`), while preserving bounded replay so a still-paired Phone B registering afterward still receives its answer.
 3. **Completed `isOver` ask + late-arriving Phone B within 15-min retention window:**
    - Two phones paired: A is revoked before B's activity token arrives; B registers late via OAuth (`isClientPaired(B) === "paired"`) and still receives the pending/completed answer, while A is refused (`401` at Life, `403` at voice `DEVICE`, `"revoked"` at `flush`).
    - Last phone revoked (`clearAsks=true`): `latest` is cleared immediately to `null` and `finalizeTimers` cancelled on both active and `isOver` asks.
