@@ -1,7 +1,9 @@
 // What was heard last, for the phone's Pendant page (`GET /turns/latest`): a bounded window of the newest passages,
-// each one job's turns in the order spoken, and how far each voice got. A passing view, never stored or logged.
+// each one job's turns in the order spoken (a wake and the jobs joining it, one passage: `joinWakes`), and how far each
+// voice got. A passing view, never stored or logged.
 
 import { clock, DAY } from "@life/server/src/core/clock";
+import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 
 import type { QueueCache } from "../naming/index";
@@ -14,6 +16,7 @@ import {
   quietForTurns,
   RECENT_TURNS,
   readJobAssignments,
+  readJobsByIds,
   readPeopleByIds,
   speakerOf,
   voiceId,
@@ -73,15 +76,83 @@ function newestPassages(db: Db) {
         return text.trim() ? [{ row, text, turn }] : [];
       }),
     }))
-    .filter((p) => p.turns.length > 0)
-    .sort((a, b) => startOf(b) - startOf(a));
+    .filter((p) => p.turns.length > 0);
+  const joined = joinWakes(db, passages).sort(
+    (a, b) => startOf(b) - startOf(a)
+  );
   let count = 0;
-  return passages.filter((p) => {
+  return joined.filter((p) => {
     const fits = count < LATEST_TURNS;
     count += p.turns.length;
     return fits;
   });
 }
+type JobPassage = {
+  all: TurnRow[];
+  jobId: string;
+  turns: { row: Assignment | undefined; text: string; turn: TurnRow }[];
+};
+
+/**
+ * A wake his phone marked and the jobs after it on the same source, each starting within Life's join gap
+ * (`ASK_JOIN_GAP_MS`) of the passage's last word, are one passage: the cutter closes a marked job at a short pause (the
+ * fast track), so one stretch of his talk would otherwise read as two. A job with its own wake starts a passage of its
+ * own, as Life hears a new ask. Every word stays, in the order spoken; a joined job's turn numbers follow the ones
+ * before it, so a passage's are unique.
+ */
+function joinWakes(db: Db, passages: JobPassage[]) {
+  const jobs = new Map(
+    readJobsByIds(
+      db,
+      passages.map((p) => p.jobId)
+    ).map((j) => [j.id, j])
+  );
+  const joined: (JobPassage & {
+    jobIds: string[];
+    shown: { index: number; turn: TurnRow }[];
+  })[] = [];
+  for (const p of passages.toSorted((a, b) => startOf(a) - startOf(b))) {
+    const head = joined.at(-1);
+    const headJob = head && jobs.get(head.jobId);
+    const job = jobs.get(p.jobId);
+    const lastWord = Math.max(
+      0,
+      ...(head?.all.map((t) => t.endAt.getTime()) ?? [])
+    );
+    if (
+      head &&
+      headJob?.settings.wake !== undefined &&
+      job?.settings.wake === undefined &&
+      typeof job?.sourceId === "string" &&
+      job.sourceId === headJob.sourceId &&
+      startOf(p) - lastWord <= ASK_JOIN_GAP_MS
+    ) {
+      const after =
+        Math.max(...head.turns.map(({ turn }) => indexOf(head, turn))) + 1;
+      head.jobIds.push(p.jobId);
+      head.all.push(...p.all);
+      head.turns.push(...p.turns);
+      head.shown.push(
+        ...p.turns.map(({ turn }) => ({ index: after + turn.turnIndex, turn }))
+      );
+      continue;
+    }
+    joined.push({
+      ...p,
+      all: [...p.all],
+      jobIds: [p.jobId],
+      shown: p.turns.map(({ turn }) => ({ index: turn.turnIndex, turn })),
+      turns: [...p.turns],
+    });
+  }
+  return joined;
+}
+/** A turn's number in its passage: its own, or after the turns of the jobs before it. */
+const indexOf = (
+  p: { shown: { index: number; turn: TurnRow }[] },
+  turn: TurnRow
+) => p.shown.find((s) => s.turn === turn)?.index ?? turn.turnIndex;
+
 export const voiceStates = [
   "guess",
   "named",
@@ -93,9 +164,9 @@ export const voiceStates = [
 const startOf = (p: { turns: { turn: TurnRow }[] }) =>
   p.turns[0]?.turn.startAt.getTime() ?? 0;
 
-const secondsOf = (turns: TurnRow[], label: string) =>
+const secondsOf = (turns: TurnRow[], of: TurnRow) =>
   turns
-    .filter((t) => t.speakerLabel === label)
+    .filter((t) => t.jobId === of.jobId && t.speakerLabel === of.speakerLabel)
     .reduce((sum, t) => sum + (t.endAt.getTime() - t.startAt.getTime()), 0) /
   1000;
 
@@ -107,7 +178,7 @@ export function latestPassages(
   const passages = newestPassages(db);
   const listened = listenedAtOf(
     db,
-    passages.map((p) => p.jobId)
+    passages.flatMap((p) => p.jobIds)
   );
   const listening = (jobId: string): Listening => {
     if (listened.get(jobId)) {
@@ -117,6 +188,15 @@ export function latestPassages(
       return "identifying";
     }
     return sampler.isOn() ? "waiting" : "off";
+  };
+  // A joined passage's voices are as far as its least listened job's.
+  const voicesOf = (jobIds: string[]): Listening => {
+    const states = jobIds.map(listening);
+    return (
+      states.find((s) => s === "identifying") ??
+      states.find((s) => s !== "done") ??
+      "done"
+    );
   };
   // Nobody named, by him or by sound, and he was not asked: only these take a guess. Never a turn with a row of its own,
   // which recognition set apart from its label: the guess is the label's.
@@ -129,7 +209,8 @@ export function latestPassages(
     !row?.mixed;
   const isAsked = passages.some((p) =>
     p.turns.some(
-      ({ row, turn }) => listened.get(p.jobId) && isOpen(row, turn.speakerLabel)
+      ({ row, turn }) =>
+        listened.get(turn.jobId) && isOpen(row, turn.speakerLabel)
     )
   );
   const likes = new Map(
@@ -188,8 +269,7 @@ export function latestPassages(
         voice,
       };
     }
-    const isShort =
-      secondsOf(all, turn.speakerLabel ?? "") < RECOGNITION.minSpeakerSeconds;
+    const isShort = secondsOf(all, turn) < RECOGNITION.minSpeakerSeconds;
     return {
       ...nobody,
       state: isShort ? ("too_short" as const) : ("unmatched" as const),
@@ -201,9 +281,9 @@ export function latestPassages(
     turns: p.turns.map(({ row, text, turn }) => ({
       speaker: speaker(p.all, turn, row),
       text,
-      turnIndex: turn.turnIndex,
+      turnIndex: indexOf(p, turn),
     })),
-    voices: listening(p.jobId),
+    voices: voicesOf(p.jobIds),
   }));
 }
 

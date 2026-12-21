@@ -27,13 +27,6 @@ import { entryId } from "../acts/change-todo-item";
 
 const askIdOf = (ref: string): string => entryId(ref, "ask", "");
 
-/**
- * A pause longer than this between two of his turns (one's end to the next's start) closes a spoken ask
- * (`hear-wake-words.ts`); his phone reads it from the thread (`read_life_conversation`'s `askJoinGapMs`) to say
- * whether more speech still joins.
- */
-export const GAP_MS = 15_000;
-
 /** The same turn reference is the identity shared by a spoken wake and a press. */
 export const readAskForRef = (ref: string): LedgerEntry | undefined =>
   readLedgerAskById(askIdOf(ref));

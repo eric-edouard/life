@@ -27,6 +27,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
+import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
 import { requestAnswerEventMatchOf } from "../../events/events";
 import { readAccessStatuses } from "../../memory/asks/access";
@@ -61,7 +62,6 @@ import { isInboxRequestForOwner } from "../../memory/reads/opening-part";
 import { threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import { isInterrupted, receiptOfStored } from "../../wire/main-session-wire";
-import { GAP_MS } from "./asks";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -654,7 +654,7 @@ export async function readLifeConversation(
     items: items.map(withFiles),
     opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
     ...(promptSuggestion ? { promptSuggestion } : {}),
-    askJoinGapMs: GAP_MS,
+    askJoinGapMs: ASK_JOIN_GAP_MS,
     version,
   };
 }

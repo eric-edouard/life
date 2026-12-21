@@ -2747,7 +2747,8 @@
               "properties": {
                 "jobId": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "description": "Its first recording: a marked wake's when the recordings joining it within Life's join gap are shown with it"
                 },
                 "startAt": {
                   "type": "string",
@@ -2800,7 +2801,8 @@
                         "type": "string"
                       },
                       "turnIndex": {
-                        "type": "integer"
+                        "type": "integer",
+                        "description": "Unique in its passage, rising in the order spoken; a joined recording's follow the ones before it"
                       }
                     },
                     "required": ["speaker", "text", "turnIndex"]
@@ -2809,12 +2811,12 @@
                 "voices": {
                   "type": "string",
                   "enum": ["done", "identifying", "off", "waiting"],
-                  "description": "How far the voices got: a passage's are listened to together"
+                  "description": "How far the voices got: a passage's are listened to together; a joined passage's are as far as its least listened recording's"
                 }
               },
               "required": ["jobId", "startAt", "turns", "voices"]
             },
-            "description": "Whole passages, newest first, their turns in the order spoken: about 40 turns, none over a day old. Hidden words are left out"
+            "description": "Whole passages, newest first, their turns in the order spoken: about 40 turns, none over a day old. Hidden words are left out. A wake the phone marked and the recordings of the same source that follow it within Life's join gap (15 s) are one passage, as Life hears one ask"
           },
           "wordless": {
             "type": "object",

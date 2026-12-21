@@ -18,7 +18,11 @@ const LatestTurns = z
     passages: z
       .array(
         z.object({
-          jobId: z.uuid(),
+          jobId: z
+            .uuid()
+            .describe(
+              "Its first recording: a marked wake's when the recordings joining it within Life's join gap are shown with it"
+            ),
           startAt: Instant,
           turns: z.array(
             z.object({
@@ -41,18 +45,22 @@ const LatestTurns = z
                   .describe("The same for every turn of one voice"),
               }),
               text: z.string(),
-              turnIndex: z.int(),
+              turnIndex: z
+                .int()
+                .describe(
+                  "Unique in its passage, rising in the order spoken; a joined recording's follow the ones before it"
+                ),
             })
           ),
           voices: z
             .enum(listeningStates)
             .describe(
-              "How far the voices got: a passage's are listened to together"
+              "How far the voices got: a passage's are listened to together; a joined passage's are as far as its least listened recording's"
             ),
         })
       )
       .describe(
-        "Whole passages, newest first, their turns in the order spoken: about 40 turns, none over a day old. Hidden words are left out"
+        "Whole passages, newest first, their turns in the order spoken: about 40 turns, none over a day old. Hidden words are left out. A wake the phone marked and the recordings of the same source that follow it within Life's join gap (15 s) are one passage, as Life hears one ask"
       ),
     wordless: z
       .object({

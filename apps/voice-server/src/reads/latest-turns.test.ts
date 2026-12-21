@@ -113,6 +113,79 @@ test("passages are newest first, each in the order spoken, with one voice id a v
   expect(a?.speaker.voice).toBe(b?.speaker.voice ?? "");
 });
 
+// One recording `secondsAgo`, on `source`, its words at 0 to 4 s, its wake marked when `wake`.
+function recording(
+  secondsAgo: number,
+  text: string,
+  { source = "pendant-a", wake = false } = {}
+) {
+  const at = clock().getTime() - secondsAgo * 1000;
+  const held = seedConversation(
+    db,
+    [{ end: 4, speakerId: "voice", start: 0, text }],
+    { at, ms: 4000 }
+  );
+  const job = db
+    .select()
+    .from(transcriptionJobs)
+    .where(sql`${transcriptionJobs.id} = ${held.jobId}`)
+    .get();
+  if (!job) throw new Error("no job");
+  db.update(transcriptionJobs)
+    .set({
+      settings: {
+        ...job.settings,
+        ...(wake ? { wake: { end: at + 1500, start: at } } : {}),
+      },
+      sourceId: source,
+    })
+    .where(sql`${transcriptionJobs.id} = ${held.jobId}`)
+    .run();
+  return held;
+}
+const shown = () =>
+  read().map((p) => ({
+    jobId: p.jobId,
+    turns: p.turns.map((t) => [t.turnIndex, t.text]),
+  }));
+
+// The fast track cut his "Hey Life" at a 2 s pause: the rest of what he said is the next recording, 5 s later.
+test("a wake and the recording joining it within Life's gap are one passage, every word in the order spoken", () => {
+  const first = recording(120, "Hey Life, remind me", { wake: true });
+  const rest = recording(111, "to water the fern tomorrow");
+  expect(shown().filter((p) => p.jobId === first.jobId)).toStrictEqual([
+    {
+      jobId: first.jobId,
+      turns: [
+        [0, "Hey Life, remind me"],
+        [1, "to water the fern tomorrow"],
+      ],
+    },
+  ]);
+  expect(shown().some((p) => p.jobId === rest.jobId)).toBe(false);
+  expect(read()).toHaveLength(1);
+});
+
+test("only a marked wake joins: an unmarked recording, a later wake, another source or a pause past the gap stay apart", () => {
+  const plain = recording(300, "Made-up words.");
+  const plainNext = recording(294, "More made-up words.");
+  const wake = recording(240, "Hey Life, one", { wake: true });
+  const ownWake = recording(234, "Hey Life, two", { wake: true });
+  const other = recording(180, "Hey Life, three", { wake: true });
+  const elsewhere = recording(174, "From the other pendant.", {
+    source: "pendant-b",
+  });
+  const late = recording(120, "Hey Life, four", { wake: true });
+  const afterPause = recording(100, "Twenty seconds later.");
+  expect(new Set(shown().map((p) => p.jobId))).toStrictEqual(
+    new Set(
+      [plain, plainNext, wake, ownWake, other, elsewhere, late, afterPause].map(
+        (h) => h.jobId
+      )
+    )
+  );
+});
+
 test("a voice is named by him, recognized by sound, guessed, or left unnamed", () => {
   const ana = person("Ana");
   const known = passage(60 * 30);

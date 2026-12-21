@@ -24,6 +24,7 @@ import {
   AGENT_SERVICE_STORE,
 } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
+import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
@@ -43,7 +44,7 @@ import { apply } from "../../sources/voice-server/voice-server-feed";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { pageFixture, voiceStore } from "../../test-data/store-fixtures";
 import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
-import { ask as recordAsk, GAP_MS, readAskForRef } from "./asks";
+import { ask as recordAsk, readAskForRef } from "./asks";
 import {
   itemStateOf,
   readLifeConversation,
@@ -183,7 +184,7 @@ describe("a spoken ask's wake", () => {
       [2, null],
       [3, null],
     ]);
-    expect(page).toMatchObject({ askJoinGapMs: GAP_MS });
+    expect(page).toMatchObject({ askJoinGapMs: ASK_JOIN_GAP_MS });
     const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
     expect(wakeOf(pushed)).toStrictEqual([[1, "2026-10-19T10:02:00.500Z"]]);
   });

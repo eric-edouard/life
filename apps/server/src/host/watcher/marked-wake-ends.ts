@@ -2,6 +2,7 @@ import { HOUR, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import type { MarkedWakeEnd } from "../../records/ledger-entry";
 import type { Store } from "../../sources/voice-server/voice-store";
 import {
@@ -11,7 +12,7 @@ import {
   voiceTurnOf,
   whose,
 } from "../../sources/voice-server/voice-turns";
-import { ask, GAP_MS, readAskForRef } from "../owner-requests/asks";
+import { ask, readAskForRef } from "../owner-requests/asks";
 import { NAMING_MS, type Pending } from "./hearing-queue";
 
 // A wake his phone marked ("On it") always ends with something he sees (`.claude/rules/agent-service.md`, "Every spoken ask
@@ -65,7 +66,9 @@ const isCovered = (
     return true;
   }
   const near = new Set(turns.map((t) => t.conversation));
-  const from = new Date(Date.parse(job.wake_start_at) - GAP_MS).toISOString();
+  const from = new Date(
+    Date.parse(job.wake_start_at) - ASK_JOIN_GAP_MS
+  ).toISOString();
   const last =
     turns
       .map((t) => t.at)

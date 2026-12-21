@@ -2,6 +2,7 @@ import { readAgentServiceStore } from "../../agent-service-reads/agent-service-r
 import { wasAwaitingAnswer } from "../../agent-service-reads/thread-reads";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import type { Deletions } from "../../memory/corrections/deletions";
 import {
@@ -33,7 +34,6 @@ import {
 } from "../../sources/voice-server/voice-turns";
 import {
   ask,
-  GAP_MS,
   readAskForRef,
   readLatestSpokenAsk,
 } from "../owner-requests/asks";
@@ -119,7 +119,7 @@ const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
   t.who !== "other" &&
   next !== undefined &&
   next.who !== "other" &&
-  Date.parse(next.at) - Date.parse(t.end) <= GAP_MS &&
+  Date.parse(next.at) - Date.parse(t.end) <= ASK_JOIN_GAP_MS &&
   TRAILING_GREETING.test(t.text) &&
   LEADING_NAME.test(next.text);
 
@@ -169,7 +169,7 @@ export const spansIn = (turns: Turn[], from: string) =>
         wakeOf(n) !== undefined ||
         isSplitWake(n, rest[k + 1]) ||
         (!(isSplitRoot && k === 0) && isWakeMarkedLeadingName(n)) ||
-        Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > GAP_MS
+        Date.parse(n.at) - Date.parse((rest[k - 1] ?? t).end) > ASK_JOIN_GAP_MS
     );
     const span = turns.slice(i, cut === -1 ? turns.length : i + 1 + cut);
     return [
@@ -225,7 +225,7 @@ const continuationStart = (
       !prev ||
       !next ||
       prev.who !== "me" ||
-      Date.parse(next.at) - Date.parse(prev.end) > GAP_MS
+      Date.parse(next.at) - Date.parse(prev.end) > ASK_JOIN_GAP_MS
     ) {
       return undefined;
     }
@@ -244,7 +244,11 @@ const continuationStart = (
     for (let j = firstAtFrom; j < turns.length; j += 1) {
       const t = turns[j];
       const before = turns[j - 1];
-      if (!t || !before || Date.parse(t.at) - Date.parse(before.end) > GAP_MS)
+      if (
+        !t ||
+        !before ||
+        Date.parse(t.at) - Date.parse(before.end) > ASK_JOIN_GAP_MS
+      )
         return undefined;
       if (Date.parse(t.end) > end) return j;
       if (t.who !== "me" || readAskForRef(t.ref)) return undefined;
@@ -256,7 +260,7 @@ const continuationStart = (
 
 /**
  * Continuation span for turns starting at `firstAtFrom` when he kept speaking after a fast-cut
- * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= GAP_MS).
+ * "hey Life" ask (pause >= 2 s split it into a later job, but gap stays <= ASK_JOIN_GAP_MS).
  * Excludes any turn with wake words (including unattributed misheard wakes like "hey live") so the
  * misheard-wake naming safeguard is never bypassed.
  */
@@ -278,7 +282,8 @@ const continuationSpanAt = (turns: readonly Turn[], firstAtFrom: number) => {
       wakeWords(n).length > 0 ||
       isSplitWake(n, rest[k + 1]) ||
       isWakeMarkedLeadingName(n) ||
-      Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) > GAP_MS
+      Date.parse(n.at) - Date.parse((rest[k - 1] ?? first).end) >
+        ASK_JOIN_GAP_MS
   );
   const span = turns.slice(
     firstAtFrom,
@@ -873,7 +878,7 @@ const pressSpanOf = (
       prev.text === "" ||
       prev.boundedEndMs <= prevPressMs ||
       curr.trimmedStart ||
-      Date.parse(curr.at) - prev.boundedEndMs > GAP_MS
+      Date.parse(curr.at) - prev.boundedEndMs > ASK_JOIN_GAP_MS
     ) {
       break;
     }
@@ -1043,7 +1048,10 @@ const matchPress = (
   if (speech === "fresh") {
     return registered.after.trigger === "press" ? "unmatched" : "matched";
   }
-  if (Date.parse(press.pressedAt) - Date.parse(registered.at) <= GAP_MS) {
+  if (
+    Date.parse(press.pressedAt) - Date.parse(registered.at) <=
+    ASK_JOIN_GAP_MS
+  ) {
     return "matched";
   }
   const read = readAgentServiceStore(
@@ -1069,7 +1077,7 @@ const previousPressMsOf = (store: Store, press: PressEvent): number => {
 /**
  * Hears one settled short button press: extracts the trailing coherent verified owner request
  * on `press.sourceId` ending at/just before `pressedAt` (including continuations and corrections
- * separated by <= GAP_MS since the prior handled press on that source).
+ * separated by <= ASK_JOIN_GAP_MS since the prior handled press on that source).
  */
 export const hearPress = async (
   store: Store,
@@ -1100,7 +1108,7 @@ export const hearPress = async (
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
   const tail = bounded[endIdx];
   const age = tail ? pressedMs - tail.boundedEndMs : Number.POSITIVE_INFINITY;
-  const status = age <= GAP_MS ? "fresh" : "stale";
+  const status = age <= ASK_JOIN_GAP_MS ? "fresh" : "stale";
   const speech = tail ? status : "empty";
   if (speech !== "fresh" || Number.isFinite(prevPressMs)) {
     const context = Number.isFinite(prevPressMs)
