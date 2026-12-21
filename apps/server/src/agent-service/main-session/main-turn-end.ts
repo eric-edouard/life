@@ -5,6 +5,7 @@ import type { MainSessionAnswer } from "../../wire/main-session-wire";
 import {
   COULD_NOT_FINISH,
   NO_ANSWER,
+  PROVIDER_FAILURE,
   RUN_FAILURE,
   errorAnswerOf,
 } from "../../wire/main-session-wire";
@@ -26,7 +27,9 @@ export const COULD_NOT_START =
 // Exact Life outcomes only. Stop, arbitrary refusal text and runtime errors never cross this boundary.
 export const askFailures = new Map([
   [COULD_NOT_START, "ask_start_failed"],
-  [RUN_FAILURE.provider, "ask_provider_failed"],
+  ...Object.values(PROVIDER_FAILURE).map(
+    (line) => [line, "ask_provider_failed"] as const
+  ),
   [RUN_FAILURE.stream, "ask_stream_lost"],
   [RUN_FAILURE.host, "ask_host_stopped"],
   [NO_ANSWER, "ask_no_answer"],
@@ -79,7 +82,11 @@ export async function settleMainSessionAnswer(
     });
     return failed(
       end.failure
-        ? RUN_FAILURE[end.failure]
+        ? RUN_FAILURE[
+            end.failure === "provider"
+              ? (end.providerFailure ?? "provider")
+              : end.failure
+          ]
         : isOwnFailure
           ? COULD_NOT_START
           : COULD_NOT_FINISH

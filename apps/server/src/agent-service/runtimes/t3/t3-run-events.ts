@@ -149,6 +149,7 @@ export function runFollowerOf(
   const live = new Map<string, LiveTurn>();
   const settled = new Set<string>();
   let isProviderError = false;
+  let providerFailure: RunEnd["providerFailure"];
   let lastError: string | undefined;
 
   /** The item whose words were published last: another's start a new paragraph. */
@@ -221,7 +222,17 @@ export function runFollowerOf(
       return;
     }
     if (i.type === "error") {
+      // T3 also uses error items for retry progress, including retries that succeeded.
+      if (i.status !== "failed") return;
       isProviderError = !!i.providerTurnId;
+      const kind = i.failure?.class;
+      providerFailure =
+        kind === "usage_limit" ||
+        kind === "transport_error" ||
+        kind === "permission_error" ||
+        kind === "validation_error"
+          ? kind
+          : undefined;
       lastError =
         i.text ??
         (typeof i.message === "string" ? i.message : undefined) ??
@@ -289,7 +300,7 @@ export function runFollowerOf(
     on.ended({
       ok: r.status === "completed",
       ...(r.status === "failed" && isProviderError
-        ? { failure: "provider" as const }
+        ? { failure: "provider" as const, providerFailure }
         : {}),
       ...(usage ? { usage } : {}),
       ...(why ? { why } : {}),

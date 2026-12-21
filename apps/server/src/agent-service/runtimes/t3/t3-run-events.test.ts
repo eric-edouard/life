@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { spendOfTurn } from "../../../memory/runs/spends";
 import type { RunEnd } from "../contract";
 import { providerTurnUsageOf, runFollowerOf } from "./t3-run-events";
+import { T3TurnItem } from "./t3-wire";
 
 // Regression case: t3-cached-input-counted-twice. T3's `inputTokens` holds its cache reads (`cachedInputTokens`); Life's
 // usage keeps them apart, and spending adds them back. Counted in both, a one-line ask's 162K prompt (139K of it cached)
@@ -126,54 +127,97 @@ test("completed-snapshot-usage: a run that ended while away settles with the usa
   expect(used).toEqual([60_000]);
 });
 
+function failedWith(
+  ...items: { provider: boolean; kind?: string; status?: string }[]
+) {
+  const ends: RunEnd[] = [];
+  runFollowerOf("msg_test", {
+    begun: () => undefined,
+    ended: (end) => {
+      ends.push(end);
+    },
+    toolStarted: () => undefined,
+    update: () => undefined,
+    used: () => undefined,
+  }).hear({
+    kind: "snapshot",
+    projection: {
+      messages: [],
+      providerThreads: [],
+      providerTurns: [],
+      runs: [
+        {
+          activeAttemptId: "att_test",
+          id: "run_test",
+          ordinal: 1,
+          startedAt: null,
+          status: "failed",
+          threadId: "thr_test",
+          userMessageId: "msg_test",
+        },
+      ],
+      turnItems: items.map((item, n) =>
+        T3TurnItem.parse({
+          id: "error_" + n,
+          runId: "run_test",
+          type: "error",
+          status: "failed",
+          failure: {
+            class: item.kind,
+            message: "Private content saying usage limit exceeded",
+          },
+          ...(item.provider ? { providerTurnId: "provider_test" } : {}),
+          ...(item.status ? { status: item.status } : {}),
+        })
+      ),
+    },
+    sequence: 9,
+  });
+  return ends[0];
+}
+
 test.each([true, false])(
-  "a failed run names the provider only with a provider error item (%s)",
+  "only a failed provider item can name a cause (%s)",
   (provider) => {
-    const ends: RunEnd[] = [];
-    runFollowerOf("msg_test", {
-      begun: () => undefined,
-      ended: (end) => {
-        ends.push(end);
-      },
-      toolStarted: () => undefined,
-      update: () => undefined,
-      used: () => undefined,
-    }).hear({
-      kind: "snapshot",
-      projection: {
-        messages: [],
-        providerThreads: [],
-        providerTurns: [],
-        runs: [
-          {
-            activeAttemptId: "att_test",
-            id: "run_test",
-            ordinal: 1,
-            startedAt: null,
-            status: "failed",
-            threadId: "thr_test",
-            userMessageId: "msg_test",
-          },
-        ],
-        turnItems: [
-          {
-            ...(provider ? { providerTurnId: "provider_test" } : {}),
-            failure: { message: "Failed to open codex provider session." },
-            id: "item_test",
-            runId: "run_test",
-            status: "failed",
-            type: "error",
-          },
-        ],
-      },
-      sequence: 9,
-    });
-    expect(ends[0]?.failure).toBe(provider ? "provider" : undefined);
-    expect(ends.map((e) => e.why)).toEqual([
-      "Failed to open codex provider session.",
-    ]);
+    for (const kind of [
+      "usage_limit",
+      "permission_error",
+      "validation_error",
+      "transport_error",
+      "unknown",
+      "provider_error",
+      "future",
+      undefined,
+    ]) {
+      const end = failedWith({ provider, kind });
+      expect(end?.failure).toBe(provider ? "provider" : undefined);
+      expect(end?.providerFailure).toBe(
+        provider &&
+          kind &&
+          !["unknown", "provider_error", "future"].includes(kind)
+          ? kind
+          : undefined
+      );
+      expect(end?.why).toBe("Private content saying usage limit exceeded");
+    }
   }
 );
+
+test("recovered or pending retries and replaced errors cannot diagnose a later failure", () => {
+  const limit = { provider: true, kind: "usage_limit" };
+  for (const status of ["running", "completed"]) {
+    expect(failedWith({ ...limit, status })?.failure).toBeUndefined();
+    expect(
+      failedWith(
+        { provider: true, kind: "permission_error" },
+        { ...limit, status }
+      )?.providerFailure
+    ).toBe("permission_error");
+  }
+  expect(
+    failedWith(limit, { provider: true, kind: "unknown" })?.providerFailure
+  ).toBeUndefined();
+});
 
 // The phone's overview of agents' work: a run's task list (T3's `todo_list` item: Claude's TodoWrite or task tools,
 // Codex's plan) reaches Life as a `plan` update; one another run of the same thread wrote is never this run's.

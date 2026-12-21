@@ -96,8 +96,20 @@ export const COULD_NOT_FINISH =
   "Life was interrupted. Continue to check what finished.";
 export const NO_ANSWER =
   "Life ended without an answer. Continue to pick up here.";
+export const PROVIDER_FAILURE = {
+  provider:
+    "The AI provider didn’t answer. Check your account on your computer under AI accounts before continuing.",
+  usage_limit:
+    "Your AI provider reported a limit. Check your plan’s usage or wait for the limit to clear before continuing.",
+  transport_error:
+    "The connection to the AI provider was interrupted. Check your computer’s internet connection, then continue.",
+  permission_error:
+    "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.",
+  validation_error:
+    "The AI provider rejected this request. Check the model in Settings › Agents or rephrase the request.",
+};
 export const RUN_FAILURE = {
-  provider: "The model provider failed to answer. Continue in a moment.",
+  ...PROVIDER_FAILURE,
   stream:
     "Life lost the connection to the reply. Continue to check what finished.",
   host: "Life’s agent server stopped. Continue once it’s back.",

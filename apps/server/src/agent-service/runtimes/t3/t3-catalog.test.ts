@@ -353,7 +353,7 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
     status: "error",
     message: "run a command in a private folder",
   };
-  const signIn = `On your computer, open Life’s menu and choose ${process.platform === "darwin" ? "AI accounts" : "Agent accounts"}. Sign in to Studio, then ask again.`;
+  const signIn = `On your computer, open Life’s menu and choose AI accounts. Sign in to Studio, then ask again.`;
   expect(await refusalOf([account])).toEqual({ signIn });
   const accountClient = {
     config: () =>

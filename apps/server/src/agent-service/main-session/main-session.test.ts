@@ -268,9 +268,18 @@ test("diagnostic failures keep a safe Continue outcome under the original key, i
     () => undefined
   );
   try {
-    for (const failure of ["provider", "host", "stream", undefined] as const) {
+    for (const [failure, providerFailure] of [
+      ["provider", "usage_limit"],
+      ["provider", "transport_error"],
+      ["provider", "permission_error"],
+      ["provider", "validation_error"],
+      ["provider", undefined],
+      ["host", undefined],
+      ["stream", undefined],
+      [undefined, undefined],
+    ] as const) {
       const ask = {
-        key: failure ?? "cancel",
+        key: providerFailure ?? failure ?? "cancel",
         words: "Check my recording settings",
       };
       const run = askLife(t.agentService, ask, () => undefined);
@@ -278,13 +287,16 @@ test("diagnostic failures keep a safe Continue outcome under the original key, i
       const count = t.fake.said.length;
       t.fake.exit(t.fake.said.at(-1)?.ref ?? "", false, {
         failure,
+        providerFailure,
         why: failure ? "private detail" : "cancelled",
       });
       const answer = await run;
       expect(answer).toMatchObject({
         kind: "error",
         code: "interrupted",
-        what: failure ? RUN_FAILURE[failure] : COULD_NOT_FINISH,
+        what: failure
+          ? RUN_FAILURE[providerFailure ?? failure]
+          : COULD_NOT_FINISH,
       });
       expect(await askLife(t.agentService, ask, () => undefined)).toEqual(
         answer
@@ -292,7 +304,7 @@ test("diagnostic failures keep a safe Continue outcome under the original key, i
       expect(t.fake.said.length).toBe(count);
     }
     expect(reports.mock.calls.map(([, event]) => event)).toEqual([
-      "ask_provider_failed",
+      ...Array(5).fill("ask_provider_failed"),
       "ask_host_stopped",
       "ask_stream_lost",
       "ask_interrupted",

@@ -142,7 +142,10 @@ export type T3Subagent = z.infer<typeof T3Subagent>;
 export const T3TurnItem = z
   .object({
     /** An `error` item's failure (T3's session open, for one). */
-    failure: z.object({ message: z.string() }).partial().optional(),
+    failure: z
+      .object({ class: z.string().catch("unknown"), message: z.string() })
+      .partial()
+      .optional(),
     id: z.string(),
     input: z.unknown().optional(),
     messageId: z.string().optional(),
