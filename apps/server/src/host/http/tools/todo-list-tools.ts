@@ -8,10 +8,11 @@ import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
 import { ObservationId } from "../../../records/observation";
 import {
+  dueReader,
   openItemsAndSectionsNow,
   openOf,
+  reminderChoices,
   reminderGuidance,
-  dueReader,
 } from "../../../todo-list/backend";
 import { Change } from "../../../todo-list/contract";
 import {
@@ -84,8 +85,11 @@ export const CHANGE_TODO_ITEM = sharedWrite({
     // `result` tells a client what happened (`duplicate`: nothing changed) without reading the words.
     return { line, result: done.result };
   },
-  get says() {
-    return `Change the owner's to-do list on explicit request. Add, edit, done, undone, remove or restore into list. Except add, use target from read_open_todo_items. Connector adds may cite obs under auto-add permission. Google Tasks also lacks restore, sections and urgent. due is YYYY-MM-DD or YYYY-MM-DD HH:mm in the computer's zone (read_settings key todoList). Never drop the time. Check result and line. Duplicate means same title only, nothing changed. ${reminderGuidance()}`;
+  get says(): readonly [string, string] {
+    return [
+      `Change his to-do list on explicit ask (\`said\`); except add, \`target\` from \`read_open_todo_items\`. ${reminderChoices().list}`,
+      `Change the owner's to-do list on explicit request (\`said\`). Add, edit, done, undone, remove or restore into \`list\`. Except add, use \`target\` from \`read_open_todo_items\`. Connector adds may cite \`obs\` under auto-add permission. Google Tasks also lacks restore, sections and urgent. \`due\` is YYYY-MM-DD or YYYY-MM-DD HH:mm in the computer's zone (\`read_settings\` key \`todoList\`). Never drop the time. Check \`result\` and \`line\`. Duplicate means same title only, nothing changed. ${reminderGuidance()}`,
+    ];
   },
 });
 

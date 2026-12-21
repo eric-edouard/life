@@ -202,7 +202,7 @@ export const AGENT_TOOLS = [
     name: "read_agent_work",
     run: () => Promise.resolve({ ...readAgentWork() }),
     says: [
-      "What his agents are working on now, besides Ask Life's own conversation (JSON): each worker's turn under way and those ended in the last 10 minutes, with its task list's progress. Who runs them: `read_registered_agents`.",
+      "What his agents are working on now, besides Ask Life's own conversation (JSON); `read_registered_agents`.",
       "`running`, each worker's turn under way (oldest first), and `finished`, those that ended in the last 10 minutes (newest first). Each: `turn`, `title` (its matter's, else his words for it), `doing` (its task list's running step, else its quiet line), `steps` (`done` of `total` from its task list; null: none this turn), `eta`, `since`, `isStarting` (its model not answering yet), `isSilent` (no call heard for over an hour), `matter` (to open), `endedAt` and `outcome` (finished only), `runsOn` (`driver`, `label`, `model`: T3's names for where it runs).",
     ],
     surfaces: ["connector", "reads"],
