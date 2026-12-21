@@ -149,6 +149,44 @@ test("a write that landed keeps its receipt when the turn then fails", async () 
   expect(actsOf(entry)).toEqual([
     { kind: "done", ref: "area:errands", what: 'Added area "Errands"' },
   ]);
+  const resumed = await askedOf(
+    t,
+    { words: "Continue", continues: entry, key: "resume" },
+    (r) => t.fake.hear(r, { kind: "words", text: "It was already added." })
+  );
+  const message = t.fake.said.at(-1)?.message;
+  expect(message).toContain("interrupted_asks");
+  expect(message).toContain(JSON.stringify(['Added area "Errands"']));
+  expect(resumed.answer).toMatchObject({ kind: "reply", acts: [] });
+  expect(actsOf(entry)).toHaveLength(1);
+});
+
+test("Continue omits an interrupted ask and its receipt after deletion", async () => {
+  const { answer } = await askedOf(t, WORDS, (r) =>
+    t.fake.exit(r, false, { why: "stream lost" })
+  );
+  const entry =
+    "entry" in answer && typeof answer.entry === "number" ? answer.entry : -1;
+  expect(entry).toBeGreaterThan(0);
+  keepThreadEntryAct(t.agentService.db, entry, {
+    kind: "done",
+    what: "Saved the packing list",
+  });
+  const gone = spyOn(
+    await import("../../memory/corrections/corrections"),
+    "deletionsNow"
+  ).mockReturnValue({ ...NO_DELETIONS, refs: new Set([`thread:${entry}`]) });
+  try {
+    await askedOf(t, { words: "Continue", continues: entry }, (r) =>
+      t.fake.hear(r, { kind: "words", text: "What should I continue?" })
+    );
+    const message = t.fake.said.at(-1)?.message;
+    expect(message).toContain("Continue");
+    expect(message).not.toContain("interrupted_asks");
+    expect(message).not.toContain("Saved the packing list");
+  } finally {
+    gone.mockRestore();
+  }
 });
 
 test("a write that lands after its turn ended (his Stop mid-write) still keeps its receipt on the turn's entry", async () => {

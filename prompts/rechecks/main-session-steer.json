@@ -1,9 +1,9 @@
 {
-  "codeSha256": "3e0f126b0986383e74651bd70f36a990ed81eebc857027893a6dc85eb1a6db2b",
-  "engine": "claude",
+  "codeSha256": "b13a8b382507befeb536f760016ddb20291147ab5c68d4c08b9f529a47918e59",
+  "engine": "openrouter",
   "file": "main-session-steer.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "main-session-steer-slots-compose",
@@ -21,7 +21,8 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "76acdee56d1a15628fd5293c66ad9497e9a8846bfc6a01983fae4a8a5341c8e0",
+  "outputsSha256": "35094028b06b5c77fb7c500287e581bf19984591b4ff9d73bfdc469aa54441f0",
   "promptSha256": "092938a48841e1fcab87c98e78fb919522dff2b1839ee5ee5104a057ee61300b",
-  "realCalls": 2
+  "realCalls": 2,
+  "routes": ["openrouter:DeepInfra"]
 }

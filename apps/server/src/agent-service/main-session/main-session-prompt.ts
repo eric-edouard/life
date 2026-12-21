@@ -6,6 +6,7 @@ import { askFilesLineOf } from "../../agent-service-reads/ask-files";
 import {
   endedAskOf,
   endedAsksBefore,
+  handedActivityOf,
   handedWorkOfEntry,
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
@@ -24,7 +25,11 @@ import type {
   MainSessionAsk,
   MainSessionScreen,
 } from "../../wire/main-session-wire";
-import { hisOwnWordsOf, isInterrupted } from "../../wire/main-session-wire";
+import {
+  hisOwnWordsOf,
+  isInterrupted,
+  receiptOfStored,
+} from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { mainSessionHealthAt } from "./main-session-health";
 
@@ -184,16 +189,20 @@ const interruptedBefore = (
       : [endedAskOf(db, continues)].flatMap((e) =>
           e && isInterrupted(e.error) ? [e] : []
         );
+  if (just.length === 0 && named.length === 0) return [];
+  const gone = deletionsNow().refs;
   return [...just, ...named]
+    .filter((e) => !isGoneOf(gone, e))
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
       asked: e.words,
+      changed: receiptOfStored(e.acts)?.changes,
       ended: e.error,
       entry: e.id,
       handed: handedWorkOfEntry(db, e.id).map((h) => ({
         assignment: h.assignment_id,
         kind: h.kind,
-        state: h.running ? "still with its agent" : "its agent's turn ended",
+        state: handedActivityOf(db, e.id, h.assignment_id, h.handed_at),
       })),
     }));
 };

@@ -124,7 +124,7 @@ private func entryJSON(
         handed.map(\.presentation) == [
             .underWay,
             .waitingOnSomeone("Waiting on someone"),
-            .status("Matter closed"),
+            .settled("Matter closed"),
             .status("Needs attention"),
             .assigned,
             .status("Agent run failed"),

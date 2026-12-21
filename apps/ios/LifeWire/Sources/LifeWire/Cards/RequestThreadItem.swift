@@ -238,7 +238,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
             }
             return switch raw {
             case "waiting_on_someone": .waitingOnSomeone("Waiting on someone")
-            case "done", "closed", "settled": .status("Matter closed")
+            case "done", "closed", "settled": .settled("Matter closed")
             case "closing": .status("Wrapping up")
             case "stuck": .status("Needs attention")
             case "moving": .assigned
