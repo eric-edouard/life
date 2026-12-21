@@ -58,6 +58,12 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
         try await VersionedReadResponse.decoded("[]", parse: IntegrationList.parsed)
     }
+    var readinessRead: @Sendable () async throws -> String = {
+        #"{"observedAt":"2026-12-21T12:00:00.000Z","missedWakeTurns":[],"wakes":{"verified":0,"refusedForVoice":0,"windowDays":7},"provider":{"lastAnswerAt":null,"lastFailureAt":null},"voiceServerReachable":true}"#
+    }
+    func readHeyLifeReadiness() async throws -> HeyLifeReadiness {
+        try HeyLifeReadiness.parsed(try await readinessRead())
+    }
     /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
     func readSettings(ifNot _: String?) async throws -> VersionedReadResponse<SettingsView> {

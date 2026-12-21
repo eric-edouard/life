@@ -26,6 +26,9 @@ struct MessagingStep: View {
                 VStack(spacing: Brand.Spacing.section) {
                     ForEach(setup.messagingIntegrations) { integration in
                         messagingRow(integration)
+                        if integration.id == "network:whatsapp", setup.showsWhatsAppHistoryInMessaging {
+                            WhatsAppHistoryTile(setup: setup)
+                        }
                     }
                 }
             }

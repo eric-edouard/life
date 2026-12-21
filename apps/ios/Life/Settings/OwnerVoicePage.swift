@@ -1,11 +1,12 @@
 import CaptureTypes
 import CryptoKit
 import LifeNavigation
-import Timeline
 import LifeTransport
 import LifeUI
+import LifeWire
 import ServerAPI
 import SwiftUI
+import Timeline
 import UIKit
 
 private enum VoiceSetupSkipped {
@@ -56,8 +57,11 @@ private struct VoiceOffer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            let offersSetup = !skipped && !isOpen && status == .offer && sync.voiceChecks.hasProfile == false
-            if offer.hasPendant && (isOnboarding || offersSetup) {
+            let isThinOffer = sync.voiceChecks.isThin
+            let offersSetup =
+                !skipped && !isOpen && status == .offer
+                && (sync.voiceChecks.hasProfile == false || isThinOffer)
+            if offer.hasPendant && !isThinOffer && (isOnboarding || offersSetup) {
                 Text("Ask with “Hey Life”").font(.heading)
                 Text(
                     "Say “Hey Life” and ask your question. Life can reply after your recording syncs. With instant feedback, your iPhone can show “Life is listening…” right away."
@@ -65,18 +69,32 @@ private struct VoiceOffer: View {
                 .font(.line).foregroundStyle(Palette.muted)
             }
             if offersSetup {
-                if !offer.hasPendant {
-                    Text("Help Life recognize your voice").font(.heading)
-                    Text("Read one short phrase. You can also do this later in Settings.")
+                if isThinOffer {
+                    Text("Confirm your voice").font(.heading)
+                    Text("Confirm a few clips or record one with your pendant.")
                         .font(.line).foregroundStyle(Palette.muted)
-                }
-                HStack {
-                    Button(offer.hasPendant ? "Set up instant feedback" : "Set up") {
-                        status = nil
-                        door.open(.settings(.ownerVoice))
-                    }.buttonStyle(.pill(.filled, size: .row))
-                    Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
-                        .onAppear { reportOffer("offered") }
+                    HStack {
+                        Button("Review clips") {
+                            status = nil
+                            door.open(.settings(.ownerVoice))
+                        }.buttonStyle(.pill(.filled, size: .row))
+                        Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
+                            .onAppear { reportOffer("offered") }
+                    }
+                } else {
+                    if !offer.hasPendant {
+                        Text("Help Life recognize your voice").font(.heading)
+                        Text("Read one short phrase. You can also do this later in Settings.")
+                            .font(.line).foregroundStyle(Palette.muted)
+                    }
+                    HStack {
+                        Button(offer.hasPendant ? "Set up instant feedback" : "Set up") {
+                            status = nil
+                            door.open(.settings(.ownerVoice))
+                        }.buttonStyle(.pill(.filled, size: .row))
+                        Button(UICopy.skip) { skipInvitation() }.buttonStyle(.pill(.quiet, size: .row))
+                            .onAppear { reportOffer("offered") }
+                    }
                 }
             } else if isOnboarding && !skipped && !isOpen && status == .waiting && sync.voiceChecks.hasProfile != true {
                 Text("Voice setup isn’t ready yet. You can continue and check Settings › Your voice later.")
@@ -107,41 +125,79 @@ private struct VoiceOffer: View {
             }
             guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
             let ticket = sync.voiceChecks.begin()
-            let state: OwnerVoiceState?
+            let reply: OwnerVoiceStatus?
             if let client = sync.client {
-                do { state = try await client.readOwnerVoice() } catch { state = nil }
+                do { reply = try await client.readOwnerVoice() } catch { reply = nil }
             } else {
-                state = nil
+                reply = nil
             }
             guard !Task.isCancelled, sync.pairedServerID == offer.server else { return }
-            if state == .ready || state == .needed {
-                sync.voiceChecks.resolve(ticket, hasProfile: state == .ready)
+            if let reply, reply.state == .ready || reply.state == .needed {
+                sync.voiceChecks.resolve(ticket, hasProfile: reply.state == .ready, isThin: reply.isThin)
             }
-            status = OwnerVoiceState.Invitation(state, skipped: skipped)
+            status = OwnerVoiceState.Invitation(reply, skipped: skipped)
             if status != .waiting { return }
         }
     }
 }
 
 struct OwnerVoicePage: View {
+    #if DEBUG
+        /// Synthetic state injected by debug screenshot poses (`OwnerVoiceDemo`), bypassing live server calls.
+        struct DemoFixture {
+            let status: OwnerVoiceStatus
+            let candidates: [OwnerVoiceCandidate]
+            let hasPendant: Bool
+            let feedbackEnabled: Bool
+        }
+        var demoFixture: DemoFixture?
+    #endif
+
+    /// Optional override for tests/previews; `nil` reads `read_hey_life_readiness` from the paired Life host.
+    var missedWakes: (any MissedWakeTurnsSource)?
     @Environment(SyncStore.self) private var sync
 
     var body: some View {
         Group {
-            if let server = sync.pairedServerID {
-                OwnerVoiceSetup(server: server).id(server)
-            } else {
-                SettingsScroll { Text("Pair this iPhone with your computer first.") }
-            }
+            #if DEBUG
+                if let demoFixture {
+                    OwnerVoiceSetup(server: "demo", missedWakes: missedWakes, demoFixture: demoFixture)
+                } else if let server = sync.pairedServerID {
+                    OwnerVoiceSetup(server: server, missedWakes: missedWakes).id(server)
+                } else {
+                    SettingsScroll { Text("Pair this iPhone with your computer first.") }
+                }
+            #else
+                if let server = sync.pairedServerID {
+                    OwnerVoiceSetup(server: server, missedWakes: missedWakes).id(server)
+                } else {
+                    SettingsScroll { Text("Pair this iPhone with your computer first.") }
+                }
+            #endif
         }.navigationTitle("Your voice")
+    }
+}
+
+private struct LiveMissedWakeTurns: MissedWakeTurnsSource {
+    let api: any LifeAPI
+
+    func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput] {
+        try await api.readHeyLifeReadiness().missedWakeTurns.map {
+            OwnerVoiceTurnInput(jobId: $0.jobId, turnIndex: $0.turnIndex)
+        }
     }
 }
 
 private struct OwnerVoiceSetup: View {
     let server: String
+    let missedWakes: (any MissedWakeTurnsSource)?
+    #if DEBUG
+        var demoFixture: OwnerVoicePage.DemoFixture?
+    #endif
     @Environment(SyncStore.self) private var sync
     @Environment(CaptureStore.self) private var pendant
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var preflight: VoicePreflight?
     @State private var warming: Task<Void, Never>?
     @State private var exercise: PendantExercise?
@@ -150,6 +206,7 @@ private struct OwnerVoiceSetup: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
+    @Environment(\.colorScheme) private var colorScheme
     @State private var client: ServerClient?
     @State private var capture: DictationCapture?
     @State private var work: Task<Void, Never>?
@@ -161,10 +218,20 @@ private struct OwnerVoiceSetup: View {
     @State private var feedbackEnabled = false
     @State private var checkingPractice = true
     @State private var wakeSeeds: WakeSeedStatus?
+    @State private var voiceStatus: OwnerVoiceStatus?
+    @State private var candidates: [OwnerVoiceCandidate] = []
+    @State private var checkingCandidates = false
     @Environment(OnboardingStore.self) private var onboarding
     @State private var reports = PhoneReport.Screen()
     @State private var stage = Stage.checking
     @State private var liveWake: LiveWakeConfirmation?
+
+    private var hasKnownPendant: Bool {
+        #if DEBUG
+            if let demoFixture { return demoFixture.hasPendant }
+        #endif
+        return pendant.hasKnownPendant
+    }
 
     private func reportStage(_ name: String) {
         // Unavailable practice falls back to the existing profile, even while still in wake mode.
@@ -202,33 +269,37 @@ private struct OwnerVoiceSetup: View {
         SettingsScroll {
             VStack(spacing: Metrics.Spacing.l) {
                 if case .ready = stage {
-                    Glyph(.tick).foregroundStyle(Palette.ok)
-                    Text("Your voice is set up").font(.onboardingTitle)
-                    if pendant.hasKnownPendant {
-                        Text(
-                            "Say “Hey Life” and ask your pendant a question. Even with feedback off, Life can reply after it transcribes your recording."
-                        )
-                        .font(.onboardingLead).foregroundStyle(Palette.muted)
-                        Text(
-                            "With instant feedback, your iPhone can show “Life is listening…” when it hears you through your connected pendant. The answer comes later."
-                        )
-                        .font(.line).foregroundStyle(Palette.muted)
-                        if feedbackEnabled {
-                            Text("Instant feedback is on").font(.heading)
-                            notificationCard
-                            liveWakeCard
+                    if voiceStatus?.isThin == true {
+                        thinReadySection
+                    } else {
+                        Glyph(.tick).foregroundStyle(Palette.ok)
+                        Text("Your voice is set up").font(.onboardingTitle)
+                        if hasKnownPendant {
+                            Text(
+                                "Say “Hey Life” and ask your pendant a question. Even with feedback off, Life can reply after it transcribes your recording."
+                            )
+                            .font(.onboardingLead).foregroundStyle(Palette.muted)
+                            Text(
+                                "With instant feedback, your iPhone can show “Life is listening…” when it hears you through your connected pendant. The answer comes later."
+                            )
+                            .font(.line).foregroundStyle(Palette.muted)
+                            if feedbackEnabled {
+                                Text("Instant feedback is on").font(.heading)
+                                notificationCard
+                                liveWakeCard
+                                Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
+                                practice
+                            } else {
+                                if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
+                                Button("Enable instant feedback") {
+                                    startEnableFeedback()
+                                }.buttonStyle(.pill(.filled))
+                                Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
+                            }
+                        } else {
                             Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
                             practice
-                        } else {
-                            if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
-                            Button("Enable instant feedback") {
-                                startEnableFeedback()
-                            }.buttonStyle(.pill(.filled))
-                            Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
                         }
-                    } else {
-                        Button("Done") { dismiss() }.buttonStyle(.pill(.filled))
-                        practice
                     }
                 } else if case .enablingFeedback = stage {
                     ProgressView("Turning on instant feedback…")
@@ -254,7 +325,12 @@ private struct OwnerVoiceSetup: View {
                     } else {
                         Button(mode == .wake ? UICopy.skip : "Cancel") {
                             reportStage(mode == .wake ? "skipped" : "cancelled")
-                            discard(); dismiss()
+                            if mode == .voice, voiceStatus?.state == .ready {
+                                discard()
+                                enterReadyState()
+                            } else {
+                                discard(); dismiss()
+                            }
                         }.buttonStyle(.pill(.quiet))
                     }
                 }
@@ -363,6 +439,109 @@ private struct OwnerVoiceSetup: View {
         .card(Palette.tile)
         .accessibilityIdentifier("ownerVoice.liveWakeTest")
         .motion(Motion.standard, value: heard)
+    }
+
+    private var thinSecondaryInk: Color {
+        colorScheme == .dark ? Palette.fg.opacity(0.76) : Palette.muted
+    }
+
+    @ViewBuilder private var thinReadySection: some View {
+        let hasEnoughClips = candidates.count >= OwnerVoiceCandidate.minimumToOffer
+        VStack(spacing: Metrics.Spacing.xl) {
+            VStack(spacing: Metrics.Spacing.m) {
+                Text("Confirm your voice")
+                    .font(.onboardingTitle)
+                    .accessibilityIdentifier("ownerVoice.thinTitle")
+                Text("Confirm a few clips so Life recognizes you.")
+                    .font(.onboardingLead)
+                    .foregroundStyle(thinSecondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.top, Metrics.Spacing.s)
+
+            VStack(spacing: Metrics.Spacing.s) {
+                if checkingCandidates {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Spinner(size: .small)
+                        Text("Checking recent clips…").font(.line).foregroundStyle(thinSecondaryInk)
+                    }
+                }
+                if hasEnoughClips {
+                    Button("Review clips") {
+                        openClipsSheet()
+                    }
+                    .buttonStyle(.pill(.filled))
+                    .accessibilityIdentifier("ownerVoice.listenRequests")
+                }
+                if hasKnownPendant {
+                    Button("Record with pendant") {
+                        startAddingPendantSample()
+                    }
+                    .buttonStyle(.pill(hasEnoughClips ? .quiet : .filled))
+                    .accessibilityIdentifier("ownerVoice.addPendantSample")
+                }
+                if !checkingCandidates && !hasEnoughClips && !hasKnownPendant {
+                    Text("Confirm a few more clips when prompted.")
+                        .font(.line).foregroundStyle(thinSecondaryInk)
+                }
+            }
+
+            if hasKnownPendant {
+                VStack(spacing: Metrics.Spacing.m) {
+                    if feedbackEnabled {
+                        Text("Instant feedback is on.")
+                            .font(.line)
+                            .foregroundStyle(thinSecondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                        notificationCard
+                        practice
+                    } else {
+                        if let note { Text(note).font(.line).foregroundStyle(thinSecondaryInk) }
+                        Button("Enable instant feedback") {
+                            startEnableFeedback()
+                        }.buttonStyle(.pill(.quiet))
+                    }
+                }
+            } else {
+                practice
+            }
+        }
+    }
+
+    private func openClipsSheet() {
+        guard let client else { return }
+        let clips = candidates
+        let initial = voiceStatus?.exemplars ?? 0
+        door?.open(
+            .ownerVoiceClips(
+                OwnerVoiceClipsPresentation(
+                    clips: clips,
+                    initialExemplars: initial,
+                    confirm: { clip in
+                        try await client.confirmOwnerVoice(
+                            jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
+                    },
+                    readStatus: {
+                        try await client.readOwnerVoice()
+                    },
+                    onFinished: { total in
+                        if let total {
+                            let updated = OwnerVoiceStatus(state: .ready, exemplars: total)
+                            voiceStatus = updated
+                            sync.voiceChecks.resolve(
+                                sync.voiceChecks.begin(), hasProfile: true, isThin: updated.isThin)
+                        }
+                        check()
+                    }
+                )
+            )
+        )
+    }
+
+    private func startAddingPendantSample() {
+        mode = .voice
+        note = nil
+        prompt()
     }
 
     private func enterReadyState() {
@@ -488,7 +667,7 @@ private struct OwnerVoiceSetup: View {
                 isOn: $confirmed
             )
             .font(.line)
-            let enableOnSave = mode == .voice && pendant.hasKnownPendant
+            let enableOnSave = mode == .voice && hasKnownPendant && !feedbackEnabled
             if enableOnSave {
                 Text("Saving also turns on instant “Hey Life” feedback for your pendant.")
                     .font(.line).foregroundStyle(Palette.muted)
@@ -510,6 +689,22 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func check() {
+        #if DEBUG
+            if let demoFixture {
+                voiceStatus = demoFixture.status
+                candidates = demoFixture.candidates
+                checkingCandidates = false
+                checkingPractice = false
+                wakeSeeds = WakeSeedStatus(state: .unavailable, count: 0, target: 3)
+                feedbackEnabled = demoFixture.feedbackEnabled
+                if demoFixture.status.state == .unavailable {
+                    fail("Voice setup needs local speech recognition running on your computer.")
+                } else {
+                    enterReadyState()
+                }
+                return
+            }
+        #endif
         guard sync.pairedServerID == server, let pinned = sync.client else {
             fail("Pair this iPhone with your computer first.")
             return
@@ -520,9 +715,9 @@ private struct OwnerVoiceSetup: View {
         work = Task {
             do {
                 let ticket = sync.voiceChecks.begin()
-                let state = try await pinned.readOwnerVoice()
+                let status = try await pinned.readOwnerVoice()
                 guard !Task.isCancelled else { return }
-                await apply(state, ticket: ticket)
+                await apply(status, ticket: ticket)
             } catch {
                 guard !Task.isCancelled else { return }
                 reportStage("check_failed")
@@ -698,9 +893,9 @@ private struct OwnerVoiceSetup: View {
                     wakeSeeds = status
                     applyWake(status)
                 } else {
-                    let state = try await client.saveOwnerVoice(sample)
+                    let status = try await client.saveOwnerVoice(sample)
                     guard !Task.isCancelled else { return }
-                    await apply(state, ticket: sync.voiceChecks.begin(), sample: sample, enableOnSave: enableOnSave)
+                    await apply(status, ticket: sync.voiceChecks.begin(), sample: sample, enableOnSave: enableOnSave)
                 }
             } catch {
                 if !Task.isCancelled {
@@ -757,16 +952,19 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func apply(
-        _ state: OwnerVoiceState, ticket: Int, sample: Data? = nil, enableOnSave: Bool = false
+        _ status: OwnerVoiceStatus, ticket: Int, sample: Data? = nil, enableOnSave: Bool = false
     ) async {
         guard sync.pairedServerID == server else { return }
-        if state == .ready || state == .needed {
-            sync.voiceChecks.resolve(ticket, hasProfile: state == .ready)
+        voiceStatus = status
+        if status.state == .ready || status.state == .needed {
+            sync.voiceChecks.resolve(ticket, hasProfile: status.state == .ready, isThin: status.isThin)
         }
-        switch state {
+        switch status.state {
         case .ready:
             if sample != nil { reportStage("profile_saved") }
             checkingPractice = true
+            candidates = []
+            checkingCandidates = status.isThin
             if enableOnSave {
                 await enableFeedback()
             } else {
@@ -774,6 +972,12 @@ private struct OwnerVoiceSetup: View {
                 enterReadyState()
             }
             guard !Task.isCancelled, sync.pairedServerID == server else { return }
+            if status.isThin, let client {
+                let fetched = await loadCandidates(using: client)
+                guard !Task.isCancelled, sync.pairedServerID == server else { return }
+                candidates = fetched
+                checkingCandidates = false
+            }
             let seeds: WakeSeedStatus?
             do { seeds = try await client?.readWakeSeeds() } catch { seeds = nil }
             guard !Task.isCancelled else { return }
@@ -783,7 +987,7 @@ private struct OwnerVoiceSetup: View {
             discard()
             mode = .voice
             prompt()
-            if sample != nil || state == .retry {
+            if sample != nil || status.state == .retry {
                 reportStage("retry")
                 note = "Read the whole phrase alone. Life needs at least eight seconds of clear speech."
             }
@@ -792,9 +996,17 @@ private struct OwnerVoiceSetup: View {
             let message = "Your computer is busy. Try again in a moment."
             if let sample { stage = .review(sample); note = message } else { fail(message) }
         case .unavailable:
+            candidates = []
+            checkingCandidates = false
             reportStage("unavailable")
             fail("Voice setup needs local speech recognition running on your computer.")
         case .unknown: fail("Update Life on your iPhone and computer to set up your voice.")
+        }
+    }
+
+    private func loadCandidates(using client: ServerClient) async -> [OwnerVoiceCandidate] {
+        await loadOwnerVoiceCandidates(missedWakes: missedWakes ?? LiveMissedWakeTurns(api: life.api)) { turns in
+            try await client.ownerVoiceCandidates(turns: turns)
         }
     }
 

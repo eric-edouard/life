@@ -385,7 +385,7 @@ export function copyWhatsappBridge(
                 if (last !== undefined && !proven(db, a, login, last))
                   return blocked(
                     dir,
-                    "Life couldn’t match a sent message to your saved chats. On your Mac, open How far back and import older WhatsApp chats to verify the account.",
+                    "Life couldn’t match a sent message to your saved chats. In Life’s Mac menu, choose Imports, then Older WhatsApp chats to verify the account.",
                     state
                   );
                 writeJson(path, state);

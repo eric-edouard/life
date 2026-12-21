@@ -1,5 +1,5 @@
 {
-  "codeSha256": "cb3b7973c5695611e121ada48190f50afd398f83df1655875dd4f3e5516a033b",
+  "codeSha256": "e9c3bd733e637b3ab65e105e3f9ee8c74147ef08032fc963a13573862ea5c582",
   "engine": "openrouter",
   "file": "owner-request-rules.v7.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "q4-owner-request-rules-required-fields",
       "inputSha256": "2dcebd74f1ff4fe885045b1b196bd8630303904908d9cda5f7490ebada789917",
-      "outputSha256": "c02a8b814668cc01faffcc9f989623039f3cf8d85765f604548d3d74801c4586",
+      "outputSha256": "26f322b6ca2ac464d300f4261aa9f5ddf58cbe8acf0ee2029ebd53939c3de839",
       "passed": true,
       "systemSha256": "3e2b6367ea8e0238626a0706b21be8b7d67ec1e58ad912624ad13e9b5fcbc006"
     },
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/owner-request-rules.calls.json",
-  "outputsSha256": "acd62b361497d2312525fa065bb1a08f9631a1f59700751f7d2cf4ce58e91693",
+  "outputsSha256": "194f2d0a056561d9dffe5e0627d612cb9f418826f5504f10ed3d9bd8148dd0d9",
   "promptSha256": "c23ec6704558e1b88e1887f6b07e7c656d1ab140d93fd9d217162b05efe78eb5",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]

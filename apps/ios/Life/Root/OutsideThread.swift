@@ -17,6 +17,8 @@ import UniformTypeIdentifiers
 enum OutsideThread {
     /// Settings, opened at its root (`nil`), on one of the phone's pages, or on a setting's section.
     case settings(SettingsPlace?)
+    /// Teaching Life the owner's voice from clips of recent missed requests (`OwnerVoiceClipsSheet`).
+    case ownerVoiceClips(OwnerVoiceClipsPresentation)
     /// Over Settings: what one setting is (its "i").
     case settingInfo(Setting.Info)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
@@ -338,6 +340,9 @@ private struct ModalLevel: ViewModifier {
     @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
         switch what {
         case .settings(let initial): SettingsScreen(initial: initial)
+        case .ownerVoiceClips(let presentation):
+            OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
+                .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
         case .pendant: PendantView()
         case .pendantPair: PairPendantSheet().sheetStack()

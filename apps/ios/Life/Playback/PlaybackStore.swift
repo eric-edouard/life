@@ -135,7 +135,9 @@ final class PlaybackStore {
         switch source.audio {
         case .clip(let job, let from, let to):
             guard let file = await clipFile(job), !Task.isCancelled else { return false }
-            return play(file, from: from + seconds, for: to - from - seconds, id: id)
+            duration = nil
+            let length = to > from ? max(0, to - from - seconds) : nil
+            return play(file, from: from + seconds, for: length, id: id)
         case .chatFile(let token):
             guard let data = try? await read?(token), !Task.isCancelled else { return false }
             let asset = MemoryAudioAsset(data)
@@ -227,6 +229,7 @@ final class PlaybackStore {
         // Close the old reservation synchronously, before another phrase takes the session.
         isPlaying = false
         playingID = nil
+        duration = nil
         position = 0
         seekStart = 0
         lease.map(AudioSessionOwner.shared.release)

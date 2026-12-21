@@ -1,7 +1,9 @@
 import CaptureTypes
 import Capture
 import Incidents
+import LifeReadState
 import LifeUI
+import LifeWire
 import OwnerSettings
 import PendantProtocol
 import ServerAPI
@@ -14,6 +16,16 @@ struct PendantScreen: View {
     /// What the voice server heard last, `nil` until it answered (`PendantView`).
     var latest: LatestTurns?
     var journey: SoundJourney?
+    /// Local Hey Life readiness (`read_hey_life_readiness`); `nil` hides the card on older hosts.
+    var readiness: HeyLifeReadiness?
+    /// Live reachability of the paired computer's voice server (`PendantView.health`).
+    var isVoiceServerReachable = true
+    var isAIAccountExpired = false
+    var isReadinessActionBusy = false
+    var onReadinessAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
+    /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
+    var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
     let actions: PendantActions
     var offersVoiceSetup = false
     var firmwareBusy = false
@@ -39,11 +51,31 @@ struct PendantScreen: View {
                     if reading.state != .noPendant {
                         boxes(reading)
                         if let journey { SoundJourneyView(journey: journey, reading: reading) }
+                        let isOmiResting = if case .resting = capture.status.connection { true } else { false }
+                        let isPendantDisconnected =
+                            (reading.state == .notConnected && !isOmiResting) || reading.state == .outOfRange
+                        if let readinessModel = HeyLifeReadinessModel(
+                            readiness: readiness,
+                            isPendantDisconnected: isPendantDisconnected,
+                            isAIAccountExpired: isAIAccountExpired
+                        ) {
+                            HeyLifeReadinessCard(
+                                model: readinessModel,
+                                isActionBusy: isReadinessActionBusy,
+                                onAction: onReadinessAction
+                            )
+                        }
                         if capture.pairedKind == .omi { firmware }
                         OmiUpdateSection(startsFolded: !isLetGo)
                         if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
                         if let latest {
-                            LatestTurnsView(latest: latest).padding(.top, Metrics.Spacing.m).appears(Motion.fade)
+                            LatestTurnsView(
+                                latest: latest,
+                                isVoiceServerReachable: isVoiceServerReachable,
+                                loadCandidates: loadCandidates,
+                                confirmOwnerVoice: confirmOwnerVoice
+                            )
+                            .padding(.top, Metrics.Spacing.m).appears(Motion.fade)
                         }
                     }
                 }

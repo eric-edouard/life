@@ -1,5 +1,5 @@
 {
-  "codeSha256": "267e1d941d882ccb63d7325ad185108f812cd084b495e8736d9834b91c763dc7",
+  "codeSha256": "03b69477c8bb6daa06b8fd58e31fd19ff8bd61ab7b63964cc412c615eb143ac2",
   "engine": "openrouter",
   "file": "memory-appointments.v3.md",
   "mode": "live",
@@ -8,7 +8,7 @@
     {
       "id": "appointment-infers-contextual-meal-time",
       "inputSha256": "513fc820524cbaab96899450d916972bec7815de521ddff0a96fceb8b7651df3",
-      "outputSha256": "b1f092efec5bf1c06fe1e1cae1645a7bdf8ac60bfbc530972269befe92d676af",
+      "outputSha256": "5fa0d6d4010c6d8cd4b6e1baa9d5199a29d95bef89f45d2258954a040faf7e53",
       "passed": true,
       "systemSha256": "6eb088fc0196bed60059f35c482d35634d77b61634dddaabafb65ecc37596b42"
     },
@@ -28,7 +28,7 @@
     }
   ],
   "outputs": "prompts/rechecks/memory-appointments.calls.json",
-  "outputsSha256": "1d5c5cf476c20340312ac6f524e647f54acc2882528a94aa954d51546d327cb2",
+  "outputsSha256": "57dc119e56f38aeb12064d3f1f4b2e035d79ab709fa184ca754ccf1f6e7284d1",
   "promptSha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345",
   "realCalls": 3,
   "routes": ["openrouter:DeepInfra"]

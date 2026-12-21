@@ -51,10 +51,19 @@ extension Setup {
 }
 
 extension Setup {
-    public var canImportWhatsApp: Bool {
-        supervisor.integrations.contains {
+    /// The same account requirement applies in setup and in the menu after setup.
+    public var canImportWhatsApp: Bool { Self.canImportWhatsApp(supervisor.integrations) }
+
+    public static func canImportWhatsApp(_ integrations: [Integration]) -> Bool {
+        integrations.contains {
             $0.id == "network:whatsapp" && $0.isSwitchedOn && $0.bridgeLinked == true
         }
+    }
+
+    /// The first pass offers history alongside the range. Returning users can open it in Messaging
+    /// even when the saved range removes How far back from setup.
+    public var showsWhatsAppHistoryInMessaging: Bool {
+        canImportWhatsApp && (explicit == .messaging || aiIntegration?.howFarBack?.picked != nil)
     }
 
     public struct WhatsAppHistory: Decodable {

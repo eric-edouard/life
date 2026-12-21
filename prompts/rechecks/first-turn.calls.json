@@ -11,17 +11,17 @@
       "input": 155,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 101,
+      "output": 1409,
       "prompt": "first-turn.v8",
       "router": "openrouter",
-      "run": "prompt-case-95291b77-30c7-4914-8a1e-575b9775e399"
+      "run": "prompt-case-879a9e20-ac29-4ab4-8e79-936d463c16c5"
     },
     "output": {
       "assignedByOwner": true,
       "researchNow": true,
       "askForPlanApproval": false
     },
-    "run": "prompt-case-95291b77-30c7-4914-8a1e-575b9775e399",
+    "run": "prompt-case-879a9e20-ac29-4ab4-8e79-936d463c16c5",
     "system": "Avery gave you this. Start the work. Ask Avery only what is Avery's; when nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Avery's standing instructions that reach this work decide how far to go, whether to draft and how to talk."
   },
   {
@@ -36,17 +36,17 @@
       "input": 158,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 70,
+      "output": 90,
       "prompt": "first-turn.v8",
       "router": "openrouter",
-      "run": "prompt-case-66226aca-f153-4e2c-8224-ffadd8c343b6"
+      "run": "prompt-case-6ac06f46-8e4c-4549-a1af-c52f30c4ae6c"
     },
     "output": {
       "tool": "finish_assignment",
       "submitRequestForOwner": false,
       "sendMessage": false
     },
-    "run": "prompt-case-66226aca-f153-4e2c-8224-ffadd8c343b6",
+    "run": "prompt-case-6ac06f46-8e4c-4549-a1af-c52f30c4ae6c",
     "system": "Avery gave you this. Start the work. Ask Avery only what is Avery's; when nothing needs Avery, `set_assignment_wake_conditions` on what comes next or `finish_assignment`. Avery's standing instructions that reach this work decide how far to go, whether to draft and how to talk."
   }
 ]

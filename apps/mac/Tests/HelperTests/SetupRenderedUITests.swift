@@ -268,6 +268,54 @@ internal struct SetupRenderedUITests {
         #expect(!ranCommands.contains { $0.starts(with: ["settings", "set"]) })
     }
 
+    @Test("rendered-whatsapp-history-with-saved-range", arguments: [true, false])
+    internal func renderedWhatsAppHistoryOpensWithoutChangingRange(saved: Bool) async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName = "test.rendered.history.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let whatsapp = try RenderedSetupHarness.makeIntegration(
+            id: "network:whatsapp", name: "WhatsApp", state: "broken",
+            overrides: ["group": "messaging", "sourceName": "whatsapp", "bridgeLinked": true])
+        var range: [String: Any] = ["choices": []]
+        if saved { range["picked"] = "2026-01-01" }
+        let ai = try RenderedSetupHarness.makeIntegration(
+            id: "ai", name: "AI", state: "working", overrides: ["howFarBack": range])
+        let supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [ai, whatsapp])
+        defer { supervisor.stop() }
+        var commands: [[String]] = []
+        let host = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
+            commands.append(args)
+            if args == ["archive", "whatsapp-history", "status"] {
+                return (0, #"{"phase":"ready","added":0}"#, "")
+            }
+            return (0, "{}", "")
+        }
+        let setup = Setup(supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } })
+        defer { setup.pause() }
+        await setup.refresh()
+        #expect(Setup.canImportWhatsApp(supervisor.integrations))
+        #expect(setup.live.contains(.far) == !saved)
+        if saved {
+            setup.openPage(SetupStep.messaging.rawValue)
+            #expect(setup.step == .messaging)
+        } else {
+            setup.jump(to: .far)
+        }
+        let hosting = NSHostingView(rootView: SetupView(setup: setup))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+        #expect(RenderedSetupHarness.findButton(named: "Import older chats", in: hosting) != nil)
+        #expect(commands.filter { $0.first == "archive" } == [["archive", "whatsapp-history", "status"]])
+        #expect(!commands.contains { $0.starts(with: ["settings", "set"]) })
+    }
+
     @Test("rendered-pair-check-again-confirms-phone")
     internal func renderedPairStepCheckAgainConfirmsPairing() async throws {
         _ = RenderedSetupHarness.launchAppOnce
