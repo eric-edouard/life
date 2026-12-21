@@ -2,12 +2,12 @@ import Foundation
 import Testing
 import Upload
 
-// The one moment uploads start failing, which a "Hey Life" ask waiting on its words hears of.
+// Since when uploads have failed, which a "Hey Life" ask waiting on its words holds before saying so.
 
-@Test func uploadsStartFailingOnceNotOnEveryReadWhileTheyFail() {
+@Test func uploadsFailingKeepTheirFirstInstantUntilOneGoesThrough() {
+    let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
     let failing = UploadStatus(lastError: "Made-up failure")
-    #expect(failing.startedFailing(after: nil))
-    #expect(failing.startedFailing(after: UploadStatus()))
-    #expect(!failing.startedFailing(after: UploadStatus(lastError: "Earlier made-up failure")))
-    #expect(!UploadStatus().startedFailing(after: failing))
+    #expect(failing.failingSince(was: nil, now: t0) == t0)
+    #expect(failing.failingSince(was: t0, now: t0.addingTimeInterval(30)) == t0)
+    #expect(UploadStatus().failingSince(was: t0, now: t0.addingTimeInterval(30)) == nil)
 }

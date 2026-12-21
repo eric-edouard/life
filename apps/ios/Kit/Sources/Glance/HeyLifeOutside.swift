@@ -1,0 +1,94 @@
+import Foundation
+
+/// What the phone does outside Life for its newest "Hey Life" ask, as commands its owner carries out (ActivityKit, the
+/// local notification, a timer): pure, so every rule is a test. One ask at a time, by Live Activity while iOS lets the
+/// app start one, else by the one notification replaced in place.
+public struct HeyLifeOutside: Equatable, Sendable {
+    public enum Command: Equatable, Sendable {
+        /// End every activity running now, whatever started it, at once.
+        case endAll
+        /// Start an activity for it; the owner answers `started` or `refused`.
+        case start(HeyLifeState)
+        case update(HeyLifeState)
+        /// End the running activity showing this last (nil: as it is), kept `stays` on the Lock Screen (nil: gone now).
+        case end(HeyLifeState?, stays: TimeInterval?)
+        case notify(HeyLifeState, isFirst: Bool)
+        case clearNotification
+        /// Call `expire(now:)` at this instant (replaces any earlier one).
+        case expireAt(Date)
+    }
+
+    public enum Mode: Equatable, Sendable { case idle, activity, notification }
+
+    public private(set) var mode = Mode.idle
+    public private(set) var followed: UUID?
+    private var sent: HeyLifeState?
+    private var sentAt: Date?
+    private var endsAt: Date?
+
+    public init() {}
+
+    /// The app launched: what an earlier run left outside Life, no one follows now.
+    public func launched() -> [Command] { [.endAll, .clearNotification] }
+
+    /// The newest ask moved (nil: the thread started over).
+    public mutating func follow(_ ask: HeyLifeState?, now: Date) -> [Command] {
+        guard let ask else { return stop() }
+        guard ask.id == followed else {
+            (followed, sent, sentAt, endsAt, mode) = (ask.id, ask, now, nil, .idle)
+            return [.endAll, .start(ask)]
+        }
+        let step = ask.activityStep(after: sent, at: sentAt, now: now)
+        guard step != .skip else { return [] }
+        let isNewPhase = sent?.phase != ask.phase
+        (sent, sentAt) = (ask, now)
+        switch mode {
+        case .idle: return []
+        case .notification: return isNewPhase ? [.notify(ask, isFirst: false)] : []
+        case .activity:
+            switch step {
+            case .skip: return []
+            case .update:
+                let at = ask.activityEndsAt(now: now)
+                endsAt = at
+                return [.update(ask), .expireAt(at)]
+            case .end(let stays):
+                (mode, endsAt) = (.idle, nil)
+                return [.end(ask, stays: stays)]
+            }
+        }
+    }
+
+    /// The activity for the followed ask started.
+    public mutating func started(now: Date) -> [Command] {
+        mode = .activity
+        guard let sent else { return [] }
+        let at = sent.activityEndsAt(now: now)
+        endsAt = at
+        return [.expireAt(at)]
+    }
+
+    /// iOS refused it an activity (the app in the background): the notification carries it.
+    public mutating func refused() -> [Command] {
+        mode = .notification
+        return sent.map { [.notify($0, isFirst: true)] } ?? []
+    }
+
+    /// Its time came (`expireAt`): an activity nothing moved on goes, as it shows when stale.
+    public mutating func expire(now: Date) -> [Command] {
+        guard mode == .activity, let endsAt, now >= endsAt, let sent else { return [] }
+        (mode, self.endsAt) = (.idle, nil)
+        return [.end(sent.shown(isStale: true), stays: nil)]
+    }
+
+    private mutating func stop() -> [Command] {
+        let commands: [Command] =
+            switch mode {
+            case .activity: [.end(nil, stays: nil)]
+            case .notification: [.clearNotification]
+            case .idle: []
+            }
+        (mode, followed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil)
+        return commands
+    }
+}

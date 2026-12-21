@@ -1,0 +1,68 @@
+import Foundation
+import Glance
+import Testing
+
+// What the phone does outside Life for its newest "Hey Life" ask: the commands `HeyLifeLiveActivity` carries out.
+// Made-up asks.
+
+private let t0 = Date(timeIntervalSinceReferenceDate: 787_924_900)
+
+private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? = nil) -> HeyLifeState {
+    HeyLifeState(
+        id: id, wakes: [.init(start: t0, end: t0.addingTimeInterval(1))], phase: phase,
+        joinsUntil: t0.addingTimeInterval(16), level: level)
+}
+
+@Test func aLaunchEndsWhatAnEarlierRunLeft() {
+    #expect(HeyLifeOutside().launched() == [.endAll, .clearNotification])
+}
+
+@Test func aNewAskEndsTheOldOneStartsItsOwnAndExpiresWhenNothingMovesItOn() {
+    var outside = HeyLifeOutside()
+    let listening = ask(.listening)
+    #expect(outside.follow(listening, now: t0) == [.endAll, .start(listening)])
+    #expect(outside.started(now: t0) == [.expireAt(listening.activityEndsAt(now: t0))])
+    #expect(outside.mode == .activity)
+
+    var answering = listening
+    answering.phase = .answering(entry: 3, step: "Reading mail")
+    let now = t0.addingTimeInterval(30)
+    let endsAt = now.addingTimeInterval(HeyLifeState.answeringStaleAfter + HeyLifeActivityStep.endStays)
+    #expect(outside.follow(answering, now: now) == [.update(answering), .expireAt(endsAt)])
+    // A timer firing early does nothing; once due, the activity goes as it shows stale.
+    #expect(outside.expire(now: endsAt.addingTimeInterval(-1)) == [])
+    #expect(outside.expire(now: endsAt) == [.end(answering.shown(isStale: true), stays: nil)])
+    #expect(outside.mode == .idle)
+    #expect(outside.follow(answering, now: endsAt) == [])
+}
+
+@Test func aDelayKeepsTheActivityAndAnAnswerEndsIt() {
+    var outside = HeyLifeOutside()
+    let id = UUID()
+    _ = outside.follow(ask(id: id, .listening), now: t0)
+    _ = outside.started(now: t0)
+    let dropped = ask(id: id, .ended(.pendantDropped))
+    let now = t0.addingTimeInterval(5)
+    #expect(
+        outside.follow(dropped, now: now)
+            == [.update(dropped), .expireAt(now.addingTimeInterval(HeyLifeActivityStep.endStays))])
+    let answered = ask(id: id, .answered(entry: 4, firstLine: "Done."))
+    #expect(outside.follow(answered, now: now) == [.end(answered, stays: HeyLifeActivityStep.answerStays)])
+    #expect(outside.expire(now: now.addingTimeInterval(3600)) == [])
+}
+
+@Test func refusedTheNotificationCarriesTheAskOnePhaseAtATime() {
+    var outside = HeyLifeOutside()
+    let id = UUID()
+    let listening = ask(id: id, .listening, level: 0.2)
+    _ = outside.follow(listening, now: t0)
+    #expect(outside.refused() == [.notify(listening, isFirst: true)])
+    // A level alone is no news for a notification.
+    let louder = ask(id: id, .listening, level: 0.8)
+    #expect(outside.follow(louder, now: t0.addingTimeInterval(5)) == [])
+    let transcribing = ask(id: id, .transcribing)
+    #expect(outside.follow(transcribing, now: t0.addingTimeInterval(20)) == [.notify(transcribing, isFirst: false)])
+    #expect(outside.expire(now: t0.addingTimeInterval(9999)) == [])
+    // The thread started over: the notification goes.
+    #expect(outside.follow(nil, now: t0.addingTimeInterval(30)) == [.clearNotification])
+}

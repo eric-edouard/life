@@ -51,9 +51,11 @@ final class SyncStore {
     /// Called whenever `feed.switches?.heyLife`, `heyLifeThreshold`, or `heyLifeModelSha` syncs so the shadow detector
     /// loads, hot-swaps, updates its threshold, or releases its model.
     @ObservationIgnored var onHeyLifeSwitch: ((Bool, Float?, String?, ServerClient?) -> Void)?
-    /// Uploads began failing, sent only before this instant: a "Hey Life" ask whose words are among those not sent
-    /// ends (`HeyLifeAsks.uploadsFailing`).
-    @ObservationIgnored var onUploadFailed: ((Date?) -> Void)?
+    /// Uploads are failing, sent only before this instant, since the second: a "Hey Life" ask whose words are among
+    /// those not sent ends once that held a while (`HeyLifeAsks.uploadsFailing`). Told on every read while they fail.
+    @ObservationIgnored var onUploadsFailing: ((Date?, Date) -> Void)?
+    /// Since when uploads have failed, read by read (`UploadStatus.failingSince`); nil while they go through.
+    private(set) var uploadsFailingSince: Date?
     /// Called on server forget or pairing change so any cached wake model is cleared.
     @ObservationIgnored var onHeyLifePairingReset: (() -> Void)?
     /// Live conversations waiting, by the feed's reason.
@@ -150,7 +152,8 @@ final class SyncStore {
     /// Best-effort live wake hint from the on-phone detector: accelerates uploads while the request finishes and posts
     /// `POST /sources/{sourceId}/wakes` so the voice server cuts on a short pause. Fallback transcript still catches misses.
     /// `ended`: no ask comes of this wake, as the voice server says: it turned the mark down (Hey Life is off on the
-    /// Mac, `wakeRefused`), or its words wait on something only he can change (`transcriptionOff`, `macBehind`).
+    /// Mac, `wakeRefused`), its words wait on something only he can change (`transcriptionOff`), or the Mac is behind
+    /// on them (`macBehind`, a delay, said only if it still holds `HeyLifeEnd.holds` later).
     func wakeTriggered(
         source: String, start: Date, end: Date, ended: @escaping @MainActor (HeyLifeEnd) -> Void
     ) {
@@ -160,29 +163,29 @@ final class SyncStore {
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(25.0))
         if let client {
             Task {
+                let isAccepted: Bool
                 do {
-                    if try await !client.postWake(source: source, start: start, end: end) {
-                        ended(.wakeRefused)
-                    } else if let end = try await client.latestTurns().wordless.blockedBy?.heyLifeEnd {
-                        // A delay counts only if it still holds a while later: the Mac may be catching up already.
-                        if !end.isFinal {
-                            try await Task.sleep(for: .seconds(Self.delayHolds))
-                            guard try await client.latestTurns().wordless.blockedBy?.heyLifeEnd == end else { return }
-                        }
-                        ended(end)
-                    }
+                    isAccepted = try await client.postWake(source: source, start: start, end: end)
                 } catch {
                     appEvent("wake.post_failed", ["error": "\(error)"])
+                    run(audio: false)
+                    return
                 }
                 run(audio: false)
+                guard isAccepted else { return ended(.wakeRefused) }
+                do {
+                    let end = try await HeyLifeEnd.confirmed(
+                        read: { try await client.latestTurns().wordless.blockedBy },
+                        wait: { try await Task.sleep(for: .seconds($0)) })
+                    if let end { ended(end) }
+                } catch {
+                    appEvent("wake.blocker_read_failed", ["error": "\(error)"])
+                }
             }
         } else {
             run(audio: false)
         }
     }
-
-    /// How long a delay the voice server reports (`macBehind`) must hold before an ask says so.
-    static let delayHolds: TimeInterval = 20
 
     /// New audio was saved, the server pushed, the owner edited or came back: run now, or once more after the run going
     /// on. A long poll going on stops for it. `audio`: a Bluetooth sync saved pages; in the background that waits out
@@ -527,9 +530,9 @@ final class SyncStore {
             feed.switches?.heyLife ?? false, feed.switches?.heyLifeThreshold, feed.switches?.heyLifeModelSha, client)
         waiting = (try? await library.waiting()) ?? waiting
         if let uploader = driver?.uploader {
-            let wasFailing = uploads
             uploads = (try? await uploader.status()) ?? uploads
-            if let uploads, uploads.startedFailing(after: wasFailing) { onUploadFailed?(uploads.sentThrough) }
+            uploadsFailingSince = uploads?.failingSince(was: uploadsFailingSince, now: .now)
+            if let since = uploadsFailingSince { onUploadsFailing?(uploads?.sentThrough, since) }
             backup = (try? await uploader.backupStatus()) ?? backup
             if let uploads {
                 var failedJobs = 0

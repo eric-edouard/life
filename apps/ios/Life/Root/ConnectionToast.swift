@@ -111,7 +111,9 @@ private struct SpokenListeningToast: ViewModifier {
     private enum Status: Equatable {
         case idle
         /// A "Hey Life" ask with no entry yet, as its bubble says it: its level left out, which the toast doesn't draw.
-        case heyLife(HeyLifePresentation)
+        case heyLife(HeyLifePresentation, id: UUID)
+        /// Its end, said once already: the toast it posted goes by itself.
+        case heyLifeEndSaid
         case working(String?)
     }
 
@@ -127,8 +129,9 @@ private struct SpokenListeningToast: ViewModifier {
     private var status: Status {
         guard isAwayFromThread else { return .idle }
         if var ask = life.thread.heyLifeBubble {
+            guard ask.isToasted(endToasted: life.thread.heyLifeEndToasted) else { return .heyLifeEndSaid }
             ask.level = nil
-            return .heyLife(HeyLifePresentation(ask))
+            return .heyLife(HeyLifePresentation(ask), id: ask.id)
         }
         if let id = life.thread.activityID,
             let entry = life.thread.entries.first(where: { $0.id == id })
@@ -153,7 +156,9 @@ private struct SpokenListeningToast: ViewModifier {
         switch next {
         case .idle:
             toasts.withdraw(.spokenListening)
-        case .heyLife(let shown):
+        case .heyLifeEndSaid:
+            break
+        case .heyLife(let shown, let id):
             // Its own action does what the bubble's does, by the same link; with none, Open goes to the thread.
             let action =
                 shown.action.map { action in Toast.Action(label: action.label) { openURL(shown.link) } }
@@ -166,8 +171,9 @@ private struct SpokenListeningToast: ViewModifier {
                 accessibilityID: "toast.spokenListening")
             toast.heyLife = shown
             toast.isActionPill = shown.action != nil
-            // An end is news: said, then gone; the thread's bubble keeps it.
+            // An end is news: said once, then gone; the thread's bubble keeps it.
             toasts.post(toast, about: .spokenListening, stay: shown.glyph == .ended ? .seconds(8) : .untilWithdrawn)
+            if shown.glyph == .ended { life.thread.heyLifeEndWasToasted(id) }
         case .working(let detail):
             let toast = Toast(
                 mark: .wave,

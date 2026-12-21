@@ -96,6 +96,19 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
+    /// Whether the away-from-thread toast says it now: any state with no entry, an end only until that end was toasted
+    /// once (`endToasted`, the ask whose end was), so leaving the thread again never repeats it.
+    public func isToasted(endToasted: UUID?) -> Bool {
+        if case .ended = phase { return id != endToasted }
+        return isBeforeEntry
+    }
+
+    /// When the Live Activity showing it goes even if nothing moves it on (a suspended app, a Mac that never says):
+    /// `HeyLifeActivityStep.endStays` past when it turns stale, or past `now` for a delay.
+    public func activityEndsAt(now: Date) -> Date {
+        (staleAt(now: now) ?? now).addingTimeInterval(HeyLifeActivityStep.endStays)
+    }
+
     /// Whether some of the words this ask joins may not have reached the Mac yet: the phone's uploads went through
     /// only before `sentThrough` (none yet: nil), short of this ask's join window.
     public func isUnsent(sentThrough: Date?) -> Bool { (sentThrough ?? .distantPast) < joinsUntil }
@@ -139,6 +152,10 @@ public enum HeyLifeEnd: Codable, Hashable, Sendable, CaseIterable {
     case transcriptionOff
     case wakeRefused
     case noNews
+
+    /// How long a delay the phone sees (Life out of reach, uploads failing, the Mac behind) must last before an ask
+    /// says so: one failed read or fragment is not a delay.
+    public static let holds: TimeInterval = 20
 
     /// Whether no answer can come of the wake any more. The others only delay it: his words reach Life once the
     /// pendant syncs, the phone is back online or the Mac catches up, so an entry may still move the ask on.

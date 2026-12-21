@@ -612,9 +612,9 @@ public actor Uploader {
 
 /// Where uploads stand (`Uploader.status`).
 public struct UploadStatus: Sendable, Equatable {
-    /// Whether this status is a failure the status `old` (none read yet: nil) wasn't: the one moment a "Hey Life" ask
-    /// waiting on its words hears of it, not every read while it lasts.
-    public func startedFailing(after old: UploadStatus?) -> Bool { lastError != nil && old?.lastError == nil }
+    /// Since when uploads have failed, read now, the last read's answer being `was`: kept while they fail, nil once one
+    /// goes through. A "Hey Life" ask waits `HeyLifeEnd.holds` of it before saying so.
+    public func failingSince(was: Date?, now: Date) -> Date? { lastError == nil ? nil : was ?? now }
 
     /// Kept speech stored here the server doesn't have yet.
     public var unsent: Duration

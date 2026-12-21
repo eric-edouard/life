@@ -93,23 +93,22 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[last].phase = .ended(end)
     }
 
-    /// The phone's uploads started failing, sent only before `sentThrough`: the newest ask with no entry ends in
-    /// `uploadFailed` only when some of its words are among those not sent (`HeyLifeState.isUnsent`).
-    public mutating func uploadsFailing(sentThrough: Date?) {
-        guard let last = asks.indices.last, asks[last].isBeforeEntry, asks[last].isUnsent(sentThrough: sentThrough)
+    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`: once that lasted
+    /// `HeyLifeEnd.holds`, the newest ask with no entry ends in `uploadFailed` when some of its words are among those
+    /// not sent (`HeyLifeState.isUnsent`). One failed fragment is not enough.
+    public mutating func uploadsFailing(sentThrough: Date?, since: Date, now: Date) {
+        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds, let last = asks.indices.last,
+            asks[last].isBeforeEntry, asks[last].isUnsent(sentThrough: sentThrough)
         else { return }
         asks[last].phase = .ended(.uploadFailed)
     }
 
-    /// Life has been out of reach `since` (`now`): once that lasted `outOfReachHolds`, the newest ask with no entry
+    /// Life has been out of reach `since` (`now`): once that lasted `HeyLifeEnd.holds`, the newest ask with no entry
     /// ends offline or with the Mac not answering. One failed read is not enough.
     public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= Self.outOfReachHolds else { return }
+        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds else { return }
         ended(isOffline ? .offline : .macNotAnswering)
     }
-
-    /// How long Life must stay out of reach before an ask waiting on it says so.
-    public static let outOfReachHolds: TimeInterval = 20
 
     /// Time passed: a closed join gap ends "Listening", and an ask with no news `HeyLifeState.noNewsAfter` past its
     /// join window ends in `noNews`.

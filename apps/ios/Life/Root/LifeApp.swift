@@ -237,13 +237,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 if sync.feed.switches?.heyLife == true {
                     if let life = self?.life, life.isPaired {
                         life.noteSpokenWake(start: start, end: end)
+                        // Uploads already failing a while: this ask's words won't go either, until they do.
+                        if let since = sync.uploadsFailingSince {
+                            life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
+                        }
                         await life.thread.keepWarm()
                     }
                 }
             }
         }
         capture.onLiveWordsLost = { [weak self] reason in self?.life.thread.interruptSpokenWake(reason) }
-        sync.onUploadFailed = { [weak self] sentThrough in self?.life.thread.uploadsFailing(sentThrough: sentThrough) }
+        sync.onUploadsFailing = { [weak self] sentThrough, since in
+            self?.life.thread.uploadsFailing(sentThrough: sentThrough, since: since)
+        }
         followThreadCached()
         capture.start(client: { [sync] in sync.client })
         appEvent("app.launch", launch)

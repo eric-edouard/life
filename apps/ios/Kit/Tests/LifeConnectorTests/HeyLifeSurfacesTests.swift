@@ -1,5 +1,6 @@
 import Foundation
 import Glance
+import Synchronization
 import LifeNavigation
 import ServerAPI
 import Testing
@@ -226,18 +227,28 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(asks.shown?.phase == .transcribing)
 }
 
-@Test func failingUploadsEndOnlyAnAskWhoseWordsAreNotSent() {
+@Test func failingUploadsEndOnlyAnAskWhoseWordsAreNotSentOnceTheyHeld() {
+    let since = t0.addingTimeInterval(2)
+    let held = since.addingTimeInterval(HeyLifeEnd.holds)
     var sent = HeyLifeAsks()
     sent.heard(wake(0), joinGap: 15)
-    sent.uploadsFailing(sentThrough: t0.addingTimeInterval(20))
+    sent.uploadsFailing(sentThrough: t0.addingTimeInterval(20), since: since, now: held)
     #expect(sent.shown?.phase == .listening)
 
     for sentThrough in [nil, t0.addingTimeInterval(10)] {
         var unsent = HeyLifeAsks()
         unsent.heard(wake(0), joinGap: 15)
-        unsent.uploadsFailing(sentThrough: sentThrough)
+        // One failed fragment is not enough.
+        unsent.uploadsFailing(sentThrough: sentThrough, since: since, now: since.addingTimeInterval(1))
+        #expect(unsent.shown?.phase == .listening)
+        unsent.uploadsFailing(sentThrough: sentThrough, since: since, now: held)
         #expect(unsent.shown?.phase == .ended(.uploadFailed))
     }
+    // Failing a while before the wake: said at once.
+    var already = HeyLifeAsks()
+    already.heard(wake(60), joinGap: 15)
+    already.uploadsFailing(sentThrough: t0, since: since, now: t0.addingTimeInterval(61))
+    #expect(already.shown?.phase == .ended(.uploadFailed))
 }
 
 @Test func lifeOutOfReachEndsAnAskOnlyOnceItLasted() {
@@ -245,9 +256,9 @@ private func opens(_ url: URL) -> ScreenLink? {
     asks.heard(wake(0), joinGap: 15)
     let since = t0.addingTimeInterval(3)
     asks.outOfReach(isOffline: false, since: since, now: since)
-    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeAsks.outOfReachHolds - 1))
+    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeEnd.holds - 1))
     #expect(asks.shown?.phase == .listening)
-    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeAsks.outOfReachHolds))
+    asks.outOfReach(isOffline: false, since: since, now: since.addingTimeInterval(HeyLifeEnd.holds))
     #expect(asks.shown?.phase == .ended(.macNotAnswering))
 
     var offline = HeyLifeAsks()
@@ -262,6 +273,42 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(LatestTurns.Wordless.Blocker.unknown.heyLifeEnd == nil)
     #expect(HeyLifeEnd.transcriptionOff.isFinal)
     #expect(!HeyLifeEnd.macBehind.isFinal)
+}
+
+@Test func aDelayTheServerReportsCountsOnlyIfItStillHoldsAWhileLater() async throws {
+    func confirmed(_ reads: [LatestTurns.Wordless.Blocker?]) async throws -> (HeyLifeEnd?, [TimeInterval]) {
+        let reads = Mutex(reads)
+        let waited = Mutex<[TimeInterval]>([])
+        let end = try await HeyLifeEnd.confirmed(
+            read: { reads.withLock { $0.removeFirst() } }, wait: { at in waited.withLock { $0.append(at) } })
+        return (end, waited.withLock { $0 })
+    }
+    #expect(try await confirmed([.transcriptionOff]) == (.transcriptionOff, []))
+    #expect(try await confirmed([nil]) == (nil, []))
+    #expect(try await confirmed([.macAway, .macAway]) == (.macBehind, [HeyLifeEnd.holds]))
+    #expect(try await confirmed([.macAway, nil]) == (nil, [HeyLifeEnd.holds]))
+}
+
+@Test func theToastSaysAnEndOnceAndAnyStateBeforeTheEntryEveryTime() {
+    let ended = ask(.ended(.pendantDropped))
+    #expect(ended.isToasted(endToasted: nil))
+    #expect(!ended.isToasted(endToasted: ended.id))
+    // Another ask's end is news again.
+    #expect(ask(.ended(.offline)).isToasted(endToasted: ended.id))
+    var listening = ended
+    listening.phase = .listening
+    #expect(listening.isToasted(endToasted: ended.id))
+    #expect(!ask(.answering(entry: 1, step: nil)).isToasted(endToasted: nil))
+}
+
+@MainActor @Test func leavingTheThreadAgainNeverRepeatsAnEndsToast() throws {
+    let thread = LifeThread(api: FakeLife(), cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.interruptSpokenWake(.pendantDropped)
+    let ask = try #require(thread.heyLifeBubble)
+    #expect(ask.isToasted(endToasted: thread.heyLifeEndToasted))
+    thread.heyLifeEndWasToasted(ask.id)
+    #expect(!ask.isToasted(endToasted: thread.heyLifeEndToasted))
 }
 
 @Test func thePendantStoppingEndsAnAskOnlyWhileItListens() throws {

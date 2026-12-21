@@ -589,10 +589,16 @@ public final class LifeThread {
         heyLife.ended(end, wakeStart: wakeStart)
     }
 
-    /// The phone's uploads started failing (`HeyLifeAsks.uploadsFailing`).
-    public func uploadsFailing(sentThrough: Date?) {
-        heyLife.uploadsFailing(sentThrough: sentThrough)
+    /// The phone's uploads failing since `since` (`HeyLifeAsks.uploadsFailing`).
+    public func uploadsFailing(sentThrough: Date?, since: Date, now: Date = .now) {
+        heyLife.uploadsFailing(sentThrough: sentThrough, since: since, now: now)
     }
+
+    /// The ask whose end the away-from-thread toast already said (`HeyLifeState.isToasted`).
+    public private(set) var heyLifeEndToasted: UUID?
+
+    /// The away-from-thread toast said this ask's end: leaving the thread again never repeats it.
+    public func heyLifeEndWasToasted(_ id: UUID) { heyLifeEndToasted = id }
 
     /// Life out of reach since `since` (`HeyLifeAsks.outOfReach`).
     public func outOfReach(isOffline: Bool, since: Date, now: Date = .now) {
