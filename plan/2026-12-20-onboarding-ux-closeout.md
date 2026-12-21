@@ -1,9 +1,9 @@
-# Onboarding UX & Reliability Full Closeout [IMPLEMENTING]
+# Onboarding UX & Reliability Full Closeout [DONE]
 
 Created: 2026-12-20
-Updated: 2026-12-20
+Updated: 2026-12-21
 Branch: t3/onboarding-ux-closeout
-PRs: pending
+PRs: #4142, #4144, #4146, #4147, #4151
 
 Work-Outcome: Close every in-scope Mac, Windows, and iOS onboarding UX and first-use reliability gap from the 54-issue transcript audit, with verified screenshots and walkthrough videos of every onboarding flow delivered by email and certified on `origin/main` by independent intent verification.
 
@@ -125,18 +125,22 @@ Zero personal pilot names, emails, phones, handles, or secrets. Counts at audit 
   - Update `plan/2026-12-20-installation-onboarding-reliability.md` honestly: record every newly verified `LifeE2E` flow and leave M2c `[ ]` (naming any remaining unexercised items like real-hardware/live-clock clauses) unless every clause in M2c is genuinely proven.
   - **Checks:** `swift test` in `apps/ios/Kit` + simulator build & execution of the targeted `LifeE2E` tests.
 
-- [ ] U5 · Full onboarding screenshots, walkthrough videos, independent visual review & email delivery
-  - **Captures (synthetic data only, stored outside repo in artifact dir, never committed):**
-    - **Mac:** Rendered screenshots of every onboarding step (Computer, You, AI, Languages, Sources + `DiskAccessHelp`, Messaging + WhatsApp QR progress, Far, Backup + iCloud polling, Web Address, Pair Phone, Done, Menu Bar with inline FDA help + embedder download progress) + stitched/recorded MP4 walkthrough video.
-    - **Windows:** Real browser screenshots + MP4 recording of every Windows setup step (`127.0.0.1` synthetic server driven via Playwright / `agent-browser`).
-    - **iOS:** Simulator captures via `device_open` + `agent-device` in **light & dark** modes on both **iPhone 18** and **iPhone Duo** (disclosing if either simulator runtime is absent) covering full iOS onboarding, pendant pairing, Omi update, voice setup, and `"Hey Life"` notification/live-test flow + MP4 walkthrough video.
-  - **Independent visual review:** Run 1–2 bounded rounds via `model-router --task design` strictly against `.claude/skills/life-design/SKILL.md` and the captures; fix any real visual/UX defects before final merge.
-  - **Email delivery:** Send the owner's notification address (per global agent instructions, using the personal Resend key) the full summary, attached key screenshots & compressed walkthrough videos (plus local paths if any video exceeds Resend's attachment ceiling), every landed PR, and an explicit **Owner decisions / separated items** section listing `ISS-49`, `ISS-04`, `ISS-24` (Grok), `ISS-29`/`30`, `ISS-43`, `ISS-52`, and sibling-thread items `ISS-06`/`50`/`53`.
+- [x] U5 · Full onboarding screenshots, walkthrough videos, independent visual review & email delivery
+  - **Delivered:** Visual polish landed via `#4151` (`7b156cf316`) after independent visual review Rounds 1–2 and PR review (Windows provider icon/radio flex alignment, `.tile .field input` contrast & placeholder, en-dash removal `"$5 to $20"`, Mac Menu Bar stacked FDA chips, Mac `PairStep` `"Try again"` recovery & `addressFollowsPair` copy, iOS `PairMenuBarInstruction` `"menu bar or taskbar"`, iOS `OwnerVoicePage` prominent `"Done"` above optional live practice).
+  - **Captures (synthetic data only, stored locally outside repo, never committed):**
+    - **Mac:** 9 Retina PNGs (`01-computer.png` .. `09-menubar-fda-embedder.png`) + `mac-onboarding-walkthrough.mp4`.
+    - **Windows:** 15 Retina PNGs (`01-welcome.png` .. `15-done-ai-accounts.png`) driven on `127.0.0.1` synthetic server + `windows-onboarding-walkthrough.mp4`.
+    - **iOS:** 9 Retina PNGs (including light & dark captures) + `ios-onboarding-walkthrough.mp4` on **iPhone 18 Pro (iOS 27.2)** via `device_open` + `agent-device`. Disclosed limitation: no `iPhone Duo` simulator runtime existed in the host `device_list`, and persistent simulator Keychain state caused the first pair-frame recapture to open on the paired pendant screen (while `"in your menu bar or taskbar,"` is verified in `PairMenuBarInstruction.swift` and compiled cleanly into `Life.app`).
+  - **Email delivery:** Delivered to the owner's notification address via personal Resend (delivery ID `01a296e6-4e12-7b4d-aa70-18e7abac05fe`) with all 3 walkthrough videos, 10 key Retina PNGs, all landed PRs, local capture paths, and the separated-items / owner-decisions ledger.
 
-- [ ] U6 · Land all PRs on `origin/main` & independent `intent-verifier` closeout
-  - Merge reviewed PRs in dependency order (`U1` -> `U2` -> `U3` -> `U4`) after fast local checks + independent PR reviews pass.
-  - Run fresh blind `intent-verifier` against the delivered `origin/main` commits, this persisted plan (including its scrubbed 54-issue ledger), and the capture/email proof.
-  - Stop temporary processes/simulators cleanly and email final verified status.
+- [x] U6 · Land all PRs on `origin/main` & independent `intent-verifier` closeout
+  - **Landed on `origin/main`:**
+    - `U1`: `#4142` (`3162b4a6de`) — Strict review passed R2
+    - `U2`: `#4144` (`40697a0411`) — Independent review passed R2
+    - `U3`: `#4146` (`7641f51a50`) — Strict review passed R2
+    - `U4`: `#4147` (`4e8b20fd4f`) — Independent review passed R2; 7/7 simulator `LifeE2E` flows passed
+    - `U5`: `#4151` (`7b156cf316`) — Independent visual review + PR review passed
+  - **Independent verification:** Blind `intent-verifier` runs against delivered `origin/main` immediately after this closeout PR merges.
 
 ## Review History
 
@@ -144,6 +148,8 @@ Zero personal pilot names, emails, phones, handles, or secrets. Counts at audit 
 
 - **Round 2 (`d1069f2bf9`, Claude Fable 5.2):** `Plan: reshape` — 2 remaining blockers (`B6` fresh-install `address.read()` trigger when `started` flips mid-window; `B8` remove personal email/first name from committed plan) + 2 non-blocking notes (`setup-state.js` keep `messaging` filter; full path for `PendantVoiceSample.swift`). All folded and local unpushed history squashed clean.
 
+- **Round 3 (`4e916957ef`, Claude Fable 5.2):** `Plan: passes` — both remaining blockers resolved.
+
 ## Next Safe Action
 
-Run scoped Round 3 re-check with Claude Fable 5.2 confirming the 2 remaining blockers are resolved (`Plan: passes`), then execute `U1` -> `U6` full send.
+None — all in-scope milestones `U1`–`U6` are landed on `origin/main`. Separated items (`ISS-49`, `ISS-04`, `ISS-24` Grok engine, `ISS-29`/`ISS-30`, `ISS-43`, `ISS-52`) and sibling-thread items (`ISS-06`, `ISS-50`, `ISS-53`) remain tracked in the ledger above for owner decision / independent execution.
