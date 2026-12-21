@@ -147,6 +147,7 @@ const spanStepOf = (open: Span[], k: number, said: number, idle: boolean) => {
   return {
     end,
     kept: span?.kept ?? 0,
+    start: span?.start ?? 0,
     next,
     seen,
     silent: idle ? next - end : seen,
@@ -200,7 +201,7 @@ export const blockFrom = (
       (greeting?.speechEnd !== undefined &&
         (marked || fromStart >= greeting.end) &&
         step.end >= greeting.speechEnd &&
-        (step.span?.start ?? Number.POSITIVE_INFINITY) <= greeting.speechEnd) ||
+        step.start <= greeting.speechEnd) ||
       hasPressClosingAt(presses, fromStart, step, cursor)
     ) {
       return closedDecisionOf(splitAt, k, false);
