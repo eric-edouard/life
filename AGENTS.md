@@ -103,6 +103,9 @@ step with its regression case, never a `correct` line, even when he confirms it.
 Follow the [local design brief](.claude/skills/life-design/SKILL.md) and [surface rules](.claude/rules/surfaces.md).
 The newest explicit choice wins in its scope. See [sources of truth](docs/design/sources-of-truth.md).
 
+- Default to the best UX: the user always knows what is happening, as fast and as reliably as the platform allows. Combine options to get there rather than offering him a weaker trade-off (the owner, 21 Dec 2026).
+- What he started shows on his own devices: his words and Life's answers may appear on his Lock Screen, Live Activities and notifications. The OS switches are his off switch. Privacy limits protect him from third parties and other people, not from his own content (the owner, 21 Dec 2026).
+
 ## Invariants
 
 Break one of these and something of the owner's is lost, leaked or acted on wrongly. Details are in the rule file or
