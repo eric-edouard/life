@@ -1,32 +1,25 @@
 import LifeUI
-import PendantProtocol
 import SwiftUI
 
-/// An Omi whose firmware frees audio from the pendant as soon as the phone receives it (`OmiFirmware`): the owner
-/// accepted the risk on Oct 22 and the user is told it plainly, with the update that fixes it (`docs/pendant.md`).
+/// A vulnerable or unknown Omi may have no second copy even when the backlog is empty.
 struct OmiCustodyCard: View {
-    let revision: String?
-
-    var model: String? = nil
+    let isSaving: Bool
 
     var body: some View {
         DisclosureGroup {
-            Text(detail).font(.line).foregroundStyle(Palette.muted)
+            Text(
+                "This Omi may erase audio as it sends it. Closing Life before your phone saves it can lose that audio, even with no backlog."
+            )
+            .font(.line).foregroundStyle(Palette.muted)
         } label: {
-            Text("Keep Life open during sync to avoid losing audio.")
-                .font(.line).foregroundStyle(Palette.muted)
+            Text(
+                isSaving
+                    ? "Keep Life open while saving earlier audio or receiving live audio."
+                    : "Keep Life open while receiving live audio."
+            )
+            .font(.line).foregroundStyle(isSaving ? Palette.flag : Palette.muted)
+            .frame(minHeight: Metrics.tapTarget)
         }
         .accessibilityIdentifier("pendant.card.omiCustody")
-    }
-
-    private var detail: String {
-        guard let revision else { return "This Omi may erase audio before the phone finishes saving it." }
-        let risk =
-            "This Omi erases audio as soon as it sends it. Closing Life before it finishes saving can lose that audio."
-        guard
-            OmiFirmwareUpdate.isOffered(
-                kind: .omi, model: model, revision: revision, imageVersion: OmiFirmware.custodyFixedIn)
-        else { return risk + " Life can’t safely update this version." }
-        return risk + " A firmware update can prevent this."
     }
 }

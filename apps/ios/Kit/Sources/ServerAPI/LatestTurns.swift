@@ -38,6 +38,14 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
         /// Likeness to that person's voice, 0 to 1, when sound decided.
         public var match: Double?
 
+        public var displayName: String? {
+            switch state {
+            case .named, .recognized: isOwner ? "You" : name
+            case .guess: isOwner ? "Maybe you" : name.map { "Maybe \($0)" }
+            case .pending, .unmatched, .tooShort, .unknown: nil
+            }
+        }
+
         public init(
             _ state: VoiceState, voice: String, name: String? = nil, isOwner: Bool = false, match: Double? = nil
         ) {
@@ -73,13 +81,23 @@ public struct LatestTurns: Sendable, Equatable, Decodable {
 
         /// The turns as they read: what one voice says in a row is one turn, under its first one's id.
         public var lines: [Turn] {
-            turns.reduce(into: []) { lines, turn in
-                if let last = lines.last, last.speaker == turn.speaker {
-                    lines[lines.count - 1].text = "\(last.text) \(turn.text)"
-                } else {
+            var lines: [Turn] = []
+            var previous: Speaker?
+            for var turn in turns {
+                turn.text = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let punctuation = turn.text.allSatisfy { $0.isPunctuation || $0.isWhitespace }
+                // A stray mark from another voice still breaks the run. Never lend it to a neighbour.
+                if previous == turn.speaker {
+                    lines[lines.count - 1].text += (punctuation ? "" : " ") + turn.text
+                } else if !punctuation {
                     lines.append(turn)
+                } else {
+                    previous = nil
+                    continue
                 }
+                previous = turn.speaker
             }
+            return lines
         }
     }
 

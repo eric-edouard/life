@@ -15,10 +15,17 @@ struct LatestTurnsView: View {
             if latest.wordless.seconds > 0, latest.wordless.blockedBy == nil {
                 WordlessRow(audio: latest.wordless).appears(Motion.arrives).id("wordless")
             }
-            ForEach(latest.passages) { passage in PassageView(passage: passage).appears(Motion.arrives) }
-            if !latest.passages.isEmpty || (latest.wordless.seconds == 0 && latest.wordless.blockedBy == nil) {
+            let passages = latest.passages.filter { !$0.lines.isEmpty }
+            if passages.contains(where: { $0.turns.contains { $0.speaker.state == .guess } }) {
                 Text(
-                    latest.passages.isEmpty
+                    "“Maybe” means the voice sounds similar. If it’s wrong, tell Life in chat who spoke, when and a few words they said."
+                )
+                .font(.line).foregroundStyle(Palette.muted)
+            }
+            ForEach(passages) { passage in PassageView(passage: passage).appears(Motion.arrives) }
+            if !passages.isEmpty || (latest.wordless.seconds == 0 && latest.wordless.blockedBy == nil) {
+                Text(
+                    passages.isEmpty
                         ? "Words appear here after your computer transcribes speech." : "For anything earlier, ask Life"
                 )
                 .font(.line).foregroundStyle(Palette.muted).frame(maxWidth: .infinity).id("end")
@@ -111,6 +118,7 @@ private struct LineView: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 words.font(.body15).lineLimit(isFolded ? Self.foldedLines : nil)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("\(spokenName). \(line.text)")
                 if isFolded {
                     Button("More") { Motion.animate(Motion.rise) { isOpen = true } }
                         .buttonStyle(.plain).font(.lineStrong).foregroundStyle(Palette.muted)
@@ -120,33 +128,21 @@ private struct LineView: View {
             .padding(.top, Metrics.Spacing.xs)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(spokenName). \(line.text)")
     }
 
     private var words: Text {
         let said = Text(line.text).foregroundStyle(Palette.fg)
-        guard let name else { return said }
+        guard let name = line.speaker.displayName else { return said }
         let isGuess = line.speaker.state == .guess
         let lead = Text(name).fontWeight(.semibold).foregroundStyle(isGuess ? Palette.ai : Palette.fg)
-        guard isGuess, let match = line.speaker.match else { return Text("\(lead)  \(said)") }
-        let percent = Text(match.formatted(.percent.precision(.fractionLength(0)))).foregroundStyle(Palette.ai)
-        return Text("\(lead) \(percent)  \(said)")
-    }
-
-    private var name: String? {
-        switch line.speaker.state {
-        case .named, .recognized: line.speaker.isOwner ? "You" : line.speaker.name
-        case .guess: line.speaker.isOwner ? "Maybe you" : line.speaker.name.map { "Maybe \($0)" }
-        case .pending, .unmatched, .tooShort, .unknown: nil
-        }
+        return Text("\(lead)  \(said)")
     }
 
     private var spokenName: String {
         switch line.speaker.state {
         case .tooShort: "Too short to identify"
         case .pending: "Not identified yet"
-        default: name ?? "Unknown voice"
+        default: line.speaker.displayName ?? "Unknown voice"
         }
     }
 }

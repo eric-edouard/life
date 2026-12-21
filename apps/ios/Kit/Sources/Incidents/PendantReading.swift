@@ -27,6 +27,12 @@ public struct PendantReading: Sendable, Equatable {
         case checking
     }
 
+    /// Includes small downloads below the progress bar threshold. Live audio can continue after this ends.
+    public var isSavingBacklog: Bool
+    /// A cached empty queue must not reassure after a failed save or a lost link.
+    public var canReportNoBacklog: Bool {
+        !isSavingBacklog && conditions.isEmpty && [.recording, .syncing, .notRecording].contains(state)
+    }
     public var state: State
     /// The state needs the owner: its word is drawn in the flag colour.
     public var isFlag: Bool
@@ -55,6 +61,12 @@ public struct PendantReading: Sendable, Equatable {
         func has(_ condition: (CaptureCondition) -> Bool) -> Bool { all.contains(where: condition) }
         let noneFound = has { $0 == .neverConfigured || isNoPendantFound($0) }
 
+        switch status.sync {
+        case .downloading(let progress), .persisting(let progress):
+            isSavingBacklog = isConnected && progress.expected > progress.settled
+        default:
+            isSavingBacklog = false
+        }
         state =
             if noneFound {
                 .noPendant

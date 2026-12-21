@@ -1,3 +1,4 @@
+import Incidents
 import LifeUI
 import SwiftUI
 import Upload
@@ -6,18 +7,34 @@ import Upload
 /// how it goes. A place that holds sound is lit; light runs along the path sound is taking.
 struct SoundJourneyView: View {
     let journey: SoundJourney
+    let reading: PendantReading
+
+    private var standing: SoundJourney.Standing {
+        guard journey.standing == .caughtUp else { return journey.standing }
+        if reading.isSavingBacklog { return .leavingPendant }
+        return reading.canReportNoBacklog ? .caughtUp : .checking
+    }
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.l) {
-            HStack(alignment: .top, spacing: Metrics.Spacing.zero) {
-                stop(.pendant)
-                SoundPath(isMoving: journey.isMoving(from: .pendant)).frame(height: Metrics.disc)
-                stop(.phone)
-                SoundPath(isMoving: journey.isMoving(from: .phone)).frame(height: Metrics.disc)
-                stop(.computer)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: Metrics.Spacing.zero) {
+                    stop(.pendant)
+                    SoundPath(isMoving: journey.isMoving(from: .pendant)).frame(height: Metrics.disc)
+                    stop(.phone)
+                    SoundPath(isMoving: journey.isMoving(from: .phone)).frame(height: Metrics.disc)
+                    stop(.computer)
+                }
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    ForEach(SoundJourney.Place.allCases, id: \.self) { place in
+                        let value = journey.holding(place).words
+                        Text(value.map { "\(place.name) · \($0)" } ?? place.name)
+                            .font(.lineStrong).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
-            Text(journey.standing.words).font(.line)
-                .foregroundStyle(journey.standing.needsOwner ? Palette.flag : Palette.muted)
+            Text(standing.words).font(.line)
+                .foregroundStyle(standing.needsOwner ? Palette.flag : Palette.muted)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 .contentTransition(.opacity)
                 .accessibilityIdentifier("pendant.journey")
@@ -113,24 +130,24 @@ extension Duration {
 extension SoundJourney.Standing {
     fileprivate var words: String {
         switch self {
-        case .caughtUp: "No audio waiting"
+        case .caughtUp: "No audio backlog"
         case .gaveUp(let duration): "\(duration.heldWords) couldn’t be turned into words"
-        case .leavingPendant: "Bringing audio over from your pendant"
+        case .leavingPendant: "Saving earlier audio on this phone"
         case .cooling: "Waiting for your iPhone to cool before sending audio."
-        case .leavingPhone: "Sending audio to your computer"
+        case .leavingPhone: "Audio waiting to upload to your computer"
         case .gettingWords: "Turning audio into words"
         case .wordsLate(let since?):
             "Words are late. The oldest audio arrived at \(since.formatted(date: .omitted, time: .shortened))."
         case .wordsLate(nil): "Words are late"
         case .waitsForMac: "Words wait until your computer is awake"
         case .transcriptionOff: "Transcription is off. Your audio is kept."
-        case .computerAway: "Your computer isn’t answering. Audio is safe on this phone."
-        case .notPaired: "Not connected to a computer. Audio stays on this phone."
+        case .computerAway: "Your computer isn’t answering. Uploads will wait."
+        case .notPaired: "Not connected to a computer. Uploads are off."
         case .betweenSyncs: "Life checks for new audio automatically while this screen is open."
-        case .preparingUpload: "Waiting for speech to send to your computer."
+        case .preparingUpload: "Waiting to upload audio to your computer."
         case .uploadFailed: "This phone couldn’t send audio. Life will try again."
         case .waitingForSync: "Waiting for the next sync"
-        case .pendantAway: "Your pendant keeps its audio until it’s near"
+        case .pendantAway: "Waiting for a reading from your pendant"
         case .checking: "Checking"
         }
     }

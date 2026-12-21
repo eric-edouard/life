@@ -37,23 +37,11 @@ struct PendantScreen: View {
                 VStack(alignment: .leading, spacing: Metrics.gutter) {
                     status(reading, now: now)
                     if reading.state != .noPendant {
-                        // Unfolded where the firmware gate let go of it; a quiet row while it syncs as usual.
-                        if capture.pairedKind == .omi,
-                            let version = OmiFirmwareUpdate.versionWords(capture.status.firmwareRevision)
-                        {
-                            let skipped = OmiFirmwareUpdate.skipsWirelessUpdate(
-                                model: capture.status.modelNumber, revision: capture.status.firmwareRevision)
-                            Text(
-                                skipped
-                                    ? "Omi firmware \(version). Life can’t update this version wirelessly. You can still sync and use “Hey Life”."
-                                    : "Omi firmware \(version)"
-                            )
-                            .font(.line).foregroundStyle(Palette.muted)
-                        }
+                        boxes(reading)
+                        if let journey { SoundJourneyView(journey: journey, reading: reading) }
+                        if capture.pairedKind == .omi { firmware }
                         OmiUpdateSection(startsFolded: !isLetGo)
                         if offersVoiceSetup && !firmwareBusy { OwnerVoiceInvitation() }
-                        boxes
-                        if let journey { SoundJourneyView(journey: journey) }
                         if let latest {
                             LatestTurnsView(latest: latest).padding(.top, Metrics.Spacing.m).appears(Motion.fade)
                         }
@@ -106,7 +94,9 @@ struct PendantScreen: View {
                 Text(line).font(.line).foregroundStyle(reading.isFlag ? Palette.flag : Palette.muted)
                     .multilineTextAlignment(.center)
             }
-            if case .catchingUp = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp) {
+            if reading.isSavingBacklog,
+                case .catchingUp = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp)
+            {
                 CatchUpLine(progress: capture.catchUp)
             }
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
@@ -167,11 +157,12 @@ struct PendantScreen: View {
     /// The state in one line: since when it records, since when it does not.
     private func line(_ reading: PendantReading) -> String? {
         func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
-        if case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp),
-            capture.pairedKind == .omi, !reading.isFlag
-        {
-            let percent = min(99, Int(Double(progress.settled) * 100 / Double(progress.expected)))
-            return "Syncing to this phone · \(percent)%"
+        if capture.pairedKind == .omi, reading.isSavingBacklog, !reading.isFlag {
+            if case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp) {
+                let percent = min(99, Int(Double(progress.settled) * 100 / Double(progress.expected)))
+                return "Saving earlier audio · \(percent)%"
+            }
+            return "Saving earlier audio"
         }
         if case .resting = capture.status.connection, reading.state == .notConnected {
             if case .failed = capture.status.sync { return "Sync paused" }
@@ -191,12 +182,39 @@ struct PendantScreen: View {
 
     private var isLetGo: Bool { if case .busyElsewhere = capture.status.connection { true } else { false } }
 
-    @ViewBuilder private var boxes: some View {
+    @ViewBuilder private var firmware: some View {
+        let revision = capture.status.firmwareRevision
+        if let version = OmiFirmwareUpdate.versionWords(revision) {
+            if OmiFirmwareUpdate.skipsWirelessUpdate(model: capture.status.modelNumber, revision: revision) {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        Text(
+                            "Recording, sync and “Hey Life” still work. Some Omis on this version can’t install an update when they restart. Life can’t tell which ones, so retrying wirelessly won’t help."
+                        )
+                        Text(
+                            "Ask Omi support about service or replacement. Include your model (CV1) and firmware \(version)."
+                        )
+                        Text(verbatim: "help@omi.me").textSelection(.enabled).foregroundStyle(Palette.fg)
+                    }
+                    .padding(.vertical, Metrics.Spacing.s)
+                } label: {
+                    Text("Omi \(version) · Why wireless updates are off").frame(minHeight: Metrics.tapTarget)
+                }
+                .font(.line).foregroundStyle(Palette.muted)
+            } else {
+                Text("Omi firmware \(version)").font(.line).foregroundStyle(Palette.muted)
+            }
+        } else {
+            Text("Omi firmware unknown").font(.line).foregroundStyle(Palette.muted)
+        }
+    }
+
+    @ViewBuilder private func boxes(_ reading: PendantReading) -> some View {
         let omi = capture.pairedKind == .omi && OmiFirmware.freesOnDelivery(capture.status.firmwareRevision)
         if omi || !capture.incidents.isEmpty {
             VStack(spacing: Metrics.Spacing.m) {
                 if omi {
-                    OmiCustodyCard(revision: capture.status.firmwareRevision, model: capture.status.modelNumber)
+                    OmiCustodyCard(isSaving: reading.isSavingBacklog)
                 }
                 IncidentCards(incidents: capture.incidents, resolve: actions.resolve)
             }

@@ -54,6 +54,36 @@ private func reading(
         #expect(reading(status).state == .notConnected)
     }
 
+    @Test func evenASmallTransferNeedsCareAndAnEmptyQueueCanStillBeLive() {
+        var status = healthy()
+        status.deviceKind = .omi
+        status.isOmiLive = true
+        status.lastOmiAudioAt = now
+        let progress = DrainProgress(expected: 2, received: 2, settled: 1)
+        for phase in [DrainPhase.downloading(progress), .persisting(progress)] {
+            status.sync = phase
+            #expect(reading(status).isSavingBacklog)
+            #expect(!reading(status).canReportNoBacklog)
+            status.connection = .bluetoothOff
+            #expect(!reading(status).isSavingBacklog)
+            #expect(!reading(status).canReportNoBacklog)
+            status.connection = .ready(pendant)
+        }
+        status.sync = .caughtUp(at: now)
+        #expect(!reading(status).isSavingBacklog)
+        #expect(reading(status).state == .syncing)
+        #expect(reading(status).canReportNoBacklog)
+        status.sync = .failed(.storage("full"))
+        #expect(!reading(status).canReportNoBacklog)
+        #expect(!reading(status).isSavingBacklog)
+        #expect(reading(status).state != .syncing)
+        status.sync = .idle
+        status.lastOmiAudioAt = now - 15
+        status.lastReply = now - 600
+        #expect(!reading(status).canReportNoBacklog)
+        #expect(reading(status).state != .syncing)
+    }
+
     @Test func onlyRecentAudioFromThisLiveOmiLinkCounts() {
         var status = healthy()
         status.deviceKind = .omi
