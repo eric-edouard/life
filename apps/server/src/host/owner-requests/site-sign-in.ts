@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
 import { clock } from "../../core/clock";
-import { WINDOWS } from "../../core/platform";
+import { hostPlatform } from "../platform/host-platform";
 import type { Send, SignedInPage } from "./signed-in-page";
 import type { Listen } from "./site-sign-in-cdp";
 import { pipeOf } from "./site-sign-in-cdp";
@@ -62,7 +62,7 @@ interface SiteSignIn {
   url: string;
   /** Publisher verification hook (defaults to `verifyChrome`). */
   verify?: (chromePath: string) => Promise<void> | void;
-  /** Override platform check in tests (defaults to `WINDOWS`). */
+  /** Override platform check in tests (defaults to `hostPlatform.windows`). */
   windows?: boolean;
 }
 
@@ -631,8 +631,9 @@ const signInOnSite = async ({
   password,
   sessionMs = SESSION_MS,
   url,
-  verify = (p: string): Promise<void> => verifyChrome(p, { windows: WINDOWS }),
-  windows = WINDOWS,
+  verify = (p: string): Promise<void> =>
+    verifyChrome(p, { windows: hostPlatform.windows }),
+  windows = hostPlatform.windows,
 }: SiteSignIn): Promise<SiteSignInResult & { session?: SiteSession }> => {
   if (new URL(url).protocol !== HTTPS) {
     throw new Error("a sign-in goes only to an https site");
