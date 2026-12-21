@@ -38,7 +38,12 @@ export const wakeOf = (t: Turn): Confidence | undefined => {
   if (words.some((w) => wakes().isName(w)) && t.who !== "other") {
     return "high";
   }
-  return words.length > 0 && t.who === "me" ? "low" : undefined;
+  if (words.length > 0 && t.who === "me") {
+    // When the dedicated on-device wake detector already marked this exact interval and speaker ID
+    // confirmed the owner's voice, a Parakeet near-miss like "Hey live" has two independent signals.
+    return overlapsWakeRange(t) ? "high" : "low";
+  }
+  return undefined;
 };
 
 /** The wake words in a turn: Life's name or a misheard one. */

@@ -15,7 +15,7 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import type { Turn } from "./hear-wake-words";
-import { hear, spansIn, speechIn } from "./hear-wake-words";
+import { hear, spansIn, speechIn, wakeOf } from "./hear-wake-words";
 
 test('"hey Life" wakes Life as lifelog writes it (audit of 21 Oct), never an idiom', (): void => {
   for (const said of [
@@ -802,4 +802,22 @@ test("hey-life-auto-send: two recordings written down before one hearing make on
     server.close();
     await rm(LEDGER, { force: true });
   }
+});
+
+test("wakeOf promotes a misheard wake on an owner turn overlapping a wake mark, and keeps unmarked or non-owner turns gated", () => {
+  const wake = {
+    end: "2026-10-19T10:00:01.500Z",
+    start: "2026-10-19T10:00:00.000Z",
+  };
+  const base = {
+    at: "2026-10-19T10:00:00.200Z",
+    end: "2026-10-19T10:00:04.000Z",
+    ref: "job-1:0:2026-10-19T10:00:00.200Z",
+    seen: "2026-10-19T10:00:05.000Z",
+    text: "Hey live, add test oat milk",
+  };
+  expect(wakeOf({ ...base, wake, who: "me" })).toBe("high");
+  expect(wakeOf({ ...base, wake: null, who: "me" })).toBe("low");
+  expect(wakeOf({ ...base, wake, who: "unknown" })).toBeUndefined();
+  expect(wakeOf({ ...base, wake, who: "other" })).toBeUndefined();
 });
