@@ -40,8 +40,12 @@ import { mainSessionHealthAt } from "./main-session-health";
 /** The screen tab his phone sends while Life's setup question is on it: the setup interview (its line below; the phone mirrors this value). */
 export const SETUP_INTERVIEW = "setup interview";
 
-/** An ask, or one of his spoken asks (`spoken-and-told-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */
+/**
+ * An ask, or one of his spoken asks (`spoken-and-told-ask-intake.ts`: its conversation and the turn it starts at; never on
+ * the strict wire). `inApp`: typed in his phone's Ask Life (the connector's phone claim, never Siri), told by the host.
+ */
 export type Ask = MainSessionAsk & {
+  inApp?: true;
   spoken?: {
     at?: string;
     conversation?: string;

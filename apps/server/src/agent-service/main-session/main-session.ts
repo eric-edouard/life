@@ -419,6 +419,7 @@ async function answerNow(
     askKey: ask.key,
     entry,
     followUps: new Map(),
+    isInApp: ask.inApp === true && ask.spoken === undefined,
     isTap: ask.tap === true,
     say,
     words: [wordsOf(ask, entry)],

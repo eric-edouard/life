@@ -11,6 +11,8 @@ enum MainSessionLine: Equatable {
     /// A block Life checked: the words after it are a new stretch (the block itself shows in the settled answer).
     case block
     case reaction(String)
+    /// A Face ID check to confirm in place (`request_owner_face_id` on his phone's ask): its card and that card's version.
+    case faceID(ref: String, cardVersion: String)
 
     init?(_ data: Data) {
         guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let kind = o["kind"] as? String
@@ -23,6 +25,9 @@ enum MainSessionLine: Equatable {
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)
         case "reaction": guard let with = o["with"] as? String else { return nil }; self = .reaction(with)
         case "block": self = .block
+        case "face_id":
+            guard let ref = o["ref"] as? String, let cardVersion = o["cardVersion"] as? String else { return nil }
+            self = .faceID(ref: ref, cardVersion: cardVersion)
         default: return nil
         }
     }

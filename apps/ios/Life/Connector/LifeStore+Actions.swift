@@ -138,6 +138,28 @@ extension LifeStore {
         return true
     }
 
+    /// A Face ID check his live Ask Life answer confirms in place (`InlineFaceID`, the `face_id` line): the device-owner
+    /// check at once, then its confirming option with `ownerVerified`, sent now, never queued. True only once Life took it.
+    func confirmInline(_ check: InlineFaceID) async -> Bool {
+        guard await Self.authenticateDeviceOwner(reason: "Confirm it’s you") else { return false }
+        let request = AnswerRequest(
+            ref: check.ref, options: [InlineFaceID.option], cardVersion: check.cardVersion, ownerVerified: true)
+        if case .succeeded = await answer(request, delivery: .sendNow) { return true }
+        return false
+    }
+
+    /// How this device confirms its owner, for the inline check's glyph.
+    static var ownerCheckMethod: InlineFaceID.Method {
+        let context = LAContext()
+        _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        return switch context.biometryType {
+        case .faceID: .faceID
+        case .touchID: .touchID
+        case .opticID: .opticID
+        default: .passcode
+        }
+    }
+
     /// Runs Face ID (with device passcode fallback) off the main thread; returns false on cancel or failure.
     @concurrent nonisolated private static func authenticateDeviceOwner(reason: String) async -> Bool {
         let context = LAContext()

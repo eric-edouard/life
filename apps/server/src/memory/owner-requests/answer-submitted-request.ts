@@ -5,7 +5,12 @@ import { z } from "zod";
 import { clock } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { log } from "../../core/log";
-import { answeredAlready, cardMoved, notDone } from "../../core/refused";
+import {
+  answeredAlready,
+  cardMoved,
+  noLongerOpen,
+  notDone,
+} from "../../core/refused";
 import { isNewMessageDraft } from "../asks/draft";
 import { signInNeedOf } from "../asks/needs";
 import { takeMattersHeAnswered } from "./answered-himself";
@@ -395,7 +400,15 @@ export async function answerSubmittedRequest(
   const { d, line, stored } = await inOwnerRequestsTurn(() => {
     const card = readOpenSubmittedRequest(id, now, {
       includeOwnerComposedMessages: true,
+      isHeldToo: true,
     });
+    // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
+    if (
+      card.state === "held" &&
+      !card.options.some((o) => o.verifiesOwner === true)
+    ) {
+      throw noLongerOpen(`${id} is held.`);
+    }
     // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
     if (
       version &&

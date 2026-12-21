@@ -42,7 +42,7 @@ internal struct AskTrace {
         case .status: firstStatus = firstStatus ?? at
         case .step: firstStep = firstStep ?? at
         case .words(let text) where !text.isEmpty: firstWords = firstWords ?? at
-        case .words, .thinking, .block, .reaction: break
+        case .words, .thinking, .block, .reaction, .faceID: break
         }
     }
 

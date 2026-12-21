@@ -1,5 +1,8 @@
 import { clock, MIN } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
+import { recordDeliveredIfPending } from "../../memory/owner-requests/checked-background-writes";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isPlainNoOf } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
@@ -14,6 +17,8 @@ export const FACE_ID_DEADLINE_MS = 10 * MIN;
 export const FACE_ID_WAIT_MS = 50_000;
 /** Poll interval for reading card status across processes (host writes answers, agent service reads). */
 export const FACE_ID_POLL_MS = 500;
+/** How long a check shown inline in his phone's Ask Life stays off his thread and unpushed: past it, he left, so it pushes. */
+export const FACE_ID_INLINE_GRACE_MS = 20_000;
 
 export const NO_PAIRED_PHONE_WHY =
   "No paired iPhone is connected to Life to confirm with Face ID.";
@@ -47,9 +52,10 @@ export interface FaceIdCaller {
   ownsFaceIdRequest: (
     d: Pick<SubmittedRequestForOwner, "agent" | "asker">
   ) => boolean;
+  /** `heldUntil`: shown inline in his phone's Ask Life, the card is held unseen until then (`FACE_ID_INLINE_GRACE_MS`). */
   submitFaceIdRequest: (
     ask: Record<string, unknown>
-  ) => Promise<{ deepLink?: string; id: string }>;
+  ) => Promise<{ deepLink?: string; heldUntil?: string; id: string }>;
 }
 
 /** Human-readable origin line for the card's context (never internal role/server jargon). */
@@ -135,7 +141,11 @@ export function faceIdOutcomeOf(
   return undefined;
 }
 
-/** Bounded, lock-free read loop waiting for card `id` to settle, returning `pending` at `waitMs`. */
+/**
+ * Bounded, lock-free read loop waiting for card `id` to settle, returning `pending` at `waitMs`. A card held while shown
+ * inline (`heldUntil`) is delivered, and so pushed, once that passes still open; a failed delivery never ends the wait
+ * (the gate delivers it on its next tick).
+ */
 export async function waitForFaceId(
   id: string,
   {
@@ -143,7 +153,8 @@ export async function waitForFaceId(
     pollMs = FACE_ID_POLL_MS,
     sleep = (ms: number) => Bun.sleep(ms),
     waitMs = FACE_ID_WAIT_MS,
-  }: FaceIdWaitOptions = {}
+  }: FaceIdWaitOptions = {},
+  heldUntil?: string
 ): Promise<Exclude<FaceIdResult, { status: "unavailable" }>> {
   const endMs = now().getTime() + waitMs;
   let current = now();
@@ -152,10 +163,27 @@ export async function waitForFaceId(
     throw notDone(`no Face ID check ${id}.`);
   }
   let settled = faceIdOutcomeOf(d, current);
+  let releaseAt = heldUntil === undefined ? undefined : Date.parse(heldUntil);
   while (settled === undefined && current.getTime() < endMs) {
     const remaining = endMs - current.getTime();
-    await sleep(Math.min(pollMs, remaining));
+    const untilRelease =
+      releaseAt === undefined ? remaining : releaseAt - current.getTime();
+    await sleep(Math.max(0, Math.min(pollMs, remaining, untilRelease)));
     current = now();
+    if (releaseAt !== undefined && current.getTime() >= releaseAt) {
+      releaseAt = undefined;
+      await recordDeliveredIfPending(
+        id,
+        { rules: ["face id"], verdict: "deliver" },
+        current
+      ).catch((e: unknown) =>
+        log("agent-service.gate", {
+          ...errorOf(e),
+          ok: false,
+          requestForOwner: id,
+        })
+      );
+    }
     d = readSubmittedRequestById(id, current);
     if (!d) {
       throw notDone(`no Face ID check ${id}.`);
@@ -208,10 +236,10 @@ export async function requestOwnerFaceId(
   if (!hasPhone()) {
     return { status: "unavailable", why: NO_PAIRED_PHONE_WHY };
   }
-  const { deepLink, id } = await caller.submitFaceIdRequest(
+  const { deepLink, heldUntil, id } = await caller.submitFaceIdRequest(
     faceIdRequestOf(reason, doorLineOf(caller), now())
   );
-  const outcome = await waitForFaceId(id, opts);
+  const outcome = await waitForFaceId(id, opts, heldUntil);
   return outcome.status === "pending" && deepLink !== undefined
     ? { ...outcome, deepLink }
     : outcome;

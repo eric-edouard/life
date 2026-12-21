@@ -308,11 +308,17 @@ export type MainSessionLine =
   | { kind: "words"; text: string }
   | { block: unknown; kind: "block"; type: BlockKind }
   | { kind: "reaction"; with: string }
+  /** A Face ID check (`request_owner_face_id`) his phone confirms inline: its card's `ref` and `cardVersion`, answered only from this entry while it is on screen. */
+  | { cardVersion: string; kind: "face_id"; ref: string }
   | { answer: MainSessionAnswer; kind: "answer" };
+/** The connector's mark, on its loopback POST to the main session, of an ask typed in his phone's Ask Life (phone claim, not Siri). */
+export const IN_APP_HEADER = "life-in-app";
+
 /** Each kind of line, once: a kind added to `MainSessionLine` without its entry here does not compile. */
 const LINES: Record<MainSessionLine["kind"], true> = {
   answer: true,
   block: true,
+  face_id: true,
   reaction: true,
   status: true,
   step: true,

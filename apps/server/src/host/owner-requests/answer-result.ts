@@ -286,9 +286,15 @@ const saidOf = (
     a.until ?? null,
   ]);
 
-/** The open request `ref` his answer goes to: his open typed card from the card itself (it is in no inbox, `agentQuestionsNow`'s default), any other from his inbox. */
+/**
+ * The open request `ref` his answer goes to: his open typed card and a Face ID check (held off his inbox while his
+ * phone's Ask Life confirms it inline) from the card itself (`agentQuestionsNow`'s default), any other from his inbox.
+ */
 const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
-  known && isOwnerComposedMessage(known) && known.state === "open"
+  known &&
+  ((isOwnerComposedMessage(known) && known.state === "open") ||
+    (known.options.some((o) => o.verifiesOwner === true) &&
+      (known.state === "open" || known.state === "held")))
     ? {
         ...agentQuestionCheckOf(known, readAccessStatuses()),
         confirm: [],

@@ -5,18 +5,23 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { shortNameOf } from "../../agent-service-reads/move-read";
+import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-owner";
+import { FACE_ID_INLINE_GRACE_MS } from "../../host/owner-requests/face-id-check";
 import { sendCardOnHisAsk } from "../../host/owner-requests/send-on-his-ask";
 import { askedOrRecentMailWarningOf } from "../../memory/owner-requests/owner-request-preview";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { locate } from "../../memory/units/quote-check";
 import {
   askLifeRefOf,
   changedOn,
+  faceIdInAppOf,
   hisWordsIn,
   hisWordsOfThisTurn,
   isSpokenWords,
@@ -100,18 +105,30 @@ export function agentToolCallerOf(
         );
         return { id };
       }
+      // Typed in his phone's Ask Life: its live answer confirms it inline; the card stays off his thread and unpushed for a grace.
+      const inApp = faceIdInAppOf(agentService, turn?.id);
+      const heldUntil = inApp
+        ? new Date(clock().getTime() + FACE_ID_INLINE_GRACE_MS).toISOString()
+        : undefined;
       const { id } = await submitOwnerRequest(
         OWNER_ASKER,
         ask,
         undefined,
         undefined,
-        { verifiesOwner: true }
+        {
+          verifiesOwner: true,
+          ...(heldUntil === undefined ? {} : { faceIdHeldUntil: heldUntil }),
+        }
       );
       acted({
         kind: "requestForOwner",
         requestForOwner: id,
       });
-      return { id };
+      const asked = inApp ? readSubmittedRequestById(id) : undefined;
+      if (inApp && asked) {
+        inApp(id, agentQuestionVersionOf(asked));
+      }
+      return heldUntil === undefined ? { id } : { heldUntil, id };
     },
     submitRequestForOwner: requestSubmitterOf({
       addedTo: (asked, settled): Record<string, unknown> => {

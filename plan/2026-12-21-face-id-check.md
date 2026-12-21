@@ -91,3 +91,6 @@ His comment after #4269 landed (21 Dec 2026): the card is right for async, but a
 - Checks: server test that a phone Ask Life turn's call streams the `face_id` line with the right `ref` and holds the push
   inside the grace; a voice ask still pushes at once. Kit tests for the line's decoding and the row's state machine. One
   simulator run of the flow (enrolled match, non-match, cancel then Try again), light and dark, iPhone 18 and Duo.
+- Built: the card is asked held (`face id inline`, `faceIdHeldUntil`) and the tool's wait delivers it once the grace
+  passes; the answer path reads a Face ID check from the card itself, held too, so the `face_id` line carries its
+  `cardVersion`. The phone's glyph follows `LAContext.biometryType` (his addition: Face ID or Touch ID).

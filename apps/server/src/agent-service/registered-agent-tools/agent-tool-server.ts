@@ -28,7 +28,11 @@ import {
 import { localAdmission } from "../../host/connector/local-key";
 import type { LifeServer } from "../../host/http/mcp-tool";
 import type { MainSessionLine } from "../../wire/main-session-wire";
-import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
+import {
+  IN_APP_HEADER,
+  isAskOf,
+  MainSessionAsk,
+} from "../../wire/main-session-wire";
 import {
   askLife,
   keepMainSession,
@@ -129,6 +133,10 @@ async function mainSessionFetch(
         }
       };
       const { matter, siri } = ask.data;
+      const inApp =
+        req.headers.get(IN_APP_HEADER) === "1" && !siri
+          ? { inApp: true as const }
+          : {};
       say({
         // Every ask goes through Ask Life: on a matter screen, with files, or handed over by Siri (his words, his 19 Dec 2026 ruling).
         answer:
@@ -137,8 +145,12 @@ async function mainSessionFetch(
             : await askLife(
                 agentService,
                 matter
-                  ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
-                  : ask.data,
+                  ? {
+                      ...ask.data,
+                      ...inApp,
+                      screen: ask.data.screen ?? { open: matter },
+                    }
+                  : { ...ask.data, ...inApp },
                 say,
                 left.signal
               ),

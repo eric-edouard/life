@@ -14,7 +14,11 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../../wire/main-session-wire";
-import { isAskOf, MainSessionAskFields } from "../../../wire/main-session-wire";
+import {
+  IN_APP_HEADER,
+  isAskOf,
+  MainSessionAskFields,
+} from "../../../wire/main-session-wire";
 import {
   changeRegisteredAgent,
   RegisteredAgentChange,
@@ -53,7 +57,8 @@ export async function askLifeMainSession(
   ask: MainSessionAsk,
   report: (line: MainSessionLine) => void,
   url = MAIN_SESSION_URL,
-  left?: AbortSignal
+  left?: AbortSignal,
+  isInApp = false
 ) {
   const why = off("agentService");
   if (why) {
@@ -66,7 +71,10 @@ export async function askLifeMainSession(
   try {
     res = await fetch(url, {
       body: JSON.stringify(ask),
-      headers: { authorization: `Bearer ${localKey()}` },
+      headers: {
+        authorization: `Bearer ${localKey()}`,
+        ...(isInApp ? { [IN_APP_HEADER]: "1" } : {}),
+      },
       method: "POST",
       // His phone going ends the relay, never the turn: the agent service then notifies him of the answer.
       signal: left,
@@ -201,7 +209,8 @@ export const AGENT_TOOLS = [
         { ...ask, key: call.answerKey },
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,
-        call.left
+        call.left,
+        call.isHisPhone === true && ask.siri !== true
       );
       if (
         call.isHisPhone &&

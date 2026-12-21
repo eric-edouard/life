@@ -105,12 +105,12 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(RequestForOwner.DoneSeen.State.self))
     // Ask Life's wire: the kinds the session sends; the phone reads `MainSessionLine` and `MainSessionResult`, and drops any other.
     let wire = try source("wire/main-session-wire.ts")
-    let sent = Set(wire.matches(of: /kind: "([a-zA-Z]+)"/).map { String($0.output.1) })
+    let sent = Set(wire.matches(of: /kind: "([a-zA-Z_]+)"/).map { String($0.output.1) })
     #expect(
         sent == [
             "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "requestForOwner",
             "fix",
-            "agent", "setting", "status",
+            "agent", "setting", "status", "face_id",
         ])
     #expect(try quoted("wire/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))

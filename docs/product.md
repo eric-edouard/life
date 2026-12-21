@@ -212,6 +212,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   notification one-tap and never queues offline; tapping it in the iPhone app runs Face ID (passcode fallback) and
   answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android carries no biometric code and
   gets the server's refusal ("Confirm on your iPhone.").
+- Asked during his own Ask Life ask typed on his phone (not spoken, not Siri, not a worker's), the check is confirmed in
+  place on the live answer instead (his pick of 21 Dec 2026, auto-prompt): Life streams a `face_id` line with the card's
+  `ref` and `cardVersion`, and the row reads "Confirming it's you" beside the device's own glyph (Face ID, Touch ID or
+  Optic ID, a lock with none) pulsing softly while the system sheet opens at once, no tap, only while the app is
+  active. Passed, the glyph becomes a tick, "Verified", and the row fades after about 0.8 s as the answer streams; not
+  recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
+  it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
+  pushed as above.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout

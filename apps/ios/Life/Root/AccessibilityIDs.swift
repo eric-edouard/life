@@ -11,6 +11,9 @@ enum AID {
 
     // The Messaging tab (`MessagingTab`): its tab bar item, its chat list, each chat's row and a chat's page
     static let lifeTab = "life.tab"
+    /// The Face ID check confirmed in place on a live answer: its line and its Try again.
+    static let faceIDLine = "thread.faceID"
+    static let faceIDTryAgain = "thread.faceID.tryAgain"
     static let inboxTab = "inbox.tab"
     static let messagingTab = "messaging.tab"
     static let messagingList = "messaging.list"

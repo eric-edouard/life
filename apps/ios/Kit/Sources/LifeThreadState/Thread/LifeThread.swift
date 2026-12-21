@@ -75,6 +75,8 @@ public final class LiveAnswer {
     public var words: [String] = []
     /// The next words begin a separate run, leaving earlier public updates in place.
     public var isPastStep = false
+    /// A Face ID check this answer confirms in place, once Life asked one.
+    public var faceID: InlineFaceID?
     public init() {}
 }
 
@@ -977,6 +979,10 @@ public final class LifeThread {
             answer.words[answer.words.count - 1] += text
         case .block: answer.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
+        // One check per card: a replayed line keeps the row where it is.
+        case .faceID(let ref, let cardVersion) where answer.faceID?.ref != ref:
+            answer.faceID = InlineFaceID(ref: ref, cardVersion: cardVersion)
+        case .faceID: break
         }
     }
 

@@ -221,6 +221,8 @@ interface Held {
   silent: true;
   /** Internal to `request_owner_face_id`: permits a `verifiesOwner` option and delivers it immediately so it pushes right away. */
   verifiesOwner: true;
+  /** With `verifiesOwner`, asked while his phone's Ask Life shows it inline: held (no push, not in his thread) until this instant. */
+  faceIdHeldUntil: string;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -382,6 +384,7 @@ async function submitRequestForOwner(
     assignment,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     checkAgent = async (): Promise<AgentChecks> => ({}),
+    faceIdHeldUntil,
     prefer,
     seen = cardsSeenNow(),
     seenUpTo,
@@ -515,7 +518,7 @@ async function submitRequestForOwner(
         ...(typed || silent
           ? [silentDeliveryOf(id, at)]
           : verifiesOwner
-            ? [faceIdDeliveryOf(id, at)]
+            ? [faceIdDeliveryOf(id, at, faceIdHeldUntil)]
             : []),
       ]);
     claim(subject, matter?.id, id, claims, write);
@@ -556,15 +559,26 @@ const silentDeliveryOf = (id: string, at: string): Delivered => ({
   verdict: "deliver",
 });
 
-/** Immediate (pushed) delivery of a Face ID check `id` at its ask (`at`), so an agent waiting in-turn is never held by the gate. */
-const faceIdDeliveryOf = (id: string, at: string): Delivered => ({
+/**
+ * A Face ID check `id`'s delivery at its ask (`at`): immediate (pushed), so an agent waiting in-turn is never held by the
+ * gate; or, shown inline in his phone's Ask Life, held unseen until `heldUntil` (`request_owner_face_id` delivers it then).
+ */
+const faceIdDeliveryOf = (
+  id: string,
+  at: string,
+  heldUntil?: string
+): Delivered => ({
   at,
   id,
   kind: "delivered",
-  rules: ["face id"],
   schemaVersion: OWNER_REQUESTS_VERSION,
-  verdict: "deliver",
+  ...(heldUntil === undefined
+    ? { rules: ["face id"], verdict: "deliver" as const }
+    : { rules: [FACE_ID_INLINE], until: heldUntil, verdict: "hold" as const }),
 });
+
+/** The rule of a Face ID check held while his phone's Ask Life confirms it inline. */
+export const FACE_ID_INLINE = "face id inline";
 
 /** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards a merge or a redraft withdraws. */
 function logAsked(

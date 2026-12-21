@@ -335,6 +335,7 @@ private struct EntryView: View {
                     AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
                         .disabled(true).allowsHitTesting(false)
                 }
+                InlineFaceIDRow(live: live)
                 if live.stage == .reconnecting || live.stage == .offline
                     || ((words.isEmpty || live.isPastStep) && thread.activityID == entry.id)
                 {

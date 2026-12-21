@@ -43,6 +43,8 @@ export interface TurnState {
   isStopped?: boolean;
   /** His words are what he tapped (`MainSessionAsk.tap`). */
   isTap: boolean;
+  /** The turn's ask was typed in his phone's Ask Life (`Ask.inApp`): its live answer can confirm Face ID inline. */
+  isInApp?: boolean;
   say: (l: MainSessionLine) => void;
   /**
    * His words of the ask, then of each ask steered into its turn, each with that ask's durable scope (`askScopeOf`) and
@@ -322,6 +324,29 @@ export const entryOfTurn = (
   turn: number | undefined
 ) =>
   turn === undefined ? undefined : turnsIn(agentService.db).get(turn)?.entry;
+
+/**
+ * How main session turn `turn` tells his phone's live answer to confirm a Face ID check inline (a `face_id` line with
+ * its card's `ref` and `cardVersion`), when its ask was typed in his phone's Ask Life and the turn still runs; else undefined. Code alone:
+ * no model chooses it. A line that fails to go never breaks the turn (the card's push follows its grace).
+ */
+export function faceIdInAppOf(
+  agentService: AgentService,
+  turn: number | undefined
+): ((ref: string, cardVersion: string) => void) | undefined {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (state?.isInApp !== true || state.isStopped === true) {
+    return undefined;
+  }
+  return (ref, cardVersion) => {
+    try {
+      state.say({ cardVersion, kind: "face_id", ref });
+    } catch {
+      // His phone went: the held card pushes once its grace ends.
+    }
+  };
+}
 
 /** Life's eyes on his words of main session turn `turn`: work handed on from them. */
 export function eyesOn(agentService: AgentService, turn: number | undefined) {

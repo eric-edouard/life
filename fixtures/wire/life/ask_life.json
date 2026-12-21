@@ -28,6 +28,11 @@
     "with": "👀"
   },
   {
+    "cardVersion": "0000000000000001",
+    "kind": "face_id",
+    "ref": "dec_000000000001"
+  },
+  {
     "answer": {
       "acts": [
         {
