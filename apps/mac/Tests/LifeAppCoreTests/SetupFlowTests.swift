@@ -310,6 +310,44 @@ struct SetupReplayGateway: WebAddressGateway {
         await pendingPicker.pick()
         #expect(pendingPicker.phase == .later)
         #expect(pendingPicker.pendingName == "garden")
+
+        // Temporary refusal ("too many requests") where the server retains pendingName refreshes and stays out of `.picking`.
+        let tempRefusedGateway = SetupReplayGateway(
+            name: nil,
+            lines: [],
+            changeLines: [.refused(why: "too many requests")],
+            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            readyAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            canChange: true,
+            pendingName: "garden"
+        )
+        let tempRefusedPicker = WebAddressPicker(supervisor: replay.supervisor) { tempRefusedGateway }
+        await tempRefusedPicker.read()
+        tempRefusedPicker.pickOwn()
+        tempRefusedPicker.name = "garden"
+        await tempRefusedPicker.pick()
+        #expect(tempRefusedPicker.phase == .later)
+        #expect(tempRefusedPicker.pendingName == "garden")
+        #expect(tempRefusedPicker.refused == "too many requests")
+
+        // Definitive refusal ("name not free") where the server clears pendingName returns cleanly to `.picking`.
+        let defRefusedGateway = SetupReplayGateway(
+            name: nil,
+            lines: [],
+            changeLines: [.refused(why: "name not free")],
+            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            readyAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            canChange: true,
+            pendingName: nil
+        )
+        let defRefusedPicker = WebAddressPicker(supervisor: replay.supervisor) { defRefusedGateway }
+        await defRefusedPicker.read()
+        defRefusedPicker.pickOwn()
+        defRefusedPicker.name = "taken"
+        await defRefusedPicker.pick()
+        #expect(defRefusedPicker.phase == .picking)
+        #expect(defRefusedPicker.pendingName == nil)
+        #expect(defRefusedPicker.refused == "name not free")
     }
 
     @Test("d5-agents-off-never-claims-ready: disabled agent service stays notReady even with a signed-in Claude row")

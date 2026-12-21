@@ -202,6 +202,7 @@ public final class WebAddressPicker {
                 phase = .later
                 return
             }
+            var gotRefused = false
             await status.changeWebAddress(name) { [self] line in
                 switch line {
                 case .stage(let s): passed.insert(s)
@@ -214,7 +215,7 @@ public final class WebAddressPicker {
                     phase = .ready(address: address)
                 case .waiting: phase = .waiting
                 case .refused(let why):
-                    requestedRenameAddress = nil
+                    gotRefused = true
                     refused = why
                     check = .none
                     phase = .picking
@@ -222,7 +223,17 @@ public final class WebAddressPicker {
                 }
             }
             if phase == .making { phase = .later }
-            if phase == .later { await read() }
+            if phase == .later || gotRefused {
+                await read()
+                if gotRefused {
+                    if pendingName != nil {
+                        // Temporary refusal (e.g. "too many requests") retains pendingName on the server.
+                        phase = .later
+                    } else {
+                        requestedRenameAddress = nil
+                    }
+                }
+            }
             return
         }
         requestedRenameAddress = nil
