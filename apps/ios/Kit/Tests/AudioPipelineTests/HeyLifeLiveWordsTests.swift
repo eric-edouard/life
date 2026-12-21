@@ -3,16 +3,20 @@ import Foundation
 import Synchronization
 import Testing
 
-// A "Hey Life" ask's live words, with made-up pages: one second of 20 ms packets each.
+// A "Hey Life" ask's live words, with made-up pages: 20 ms packets each.
 
 private let wakeAt = Date(timeIntervalSince1970: 1_800_000_000)
 private let second = Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 50)
+
+private func packets(count: Int, marker: UInt8 = 0xFE) -> [Data] {
+    Array(repeating: Data([0xF8, 0xFF, marker]), count: count)
+}
 
 private final class Hearings: Sendable {
     struct Hearing: Equatable { var bytes: Int, from: Date, to: Date }
     let heard = Mutex<[Hearing]>([])
     let words = Mutex<[(String, UUID)]>([])
-    let answer = Mutex<HeyLifeLiveWords.Heard>(.words("Book a table"))
+    let answer = Mutex<HeyLifeLiveWords.Heard>(.words("Hey Life, book a table"))
 
     var hear: HeyLifeLiveWords.Hear {
         { [self] ogg, from, to in
@@ -33,57 +37,241 @@ private final class Hearings: Sendable {
     }
 }
 
-/// A page received `at` seconds after the wake, its pendant stamp `lag` seconds before its receipt less its length.
-private func page(_ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval = 0) {
+/// A 1 s page received `at` seconds after the wake, its pendant stamp `lag` seconds before its receipt less its length.
+private func page(
+    _ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval = 0,
+    packetCount: Int = 50, pageIndex: UInt64? = nil
+) {
+    let duration = Double(packetCount) * 0.02
     let received = wakeAt.addingTimeInterval(at)
-    let stamped = received.addingTimeInterval(-1 - lag)
+    let stamped = received.addingTimeInterval(-duration - lag)
     words.observe(
-        packets: second, deviceTimeMillis: Int64(stamped.timeIntervalSince1970 * 1000), receivedAt: received)
+        packets: packets(count: packetCount),
+        deviceTimeMillis: Int64((stamped.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: received,
+        pageIndex: pageIndex)
 }
 
 @Test func anAskIsHeardWhileItListensThenOnceMoreThenNever() async throws {
     let live = HeyLifeLiveWords(every: .milliseconds(10))
     let hearings = Hearings()
     let ask = UUID()
-    page(live, at: 0.5)  // before any ask: not kept
+    // Page ending well before wake.start - 0.5 s: excluded from this ask.
+    page(live, at: -1.0, pageIndex: 1)
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
-    page(live, at: 1)
+    page(live, at: 1, pageIndex: 2)
     await hearings.reach(1)
     let first = try #require(hearings.heard.withLock { $0.first })
     #expect(first.from == wakeAt && first.to == wakeAt.addingTimeInterval(1))
-    #expect(hearings.words.withLock { $0.map(\.0) } == ["Book a table"])
+    #expect(hearings.words.withLock { $0.map(\.0) } == ["Hey Life, book a table"])
     #expect(hearings.words.withLock { $0.map(\.1) } == [ask])
     // No new frames, no new hearing.
     try await Task.sleep(for: .milliseconds(40))
     #expect(hearings.count == 1)
     // Listening ends with frames not heard yet: one last hearing of all of them, then nothing.
-    page(live, at: 2)
+    page(live, at: 2, pageIndex: 3)
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     await live.settled()
     #expect(hearings.count == 2)
     let last = try #require(hearings.heard.withLock { $0.last })
     #expect(last.bytes > first.bytes && last.to == wakeAt.addingTimeInterval(2))
-    page(live, at: 3)
+    page(live, at: 3, pageIndex: 4)
     try await Task.sleep(for: .milliseconds(40))
     #expect(hearings.count == 2)
 }
 
-@Test func theSameAskListeningAgainKeepsWhatItHeard() async throws {
+@Test func wholeShortQuestionInTriggeringPageIsSeededOnceTrimmedAndRetained() async throws {
+    let live = HeyLifeLiveWords(every: .seconds(5))  // long cadence proves seeded page hears immediately
+    let hearings = Hearings()
+    let ask = UUID()
+    // Triggering page spans [wakeAt - 1.20 s, wakeAt + 0.44 s] (82 packets = 1.64 s), received at wakeAt + 0.64 s.
+    let triggerStart = wakeAt.addingTimeInterval(-1.20)
+    let triggerReceived = wakeAt.addingTimeInterval(0.64)
+    live.observe(
+        packets: packets(count: 82),
+        deviceTimeMillis: Int64((triggerStart.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: triggerReceived,
+        pageIndex: 10)
+    // Asynchronous detection arrives after the triggering page was already observed.
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    // Calling follow again for the same listening ask must not re-seed or duplicate.
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    await hearings.reach(1)
+    let first = try #require(hearings.heard.withLock { $0.first })
+    // Trimmed to wake.start - 0.5 s = wakeAt - 0.50 s: drops first 35 packets (0.70 s), keeps 47 packets (0.94 s).
+    #expect(first.from == wakeAt.addingTimeInterval(-0.50))
+    #expect(first.to == triggerReceived)
+    #expect(hearings.count == 1)
+
+    // Listening stops; trigger audio remains retained for later verification and speech-end seeding.
+    live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
+    await live.settled()
+    let retained = try #require(live.retainedAudio(for: ask))
+    #expect(retained.packets.count == 47)
+    #expect(retained.audioStart == wakeAt.addingTimeInterval(-0.50))
+    #expect(retained.audioEnd == wakeAt.addingTimeInterval(0.44))
+    #expect(retained.from == wakeAt.addingTimeInterval(-0.50))
+    #expect(retained.to == triggerReceived)
+    let chunks = live.retainedChunks(since: wakeAt.addingTimeInterval(-0.50))
+    #expect(chunks.count == 1 && chunks[0].packets.count == 47)
+}
+
+@Test func packetTrimmingUsesActualPacketBoundsAndNeverRoundsAwayOverlap() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    // Page starts at wakeAt - 1.000 s (50 packets, 20 ms each).
+    // Wake starts at wakeAt + 0.010 s -> cutoff is wakeAt - 0.490 s, landing mid-packet [wakeAt - 0.500, wakeAt - 0.480).
+    let wakeMidPacket = wakeAt.addingTimeInterval(0.010)
+    let pageStart = wakeAt.addingTimeInterval(-1.000)
+    let pageReceived = wakeAt.addingTimeInterval(0.000)
+    live.observe(
+        packets: packets(count: 50),
+        deviceTimeMillis: Int64((pageStart.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: pageReceived,
+        pageIndex: 20)
+    live.follow(listening: ask, since: wakeMidPacket, hear: hearings.hear, words: hearings.said)
+    await hearings.reach(1)
+    let first = try #require(hearings.heard.withLock { $0.first })
+    // Packet 25 ([wakeAt - 0.500, wakeAt - 0.480)) is kept; `from` MUST be wakeAt - 0.500 (actual start),
+    // never rounded forward to cutoff wakeAt - 0.490 (which would hide dictation overlapping [-0.500, -0.490)).
+    #expect(first.from == wakeAt.addingTimeInterval(-0.500))
+    #expect(first.to == pageReceived)
+    let retained = try #require(live.retainedAudio(for: ask))
+    #expect(retained.packets.count == 25)
+    #expect(retained.audioStart == wakeAt.addingTimeInterval(-0.500))
+    live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
+    await live.settled()
+}
+
+@Test func delayedDetectionSeedsMultiplePreRollPagesAndDeduplicatesConcurrentDelivery() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    // Three live pages arrive before delayed wake detection fires.
+    page(live, at: 0.0, pageIndex: 30)  // [-1.0, 0.0) -> trimmed to [-0.5, 0.0) (25 packets)
+    page(live, at: 1.0, pageIndex: 31)  // [0.0, 1.0) -> kept (50 packets)
+    page(live, at: 2.0, pageIndex: 32)  // [1.0, 2.0) -> kept (50 packets)
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    // Concurrent duplicate delivery of already-seeded pages (both with and without pageIndex).
+    page(live, at: 1.0, pageIndex: 31)
+    page(live, at: 2.0, pageIndex: nil)
+    await hearings.reach(1)
+    try await Task.sleep(for: .milliseconds(35))
+    #expect(hearings.count == 1)
+    let retained = try #require(live.retainedAudio(for: ask))
+    #expect(retained.packets.count == 125)
+    #expect(retained.from == wakeAt.addingTimeInterval(-0.5))
+    #expect(retained.to == wakeAt.addingTimeInterval(2.0))
+    live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
+    await live.settled()
+}
+
+@Test func overlappingPagesAreDeduplicatedWithoutDuplicatingPackets() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    // Page 40 covers [wakeAt, wakeAt + 1.0), Page 41 overlaps [wakeAt + 0.6, wakeAt + 1.6).
+    live.observe(
+        packets: packets(count: 50),
+        deviceTimeMillis: Int64((wakeAt.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt.addingTimeInterval(1.0),
+        pageIndex: 40)
+    live.observe(
+        packets: packets(count: 50),
+        deviceTimeMillis: Int64((wakeAt.addingTimeInterval(0.6).timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt.addingTimeInterval(1.6),
+        pageIndex: 41)
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    await hearings.reach(1)
+    let retained = try #require(live.retainedAudio(for: ask))
+    // 50 + 30 non-overlapping packets = 80 packets (1.6 s), never 100 packets (2.0 s).
+    #expect(retained.packets.count == 80)
+    #expect(retained.audioStart == wakeAt)
+    #expect(abs(retained.audioEnd.timeIntervalSince(wakeAt.addingTimeInterval(1.6))) < 0.0001)
+    #expect(retained.from == wakeAt)
+    #expect(retained.to == wakeAt.addingTimeInterval(1.6))
+    live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
+    await live.settled()
+}
+
+@Test func volatilePreRollIsBoundedToFourSecondsAndExcludesHistoricalCatchUpAndUnboundedTimestamps() {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    // 1. Missing / implausible timestamp (before 2020-01-01): rejected.
+    live.observe(packets: second, deviceTimeMillis: 0, receivedAt: wakeAt, pageIndex: 1)
+    live.observe(packets: second, deviceTimeMillis: 1_000_000, receivedAt: wakeAt, pageIndex: 2)
+    // 2. Overflow timestamp: rejected.
+    live.observe(packets: second, deviceTimeMillis: Int64.max - 10, receivedAt: wakeAt, pageIndex: 3)
+    // 3. Unbounded future device clock (10 s ahead of receivedAt): rejected.
+    live.observe(
+        packets: second,
+        deviceTimeMillis: Int64((wakeAt.addingTimeInterval(10).timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt,
+        pageIndex: 4)
+    // 4. Historical catch-up page (20 s stale when received): excluded from pre-roll.
+    page(live, at: 0, lag: 20, pageIndex: 5)
+    #expect(live.preRollPacketCount() == 0)
+
+    // 5. Feed 8 seconds of live pages -> RAM buffer stays strictly capped at 4 s (200 packets).
+    for secondOffset in 1...8 {
+        page(live, at: Double(secondOffset), pageIndex: UInt64(10 + secondOffset))
+    }
+    #expect(live.preRollPacketCount() == 200)
+    let chunks = live.retainedChunks(since: wakeAt)
+    #expect(chunks.count == 1)
+    #expect(chunks[0].start == wakeAt.addingTimeInterval(4))
+    #expect(chunks[0].packets.count == 200)
+}
+
+@Test func resetAndDisableClearVolatilePreRollAndActiveAsk() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    page(live, at: 0.5, pageIndex: 50)
+    #expect(live.preRollPacketCount() == 50)
+
+    // Reset clears pre-roll across pairing/source/permission/capture changes.
+    live.reset()
+    #expect(live.preRollPacketCount() == 0)
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    try await Task.sleep(for: .milliseconds(35))
+    let noHearings = hearings.heard.withLock { $0.isEmpty }
+    #expect(noHearings)
+    #expect(live.retainedAudio(for: ask) == nil)
+
+    // Disabling clears both pre-roll and active ask and stops retaining new pages.
+    page(live, at: 1.0, pageIndex: 51)
+    await hearings.reach(1)
+    #expect(live.retainedAudio(for: ask) != nil)
+    live.setEnabled(false)
+    #expect(live.preRollPacketCount() == 0)
+    #expect(live.retainedAudio(for: ask) == nil)
+    page(live, at: 2.0, pageIndex: 52)
+    #expect(live.preRollPacketCount() == 0)
+    live.setEnabled(true)
+    page(live, at: 3.0, pageIndex: 53)
+    #expect(live.preRollPacketCount() == 50)
+}
+
+@Test func theSameAskListeningAgainKeepsWhatItHeardAndFollowUpPageDuringTranscribing() async throws {
     let live = HeyLifeLiveWords(every: .milliseconds(10))
     let hearings = Hearings()
     let ask = UUID()
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
-    page(live, at: 1)
+    page(live, at: 1, pageIndex: 60)
     await hearings.reach(1)
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     await live.settled()
-    // A later wake joined the ask: its words go on from all it heard, never from the new frames alone.
+    // A follow-up page arrives while the ask is transcribing (before onLevel re-arms listening).
+    page(live, at: 19, pageIndex: 61)
+    // Re-arming the same ask merges that follow-up page from pre-roll and keeps the opening words.
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
-    page(live, at: 20)
     await hearings.reach(2)
     let again = try #require(hearings.heard.withLock { $0.last })
-    #expect(again.from == wakeAt && again.to == wakeAt.addingTimeInterval(20))
+    #expect(again.from == wakeAt && again.to == wakeAt.addingTimeInterval(19))
     #expect(again.bytes > hearings.heard.withLock { $0[0].bytes })
+    let retained = try #require(live.retainedAudio(for: ask))
+    #expect(retained.packets.count == 100)
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     await live.settled()
 }
@@ -93,15 +281,17 @@ private func page(_ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval
     let hearings = Hearings()
     let (older, newer) = (UUID(), UUID())
     live.follow(listening: older, since: wakeAt, hear: hearings.hear, words: hearings.said)
-    page(live, at: 1)
+    page(live, at: 1, pageIndex: 70)
     await hearings.reach(1)
     let later = wakeAt.addingTimeInterval(60)
     live.follow(listening: newer, since: later, hear: hearings.hear, words: hearings.said)
-    page(live, at: 61)
+    page(live, at: 61, pageIndex: 71)
     await hearings.reach(2)
     let heard = try #require(hearings.heard.withLock { $0.last })
     #expect(heard.from == later && heard.bytes == hearings.heard.withLock { $0[0].bytes })
     #expect(hearings.words.withLock { $0.map(\.1) } == [older, newer])
+    #expect(live.retainedAudio(for: older) == nil)
+    #expect(live.retainedAudio(for: newer) != nil)
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     await live.settled()
 }
@@ -112,20 +302,20 @@ private func page(_ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval
     hearings.answer.withLock { $0 = .held }
     let ask = UUID()
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
-    page(live, at: 1)
+    page(live, at: 1, pageIndex: 80)
     await hearings.reach(1)
-    page(live, at: 2)
+    page(live, at: 2, pageIndex: 81)
     await hearings.reach(2)
     #expect(hearings.count == 2 && hearings.words.withLock { $0.isEmpty })
     hearings.answer.withLock { $0 = .stop }
-    page(live, at: 3)
+    page(live, at: 3, pageIndex: 82)
     await live.settled()
     #expect(hearings.count == 3)
     // Stopped: more frames, and even listening again, bring no more hearings.
-    page(live, at: 4)
+    page(live, at: 4, pageIndex: 83)
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
-    page(live, at: 5)
+    page(live, at: 5, pageIndex: 84)
     try await Task.sleep(for: .milliseconds(40))
     #expect(hearings.count == 3)
 }
@@ -135,9 +325,9 @@ private func page(_ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval
     let hearings = Hearings()
     live.follow(listening: UUID(), since: wakeAt, hear: hearings.hear, words: hearings.said)
     // A catch-up burst: pages received together, captured earlier; one from before the wake is not this ask's.
-    page(live, at: 10, lag: 30)
-    page(live, at: 10, lag: 8)
-    page(live, at: 10, lag: 7)
+    page(live, at: 10, lag: 30, pageIndex: 90)
+    page(live, at: 10, lag: 8, pageIndex: 91)
+    page(live, at: 10, lag: 7, pageIndex: 92)
     await hearings.reach(1)
     let heard = try #require(hearings.heard.withLock { $0.first })
     // `from` is the pendant's stamp (1 s after the wake), not the receipt less its length (9 s after); `to` the receipt.

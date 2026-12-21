@@ -206,7 +206,10 @@ final class CaptureStore {
     // MARK: Intents
 
     /// Asks the Pendant to pause. The outcome shows in `status.recording`: pending, then confirmed or failed.
-    func pause() async { await send(.pause) }
+    func pause() async {
+        heyLifeLiveWords.reset()
+        await send(.pause)
+    }
     func resume() async { await send(.resume) }
 
     enum RequestOutcome {
@@ -272,7 +275,8 @@ final class CaptureStore {
     func syncNow() async { await coordinator?.syncNow() }
 
     func beginExercise(_ exercise: VoiceExercise) async -> Bool {
-        await coordinator?.beginExercise(exercise) == true
+        heyLifeLiveWords.reset()
+        return await coordinator?.beginExercise(exercise) == true
     }
     /// While the app is in the foreground: a fallback cycle every few minutes. Returns when the calling task is
     /// cancelled. Background sync never relies on it: it follows the Pendant's own events.
@@ -298,6 +302,7 @@ final class CaptureStore {
         kind: DeviceKind? = nil, skippingTried: Bool = false, retrying id: UUID? = nil, beforeScan: () -> Void = {}
     ) async {
         guard !omiUpdate.holdsPairing else { return }
+        heyLifeLiveWords.reset()
         isPairing = true
         await askBluetooth()
         guard isPairing, !Task.isCancelled, !omiUpdate.holdsPairing else { return }
@@ -326,7 +331,10 @@ final class CaptureStore {
     }
 
     /// His pick among several pendants heard while pairing (`ConnectionState.choosing`).
-    func choosePendant(_ id: UUID) async { await coordinator?.choose(id) }
+    func choosePendant(_ id: UUID) async {
+        heyLifeLiveWords.reset()
+        await coordinator?.choose(id)
+    }
 
     enum ReplaceOutcome: Equatable {
         case replaced
@@ -353,6 +361,7 @@ final class CaptureStore {
 
     /// Forgets the pendant on this phone at once (Replace's "Replace now"): never its own pairing or its audio.
     func forgetPendant() async {
+        heyLifeLiveWords.reset()
         // Forget first: a buffered `.ready(old)` must not save the old pendant again. The kind stays until a pendant of
         // another model actually pairs (its slot moves then, not now).
         isPairing = true
@@ -391,6 +400,14 @@ final class CaptureStore {
 
     /// The app came forward: catch up now instead of waiting for the next cycle.
     func becameActive() async {
+        #if DEBUG
+            let isSimulated = scenario != nil
+        #else
+            let isSimulated = false
+        #endif
+        if isLive, !isSimulated, CBManager.authorization != .allowedAlways {
+            heyLifeLiveWords.reset()
+        }
         refreshPhoneFreeSpace()
         await refreshArchive()
         await refreshIncidents()
@@ -426,6 +443,7 @@ final class CaptureStore {
     // MARK: Wiring
 
     private func boot(_ transport: any PendantTransport, directory: URL, knownDevice: UUID?) {
+        heyLifeLiveWords.reset()
         let store: SourceStore
         do {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -442,7 +460,8 @@ final class CaptureStore {
             onLiveAudioPage: { [heyLifeShadow, heyLifeLiveWords] page in
                 heyLifeShadow.observe(page)
                 heyLifeLiveWords.observe(
-                    packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt)
+                    packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt,
+                    pageIndex: page.pageIndex)
             })
         self.transport = transport
         self.sourceStore = store
@@ -477,7 +496,7 @@ final class CaptureStore {
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`HeyLifeAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
     @ObservationIgnored let heyLifeShadow = HeyLifeShadowDetector()
-    @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords()
+    @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)
     @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
 
     private func receive(_ new: CaptureStatus, persistKnownDevice: Bool) {
@@ -494,6 +513,7 @@ final class CaptureStore {
             if case .ready = new.connection { catchUp = CatchUpProgress() }
         }
         if let lost = new.liveWordsLost(after: old) { onLiveWordsLost?(lost) }
+        resetLiveWordsIfNeeded(old: old, new: new)
         if new.connection != old.connection || new.isOmiLive != old.isOmiLive {
             heyLifeShadow.setConnection(
                 new.connection, kind: new.deviceKind, isOmiLive: new.isOmiLive, client: serverClient?())
@@ -549,6 +569,20 @@ final class CaptureStore {
         notifier.update(new, phoneFreeBytes: phoneFreeBytes, pagesWaitingOnOwner: pagesWaitingOnOwner)
         reportHealth()
         snapshots.publish(new)
+    }
+
+    private func resetLiveWordsIfNeeded(old: CaptureStatus, new: CaptureStatus) {
+        if new.connection != old.connection || new.deviceKind != old.deviceKind || new.isOmiLive != old.isOmiLive
+            || omiUpdate.state.isRunning
+        {
+            heyLifeLiveWords.reset()
+            return
+        }
+        guard new.recording != old.recording else { return }
+        switch new.recording {
+        case .paused, .pauseRequested, .failed: heyLifeLiveWords.reset()
+        case .unknown, .recording, .resumeRequested: break
+        }
     }
 
     /// Stores the battery level when it or what the Pendant was doing changed, then learns the drain again.
@@ -657,6 +691,7 @@ final class CaptureStore {
 
         /// Swaps in a fresh simulated Pendant with its own throwaway source store.
         func use(_ scenario: FakeScenario) {
+            heyLifeLiveWords.reset()
             run?.cancel()
             self.scenario = scenario
             status = CaptureStatus()

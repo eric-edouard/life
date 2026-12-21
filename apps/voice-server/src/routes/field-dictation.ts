@@ -1,4 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
+import { wakeAnchoredTextOf } from "@life/server/src/core/wake-words";
 
 import type { MacSocket } from "../mac/index";
 import type { Services } from "../services";
@@ -54,11 +55,13 @@ const COMPOSER_REMOTE_DESCRIPTION =
   "Final recording only (no live preview). Device token only.";
 
 const HEY_LIFE_DESCRIPTION =
-  "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (the wake to the " +
-  "newest frame), heard as a preview by the Mac's local Parakeet, never MAI. The real ask still comes the normal " +
-  "way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the " +
-  "Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 " +
-  "`transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.";
+  "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the " +
+  "wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text " +
+  "before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty " +
+  "`text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) " +
+  "while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for " +
+  "fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. " +
+  "Device token only.";
 
 // How long a preview waits for the Mac's fresh proof (`requestProof`): a round trip on a live socket.
 const PROOF_WAIT_MS = 1000;
@@ -205,7 +208,11 @@ export function dictationRoutes({
           shortOggSecondsOf(bytes)
         )) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
       if ("text" in said) {
-        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
+        return c.json(
+          { text: wakeAnchoredTextOf(said.text) ?? "" },
+          HTTP_OK,
+          NOT_KEPT
+        );
       }
       return c.json(said, STATUS[said.error], NOT_KEPT);
     }

@@ -5327,7 +5327,7 @@
     },
     "/dictation/hey-life": {
       "post": {
-        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (the wake to the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
+        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (trimmed to the wake pre-roll through the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. Any text before the matched greeting is stripped, and an absent, clipped, or bare greeting withholds text (returns empty `text`). The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
         "parameters": [
           {
             "schema": {

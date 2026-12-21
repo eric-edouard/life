@@ -223,11 +223,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
         capture.onShortPress = { [sync] press in sync.pressTriggered(press) }
-        sync.onHeyLifeSwitch = { [capture] enabled, threshold, modelSha, client in
+        sync.onHeyLifeSwitch = { [capture, weak sync] enabled, threshold, modelSha, client in
             capture.heyLifeShadow.setEnabled(enabled, threshold: threshold, modelSha: modelSha, client: client)
+            capture.heyLifeLiveWords.setEnabled(enabled && (sync?.feed.switches?.transcription ?? false))
         }
         sync.onHeyLifePairingReset = { [capture] in
             capture.heyLifeShadow.resetForPairingChange()
+            capture.heyLifeLiveWords.setEnabled(false)
         }
         capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in

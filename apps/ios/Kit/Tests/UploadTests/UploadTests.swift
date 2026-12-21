@@ -101,6 +101,7 @@ final class RebuildServer: URLProtocol {
         var held = #"{"handedOver":true,"blocks":[]}"#
         var backup = #"{"packs":[]}"#
         var feed = #"{"cursor":"1","more":false}"#
+        var heyLifeWords = #"{"text":"Hey Life, check my flights"}"#
         var failures: [String: [Int]] = [:]
         /// The code a 409 answers with.
         var conflict = "held"
@@ -126,7 +127,7 @@ final class RebuildServer: URLProtocol {
     static func waitForRequest(_ host: String, _ method: String, _ path: String) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let arrived: Bool = hosts.withLock { hosts in
-                let seen = hosts[host]?.requests.contains { $0.method == method && $0.path == path } == true
+                let seen = hosts[host]?.requests.contains { $0.method == method && $0.path.hasPrefix(path) } == true
                 if !seen {
                     hosts[host, default: .init()].arrivalWaiters["\(method) \(path)", default: []].append(continuation)
                 }
@@ -163,32 +164,38 @@ final class RebuildServer: URLProtocol {
         let method = request.httpMethod ?? "GET"
         let body = requestBody(request)
         let sha = request.value(forHTTPHeaderField: "X-Content-Sha256")
-        let (hold, arrivals): (Bool, [CheckedContinuation<Void, Never>]) = Self.hosts.withLock { hosts in
+        let (holdKey, arrivals): (String?, [CheckedContinuation<Void, Never>]) = Self.hosts.withLock { hosts in
             hosts[host, default: Host()].requests.append((method, path, body, sha, request.url?.query))
-            return (
-                hosts[host]?.holds.contains(path) == true,
-                hosts[host]?.arrivalWaiters.removeValue(forKey: "\(method) \(path)") ?? []
-            )
+            let matchedHold = hosts[host]?.holds.first { path.hasPrefix($0) }
+            let keys =
+                hosts[host]?.arrivalWaiters.keys.filter { key in
+                    key.hasPrefix("\(method) ") && path.hasPrefix(String(key.dropFirst(method.count + 1)))
+                } ?? []
+            var waiting: [CheckedContinuation<Void, Never>] = []
+            for key in keys {
+                waiting.append(contentsOf: hosts[host]?.arrivalWaiters.removeValue(forKey: key) ?? [])
+            }
+            return (matchedHold, waiting)
         }
         arrivals.forEach { $0.resume() }
-        guard hold else { answer(host, path, method); return }
+        guard let holdKey else { answer(host, path, method); return }
         // URLProtocol isn't Sendable; this one is touched again only once the hold releases.
         nonisolated(unsafe) let server = self
         let resume: @Sendable () -> Void = { DispatchQueue.global().async { server.answer(host, path, method) } }
         let stillHeld: Bool = Self.hosts.withLock { hosts in
-            guard hosts[host]?.holds.contains(path) == true else { return false }
-            hosts[host]?.holdWaiters[path, default: []].append(resume)
+            guard hosts[host]?.holds.contains(holdKey) == true else { return false }
+            hosts[host]?.holdWaiters[holdKey, default: []].append(resume)
             return true
         }
         if !stillHeld { resume() }
     }
 
     private func answer(_ host: String, _ path: String, _ method: String) {
-        let (failure, held, feed, backup, conflict) = Self.hosts.withLock { hosts in
+        let (failure, held, feed, backup, heyLifeWords, conflict) = Self.hosts.withLock { hosts in
             let failure = hosts[host]?.failures[path]?.first
             if failure != nil { hosts[host]?.failures[path]?.removeFirst() }
             let host = hosts[host] ?? Host()
-            return (failure, host.held, host.feed, host.backup, host.conflict)
+            return (failure, host.held, host.feed, host.backup, host.heyLifeWords, host.conflict)
         }
         if failure == 0 { client!.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
         let status = failure ?? 200
@@ -203,6 +210,8 @@ final class RebuildServer: URLProtocol {
             answer = feed
         } else if method == "GET", path.hasPrefix("/backup/") {
             answer = backup
+        } else if method == "POST", path == "/dictation/hey-life" {
+            answer = heyLifeWords
         } else {
             answer = "{}"
         }

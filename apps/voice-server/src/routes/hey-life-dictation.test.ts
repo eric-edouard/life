@@ -37,7 +37,12 @@ const world = async (
     durationSeconds: SECONDS,
     models: {},
     turns: [],
-    words: [spokenWord(0, "Book"), spokenWord(1, "a table")],
+    words: [
+      spokenWord(0, "Hey"),
+      spokenWord(0.3, "Life,"),
+      spokenWord(0.8, "book"),
+      spokenWord(1.2, "a table"),
+    ],
   };
   setSwitches(env.db, { heyLife: true });
   try {
@@ -51,11 +56,11 @@ const world = async (
 const postPreview = (
   services: ReturnType<typeof speechServices>,
   mac: Partial<ReturnType<typeof speechServices>["mac"]> = {},
-  to = TO
+  { from = FROM, to = TO }: { from?: string; to?: string } = {}
 ): Promise<Response> =>
   Promise.resolve(
     createApp({ ...services, mac: { ...services.mac, ...mac } }).request(
-      `/dictation/hey-life?from=${FROM}&to=${to}`,
+      `/dictation/hey-life?from=${from}&to=${to}`,
       {
         body: new Blob([pendantOgg(SECONDS).slice()]),
         headers: {
@@ -68,13 +73,91 @@ const postPreview = (
   );
 
 describe("Hey Life live words", (): void => {
-  it("hears the pendant's words as a local preview", async (): Promise<void> => {
+  it("hears the pendant's words anchored at the matched greeting as a local preview", async (): Promise<void> => {
     await world(async (_, speech, services): Promise<void> => {
       const res = await postPreview(services);
       expect(res.status).toBe(HTTP_OK);
-      expect(await res.json()).toStrictEqual({ text: "Book a table" });
+      expect(await res.json()).toStrictEqual({
+        text: "Hey Life, book a table",
+      });
       expect(speech.previews).toStrictEqual([true]);
       expect(speech.priorities).toStrictEqual(["interactive"]);
+    });
+  });
+
+  it("strips owner and guest preambles before the matched greeting and keeps later follow-up sentences", async (): Promise<void> => {
+    await world(async (_, speech, services): Promise<void> => {
+      // Owner preamble before the matched greeting + follow-up sentence after it.
+      speech.heard = {
+        durationSeconds: SECONDS,
+        models: {},
+        turns: [],
+        words: [
+          spokenWord(0, "Sure,"),
+          spokenWord(0.2, "see you at five."),
+          spokenWord(0.6, "Hey"),
+          spokenWord(0.8, "Life,"),
+          spokenWord(1.1, "check my calendar."),
+          spokenWord(1.8, "Also remind me to buy milk."),
+        ],
+      };
+      const ownerRes = await postPreview(services);
+      expect(ownerRes.status).toBe(HTTP_OK);
+      expect(await ownerRes.json()).toStrictEqual({
+        text: "Hey Life, check my calendar. Also remind me to buy milk.",
+      });
+
+      // Guest preamble containing a misheard "hey live" before the real "Hey Life".
+      speech.heard = {
+        durationSeconds: SECONDS,
+        models: {},
+        turns: [],
+        words: [
+          spokenWord(0, "Watch that hey live stream."),
+          spokenWord(0.7, "Hey"),
+          spokenWord(0.9, "Life,"),
+          spokenWord(1.2, "what time is it?"),
+        ],
+      };
+      const guestRes = await postPreview(services);
+      expect(guestRes.status).toBe(HTTP_OK);
+      expect(await guestRes.json()).toStrictEqual({
+        text: "Hey Life, what time is it?",
+      });
+    });
+  });
+
+  it("withholds unanchored prefixes on clipped, absent, misheard, or bare greetings", async (): Promise<void> => {
+    await world(async (_, speech, services): Promise<void> => {
+      const cases = [
+        // Clipped greeting ("Hey" cut off) with guest/owner preamble.
+        [
+          spokenWord(0, "Tell Sam the code."),
+          spokenWord(0.6, "Life,"),
+          spokenWord(0.9, "check my calendar"),
+        ],
+        // Absent greeting.
+        [spokenWord(0, "Book"), spokenWord(1, "a table")],
+        // Misheard greeting ("Hey Live").
+        [
+          spokenWord(0, "Hey"),
+          spokenWord(0.3, "Live,"),
+          spokenWord(0.8, "book a table"),
+        ],
+        // Bare greeting with no words after it yet (must not enable Send).
+        [spokenWord(0, "See you later."), spokenWord(0.6, "Hey Life.")],
+      ];
+      for (const words of cases) {
+        speech.heard = {
+          durationSeconds: SECONDS,
+          models: {},
+          turns: [],
+          words,
+        };
+        const res = await postPreview(services);
+        expect(res.status).toBe(HTTP_OK);
+        expect(await res.json()).toStrictEqual({ text: "" });
+      }
     });
   });
 
@@ -88,25 +171,44 @@ describe("Hey Life live words", (): void => {
     });
   });
 
-  it("holds audio a dictation to the Mac touches", async (): Promise<void> => {
+  it("allows audio when Mac dictation ended before the retained stretch and holds overlapping dictation", async (): Promise<void> => {
     await world(async (env, speech, services): Promise<void> => {
+      // Dictation ended 2 s before the retained audio's `from` (past the 1 s quiet slack).
       addQuietRange(env.db, {
-        endedAt: "2026-01-05T10:00:02.000Z",
-        id: "q1",
+        endedAt: "2026-01-05T09:59:58.000Z",
+        id: "q-before",
         source: "com.example.dictation",
-        startedAt: "2026-01-05T10:00:01.000Z",
+        startedAt: "2026-01-05T09:59:55.000Z",
       });
-      const res = await postPreview(services);
-      expect(res.status).toBe(HTTP_HELD);
-      expect(await res.json()).toMatchObject({ error: "held" });
-      expect(speech.dictates).toBe(0);
+      const beforeRes = await postPreview(services);
+      expect(beforeRes.status).toBe(HTTP_OK);
+      expect(await beforeRes.json()).toStrictEqual({
+        text: "Hey Life, book a table",
+      });
+      expect(speech.dictates).toBe(1);
+
+      // Dictation overlapping the retained stretch's opening boundary must be held.
+      addQuietRange(env.db, {
+        endedAt: "2026-01-05T10:00:00.200Z",
+        id: "q-overlap",
+        source: "com.example.dictation",
+        startedAt: "2026-01-05T09:59:59.500Z",
+      });
+      const overlapRes = await postPreview(services);
+      expect(overlapRes.status).toBe(HTTP_HELD);
+      expect(await overlapRes.json()).toMatchObject({ error: "held" });
+      expect(speech.dictates).toBe(1);
     });
   });
 
   it("holds audio longer than the stretch it names", async (): Promise<void> => {
     // 3 s of audio stamped as 1 s: a late burst whose stamps can't bound what it holds.
     await world(async (_, speech, services): Promise<void> => {
-      const res = await postPreview(services, {}, "2026-01-05T10:00:01.000Z");
+      const res = await postPreview(
+        services,
+        {},
+        { to: "2026-01-05T10:00:01.000Z" }
+      );
       expect(res.status).toBe(HTTP_HELD);
       expect(await res.json()).toMatchObject({ error: "held" });
       expect(speech.dictates).toBe(0);
@@ -115,7 +217,11 @@ describe("Hey Life live words", (): void => {
 
   it("refuses a stretch over 10 minutes", async (): Promise<void> => {
     await world(async (_, speech, services): Promise<void> => {
-      const res = await postPreview(services, {}, "2026-01-05T10:10:00.001Z");
+      const res = await postPreview(
+        services,
+        {},
+        { to: "2026-01-05T10:10:00.001Z" }
+      );
       expect(res.status).toBe(HTTP_INVALID);
       expect(speech.dictates).toBe(0);
     });

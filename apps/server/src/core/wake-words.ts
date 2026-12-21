@@ -42,6 +42,23 @@ export const wakes = () => ({
 });
 
 const sentences = new Intl.Segmenter("und", { granularity: "sentence" });
+const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/**
+ * Strips all text before the first explicit Life wake greeting (`isName`) and withholds bare,
+ * clipped, or absent greetings so pre-wake words never leak into live previews or submissions.
+ */
+export function wakeAnchoredTextOf(words: string): string | null {
+  for (const match of words.matchAll(new RegExp(WAKE.source, "gi"))) {
+    const name = match[1];
+    if (name === undefined || !wakes().isName(name)) continue;
+    if (!LETTER_OR_DIGIT.test(words.slice(match.index + match[0].length))) {
+      return null;
+    }
+    return words.slice(match.index).trim();
+  }
+  return null;
+}
 
 /** A verbatim excerpt for a confirmed wake. Sentence breaks are display hints only.
  * Keep context, negations and later requests intact for judgment, never for a separate dispatch. */

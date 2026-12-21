@@ -3,13 +3,17 @@ import PendantProtocol
 import Synchronization
 import Timeline
 
-/// A "Hey Life" ask's live words: the pendant's frames since its wake, heard about once a second by the paired
-/// computer (`POST /dictation/hey-life`, its local Parakeet). The words show only on this phone; the ask itself still
-/// comes the normal way. One hearing runs at a time, with one last one once the ask stops listening.
+/// A "Hey Life" ask's live words: the pendant's frames from a bounded volatile pre-roll through its newest speech,
+/// heard about once a second by the paired computer (`POST /dictation/hey-life`, its local Parakeet). The words show
+/// only on this phone; the ask itself still comes the normal way. One hearing runs at a time, with one last one once
+/// the ask stops listening.
 ///
-/// The stretch it names (`from`..`to`) must hold all its audio, or the computer may hear his dictation to the Mac
-/// past its hold: `from` is the earliest of the first page's receipt less its length and the pendant's own clock where
-/// that is plausible; `to` is the newest page's receipt. Pages the pendant stamped before the wake are left out.
+/// Retains up to `maxPreRollSeconds` (4 s) of recent timestamped live packets in RAM before asynchronous wake detection
+/// fires, excluding historical catch-up and unbounded timestamps. When an ask opens, it seeds once from packets
+/// intersecting `wake.start - wakePreRollSeconds` (0.5 s) onward, deduplicating concurrent or overlapping deliveries,
+/// and computes `from`..`to` from actual retained packet bounds (never rounding away overlap for Mac dictation
+/// exclusion). Trigger and ask audio stay retained for later verification and speech-end seeding until a newer ask or
+/// `reset()`.
 public final class HeyLifeLiveWords: Sendable {
     /// What one hearing brought: his words so far, held (it may be his dictation to the Mac: try again with more), or
     /// stop (Hey Life or transcription off, no speech service, a refusal: nothing more comes of this ask).
@@ -21,67 +25,211 @@ public final class HeyLifeLiveWords: Sendable {
 
     public typealias Hear = @Sendable (_ ogg: Data, _ from: Date, _ to: Date) async -> Heard
 
+    /// Retained trigger and ask audio with actual packet-bounded `from`..`to` for later verification.
+    public struct RetainedAudio: Equatable, Sendable {
+        public let packets: [Data]
+        public let from: Date
+        public let to: Date
+        public let audioStart: Date
+        public let audioEnd: Date
+    }
+
+    /// One contiguous timestamped run of deduplicated live packets for later speech-end seeding.
+    public struct RetainedChunk: Equatable, Sendable {
+        public let start: Date
+        public let packets: [Data]
+    }
+
+    /// Maximum volatile live audio kept in RAM before detection.
+    public static let maxPreRollSeconds: TimeInterval = 4.0
+    /// How far before `wake.start` retained packets are trimmed, keeping the greeting for verification.
+    public static let wakePreRollSeconds: TimeInterval = 0.5
+    /// Reject device timestamps running implausibly ahead of `receivedAt`.
+    public static let maxFutureSkewSeconds: TimeInterval = 2.0
+    /// Reject historical catch-up pages already older than the volatile tail when received.
+    public static let maxPreRollLagSeconds: TimeInterval = 4.0
+
+    private static let maxPreRollMillis = Int64(maxPreRollSeconds * 1000)
+    private static let maxPreRollPackets = Int(maxPreRollMillis / DeviceKind.packetMillis)
+    private static let packetSeconds = Double(DeviceKind.packetMillis) / 1000.0
+
+    private struct Bounds: Sendable {
+        let from: Date
+        let to: Date
+        let audioStart: Date
+        let audioEnd: Date
+    }
+
+    private struct HearingSnapshot: Sendable {
+        let packets: [Data]
+        let from: Date
+        let to: Date
+    }
+
+    private struct PageStamp: Hashable, Sendable {
+        let pageIndex: UInt64
+        let deviceTimeMillis: Int64
+    }
+
+    private struct TimedPacket: Sendable {
+        let startMs: Int64
+        let endMs: Int64
+        /// Receipt-derived earliest start for this packet (`receivedAt - remainingDuration`).
+        let receiptFrom: Date
+        let receivedAt: Date
+        let pageStamp: PageStamp?
+        let data: Data
+    }
+
     private struct Listened: Sendable {
         let ask: UUID
         let since: Date
-        var packets: [Data] = []
-        var from: Date?
-        var to: Date?
+        let cutoffSeconds: TimeInterval
+        var packets: [TimedPacket] = []
+        var seenPages: Set<PageStamp> = []
+        var version = 0
+        var lastHeardVersion = 0
+        var isHearing = false
         var isListening = true
         var isStopped = false
-        /// Each run's own number: only the newest run may clear `run`.
+        /// Each run's own number: only the newest run may update or hear for this ask.
         var generation = 0
     }
 
+    private struct State: Sendable {
+        var isEnabled: Bool
+        var preRoll: [TimedPacket] = []
+        var preRollSeenPages: Set<PageStamp> = []
+        var listened: Listened?
+    }
+
     private let every: Duration
-    private let listened = Mutex<Listened?>(nil)
+    private let state: Mutex<State>
     private let run = Mutex<Task<Void, Never>?>(nil)
 
     /// `every`: the pace of hearings (the pendant's own pace by default); each takes everything since the wake, so a
-    /// slower beat only delays words.
-    public init(every: Duration = .seconds(1)) { self.every = every }
+    /// slower beat only delays words. `enabled`: whether live pages may be retained in RAM.
+    public init(every: Duration = .seconds(1), enabled: Bool = true) {
+        self.every = every
+        self.state = Mutex(State(isEnabled: enabled))
+    }
 
-    /// Each live pendant page (`StoredAudioPage`), kept only while an ask listens.
-    public func observe(packets: [Data], deviceTimeMillis: Int64, receivedAt: Date) {
-        guard !packets.isEmpty else { return }
-        let seconds = Double(packets.count) * Double(DeviceKind.packetMillis) / 1000
-        let stamped =
-            deviceTimeMillis > ClockModel.earliestPlausibleMillis
-            ? Date(timeIntervalSince1970: Double(deviceTimeMillis) / 1000) : nil
-        listened.withLock { listened in
-            guard var now = listened, now.isListening, !now.isStopped else { return }
-            // A catch-up burst's page from before the wake is not this ask's.
-            if let stamped, stamped.addingTimeInterval(seconds) < now.since { return }
-            let start = min(receivedAt.addingTimeInterval(-seconds), stamped ?? .distantFuture)
-            now.from = min(now.from ?? start, start)
-            now.to = max(now.to ?? receivedAt, receivedAt)
-            now.packets += packets
-            listened = now
+    /// Enables or disables live packet retention; disabling immediately clears RAM buffers and stops any hearing.
+    public func setEnabled(_ enabled: Bool) {
+        let shouldCancel = state.withLock { state -> Bool in
+            state.isEnabled = enabled
+            guard !enabled else { return false }
+            state.preRoll.removeAll()
+            state.preRollSeenPages.removeAll()
+            state.listened = nil
+            return true
+        }
+        if shouldCancel {
+            run.withLock { old in
+                old?.cancel()
+                old = nil
+            }
+        }
+    }
+
+    /// Clears the volatile pre-roll tail and active ask across pairing, source, permission, or capture changes.
+    public func reset() {
+        state.withLock { state in
+            state.preRoll.removeAll()
+            state.preRollSeenPages.removeAll()
+            state.listened = nil
+        }
+        run.withLock { old in
+            old?.cancel()
+            old = nil
+        }
+    }
+
+    /// Each live pendant page (`StoredAudioPage`), retained in the bounded volatile pre-roll tail while enabled and
+    /// appended to an active listening ask when intersecting its wake window. Rejects missing or unbounded timestamps.
+    public func observe(
+        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageIndex: UInt64? = nil
+    ) {
+        guard !packets.isEmpty, receivedAt.timeIntervalSince1970.isFinite else { return }
+        let (durationMs, mulOverflow) = Int64(packets.count).multipliedReportingOverflow(
+            by: DeviceKind.packetMillis)
+        let (pageEndMs, addOverflow) = deviceTimeMillis.addingReportingOverflow(durationMs)
+        guard deviceTimeMillis > ClockModel.earliestPlausibleMillis, !mulOverflow, !addOverflow else { return }
+        let pageEnd = Date(timeIntervalSince1970: Double(pageEndMs) / 1000.0)
+        // Reject unbounded future device clocks so timestamps always bound the audio.
+        guard pageEnd.timeIntervalSince(receivedAt) <= Self.maxFutureSkewSeconds else { return }
+
+        let isFreshForPreRoll = receivedAt.timeIntervalSince(pageEnd) <= Self.maxPreRollLagSeconds
+        let pageStamp = pageIndex.map { PageStamp(pageIndex: $0, deviceTimeMillis: deviceTimeMillis) }
+        let timed = Self.timedPackets(
+            packets: packets, deviceTimeMillis: deviceTimeMillis, receivedAt: receivedAt, pageStamp: pageStamp)
+
+        state.withLock { state in
+            guard state.isEnabled else { return }
+            if isFreshForPreRoll {
+                _ = Self.merge(timed, pageStamp: pageStamp, into: &state.preRoll, seenPages: &state.preRollSeenPages)
+                Self.trimPreRoll(&state.preRoll, seenPages: &state.preRollSeenPages)
+            }
+            guard var now = state.listened, now.isListening, !now.isStopped else { return }
+            let kept = timed.filter { Double($0.endMs) / 1000.0 > now.cutoffSeconds }
+            guard !kept.isEmpty else { return }
+            if Self.merge(kept, pageStamp: pageStamp, into: &now.packets, seenPages: &now.seenPages) > 0 {
+                now.version += 1
+                state.listened = now
+            }
         }
     }
 
     /// Follows the newest ask (`listening`, the ask listening now, nil when none; `since`, its first wake's start):
-    /// while it listens its words are heard; once it stops, one last hearing, then nothing. The same ask listening again
-    /// (a later wake joined it) keeps what it heard; a newer ask drops the older one's.
+    /// seeds once from the volatile pre-roll tail intersecting `since - wakePreRollSeconds` onward, hears while it
+    /// listens, and runs one last hearing once it stops. Re-arming the same ask merges any newer pre-roll packets so
+    /// follow-up speech is kept; a newer ask drops the older one's.
     @preconcurrency
     public func follow(
         listening ask: UUID?, since: Date?, hear: @escaping Hear,
         words: @escaping @Sendable (String, UUID) async -> Void
     ) {
         guard let ask, let since else {
-            listened.withLock { $0?.isListening = false }
+            let shouldCancel = state.withLock { state -> Bool in
+                guard var now = state.listened else { return false }
+                now.isListening = false
+                state.listened = now
+                return !now.isHearing && now.version == now.lastHeardVersion
+            }
+            if shouldCancel {
+                run.withLock { old in
+                    old?.cancel()
+                    old = nil
+                }
+            }
             return
         }
-        let start = listened.withLock { listened -> Int? in
-            if var same = listened, same.ask == ask {
+        let start = state.withLock { state -> Int? in
+            guard state.isEnabled else { return nil }
+            if var same = state.listened, same.ask == ask {
                 let wasListening = same.isListening
                 same.isListening = true
-                if !wasListening && !same.isStopped { same.generation += 1 }
-                listened = same
-                return wasListening || same.isStopped ? nil : same.generation
+                guard !wasListening, !same.isStopped else {
+                    state.listened = same
+                    return nil
+                }
+                let catchUp = state.preRoll.filter { Double($0.endMs) / 1000.0 > same.cutoffSeconds }
+                if Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages) > 0 {
+                    same.version += 1
+                }
+                same.isHearing = false
+                same.generation += 1
+                state.listened = same
+                return same.generation
             }
-            let generation = (listened?.generation ?? 0) + 1
-            listened = Listened(ask: ask, since: since, generation: generation)
+            let generation = (state.listened?.generation ?? 0) + 1
+            let cutoffSeconds = since.timeIntervalSince1970 - Self.wakePreRollSeconds
+            var next = Listened(ask: ask, since: since, cutoffSeconds: cutoffSeconds, generation: generation)
+            let seed = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+            if Self.mergeSeed(seed, into: &next.packets, seenPages: &next.seenPages) > 0 {
+                next.version = 1
+            }
+            state.listened = next
             return generation
         }
         guard let start else { return }
@@ -92,43 +240,269 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
+    /// Retained deduplicated packets and exact packet bounds for `ask`, kept even after listening stops for later
+    /// verification until a newer ask or `reset()`.
+    public func retainedAudio(for ask: UUID) -> RetainedAudio? {
+        state.withLock { state in
+            guard let now = state.listened, now.ask == ask, !now.isStopped, !now.packets.isEmpty,
+                let bounds = Self.bounds(of: now.packets)
+            else { return nil }
+            return RetainedAudio(
+                packets: now.packets.map(\.data),
+                from: bounds.from,
+                to: bounds.to,
+                audioStart: bounds.audioStart,
+                audioEnd: bounds.audioEnd)
+        }
+    }
+
+    /// Deduplicated contiguous packet runs from `cutoff` onward, for later speech-end seeding from the same tail.
+    public func retainedChunks(since cutoff: Date) -> [RetainedChunk] {
+        let cutoffSeconds = cutoff.timeIntervalSince1970
+        return state.withLock { state in
+            var merged: [TimedPacket] = []
+            var seen: Set<PageStamp> = []
+            if let active = state.listened, !active.isStopped {
+                let kept = active.packets.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+                _ = Self.mergeSeed(kept, into: &merged, seenPages: &seen)
+            }
+            let tail = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+            _ = Self.mergeSeed(tail, into: &merged, seenPages: &seen)
+            return Self.contiguousChunks(from: merged)
+        }
+    }
+
+    /// Current pre-roll packet count (tests).
+    func preRollPacketCount() -> Int { state.withLock { $0.preRoll.count } }
+
     /// Waits for the run going now, if any (tests).
     func settled() async { await run.withLock { $0 }?.value }
 
     private func hear(
         _ ask: UUID, generation: Int, hear: Hear, words: @Sendable (String, UUID) async -> Void
     ) async {
-        var sent = 0
+        var isFirst = true
         while !Task.isCancelled {
-            do {
-                try await Task.sleep(for: every)
-            } catch {
+            let needsSleep = shouldSleepBeforeHearing(ask: ask, generation: generation, isFirst: isFirst)
+            isFirst = false
+            if needsSleep {
+                do { try await Task.sleep(for: every) } catch { return }
+            }
+            guard let snapshot = nextHearingSnapshot(ask: ask, generation: generation), !Task.isCancelled else {
                 return
             }
-            guard let now = listened.withLock({ $0 }), now.ask == ask, now.generation == generation,
-                !Task.isCancelled
-            else { return }
-            if now.packets.count > sent, let from = now.from, let to = now.to {
-                let ogg: Data?
-                do {
-                    ogg = try DictationRecording.oggOpus(pendantPackets: now.packets)
-                } catch {
-                    ogg = nil
-                }
-                if let ogg {
-                    sent = now.packets.count
-                    switch await hear(ogg, from, to) {
-                    case .words(let text):
-                        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !text.isEmpty, !Task.isCancelled { await words(text, ask) }
-                    case .held: break
-                    case .stop:
-                        listened.withLock { if $0?.ask == ask { $0?.isStopped = true } }
-                        return
-                    }
-                }
-            }
-            guard now.isListening else { return }
+            if await runOneHearing(snapshot, ask: ask, generation: generation, hear: hear, words: words) { return }
+            guard shouldContinueHearing(ask: ask, generation: generation) else { return }
         }
+    }
+
+    private func shouldSleepBeforeHearing(ask: UUID, generation: Int, isFirst: Bool) -> Bool {
+        state.withLock { state in
+            guard let now = state.listened, now.ask == ask, now.generation == generation else { return false }
+            return !isFirst || now.version == now.lastHeardVersion
+        }
+    }
+
+    private func nextHearingSnapshot(ask: UUID, generation: Int) -> HearingSnapshot? {
+        state.withLock { state in
+            guard var now = state.listened, now.ask == ask, now.generation == generation else { return nil }
+            guard now.version > now.lastHeardVersion, let bounds = Self.bounds(of: now.packets) else {
+                return HearingSnapshot(packets: [], from: .distantPast, to: .distantPast)
+            }
+            now.lastHeardVersion = now.version
+            now.isHearing = true
+            state.listened = now
+            return HearingSnapshot(packets: now.packets.map(\.data), from: bounds.from, to: bounds.to)
+        }
+    }
+
+    /// Runs one hearing; returns true when the loop should stop immediately.
+    private func runOneHearing(
+        _ snapshot: HearingSnapshot, ask: UUID, generation: Int, hear: Hear,
+        words: @Sendable (String, UUID) async -> Void
+    ) async -> Bool {
+        guard !snapshot.packets.isEmpty, let ogg = Self.oggOf(snapshot.packets) else {
+            state.withLock {
+                if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isHearing = false }
+            }
+            return false
+        }
+        let heard = await hear(ogg, snapshot.from, snapshot.to)
+        state.withLock {
+            if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isHearing = false }
+        }
+        switch heard {
+        case .words(let text):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !Task.isCancelled, state.withLock({ $0.listened?.ask == ask }) {
+                await words(trimmed, ask)
+            }
+            return false
+        case .held:
+            return false
+        case .stop:
+            state.withLock {
+                if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isStopped = true }
+            }
+            return true
+        }
+    }
+
+    private func shouldContinueHearing(ask: UUID, generation: Int) -> Bool {
+        state.withLock { state in
+            guard let now = state.listened, now.ask == ask, now.generation == generation else { return false }
+            return now.isListening || now.version > now.lastHeardVersion
+        }
+    }
+
+    private static func oggOf(_ packets: [Data]) -> Data? {
+        do { return try DictationRecording.oggOpus(pendantPackets: packets) } catch { return nil }
+    }
+
+    private static func timedPackets(
+        packets: [Data], deviceTimeMillis: Int64, receivedAt: Date, pageStamp: PageStamp?
+    ) -> [TimedPacket] {
+        var result: [TimedPacket] = []
+        result.reserveCapacity(packets.count)
+        for (index, data) in packets.enumerated() {
+            let startMs = deviceTimeMillis + Int64(index) * DeviceKind.packetMillis
+            let endMs = startMs + DeviceKind.packetMillis
+            let remaining = Double(packets.count - index) * packetSeconds
+            result.append(
+                TimedPacket(
+                    startMs: startMs,
+                    endMs: endMs,
+                    receiptFrom: receivedAt.addingTimeInterval(-remaining),
+                    receivedAt: receivedAt,
+                    pageStamp: pageStamp,
+                    data: data))
+        }
+        return result
+    }
+
+    private static func merge(
+        _ incoming: [TimedPacket],
+        pageStamp: PageStamp?,
+        into buffer: inout [TimedPacket],
+        seenPages: inout Set<PageStamp>
+    ) -> Int {
+        guard !incoming.isEmpty else { return 0 }
+        if let pageStamp, seenPages.contains(pageStamp) { return 0 }
+        let added = insertNonOverlapping(incoming, into: &buffer)
+        if let pageStamp { seenPages.insert(pageStamp) }
+        return added
+    }
+
+    private static func mergeSeed(
+        _ incoming: [TimedPacket],
+        into buffer: inout [TimedPacket],
+        seenPages: inout Set<PageStamp>
+    ) -> Int {
+        guard !incoming.isEmpty else { return 0 }
+        let added = insertNonOverlapping(incoming, into: &buffer)
+        for packet in incoming {
+            if let pageStamp = packet.pageStamp { seenPages.insert(pageStamp) }
+        }
+        return added
+    }
+
+    private static func insertNonOverlapping(
+        _ incoming: [TimedPacket], into buffer: inout [TimedPacket]
+    ) -> Int {
+        guard !incoming.isEmpty else { return 0 }
+        if buffer.isEmpty || incoming[0].startMs >= buffer[buffer.count - 1].endMs {
+            buffer.append(contentsOf: incoming)
+            return incoming.count
+        }
+        var added = 0
+        for packet in incoming {
+            let idx = insertionIndex(for: packet.startMs, in: buffer)
+            if idx > 0, buffer[idx - 1].endMs > packet.startMs { continue }
+            if idx < buffer.count, buffer[idx].startMs < packet.endMs { continue }
+            buffer.insert(packet, at: idx)
+            added += 1
+        }
+        return added
+    }
+
+    private static func insertionIndex(for startMs: Int64, in buffer: [TimedPacket]) -> Int {
+        var low = 0
+        var high = buffer.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            if buffer[mid].startMs < startMs {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private static func trimPreRoll(_ preRoll: inout [TimedPacket], seenPages: inout Set<PageStamp>) {
+        guard let newestEndMs = preRoll.last?.endMs else {
+            seenPages.removeAll()
+            return
+        }
+        let floorMs = newestEndMs - maxPreRollMillis
+        if let firstKept = preRoll.firstIndex(where: { $0.startMs >= floorMs }) {
+            if firstKept > 0 { preRoll.removeFirst(firstKept) }
+        } else {
+            preRoll.removeAll()
+        }
+        if preRoll.count > maxPreRollPackets {
+            preRoll.removeFirst(preRoll.count - maxPreRollPackets)
+        }
+        if preRoll.isEmpty {
+            seenPages.removeAll()
+        } else {
+            var active: Set<PageStamp> = []
+            for packet in preRoll {
+                if let pageStamp = packet.pageStamp { active.insert(pageStamp) }
+            }
+            seenPages = active
+        }
+    }
+
+    private static func bounds(of packets: [TimedPacket]) -> Bounds? {
+        guard let first = packets.first, let last = packets.last else { return nil }
+        let audioStart = Date(timeIntervalSince1970: Double(first.startMs) / 1000.0)
+        let audioEnd = Date(timeIntervalSince1970: Double(last.endMs) / 1000.0)
+        var from = min(audioStart, first.receiptFrom)
+        var latest = max(audioEnd, last.receivedAt)
+        for packet in packets {
+            let start = Date(timeIntervalSince1970: Double(packet.startMs) / 1000.0)
+            let end = Date(timeIntervalSince1970: Double(packet.endMs) / 1000.0)
+            from = min(from, min(start, packet.receiptFrom))
+            latest = max(latest, max(end, packet.receivedAt))
+        }
+        return Bounds(from: from, to: latest, audioStart: audioStart, audioEnd: audioEnd)
+    }
+
+    private static func contiguousChunks(from packets: [TimedPacket]) -> [RetainedChunk] {
+        guard !packets.isEmpty else { return [] }
+        var chunks: [RetainedChunk] = []
+        var runStartMs = packets[0].startMs
+        var runEndMs = packets[0].endMs
+        var runData: [Data] = [packets[0].data]
+        for packet in packets.dropFirst() {
+            if packet.startMs == runEndMs {
+                runData.append(packet.data)
+                runEndMs = packet.endMs
+            } else {
+                chunks.append(
+                    RetainedChunk(
+                        start: Date(timeIntervalSince1970: Double(runStartMs) / 1000.0),
+                        packets: runData))
+                runStartMs = packet.startMs
+                runEndMs = packet.endMs
+                runData = [packet.data]
+            }
+        }
+        chunks.append(
+            RetainedChunk(
+                start: Date(timeIntervalSince1970: Double(runStartMs) / 1000.0),
+                packets: runData))
+        return chunks
     }
 }
