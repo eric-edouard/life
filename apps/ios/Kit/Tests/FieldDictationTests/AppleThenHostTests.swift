@@ -12,6 +12,8 @@ internal struct AppleThenHostTests {
         internal var count: Int { sent.withLock(\.count) }
         internal var all: [Data] { sent.withLock { $0 } }
 
+        internal func record(_ pcm: Data) { sent.withLock { $0.append(pcm) } }
+
         internal func host(_ result: Result<String, any Error>) -> @Sendable (Data) async throws -> String {
             { pcm in
                 self.sent.withLock { $0.append(pcm) }
@@ -50,12 +52,18 @@ internal struct AppleThenHostTests {
     }
 
     @Test
-    internal func emptyAppleWordsAskTheHost() async throws {
+    internal func emptyAppleWordsAskTheHostUnlessUnderASecond() async throws {
+        let empty: AppleSpeechDictation.Heard = .init(text: "  ", confidence: nil)
+        let second: Data = .init(count: 32_000)
         let calls: Calls = .init()
         let words: String = try await AppleThenHost.words(
-            pcm16kMono: pcm, apple: apple(.success(.init(text: "  ", confidence: nil))),
-            host: calls.host(.success("Bonjour")))
+            pcm16kMono: second, apple: apple(.success(empty)), host: calls.host(.success("Bonjour")))
         #expect(words == "Bonjour" && calls.count == 1)
+
+        let tap: Calls = .init()
+        let tapped: String = try await AppleThenHost.words(
+            pcm16kMono: Data(count: 31_998), apple: apple(.success(empty)), host: tap.host(.success("unused")))
+        #expect(tapped == "  " && tap.all.isEmpty)
     }
 
     @Test
@@ -145,5 +153,101 @@ internal struct AppleThenHostTests {
         #expect(field.landed?.words == "ciao a tutti")
         #expect(field.problem == nil)
         #expect(calls.all == [Data("pcm-run".utf8)])
+    }
+
+    private static func silentHost() -> @Sendable (Data) async throws -> String {
+        { _ in
+            try await Task.sleep(for: .seconds(3_600))
+            return "never"
+        }
+    }
+
+    private static var quick: AppleThenHost.Limits {
+        var limits: AppleThenHost.Limits = .init()
+        limits.hostWait = .milliseconds(30)
+        limits.doubtfulWait = .milliseconds(30)
+        return limits
+    }
+
+    @Test
+    internal func aSilentHostKeepsDoubtfulWordsAndSaysItDidNotAnswerOtherwise() async throws {
+        let doubtful: AppleSpeechDictation.Heard = .init(text: "je vous dreis", confidence: 0.3)
+        let kept: String = try await AppleThenHost.words(
+            pcm16kMono: pcm, apple: apple(.success(doubtful)), host: Self.silentHost(), limits: Self.quick)
+        #expect(kept == doubtful.text)
+
+        let error: any Error =
+            await #expect(throws: AppleThenHost.HostFailure.self) {
+                try await AppleThenHost.words(
+                    pcm16kMono: pcm, apple: apple(.failure(AppleDictationError.unsupportedLanguage)),
+                    host: Self.silentHost(), limits: Self.quick)
+            } ?? CancellationError()
+        #expect(Dictation.Problem.forFailure(error, audio: pcm, isLocal: true) == .notReached(pcm))
+    }
+
+    @Test
+    internal func aHostWithNoLocalSpeechLeavesApplesOwnError() async {
+        let busy: ServerClient.ClientError = .server(
+            status: 503, code: "identity_busy", message: "the speech service is busy or off")
+        await #expect(throws: AppleDictationError.unsupportedLanguage) {
+            try await AppleThenHost.words(
+                pcm16kMono: pcm, apple: apple(.failure(AppleDictationError.unsupportedLanguage)),
+                host: Calls().host(.failure(busy)))
+        }
+    }
+
+    // MARK: - The field's wiring (`Dictating` builds its Apple destination from these)
+
+    internal final class TranscriptStub: URLProtocol, @unchecked Sendable {
+        nonisolated(unsafe) static var paths: [String] = []
+
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            Self.paths.append(request.url?.path ?? "")
+            let body: Data = .init(#"{"text":"สวัสดีครับ"}"#.utf8)
+            let response: HTTPURLResponse? = .init(
+                url: request.url ?? URL(fileURLWithPath: "/"), statusCode: 200, httpVersion: nil,
+                headerFields: ["Content-Type": "application/json"])
+            if let response { client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
+            client?.urlProtocol(self, didLoad: body)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {
+            // Nothing in flight.
+        }
+    }
+
+    @Test
+    internal func theFieldSendsApplesFailuresToThePairedTranscriptRouteEncoded() async throws {
+        let config: URLSessionConfiguration = .ephemeral
+        config.protocolClasses = [TranscriptStub.self]
+        let client: ServerClient = .init(
+            server: { URL(string: "https://voice.test") }, session: URLSession(configuration: config),
+            token: { "t" })
+        let encoded: Calls = .init()
+        let encode: @Sendable (Data) throws -> Data = { pcm in
+            encoded.record(pcm)
+            return Data("ogg".utf8)
+        }
+        let failing: @Sendable (Data) async throws -> AppleSpeechDictation.Heard = { _ in
+            throw AppleDictationError.unsupportedLanguage
+        }
+        TranscriptStub.paths = []
+        let words: String = try await AppleThenHost.fieldWords(client: client, encode: encode, apple: failing)(pcm)
+        #expect(words == "สวัสดีครับ")
+        #expect(TranscriptStub.paths == ["/dictation/transcript"])
+        #expect(encoded.all == [pcm])
+
+        await #expect(throws: AppleDictationError.unsupportedLanguage) {
+            try await AppleThenHost.fieldWords(client: nil, encode: encode, apple: failing)(pcm)
+        }
+        let check: @Sendable () async throws -> Void = { throw AppleDictationError.unsupportedLanguage }
+        try await AppleThenHost.preflight(client: client, check: check)()
+        await #expect(throws: AppleDictationError.unsupportedLanguage) {
+            try await AppleThenHost.preflight(client: nil, check: check)()
+        }
     }
 }
