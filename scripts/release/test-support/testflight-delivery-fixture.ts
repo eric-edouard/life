@@ -1,17 +1,23 @@
-// A synthetic release repo and a fake signing Mac for the TestFlight delivery tests.
 import { writeFileSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { gitOut } from "@life/server/src/core/git";
 
-import { execSyncResult } from "../shared/script-cli";
-import type { BuildAndPublishOptions } from "./testflight";
-import type { DeliveryIo } from "./testflight-delivery";
-import type { AscRunner } from "./testflight-state";
-import { RELEASE_DIR_NAME } from "./testflight-state";
+import { execSyncResult } from "../../shared/script-cli";
+import type { BuildAndPublishOptions } from "../testflight";
+import type { DeliveryIo } from "../testflight-delivery";
+import type { AscRunner } from "../testflight-state";
+import { RELEASE_DIR_NAME } from "../testflight-state";
 
-const REPO_ROOT = join(import.meta.dir, "../..");
+export const TEST_TIMEOUT_MS = 30_000;
+export const REPO_ROOT = join(import.meta.dir, "../../..");
+const KEY_BODY_LEN = 24;
+export const FAKE_API_KEY: string = [
+  "sk",
+  "ant",
+  "a".repeat(KEY_BODY_LEN),
+].join("-");
 
 const TEST_GIT = [
   "-c",
@@ -24,7 +30,7 @@ const TEST_GIT = [
   "tag.gpgSign=false",
 ];
 
-interface FakeAscState {
+export interface FakeAscState {
   builds: {
     expired?: boolean;
     id: string;
@@ -37,8 +43,8 @@ interface FakeAscState {
   externalStates: Record<string, string>;
   groupBuilds: string[];
   groups: { id: string; isInternalGroup?: boolean; name: string }[];
-  throwOnReconcile?: string;
   ignoreAssignment?: boolean;
+  throwOnReconcile?: string;
   uploads: {
     cfBundleVersion?: string;
     id: string;
@@ -46,7 +52,7 @@ interface FakeAscState {
   }[];
 }
 
-interface SyntheticRepo {
+export interface SyntheticRepo {
   commit: (message: string, file?: { content: string; path: string }) => string;
   common: string;
   dir: string;
@@ -60,7 +66,9 @@ interface SyntheticRepo {
   }) => string;
 }
 
-const createSyntheticRepo = async (dir: string): Promise<SyntheticRepo> => {
+export const createSyntheticRepo = async (
+  dir: string
+): Promise<SyntheticRepo> => {
   const git = (...args: string[]): string =>
     gitOut(dir, [...TEST_GIT, ...args]);
   git("init", "-b", "main");
@@ -150,6 +158,111 @@ const createSyntheticRepo = async (dir: string): Promise<SyntheticRepo> => {
   return { commit, common, dir, git, tagMinor };
 };
 
+const handleAscTestflightGroups = (
+  state: FakeAscState,
+  args: string[]
+): Promise<string> => {
+  if (args.includes("--external")) {
+    return Promise.resolve(
+      JSON.stringify({ data: state.externalGroups.map((id) => ({ id })) })
+    );
+  }
+  if (args[2] === "links") {
+    if (
+      state.externalGroups.includes(args[args.indexOf("--group-id") + 1] ?? "")
+    ) {
+      return Promise.resolve(
+        JSON.stringify({ data: state.externalBuilds.map((id) => ({ id })) })
+      );
+    }
+    if (state.throwOnReconcile !== undefined) {
+      return Promise.reject(new Error(state.throwOnReconcile));
+    }
+    return Promise.resolve(
+      JSON.stringify({ data: state.groupBuilds.map((id) => ({ id })) })
+    );
+  }
+  return Promise.resolve(
+    JSON.stringify({
+      data: state.groups.map((g) => ({
+        attributes: {
+          ...(g.isInternalGroup === undefined
+            ? {}
+            : { isInternalGroup: g.isInternalGroup }),
+          name: g.name,
+        },
+        id: g.id,
+      })),
+    })
+  );
+};
+
+const handleAscBuilds = (
+  state: FakeAscState,
+  key: string,
+  args: string[]
+): Promise<string> | undefined => {
+  if (key === "builds add-groups") {
+    const id = args[args.indexOf("--build-id") + 1] ?? "";
+    if (args.includes("--submit")) throw new Error("submit is separate");
+    state.externalBuilds.push(id);
+    return Promise.resolve("{}");
+  }
+  if (key === "builds build-beta-detail") {
+    const id = args[args.indexOf("--build-id") + 1] ?? "";
+    return Promise.resolve(
+      JSON.stringify({
+        data: {
+          attributes: {
+            externalBuildState:
+              state.externalStates[id] ?? "READY_FOR_BETA_SUBMISSION",
+          },
+        },
+      })
+    );
+  }
+  if (key === "builds list") {
+    if (state.throwOnReconcile !== undefined) {
+      return Promise.reject(new Error(state.throwOnReconcile));
+    }
+    const bnIdx = args.indexOf("--build-number");
+    const filterBn = bnIdx === -1 ? undefined : args[bnIdx + 1];
+    const matched =
+      filterBn === undefined
+        ? state.builds
+        : state.builds.filter((b) => b.version === filterBn);
+    return Promise.resolve(
+      JSON.stringify({
+        data: matched.map((b) => ({
+          attributes: {
+            expired: b.expired === true,
+            processingState: b.processingState,
+            ...(b.uploadedDate === undefined
+              ? {}
+              : { uploadedDate: b.uploadedDate }),
+            version: b.version,
+          },
+          id: b.id,
+        })),
+      })
+    );
+  }
+  if (key === "builds uploads") {
+    if (state.throwOnReconcile !== undefined) {
+      return Promise.reject(new Error(state.throwOnReconcile));
+    }
+    return Promise.resolve(
+      JSON.stringify({
+        data: state.uploads.map((u) => ({
+          attributes: { cfBundleVersion: u.cfBundleVersion, state: u.state },
+          id: u.id,
+        })),
+      })
+    );
+  }
+  return undefined;
+};
+
 const makeAscStub = (
   state: FakeAscState
 ): { calls: string[][]; runAsc: AscRunner } => {
@@ -163,8 +276,9 @@ const makeAscStub = (
         id === undefined ||
         !args.includes("--build") ||
         args.includes("--ipa")
-      )
+      ) {
         throw new Error("expected existing build");
+      }
       if (state.ignoreAssignment !== true) state.groupBuilds.push(id);
       return Promise.resolve("{}");
     }
@@ -181,112 +295,19 @@ const makeAscStub = (
       state.externalStates[id] = "WAITING_FOR_BETA_REVIEW";
       return Promise.resolve("{}");
     }
-    if (key === "builds add-groups") {
-      const id = args[args.indexOf("--build-id") + 1] ?? "";
-      if (args.includes("--submit")) throw new Error("submit is separate");
-      state.externalBuilds.push(id);
-      return Promise.resolve("{}");
-    }
-    if (key === "builds build-beta-detail") {
-      const id = args[args.indexOf("--build-id") + 1] ?? "";
-      return Promise.resolve(
-        JSON.stringify({
-          data: {
-            attributes: {
-              externalBuildState:
-                state.externalStates[id] ?? "READY_FOR_BETA_SUBMISSION",
-            },
-          },
-        })
-      );
-    }
-    if (key === "testflight groups" && args.includes("--external")) {
-      return Promise.resolve(
-        JSON.stringify({ data: state.externalGroups.map((id) => ({ id })) })
-      );
-    }
     if (key === "testflight groups") {
-      if (args[2] === "links") {
-        if (
-          state.externalGroups.includes(
-            args[args.indexOf("--group-id") + 1] ?? ""
-          )
-        ) {
-          return Promise.resolve(
-            JSON.stringify({ data: state.externalBuilds.map((id) => ({ id })) })
-          );
-        }
-        if (state.throwOnReconcile !== undefined) {
-          return Promise.reject(new Error(state.throwOnReconcile));
-        }
-        return Promise.resolve(
-          JSON.stringify({
-            data: state.groupBuilds.map((id) => ({ id })),
-          })
-        );
-      }
-      return Promise.resolve(
-        JSON.stringify({
-          data: state.groups.map((g) => ({
-            attributes: {
-              ...(g.isInternalGroup === undefined
-                ? {}
-                : { isInternalGroup: g.isInternalGroup }),
-              name: g.name,
-            },
-            id: g.id,
-          })),
-        })
-      );
+      return handleAscTestflightGroups(state, args);
     }
-    if (key === "builds list") {
-      if (state.throwOnReconcile !== undefined) {
-        return Promise.reject(new Error(state.throwOnReconcile));
-      }
-      const bnIdx = args.indexOf("--build-number");
-      const filterBn = bnIdx === -1 ? undefined : args[bnIdx + 1];
-      const matched =
-        filterBn === undefined
-          ? state.builds
-          : state.builds.filter((b) => b.version === filterBn);
-      return Promise.resolve(
-        JSON.stringify({
-          data: matched.map((b) => ({
-            attributes: {
-              expired: b.expired === true,
-              processingState: b.processingState,
-              ...(b.uploadedDate === undefined
-                ? {}
-                : { uploadedDate: b.uploadedDate }),
-              version: b.version,
-            },
-            id: b.id,
-          })),
-        })
-      );
-    }
-    if (key === "builds uploads") {
-      if (state.throwOnReconcile !== undefined) {
-        return Promise.reject(new Error(state.throwOnReconcile));
-      }
-      return Promise.resolve(
-        JSON.stringify({
-          data: state.uploads.map((u) => ({
-            attributes: {
-              cfBundleVersion: u.cfBundleVersion,
-              state: u.state,
-            },
-            id: u.id,
-          })),
-        })
-      );
+    const buildReply = handleAscBuilds(state, key, args);
+    if (buildReply !== undefined) {
+      return buildReply;
     }
     return Promise.reject(new Error(`Unexpected asc call: ${args.join(" ")}`));
   };
   return { calls, runAsc };
 };
 
-const makeDeliveryFixture = (
+export const makeDeliveryFixture = (
   repo: SyntheticRepo,
   overrides: {
     archiveAndPublish?: (opts: BuildAndPublishOptions) => Promise<void>;
@@ -426,6 +447,3 @@ const makeDeliveryFixture = (
     worktreeHeads,
   };
 };
-
-export type { FakeAscState, SyntheticRepo };
-export { createSyntheticRepo, makeDeliveryFixture };

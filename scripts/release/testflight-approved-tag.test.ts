@@ -3,12 +3,15 @@ import { join } from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
 import {
+  createSyntheticRepo,
+  makeDeliveryFixture,
+} from "./test-support/testflight-delivery-fixture";
+import {
   enqueuePilotsDelivery,
   needsTestFlightWorker,
   runExternalDelivery,
   runTestFlightDelivery,
 } from "./testflight-delivery";
-import { createSyntheticRepo, makeDeliveryFixture } from "./testflight-fixture";
 import { readTestFlightState, RELEASE_DIR_NAME } from "./testflight-state";
 
 const TEST_TIMEOUT_MS = 30_000;

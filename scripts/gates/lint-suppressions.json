@@ -9516,7 +9516,7 @@
   },
   "apps/voice-server/src/cut/cutter.ts": {
     "typescript/no-unnecessary-condition": {
-      "count": 3
+      "count": 2
     },
     "typescript/strict-boolean-expressions": {
       "count": 1

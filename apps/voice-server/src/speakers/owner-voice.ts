@@ -52,28 +52,81 @@ function status(
   return "ready";
 }
 
+function identityTargetOf(
+  config: OwnerVoiceIdentityConfig
+): { secret: string; url: URL } | null {
+  const { IDENTITY_SECRET: secret, IDENTITY_URL: base } = config;
+  if (
+    base === undefined ||
+    base === "" ||
+    secret === undefined ||
+    secret === "" ||
+    config.IDENTITY_RECOGNITION === "off"
+  ) {
+    return null;
+  }
+  const url = new URL("/owner-voice", base);
+  // Setup audio may only reach the host's own speech worker. Never use a proxy or follow a redirect.
+  if (
+    url.protocol !== "http:" ||
+    !["127.0.0.1", "[::1]"].includes(url.hostname)
+  ) {
+    return null;
+  }
+  return { secret, url };
+}
+
+async function enrollOwnerSample(
+  db: Db,
+  url: URL,
+  options: {
+    readonly headers: { readonly "X-Identity-Secret": string };
+    readonly proxy: false;
+    readonly redirect: "error";
+    readonly signal: AbortSignal;
+  },
+  model: z.infer<typeof Model>,
+  audio: Uint8Array<ArrayBuffer>
+): Promise<State> {
+  const response = await fetch(url, {
+    ...options,
+    body: audio,
+    headers: { ...options.headers, "X-Priority": "interactive" },
+    method: "POST",
+  });
+  if (response.status === 400) {
+    return "retry";
+  }
+  if (!response.ok) {
+    return response.status >= 500 ? "busy" : "unavailable";
+  }
+  const result = PostResult.safeParse(await response.json());
+  if (!result.success) {
+    return "unavailable";
+  }
+  if ("retry" in result.data) {
+    return "retry";
+  }
+  const sample = Sample.safeParse(result.data);
+  if (
+    !sample.success ||
+    sample.data.modelId !== model.modelId ||
+    sample.data.modelRevision !== model.modelRevision
+  ) {
+    return "unavailable";
+  }
+  options.signal.throwIfAborted();
+  return inTransaction(db, (tx) => status(tx, model, sample.data));
+}
+
 export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
   let saving = false;
   return async (
     caller: AbortSignal,
     audio?: Uint8Array<ArrayBuffer>
   ): Promise<State> => {
-    const { IDENTITY_SECRET: secret, IDENTITY_URL: base } = config;
-    if (
-      base === undefined ||
-      base === "" ||
-      secret === undefined ||
-      secret === "" ||
-      config.IDENTITY_RECOGNITION === "off"
-    ) {
-      return "unavailable";
-    }
-    const url = new URL("/owner-voice", base);
-    // Setup audio may only reach the host's own speech worker. Never use a proxy or follow a redirect.
-    if (
-      url.protocol !== "http:" ||
-      !["127.0.0.1", "[::1]"].includes(url.hostname)
-    ) {
+    const target = identityTargetOf(config);
+    if (!target) {
       return "unavailable";
     }
     if (audio && saving) {
@@ -87,13 +140,13 @@ export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
       AbortSignal.timeout(audio ? 30_000 : 3000),
     ]);
     const options = {
-      headers: { "X-Identity-Secret": secret },
+      headers: { "X-Identity-Secret": target.secret },
       proxy: false,
       redirect: "error",
       signal,
     } as const;
     try {
-      const info = await fetch(url, options);
+      const info = await fetch(target.url, options);
       if (!info.ok) {
         return info.status === 503 ? "busy" : "unavailable";
       }
@@ -102,35 +155,7 @@ export function ownerVoiceSetup(db: Db, config: OwnerVoiceIdentityConfig) {
       if (!audio || state !== "needed") {
         return state;
       }
-      const response = await fetch(url, {
-        ...options,
-        method: "POST",
-        headers: { ...options.headers, "X-Priority": "interactive" },
-        body: audio,
-      });
-      if (response.status === 400) {
-        return "retry";
-      }
-      if (!response.ok) {
-        return response.status >= 500 ? "busy" : "unavailable";
-      }
-      const result = PostResult.safeParse(await response.json());
-      if (!result.success) {
-        return "unavailable";
-      }
-      if ("retry" in result.data) {
-        return "retry";
-      }
-      const sample = Sample.safeParse(result.data);
-      if (
-        !sample.success ||
-        sample.data.modelId !== model.modelId ||
-        sample.data.modelRevision !== model.modelRevision
-      ) {
-        return "unavailable";
-      }
-      signal.throwIfAborted();
-      return inTransaction(db, (tx) => status(tx, model, sample.data));
+      return await enrollOwnerSample(db, target.url, options, model, audio);
     } catch {
       return audio ? "busy" : "unavailable";
     } finally {
