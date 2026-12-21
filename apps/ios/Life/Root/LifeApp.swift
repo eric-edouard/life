@@ -64,6 +64,8 @@ struct LifeApp: App {
                 HeyLifeStates().stores(of: appDelegate)
             } else if let ownerVoice = OwnerVoiceDemo.selected {
                 OwnerVoiceDemo(state: ownerVoice).stores(of: appDelegate)
+            } else if let recoveryDemo = OwnerVoiceRecoveryDemo.selected {
+                OwnerVoiceRecoveryDemo(state: recoveryDemo).stores(of: appDelegate)
             } else if let demo = PendantDemo.selected {
                 PendantDemo(state: demo).stores(of: appDelegate)
             } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {

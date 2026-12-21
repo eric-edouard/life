@@ -2,6 +2,7 @@ import Glance
 import LifeThreadState
 import LifeWire
 import LifeUI
+import ServerAPI
 import SwiftUI
 
 /// The Life tab's conversation: one continuous, bottom-anchored chat of the turns `ThreadTimeline` works out, older
@@ -262,6 +263,7 @@ private struct EntryView: View {
     let actions: BlockActions
     private static let reactions = Reaction.rating.map(\.rawValue)
     @Environment(LifeStore.self) private var life
+    @Environment(SyncStore.self) private var sync
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
     /// Life worked on it while it was on the screen: its answer arrives, part after part.
@@ -357,7 +359,26 @@ private struct EntryView: View {
                         }
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
-                    Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
+                        if let turn = entry.spoken?.turn,
+                            OwnerVoiceRecovery.canConfirmSpokenRefusal(
+                                isFailed: true,
+                                hasAnswer: entry.answer != nil,
+                                jobId: turn.jobId,
+                                turnIndex: turn.turnIndex,
+                                isHostSupported: sync.client != nil
+                            )
+                        {
+                            OwnerVoiceConfirmControl(
+                                jobId: turn.jobId,
+                                turnIndex: turn.turnIndex,
+                                actionLabel: "That was me",
+                                topPadding: Metrics.Spacing.m,
+                                accessibilityPrefix: "ownerVoice.refusal"
+                            )
+                        }
+                    }
                     if isLatestAsk, entry.isInterrupted {
                         Button {
                             thread.continueAsk(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? []))

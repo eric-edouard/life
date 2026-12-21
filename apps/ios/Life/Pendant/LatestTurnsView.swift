@@ -8,6 +8,9 @@ struct LatestTurnsView: View {
     /// The heading is one of the rows held still: with it in view, new speech pushes the rest down.
     private static let heading = "heading"
     let latest: LatestTurns
+    /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
+    var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
@@ -16,13 +19,14 @@ struct LatestTurnsView: View {
                 WordlessRow(audio: latest.wordless).appears(Motion.arrives).id("wordless")
             }
             let passages = latest.passages.filter { !$0.lines.isEmpty }
-            if passages.contains(where: { $0.turns.contains { $0.speaker.state == .guess } }) {
-                Text(
-                    "“Maybe” means the voice sounds similar. If it’s wrong, tell Life in chat who spoke, when and a few words they said."
+            ForEach(passages) { passage in
+                PassageView(
+                    passage: passage,
+                    loadCandidate: loadCandidate,
+                    confirmOwnerVoice: confirmOwnerVoice
                 )
-                .font(.line).foregroundStyle(Palette.muted)
+                .appears(Motion.arrives)
             }
-            ForEach(passages) { passage in PassageView(passage: passage).appears(Motion.arrives) }
             if !passages.isEmpty || (latest.wordless.seconds == 0 && latest.wordless.blockedBy == nil) {
                 Text(
                     passages.isEmpty
@@ -64,6 +68,8 @@ private struct WordlessRow: View {
 /// One passage: when, how far its voices got, and who said what.
 private struct PassageView: View {
     let passage: LatestTurns.Passage
+    var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
@@ -75,7 +81,15 @@ private struct PassageView: View {
             .foregroundStyle(Palette.muted)
             // Over every voice, so one getting its name never recolours the others.
             let hues = Face.distinctHues(of: passage.turns.map(\.speaker.voice))
-            ForEach(passage.lines) { line in LineView(line: line, hue: hues[line.speaker.voice] ?? Palette.muted) }
+            ForEach(passage.lines) { line in
+                LineView(
+                    jobId: passage.jobId,
+                    line: line,
+                    hue: hues[line.speaker.voice] ?? Palette.muted,
+                    loadCandidate: loadCandidate,
+                    confirmOwnerVoice: confirmOwnerVoice
+                )
+            }
         }
         .motion(Motion.standard, value: passage)
     }
@@ -95,11 +109,15 @@ private struct PassageView: View {
 /// What one voice said in a row, its name leading into it as in a script. A voice without a name has no label: its disc
 /// keeps its colour each time it speaks.
 private struct LineView: View {
+    let jobId: String
     let line: LatestTurns.Turn
     /// Its voice's own in this passage, for a voice without a name.
     let hue: Color
+    var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
+    var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
     @State private var isOpen = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(SyncStore.self) private var sync
 
     /// Longer than this is folded: a monologue never pushes the rest away.
     private static let foldsPast = 280
@@ -112,17 +130,36 @@ private struct LineView: View {
         max(0, (Metrics.tapTarget - TypeStep.lineStrong.uiFont(at: typeSize).lineHeight) / 2)
     }
 
+    private var canConfirmOwnerGuess: Bool {
+        OwnerVoiceRecovery.canConfirm(speaker: line.speaker)
+            && OwnerVoiceRecovery.canConfirmTurn(jobId: jobId, turnIndex: line.turnIndex)
+            && (loadCandidate != nil || sync.client != nil)
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: Metrics.Spacing.row) {
             VoiceFace(speaker: line.speaker, hue: hue)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                words.font(.body15).lineLimit(isFolded ? Self.foldedLines : nil)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("\(spokenName). \(line.text)")
-                if isFolded {
-                    Button("More") { Motion.animate(Motion.rise) { isOpen = true } }
-                        .buttonStyle(.plain).font(.lineStrong).foregroundStyle(Palette.muted)
-                        .frame(minHeight: Metrics.tapTarget).contentShape(.rect).padding(.vertical, -reach)
+            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    words.font(.body15).lineLimit(isFolded ? Self.foldedLines : nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel("\(spokenName). \(line.text)")
+                    if isFolded {
+                        Button("More") { Motion.animate(Motion.rise) { isOpen = true } }
+                            .buttonStyle(.plain).font(.lineStrong).foregroundStyle(Palette.muted)
+                            .frame(minHeight: Metrics.tapTarget).contentShape(.rect).padding(.vertical, -reach)
+                    }
+                }
+                if canConfirmOwnerGuess {
+                    OwnerVoiceConfirmControl(
+                        jobId: jobId,
+                        turnIndex: line.turnIndex,
+                        actionLabel: "That’s me",
+                        topPadding: Metrics.Spacing.s,
+                        accessibilityPrefix: "pendant.maybeYou.\(line.turnIndex)",
+                        loadCandidate: loadCandidate,
+                        confirmAction: confirmOwnerVoice
+                    )
                 }
             }
             .padding(.top, Metrics.Spacing.xs)

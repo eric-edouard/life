@@ -1,8 +1,10 @@
 import AudioPipeline
 import Capture
 import Incidents
+import LifeReadState
 import LifeTransport
 import LifeUI
+import LifeWire
 import PendantProtocol
 import ServerAPI
 import SwiftUI
@@ -15,9 +17,12 @@ struct PendantView: View {
     @State private var reports = PhoneReport.Screen()
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
+    @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var scenePhase
     /// The voice server's last answer, kept while a read fails.
     @State private var latest: LatestTurns?
+    /// Local Hey Life readiness from `read_hey_life_readiness`; `nil` on older hosts without the tool.
+    @State private var readiness: HeyLifeReadiness?
     /// Whether it answers, and when the last read ended.
     @State private var health = PullHealth()
     @State private var readAt = Date.now
@@ -29,6 +34,8 @@ struct PendantView: View {
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
             latest: latest, journey: journey,
+            readiness: readiness,
+            isInstantFeedbackOn: sync.feed.switches?.heyLife == true,
             actions: PendantActions(capture: capture, sync: sync), offersVoiceSetup: capture.hasKnownPendant,
             firmwareBusy: capture.omiUpdate.holdsPairing
         )
@@ -40,6 +47,13 @@ struct PendantView: View {
         .task(id: scenePhase == .active ? sync.server : nil) {
             guard scenePhase == .active else { return }
             await follow()
+        }
+        .task(id: scenePhase == .active && life.isPaired ? life.pairedOrigin : nil) {
+            guard scenePhase == .active, life.isPaired else {
+                readiness = nil
+                return
+            }
+            readiness = await HeyLifeReadinessModel.load(using: life.api)
         }
         .notesOpening(.pendant)
     }
