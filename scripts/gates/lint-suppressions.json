@@ -1865,11 +1865,6 @@
       "count": 1
     }
   },
-  "apps/server/src/core/settings.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    }
-  },
   "apps/server/src/core/shape-report.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 3
@@ -4308,7 +4303,7 @@
       "count": 1
     },
     "typescript/no-floating-promises": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
@@ -4595,39 +4590,39 @@
       "count": 7
     },
     "typescript/no-unsafe-call": {
-      "count": 12
+      "count": 9
     },
     "typescript/no-unsafe-member-access": {
-      "count": 56
+      "count": 52
     },
     "typescript/no-unsafe-return": {
-      "count": 17
+      "count": 14
     },
     "typescript/strict-boolean-expressions": {
-      "count": 5
+      "count": 4
     }
   },
   "apps/server/src/host/windows/setup/setup-steps.js": {
     "typescript/no-unsafe-argument": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-assignment": {
-      "count": 34
+      "count": 30
     },
     "typescript/no-unsafe-call": {
-      "count": 48
+      "count": 46
     },
     "typescript/no-unsafe-member-access": {
-      "count": 216
+      "count": 203
     },
     "typescript/no-unsafe-return": {
-      "count": 6
+      "count": 5
     },
     "typescript/prefer-nullish-coalescing": {
       "count": 4
     },
     "typescript/strict-boolean-expressions": {
-      "count": 64
+      "count": 62
     }
   },
   "apps/server/src/host/windows/setup/setup.js": {
@@ -7697,7 +7692,7 @@
   },
   "apps/server/src/models/providers/api-engines.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/models/providers/api-routes.ts": {
