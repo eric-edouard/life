@@ -195,6 +195,17 @@ test("the phone's zone comes from a field voice server's heartbeat contract hold
   ).toEqual({ timeZone: "Asia/Jakarta" });
 });
 
+const DeleteWriteOperation = z.object({
+  parameters: z.array(z.unknown()),
+  responses: z.object({
+    "200": z.object({
+      content: z.object({
+        "application/json": z.object({ schema: z.unknown() }),
+      }),
+    }),
+  }),
+});
+
 // Regression case: voice-reader-route-contract & voice-life-token-scope.
 test("voice-reader-route-contract: every allowed Life read and write has a non-device token scope in voice's contract", async () => {
   const api = await Bun.file(CONTRACT).json();
@@ -208,8 +219,19 @@ test("voice-reader-route-contract: every allowed Life read and write has a non-d
   for (const route of VOICE_SERVER_WRITES) {
     const [method = "", path = ""] = route.split(" ");
     const operation = api.paths[path]?.[method.toLowerCase()];
+    expect(operation, route).toBeDefined();
+    const deleteOperation =
+      method === "DELETE"
+        ? DeleteWriteOperation.safeParse(operation).data
+        : undefined;
     expect(
-      operation?.requestBody?.content?.["application/json"]?.schema,
+      method === "DELETE" ? deleteOperation?.parameters.length : 1,
+      route
+    ).toBeGreaterThan(0);
+    expect(
+      method === "DELETE"
+        ? deleteOperation?.responses["200"].content["application/json"].schema
+        : operation?.requestBody?.content?.["application/json"]?.schema,
       route
     ).toBeDefined();
     const scope = operation?.["x-scope"];
