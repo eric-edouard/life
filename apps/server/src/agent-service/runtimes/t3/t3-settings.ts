@@ -111,6 +111,16 @@ const projectOverridesOf = (overrides: unknown): unknown => {
   );
 };
 
+/** Personal agent MCP server names Life switches off inside its embedded T3 (its own `life_connector` + `agent_service` bridges already serve Life over loopback; a remote personal `life` entry stalls Codex resume by ~5 s). */
+const DISABLED_AGENT_MCP_SERVERS = ["life"] as const;
+
+const disabledAgentMcpServersOf = (stored: unknown): string[] => {
+  const existing = Array.isArray(stored)
+    ? stored.filter((v): v is string => typeof v === "string")
+    : [];
+  return [...new Set([...existing, ...DISABLED_AGENT_MCP_SERVERS])];
+};
+
 /** `current` with every key Life holds set to Life's value and Life's tool hooks always written; anything else the server stored is kept (its provider instances T3's own). Pure. */
 export function t3SettingsOf(
   current: unknown,
@@ -141,6 +151,9 @@ export function t3SettingsOf(
     backgroundCompactionEnabled:
       life.backgroundCompaction ??
       T3_SETTINGS_LIFE_HOLDS.backgroundCompactionEnabled,
+    disabledAgentMcpServers: disabledAgentMcpServersOf(
+      stored.disabledAgentMcpServers
+    ),
     keepAwakeWhileAgentsWork:
       life.keepAwake ?? T3_SETTINGS_LIFE_HOLDS.keepAwakeWhileAgentsWork,
     promptSuggestionsEnabled:

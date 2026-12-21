@@ -591,6 +591,7 @@ describe("the settings Life holds", () => {
     };
     expect(t3SettingsOf({ ...stored, mcpServers: { his: {} } })).toEqual({
       ...T3_SETTINGS_LIFE_HOLDS,
+      disabledAgentMcpServers: ["life"],
       keybindings: { x: 1 },
       mcpServers: {},
       toolHooks: [],
@@ -598,10 +599,18 @@ describe("the settings Life holds", () => {
     for (const junk of [null, [], "text", 3]) {
       expect(t3SettingsOf(junk)).toEqual({
         ...T3_SETTINGS_LIFE_HOLDS,
+        disabledAgentMcpServers: ["life"],
         mcpServers: {},
         toolHooks: [],
       });
     }
+  });
+
+  test("personal duplicate `life` MCP server is disabled while preserving other user-disabled MCP servers", () => {
+    expect(
+      t3SettingsOf({ disabledAgentMcpServers: ["figma", "life", 42] })
+        .disabledAgentMcpServers
+    ).toEqual(["figma", "life"]);
   });
 
   test("no project's own override undoes a setting Life holds (cut runs continued, Life's MCP servers off); its other project settings stay", () => {
