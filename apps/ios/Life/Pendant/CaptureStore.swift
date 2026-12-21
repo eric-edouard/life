@@ -529,11 +529,12 @@ final class CaptureStore {
             Task { recordingChanges = (try? await sourceStore.recordingChanges(deviceID: Self.deviceID)) ?? [] }
         }
         if persistKnownDevice, isPairing || hasKnownPendant, !omiUpdate.holdsPairing,
-            case .ready(let id) = new.connection
+            case .ready(let id) = new.connection,
+            old.connection != new.connection || old.deviceKind != new.deviceKind || !hasKnownPendant
         {
             UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
             UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
-            hasKnownPendant = true
+            if !hasKnownPendant { hasKnownPendant = true }
         }
         // In steps, like the status screens read: a Pendant recording catches up every page or two.
         if case .caughtUp(let at) = new.sync,
@@ -667,9 +668,12 @@ final class CaptureStore {
     /// the low-space alert (under 1 GB) reads it, and in a minute the app writes well under 100 MB. A full disk never
     /// loses audio either way: a page that can't be written isn't durable, so it isn't ACKed and stays on the Pendant.
     private func refreshPhoneFreeSpace() {
-        guard Date.now.timeIntervalSince(freeSpaceReadAt) >= 60 else { return }
+        guard let sourceStore, Date.now.timeIntervalSince(freeSpaceReadAt) >= 60 else { return }
         freeSpaceReadAt = .now
-        phoneFreeBytes = (try? sourceStore?.availableCapacity()) ?? nil
+        Task.detached(priority: .utility) { [weak self] in
+            let free = (try? sourceStore.availableCapacity()) ?? nil
+            await MainActor.run { self?.phoneFreeBytes = free }
+        }
     }
 
     /// ponytail: walks the archive directory and groups receipts; fine at sync cadence, cache it if it shows up.
