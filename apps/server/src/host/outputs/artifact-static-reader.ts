@@ -142,9 +142,10 @@ const serveVerifiedArtifact = (
   ) {
     return notFoundResponse();
   }
+  const currentNow = now();
   if (
     record.expiresAt !== null &&
-    now().getTime() >= Date.parse(record.expiresAt)
+    currentNow.getTime() >= Date.parse(record.expiresAt)
   ) {
     return notFoundResponse();
   }
