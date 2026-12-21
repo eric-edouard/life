@@ -101,7 +101,7 @@ private struct WorkRow: View {
                         if let runsOn = work.runsOn {
                             Text("·")
                             ProviderMark(driver: runsOn.driver, size: 10, isQuiet: true)
-                            Text(runsOn.words).lineLimit(1)
+                            Text(runsOn.words)
                         }
                     }
                     .font(.meta)

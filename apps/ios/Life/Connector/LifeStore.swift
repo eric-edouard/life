@@ -518,7 +518,11 @@ final class LifeStore {
         while !Task.isCancelled {
             await refreshAgentWork()
             let isRunning = agentWork.value.map { !$0.running.isEmpty } ?? false
-            try? await Task.sleep(for: .seconds(isRunning ? 10 : 30))
+            do {
+                try await Task.sleep(for: .seconds(isRunning ? 10 : 30))
+            } catch {
+                return
+            }
         }
     }
 
