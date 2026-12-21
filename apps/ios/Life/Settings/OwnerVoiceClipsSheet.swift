@@ -71,6 +71,7 @@ struct OwnerVoiceClipsSheet: View {
         } buttons: {
             buttons
         }
+        .toolbar(.hidden, for: .navigationBar)
         .readingWidth()
         .background(Palette.sheet)
         .presentationBackground(Palette.sheet)
@@ -98,10 +99,6 @@ struct OwnerVoiceClipsSheet: View {
             ) {
                 finishAndClose()
             }
-        } else {
-            Color.clear
-                .frame(height: 0)
-                .toolbar(.hidden, for: .navigationBar)
         }
     }
 

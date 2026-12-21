@@ -93,6 +93,7 @@ private struct ProviderMark: View {
             Image(nsImage: image).renderingMode(.template).resizable().scaledToFit()
                 .frame(width: Brand.Size.smallIcon, height: Brand.Size.smallIcon)
                 .foregroundStyle(color)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -40,7 +40,7 @@ struct PendantView: View {
             isVoiceServerReachable: !health.hasFailed,
             isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: life.integrations.value),
             isReadinessActionBusy: isReadinessActionBusy,
-            onReadinessAction: { blocker in Task { await handleReadinessAction(blocker) } },
+            onReadinessAction: triggerReadinessAction,
             actions: PendantActions(capture: capture, sync: sync), offersVoiceSetup: capture.hasKnownPendant,
             firmwareBusy: capture.omiUpdate.holdsPairing
         )
@@ -75,6 +75,10 @@ struct PendantView: View {
         guard case .ready = capture.shown.connection else { return true }
         if case .failed = capture.shown.sync { return true }
         return false
+    }
+
+    private func triggerReadinessAction(_ blocker: HeyLifeReadinessModel.Blocker) {
+        Task { await handleReadinessAction(blocker) }
     }
 
     private func handleReadinessAction(_ blocker: HeyLifeReadinessModel.Blocker) async {

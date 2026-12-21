@@ -652,7 +652,7 @@ extension View {
 }
 
 /// Why the paired computer gave no words for a verified send: a reason code only, never words (`hey_life.auto_send_skipped`).
-private nonisolated final class VerdictWhy: Sendable {
+nonisolated private final class VerdictWhy: Sendable {
     private let why = Mutex<String?>(nil)
     var value: String? { why.withLock { $0 } }
     func set(_ value: String?) { why.withLock { $0 = value } }

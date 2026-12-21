@@ -25,7 +25,7 @@ struct FullDiskAccessStep: View {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                     HStack(spacing: Brand.Spacing.s) {
                         Chip(words: setup.isCheckingFullDiskAccess ? "Checking…" : "Check again") {
-                            Task { await setup.checkFullDiskAccess() }
+                            recheckFullDiskAccess()
                         }
                         .disabled(setup.isCheckingFullDiskAccess)
                     }
@@ -43,5 +43,9 @@ struct FullDiskAccessStep: View {
                 )
             }
         }
+    }
+
+    private func recheckFullDiskAccess() {
+        Task { await setup.checkFullDiskAccess() }
     }
 }

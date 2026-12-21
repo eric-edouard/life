@@ -29,6 +29,7 @@ struct YouStep: View {
                         HStack(spacing: Brand.Spacing.xs) {
                             Image(systemName: detailsExpanded ? "chevron.down" : "chevron.right")
                                 .font(Brand.sans(Brand.FontSize.caption, Brand.Weight.semibold))
+                                .accessibilityHidden(true)
                             Text("Add email or phone (optional)")
                                 .font(Brand.sans(Brand.TextSize.line, Brand.Weight.medium))
                         }

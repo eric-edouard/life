@@ -58,19 +58,23 @@ struct WhatsAppHistoryTile: View {
             }
         }
         .task(id: request) {
-            busy = true
-            var start = request > started
-            started = request
-            repeat {
-                let next = await setup.whatsAppHistory(start: start)
-                guard !Task.isCancelled else { return }
-                status = next
-                busy = false
-                guard next?.phase == .copying else { return }
-                start = false
-                do { try await Task.sleep(for: .seconds(4)) } catch { return }
-            } while !Task.isCancelled
+            await pollHistory()
         }
+    }
+
+    private func pollHistory() async {
+        busy = true
+        var start = request > started
+        started = request
+        repeat {
+            let next = await setup.whatsAppHistory(start: start)
+            guard !Task.isCancelled else { return }
+            status = next
+            busy = false
+            guard next?.phase == .copying else { return }
+            start = false
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+        } while !Task.isCancelled
     }
 
     private func importButton(_ label: String) -> some View {
