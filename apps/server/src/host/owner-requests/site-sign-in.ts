@@ -1,13 +1,14 @@
 import type { ChildProcess } from "node:child_process";
 import { spawn } from "node:child_process";
 import { access, mkdtemp, rm } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
 
+import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
 import { clock } from "../../core/clock";
-import { CHROME } from "../../core/platform";
+import { WINDOWS } from "../../core/platform";
 import type { Send, SignedInPage } from "./signed-in-page";
 import type { Listen } from "./site-sign-in-cdp";
 import { pipeOf } from "./site-sign-in-cdp";
@@ -51,12 +52,18 @@ interface SiteSignIn {
   account?: string | undefined;
   /** Extra Chrome switches, for tests (a self-signed test site). */
   chromeArgs?: readonly string[];
+  /** Explicit Chrome executable override (defaults to verified desktop Google Chrome via `findChrome`). */
+  chromePath?: string | undefined;
   /** Called once when the browser closes, on any path: its deadline, a failure or `close`. */
   onClosed?: () => void;
   password: string;
   /** How long the browser lives before it closes itself. */
   sessionMs?: number;
   url: string;
+  /** Publisher verification hook (defaults to `verifyChrome`). */
+  verify?: (chromePath: string) => void;
+  /** Override platform check in tests (defaults to `WINDOWS`). */
+  windows?: boolean;
 }
 
 /** Where the browser stands on the card's origin: what it refused to send elsewhere, and the main page's last status. */
@@ -479,7 +486,8 @@ const hasExitedWithin = (exited: Promise<void>, ms: number): Promise<boolean> =>
 const spawnChrome = (
   chrome: string,
   profile: string,
-  chromeArgs: readonly string[]
+  chromeArgs: readonly string[],
+  windows: boolean
 ): ChildProcess =>
   spawn(
     chrome,
@@ -493,10 +501,7 @@ const spawnChrome = (
       "about:blank",
     ],
     {
-      env: Object.fromEntries([
-        ["HOME", homedir()],
-        ["TMPDIR", tmpdir()],
-      ]),
+      env: chromeEnvOf({ windows }),
       stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
     }
   );
@@ -508,11 +513,21 @@ const spawnChrome = (
 const launch = async (
   chromeArgs: readonly string[],
   origin: string,
-  onClosed: () => void
-): Promise<Browser> => {
-  if (CHROME === undefined || !(await isThere(CHROME))) {
-    throw new Error("Chrome is not on this Mac");
+  onClosed: () => void,
+  options: {
+    chromePath?: string | undefined;
+    verify: (path: string) => void;
+    windows: boolean;
   }
+): Promise<Browser> => {
+  if (options.windows) {
+    throw new Error("Life can't sign in to websites on Windows yet");
+  }
+  const chrome = options.chromePath ?? findChrome({ windows: options.windows });
+  if (chrome === undefined || !(await isThere(chrome))) {
+    throw new Error("Chrome is not installed on this computer");
+  }
+  options.verify(chrome);
   const profile = await mkdtemp(join(tmpdir(), "life-sign-in-"));
   let isGone = false;
   let closing: Promise<void> | undefined;
@@ -532,7 +547,7 @@ const launch = async (
     return closing;
   };
   try {
-    proc = spawnChrome(CHROME, profile, chromeArgs);
+    proc = spawnChrome(chrome, profile, chromeArgs, options.windows);
     const started = proc;
     exited = new Promise<void>((resolve: () => void): void => {
       // Chrome gone on its own closes the session too: its profile deleted, its owner told.
@@ -611,20 +626,28 @@ const wordsOf = (error: unknown, secret: string): string => {
 const signInOnSite = async ({
   account,
   chromeArgs = [],
+  chromePath,
   onClosed = (): void => undefined,
   password,
   sessionMs = SESSION_MS,
   url,
+  verify = (p: string): void => verifyChrome(p, { windows: WINDOWS }),
+  windows = WINDOWS,
 }: SiteSignIn): Promise<SiteSignInResult & { session?: SiteSession }> => {
   if (new URL(url).protocol !== HTTPS) {
     throw new Error("a sign-in goes only to an https site");
   }
   const origin = originOf(url);
   let deadline: ReturnType<typeof setTimeout> | undefined;
-  const b = await launch(chromeArgs, origin, (): void => {
-    clearTimeout(deadline);
-    onClosed();
-  });
+  const b = await launch(
+    chromeArgs,
+    origin,
+    (): void => {
+      clearTimeout(deadline);
+      onClosed();
+    },
+    { chromePath, verify, windows }
+  );
   deadline = setTimeout((): void => {
     b.close().catch((): undefined => undefined);
   }, sessionMs);

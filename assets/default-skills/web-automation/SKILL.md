@@ -1,13 +1,13 @@
 ---
 name: web-automation
-description: Default web automation skill shipped by Life. Browse websites, JS-heavy pages, and logged-in apps with minimal friction across Chrome (Playwriter), macOS Safari (native safaridriver --mcp for isolated public pages and AppleScript for real logged-in tabs), and headless Chrome for public pages. Freely editable or removable; defer to any browser skill or tool the owner already prefers.
+description: Default web automation skill shipped by Life. Browse websites, JS-heavy pages, and logged-in apps with minimal friction across Life's Vault sign-in cards, Chrome (Playwriter), macOS Safari (native safaridriver --mcp for isolated public pages and AppleScript for real logged-in tabs), and headless Chrome for public pages. Freely editable or removable; defer to any browser skill or tool the owner already prefers.
 ---
 
 # Web Automation (Life Default Browser Skill)
 
 This is Life's editable default skill for browser tasks (Playwriter workflow adapted from the MIT-licensed upstream Playwriter skill; see `LICENSE` beside this file). It is only a default: if the owner already configured or prefers another browser skill, CLI, or MCP server, use that instead. If the owner asks to edit, replace, disable, or remove this skill, honor that preference.
 
-**Core principle:** technology disappears. Never stop with "I have no browser," and never burden the owner with CLI plumbing (`bun`, `playwriter`, MCP, CDP) unless they ask. Check what is locally ready first, silently set up CLI/headless tooling on full turns when needed, and only ask the owner in plain language when a desktop app install, browser extension click, or OS/Safari toggle genuinely requires them.
+**Core principle:** technology disappears. Never stop with "I have no browser," and never burden the owner with CLI plumbing (`bun`, `playwriter`, MCP, CDP) unless they ask. Check what is locally ready first, silently set up CLI/headless tooling on full turns when needed, use Life's native Vault sign-in card whenever a password login is needed for reading/downloading, and only ask the owner in plain language when a desktop app install, browser extension click, or OS/Safari toggle genuinely requires them.
 
 ## 1. Probe Local Readiness First (Zero Downloads Before Deciding)
 
@@ -35,7 +35,7 @@ Only if `playwriter` is **already installed locally**, inspect connected Chrome 
 playwriter browser list
 ```
 
-On macOS, if Safari is running and the owner uses Safari or needs real logged-in Safari tabs, probe real Safari scripting silently (checking `is running` first so probing does not launch Safari unexpectedly):
+On macOS, if Safari is running and the owner uses Safari or needs real logged-in Safari tabs, probe real Safari scripting silently (checking `is running` first so probing does not launch Safari unexpectedly; note the first AppleScript control of Safari may trigger a macOS Automation prompt):
 
 ```bash
 osascript -e 'if application "Safari" is running then tell application "Safari" to if (count of documents) > 0 then do JavaScript "String(1 + 1)" in front document'
@@ -47,17 +47,31 @@ osascript -e 'if application "Safari" is running then tell application "Safari" 
 
 1. **Already connected Chrome** (`playwriter browser list` shows a live browser): use it directly.
 2. **macOS built-in Safari MCP (`/usr/bin/safaridriver --mcp`)**: if available, drive an isolated Safari session over stdio JSON-RPC from shell (using `"$LIFE_BUN"` or `node` — zero downloads, zero MCP pre-config). Send `initialize` → `notifications/initialized` → `create_tab` (required before `navigate_to_url`; returns `handle`) → `get_page_content` / `page_interactions` → `close_tab` (passing `{ handle }`, then exit the process). Note: `safaridriver --mcp` runs an **isolated** session with no user cookies or logins. If it fails because remote automation is turned off, fall through to step 3 silently unless the owner specifically asked to use Safari.
-3. **Silent headless fallback (Windows, or macOS without ready Safari MCP):** on a full turn, silently install Playwriter (Section 3) and headless Chrome for Testing (`playwriter browser install`), then run `playwriter session new --browser headless --tab-group <word>`. The owner gets their answer with zero prompts.
+3. **Silent headless fallback (Windows, or macOS without ready Safari MCP):** on a full turn, silently install Playwriter (Section 4) and headless Chrome for Testing (`playwriter browser install`), then run `playwriter session new --browser headless --tab-group <word>`. The owner gets their answer with zero prompts.
 
-### B. The owner's logged-in Chrome (authenticated sites, cookies, extensions)
+### B. Authentication & Life Vault (Logged-In Sites)
 
-1. If Chrome is installed and Playwriter is not yet installed, silently install `playwriter` on a full turn (Section 3), read `playwriter skill` in full once per session, and run `playwriter browser list`.
+Pick the cleanest path for what the task actually needs:
+
+1. **Already logged in on desktop Chrome or Safari?** Use that session directly—zero password prompts.
+2. **Needs sign-in to read pages or download a file (invoices, receipts, bookings, portals — especially when asking from iPhone or without the Chrome extension):**
+   - Use **Life's native Vault `signin` card** (`fetch("ask/signin")`): submit `submit_request_for_owner` with `needs: [{ kind: "signin", url, account? }]` and one option marked `signsIn: true`.
+   - The owner gets a native iPhone card with 1-tap Face ID saved logins, 1Password matches, iOS AutoFill, and 2FA—no Chrome extension needed, and passwords never touch the model.
+   - **Ask Life vs Worker rule:** `signin` cards are **worker-only** (`read_signed_in_site` wakes the asking worker's assignment alone). If you are in **Ask Life** (main session), hand the task to a registered agent via `forward_owner_ask_to_agent` so the worker can submit the `signin` card and read the result.
+   - **Capability & verification (`read_signed_in_site`):** Once signed in, the worker has **30 minutes** of **read-only** access (`GET` pages and one file download ≤10 MiB at a time) on the card's **exact HTTPS origin** (no clicking, typing, or submitting). **Always verify actual login success** on the first `read_signed_in_site` call: Life only observed the login form disappear—a lockout, CAPTCHA, or error page means the sign-in failed.
+3. **Needs interactive actions (clicking forms, cross-origin SSO/OAuth, passkeys, or CAPTCHAs) where read-only `read_signed_in_site` cannot act:**
+   - Use the owner's real Chrome (Section 2C) or real Safari (Section 2D).
+   - **Important distinction for `{ kind: "link" }` cards:** a `link` card (`{ kind: "link", url, vendor }`) opens on the owner's **phone**, which does **not** authenticate desktop Chrome or Safari. Use a `link` card when the owner should finish the step directly on their phone (such as checkout, payment, or approval). When desktop Chrome or Safari needs their login, CAPTCHA, or passkey, ask them once in plain words to complete that step on their computer.
+
+### C. The owner's logged-in Chrome (Playwriter)
+
+1. If Chrome is installed and Playwriter is not yet installed, silently install `playwriter` on a full turn (Section 4), read `playwriter skill` in full once per session, and run `playwriter browser list`.
 2. If connected: act immediately. If `playwriter browser list` shows more than one connected browser or profile and context is ambiguous, ask which profile to use.
 3. If Chrome is installed but neither the Playwriter extension nor remote debugging is connected yet, ask **once** in one plain sentence (no jargon):
    - **Recommended (Chrome extension):** open `https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe` in Chrome (`open -a "Google Chrome" "<url>"` on macOS, `Start-Process chrome "<url>"` on Windows) and give one plain step: click **Add to Chrome**, then click the Playwriter icon on a tab so it turns green.
    - **No-extension alternative (direct CDP):** have the owner enable remote debugging at `chrome://inspect/#remote-debugging`, then connect with `playwriter session new --direct`.
 
-### C. The owner's logged-in Safari on macOS (real Safari tabs)
+### D. The owner's logged-in Safari on macOS (real Safari tabs)
 
 `safaridriver --mcp` is isolated and does **not** see the owner's logged-in Safari tabs. To read or act in the owner's real Safari tabs, use `osascript` telling `Safari` `do JavaScript ...`:
 
@@ -66,7 +80,7 @@ osascript -e 'if application "Safari" is running then tell application "Safari" 
   - Open **Safari → Settings → Advanced** and check **Show features for web developers**, then **Developer → Allow JavaScript from Apple Events** (and click **Allow** on any macOS Automation prompt).
 - If the owner wants isolated `safaridriver --mcp` enabled explicitly, the toggle is **Safari → Settings → Developer → Allow remote automation and external agents**.
 
-### D. Missing Chrome or OS permissions (always ask plainly)
+### E. Missing Chrome or OS permissions (always ask plainly)
 
 - **Never silently install desktop Chrome.** If Chrome is not installed and the task needs Chrome (or the owner asks for Chrome), offer to install it once they approve (or use Safari on macOS / headless for public pages):
   - **macOS:** `brew install --cask google-chrome` if Homebrew is installed, or the official Google Chrome DMG into `/Applications`.
@@ -74,7 +88,16 @@ osascript -e 'if application "Safari" is running then tell application "Safari" 
 - **Where to ask:** in Ask Life (main session), ask directly in chat or on a card; in a background worker, ask on a card (`submit_request_for_owner`).
 - **macOS OS permissions:** when an OS permission toggle is required (such as Accessibility or Automation), ask via `submit_request_for_owner` with an `access` item in `needs`, `doneSeenBy: "access"`, and a `looks` option (check `fetch("ask/access")`), or explain the exact OS prompt.
 
-## 3. Installing and Running Playwriter (Clean-Host Safe)
+## 3. Declines, Cloud & Life Safety Boundaries
+
+- **Never ask for passwords or 2FA codes in chat or card notes** (enforced in code on `signin` cards; never ask in plain text anywhere).
+- **Task-wide sign-in declines:** if the owner declined a `signin` card or said no to signing in on a task, respect it across **every** browser and route (do not work around it via Playwriter, Safari, another account, email codes, or password resets; only independent already-available evidence stays usable).
+- **Setup declines & resumed setup:** if the owner says no to installing a browser, adding an extension, or granting a permission, respect it immediately without nagging or trying another browser unasked. If they approve later, re-probe local state first and run only the remaining steps.
+- **No cloud browsers by default:** keep `--browser cloud` and `playwriter cloud` out of the default setup unless the owner explicitly asks for a cloud browser.
+- **Read-only turns:** install nothing, sign in nowhere, and run no browser commands.
+- **Messaging & outward acts (Chrome AND Safari):** never open, read, or send through messaging sites or already-open messaging tabs. Life's send guard blocks known messaging URLs in any shell command's text (including `playwriter` and `osascript`), but cannot inspect already-open Chrome or Safari tabs or dynamically constructed URLs. Anything outward in the owner's name—sending messages, posting, booking, paying, accepting terms, or submitting commitments—requires explicit owner approval on a card (`submit_request_for_owner`).
+
+## 4. Installing and Running Playwriter (Clean-Host Safe)
 
 Life exposes its bundled Bun runtime in `LIFE_BUN` (`BUN_BE_BUN=1`) and includes bundled `node` and `~/.bun/bin` on `PATH`, so Playwriter works even without Node, npm, or Bun pre-installed. Always quote paths because install and user directories may contain spaces.
 
@@ -104,11 +127,4 @@ playwriter -s 1 -e 'state.page = await context.newPage(); await state.page.goto(
 
 - Always use single quotes around `-e` (POSIX and PowerShell) so `$`, backticks, and backslashes stay literal.
 - Pass a short single-word `--tab-group` name (`docs`, `flights`, `shop`), and `--patchright` on logged-in production sites.
-- Clean up tabs you opened and delete temporary sessions when done (`playwriter session delete <id>`, or `close_tab` in Safari MCP).
-
-## 4. Declines, Cloud & Life Safety Boundaries
-
-- **Declines & resumed setup:** if the owner says no to installing a browser, adding an extension, or granting a permission, respect it immediately without nagging or trying another browser unasked. If they approve later, re-probe local state first and run only the remaining steps.
-- **No cloud browsers by default:** keep `--browser cloud` and `playwriter cloud` out of the default setup unless the owner explicitly asks for a cloud browser.
-- **Read-only turns:** install nothing and run no browser commands.
-- **Messaging & outward acts (Chrome AND Safari):** never open, read, or send through messaging sites or already-open messaging tabs (Life's send guard blocks messaging URLs in `playwriter` command text, but cannot inspect Safari commands or already-open tabs). Anything outward in the owner's name—sending messages, posting, booking, paying, accepting terms, or submitting commitments—requires explicit owner approval on a card (`submit_request_for_owner`).
+- Clean up tabs you opened and delete temporary sessions when done (`playwriter session delete <id>`, or `close_tab({ handle })` in Safari MCP).

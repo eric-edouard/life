@@ -350,11 +350,11 @@ function optionNeedProblemOf(
   );
 }
 
-/** What asks a sign-in Life can't do on this Mac yet; false when nothing does. */
+/** What asks a sign-in Life can't do on this computer yet; false when nothing does. */
 const signInReadyProblemOf = (ask: z.infer<typeof Ask>) =>
   ask.needs?.some((n) => n.kind === "signin") === true &&
   !canSignInNow() &&
-  "Life can't sign in to websites on this Mac yet: ask him to do the step himself (an `app` or `link` need), or work from what you have";
+  "Life can't sign in to websites on this computer yet: ask him to do the step himself (an `app` or `link` need), or work from what you have";
 
 /** What breaks the rules of a `looks` or `takes` option and of `doneSeenBy`, in words the agent can fix; false when nothing does. */
 function lookProblemOf(

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { sha256Hex } from "../../../core/hash";
 import { LIFE_CODE_DIR } from "../../../core/paths";
 import { seedDefaultSkills } from "./default-skills";
 
@@ -38,6 +39,14 @@ const BUNDLED = join(
 function writeSkill(dir: string, body = "# custom web-automation\n") {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), body);
+}
+
+function makeBundle(root: string, skillBody: string, licenseBody = "MIT v1\n") {
+  const dir = join(root, `bundle-${Math.random().toString(36).slice(2, 8)}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "SKILL.md"), skillBody);
+  writeFileSync(join(dir, "LICENSE"), licenseBody);
+  return dir;
 }
 
 describe("seedDefaultSkills", () => {
@@ -76,14 +85,104 @@ describe("seedDefaultSkills", () => {
     expect(second).toEqual({ changed: false, skipped: "already-seeded" });
   });
 
-  test("deleting the canonical skill never resurrects it across restarts", () => {
+  test("fast-forwards untouched seeded files on bundle update while preserving edited SKILL.md or edited LICENSE", () => {
     const root = makeTemp();
     const home = join(root, "home");
     const stateFile = join(root, "machine", "default-skills.json");
     mkdirSync(home, { recursive: true });
 
-    seedDefaultSkills({
+    const v1 = makeBundle(root, "# web-automation v1\n", "MIT v1\n");
+    const v2 = makeBundle(root, "# web-automation v2\n", "MIT v2\n");
+    const agentsSkill = join(home, ".agents", "skills", "web-automation");
+
+    expect(
+      seedDefaultSkills({
+        bundledDir: v1,
+        home,
+        isOwn: true,
+        stateFile,
+        windows: false,
+      })
+    ).toEqual({ changed: true });
+
+    // Edit LICENSE independently: SKILL.md should fast-forward, LICENSE must stay user's copy.
+    writeFileSync(join(agentsSkill, "LICENSE"), "Owner custom license\n");
+
+    expect(
+      seedDefaultSkills({
+        bundledDir: v2,
+        home,
+        isOwn: true,
+        stateFile,
+        windows: false,
+      })
+    ).toEqual({ changed: true });
+    expect(readFileSync(join(agentsSkill, "SKILL.md"), "utf8")).toBe(
+      "# web-automation v2\n"
+    );
+    expect(readFileSync(join(agentsSkill, "LICENSE"), "utf8")).toBe(
+      "Owner custom license\n"
+    );
+
+    // Edit SKILL.md: further bundle updates must never overwrite it.
+    writeFileSync(join(agentsSkill, "SKILL.md"), "# owner edited skill\n");
+    const v3 = makeBundle(root, "# web-automation v3\n", "MIT v3\n");
+    expect(
+      seedDefaultSkills({
+        bundledDir: v3,
+        home,
+        isOwn: true,
+        stateFile,
+        windows: false,
+      })
+    ).toEqual({ changed: false, skipped: "already-seeded" });
+    expect(readFileSync(join(agentsSkill, "SKILL.md"), "utf8")).toBe(
+      "# owner edited skill\n"
+    );
+  });
+
+  test("upgrades a pre-hash install matching a known shipped digest without overwriting edited LICENSE", () => {
+    const root = makeTemp();
+    const home = join(root, "home");
+    const stateFile = join(root, "machine", "default-skills.json");
+    const agentsSkill = join(home, ".agents", "skills", "web-automation");
+    mkdirSync(agentsSkill, { recursive: true });
+    mkdirSync(join(root, "machine"), { recursive: true });
+
+    const priorShippedSkill = "# shipped web-automation v1\n";
+    const priorHash = sha256Hex(priorShippedSkill);
+    writeFileSync(join(agentsSkill, "SKILL.md"), priorShippedSkill);
+    writeFileSync(join(agentsSkill, "LICENSE"), "Owner custom license\n");
+    writeFileSync(stateFile, JSON.stringify({ seeded: ["web-automation"] }));
+
+    const upgraded = seedDefaultSkills({
       bundledDir: BUNDLED,
+      home,
+      isOwn: true,
+      shippedHashes: { "SKILL.md": [priorHash] },
+      stateFile,
+      windows: false,
+    });
+    expect(upgraded).toEqual({ changed: true });
+    expect(readFileSync(join(agentsSkill, "SKILL.md"), "utf8")).toContain(
+      "Authentication & Life Vault"
+    );
+    expect(readFileSync(join(agentsSkill, "LICENSE"), "utf8")).toBe(
+      "Owner custom license\n"
+    );
+  });
+
+  test("deleting the canonical skill never resurrects it even when a newer bundle ships", () => {
+    const root = makeTemp();
+    const home = join(root, "home");
+    const stateFile = join(root, "machine", "default-skills.json");
+    mkdirSync(home, { recursive: true });
+
+    const v1 = makeBundle(root, "# web-automation v1\n");
+    const v2 = makeBundle(root, "# web-automation v2\n");
+
+    seedDefaultSkills({
+      bundledDir: v1,
       home,
       isOwn: true,
       stateFile,
@@ -95,7 +194,7 @@ describe("seedDefaultSkills", () => {
 
     expect(existsSync(join(claudeSkill, "SKILL.md"))).toBe(false);
     const again = seedDefaultSkills({
-      bundledDir: BUNDLED,
+      bundledDir: v2,
       home,
       isOwn: true,
       stateFile,
@@ -106,7 +205,7 @@ describe("seedDefaultSkills", () => {
     expect(existsSync(join(claudeSkill, "SKILL.md"))).toBe(false);
   });
 
-  test("preserves existing ~/.claude or ~/.agents skill and links the other side to it", () => {
+  test("preserves existing ~/.claude or ~/.agents skill and never overwrites ambiguous user copies", () => {
     for (const existing of ["agents", "claude"] as const) {
       const root = makeTemp();
       const home = join(root, "home");
@@ -128,6 +227,21 @@ describe("seedDefaultSkills", () => {
       expect(lstatSync(dst).isSymbolicLink()).toBe(true);
       expect(realpathSync(dst)).toBe(realpathSync(src));
       expect(readFileSync(join(dst, "SKILL.md"), "utf8")).toBe(
+        `# owner ${existing} skill\n`
+      );
+
+      // A later bundle update must not overwrite the pre-existing user-owned skill.
+      const later = makeBundle(root, "# newer bundled skill\n");
+      expect(
+        seedDefaultSkills({
+          bundledDir: later,
+          home,
+          isOwn: true,
+          stateFile,
+          windows: false,
+        })
+      ).toEqual({ changed: false, skipped: "already-seeded" });
+      expect(readFileSync(join(src, "SKILL.md"), "utf8")).toBe(
         `# owner ${existing} skill\n`
       );
     }

@@ -1,10 +1,27 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
+import { WINDOWS } from "../../core/platform";
 import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
+
+const temps: string[] = [];
+const makeTemp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-site-sign-in-"));
+  temps.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of temps.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
 
 // Real Chrome against a made-up HTTPS site is a proof run by hand: `bun run e2e:sign-in` (scripts/e2e/site-sign-in.ts).
 
-describe("a site sign-in's destination", () => {
+describe("a site sign-in's destination and browser guard", () => {
   test("never signs in to a plain http site", async () => {
     await expect(
       signInOnSite({
@@ -12,6 +29,37 @@ describe("a site sign-in's destination", () => {
         url: "http://example.com/login",
       })
     ).rejects.toThrow("a sign-in goes only to an https site");
+  });
+
+  test("refuses at launch on Windows while pipe inheritance is unverified", async () => {
+    await expect(
+      signInOnSite({
+        password: "synthetic-Pa55",
+        url: "https://example.com/login",
+        windows: true,
+      })
+    ).rejects.toThrow("Life can't sign in to websites on Windows yet");
+  });
+
+  test("rejects an unsigned substitute binary before spawning Chrome", async () => {
+    if (WINDOWS) {
+      return;
+    }
+    const dir = makeTemp();
+    const marker = join(dir, "ran");
+    const fake = join(dir, "Google Chrome");
+    writeFileSync(fake, `#!/bin/sh\necho ran > "${marker}"\n`);
+    chmodSync(fake, 0o755);
+
+    await expect(
+      signInOnSite({
+        chromePath: fake,
+        password: "synthetic-Pa55",
+        url: "https://example.com/login",
+        windows: false,
+      })
+    ).rejects.toThrow("Chrome failed publisher verification");
+    expect(await Bun.file(marker).exists()).toBe(false);
   });
 });
 

@@ -106,6 +106,139 @@ public enum SiteSignIn {
             )
         }
     }
+
+    /// Visual emphasis for saved-login and manual-submit pills on a sign-in card (`life-design`).
+    public enum ChoiceEmphasis: Equatable, Sendable {
+        case primary
+        case secondary
+    }
+
+    /// Which step of the sign-in form is active.
+    public enum FlowStep: Equatable, Sendable {
+        case code
+        case login
+    }
+
+    /// Pure interaction state for a sign-in card's saved logins and manual form. Shared by `AskActionsSection` and
+    /// `SignInForm` so hierarchy, single-shot initial matching, Face ID cancellation, 1Password refresh failure, and
+    /// explicit manual selection stay consistent and directly testable.
+    public struct Flow: Equatable, Sendable {
+        public var step: FlowStep = .login
+        public var isBusy: Bool = false
+        public var busyMatchID: String?
+        public var didRunInitialMatch: Bool = false
+        public var isManualEntry: Bool = false
+        public var said: String?
+        public var isSignedIn: Bool = false
+
+        public init(step: FlowStep = .login) {
+            self.step = step
+        }
+
+        /// Suppresses the collapsed card's cream recommendation on `Sign in` when saved logins sit above it.
+        public static func suppressesCardRecommendation(pickCount: Int) -> Bool {
+            pickCount > 0
+        }
+
+        /// Saved-login pill emphasis: primary only when unambiguous (1 saved login) and the user is not entering
+        /// manually. Multiple saved logins stay equal secondary choices.
+        public func savedPickEmphasis(pickCount: Int, hasTypedPassword: Bool = false) -> ChoiceEmphasis {
+            pickCount == 1 && !isManualEntry && !hasTypedPassword ? .primary : .secondary
+        }
+
+        /// Manual `Sign in` submit emphasis inside the form: primary when no saved logins exist or while typing a
+        /// password manually.
+        public func manualSubmitEmphasis(pickCount: Int, hasTypedPassword: Bool) -> ChoiceEmphasis {
+            pickCount == 0 || hasTypedPassword ? .primary : .secondary
+        }
+
+        /// Runs on form appear. Returns `initialMatchID` once when a saved login was tapped from the card (never
+        /// re-triggering on re-appear or refresh); marks manual entry when `initialMatchID == nil`.
+        public mutating func beginOnAppear(initialMatchID: String?) -> String? {
+            if let initialMatchID {
+                guard !didRunInitialMatch else { return nil }
+                didRunInitialMatch = true
+                isManualEntry = false
+                return initialMatchID
+            }
+            isManualEntry = true
+            return nil
+        }
+
+        /// Starts a saved-login attempt (Face ID or 1Password). Returns `false` if another attempt is running.
+        public mutating func startMatch(_ matchID: String) -> Bool {
+            guard !isBusy else { return false }
+            isBusy = true
+            busyMatchID = matchID
+            isManualEntry = false
+            said = nil
+            return true
+        }
+
+        /// Starts a manual password submission. Returns `false` if another attempt is running.
+        public mutating func startManualSignIn() -> Bool {
+            guard !isBusy else { return false }
+            isBusy = true
+            busyMatchID = nil
+            isManualEntry = true
+            said = nil
+            return true
+        }
+
+        /// Starts a one-use code verification. Returns `false` if another attempt is running.
+        public mutating func startVerifyCode() -> Bool {
+            guard !isBusy else { return false }
+            isBusy = true
+            busyMatchID = nil
+            said = nil
+            return true
+        }
+
+        /// Face ID cancelled or the saved login was deleted before submission: sends nothing, triggers no auto-retry,
+        /// and keeps saved choices reachable.
+        public mutating func finishSavedPasswordMissing(stillExists: Bool) {
+            isBusy = false
+            busyMatchID = nil
+            if !stillExists {
+                said = "That saved login is no longer on this phone."
+            }
+        }
+
+        /// Applies the server's sign-in or verification answer.
+        public mutating func finish(answer: Answer, from: FlowStep) {
+            isBusy = false
+            busyMatchID = nil
+            switch answer.outcome {
+            case .signedIn:
+                isSignedIn = true
+            case .codeNeeded:
+                step = .code
+                if from == .code { said = answer.why }
+            case .failed, .unknown:
+                step = .login
+                said = answer.why
+            }
+        }
+
+        /// Applies a transport or server refusal. Returns whether the caller should refresh 1Password matches once.
+        public mutating func finish(
+            errorReason: String, from: FlowStep, isFailed: Bool, refreshesMatches: Bool
+        ) -> Bool {
+            isBusy = false
+            busyMatchID = nil
+            if from == .code, isFailed {
+                step = .login
+            }
+            said = errorReason
+            return refreshesMatches
+        }
+
+        /// Returns from the verification code step back to login.
+        public mutating func startOver() {
+            step = .login
+            said = nil
+        }
+    }
 }
 
 /// Settings → Vault 1Password connection status and connect payload (`GET /vault/1password`,

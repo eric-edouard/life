@@ -166,8 +166,3 @@ export const bundledBridge = (network: string) =>
  */
 export const embeddedT3Dir = () =>
   process.env.LIFE_EMBEDDED_T3_DIR || undefined;
-
-/** Google Chrome, for a bridge's sign-in window (`host/messaging/sign-in-browser.ts`): the Mac's; none elsewhere. */
-export const CHROME = WINDOWS
-  ? undefined
-  : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

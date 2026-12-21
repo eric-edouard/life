@@ -194,9 +194,51 @@ struct AskActionsSection: View {
         let signInNetwork = ask.isAnswerable && door != nil ? requestForOwner.phoneSignInNetwork : nil
         let signInHere: [AnswerPills.Answer] =
             signInNetwork == nil ? [] : [.init(id: AppPillID.signInHere, label: PhoneCopy.signInHere)]
+        let signInPicks: [SignInPick] = SignInPick.all(inProgress.signInMatches, inProgress.savedLogins)
+        let showsOuterSignInPicks: Bool =
+            !inProgress.isSigningIn && ask.isAnswerable
+            && requestForOwner.needs?.contains { $0.kind == .signin } == true
+        if showsOuterSignInPicks, !signInPicks.isEmpty {
+            let pickFill: PillStyle.Kind =
+                SiteSignIn.Flow().savedPickEmphasis(pickCount: signInPicks.count) == .primary ? .filled : .quiet
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                ForEach(signInPicks) { pick in
+                    Button {
+                        inProgress.selectedMatch = pick
+                        inProgress.isSigningIn = true
+                    } label: {
+                        Text(pick.label).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.pill(pickFill, size: .row))
+                    .disabled(life.isOutOfReach)
+                    .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, pick.id))
+                }
+            }
+            .appears(Motion.fade)
+        }
+        if showsOuterSignInPicks, let signInMatchesError = inProgress.signInMatchesError {
+            HStack(spacing: Metrics.Spacing.s) {
+                Text(signInMatchesError)
+                    .font(.line)
+                    .foregroundStyle(Palette.flag)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
+                Button {
+                    Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
+                } label: {
+                    if inProgress.isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
+                }
+                .buttonStyle(.pill(.quiet, size: .compact))
+                .disabled(inProgress.isLoadingMatches || life.isOutOfReach)
+            }
+        }
         let hasGuess = look.guess != nil
+        let suppressesSignInPick: Bool =
+            showsOuterSignInPicks
+            && SiteSignIn.Flow.suppressesCardRecommendation(pickCount: signInPicks.count)
         let pick: String? =
-            !allowRecommendation
+            !allowRecommendation || suppressesSignInPick
             ? nil
             : requestForOwner.isMultiSelect
                 ? AppPillID.donePicks
@@ -289,44 +331,6 @@ struct AskActionsSection: View {
                 answer(id)
             }
         )
-        if !inProgress.isSigningIn, ask.isAnswerable,
-            requestForOwner.needs?.contains(where: { $0.kind == .signin }) == true
-        {
-            let picks = SignInPick.all(inProgress.signInMatches, inProgress.savedLogins)
-            if !picks.isEmpty {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    ForEach(picks) { pick in
-                        Button {
-                            inProgress.selectedMatch = pick
-                            inProgress.isSigningIn = true
-                        } label: {
-                            Text(pick.label).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.pill(.filled, size: .row))
-                        .disabled(life.isOutOfReach)
-                        .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, pick.id))
-                    }
-                }
-                .appears(Motion.fade)
-            }
-            if let signInMatchesError = inProgress.signInMatchesError {
-                HStack(spacing: Metrics.Spacing.s) {
-                    Text(signInMatchesError)
-                        .font(.line)
-                        .foregroundStyle(Palette.flag)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
-                    Button {
-                        Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
-                    } label: {
-                        if inProgress.isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
-                    }
-                    .buttonStyle(.pill(.quiet, size: .compact))
-                    .disabled(inProgress.isLoadingMatches || life.isOutOfReach)
-                }
-            }
-        }
         if inProgress.isSigningIn, ask.isAnswerable,
             let need = requestForOwner.needs?.first(where: { $0.kind == .signin })
         {

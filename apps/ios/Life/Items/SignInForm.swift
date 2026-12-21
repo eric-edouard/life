@@ -47,23 +47,13 @@ struct SignInForm: View {
     var onRefreshMatches: (() -> Void)? = nil
     @Environment(LifeStore.self) private var life
 
-    private enum Step: Equatable {
-        case login, code
-    }
-
-    @State private var step = Step.login
+    @State private var flow: SiteSignIn.Flow = SiteSignIn.Flow()
     @State private var account: String?
-    @State private var password = ""
-    @State private var code = ""
-    @State private var isBusy = false
-    @State private var busyMatchID: String?
-    @State private var didRunInitialMatch = false
-    /// The site's or Life's last words: a refusal, a wrong password, a code asked again.
-    @State private var said: String?
-    @State private var isSignedIn = false
+    @State private var password: String = ""
+    @State private var code: String = ""
     /// The Life the form was opened for: every step goes there or nowhere.
     @State private var paired: PairedLife?
-    @FocusState private var focus: Step?
+    @FocusState private var focus: SiteSignIn.FlowStep?
 
     private var site: String { need.signInSite ?? "the site" }
     private var accountText: Binding<String> {
@@ -72,18 +62,18 @@ struct SignInForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            if isSignedIn {
+            if flow.isSignedIn {
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.tick, size: 14).accessibilityHidden(true)
                     Text("Signed in to \(site)")
                 }
                 .font(.line).foregroundStyle(Palette.ok)
             } else {
-                switch step {
+                switch flow.step {
                 case .login: login
                 case .code: codeStep
                 }
-                if let said {
+                if let said = flow.said {
                     Text(said).font(.line).foregroundStyle(Palette.flag)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier(AID.signInSaid(requestForOwner.ref))
@@ -98,26 +88,29 @@ struct SignInForm: View {
         .onAppear {
             // Once: back from another tab (a code read elsewhere), what he typed and where he was stay.
             if paired == nil { paired = life.pairedLife }
-            if let initialMatch, !didRunInitialMatch {
-                didRunInitialMatch = true
+            if flow.beginOnAppear(initialMatchID: initialMatch?.id) != nil, let initialMatch {
                 signIn(with: initialMatch)
             } else {
-                focus = step
+                focus = flow.step
             }
         }
         .onDisappear { (password, code) = ("", "") }
     }
 
     @ViewBuilder private var login: some View {
-        let picks = SignInPick.all(matches, saved)
+        let picks: [SignInPick] = SignInPick.all(matches, saved)
+        let hasTypedPassword: Bool = !password.isEmpty
         if !picks.isEmpty {
+            let pickFill: PillStyle.Kind =
+                flow.savedPickEmphasis(pickCount: picks.count, hasTypedPassword: hasTypedPassword) == .primary
+                ? .filled : .quiet
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 ForEach(picks) { pick in
                     Button {
                         signIn(with: pick)
                     } label: {
                         HStack(spacing: Metrics.Spacing.s) {
-                            if isBusy, busyMatchID == pick.id {
+                            if flow.isBusy, flow.busyMatchID == pick.id {
                                 Spinner(size: .small)
                             } else {
                                 Text(pick.label)
@@ -125,8 +118,8 @@ struct SignInForm: View {
                             }
                         }
                     }
-                    .buttonStyle(.pill(.filled, size: .row))
-                    .disabled(isBusy || life.isOutOfReach || paired == nil)
+                    .buttonStyle(.pill(pickFill, size: .row))
+                    .disabled(flow.isBusy || life.isOutOfReach || paired == nil)
                     .accessibilityIdentifier(AID.signInMatch(requestForOwner.ref, pick.id))
                 }
             }
@@ -142,7 +135,7 @@ struct SignInForm: View {
                         if isLoadingMatches { Spinner(size: .small) } else { Text("Retry") }
                     }
                     .buttonStyle(.pill(.quiet, size: .compact))
-                    .disabled(isLoadingMatches || isBusy || life.isOutOfReach)
+                    .disabled(isLoadingMatches || flow.isBusy || life.isOutOfReach)
                 }
             }
         }
@@ -150,10 +143,13 @@ struct SignInForm: View {
         SignInField(prompt: "Password", text: $password, content: .password, isSecret: true)
             .focused($focus, equals: .login)
             .onSubmit(signIn)
+        let manualFill: PillStyle.Kind =
+            flow.manualSubmitEmphasis(pickCount: picks.count, hasTypedPassword: hasTypedPassword) == .primary
+            ? .filled : .quiet
         Button(action: signIn) {
-            if isBusy, busyMatchID == nil { Spinner(size: .small) } else { Text("Sign in") }
+            if flow.isBusy, flow.busyMatchID == nil { Spinner(size: .small) } else { Text("Sign in") }
         }
-        .buttonStyle(.pill(picks.isEmpty ? .filled : .quiet, size: .compact))
+        .buttonStyle(.pill(manualFill, size: .compact))
         .disabled(!canSignIn)
         .accessibilityIdentifier(AID.signInSubmit(requestForOwner.ref))
     }
@@ -165,69 +161,62 @@ struct SignInForm: View {
             .onSubmit(verify)
         HStack(spacing: Metrics.Spacing.s) {
             Button(action: verify) {
-                if isBusy { Spinner(size: .small) } else { Text("Verify") }
+                if flow.isBusy { Spinner(size: .small) } else { Text("Verify") }
             }
             .buttonStyle(.pill(.filled, size: .compact))
             .disabled(!canVerify)
             .accessibilityIdentifier(AID.signInVerify(requestForOwner.ref))
             Button("Start over") {
                 life.dropPendingLogin()
-                back(said: nil)
+                code = ""
+                flow.startOver()
+                focus = .login
             }
             .buttonStyle(.pill(.quiet, size: .compact))
-            .disabled(isBusy)
+            .disabled(flow.isBusy)
         }
     }
 
-    private var canSignIn: Bool { !isBusy && !password.isEmpty && !life.isOutOfReach && paired != nil }
+    private var canSignIn: Bool { !flow.isBusy && !password.isEmpty && !life.isOutOfReach && paired != nil }
     private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var canVerify: Bool { !isBusy && !trimmedCode.isEmpty && !life.isOutOfReach && paired != nil }
+    private var canVerify: Bool { !flow.isBusy && !trimmedCode.isEmpty && !life.isOutOfReach && paired != nil }
 
     private func signIn() {
-        guard canSignIn, let paired else { return }
+        guard canSignIn, let paired, flow.startManualSignIn() else { return }
         let typed = accountText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
         let form = SiteSignIn.Form(
             ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
             account: typed.isEmpty || typed == need.signInAccount ? nil : typed, password: password)
         password = ""
-        busyMatchID = nil
         run(from: .login) { [need] in try await life.signIn(form, need: need, isTyped: true, for: paired) }
     }
 
     private func signIn(with pick: SignInPick) {
-        guard !isBusy, !life.isOutOfReach, let paired else { return }
-        password = ""
-        busyMatchID = pick.id
+        guard !life.isOutOfReach, let paired else { return }
         switch pick {
         case .onePassword(let match):
+            guard flow.startMatch(pick.id) else { return }
+            password = ""
             let request = SiteSignIn.OnePasswordSignIn(
                 ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
                 vaultId: match.vaultId, itemId: match.itemId, itemVersion: match.itemVersion)
             run(from: .login, refreshesMatches: true) { try await life.signInWithOnePassword(request, for: paired) }
         case .phone(let login):
-            signIn(with: login, for: paired)
+            signIn(with: login, pickID: pick.id, for: paired)
         }
     }
 
     /// A login saved on this phone: Face ID reads its password, then the form's own path sends it. Cancelled, he
-    /// stays on the form and nothing is sent.
-    private func signIn(with login: SavedLogin, for paired: PairedLife) {
+    /// stays on the form with saved choices still reachable and nothing is sent.
+    private func signIn(with login: SavedLogin, pickID: String, for paired: PairedLife) {
         // The list was matched when the card opened: check again before Face ID reads a password for this site.
-        guard SavedLogins.Origin(need.signInURL) == login.origin else {
-            busyMatchID = nil
-            return
-        }
-        isBusy = true
-        said = nil
+        guard SavedLogins.Origin(need.signInURL) == login.origin, flow.startMatch(pickID) else { return }
+        password = ""
         Task {
             let read = await life.savedLogins.password(for: login, reason: "Sign in to \(login.origin.text)")
-            isBusy = false
             guard let read else {
-                busyMatchID = nil
-                // Cancelled Face ID keeps quiet; a login deleted meanwhile says so.
-                if !life.savedLogins.list().contains(where: { $0.ref == login.ref }) {
-                    said = "That saved login is no longer on this phone."
-                }
+                let exists: Bool = life.savedLogins.list().contains { $0.ref == login.ref }
+                flow.finishSavedPasswordMissing(stillExists: exists)
                 return
             }
             send(login, password: read, for: paired)
@@ -242,46 +231,41 @@ struct SignInForm: View {
     }
 
     private func verify() {
-        guard canVerify, let paired else { return }
+        guard canVerify, let paired, flow.startVerifyCode() else { return }
         let sent = SiteSignIn.Code(ref: requestForOwner.ref, code: trimmedCode)
         code = ""
-        busyMatchID = nil
         run(from: .code) { try await life.enterSignInCode(sent, for: paired) }
-    }
-
-    /// Back to the login for another try, with the words that say why.
-    private func back(said words: String?) {
-        (step, said, focus, code) = (.login, words, .login, "")
     }
 
     /// One step, then what the site showed: signed in, a code to enter (again, with the site's words), or back to the
     /// login with its words. A refusal on the code step (the browser closed, the card changed) starts over too: the
     /// Mac holds no sign-in for that code any more.
     private func run(
-        from: Step, refreshesMatches: Bool = false, _ call: @escaping () async throws -> SiteSignIn.Answer
+        from: SiteSignIn.FlowStep, refreshesMatches: Bool = false,
+        _ call: @escaping () async throws -> SiteSignIn.Answer
     ) {
-        isBusy = true
-        said = nil
         Task {
-            defer {
-                isBusy = false
-                busyMatchID = nil
-            }
             do {
-                let answer = try await call()
-                switch answer.outcome {
-                case .signedIn: isSignedIn = true
-                case .codeNeeded:
-                    (step, focus) = (.code, .code)
-                    if from == .code { said = answer.why }
-                case .failed, .unknown: back(said: answer.why)
+                let answer: SiteSignIn.Answer = try await call()
+                flow.finish(answer: answer, from: from)
+                if flow.step == .code {
+                    focus = .code
+                } else if !flow.isSignedIn {
+                    code = ""
+                    focus = .login
                 }
             } catch {
-                let why = MCPError.of(error)
-                if from == .code, case .failed = why { back(said: why.reason) } else { said = why.reason }
-                // A 1Password login refused (changed, moved, deleted, the token revoked): its list is read again, so
-                // the next tap never resends what 1Password no longer holds.
-                if refreshesMatches { onRefreshMatches?() }
+                let why: MCPError = MCPError.of(error)
+                let isFailed: Bool = if case .failed = why { true } else { false }
+                let shouldRefresh: Bool = flow.finish(
+                    errorReason: why.reason, from: from, isFailed: isFailed, refreshesMatches: refreshesMatches)
+                if flow.step == .login {
+                    code = ""
+                    focus = .login
+                }
+                // A 1Password login refused (changed, moved, deleted, the token revoked): its list is read again once,
+                // never auto-retrying the sign-in.
+                if shouldRefresh { onRefreshMatches?() }
             }
         }
     }

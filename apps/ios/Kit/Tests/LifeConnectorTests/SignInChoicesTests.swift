@@ -1,0 +1,132 @@
+import Foundation
+import LifeTransport
+import Testing
+
+/// Regression tests for `SiteSignIn.Flow`: saved-login hierarchy under `life-design`, single-shot initial matching,
+/// Face ID cancellation, 1Password failure + refresh without automatic retries, and explicit manual entry.
+@Suite("Sign-in saved-login flow and hierarchy")
+internal struct SignInChoicesTests {
+    @Test("Visual hierarchy: 0 picks -> manual primary; 1 pick -> single primary; 2+ picks -> equal secondary")
+    internal func savedPickHierarchy() {
+        let fresh: SiteSignIn.Flow = SiteSignIn.Flow()
+        #expect(!SiteSignIn.Flow.suppressesCardRecommendation(pickCount: 0))
+        #expect(SiteSignIn.Flow.suppressesCardRecommendation(pickCount: 1))
+        #expect(SiteSignIn.Flow.suppressesCardRecommendation(pickCount: 2))
+
+        #expect(fresh.savedPickEmphasis(pickCount: 1) == .primary)
+        #expect(fresh.savedPickEmphasis(pickCount: 2) == .secondary)
+        #expect(fresh.manualSubmitEmphasis(pickCount: 0, hasTypedPassword: false) == .primary)
+        #expect(fresh.manualSubmitEmphasis(pickCount: 1, hasTypedPassword: false) == .secondary)
+        #expect(fresh.manualSubmitEmphasis(pickCount: 1, hasTypedPassword: true) == .primary)
+    }
+
+    @Test("Single-shot initial match: re-appear never triggers a duplicate submission")
+    internal func singleShotInitialMatch() {
+        var flow: SiteSignIn.Flow = SiteSignIn.Flow()
+        var submitCount: Int = 0
+
+        if let id = flow.beginOnAppear(initialMatchID: "phone:billing") {
+            let started: Bool = flow.startMatch(id)
+            #expect(started)
+            submitCount += 1
+        }
+        // Simulating a view re-appear while returning from another tab or after refresh must never re-fire.
+        let secondAppear: String? = flow.beginOnAppear(initialMatchID: "phone:billing")
+        #expect(secondAppear == nil)
+        #expect(submitCount == 1)
+    }
+
+    @Test("Face ID cancellation sends nothing, clears busy, never auto-retries, and keeps saved choices reachable")
+    internal func faceIDCancelLeavesRouteBack() {
+        var flow: SiteSignIn.Flow = SiteSignIn.Flow()
+        var submitCount: Int = 0
+
+        let initial: String? = flow.beginOnAppear(initialMatchID: "phone:billing")
+        #expect(initial == "phone:billing")
+        let startedFirst: Bool = flow.startMatch("phone:billing")
+        #expect(startedFirst)
+
+        // Face ID cancelled before reading password -> no network submission.
+        flow.finishSavedPasswordMissing(stillExists: true)
+        #expect(submitCount == 0)
+        #expect(!flow.isBusy)
+        #expect(flow.busyMatchID == nil)
+        #expect(flow.said == nil)
+        #expect(flow.step == .login)
+
+        // Re-appear must not auto-retry.
+        let reappear: String? = flow.beginOnAppear(initialMatchID: "phone:billing")
+        #expect(reappear == nil)
+        #expect(submitCount == 0)
+
+        // User can explicitly tap the saved login again and proceed.
+        let startedRetry: Bool = flow.startMatch("phone:billing")
+        #expect(startedRetry)
+        submitCount += 1
+        flow.finish(answer: .init(outcome: .signedIn, why: "ok"), from: .login)
+        #expect(submitCount == 1)
+        #expect(flow.isSignedIn)
+    }
+
+    @Test("Deleted saved login during Face ID reports plain message without submitting")
+    internal func deletedSavedLoginReportsMessage() {
+        var flow: SiteSignIn.Flow = SiteSignIn.Flow()
+        let started: Bool = flow.startMatch("phone:gone")
+        #expect(started)
+        flow.finishSavedPasswordMissing(stillExists: false)
+        #expect(!flow.isBusy)
+        #expect(flow.said == "That saved login is no longer on this phone.")
+    }
+
+    @Test("1Password failure refreshes matches once, never auto-retries, and keeps choices reachable")
+    internal func onePasswordFailureRefreshesOnceNoAutoRetry() {
+        var flow: SiteSignIn.Flow = SiteSignIn.Flow()
+        var submitCount: Int = 0
+        var refreshCount: Int = 0
+
+        if let id = flow.beginOnAppear(initialMatchID: "1password:v1:i1") {
+            let started: Bool = flow.startMatch(id)
+            #expect(started)
+            submitCount += 1
+        }
+        let shouldRefresh: Bool = flow.finish(
+            errorReason: "That 1Password item changed.", from: .login, isFailed: true, refreshesMatches: true)
+        if shouldRefresh { refreshCount += 1 }
+
+        #expect(submitCount == 1)
+        #expect(refreshCount == 1)
+        #expect(!flow.isBusy)
+        #expect(flow.said == "That 1Password item changed.")
+        // Re-appear after match list refreshes must never auto-retry.
+        let reappear: String? = flow.beginOnAppear(initialMatchID: "1password:v1:i1")
+        #expect(reappear == nil)
+        #expect(submitCount == 1)
+        // Explicit retry by tap works.
+        let retried: Bool = flow.startMatch("1password:v1:i2")
+        #expect(retried)
+        submitCount += 1
+        #expect(submitCount == 2)
+    }
+
+    @Test("Explicit manual selection triggers zero auto-submits and keeps saved picks quietly reachable")
+    internal func explicitManualEntryKeepsSavedChoicesQuiet() {
+        var flow: SiteSignIn.Flow = SiteSignIn.Flow()
+        var submitCount: Int = 0
+
+        let initial: String? = flow.beginOnAppear(initialMatchID: nil)
+        #expect(initial == nil)
+        #expect(submitCount == 0)
+        #expect(flow.isManualEntry)
+        // Saved pick drops to quiet secondary while in explicit manual entry, even with 1 saved login.
+        #expect(flow.savedPickEmphasis(pickCount: 1, hasTypedPassword: false) == .secondary)
+        #expect(flow.manualSubmitEmphasis(pickCount: 1, hasTypedPassword: false) == .secondary)
+        #expect(flow.manualSubmitEmphasis(pickCount: 1, hasTypedPassword: true) == .primary)
+
+        // User can still switch back to a saved pick cleanly by tapping it.
+        let switched: Bool = flow.startMatch("phone:billing")
+        #expect(switched)
+        submitCount += 1
+        #expect(!flow.isManualEntry)
+        #expect(submitCount == 1)
+    }
+}

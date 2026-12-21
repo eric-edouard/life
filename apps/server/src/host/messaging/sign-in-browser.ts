@@ -1,19 +1,19 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CHROME } from "../../core/platform";
+import { chromeEnvOf, findChrome, verifyChrome } from "../../core/chrome";
 import { untilAnswers } from "../../core/proc";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
 
-// A sign-in browser for a bridge's cookie step (`bun life bridge link`): Chrome in a fresh profile of its own, its
-// DevTools port picked by Chrome (`DevToolsActivePort`, so never another browser's), sent to the step's page as the
-// browser the bridge claims to be (`openingCalls`). He signs in as usual; Life reads what each field names (a cookie, a
-// header or body of the page's own requests, local storage, the step's `extract_js`) and, once every required field has
-// a value and the page reached `wait_for_url_pattern`, closes the window. Chrome is stopped and its profile deleted on
-// every path, Ctrl-C and his quitting Chrome included.
+// A sign-in browser for a bridge's cookie step (`bun life bridge link`): verified desktop Google Chrome in a fresh
+// profile of its own, its DevTools port picked by Chrome (`DevToolsActivePort`, so never another browser's), sent to
+// the step's page as the browser the bridge claims to be (`openingCalls`). He signs in as usual; Life reads what each
+// field names (a cookie, a header or body of the page's own requests, local storage, the step's `extract_js`) and,
+// once every required field has a value and the page reached `wait_for_url_pattern`, closes the window. Chrome is
+// stopped and its profile deleted on every path, Ctrl-C and his quitting Chrome included.
 
-export const hasChrome = () => Boolean(CHROME && existsSync(CHROME));
+export const hasChrome = () => findChrome() !== undefined;
 
 const LEADING_DOT = /^\./;
 const SIGN_IN_WAIT_MS = 10 * 60_000;
@@ -157,12 +157,18 @@ export const openingCalls = (
 /** Opens `step.url` for him to sign in; resolves to each field's value once the required ones are there. */
 export async function signInWithChrome(
   step: CookieStep,
-  signal: AbortSignal
+  signal: AbortSignal,
+  options: { chromePath?: string; verify?: (path: string) => void } = {}
 ): Promise<Map<string, string>> {
+  const chromePath = options.chromePath ?? findChrome();
+  if (chromePath === undefined) {
+    throw new Error("Chrome is not installed on this computer");
+  }
+  (options.verify ?? verifyChrome)(chromePath);
   const profile = mkdtempSync(join(tmpdir(), "life-signin-"));
   const chrome = Bun.spawn(
     [
-      CHROME as string,
+      chromePath,
       `--user-data-dir=${profile}`,
       "--remote-debugging-port=0",
       "--no-first-run",
@@ -172,7 +178,7 @@ export async function signInWithChrome(
     ],
     // None of Life's secrets: only what Chrome needs to start.
     {
-      env: { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR },
+      env: chromeEnvOf(),
       stderr: "ignore",
       stdout: "ignore",
       windowsHide: true,

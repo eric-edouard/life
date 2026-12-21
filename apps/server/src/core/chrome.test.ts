@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { chromeEnvOf, findChrome, verifyChrome } from "./chrome";
+import { WINDOWS } from "./platform";
+
+const temps: string[] = [];
+const makeTemp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-chrome-test-"));
+  temps.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  for (const dir of temps.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+describe("findChrome", () => {
+  test("macOS prefers /Applications then ~/Applications and ignores ~/.playwriter/browsers", () => {
+    const sys = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    const user =
+      "/Users/alex/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    const playwriter =
+      "/Users/alex/.playwriter/browsers/chrome-130/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
+
+    expect(
+      findChrome({
+        exists: (p) => p === sys || p === user,
+        home: "/Users/alex",
+        windows: false,
+      })
+    ).toBe(sys);
+
+    expect(
+      findChrome({
+        exists: (p) => p === user || p === playwriter,
+        home: "/Users/alex",
+        windows: false,
+      })
+    ).toBe(user);
+
+    expect(
+      findChrome({
+        exists: (p) => p === playwriter,
+        home: "/Users/alex",
+        windows: false,
+      })
+    ).toBeUndefined();
+  });
+
+  test("Windows checks ProgramFiles, ProgramFiles(x86), then LOCALAPPDATA and ignores Playwriter caches", () => {
+    const env = {
+      LOCALAPPDATA: "C:\\Users\\alex\\AppData\\Local",
+      ProgramFiles: "C:\\Program Files",
+      "ProgramFiles(x86)": "C:\\Program Files (x86)",
+    };
+    const pf = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+    const pf86 =
+      "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
+    const local =
+      "C:\\Users\\alex\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
+    const playwriter =
+      "C:\\Users\\alex\\.playwriter\\browsers\\chrome-130\\chrome.exe";
+
+    expect(
+      findChrome({ env, exists: (p) => p === pf || p === local, windows: true })
+    ).toBe(pf);
+    expect(
+      findChrome({
+        env,
+        exists: (p) => p === pf86 || p === local,
+        windows: true,
+      })
+    ).toBe(pf86);
+    expect(findChrome({ env, exists: (p) => p === local, windows: true })).toBe(
+      local
+    );
+    expect(
+      findChrome({ env, exists: (p) => p === playwriter, windows: true })
+    ).toBeUndefined();
+  });
+});
+
+describe("chromeEnvOf", () => {
+  test("passes only minimal OS vars and drops Life secrets on both platforms", () => {
+    expect(
+      chromeEnvOf({ home: "/Users/alex", tmp: "/tmp/x", windows: false })
+    ).toEqual({ HOME: "/Users/alex", TMPDIR: "/tmp/x" });
+
+    const winEnv = chromeEnvOf({
+      env: {
+        LIFE_LOCAL_KEY: "secret-key",
+        LOCALAPPDATA: "C:\\Users\\alex\\AppData\\Local",
+        OP_SERVICE_ACCOUNT_TOKEN: "secret-op",
+        PATHEXT: ".COM;.EXE;.BAT;.CMD",
+        SystemRoot: "C:\\Windows",
+        TEMP: "C:\\Temp",
+        TMP: "C:\\Temp",
+        USERPROFILE: "C:\\Users\\alex",
+        WINDIR: "C:\\Windows",
+      },
+      windows: true,
+    });
+    expect(winEnv).toEqual({
+      LOCALAPPDATA: "C:\\Users\\alex\\AppData\\Local",
+      PATHEXT: ".COM;.EXE;.BAT;.CMD",
+      SystemRoot: "C:\\Windows",
+      TEMP: "C:\\Temp",
+      TMP: "C:\\Temp",
+      USERPROFILE: "C:\\Users\\alex",
+      WINDIR: "C:\\Windows",
+    });
+    expect(winEnv.LIFE_LOCAL_KEY).toBeUndefined();
+    expect(winEnv.OP_SERVICE_ACCOUNT_TOKEN).toBeUndefined();
+  });
+});
+
+describe("verifyChrome", () => {
+  test("rejects an unsigned substitute and a non-Google binary on macOS", () => {
+    if (WINDOWS) {
+      return;
+    }
+    const dir = makeTemp();
+    const fake = join(dir, "Google Chrome");
+    writeFileSync(fake, "#!/bin/sh\nexit 0\n");
+    chmodSync(fake, 0o755);
+
+    expect(() => verifyChrome(fake, { windows: false })).toThrow(
+      "Chrome failed publisher verification"
+    );
+    expect(() => verifyChrome("/bin/sh", { windows: false })).toThrow(
+      "Chrome failed publisher verification"
+    );
+  });
+
+  test("Windows verifier passes path via env (no shell interpolation) and rejects non-zero status", () => {
+    const calls: {
+      args: readonly string[];
+      env?: Record<string, string>;
+      file: string;
+    }[] = [];
+    verifyChrome("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", {
+      run: (file, args, env) => {
+        calls.push({ args, env, file });
+        return 0;
+      },
+      windows: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.file).toBe("powershell.exe");
+    expect(calls[0]?.env?.LIFE_CHROME_PATH).toBe(
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    );
+    expect(calls[0]?.args.join(" ")).not.toContain("Program Files");
+
+    expect(() =>
+      verifyChrome("C:\\fake\\chrome.exe", {
+        run: () => 1,
+        windows: true,
+      })
+    ).toThrow("Chrome failed publisher verification");
+  });
+});

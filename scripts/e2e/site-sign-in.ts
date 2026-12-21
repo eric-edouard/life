@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CHROME } from "@life/server/src/core/platform";
+import { findChrome } from "@life/server/src/core/chrome";
 import {
   fetchOnSite,
   openOnSite,
@@ -22,9 +22,12 @@ const FOUND = 302;
 const OPENSSL = "/usr/bin/openssl";
 const IGNORE_CERTS = ["--ignore-certificate-errors"];
 
+const ENV_CHROME = process.env.LIFE_E2E_CHROME;
+const CHROME_PATH =
+  ENV_CHROME !== undefined && ENV_CHROME !== "" ? ENV_CHROME : findChrome();
 const hasTools: boolean =
-  CHROME !== undefined &&
-  (await Bun.file(CHROME).exists()) &&
+  CHROME_PATH !== undefined &&
+  (await Bun.file(CHROME_PATH).exists()) &&
   (await Bun.file(OPENSSL).exists());
 if (!hasTools) {
   throw new Error(`needs Chrome and ${OPENSSL} on this Mac`);
@@ -321,6 +324,7 @@ const signIn = (
   signInOnSite({
     account: ACCOUNT,
     chromeArgs: IGNORE_CERTS,
+    chromePath: CHROME_PATH,
     password,
     url,
   });

@@ -1,6 +1,17 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { openingCalls } from "./sign-in-browser";
+import { WINDOWS } from "../../core/platform";
+import { openingCalls, signInWithChrome } from "./sign-in-browser";
+
+const temps: string[] = [];
+afterEach(() => {
+  for (const dir of temps.splice(0)) {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
 
 test("the sign-in page is the bridge's browser before it loads (LinkedIn revoked a session signed in as another, 14 min after each link)", () => {
   const ua = "Mozilla/5.0 (X11; Linux x86_64) Chrome/141.0.0.0";
@@ -11,4 +22,25 @@ test("the sign-in page is the bridge's browser before it loads (LinkedIn revoked
     ["Page.navigate", { url: "https://example.com/login" }],
   ]);
   expect(openingCalls({}).map(([m]) => m)).toEqual(["Page.navigate"]);
+});
+
+test("signInWithChrome rejects an unsigned substitute before spawning", async () => {
+  if (WINDOWS) {
+    return;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "life-bridge-signin-"));
+  temps.push(dir);
+  const marker = join(dir, "ran");
+  const fake = join(dir, "Google Chrome");
+  writeFileSync(fake, `#!/bin/sh\necho ran > "${marker}"\n`);
+  chmodSync(fake, 0o755);
+
+  await expect(
+    signInWithChrome(
+      { url: "https://example.com/login" },
+      new AbortController().signal,
+      { chromePath: fake }
+    )
+  ).rejects.toThrow("Chrome failed publisher verification");
+  expect(await Bun.file(marker).exists()).toBe(false);
 });

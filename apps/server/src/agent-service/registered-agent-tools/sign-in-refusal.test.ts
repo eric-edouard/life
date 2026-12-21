@@ -333,7 +333,7 @@ describe("a sign-in card's rules", () => {
     ).toContain("a sign-in `url` carries no user or password");
     canSignIn = false;
     expect(await refusal({})).toContain(
-      "Life can't sign in to websites on this Mac yet"
+      "Life can't sign in to websites on this computer yet"
     );
     canSignIn = true;
   });
