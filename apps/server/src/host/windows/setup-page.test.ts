@@ -22,6 +22,10 @@ interface AgentAsk {
   op?: string;
 }
 
+const codexModelsOutput = `${JSON.stringify([
+  { id: "gpt-6.3-astra", name: "gpt-6.3-astra · High list price" },
+])}\nexit: 0`;
+
 const runBodyOf = (value: unknown): RunBody | undefined => {
   if (
     typeof value !== "object" ||
@@ -307,9 +311,7 @@ test.skipIf(!browser)(
           args[1] === "codex" &&
           args[2] === "models"
         ) {
-          await route.fulfill({
-            body: `${JSON.stringify({ models: ["gpt-6.3-astra"], selected: "gpt-6.3-astra" })}\nexit: 0`,
-          });
+          await route.fulfill({ body: codexModelsOutput });
           return;
         }
         if (args[0] === "connect-google") {
@@ -493,6 +495,7 @@ test.skipIf(!browser)(
     const page = await browser.newPage();
     let folderAttempt = 0;
     let codexFail = true;
+    const modelSelections: string[][] = [];
     const backupStarts: string[][] = [];
     const googleStarts: string[][] = [];
     const folderGate = Promise.withResolvers<void>();
@@ -521,6 +524,15 @@ test.skipIf(!browser)(
       await page.route("**/run", async (route) => {
         const body = runBodyOf(route.request().postDataJSON());
         const args = body?.args ?? [];
+        if (
+          args[0] === "sign-in" &&
+          args[1] === "codex" &&
+          args[2] === "model"
+        ) {
+          modelSelections.push(args);
+          await route.fulfill({ body: "exit: 0" });
+          return;
+        }
         if (args[0] === "init" && args.includes("codex")) {
           await route.fulfill({
             body: codexFail ? "init failed\nexit: 1" : "ok\nexit: 0",
@@ -532,9 +544,7 @@ test.skipIf(!browser)(
           args[1] === "codex" &&
           args[2] === "models"
         ) {
-          await route.fulfill({
-            body: `${JSON.stringify({ models: ["gpt-6.3-astra"], selected: "gpt-6.3-astra" })}\nexit: 0`,
-          });
+          await route.fulfill({ body: codexModelsOutput });
           return;
         }
         if (args[0] === "connect-google") {
@@ -587,6 +597,19 @@ test.skipIf(!browser)(
       expect(
         await page.locator(".codex-advanced").getAttribute("open")
       ).toBeNull();
+
+      await page.locator(".codex-advanced summary").click();
+      const model = page.getByRole("button", {
+        name: "gpt-6.3-astra · High list price",
+        exact: true,
+      });
+      await model.click();
+      await page
+        .locator('[data-codex-model="gpt-6.3-astra"][aria-pressed="true"]')
+        .waitFor({ state: "attached" });
+      expect(modelSelections).toEqual([
+        ["sign-in", "codex", "model", "gpt-6.3-astra"],
+      ]);
 
       // 3. Sources step: "Skip for now" stays visible even while Google is ticked and skips without running connect-google.
       await page.goto(setupPageUrlOf(setup.url, "sources"));

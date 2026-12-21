@@ -1,13 +1,13 @@
 import { z } from "zod";
 
-import { MIN } from "../core/clock";
+import { clock, MIN } from "../core/clock";
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
 import { InstanceId, PI_FLASH, ModelSelection } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
 import { isPricedOn, listUsdOf } from "../core/prices";
 import { UsageWindow } from "../core/usage-window";
-import { dayNow } from "../memory/time/zone-store";
+import { wall } from "../memory/time/zone-store";
 
 // What the owner can pick his agents to run on: T3's ready, signed-in instances as its catalog lists them now
 // (`agentChoicesOf`, `agent-service/runtimes/t3/t3-catalog.ts`), written by the agent service, read by his settings and
@@ -92,7 +92,7 @@ export function subscriptionReserveOf(
   )?.models;
   const model =
     selection.model === null
-      ? (models?.find((m) => m.isDefault) ?? models?.[0])
+      ? (models?.find((m) => m.isDefault === true) ?? models?.[0])
       : models?.find((m) => m.id === selection.model);
   const reading = choices.accounts
     ?.find((a) => a.instanceId === selection.instanceId)
@@ -135,7 +135,8 @@ export function selectionLabelOf(
 
 /** Relative list price for the same uncached mix in setup and Settings. T3 alone decides eligibility. */
 export function modelLabelerOf() {
-  const day = dayNow();
+  // Price rows use UTC days. Setup can run before memory records a time zone.
+  const day = wall(clock().toISOString(), "UTC").day;
   const cost = (item: string) =>
     isPricedOn(item, day)
       ? listUsdOf(item, day, { input: 3000, cached: 0, output: 1000 })

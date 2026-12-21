@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 
 import { clock } from "../core/clock";
-import { writeJson } from "../core/files";
+import { writeJson, writeWhole } from "../core/files";
 import { AGENT_CHOICES } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
+import { ZONES } from "../memory/store/memory-paths";
 import { selectionChoicesOf, type AgentChoices } from "./agent-choices";
 import { builtInOf, selectionOf } from "./agent-service-read";
 
@@ -147,4 +148,16 @@ test("price hints never invent a model, effort or cost for an unknown T3 listing
   expect(choices[4]?.label).toContain("Low list price");
   expect(choices[5]?.agent.model).toBe("new-release");
   expect(choices[6]?.label).not.toContain("list price");
+});
+
+test("setup shows list prices before the first time zone is recorded", () => {
+  const saved = readFileSync(ZONES, "utf8");
+  try {
+    rmSync(ZONES);
+    expect(selectionChoicesOf(listing(CODEX))[0]?.label).toContain(
+      "High list price"
+    );
+  } finally {
+    writeWhole(ZONES, saved);
+  }
 });
