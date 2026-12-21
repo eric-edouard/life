@@ -20,7 +20,8 @@ final class HeyLifeLiveActivity {
     /// The least time between two updates of one state that only its level or window moved: about the pendant's pace.
     static let levelEvery: TimeInterval = 0.8
 
-    private var activity: Activity<HeyLifeActivityAttributes>?
+    /// The running activity's id: `Activity` isn't `Sendable`, so each update finds it again off the main actor.
+    private var activity: String?
     private var followed: UUID?
     private var sent: (state: HeyLifeState, at: Date)?
     private var isByNotification = false
@@ -43,14 +44,15 @@ final class HeyLifeLiveActivity {
         do {
             let started = try Activity.request(
                 attributes: HeyLifeActivityAttributes(), content: content(ask), pushType: nil)
-            activity = started
+            activity = started.id
             isByNotification = false
             appEvent("hey_life.activity", ["outcome": "started", "state": Self.name(ask)])
             // The start draws silently: the alert lights the screen and sounds once, as the wake's notification did.
             let alert = AlertConfiguration(
                 title: "Hey Life", body: LocalizedStringResource(stringLiteral: HeyLifePresentation(ask).title),
                 sound: .default)
-            Task { await started.update(content(ask), alertConfiguration: alert) }
+            let first = content(ask)
+            Self.apply(.update(first, alert: alert), to: started.id)
         } catch {
             // `visibility`: started in the background. The spike's question, answered on his phone.
             activity = nil
@@ -72,7 +74,8 @@ final class HeyLifeLiveActivity {
         guard let activity else { return }
         switch ask.phase {
         case .listening, .transcribing, .answering:
-            Task { await activity.update(content(ask)) }
+            let next = content(ask)
+            Self.apply(.update(next, alert: nil), to: activity)
         case .answered:
             end(activity, with: ask, stays: Self.answerStays)
         case .entryEnded, .ended:
@@ -81,10 +84,10 @@ final class HeyLifeLiveActivity {
         if !isSamePhase { appEvent("hey_life.activity", ["outcome": "updated", "state": Self.name(ask)]) }
     }
 
-    private func end(_ activity: Activity<HeyLifeActivityAttributes>, with ask: HeyLifeState, stays: TimeInterval) {
+    private func end(_ activity: String, with ask: HeyLifeState, stays: TimeInterval) {
         self.activity = nil
-        let until = Date.now.addingTimeInterval(stays)
-        Task { await activity.end(content(ask), dismissalPolicy: .after(until)) }
+        let (last, until) = (content(ask), Date.now.addingTimeInterval(stays))
+        Self.apply(.end(last, .after(until)), to: activity)
     }
 
     /// The thread started over (another pairing): nothing of the old one stays.
@@ -97,7 +100,18 @@ final class HeyLifeLiveActivity {
     private func endActivity(dismissal: ActivityUIDismissalPolicy) {
         guard let activity else { return }
         self.activity = nil
-        Task { await activity.end(nil, dismissalPolicy: dismissal) }
+        Self.apply(.end(nil, dismissal), to: activity)
+    }
+
+    /// What the app does to its activity, off the main actor (`Activity` isn't `Sendable`).
+    fileprivate enum Change: Sendable {
+        case update(ActivityContent<HeyLifeState>, alert: AlertConfiguration?)
+        case end(ActivityContent<HeyLifeState>?, ActivityUIDismissalPolicy)
+    }
+
+    /// Applies `change` to the activity with this id, if it still runs.
+    private static func apply(_ change: Change, to id: String) {
+        Task.detached { await change.apply(to: id) }
     }
 
     private func content(_ ask: HeyLifeState) -> ActivityContent<HeyLifeState> {
@@ -113,6 +127,18 @@ final class HeyLifeLiveActivity {
         case .answered: "answered"
         case .entryEnded: "entryEnded"
         case .ended(let end): "ended.\(end)"
+        }
+    }
+}
+
+extension HeyLifeLiveActivity.Change {
+    nonisolated fileprivate func apply(to id: String) async {
+        guard let activity = Activity<HeyLifeActivityAttributes>.activities.first(where: { $0.id == id }) else {
+            return
+        }
+        switch self {
+        case .update(let content, let alert): await activity.update(content, alertConfiguration: alert)
+        case .end(let content, let dismissal): await activity.end(content, dismissalPolicy: dismissal)
         }
     }
 }

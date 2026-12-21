@@ -240,9 +240,7 @@ targets:
     platform: iOS
     sources:
       - Widgets
-      # Palette and Metrics are LifeUI's.
-      - path: Shared
-        excludes: [Palette.swift, Metrics.swift]
+      - Shared
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:

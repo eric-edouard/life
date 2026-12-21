@@ -1,0 +1,65 @@
+#if DEBUG
+    import Glance
+    import LifeUI
+    import SwiftUI
+
+    /// Debug only (`-heyLifeStates`): every "Hey Life" state over made-up content, as the thread's bubble and as the
+    /// Live Activity's Lock Screen layout (on a stand-in platter), for screenshots and his yes on each element.
+    /// `-heyLifeActivity <state>` also starts a real Live Activity in that state (`listening`, `answered`, an end's
+    /// name…), to see the system's Lock Screen and Dynamic Island draw it.
+    struct HeyLifeStates: View {
+        static var isSelected: Bool { CommandLine.arguments.contains("-heyLifeStates") }
+
+        private static let start = Date.now
+        private let outside = HeyLifeLiveActivity()
+
+        static let samples: [(name: String, phase: HeyLifeState.Phase, level: Double?)] =
+            [
+                ("listening", .listening, 0.7),
+                ("transcribing", .transcribing, nil),
+                ("answering", .answering(entry: 7, step: "Checking your calendar"), nil),
+                ("answered", .answered(entry: 7, firstLine: "Your dentist moved to Thursday at 10."), nil),
+                (
+                    "entryEnded", .entryEnded(entry: 8, line: "Life couldn’t finish that.", canContinue: true),
+                    nil
+                ),
+            ] + HeyLifeEnd.allCases.map { ("\($0)", .ended($0), nil) }
+
+        private static func ask(_ phase: HeyLifeState.Phase, level: Double?) -> HeyLifeState {
+            HeyLifeState(
+                wakes: [.init(start: start, end: start.addingTimeInterval(1))], phase: phase,
+                joinsUntil: start.addingTimeInterval(600), level: level)
+        }
+
+        var body: some View {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                    ForEach(Self.samples, id: \.name) { sample in
+                        let ask = Self.ask(sample.phase, level: sample.level)
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                            Text(sample.name).font(.caption.monospaced()).foregroundStyle(Palette.faint)
+                            HeyLifeBubble(ask: ask)
+                            HeyLifeLockScreen(shown: HeyLifePresentation(ask))
+                                .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
+                        }
+                    }
+                }
+                .padding(Metrics.gutter)
+            }
+            .background(Palette.bg)
+            .task {
+                guard let at = CommandLine.arguments.firstIndex(of: "-heyLifeActivity"),
+                    at + 1 < CommandLine.arguments.count,
+                    let sample = Self.samples.first(where: { $0.name == CommandLine.arguments[at + 1] })
+                else { return }
+                // One ask, started listening as a wake starts it, then moved to the state asked for.
+                var ask = Self.ask(.listening, level: 0.7)
+                outside.follow(ask)
+                guard sample.phase != .listening else { return }
+                try? await Task.sleep(for: .seconds(2))
+                (ask.phase, ask.level) = (sample.phase, sample.level)
+                outside.follow(ask)
+            }
+        }
+    }
+#endif

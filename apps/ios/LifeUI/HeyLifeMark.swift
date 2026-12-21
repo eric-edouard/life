@@ -119,3 +119,48 @@ public struct HeyLifeMark: View {
         reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6))
     }
 }
+
+/// The Lock Screen's: the mark beside the state's words.
+public struct HeyLifeLockScreen: View {
+    let shown: HeyLifePresentation
+
+    public init(shown: HeyLifePresentation) { self.shown = shown }
+
+    public var body: some View {
+        HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+            HeyLifeMark(shown, size: 24, isAnimated: false)
+            HeyLifeWords(shown: shown)
+            Spacer(minLength: 0)
+        }
+        .padding(Metrics.Spacing.l)
+    }
+}
+
+/// The state's line and what follows it: a reason in full (the owner: "show anyways, human readable, extensive"),
+/// the answer's first line, Life's latest step, or "You can keep talking." only while that is true.
+public struct HeyLifeWords: View {
+    let shown: HeyLifePresentation
+
+    public init(shown: HeyLifePresentation) { self.shown = shown }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+            Text(shown.title)
+                .font(.headline)
+                .foregroundStyle(Palette.fg)
+                .lineLimit(shown.glyph == .ended ? 4 : 2)
+                .contentTransition(.opacity)
+            if let subline = shown.subline {
+                Text(subline)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(2)
+                    .contentTransition(.opacity)
+            }
+            if let action = shown.action {
+                Text(action.label).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.fg)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}

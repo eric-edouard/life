@@ -58,6 +58,8 @@ struct LifeApp: App {
         @ViewBuilder private var catalogOrRoot: some View {
             if OmiUpdateStates.isSelected {
                 OmiUpdateStates()
+            } else if HeyLifeStates.isSelected {
+                HeyLifeStates().stores(of: appDelegate)
             } else if let demo = PendantDemo.selected {
                 PendantDemo(state: demo).stores(of: appDelegate)
             } else if let at = CommandLine.arguments.firstIndex(of: "-catalog") {
@@ -122,15 +124,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             guard let self, let life else { return }
             PhoneSettings.apply(view, life: life, sync: sync, capture: capture, onboarding: onboarding)
         }
-        life.thread.onHeyLifeChange = { [weak self, weak life] ask in
-            guard let self else { return }
-            heyLifeOutside.follow(ask)
-            // The pendant's level is heard only while an ask listens.
-            capture.heyLifeShadow.setOnLevel(
-                ask?.phase == .listening
-                    ? { [weak life] level, at in Task { @MainActor in life?.thread.heardLevel(level, at: at) } }
-                    : nil)
-        }
+        life.thread.onHeyLifeChange = { [weak self] ask in self?.heyLifeChanged(ask) }
         return life
     }()
     /// The newest "Hey Life" ask on the Lock Screen and the Dynamic Island, or as a notification.
@@ -285,6 +279,20 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             }
         }
         return true
+    }
+
+    /// The newest "Hey Life" ask moved: outside Life it follows, and the pendant's level is heard only while it listens.
+    private func heyLifeChanged(_ ask: HeyLifeState?) {
+        heyLifeOutside.follow(ask)
+        guard ask?.phase == .listening else {
+            capture.heyLifeShadow.setOnLevel(nil)
+            return
+        }
+        let thread = life.thread
+        let heard: @Sendable (Double, Date) -> Void = { level, at in
+            Task { @MainActor in thread.heardLevel(level, at: at) }
+        }
+        capture.heyLifeShadow.setOnLevel(heard)
     }
 
     /// Life's thread pushes are alerts, which never wake the app: the notification extension pings once it kept the
