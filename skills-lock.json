@@ -1,35 +1,75 @@
 {
-  "version": 1,
   "skills": {
+    "argent-profiler": {
+      "commit": "0f387ac14ac9701a1a2415d2934475eb51047363",
+      "computedHash": "8069add443463c7ffee582c4537530bc514cd32a4f875b71bd360e430f7a2f63",
+      "installMode": "copy",
+      "skillPath": "packages/skills/skills/argent-profiler/SKILL.md",
+      "source": "software-mansion/argent",
+      "sourceType": "github"
+    },
     "core-bluetooth": {
-      "source": "dpearson2699/swift-ios-skills",
-      "sourceType": "github",
+      "computedHash": "eeeca95d8f952b1ca342f894e390c6fc7e06bbc4e7cdf2726275079408423ac2",
       "skillPath": "skills/core-bluetooth/SKILL.md",
-      "computedHash": "eeeca95d8f952b1ca342f894e390c6fc7e06bbc4e7cdf2726275079408423ac2"
+      "source": "dpearson2699/swift-ios-skills",
+      "sourceType": "github"
+    },
+    "debugging-instruments": {
+      "commit": "0f7263c13e8617e9d07bb63887c214120320e8d4",
+      "computedHash": "c2084b3a351eb481abdfe7dc6c25a3a7ca728a43ef0658595e46317e066b83bc",
+      "installMode": "copy",
+      "skillPath": "skills/debugging-instruments/SKILL.md",
+      "source": "dpearson2699/swift-ios-skills",
+      "sourceType": "github"
     },
     "hono": {
-      "source": "honojs/skills",
-      "sourceType": "github",
+      "computedHash": "e3f141a41800df815000216a53510fe6f888629471c214706cc05adff27297fb",
       "skillPath": "skills/hono/SKILL.md",
-      "computedHash": "e3f141a41800df815000216a53510fe6f888629471c214706cc05adff27297fb"
+      "source": "honojs/skills",
+      "sourceType": "github"
+    },
+    "mobile-ios-design": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "5570323b61733522a95d857151be5114391694884c50ede155bdad620e018f20",
+      "installMode": "copy",
+      "skillPath": "plugins/ui-design/skills/mobile-ios-design/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "swift-concurrency": {
-      "source": "avdlee/swift-concurrency-agent-skill",
-      "sourceType": "github",
+      "computedHash": "49e4df69412710a0ca320c21a9d26cf4abb6d2c553960cffaceea5a09e3be792",
       "skillPath": "skills/swift-concurrency/SKILL.md",
-      "computedHash": "49e4df69412710a0ca320c21a9d26cf4abb6d2c553960cffaceea5a09e3be792"
+      "source": "avdlee/swift-concurrency-agent-skill",
+      "sourceType": "github"
     },
     "swift-testing-pro": {
-      "source": "twostraws/swift-testing-agent-skill",
-      "sourceType": "github",
+      "computedHash": "576d9b4705c76262095e2470e99bb9a89324ac4467e7ee54b7032697a8789b3d",
       "skillPath": "swift-testing-pro/SKILL.md",
-      "computedHash": "576d9b4705c76262095e2470e99bb9a89324ac4467e7ee54b7032697a8789b3d"
+      "source": "twostraws/swift-testing-agent-skill",
+      "sourceType": "github"
+    },
+    "swiftui-animation": {
+      "commit": "0f7263c13e8617e9d07bb63887c214120320e8d4",
+      "computedHash": "6ef81c1be6ebcae851bf6444f4657759dbacffa365c47240b7ae6f617833d288",
+      "installMode": "copy",
+      "skillPath": "skills/swiftui-animation/SKILL.md",
+      "source": "dpearson2699/swift-ios-skills",
+      "sourceType": "github"
     },
     "swiftui-expert-skill": {
-      "source": "avdlee/swiftui-agent-skill",
-      "sourceType": "github",
+      "computedHash": "5388cd2368b525d2906798ac313c70415e971da35670e571e98baf8a7140505f",
       "skillPath": "skills/swiftui-expert-skill/SKILL.md",
-      "computedHash": "5388cd2368b525d2906798ac313c70415e971da35670e571e98baf8a7140505f"
+      "source": "avdlee/swiftui-agent-skill",
+      "sourceType": "github"
+    },
+    "swiftui-performance-audit": {
+      "commit": "05ba982bfeb0d77d3c97d4542b0ee15034d05f84",
+      "computedHash": "3f3609a42419b4917ce165ec46d0b60188202be18a1fcc5276d74ebe0bc0f064",
+      "installMode": "copy",
+      "skillPath": "swiftui-performance-audit/SKILL.md",
+      "source": "Dimillian/Skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
