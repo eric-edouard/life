@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  subscriptionReserveOf,
+  readAgentChoices,
   selectionChoicesOf,
   providerFamilyOf,
   withReasoningOf,
 } from "../../../agent-service-reads/agent-choices";
+import { clock } from "../../../core/clock";
 import type { SelectionOption } from "../../../core/model-selection";
 import { ModelSelection } from "../../../core/model-selection";
 import {
@@ -472,4 +475,57 @@ test("failure diagnostics identify additional accounts by driver only", () => {
   };
   expect(providerFamilyOf("secondary", catalog)).toBe("Claude");
   expect(providerFamilyOf("another", catalog)).toBe("AI provider");
+});
+
+test("the poll caches only scoped, expiring decisions and clears them on timeout", async () => {
+  const path = join(
+    mkdtempSync(join(tmpdir(), "life-reserve-")),
+    "agent-choices.json"
+  );
+  const now = clock().getTime();
+  const reading = {
+    model: "big-2",
+    over: true,
+    observedAt: new Date(now - 1000).toISOString(),
+    expiresAt: new Date(now + 120_000).toISOString(),
+  };
+  await refreshAgentChoices(
+    {
+      ...client,
+      rpc: (_tag, input) => {
+        expect(input).toEqual({ reservePercent: 75 });
+        return Promise.resolve({
+          accounts: [
+            {
+              instanceId: "studio_one",
+              reserves: [{ ...reading, raw: "private" }],
+            },
+          ],
+          selection: null,
+          backup: null,
+        });
+      },
+    },
+    path
+  );
+  const choices = readAgentChoices(path);
+  const selected = { instanceId: "studio_one", model: null };
+  if (!choices) throw new Error("Missing choices");
+  const at = Date.parse(choices.at);
+  expect(subscriptionReserveOf(selected, choices, 75, at)).toEqual(reading);
+  expect(
+    subscriptionReserveOf(selected, choices, 75, at + 60_000)
+  ).toBeUndefined();
+  expect(subscriptionReserveOf(selected, choices, 80, at)).toBeUndefined();
+  expect(
+    subscriptionReserveOf({ ...selected, model: "fast-1" }, choices, 75, at)
+  ).toBeUndefined();
+  expect(
+    subscriptionReserveOf({ ...selected, instanceId: "other" }, choices, 75, at)
+  ).toBeUndefined();
+  await refreshAgentChoices(
+    { ...client, rpc: () => new Promise(() => {}) },
+    path
+  );
+  expect(readAgentChoices(path)?.accounts).toBeUndefined();
 });

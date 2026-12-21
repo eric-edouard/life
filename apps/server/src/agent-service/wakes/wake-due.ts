@@ -1,3 +1,7 @@
+import {
+  readAgentChoices,
+  subscriptionReserveOf,
+} from "../../agent-service-reads/agent-choices";
 import type {
   AgentRow,
   AssignmentRow,
@@ -11,6 +15,7 @@ import {
   lastSweptEnd,
   openAssignments,
   openTurn,
+  runSelectionOf,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { isReadsSession } from "../../agent-service-reads/agent-service-turn-reads";
@@ -27,6 +32,7 @@ import {
   initiativeSince,
   readPreferences,
   requestedWorkSince,
+  settings,
 } from "../../core/settings";
 import { monthBudgetOf } from "../../host/status/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
@@ -186,6 +192,23 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
     return false;
   }
   if (await isRefusedOnItsMatter(found)) {
+    return false;
+  }
+  // Only an automatic sweep has no explicit deadline, pending event or continuation.
+  // Leave the durable wait untouched so a new event or the next poll can release it.
+  if (
+    found.cause === "deadline" &&
+    found.rank === 2 &&
+    found.s.wait_is_default === 1 &&
+    found.selectedEvents.length === 0 &&
+    isOwnAssignmentOf(db, found.s) &&
+    subscriptionReserveOf(
+      runSelectionOf(found.a),
+      readAgentChoices(),
+      settings().subscriptionReservePercent ?? 75,
+      clock().getTime()
+    )?.over
+  ) {
     return false;
   }
   // Read here, not at the tick (a cap or month's amount changed while a runtime was asked counts); his answer landing

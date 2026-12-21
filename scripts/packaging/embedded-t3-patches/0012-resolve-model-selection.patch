@@ -24,10 +24,10 @@ index f9b52292f..30384b275 100644
    [WS_METHODS.toolsList]: "server",
 diff --git a/apps/server/src/provider/resolveModelSelection.test.ts b/apps/server/src/provider/resolveModelSelection.test.ts
 new file mode 100644
-index 000000000..d5e6a2a5e
+index 000000000..1b51ed895
 --- /dev/null
 +++ b/apps/server/src/provider/resolveModelSelection.test.ts
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,603 @@
 +import {
 +  DEFAULT_SERVER_SETTINGS,
 +  ProjectId,
@@ -583,12 +583,60 @@ index 000000000..d5e6a2a5e
 +    expect(zeroDurationResult.limit).toEqual({ kind: "session", resetsAt: futureReset });
 +  });
 +});
++
++it("reports only fresh subscription reserve for each applicable model without switching", () => {
++  const checkedAt = new Date(now).toISOString();
++  const windows = [
++    { ...sessionWindow, id: "five_hour", usedPercent: 75 },
++    { ...weeklyWindow, id: "seven_day" },
++    { ...weeklyWindow, id: "seven_day_opus", usedPercent: 76 },
++    { ...weeklyWindow, id: "monthly_spend", usedPercent: 99 },
++  ];
++  const provider = makeProvider({
++    driver: ProviderDriverKind.make("claudeAgent"),
++    instanceId: claudeSelection.instanceId,
++    auth: { status: "authenticated", type: "max" },
++    models: ["sonnet", "opus"].map((slug) => ({ slug, name: slug, isCustom: false, capabilities: null })),
++    usageLimits: { checkedAt, windows },
++  });
++  const result = (p = provider, at = now) => resolveServerModelSelection({
++    request: { reservePercent: 75 }, providers: [p], settings: makeSettings(), now: at,
++  });
++  const reserves = (p = provider, at = now) => result(p, at).accounts[0]?.reserves;
++  const times = { observedAt: checkedAt, expiresAt: new Date(now + 300_000).toISOString() };
++  expect(reserves()).toEqual([
++    { ...times, model: "sonnet", over: false },
++    { ...times, model: "opus", over: true },
++  ]);
++  expect(result().selection).toBeNull();
++  expect(reserves({ ...provider, driver: ProviderDriverKind.make("codex"), auth: { status: "authenticated", type: "chatgpt" } })).toBeUndefined();
++  expect(reserves({ ...provider, auth: { status: "authenticated", type: "max", endpoint: "https://example.com" } })).toBeUndefined();
++  expect(reserves({ ...provider, models: [] })).toBeUndefined();
++  expect(reserves({ ...provider, usageLimits: { checkedAt, windows: windows.slice(0, 1) } })).toBeUndefined();
++  expect(reserves(provider, now + 300_000)).toBeUndefined();
++  expect(reserves({ ...provider, auth: { status: "unauthenticated" } })).toBeUndefined();
++  expect(reserves({ ...provider, auth: { status: "authenticated", type: "apiKey" } })).toBeUndefined();
++  expect(reserves({ ...provider, usageLimits: { checkedAt, windows, needsUsageAccess: true } })).toBeUndefined();
++  const scoped = { ...weeklyWindow, id: "seven_day_opus", usedPercent: 80, resetsAt: new Date(now + 1000).toISOString() };
++  const partial = { ...provider, usageLimits: { checkedAt, windows: [scoped] } };
++  expect(reserves(partial)).toEqual([{ model: "opus", over: true, observedAt: checkedAt, expiresAt: scoped.resetsAt }]);
++  expect(reserves(partial, now + 1000)).toBeUndefined();
++  const repeated = applyUsageLimitsUpdate({
++    previous: provider.usageLimits, update: { windows }, checkedAt: new Date(now + 299_000).toISOString(),
++  });
++  expect(reserves({ ...provider, usageLimits: repeated }, now + 300_000)).toBeUndefined();
++  const retained = resolveUsageLimitsAfterProbe({
++    published: provider.usageLimits,
++    probed: { checkedAt, windows: [], unavailable: { reason: "probeFailed" } },
++  });
++  expect(reserves({ ...provider, usageLimits: retained })).toBeUndefined();
++});
 diff --git a/apps/server/src/provider/resolveModelSelection.ts b/apps/server/src/provider/resolveModelSelection.ts
 new file mode 100644
-index 000000000..9b79a07c0
+index 000000000..4332252bc
 --- /dev/null
 +++ b/apps/server/src/provider/resolveModelSelection.ts
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,135 @@
 +import type {
 +  ServerProvider,
 +  ServerProviderUsageWindow,
@@ -597,11 +645,46 @@ index 000000000..9b79a07c0
 +  ServerResolvedUsageLimit,
 +  ServerSettings,
 +} from "@t3tools/contracts";
-+import { withConfirmedUsageLimits } from "@t3tools/provider-core/server/usageLimits";
++import { reserveObservation, withConfirmedUsageLimits } from "@t3tools/provider-core/server/usageLimits";
 +import {
++  applicablePlanWindows,
++  windowLimitsModel,
 +  exhaustedUsageWindow,
 +  resolveNewThreadModelSelection,
 +} from "@t3tools/shared/usageLimits";
++
++// ClaudeDriver gives successful usage a five-minute capabilities TTL. Healthy Codex
++// skips interval checks and has no validity bound. A client cooldown is not a probe.
++function reservesOf(provider: ServerProvider, percent: number | undefined, now: number) {
++  const limits = provider.usageLimits;
++  if (percent === undefined || !limits || limits.unavailable || limits.needsUsageAccess ||
++      provider.driver !== "claudeAgent" || provider.status !== "ready" ||
++      provider.auth.status !== "authenticated" || provider.auth.endpoint !== undefined ||
++      !/^(?:claude)?(?:pro|max(?:plan|5x?|20x?)?)(?:subscription)?$/i.test(
++        (provider.auth.type ?? "").replace(/[ _-]/g, ""),
++      )) return [];
++  return provider.models.flatMap(({ slug }) => {
++    const windows = applicablePlanWindows(provider, slug).filter(
++      (w) => w.id !== "monthly_spend" && windowLimitsModel(w, slug),
++    );
++    const readings = windows.flatMap((w) => {
++      const observed = reserveObservation(limits, w);
++      if (observed === undefined || observed > now || !w.resetsAt) return [];
++      const expires = Math.min(observed + 300_000, Date.parse(w.resetsAt));
++      return expires > now ? [{ observed, expires, over: w.usedPercent > percent }] : [];
++    });
++    const high = readings.find((r) => r.over);
++    if (!high && (readings.length !== windows.length ||
++        !windows.some((w) => w.id === "five_hour") ||
++        !windows.some((w) => w.id === "seven_day"))) return [];
++    return [{
++      model: slug,
++      over: !!high,
++      observedAt: new Date(high?.observed ?? Math.min(...readings.map((r) => r.observed))).toISOString(),
++      expiresAt: new Date(high?.expires ?? Math.min(...readings.map((r) => r.expires))).toISOString(),
++    }];
++  });
++}
 +
 +const toResolvedLimit = (
 +  window: ServerProviderUsageWindow | undefined,
@@ -635,10 +718,13 @@ index 000000000..9b79a07c0
 +  const backup = settings.fallbackModelSelection;
 +  const confirmedProviders = providers.map((provider) => withConfirmedUsageLimits(provider, now));
 +
-+  const accounts = confirmedProviders.map((provider) => {
++  const accounts = confirmedProviders.map((provider, i) => {
++    const reserves = provider.usageLimits && !request.primary
++      ? reservesOf(providers[i]!, request.reservePercent, now) : [];
 +    const limit = toResolvedLimit(exhaustedUsageWindow(provider, now, null));
 +    return {
 +      instanceId: provider.instanceId,
++      ...(reserves.length ? { reserves } : {}),
 +      ...(limit === undefined ? {} : { limit }),
 +    };
 +  });
@@ -732,7 +818,7 @@ index 2f6bd5225..a59298df1 100644
            Effect.map(serverSettings.getSettings, (settings) =>
              ServerSettings.redactServerSettingsForClient(settings, settingsClient),
 diff --git a/packages/contracts/src/providerUsageLimits.ts b/packages/contracts/src/providerUsageLimits.ts
-index bf31e218d..fc616e022 100644
+index bf31e218d..66156c4df 100644
 --- a/packages/contracts/src/providerUsageLimits.ts
 +++ b/packages/contracts/src/providerUsageLimits.ts
 @@ -4,8 +4,11 @@ import {
@@ -747,7 +833,7 @@ index bf31e218d..fc616e022 100644
  import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
  import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
  
-@@ -186,3 +189,31 @@ export const UsageLimitsReport = Schema.Struct({
+@@ -186,3 +189,38 @@ export const UsageLimitsReport = Schema.Struct({
    notices: Schema.Array(Schema.String),
  });
  export type UsageLimitsReport = typeof UsageLimitsReport.Type;
@@ -760,6 +846,7 @@ index bf31e218d..fc616e022 100644
 +export type ServerResolvedUsageLimit = typeof ServerResolvedUsageLimit.Type;
 +
 +export const ServerResolveModelSelectionInput = Schema.Struct({
++  reservePercent: Schema.optional(ServerProviderUsageWindow.fields.usedPercent),
 +  primary: Schema.optional(ModelSelection),
 +  projectId: Schema.optional(ProjectId),
 +  explicit: Schema.optional(Schema.Boolean),
@@ -767,6 +854,12 @@ index bf31e218d..fc616e022 100644
 +export type ServerResolveModelSelectionInput = typeof ServerResolveModelSelectionInput.Type;
 +
 +export const ServerResolveModelSelectionAccount = Schema.Struct({
++  reserves: Schema.optionalKey(Schema.Array(Schema.Struct({
++    model: TrimmedNonEmptyString,
++    over: Schema.Boolean,
++    observedAt: IsoDateTime,
++    expiresAt: IsoDateTime,
++  }))),
 +  instanceId: ProviderInstanceId,
 +  limit: Schema.optionalKey(ServerResolvedUsageLimit),
 +});
@@ -1036,7 +1129,7 @@ index 0f56328db..a30002ce6 100644
 +  });
 +});
 diff --git a/packages/provider-core/src/server/usageLimits.ts b/packages/provider-core/src/server/usageLimits.ts
-index a15346c05..b293b8711 100644
+index a15346c05..648e3ed2b 100644
 --- a/packages/provider-core/src/server/usageLimits.ts
 +++ b/packages/provider-core/src/server/usageLimits.ts
 @@ -58,12 +58,59 @@ const probes = new WeakMap<
@@ -1171,7 +1264,7 @@ index a15346c05..b293b8711 100644
    if (
      probed &&
      !probed.unavailable &&
-@@ -198,13 +275,98 @@ export function resolveUsageLimitsAfterProbe(input: {
+@@ -198,13 +275,112 @@ export function resolveUsageLimitsAfterProbe(input: {
        }
        const windows = sortWindows(merged.values());
        probes.set(windows, probed);
@@ -1194,6 +1287,20 @@ index a15346c05..b293b8711 100644
    return probed;
  }
  
++// Only changed adapter values advance freshness. Repeated token ticks confirm exhaustion only.
++export function reserveObservation(limits: ServerProviderUsageLimits, window: ServerProviderUsageWindow) {
++  const probe = probes.get(limits.windows);
++  const full = probe === undefined ? limits : probe;
++  const observed = parseTimestampMs(updateTimes.get(window) ?? full?.checkedAt);
++  const failed = maxDefined(
++    failedProbeTimes.get(window),
++    snapshotFailedProbeTimes.get(limits.windows),
++    full?.unavailable ? (parseTimestampMs(full.checkedAt) ?? Infinity) : undefined,
++  );
++  return observed !== undefined && (failed === undefined || observed > failed)
++    ? observed : undefined;
++}
++
 +function isConfirmedExhaustedWindow(
 +  limits: ServerProviderUsageLimits,
 +  window: ServerProviderUsageWindow,
@@ -1270,3 +1377,47 @@ index a15346c05..b293b8711 100644
  /** What a provider reports when its limits need the user's usage access first. */
  const needsUsageAccessLimits: Effect.Effect<ServerProviderUsageLimits> = Effect.map(
    DateTime.now,
+diff --git a/packages/shared/src/usageLimits.ts b/packages/shared/src/usageLimits.ts
+index 7ba9c5ed0..94d3dc90b 100644
+--- a/packages/shared/src/usageLimits.ts
++++ b/packages/shared/src/usageLimits.ts
+@@ -51,9 +51,8 @@ export function windowLimitsModel(
+   return model !== null && scopeToken(model).includes(window.id.slice(SCOPED_WINDOW_PREFIX.length));
+ }
+
+-export function exhaustedUsageWindow(
++export function applicablePlanWindows(
+   provider: ServerProvider | undefined,
+-  now: number,
+   model?: string | null,
+ ) {
+   const windows = planUsageWindows(provider?.driver, provider?.usageLimits?.windows ?? []);
+@@ -61,14 +60,25 @@ export function exhaustedUsageWindow(
+   const hasClaudePlanWindows =
+     provider?.driver === "claudeAgent" &&
+     windows.some((window) => window.id === "five_hour" || window.id === "seven_day");
+-  const exhausted = windows.filter(
++  return windows.filter(
+     (window) =>
+       !(hasClaudePlanWindows && window.id === "monthly_spend") &&
+-      (window.usedPercent ?? 0) >= 100 &&
+       (model == null || window.modelIds === undefined || window.modelIds.includes(model)) &&
+       (model == null ||
+         window.providerIds === undefined ||
+-        window.providerIds.includes(model.split("/")[0] ?? "")) &&
++        window.providerIds.includes(model.split("/")[0] ?? "")),
++  );
++}
++
++export function exhaustedUsageWindow(
++  provider: ServerProvider | undefined,
++  now: number,
++  model?: string | null,
++) {
++  const windows = planUsageWindows(provider?.driver, provider?.usageLimits?.windows ?? []);
++  const exhausted = applicablePlanWindows(provider, model).filter(
++    (window) =>
++      (window.usedPercent ?? 0) >= 100 &&
+       (!window.resetsAt ||
+         !Number.isFinite(Date.parse(window.resetsAt)) ||
+         Date.parse(window.resetsAt) > now),

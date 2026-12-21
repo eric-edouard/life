@@ -7,6 +7,8 @@ import {
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { AGENT_CHOICES } from "../../core/paths";
 import { flagsOf } from "../../host/agents/agents-now";
 import {
   register,
@@ -222,3 +224,55 @@ it("W10: killed before the transaction commits, the next poll reads the same eve
     { event_id: m },
   ]);
 });
+
+for (const release of ["expiry", "queued event"]) {
+  it(`a default sweep stays due across a reserve hold, then starts once on ${release}`, async () => {
+    const { agentService, end, turns, waiting, queue } = setup();
+    const id = await waiting();
+    const high = () =>
+      writeJson(AGENT_CHOICES, {
+        at: clock().toISOString(),
+        instances: [
+          {
+            instanceId: "fake",
+            driver: "test",
+            label: "Test",
+            models: [{ id: "small", name: "Small", options: [] }],
+          },
+        ],
+        reservePercent: 75,
+        accounts: [
+          {
+            instanceId: "fake",
+            reserves: [
+              {
+                model: "small",
+                over: true,
+                observedAt: clock().toISOString(),
+                expiresAt: ahead(30_000),
+              },
+            ],
+          },
+        ],
+      });
+    advance(HOUR);
+    high();
+    await wakeDue(agentService);
+    expect(openTurn(agentService.db, id)).toBeTruthy();
+    await end(id);
+    await end(id);
+    advance(DAY);
+    high();
+    const before = currentAssignmentOf(agentService.db, id);
+    await wakeDue(agentService);
+    expect(turns(id)).toHaveLength(2);
+    expect(currentAssignmentOf(agentService.db, id)).toEqual(before);
+    if (release === "expiry") advance(30_000);
+    else queue(id, "e1");
+    await wakeDue(agentService);
+    high();
+    await wakeDue(agentService);
+    expect(turns(id)).toHaveLength(3);
+    expect(openTurn(agentService.db, id)).toBeTruthy();
+  });
+}

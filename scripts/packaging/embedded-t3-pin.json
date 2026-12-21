@@ -82,8 +82,8 @@
     },
     {
       "file": "0012-resolve-model-selection.patch",
-      "purpose": "Add the read-only server.resolveModelSelection RPC (AuthOrchestrationReadScope) over providerRegistry and serverSettings using T3's resolveNewThreadModelSelection and exhaustedUsageWindow, returning only safe limit facts and confirmed account limits while tracking failed-probe retention and per-window adapter confirmation (including same-value partial ticks) in provider-core so retained, expired, absent-reset, unavailable or unpermitted windows never trigger a switch while the backup keeps its unfiltered exhaustion check. Remove when upstream T3 exposes a read-only model-selection and confirmed-limit resolution RPC.",
-      "sha256": "0a075ec867f5c05297544ae51e800c895d8100d63739ad09b8f1c1d0d87324e9"
+      "purpose": "Add the read-only server.resolveModelSelection RPC (AuthOrchestrationReadScope) over providerRegistry and serverSettings using T3's resolveNewThreadModelSelection and exhaustedUsageWindow, returning only safe limit facts and confirmed account limits while tracking failed-probe retention and per-window adapter confirmation (including same-value partial ticks) in provider-core so retained, expired, absent-reset, unavailable or unpermitted windows never trigger a switch while the backup keeps its unfiltered exhaustion check. Also expose optional per-model reserve decisions bounded by the successful Claude usage TTL and reset. Remove when upstream T3 exposes read-only selection, confirmed limits and scoped reserve freshness.",
+      "sha256": "a311f7215bab192cce6b6544d467c1a85b3a3faccd396a66c673b8439d433c9f"
     },
     {
       "file": "0013-claude-browser-code.patch",

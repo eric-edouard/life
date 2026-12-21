@@ -21,6 +21,7 @@ export async function readT3Usage(
     explicit?: boolean;
     primary?: ModelSelection;
     projectId?: string;
+    reservePercent?: number;
   } = {}
 ) {
   if (!client.rpc) return undefined;

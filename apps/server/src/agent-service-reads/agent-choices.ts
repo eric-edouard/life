@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MIN } from "../core/clock";
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
 import { InstanceId, PI_FLASH, ModelSelection } from "../core/model-selection";
@@ -47,10 +48,21 @@ export { UsageWindow } from "../core/usage-window";
 export const AccountUsage = z.object({
   instanceId: InstanceId,
   limit: UsageWindow.optional(),
+  reserves: z
+    .array(
+      z.object({
+        model: z.string(),
+        over: z.boolean(),
+        observedAt: z.iso.datetime(),
+        expiresAt: z.iso.datetime(),
+      })
+    )
+    .optional(),
 });
 
 export const AgentChoices = z.object({
   accounts: z.array(AccountUsage).optional(),
+  reservePercent: z.number().min(0).max(100).optional(),
   backup: ModelSelection.nullable().optional(),
   at: z.iso.datetime(),
   instances: z.array(AgentChoice),
@@ -62,6 +74,33 @@ export const readAgentChoices = (path = AGENT_CHOICES) => {
   const parsed = AgentChoices.safeParse(readJson(path));
   return parsed.success ? parsed.data : undefined;
 };
+
+/** Two missed polls, a changed threshold or an expired T3 reading leave capacity unknown. */
+export function subscriptionReserveOf(
+  selection: { instanceId: string; model: string | null },
+  choices: AgentChoices | undefined,
+  percent: number,
+  now: number
+) {
+  if (!choices || choices.reservePercent !== percent) return undefined;
+  const age = now - Date.parse(choices.at);
+  if (!(age >= 0 && age < MIN)) return undefined;
+  const models = choices.instances.find(
+    (i) => i.instanceId === selection.instanceId
+  )?.models;
+  const model =
+    selection.model === null
+      ? (models?.find((m) => m.isDefault) ?? models?.[0])
+      : models?.find((m) => m.id === selection.model);
+  const reading = choices.accounts
+    ?.find((a) => a.instanceId === selection.instanceId)
+    ?.reserves?.find((r) => r.model === model?.id);
+  return reading &&
+    Date.parse(reading.observedAt) <= now &&
+    now < Date.parse(reading.expiresAt)
+    ? reading
+    : undefined;
+}
 
 /** Resolve secondary accounts by their T3 driver. Never derive a provider from a custom account label. */
 export function providerFamilyOf(

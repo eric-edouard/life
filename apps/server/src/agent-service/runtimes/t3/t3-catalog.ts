@@ -9,6 +9,7 @@ import type {
   SelectionOption,
 } from "../../../core/model-selection";
 import { AGENT_CHOICES } from "../../../core/paths";
+import { settings } from "../../../core/settings";
 import type { PrePromptRefusal } from "../../../wire/main-session-wire";
 import { READS_THREAD } from "../send-guard";
 import { readT3Usage } from "./t3-usage";
@@ -556,8 +557,10 @@ export async function refreshAgentChoices(
     );
   signIns = { at: realTime(), providers: [...new Set(providers)] };
   const choices = agentChoicesOf(catalogOf(config));
-  const usage = await readT3Usage(client);
+  const reservePercent = settings().subscriptionReservePercent ?? 75;
+  const usage = await readT3Usage(client, { reservePercent });
   if (usage) {
+    choices.reservePercent = reservePercent;
     choices.accounts = usage.accounts;
     choices.backup = usage.backup;
   }
