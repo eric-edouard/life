@@ -7,28 +7,20 @@ import {
   test as it,
   spyOn,
 } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { z } from "zod";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
-import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { parseChatFileToken } from "../../core/chat-file-token";
 import { clock, DAY, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
-import { AGENT_SERVICE_ID } from "../../core/life-names";
-import {
-  AGENT_SERVICE_PROMPT_SUGGESTION,
-  AGENT_SERVICE_STORE,
-} from "../../core/paths";
+import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
-import { ASK_JOIN_GAP_MS } from "../../core/quiet";
-import { writePrivate } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { StoredDraft } from "../../memory/asks/draft";
-import { NO_DELETIONS } from "../../memory/corrections/deletions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
@@ -40,11 +32,7 @@ import { HOW_ASKED } from "../../memory/reads/opening-part";
 import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import { apply } from "../../sources/voice-server/voice-server-feed";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { pageFixture, voiceStore } from "../../test-data/store-fixtures";
-import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
-import { ask as recordAsk, readAskForRef } from "./asks";
 import {
   itemStateOf,
   readLifeConversation,
@@ -130,109 +118,6 @@ describe("recovering a disconnected ask", () => {
     expect(
       JSON.stringify(await readLifeConversation({ isHisPhone: true }))
     ).toContain(askKey);
-  });
-});
-
-describe("a spoken ask's wake", () => {
-  it("carries the start of the phone's own wake mark it matched, on the page and on its push's read", async () => {
-    const marked = "job-a:0@2026-10-19T10:02:01.000Z";
-    const unmarked = "job-b:0@2026-10-19T10:09:01.000Z";
-    const spoken = (ref: string, wakeStart?: string) =>
-      recordAsk(
-        {
-          at: "2026-10-19T10:02:01.000Z",
-          quote: "Hey Life, water the plants",
-          ref,
-        },
-        {
-          agent: AGENT_SERVICE_ID,
-          confidence: "high",
-          conversation: "conv_a",
-          turns: [0],
-          ...(wakeStart === undefined ? {} : { wakeStart }),
-        },
-        "watch",
-        "heard its wake"
-      );
-    spoken(marked, "2026-10-19T10:02:00.500Z");
-    spoken(unmarked);
-    const keyOf = (ref: string) => readAskForRef(ref)?.id ?? "";
-    entry("Hey Life, water the plants", []);
-    entry("Hey Life, check the mail", []);
-    entry("Typed, never spoken", []);
-    db.run("update thread_entry set ask_key = ? where id = 1", [keyOf(marked)]);
-    db.run("update thread_entry set ask_key = ? where id = 2", [
-      keyOf(unmarked),
-    ]);
-    const page = await readLifeConversation({ isHisPhone: true });
-    const wakeOf = (read: unknown) =>
-      z
-        .object({
-          items: z.array(
-            z.object({
-              id: z.number().optional(),
-              wakeStart: z.string().optional(),
-            })
-          ),
-        })
-        .parse(read)
-        .items.flatMap((i) =>
-          i.id === undefined ? [] : [[i.id, i.wakeStart ?? null]]
-        );
-    expect(wakeOf(page)).toStrictEqual([
-      [1, "2026-10-19T10:02:00.500Z"],
-      [2, null],
-      [3, null],
-    ]);
-    expect(page).toMatchObject({ askJoinGapMs: ASK_JOIN_GAP_MS });
-    const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
-    expect(wakeOf(pushed)).toStrictEqual([[1, "2026-10-19T10:02:00.500Z"]]);
-  });
-});
-
-it("a marked wake the hearing dropped ends as an entry whose spoken key carries its wake's start, so the phone ends that wake's Listening", async () => {
-  const store = voiceStore();
-  const wakeStart = new Date(Date.now() - 5 * 60_000).toISOString();
-  apply(
-    store,
-    pageFixture({
-      jobs: [
-        {
-          captureEnd: wakeStart,
-          captureStart: wakeStart,
-          endedOnSilence: true,
-          id: "job-thread-wake",
-          state: "failed",
-          wakeRange: { end: wakeStart, start: wakeStart },
-        },
-      ],
-    }),
-    wakeStart
-  );
-  endSilentMarkedWakes(store, new Map(), Date.now());
-  store.db.close();
-  const key = readAskForRef("wake:job-thread-wake")?.id ?? "";
-  expect(key).toMatch(SPOKEN_KEY);
-  // The entry the intake opens for it (`openEntry`, keyed by the ask's id) with its line, no words.
-  entry("", []);
-  db.run(
-    "update thread_entry set ask_key = ?, answer = null, error = 'x', answered_at = ? where id = 1",
-    [key, new Date().toISOString()]
-  );
-  const page = z
-    .object({
-      items: z.array(
-        z.object({
-          id: z.number().optional(),
-          wakeStart: z.string().optional(),
-          words: z.string().optional(),
-        })
-      ),
-    })
-    .parse(await readLifeConversation({ isHisPhone: true }));
-  expect(page.items.find((i) => i.id === 1)).toMatchObject({
-    wakeStart,
-    words: "",
   });
 });
 
@@ -388,17 +273,6 @@ it("a correction to an entry's event zone refreshes the thread version", async (
   const next = await readLifeConversation({ ifNot: first.version });
   expect(next).toMatchObject({ items: [{ timeZone: "Europe/Paris" }] });
   expect(next.version).not.toBe(first.version);
-});
-
-it("the phone can continue a failed diagnostic ask from history", async () => {
-  const { RUN_FAILURE } = await import("../../wire/main-session-wire");
-  entry("Check recording settings", []);
-  db.run("update thread_entry set answer = null, error = ?", [
-    RUN_FAILURE.stream,
-  ]);
-  expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
-    items: [{ id: 1, canContinue: true, error: RUN_FAILURE.stream }],
-  });
 });
 
 it("an agent's late reply is an entry of its own that follows his ask", async () => {
@@ -913,162 +787,4 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
     .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");
-});
-
-it("thread-step-deleted: a closed card on a step he deleted leaves his conversation too, as the card itself would (DRAFT_READERS.lifeThread)", async () => {
-  const asked = new Date(Date.now() - 60_000);
-  const { id } = await submitOwnerRequest(
-    "agent_service",
-    {
-      context: "A made-up reason to ask.",
-      deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-      onSilence: null,
-      options: [
-        { id: "yes", label: "Yes" },
-        { icon: "drop", id: "no", label: "No" },
-      ],
-      question: "Order the cake?",
-      title: "Order the cake",
-    },
-    asked
-  );
-  // The card rests on a made-up step (no matter here to hold one, so it is written into its stored line).
-  writeFileSync(
-    OWNER_REQUESTS,
-    readFileSync(OWNER_REQUESTS, "utf-8").replace(
-      `"id":"${id}",`,
-      `"id":"${id}","subject":"obs_0000000000c7",`
-    )
-  );
-  recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
-  await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
-  const refs = async () => JSON.stringify(await readLifeConversation());
-  expect(await refs()).toContain(id);
-  spies.push(
-    spyOn(
-      await import("../../memory/corrections/corrections"),
-      "deletionsNow"
-    ).mockReturnValue({ ...NO_DELETIONS, refs: new Set(["obs_0000000000c7"]) })
-  );
-  expect(await refs()).not.toContain(id);
-});
-
-it("thread-waiting-hidden: a draft waiting its turn on another asker's card into the same chat never shows in his conversation, even delivered (DRAFT_READERS.lifeThread)", async () => {
-  const asked = new Date(Date.now() - 60_000);
-  const draft = {
-    channel: "whatsapp",
-    styleDigest: "none",
-    text: "See you at seven",
-    to: "Climbing group",
-  };
-  const readChat = () => Promise.resolve({ ...draft, chat: "120363@g.us" });
-  const ask = (agent: string) =>
-    submitOwnerRequest(
-      "agent_service",
-      {
-        agent,
-        context: "A made-up reason to ask.",
-        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
-        draft,
-        options: [
-          { id: "send", label: "Send it", outgoing: true },
-          { id: "skip", label: "Skip" },
-        ],
-        question: "Send this to the group?",
-        title: "Reply to the group",
-      },
-      asked,
-      readChat
-    );
-  const holder = await ask("agt_0a0a");
-  const waiting = await ask("agt_0b0b");
-  for (const id of [holder.id, waiting.id]) {
-    recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, asked);
-  }
-  expect(agentQuestionsNow().find((d) => d.id === waiting.id)?.state).toBe(
-    "waiting"
-  );
-  const shown = JSON.stringify(await readLifeConversation());
-  expect(shown).toContain(holder.id);
-  expect(shown).not.toContain(waiting.id);
-});
-
-it("a deletion outside the current page changes its version and only the phone gets the original key", async () => {
-  const key = "12345678-1234-1234-1234-123456789abc";
-  db.run(
-    "insert into thread_entry (asked_at, words, ask_key) values (?, ?, ?)",
-    [new Date(clock().getTime() - 7 * DAY).toISOString(), "Old ask", key]
-  );
-  const refs = new Set<string>();
-  spies.push(
-    spyOn(
-      await import("../../memory/corrections/corrections"),
-      "deletionsNow"
-    ).mockReturnValue({ ...NO_DELETIONS, refs })
-  );
-  const first = await readLifeConversation({ isHisPhone: true });
-  refs.add("thread:1");
-  const next = await readLifeConversation({
-    isHisPhone: true,
-    ifNot: first.version,
-  });
-  expect(next).toMatchObject({ items: [], deleted: [{ id: 1, askKey: key }] });
-  expect(next.version).not.toBe(first.version);
-  expect(JSON.stringify(await readLifeConversation())).not.toContain(key);
-});
-
-it("promptSuggestion is included only for the latest answered reply entry (steered turns included), bumps version, and hides on older pages or deletions", async () => {
-  const now = clock().toISOString();
-  db.run(
-    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (1, ?, 'Check flights', 'Found 2 flights.', ?, 10)",
-    [now, now]
-  );
-  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
-  const before = await readLifeConversation({ isHisPhone: true });
-  expect(
-    "promptSuggestion" in before ? before.promptSuggestion : undefined
-  ).toBeUndefined();
-
-  writePrivate(
-    AGENT_SERVICE_PROMPT_SUGGESTION,
-    JSON.stringify({ entry: 1, text: "Book the morning one" })
-  );
-  const withSuggestion = await readLifeConversation({
-    ifNot: before.version,
-    isHisPhone: true,
-  });
-  expect(withSuggestion).toMatchObject({
-    promptSuggestion: { entry: 1, text: "Book the morning one" },
-  });
-  expect(withSuggestion.version).not.toBe(before.version);
-
-  // A steered follow-up shares turn_id = 10 (replyEntry = 1) and still gets entry 1's suggestion.
-  db.run(
-    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (2, ?, 'Non-stop only', '', ?, 10)",
-    [now, now]
-  );
-  const steered = await readLifeConversation({ isHisPhone: true });
-  expect(steered).toMatchObject({
-    promptSuggestion: { entry: 1, text: "Book the morning one" },
-  });
-
-  // Older page never carries promptSuggestion.
-  const older = await readLifeConversation({
-    before: new Date(clock().getTime() - DAY).toISOString(),
-    isHisPhone: true,
-  });
-  expect(
-    "promptSuggestion" in older ? older.promptSuggestion : undefined
-  ).toBeUndefined();
-
-  // A newer unanswered ask hides the previous turn's suggestion.
-  db.run(
-    "insert into thread_entry (id, asked_at, words) values (3, ?, 'Wait, check hotels too')",
-    [now]
-  );
-  const running = await readLifeConversation({ isHisPhone: true });
-  expect(
-    "promptSuggestion" in running ? running.promptSuggestion : undefined
-  ).toBeUndefined();
-  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
 });

@@ -3,15 +3,25 @@ import { describe, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
+import { z } from "zod";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
+import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { setSettings } from "../../core/settings";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import { pageFixture, voiceStore } from "../../test-data/store-fixtures";
+import { endSilentMarkedWakes } from "../watcher/marked-wake-ends";
+import { ask as recordAsk, readAskForRef } from "./asks";
 import { readLifeConversation } from "./life-thread";
 
 const TEN_DAYS = 10;
+const ONE_MINUTE_MS = 60_000;
 const FIXTURE_NOW = new Date("2026-12-06T12:00:00.000Z");
 
 interface ThreadPageItem {
@@ -209,6 +219,159 @@ describe("life-thread pushId lookup", (): void => {
       expect(failPage.items.map((i) => i.id)).toStrictEqual([steeredFailed.id]);
       expect(failPage.items[0]?.replyEntry).toBeUndefined();
       expect(failPage.items[0]?.error).toBe("Life may not have got this.");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe("a spoken ask's wake", (): void => {
+  it("carries the start of the phone's own wake mark it matched, on the page and on its push's read", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const marked = "job-a:0@2026-10-19T10:02:01.000Z";
+      const unmarked = "job-b:0@2026-10-19T10:09:01.000Z";
+      const spoken = (ref: string, wakeStart?: string): void => {
+        recordAsk(
+          {
+            at: "2026-10-19T10:02:01.000Z",
+            quote: "Hey Life, water the plants",
+            ref,
+          },
+          {
+            agent: AGENT_SERVICE_ID,
+            confidence: "high",
+            conversation: "conv_a",
+            turns: [0],
+            ...(wakeStart === undefined ? {} : { wakeStart }),
+          },
+          "watch",
+          "heard its wake"
+        );
+      };
+      spoken(marked, "2026-10-19T10:02:00.500Z");
+      spoken(unmarked);
+      const keyOf = (ref: string): string => readAskForRef(ref)?.id ?? "";
+      const addEntry = (words: string): void => {
+        db.run(
+          "insert into thread_entry (asked_at, words, answer, refs, answered_at) values (?, ?, 'An answer.', '[]', ?)",
+          [
+            new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
+            words,
+            clock().toISOString(),
+          ]
+        );
+      };
+      addEntry("Hey Life, water the plants");
+      addEntry("Hey Life, check the mail");
+      addEntry("Typed, never spoken");
+      db.run("update thread_entry set ask_key = ? where id = 1", [
+        keyOf(marked),
+      ]);
+      db.run("update thread_entry set ask_key = ? where id = 2", [
+        keyOf(unmarked),
+      ]);
+      const page = await readLifeConversation({ isHisPhone: true });
+      const wakeOf = (read: unknown): (number | string | null)[][] =>
+        z
+          .object({
+            items: z.array(
+              z.object({
+                id: z.number().optional(),
+                wakeStart: z.string().optional(),
+              })
+            ),
+          })
+          .parse(read)
+          .items.flatMap((i) =>
+            i.id === undefined ? [] : [[i.id, i.wakeStart ?? null]]
+          );
+      expect(wakeOf(page)).toStrictEqual([
+        [1, "2026-10-19T10:02:00.500Z"],
+        [2, null],
+        [3, null],
+      ]);
+      expect(page).toMatchObject({ askJoinGapMs: ASK_JOIN_GAP_MS });
+      const pushed = await readLifeConversation({
+        pushId: pushIdOf("thread:1"),
+      });
+      expect(wakeOf(pushed)).toStrictEqual([[1, "2026-10-19T10:02:00.500Z"]]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("a marked wake the hearing dropped ends as an entry whose spoken key carries its wake's start, so the phone ends that wake's Listening", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const store = voiceStore();
+      const wakeStart = new Date(
+        clock().getTime() - 5 * ONE_MINUTE_MS
+      ).toISOString();
+      apply(
+        store,
+        pageFixture({
+          jobs: [
+            {
+              captureEnd: wakeStart,
+              captureStart: wakeStart,
+              endedOnSilence: true,
+              id: "job-thread-wake",
+              state: "failed",
+              wakeRange: { end: wakeStart, start: wakeStart },
+            },
+          ],
+        }),
+        wakeStart
+      );
+      endSilentMarkedWakes(store, new Map(), clock().getTime());
+      store.db.close();
+      const key = readAskForRef("wake:job-thread-wake")?.id ?? "";
+      expect(key).toMatch(SPOKEN_KEY);
+      // The entry the intake opens for it (`openEntry`, keyed by the ask's id) with its line, no words.
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'x')",
+        [
+          new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          key,
+        ]
+      );
+      const page = z
+        .object({
+          items: z.array(
+            z.object({
+              id: z.number().optional(),
+              wakeStart: z.string().optional(),
+              words: z.string().optional(),
+            })
+          ),
+        })
+        .parse(await readLifeConversation({ isHisPhone: true }));
+      expect(page.items.find((i) => i.id === 1)).toMatchObject({
+        wakeStart,
+        words: "",
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("the phone can continue a failed diagnostic ask from history", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const { RUN_FAILURE } = await import("../../wire/main-session-wire");
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, error) values (?, 'Check recording settings', null, '[]', ?, ?)",
+        [
+          new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          RUN_FAILURE.stream,
+        ]
+      );
+      expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+        items: [{ canContinue: true, error: RUN_FAILURE.stream, id: 1 }],
+      });
     } finally {
       cleanup();
     }
