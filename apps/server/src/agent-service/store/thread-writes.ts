@@ -326,6 +326,7 @@ export const heyLifeThreadEntryOf = (db: Database, id: number) =>
       {
         answer: string | null;
         ask_key: string | null;
+        asked_at: string;
         error: string | null;
         id: number;
         wake_start: string | null;
@@ -333,6 +334,21 @@ export const heyLifeThreadEntryOf = (db: Database, id: number) =>
       },
       [number]
     >(
-      "select id, ask_key, words, answer, error, wake_start from thread_entry where id = ? and deleted_at is null"
+      "select id, ask_key, asked_at, words, answer, error, wake_start from thread_entry where id = ? and deleted_at is null"
     )
     .get(id);
+
+/** Newer non-deleted root `thread_entry` rows after `id` (within `sinceIso`), to prevent an older entry from pushing over a newer continuation. */
+export const newerRootThreadEntriesAfterOf = (
+  db: Database,
+  id: number,
+  sinceIso: string
+) =>
+  db
+    .query<
+      { askKey: string | null; id: number; wakeStart: string | null },
+      [number, string]
+    >(
+      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where id > ? and follows is null and deleted_at is null and asked_at >= ? order by id"
+    )
+    .all(id, sinceIso);

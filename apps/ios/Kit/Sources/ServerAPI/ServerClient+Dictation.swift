@@ -37,14 +37,21 @@ extension ServerClient {
     }
 
     /// A "Hey Life" ask's live words: the pendant's Ogg Opus from `from` to `to`, previewed by the paired computer's
-    /// local Parakeet. A 503 (`held`: it may be his dictation to the Mac; `transcription_off`) brings no words.
-    public func heyLifeWords(_ ogg: Data, from: Date, to: Date) async throws -> String {
+    /// local Parakeet. `isContinuation` skips re-requiring a second greeting when previewing uncovered follow-up speech.
+    /// A 503 (`held`: it may be his dictation to the Mac; `transcription_off`) brings no words.
+    public func heyLifeWords(
+        _ ogg: Data, from: Date, to: Date, isContinuation: Bool = false
+    ) async throws -> String {
         struct Words: Decodable { var text: String }
         var request = try request("dictation/hey-life", method: "POST")
-        request.url?.append(queryItems: [
+        var items = [
             URLQueryItem(name: "from", value: from.formatted(.wire)),
             URLQueryItem(name: "to", value: to.formatted(.wire)),
-        ])
+        ]
+        if isContinuation {
+            items.append(URLQueryItem(name: "continuation", value: "1"))
+        }
+        request.url?.append(queryItems: items)
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 30
         return try decode(Words.self, try await send(request, body: ogg)).text

@@ -232,13 +232,14 @@ const continuationStart = (
   turns: readonly Turn[],
   conversation: string,
   firstAtFrom: number
-): { anchor?: number; start: number } | undefined => {
+): { anchor?: number; rootWakeStart?: string; start: number } | undefined => {
   const from = turns[firstAtFrom];
   let next = from;
   let crossed = false;
   let anchor: number | undefined;
   let latest: number | undefined;
   let covered: { ended: string } | undefined;
+  let rootWakeStart: string | undefined;
   for (let i = firstAtFrom - 1; i >= 0; i -= 1) {
     const prev = turns[i];
     if (!prev || !next || !from || isOthersWake(prev, turns[i + 1])) {
@@ -276,14 +277,27 @@ const continuationStart = (
       if (covered) break;
       return undefined;
     }
+    if (typeof prior.after.wakeStart === "string") {
+      rootWakeStart = prior.after.wakeStart;
+    } else if (
+      rootWakeStart === undefined &&
+      typeof prior.after.rootWakeStart === "string"
+    ) {
+      rootWakeStart = prior.after.rootWakeStart;
+    }
     covered ??= { ended: prior.timing?.ended ?? "" };
     if (prior.after.trigger !== "continuation") break;
   }
   if (!covered || latest === undefined) {
     return undefined;
   }
+  const withRoot = rootWakeStart === undefined ? {} : { rootWakeStart };
   if (covered.ended === "") {
-    return { ...(anchor !== undefined && { anchor }), start: firstAtFrom };
+    return {
+      ...(anchor !== undefined && { anchor }),
+      ...withRoot,
+      start: firstAtFrom,
+    };
   }
   const end = Date.parse(covered.ended);
   let before = latest;
@@ -302,7 +316,7 @@ const continuationStart = (
       continue;
     }
     if (Date.parse(t.end) > end) {
-      return { ...(anchor !== undefined && { anchor }), start: j };
+      return { ...(anchor !== undefined && { anchor }), ...withRoot, start: j };
     }
     if (t.who !== "me" || readAskForRef(t.ref)) return undefined;
     before = j;
@@ -320,7 +334,8 @@ const continuationStart = (
 const continuationSpanAt = (
   turns: readonly Turn[],
   firstAtFrom: number,
-  anchor?: number
+  anchor?: number,
+  rootWakeStart?: string
 ) => {
   const first = turns[firstAtFrom];
   if (
@@ -342,7 +357,11 @@ const continuationSpanAt = (
     anchor
   );
   return span && span.quote.length > 0
-    ? { ...span, confidence: "high" as const }
+    ? {
+        ...span,
+        confidence: "high" as const,
+        ...(rootWakeStart !== undefined && { rootWakeStart }),
+      }
     : undefined;
 };
 
@@ -352,7 +371,7 @@ const continuationSpanAt = (
  */
 const uncoveredTailOf = (
   turns: readonly Turn[],
-  span: ReturnType<typeof spansIn>[number]
+  span: ReturnType<typeof spansIn>[number] & { rootWakeStart?: string }
 ) => {
   const root = readAskForRef(span.ref);
   if (
@@ -363,6 +382,12 @@ const uncoveredTailOf = (
   ) {
     return undefined;
   }
+  const rootWakeStart =
+    typeof root.after.wakeStart === "string"
+      ? root.after.wakeStart
+      : typeof root.after.rootWakeStart === "string"
+        ? root.after.rootWakeStart
+        : span.rootWakeStart;
   let coveredUntil = Date.parse(root.timing.ended);
   for (const idx of span.turns) {
     const t = turns[idx];
@@ -391,7 +416,8 @@ const uncoveredTailOf = (
         firstUncovered,
         span.anchor !== undefined && span.anchor < firstUncovered
           ? span.anchor
-          : undefined
+          : undefined,
+        rootWakeStart
       );
 };
 
@@ -508,7 +534,12 @@ export const hear = async (
   const leadingContinuation =
     start === undefined
       ? undefined
-      : continuationSpanAt(turns, start.start, start.anchor);
+      : continuationSpanAt(
+          turns,
+          start.start,
+          start.anchor,
+          start.rootWakeStart
+        );
   // Restart replay can begin at a continuation whose original wake predates the replay window.
   const tailRoots = leadingContinuation
     ? [leadingContinuation, ...candidates]
@@ -552,7 +583,9 @@ export const hear = async (
   // Check every word before either dispatch path. A refusal or silent marked-wake end is final, and a
   // turn attributed to the owner by an owner answer (`basis === "owner"`) never verifies a wake span:
   // held spans stay held until NAMING_MS and then refuse.
-  const verified = (span: ReturnType<typeof spansIn>[number]): boolean => {
+  const verified = (
+    span: ReturnType<typeof spansIn>[number] & { rootWakeStart?: string }
+  ): boolean => {
     const prior = readAskForRef(span.ref);
     if (
       prior?.after.confidence === "low" &&
@@ -586,7 +619,12 @@ export const hear = async (
             ...(wakeTurn ? { wakeTurnRef: wakeTurn.ref } : {}),
             ...(candidates.includes(span)
               ? markOfTurns(turns, span.turns)
-              : { trigger: "continuation" }),
+              : {
+                  ...(span.rootWakeStart !== undefined && {
+                    rootWakeStart: span.rootWakeStart,
+                  }),
+                  trigger: "continuation",
+                }),
           },
           "watch",
           "speaker not identified",
@@ -627,6 +665,9 @@ export const hear = async (
         confidence: cont.confidence,
         conversation,
         ...(cont.interjected && { interjected: true }),
+        ...(cont.rootWakeStart !== undefined && {
+          rootWakeStart: cont.rootWakeStart,
+        }),
         trigger: "continuation",
         turns: cont.turns,
         ...turnsSaidOf(cont.turns),

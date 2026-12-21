@@ -300,6 +300,10 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     /// A spoken ask's matched on-device wake start (the `start` this phone posted), else nil: the one key that moves
     /// that wake's `HeyLifeState` on.
     public var wakeStart: Date?
+    /// Captured start of this spoken entry's speech (`instruction.at`, or the wake start for a tap/verified send).
+    public var speechStart: Date?
+    /// Captured end of this spoken entry's speech (`timing.ended`, or the submitted audio end for a tap/verified send).
+    public var speechEnd: Date?
     /// One recorded turn on the voice server (`jobId`, `turnIndex`), carried on voice-refused spoken entries so
     /// "That was me" can confirm that exact turn.
     public struct VoiceTurnRef: Codable, Sendable, Equatable {

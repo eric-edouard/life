@@ -93,6 +93,7 @@ test("case marked-wake-words-failed: a marked recording whose words failed ends 
     wakeStart: iso(10),
   });
   expect(a?.instruction).toMatchObject({ at: iso(10), quote: "" });
+  expect(a?.timing?.ended).toBe(iso(11));
   expect(a && isSpokenOrForwardedOwnerAsk(a)).toBe(true);
   expect(linesOf(`wake:${job}`)).toBe(1);
 });

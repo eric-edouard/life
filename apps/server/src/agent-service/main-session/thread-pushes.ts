@@ -3,7 +3,7 @@ import {
   threadEntryOf,
   threadEntryProgressOf,
 } from "../../agent-service-reads/thread-reads";
-import { clock } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
@@ -24,7 +24,10 @@ import {
   retryBackoffMs,
   UNSENT_THREAD_PUSH_FOR_MS,
 } from "../store/thread-push-queue";
-import { heyLifeThreadEntryOf } from "../store/thread-writes";
+import {
+  heyLifeThreadEntryOf,
+  newerRootThreadEntriesAfterOf,
+} from "../store/thread-writes";
 import { usageContextOf } from "./main-turn-end";
 
 // The thread's notifications: an opaque id and a kind, never his words (SECURITY.md, "What leaves the Mac"). His phone reads the
@@ -85,9 +88,12 @@ function heyLifePhaseInputOf(db: Store, e: HeyLifeEntry): HeyLifePhaseInput {
   };
 }
 
+const WAKE_MATCH_MS = 1000;
+
 /**
- * Entry `id`'s state, pushed to the Live Activity of the wake his phone marked for it (its ask's `wakeStart`): true
- * once the voice server took it, or when no marked wake asked it. Never throws.
+ * Entry `id`'s state, pushed to the Live Activity of the root wake it belongs to (`wake_start` or `rootWakeStart`):
+ * true once the voice server took it, when no marked wake asked it, or when a newer entry for that same root wake
+ * already supersedes it (an older answer never overwrites or remotely ends a newer continuation's Activity). Never throws.
  */
 export async function pushHeyLifeState(db: Store, id: number) {
   const e = heyLifeThreadEntryOf(db, id);
@@ -95,9 +101,32 @@ export async function pushHeyLifeState(db: Store, id: number) {
     e?.wake_start ??
     (!e || e.ask_key === null
       ? undefined
-      : spokenAsksOf([{ askKey: e.ask_key }]).get(e.ask_key)?.wakeStart);
+      : spokenAsksOf([{ askKey: e.ask_key }]).get(e.ask_key)?.rootWakeStart);
   if (!e || wakeStart === undefined) {
     return true;
+  }
+  const rootMs = Date.parse(wakeStart);
+  const newer = newerRootThreadEntriesAfterOf(
+    db,
+    e.id,
+    new Date(Date.parse(e.asked_at) - HOUR).toISOString()
+  );
+  if (newer.length > 0 && Number.isFinite(rootMs)) {
+    const newerSpoken = spokenAsksOf(newer);
+    const isSuperseded = newer.some((other) => {
+      const otherWake =
+        other.wakeStart ??
+        (other.askKey === null
+          ? undefined
+          : newerSpoken.get(other.askKey)?.rootWakeStart);
+      return (
+        otherWake !== undefined &&
+        Math.abs(Date.parse(otherWake) - rootMs) <= WAKE_MATCH_MS
+      );
+    });
+    if (isSuperseded) {
+      return true;
+    }
   }
   const taken = await notifyHeyLife(
     heyLifeStateOf({

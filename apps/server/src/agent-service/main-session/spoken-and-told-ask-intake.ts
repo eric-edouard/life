@@ -386,6 +386,11 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       void pushHeyLifeState(db, registeredId);
     } else {
       heard = sendThreadReceipt(db, registeredId);
+      // A continuation inherits root association without claiming wake ownership: keep normal receipt notification,
+      // and move the root wake's Live Activity onto the continuation entry.
+      if (typeof a.after.rootWakeStart === "string") {
+        void pushHeyLifeState(db, registeredId);
+      }
     }
   }
   Promise.all([answered, heard])

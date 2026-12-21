@@ -757,3 +757,164 @@ test("a wake-marked verified owner turn starting with 'Life' wakes even when ove
     await rm(LEDGER, { force: true });
   }
 });
+
+test("multi-hop verified continuation chain across jobs inherits rootWakeStart (including refused continuations) distinct from wakeStart", async (): Promise<void> => {
+  const wakeStart = "2026-10-19T10:10:00.500Z";
+  const server = voiceServer({
+    "/transcription-jobs/job-chain-1/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Hey Life, check my flights" }],
+    }),
+    "/transcription-jobs/job-chain-2/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "also check the hotel" }],
+    }),
+    "/transcription-jobs/job-chain-3/transcript": () => ({
+      turns: [{ speakerId: NONE, text: "and book a taxi" }],
+    }),
+  });
+  const store = voiceStore();
+  try {
+    // Job 1: wake-marked root ask.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-chain", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:10:03.000Z",
+            captureStart: "2026-10-19T10:10:00.000Z",
+            endedOnSilence: false,
+            id: "job-chain-1",
+            wakeRange: { end: "2026-10-19T10:10:01.500Z", start: wakeStart },
+          },
+        ],
+        turns: [
+          {
+            ...fed(
+              0,
+              "2026-10-19T10:10:00.500Z",
+              "p-me",
+              "Me",
+              "c-chain",
+              true
+            ),
+            endAt: "2026-10-19T10:10:03.000Z",
+            jobId: "job-chain-1",
+          },
+        ],
+      }),
+      "2026-10-19T10:10:04.000Z"
+    );
+    await hear(
+      store,
+      "c-chain",
+      "2026-10-19T10:10:00.000Z",
+      Date.parse("2026-10-19T10:10:04.000Z")
+    );
+    // Job 2: verified continuation in a second job.
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-chain", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:10:08.000Z",
+            captureStart: "2026-10-19T10:10:05.000Z",
+            endedOnSilence: false,
+            id: "job-chain-2",
+          },
+        ],
+        turns: [
+          {
+            ...fed(
+              0,
+              "2026-10-19T10:10:05.000Z",
+              "p-me",
+              "Me",
+              "c-chain",
+              true
+            ),
+            endAt: "2026-10-19T10:10:08.000Z",
+            jobId: "job-chain-2",
+          },
+        ],
+      }),
+      "2026-10-19T10:10:09.000Z"
+    );
+    await hear(
+      store,
+      "c-chain",
+      "2026-10-19T10:10:05.000Z",
+      Date.parse("2026-10-19T10:10:09.000Z")
+    );
+    // Job 3: second-hop continuation whose speaker stays unidentified past NAMING_MS (refused continuation).
+    apply(
+      store,
+      pageFixture({
+        conversations: [conversation("c-chain", { closed: false })],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:10:12.000Z",
+            captureStart: "2026-10-19T10:10:10.000Z",
+            endedOnSilence: true,
+            id: "job-chain-3",
+          },
+        ],
+        turns: [
+          {
+            ...fed(0, "2026-10-19T10:10:10.000Z", NONE, NONE, "c-chain", false),
+            endAt: "2026-10-19T10:10:12.000Z",
+            jobId: "job-chain-3",
+          },
+        ],
+      }),
+      "2026-10-19T10:10:13.000Z"
+    );
+    await hear(
+      store,
+      "c-chain",
+      "2026-10-19T10:10:10.000Z",
+      Date.parse("2026-10-19T10:11:30.000Z")
+    );
+    const tasks = readTasks().map((t) => ({
+      confidence: t.ask.after.confidence,
+      quote: t.ask.instruction.quote,
+      rootWakeStart: t.ask.after.rootWakeStart,
+      speechEnd: t.ask.timing?.ended,
+      speechStart: t.ask.instruction.at,
+      trigger: t.ask.after.trigger,
+      wakeStart: t.ask.after.wakeStart,
+    }));
+    expect(tasks).toStrictEqual([
+      {
+        confidence: "high",
+        quote: "Hey Life, check my flights",
+        rootWakeStart: undefined,
+        speechEnd: "2026-10-19T10:10:03.000Z",
+        speechStart: "2026-10-19T10:10:00.500Z",
+        trigger: undefined,
+        wakeStart,
+      },
+      {
+        confidence: "high",
+        quote: "also check the hotel",
+        rootWakeStart: wakeStart,
+        speechEnd: "2026-10-19T10:10:08.000Z",
+        speechStart: "2026-10-19T10:10:05.000Z",
+        trigger: "continuation",
+        wakeStart: undefined,
+      },
+      {
+        confidence: "low",
+        quote: "",
+        rootWakeStart: wakeStart,
+        speechEnd: "2026-10-19T10:10:12.000Z",
+        speechStart: "2026-10-19T10:10:10.000Z",
+        trigger: "continuation",
+        wakeStart: undefined,
+      },
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});

@@ -105,3 +105,48 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     // Another ask's state is not this one's.
     #expect(outside.pushed(ask(.transcribing), now: t0) == [])
 }
+
+@Test func stalePushAndRemoteEndNeverKillActiveContinuationOrNewerSpeech() {
+    var outside = HeyLifeOutside()
+    let id = UUID()
+    var listening = ask(id: id, .listening)
+    listening.words = "and check the hotel"
+    listening.isContinuation = true
+    _ = outside.follow(listening, now: t0)
+    _ = outside.started(now: t0)
+    // A stale push for an earlier answered entry cannot overwrite active continuation speech.
+    let staleAnswer = ask(id: id, .answered(entry: 1, firstLine: "Sunny."))
+    #expect(outside.pushed(staleAnswer, now: t0.addingTimeInterval(1)) == [.update(listening)])
+    // If an older entry's remote APNs `end` kills the activity while newer speech is still active, recover at once.
+    #expect(outside.activityEnded(id: id, now: t0.addingTimeInterval(2)) == [.start(listening)])
+    #expect(outside.mode == .starting)
+    // If the app is in background and Activity.request is refused, local notification carries the active speech.
+    #expect(outside.refused() == [.notify(listening, isFirst: true)])
+    #expect(outside.mode == .notification)
+    // Once a newer continuation entry answers and ends, resuming speech again restarts cleanly from idle.
+    _ = outside.adopted(now: t0.addingTimeInterval(3))
+    let answered2 = ask(id: id, .answered(entry: 2, firstLine: "Hotel booked."))
+    #expect(
+        outside.follow(answered2, now: t0.addingTimeInterval(4)) == [
+            .end(answered2, stays: HeyLifeActivityStep.answerStays)
+        ])
+    #expect(outside.mode == .idle)
+    // Remote end for an already-final ask stays idle and starts nothing.
+    #expect(outside.activityEnded(id: id, now: t0.addingTimeInterval(5)) == [])
+    // Speaking again within joinsUntil re-opens an activity under the same wake identity.
+    var listening3 = ask(id: id, .listening)
+    listening3.isContinuation = true
+    #expect(outside.follow(listening3, now: t0.addingTimeInterval(6)) == [.endAll(except: nil), .start(listening3)])
+    #expect(outside.mode == .starting)
+}
+
+@Test func olderEntryPushNeverOverwritesNewerEntryState() {
+    var outside = HeyLifeOutside()
+    let id = UUID()
+    _ = outside.follow(ask(id: id, .listening), now: t0)
+    _ = outside.started(now: t0)
+    let newer = ask(id: id, .answering(entry: 5, step: "Checking hotels"))
+    _ = outside.follow(newer, now: t0.addingTimeInterval(2))
+    let older = ask(id: id, .answered(entry: 4, firstLine: "Flight at 9."))
+    #expect(outside.pushed(older, now: t0.addingTimeInterval(3)) == [.update(newer)])
+}

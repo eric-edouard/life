@@ -1,4 +1,4 @@
-import { HOUR, MIN, SECOND } from "../../core/clock";
+import { HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -163,6 +163,13 @@ export const endSilentMarkedWakes = (
         continue;
       }
       const { wakeTurn, why } = ended;
+      const endedMs = Math.max(
+        Date.parse(job.wake_end_at),
+        ...turns.map((t) => Date.parse(t.end ?? t.at))
+      );
+      const speechEnd = Number.isFinite(endedMs)
+        ? new Date(endedMs).toISOString()
+        : job.wake_end_at;
       ask(
         { at: job.wake_start_at, quote: "", ref },
         {
@@ -184,7 +191,8 @@ export const endSilentMarkedWakes = (
         },
         "watch",
         `marked wake ended: ${why}`,
-        now
+        now,
+        { arrived: iso(now), ended: speechEnd }
       );
     }
   } catch (error) {

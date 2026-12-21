@@ -23,9 +23,37 @@ public final class HeyLifeLiveWords: Sendable {
         case stop
     }
 
-    public typealias Hear = @Sendable (_ ogg: Data, _ from: Date, _ to: Date) async -> Heard
+    public typealias Hear = @Sendable (_ ogg: Data, _ from: Date, _ to: Date, _ isContinuation: Bool) async -> Heard
     /// The paired computer's verdict on the retained snapshot (`POST /dictation/hey-life/verified`): his words, or nil.
     public typealias Verify = @Sendable (_ ogg: Data, _ from: Date, _ to: Date) async -> String?
+
+    /// One live preview result paired with the exact captured audio bounds of the snapshot that produced it.
+    public struct Preview: Equatable, Sendable {
+        public let ask: UUID
+        public let words: String
+        public let audioStart: Date
+        public let audioEnd: Date
+
+        public init(ask: UUID, words: String, audioStart: Date, audioEnd: Date) {
+            self.ask = ask
+            self.words = words
+            self.audioStart = audioStart
+            self.audioEnd = audioEnd
+        }
+    }
+
+    /// Verified words paired with the exact captured audio bounds of the snapshot that was submitted.
+    public struct VerifiedWords: Equatable, Sendable {
+        public let text: String
+        public let audioStart: Date
+        public let audioEnd: Date
+
+        public init(text: String, audioStart: Date, audioEnd: Date) {
+            self.text = text
+            self.audioStart = audioStart
+            self.audioEnd = audioEnd
+        }
+    }
 
     /// Retained trigger and ask audio with actual packet-bounded `from`..`to` for later verification.
     public struct RetainedAudio: Equatable, Sendable {
@@ -66,12 +94,17 @@ public final class HeyLifeLiveWords: Sendable {
         let packets: [Data]
         let from: Date
         let to: Date
+        let audioStart: Date
+        let audioEnd: Date
+        let isContinuation: Bool
     }
 
     private struct VerifySnapshot: Sendable {
         let packets: [Data]
         let from: Date
         let to: Date
+        let audioStart: Date
+        let audioEnd: Date
         let generation: Int
     }
 
@@ -97,8 +130,9 @@ public final class HeyLifeLiveWords: Sendable {
 
     private struct Listened: Sendable {
         let ask: UUID
-        let since: Date
-        let cutoffSeconds: TimeInterval
+        var since: Date
+        var cutoffSeconds: TimeInterval
+        var isContinuation: Bool
         var packets: [TimedPacket] = []
         var seenPages: Set<PageStamp> = []
         var version = 0
@@ -195,14 +229,17 @@ public final class HeyLifeLiveWords: Sendable {
         }
     }
 
-    /// Follows the newest ask (`listening`, the ask listening now, nil when none; `since`, its first wake's start):
-    /// seeds once from the volatile pre-roll tail intersecting `since - wakePreRollSeconds` onward, hears while it
-    /// listens, and runs one last hearing once it stops. Re-arming the same ask merges any newer pre-roll packets and
-    /// cancels any in-flight verification so follow-up speech is kept; a newer ask drops the older one's.
+    /// Follows the newest ask (`listening`, the ask listening now, nil when none; `since`, its first wake's start or
+    /// the uncovered cutoff for a continuation): seeds once from the volatile pre-roll tail intersecting `cutoff` onward,
+    /// hears while it listens, and runs one last hearing once it stops. Advancing `since` (later speech after a covered
+    /// interval, or re-hearing only the uncovered audio of a straddling snapshot) drops already-covered packets and
+    /// starts a fresh preview from `since` onward; `rehearOnce` runs a single pass over any remaining uncovered packets
+    /// without keeping listening open.
     @preconcurrency
     public func follow(
-        listening ask: UUID?, since: Date?, hear: @escaping Hear,
-        words: @escaping @Sendable (String, UUID) async -> Void
+        listening ask: UUID?, since: Date?, isContinuation: Bool = false, rehearOnce: Bool = false,
+        hear: @escaping Hear,
+        words: @escaping @Sendable (Preview) async -> Void
     ) {
         guard let ask, let since else {
             let shouldCancel = state.withLock { state -> Bool in
@@ -214,9 +251,44 @@ public final class HeyLifeLiveWords: Sendable {
             if shouldCancel { cancelHearing() }
             return
         }
+        let cutoffSeconds =
+            isContinuation
+            ? since.timeIntervalSince1970
+            : since.timeIntervalSince1970 - Self.wakePreRollSeconds
         let start = state.withLock { state -> Int? in
             guard state.isEnabled else { return nil }
             if var same = state.listened, same.ask == ask {
+                let cutoffAdvanced = cutoffSeconds > same.cutoffSeconds + 0.001 || same.isContinuation != isContinuation
+                if cutoffAdvanced {
+                    // Start a fresh preview for later speech, or re-hear only the uncovered audio of a straddling snapshot.
+                    same.since = since
+                    same.cutoffSeconds = cutoffSeconds
+                    same.isContinuation = isContinuation
+                    same.isStopped = false
+                    same.packets.removeAll { Double($0.endMs) / 1000.0 <= cutoffSeconds }
+                    same.seenPages = Set(same.packets.compactMap(\.pageStamp))
+                    let catchUp = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
+                    _ = Self.mergeSeed(catchUp, into: &same.packets, seenPages: &same.seenPages)
+                    same.isListening = !rehearOnce
+                    same.isHearing = false
+                    same.lastHeardVersion = 0
+                    same.version = same.packets.isEmpty ? 0 : 1
+                    state.nextGeneration += 1
+                    same.generation = state.nextGeneration
+                    state.listened = same
+                    if rehearOnce && same.packets.isEmpty { return nil }
+                    return same.generation
+                }
+                if rehearOnce {
+                    guard !same.isStopped, !same.packets.isEmpty, !same.isHearing else { return nil }
+                    same.isListening = false
+                    same.lastHeardVersion = 0
+                    same.version = max(same.version, 1)
+                    state.nextGeneration += 1
+                    same.generation = state.nextGeneration
+                    state.listened = same
+                    return same.generation
+                }
                 let wasListening = same.isListening
                 same.isListening = true
                 guard !wasListening, !same.isStopped else {
@@ -235,17 +307,19 @@ public final class HeyLifeLiveWords: Sendable {
             }
             state.nextGeneration += 1
             let generation = state.nextGeneration
-            let cutoffSeconds = since.timeIntervalSince1970 - Self.wakePreRollSeconds
-            var next = Listened(ask: ask, since: since, cutoffSeconds: cutoffSeconds, generation: generation)
+            var next = Listened(
+                ask: ask, since: since, cutoffSeconds: cutoffSeconds, isContinuation: isContinuation,
+                isListening: !rehearOnce, generation: generation)
             let seed = state.preRoll.filter { Double($0.endMs) / 1000.0 > cutoffSeconds }
             if Self.mergeSeed(seed, into: &next.packets, seenPages: &next.seenPages) > 0 {
                 next.version = 1
             }
             state.listened = next
+            if rehearOnce && next.packets.isEmpty { return nil }
             return generation
         }
         guard let start else { return }
-        cancelVerification()
+        if !rehearOnce { cancelVerification() }
         run.withLock { old in
             old?.cancel()
             old = Task { [weak self] in
@@ -255,12 +329,13 @@ public final class HeyLifeLiveWords: Sendable {
     }
 
     /// His speech for `ask` ended: stops listening, drops any preview hearing under way, and sends one precise
-    /// retained packet snapshot with conservative Mac bounds (`from`..`to`) to `verify`. Returns its words, or nil:
-    /// not his, nothing kept, disabled/reset/re-armed while waiting, or no verdict within `within` (dropped even
-    /// while the mux or request is still busy).
-    public func verifiedWords(ask: UUID, within: Duration, verify: @escaping Verify) async -> String? {
+    /// retained packet snapshot with conservative Mac bounds (`from`..`to`) to `verify`. Returns its words and exact
+    /// captured audio bounds, or nil: not his, nothing kept, disabled/reset/re-armed while waiting, or no verdict
+    /// within `within` (dropped even while the mux or request is still busy).
+    public func verifiedWords(ask: UUID, within: Duration, verify: @escaping Verify) async -> VerifiedWords? {
         let snapshot = state.withLock { state -> VerifySnapshot? in
-            guard state.isEnabled, var now = state.listened, now.ask == ask, !now.isStopped, !now.packets.isEmpty,
+            guard state.isEnabled, var now = state.listened, now.ask == ask, !now.isContinuation,
+                !now.isStopped, !now.packets.isEmpty,
                 let bounds = Self.bounds(of: now.packets)
             else { return nil }
             // Muxing joins packets without silence. A missing word can reverse an instruction.
@@ -275,7 +350,8 @@ public final class HeyLifeLiveWords: Sendable {
             now.generation = generation
             state.listened = now
             return VerifySnapshot(
-                packets: now.packets.map(\.data), from: bounds.from, to: bounds.to, generation: generation)
+                packets: now.packets.map(\.data), from: bounds.from, to: bounds.to,
+                audioStart: bounds.audioStart, audioEnd: bounds.audioEnd, generation: generation)
         }
         guard let snapshot else { return nil }
         cancelHearing()
@@ -319,7 +395,7 @@ public final class HeyLifeLiveWords: Sendable {
         }
         timer.cancel()
         guard let result, isCurrentVerification(ask: ask, generation: snapshot.generation) else { return nil }
-        return result
+        return VerifiedWords(text: result, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd)
     }
 
     /// Retained deduplicated packets and exact packet bounds for `ask`, kept even after listening stops for later
@@ -401,7 +477,7 @@ public final class HeyLifeLiveWords: Sendable {
     }
 
     private func hear(
-        _ ask: UUID, generation: Int, hear: Hear, words: @Sendable (String, UUID) async -> Void
+        _ ask: UUID, generation: Int, hear: Hear, words: @escaping @Sendable (Preview) async -> Void
     ) async {
         var isFirst = true
         while !Task.isCancelled {
@@ -429,19 +505,23 @@ public final class HeyLifeLiveWords: Sendable {
         state.withLock { state in
             guard var now = state.listened, now.ask == ask, now.generation == generation else { return nil }
             guard now.version > now.lastHeardVersion, let bounds = Self.bounds(of: now.packets) else {
-                return HearingSnapshot(packets: [], from: .distantPast, to: .distantPast)
+                return HearingSnapshot(
+                    packets: [], from: .distantPast, to: .distantPast,
+                    audioStart: .distantPast, audioEnd: .distantPast, isContinuation: now.isContinuation)
             }
             now.lastHeardVersion = now.version
             now.isHearing = true
             state.listened = now
-            return HearingSnapshot(packets: now.packets.map(\.data), from: bounds.from, to: bounds.to)
+            return HearingSnapshot(
+                packets: now.packets.map(\.data), from: bounds.from, to: bounds.to,
+                audioStart: bounds.audioStart, audioEnd: bounds.audioEnd, isContinuation: now.isContinuation)
         }
     }
 
     /// Runs one hearing; returns true when the loop should stop immediately.
     private func runOneHearing(
         _ snapshot: HearingSnapshot, ask: UUID, generation: Int, hear: Hear,
-        words: @Sendable (String, UUID) async -> Void
+        words: @escaping @Sendable (Preview) async -> Void
     ) async -> Bool {
         guard !snapshot.packets.isEmpty, let ogg = Self.oggOf(snapshot.packets) else {
             state.withLock {
@@ -449,7 +529,7 @@ public final class HeyLifeLiveWords: Sendable {
             }
             return false
         }
-        let heard = await hear(ogg, snapshot.from, snapshot.to)
+        let heard = await hear(ogg, snapshot.from, snapshot.to, snapshot.isContinuation)
         state.withLock {
             if $0.listened?.ask == ask, $0.listened?.generation == generation { $0.listened?.isHearing = false }
         }
@@ -459,7 +539,9 @@ public final class HeyLifeLiveWords: Sendable {
             if !trimmed.isEmpty, !Task.isCancelled,
                 state.withLock({ $0.listened?.ask == ask && $0.listened?.generation == generation })
             {
-                await words(trimmed, ask)
+                await words(
+                    Preview(
+                        ask: ask, words: trimmed, audioStart: snapshot.audioStart, audioEnd: snapshot.audioEnd))
             }
             return false
         case .held:

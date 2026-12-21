@@ -5,74 +5,704 @@ import LifeWire
 /// The one reducer of his "Hey Life" asks (`HeyLifeState`): pure, every input an event with its own time, so a replay
 /// of the same events always lands in the same state.
 ///
-/// - A state moves only on its own wake's events: an entry moves an ask only when its `wakeStart` is one of the ask's
-///   wakes (an older entry landing after a newer wake leaves the newer wake as it is; audit F3).
-/// - No timer claims "Listening": only a wake does, and the join gap ends it (`advance`).
-/// - Every wake ends in an entry's outcome or an end reason; with no news at all, `noNews` once
-///   `HeyLifeState.noNewsAfter` passed after its join window closed (a long monologue is not news missed).
-/// - An entry only moves an ask forward: under way, then answered or ended; a stale read never takes one back.
+/// - Active speech is kept separate from earlier submitted or answered entries under the same stable wake identity
+///   (`HeyLifeState.id(wakeStart:)`), so an earlier answer never terminates newer speech or its Live Activity.
+/// - Every preview snapshot and submitted tap/verified send is tracked by its captured audio interval `[start, end]`,
+///   and incoming host entries reconcile strictly by root wake / entry ID and explicit `[speechStart, speechEnd]`
+///   coverage — never by arrival order or string similarity. Missing coverage never clears newer speech.
+/// - The level listener stays armed through `joinsUntil` while continued speech is accepted, independently of `sent`
+///   and answer phase, so follow-up speech opens a fresh continuation interval and re-arms turn-end detection without
+///   resubmitting or double-acting on earlier speech.
 public struct HeyLifeAsks: Equatable, Sendable {
-    /// How far a returned wake start may sit from the one posted: the server keeps it to the millisecond.
+    /// How far a returned wake start or coverage boundary may sit from the phone's instant.
     static let matchTolerance: TimeInterval = 0.5
     /// How many asks it keeps: the newest is the one shown.
     static let kept = 8
 
-    private struct ActiveSpeechEnd: Equatable, Sendable {
-        var ask: UUID
-        var at: Date
+    private struct SpeechInterval: Equatable, Sendable {
+        var start: Date
+        var end: Date
     }
 
-    /// His asks, oldest first.
-    public private(set) var asks: [HeyLifeState] = []
-    private var activeSpeechEnd: ActiveSpeechEnd?
+    private struct PreviewSnapshot: Equatable, Sendable {
+        var words: String
+        var audioStart: Date
+        var audioEnd: Date
+    }
 
-    public init(asks: [HeyLifeState] = []) { self.asks = asks }
+    private struct TrackedEntry: Equatable, Sendable {
+        var entryId: Int?
+        var localKey: String?
+        var phase: HeyLifeState.Phase
+        var words: String?
+        var coverage: SpeechInterval?
+        var isTapOrVerified: Bool
+        var sendHeld: String?
+    }
 
-    /// The ask every surface shows: the newest.
-    public var shown: HeyLifeState? { asks.last }
+    private enum ActiveKind: Equatable, Sendable {
+        case listening
+        case transcribing
+        case ended(HeyLifeEnd)
+    }
 
-    /// A wake this phone posted. Inside the newest ask's join gap (Life would join that speech) it extends that ask,
-    /// unless his tap already sent it (that ask is done); otherwise it starts a new one, with its own bubble.
-    public mutating func heard(_ wake: HeyLifeState.Wake, joinGap: TimeInterval) {
-        let joinsUntil = wake.end.addingTimeInterval(joinGap)
-        if var last = asks.last, last.isBeforeEntry, last.sent == nil, wake.start <= last.joinsUntil {
-            if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) { last.wakes.append(wake) }
-            last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
-            last.phase = .listening
-            asks[asks.count - 1] = last
-            activeSpeechEnd = nil
-            return
+    private struct ActiveSpeech: Equatable, Sendable {
+        var kind: ActiveKind
+        var startedAt: Date
+        var lastSpeechAt: Date?
+        var activeSpeechEnd: Date?
+        var level: Double?
+        var preview: PreviewSnapshot?
+        var isContinuation: Bool
+        var uncoveredAfter: Date?
+        var needsPreviewRehear: Bool
+    }
+
+    private struct TrackedAsk: Equatable, Sendable {
+        let id: UUID
+        var wakes: [HeyLifeState.Wake]
+        var joinsUntil: Date
+        var entries: [TrackedEntry]
+        var active: ActiveSpeech?
+        var lastWords: String?
+        var windowClosed = false
+
+        var listensUntilAtMost: Date {
+            (wakes.first?.end ?? joinsUntil).addingTimeInterval(HeyLifeState.longestListening)
         }
-        guard !asks.contains(where: { $0.wakes.contains { Self.isSame($0.start, wake.start) } }) else { return }
-        asks.append(HeyLifeState(wakes: [wake], joinsUntil: joinsUntil))
-        asks = Array(asks.suffix(Self.kept))
-        activeSpeechEnd = nil
-    }
 
-    /// Life's entries as read: each moves only the ask holding its wake start, and only forward. Any entry beats
-    /// what the phone guessed (an entry's outcome beats a phone-local end); an answered or ended entry is never taken
-    /// back to under way by an older copy of it (a cached push, a stale page).
-    public mutating func received(_ entries: [ThreadWireEntry]) {
-        for entry in entries {
-            guard let start = entry.wakeStart,
-                let index = asks.firstIndex(where: { $0.wakes.contains { Self.isSame($0.start, start) } })
-            else { continue }
-            let next = Self.phase(of: entry)
-            if Self.rank(next) >= Self.rank(asks[index].phase) {
-                asks[index].phase = next
-                if next != .transcribing, activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
+        var maxCoveredEnd: Date? {
+            entries.compactMap { $0.coverage?.end }.max()
+        }
+
+        /// Whether Life will still accept un-woken continued speech inside `joinsUntil`.
+        var acceptsContinuation: Bool {
+            if windowClosed { return false }
+            if case .ended(let end)? = active?.kind, end.isFinal { return false }
+            if entries.contains(where: { entry in
+                if case .entryEnded = entry.phase { return true }
+                return false
+            }) {
+                return false
+            }
+            if entries.contains(where: { $0.sendHeld != nil && $0.entryId == nil }) {
+                return false
+            }
+            return true
+        }
+
+        func projected() -> HeyLifeState {
+            let cutoff = maxCoveredEnd
+            if let active {
+                let phase: HeyLifeState.Phase =
+                    switch active.kind {
+                    case .listening: .listening
+                    case .transcribing: .transcribing
+                    case .ended(let end): .ended(end)
+                    }
+                let accepts: Bool =
+                    switch active.kind {
+                    case .listening: acceptsContinuation
+                    case .transcribing: acceptsContinuation
+                    case .ended: false
+                    }
+                var state = HeyLifeState(
+                    id: id, wakes: wakes, phase: phase, joinsUntil: joinsUntil,
+                    level: active.kind == .listening ? active.level : nil,
+                    asked: nil, words: active.preview?.words)
+                state.isContinuation = active.isContinuation ? true : nil
+                state.acceptsContinuation = accepts
+                state.activeStartedAt = active.startedAt
+                state.previewSince = active.uncoveredAfter ?? wakes.first?.start
+                state.needsPreviewRehear = active.needsPreviewRehear ? true : nil
+                state.speechCutoff = cutoff
+                return state
+            }
+            if let local = entries.last(where: { $0.entryId == nil && $0.isTapOrVerified }) {
+                var state = HeyLifeState(
+                    id: id, wakes: wakes, phase: .transcribing, joinsUntil: joinsUntil,
+                    level: nil, asked: nil, words: local.words)
+                state.sent = local.words
+                state.sendHeld = local.sendHeld
+                state.acceptsContinuation = acceptsContinuation
+                state.speechCutoff = cutoff
+                return state
+            }
+            if let best = authoritativeEntry() {
+                var state = HeyLifeState(
+                    id: id, wakes: wakes, phase: best.phase, joinsUntil: joinsUntil,
+                    level: nil, asked: best.words, words: lastWords)
+                state.acceptsContinuation = acceptsContinuation
+                state.speechCutoff = cutoff
+                return state
+            }
+            return HeyLifeState(id: id, wakes: wakes, phase: .transcribing, joinsUntil: joinsUntil)
+        }
+
+        /// The entry to present when no uncovered active speech exists: an answering entry beats an older finished one;
+        /// otherwise the entry covering the latest speech interval (tie-broken by entry ID) wins.
+        private func authoritativeEntry() -> TrackedEntry? {
+            let answering = entries.filter {
+                if case .answering = $0.phase { return true }
+                return false
+            }
+            let pool = answering.isEmpty ? entries : answering
+            return pool.max { lhs, rhs in
+                let lEnd = lhs.coverage?.end ?? .distantPast
+                let rEnd = rhs.coverage?.end ?? .distantPast
+                if lEnd != rEnd { return lEnd < rEnd }
+                return (lhs.entryId ?? 0) < (rhs.entryId ?? 0)
             }
         }
     }
 
-    /// Life refused his tap on the wake that started at `wakeStart` because entry `entry` already has it (its spoken
-    /// ask, or an earlier tap): the ask follows that entry, as its reads will say, so the Live Activity does too.
-    public mutating func answering(entry: Int, wakeStart: Date) {
-        guard let index = asks.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
-            Self.rank(asks[index].phase) < Self.rank(.answering(entry: entry, step: nil))
+    private var tracked: [TrackedAsk] = []
+    /// His asks, oldest first.
+    public private(set) var asks: [HeyLifeState] = []
+
+    public init(asks: [HeyLifeState] = []) {
+        self.tracked = asks.map { state in
+            let active: ActiveSpeech? =
+                switch state.phase {
+                case .listening where state.sent == nil:
+                    ActiveSpeech(
+                        kind: .listening,
+                        startedAt: state.activeStartedAt ?? state.wakes.first?.start ?? state.joinsUntil,
+                        lastSpeechAt: nil, activeSpeechEnd: nil, level: state.level,
+                        preview: state.words.map {
+                            PreviewSnapshot(
+                                words: $0, audioStart: state.wakes.first?.start ?? state.joinsUntil,
+                                audioEnd: state.wakes.first?.end ?? state.joinsUntil)
+                        },
+                        isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
+                        needsPreviewRehear: state.needsPreviewRehear == true)
+                case .transcribing where state.sent == nil:
+                    ActiveSpeech(
+                        kind: .transcribing,
+                        startedAt: state.activeStartedAt ?? state.wakes.first?.start ?? state.joinsUntil,
+                        lastSpeechAt: nil, activeSpeechEnd: nil, level: nil,
+                        preview: state.words.map {
+                            PreviewSnapshot(
+                                words: $0, audioStart: state.wakes.first?.start ?? state.joinsUntil,
+                                audioEnd: state.wakes.first?.end ?? state.joinsUntil)
+                        },
+                        isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
+                        needsPreviewRehear: state.needsPreviewRehear == true)
+                case .ended(let end):
+                    ActiveSpeech(
+                        kind: .ended(end),
+                        startedAt: state.activeStartedAt ?? state.wakes.first?.start ?? state.joinsUntil,
+                        lastSpeechAt: nil, activeSpeechEnd: nil, level: nil, preview: nil,
+                        isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
+                        needsPreviewRehear: false)
+                default:
+                    nil
+                }
+            let entries: [TrackedEntry] =
+                if let sent = state.sent {
+                    [
+                        TrackedEntry(
+                            entryId: nil, localKey: nil, phase: .transcribing, words: sent, coverage: nil,
+                            isTapOrVerified: true, sendHeld: state.sendHeld)
+                    ]
+                } else if state.hasEntry {
+                    [
+                        TrackedEntry(
+                            entryId: Self.entryID(of: state.phase), localKey: nil, phase: state.phase,
+                            words: state.asked, coverage: nil, isTapOrVerified: false, sendHeld: nil)
+                    ]
+                } else {
+                    []
+                }
+            return TrackedAsk(
+                id: state.id, wakes: state.wakes, joinsUntil: state.joinsUntil, entries: entries, active: active,
+                lastWords: state.words, windowClosed: state.acceptsContinuation == false)
+        }
+        rebuildProjected()
+    }
+
+    /// The ask every surface shows: the newest.
+    public var shown: HeyLifeState? { asks.last }
+
+    /// The active preview snapshot's exact captured bounds for `ask`, if sendable (`canSend`).
+    public func sendablePreviewBounds(for ask: UUID) -> (words: String, start: Date, end: Date)? {
+        guard let item = tracked.first(where: { $0.id == ask }),
+            let active = item.active, !active.isContinuation,
+            active.kind == .listening || active.kind == .transcribing,
+            !item.entries.contains(where: { $0.isTapOrVerified }),
+            let preview = active.preview
+        else { return nil }
+        return (preview.words, preview.audioStart, preview.audioEnd)
+    }
+
+    /// A wake this phone posted. Inside the newest ask's join gap with no prior submission or entry, it extends that
+    /// ask while preserving each wake separately; otherwise it opens a new ask with its own stable wake identity.
+    public mutating func heard(_ wake: HeyLifeState.Wake, joinGap: TimeInterval) {
+        let joinsUntil = wake.end.addingTimeInterval(joinGap)
+        if var last = tracked.last, last.entries.isEmpty, var active = last.active,
+            active.kind == .listening || active.kind == .transcribing,
+            wake.start <= last.joinsUntil
+        {
+            if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) { last.wakes.append(wake) }
+            last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
+            last.windowClosed = false
+            active.kind = .listening
+            active.activeSpeechEnd = nil
+            last.active = active
+            tracked[tracked.count - 1] = last
+            rebuildProjected()
+            return
+        }
+        guard !tracked.contains(where: { $0.wakes.contains { Self.isSame($0.start, wake.start) } }) else { return }
+        let ask = TrackedAsk(
+            id: HeyLifeState.id(wakeStart: wake.start), wakes: [wake], joinsUntil: joinsUntil, entries: [],
+            active: ActiveSpeech(
+                kind: .listening, startedAt: wake.start, lastSpeechAt: nil, activeSpeechEnd: nil, level: nil,
+                preview: nil, isContinuation: false, uncoveredAfter: nil, needsPreviewRehear: false),
+            lastWords: nil)
+        tracked.append(ask)
+        tracked = Array(tracked.suffix(Self.kept))
+        rebuildProjected()
+    }
+
+    /// Life's entries as read: matched by entry ID for updates, local key, or root wake start; reconciled strictly by
+    /// explicit `[speechStart, speechEnd]` coverage. Missing coverage never clears newer speech; an older result never
+    /// settles a newer wake or active continuation.
+    public mutating func received(_ entries: [ThreadWireEntry]) {
+        for entry in entries {
+            guard let index = matchAskIndex(for: entry) else { continue }
+            reconcile(entry, into: &tracked[index])
+        }
+        rebuildProjected()
+    }
+
+    /// Life refused his tap on `wakeStart` because entry `entry` already holds it: binds that tap's tracked entry to
+    /// `entry` without clearing newer uncovered speech.
+    public mutating func answering(entry: Int, wakeStart: Date, localKey: String? = nil) {
+        guard let index = tracked.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }) else {
+            return
+        }
+        let targetPhase = HeyLifeState.Phase.answering(entry: entry, step: nil)
+        if let eIdx = tracked[index].entries.firstIndex(where: {
+            $0.entryId == entry || (localKey != nil && $0.localKey == localKey)
+                || (localKey == nil && $0.isTapOrVerified && $0.entryId == nil)
+        }) {
+            tracked[index].entries[eIdx].entryId = entry
+            tracked[index].entries[eIdx].sendHeld = nil
+            if Self.rank(targetPhase) > Self.rank(tracked[index].entries[eIdx].phase) {
+                tracked[index].entries[eIdx].phase = targetPhase
+            }
+        } else {
+            tracked[index].entries.append(
+                TrackedEntry(
+                    entryId: entry, localKey: localKey, phase: targetPhase, words: nil, coverage: nil,
+                    isTapOrVerified: false, sendHeld: nil))
+            if let active = tracked[index].active,
+                !active.isContinuation && active.preview == nil && tracked[index].wakes.count == 1
+                    && active.lastSpeechAt == nil && tracked[index].entries.count == 1
+            {
+                tracked[index].active = nil
+            }
+        }
+        rebuildProjected()
+    }
+
+    /// Direct completion of a local tap or verified ask stream for `localKey` under `wakeStart`: updates only that
+    /// exact tracked entry without clearing newer active speech.
+    public mutating func delivered(
+        entry: Int, localKey: String, wakeStart: Date, answer: String?, error: String?, canContinue: Bool
+    ) {
+        guard
+            let index = tracked.lastIndex(where: {
+                $0.entries.contains { $0.localKey == localKey }
+                    || $0.wakes.contains { Self.isSame($0.start, wakeStart) }
+            }),
+            let eIdx = tracked[index].entries.firstIndex(where: { $0.localKey == localKey })
         else { return }
-        asks[index].phase = .answering(entry: entry, step: nil)
-        if activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
+        let next: HeyLifeState.Phase
+        if let text = Self.words(answer) {
+            let first = Self.words(text.split(whereSeparator: \.isNewline).first.map(String.init))
+            next = .answered(entry: entry, firstLine: first)
+        } else if let err = Self.words(error) {
+            next = .entryEnded(entry: entry, line: err, canContinue: canContinue)
+        } else {
+            next = .answering(entry: entry, step: nil)
+        }
+        tracked[index].entries[eIdx].entryId = entry
+        tracked[index].entries[eIdx].sendHeld = nil
+        if Self.rank(next) >= Self.rank(tracked[index].entries[eIdx].phase) {
+            tracked[index].entries[eIdx].phase = next
+        }
+        rebuildProjected()
+    }
+
+    /// The phone knows this wake's ask will get no answer now (`wakeStart`), or, without one, the newest ask's active
+    /// speech interval. Never overrides an already-entered host entry.
+    public mutating func ended(_ end: HeyLifeEnd, wakeStart: Date? = nil) {
+        let index =
+            wakeStart.map { start in tracked.lastIndex { $0.wakes.contains { Self.isSame($0.start, start) } } }
+            ?? tracked.indices.last
+        guard let index, var active = tracked[index].active,
+            active.kind == .listening || active.kind == .transcribing
+        else { return }
+        active.kind = .ended(end)
+        active.level = nil
+        active.activeSpeechEnd = nil
+        tracked[index].active = active
+        if end.isFinal { tracked[index].windowClosed = true }
+        rebuildProjected()
+    }
+
+    /// The pendant's live level at `at` (0 to 1), heard while `joinsUntil` is open: updates the meter while listening,
+    /// re-arms `.transcribing` on loud speech, and opens a fresh continuation speech interval after a prior tap,
+    /// verified send, or accepted answer whenever continued speech is still accepted.
+    public mutating func heard(level: Double, at: Date, joinGap: TimeInterval) {
+        guard var last = tracked.last, at < last.joinsUntil else { return }
+        let isSpeech = level >= HeyLifeState.speechLevel
+        let clamped = min(max(level, 0), 1)
+        if var active = last.active {
+            switch active.kind {
+            case .listening:
+                active.level = clamped
+                if isSpeech {
+                    active.lastSpeechAt = max(active.lastSpeechAt ?? at, at)
+                    last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
+                }
+                last.active = active
+            case .transcribing where isSpeech:
+                guard last.acceptsContinuation else { return }
+                active.kind = .listening
+                active.activeSpeechEnd = nil
+                active.level = clamped
+                active.lastSpeechAt = max(active.lastSpeechAt ?? at, at)
+                last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
+                last.active = active
+            default:
+                return
+            }
+        } else {
+            guard isSpeech, last.acceptsContinuation else { return }
+            let cutoff = last.maxCoveredEnd
+            if let cutoff, at <= cutoff { return }
+            last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
+            last.active = ActiveSpeech(
+                kind: .listening, startedAt: at, lastSpeechAt: at, activeSpeechEnd: nil, level: clamped, preview: nil,
+                isContinuation: true, uncoveredAfter: cutoff, needsPreviewRehear: false)
+        }
+        tracked[tracked.count - 1] = last
+        rebuildProjected()
+    }
+
+    /// The phone heard his speech end after the wake at `wakeStart`: moves its active listening interval to
+    /// `.transcribing` at once. Its join window stays open so follow-up speech still re-arms cleanly.
+    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil) {
+        guard let index = tracked.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
+            var active = tracked[index].active, active.kind == .listening
+        else { return }
+        active.kind = .transcribing
+        active.level = nil
+        active.activeSpeechEnd = end
+        tracked[index].active = active
+        rebuildProjected()
+    }
+
+    /// Live preview words for `ask` with the exact captured audio bounds `[start, end]` of the snapshot that produced
+    /// them. Ignores already-covered or out-of-order snapshots; replaces corrections in place for the active interval.
+    public mutating func heard(words: String, start: Date, end: Date, ask: UUID) {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, end >= start,
+            let index = tracked.firstIndex(where: { $0.id == ask }),
+            var active = tracked[index].active,
+            active.kind == .listening || active.kind == .transcribing
+        else { return }
+        if let coveredEnd = tracked[index].maxCoveredEnd,
+            end <= coveredEnd.addingTimeInterval(Self.matchTolerance)
+        {
+            return
+        }
+        if let uncoveredAfter = active.uncoveredAfter,
+            start < uncoveredAfter.addingTimeInterval(-Self.matchTolerance)
+        {
+            return
+        }
+        if let existing = active.preview, end < existing.audioEnd.addingTimeInterval(-Self.matchTolerance) {
+            return
+        }
+        active.preview = PreviewSnapshot(words: words, audioStart: start, audioEnd: end)
+        active.needsPreviewRehear = false
+        tracked[index].active = active
+        tracked[index].lastWords = words
+        rebuildProjected()
+    }
+
+    /// His tap sent the initial wake utterance of `ask` as `words`: records its exact preview audio bounds `[start, end]`
+    /// as submitted without stopping follow-up hearing within `joinsUntil`. Retains any speech already heard after
+    /// `end` as a fresh continuation interval. Returns the submitted bounds, or nil when not sendable.
+    @discardableResult
+    public mutating func sent(ask: UUID, words: String, localKey: String? = nil) -> (start: Date, end: Date)? {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty,
+            let index = tracked.firstIndex(where: { $0.id == ask }),
+            let active = tracked[index].active, !active.isContinuation,
+            active.kind == .listening || active.kind == .transcribing,
+            !tracked[index].entries.contains(where: { $0.isTapOrVerified }),
+            let preview = active.preview
+        else { return nil }
+        let coverage = SpeechInterval(start: preview.audioStart, end: preview.audioEnd)
+        tracked[index].entries.append(
+            TrackedEntry(
+                entryId: nil, localKey: localKey, phase: .transcribing, words: words, coverage: coverage,
+                isTapOrVerified: true, sendHeld: nil))
+        tracked[index].lastWords = words
+        let uncoveredWake = tracked[index].wakes.first {
+            $0.start > coverage.end.addingTimeInterval(Self.matchTolerance)
+        }
+        let hasLaterSpeech =
+            (active.lastSpeechAt ?? .distantPast) > coverage.end.addingTimeInterval(Self.matchTolerance)
+            || uncoveredWake != nil
+        if hasLaterSpeech {
+            var next = active
+            next.preview = nil
+            next.activeSpeechEnd = nil
+            next.startedAt = max(active.startedAt, uncoveredWake?.start ?? coverage.end)
+            next.uncoveredAfter = coverage.end
+            next.isContinuation = uncoveredWake == nil
+            next.needsPreviewRehear = true
+            tracked[index].active = next
+        } else {
+            tracked[index].active = nil
+        }
+        rebuildProjected()
+        return (coverage.start, coverage.end)
+    }
+
+    /// The paired computer verified `words` as his at `speechEnd` with exact submitted audio bounds `[audioStart, audioEnd]`:
+    /// allowed even before live preview words arrive, only once per wake on the matching active speech end. Keeps
+    /// hearing armed through `joinsUntil` for any follow-up speech.
+    @discardableResult
+    public mutating func sentVerified(
+        ask: UUID, words: String, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil,
+        localKey: String? = nil
+    ) -> Bool {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty,
+            let index = tracked.firstIndex(where: { $0.id == ask }),
+            let active = tracked[index].active, !active.isContinuation,
+            active.kind == .transcribing,
+            active.activeSpeechEnd == speechEnd,
+            !tracked[index].entries.contains(where: { $0.isTapOrVerified })
+        else { return false }
+        let start = audioStart ?? tracked[index].wakes.first?.start ?? speechEnd
+        let end = max(start, audioEnd ?? speechEnd)
+        tracked[index].entries.append(
+            TrackedEntry(
+                entryId: nil, localKey: localKey, phase: .transcribing, words: words,
+                coverage: SpeechInterval(start: start, end: end), isTapOrVerified: true, sendHeld: nil))
+        tracked[index].lastWords = words
+        tracked[index].active = nil
+        rebuildProjected()
+        return true
+    }
+
+    /// What his question row says while the words his tap/verified send submitted for `wakeStart` are not on their way
+    /// (`held`; nil while sending). Updates only that exact local submission, never clearing newer active speech.
+    public mutating func sendHeld(_ held: String?, wakeStart: Date, localKey: String? = nil) {
+        guard
+            let index = tracked.firstIndex(where: { ask in
+                ask.wakes.contains { Self.isSame($0.start, wakeStart) }
+            }),
+            let eIdx = tracked[index].entries.firstIndex(where: { entry in
+                entry.isTapOrVerified && entry.entryId == nil
+                    && (localKey == nil || entry.localKey == localKey)
+            })
+        else { return }
+        tracked[index].entries[eIdx].sendHeld = held
+        rebuildProjected()
+    }
+
+    /// What carried his words stopped while the newest ask still listened.
+    public mutating func interrupted(_ end: HeyLifeEnd) {
+        guard let last = tracked.indices.last, var active = tracked[last].active, active.kind == .listening else {
+            return
+        }
+        active.kind = .ended(end)
+        active.level = nil
+        active.activeSpeechEnd = nil
+        tracked[last].active = active
+        rebuildProjected()
+    }
+
+    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`.
+    public mutating func uploadsFailing(sentThrough: Date?, since: Date, now: Date) {
+        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds, let last = tracked.indices.last,
+            var active = tracked[last].active, active.kind == .listening || active.kind == .transcribing,
+            (sentThrough ?? .distantPast) < tracked[last].joinsUntil
+        else { return }
+        active.kind = .ended(.uploadFailed)
+        active.level = nil
+        active.activeSpeechEnd = nil
+        tracked[last].active = active
+        rebuildProjected()
+    }
+
+    /// Life has been out of reach `since` (`now`).
+    public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
+        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds else { return }
+        ended(isOffline ? .offline : .macNotAnswering)
+    }
+
+    /// Time passed: a closed join gap ends "Listening" and stops accepting un-woken continuations, and an active
+    /// uncovered interval with no news `HeyLifeState.noNewsAfter` past `joinsUntil` ends in `noNews`.
+    public mutating func advance(to now: Date) {
+        var changed = false
+        for index in tracked.indices {
+            if !tracked[index].windowClosed, now >= tracked[index].joinsUntil {
+                tracked[index].windowClosed = true
+                changed = true
+            }
+            guard var active = tracked[index].active,
+                active.kind == .listening || active.kind == .transcribing
+            else { continue }
+            if now >= tracked[index].joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter) {
+                active.kind = .ended(.noNews)
+                active.level = nil
+                active.activeSpeechEnd = nil
+                tracked[index].active = active
+                changed = true
+            } else if now >= tracked[index].joinsUntil, active.kind == .listening {
+                active.kind = .transcribing
+                active.level = nil
+                tracked[index].active = active
+                changed = true
+            }
+        }
+        if changed { rebuildProjected() }
+    }
+
+    /// The next instant `advance` would change something, for the one wake-up its owner schedules.
+    public var nextChange: Date? {
+        tracked.flatMap { ask -> [Date] in
+            var dates: [Date] = []
+            if let active = ask.active, active.kind == .listening || active.kind == .transcribing {
+                let noNews = ask.joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter)
+                dates.append(noNews)
+                if active.kind == .listening { dates.append(ask.joinsUntil) }
+            } else if !ask.windowClosed && ask.acceptsContinuation {
+                dates.append(ask.joinsUntil)
+            }
+            return dates
+        }.min()
+    }
+
+    private mutating func rebuildProjected() {
+        asks = tracked.map { $0.projected() }
+    }
+
+    private func matchAskIndex(for entry: ThreadWireEntry) -> Int? {
+        if let idx = tracked.firstIndex(where: { $0.entries.contains { $0.entryId == entry.id } }) {
+            return idx
+        }
+        if let key = entry.askKey,
+            let idx = tracked.firstIndex(where: { $0.entries.contains { $0.localKey == key } })
+        {
+            return idx
+        }
+        if let start = entry.wakeStart,
+            let idx = tracked.firstIndex(where: { $0.wakes.contains { Self.isSame($0.start, start) } })
+        {
+            return idx
+        }
+        return nil
+    }
+
+    private func reconcile(_ entry: ThreadWireEntry, into ask: inout TrackedAsk) {
+        let nextPhase = Self.phase(of: entry)
+        let incomingCoverage: SpeechInterval? =
+            if let start = entry.speechStart, let end = entry.speechEnd, end >= start {
+                SpeechInterval(start: start, end: end)
+            } else {
+                nil
+            }
+        let entryWords = Self.words(entry.words)
+
+        let matchedIndex: Int? =
+            ask.entries.firstIndex(where: { $0.entryId == entry.id })
+            ?? (entry.askKey.flatMap { key in ask.entries.firstIndex(where: { $0.localKey == key }) })
+            ?? (incomingCoverage.flatMap { coverage in
+                ask.entries.firstIndex { existing in
+                    existing.entryId == nil && existing.isTapOrVerified
+                        && (entry.askKey == nil || existing.localKey == nil || existing.localKey == entry.askKey)
+                        && existing.coverage.map { local in
+                            coverage.start <= local.end.addingTimeInterval(Self.matchTolerance)
+                                && coverage.end >= local.start.addingTimeInterval(-Self.matchTolerance)
+                        } == true
+                }
+            })
+
+        if let eIdx = matchedIndex {
+            ask.entries[eIdx].entryId = entry.id
+            ask.entries[eIdx].sendHeld = nil
+            if let entryWords { ask.entries[eIdx].words = entryWords }
+            if let incomingCoverage { ask.entries[eIdx].coverage = incomingCoverage }
+            if Self.rank(nextPhase) >= Self.rank(ask.entries[eIdx].phase) {
+                ask.entries[eIdx].phase = nextPhase
+            }
+        } else {
+            ask.entries.append(
+                TrackedEntry(
+                    entryId: entry.id, localKey: entry.askKey, phase: nextPhase, words: entryWords,
+                    coverage: incomingCoverage, isTapOrVerified: false, sendHeld: nil))
+        }
+
+        guard var active = ask.active else { return }
+
+        guard let coverage = incomingCoverage else {
+            // Missing coverage cannot clear newer speech, ranged preview snapshots, continuations, or extra wakes.
+            let isBareInitialWake =
+                !active.isContinuation && active.preview == nil && ask.wakes.count == 1
+                && active.lastSpeechAt == nil && ask.entries.count == 1
+            if isBareInitialWake {
+                ask.active = nil
+            }
+            return
+        }
+
+        let tolerance = Self.matchTolerance
+        let uncoveredWake = ask.wakes.first { $0.start > coverage.end.addingTimeInterval(tolerance) }
+        // If active speech started strictly after this entry's covered end, retain it untouched.
+        if active.startedAt > coverage.end.addingTimeInterval(tolerance) {
+            return
+        }
+
+        let activeEnd = max(
+            active.preview?.audioEnd ?? active.startedAt,
+            max(active.lastSpeechAt ?? active.startedAt, active.activeSpeechEnd ?? active.startedAt))
+        let hasUncoveredTail = activeEnd > coverage.end.addingTimeInterval(tolerance) || uncoveredWake != nil
+
+        if !hasUncoveredTail {
+            ask.active = nil
+            return
+        }
+
+        // Partial coverage: retain strictly newer preview words, or clear straddling preview and request re-hear.
+        if let preview = active.preview {
+            if preview.audioStart >= coverage.end.addingTimeInterval(-tolerance) {
+                // Strictly after covered interval: retain tentative words in place.
+            } else if preview.audioEnd > coverage.end.addingTimeInterval(tolerance) {
+                // Straddling snapshot: drop duplicated prefix and re-hear only uncovered audio.
+                active.preview = nil
+                active.needsPreviewRehear = true
+            } else {
+                active.preview = nil
+            }
+        }
+        active.startedAt = max(active.startedAt, uncoveredWake?.start ?? coverage.end)
+        active.uncoveredAfter = max(active.uncoveredAfter ?? .distantPast, coverage.end)
+        active.isContinuation = uncoveredWake == nil
+        if let speechEnd = active.activeSpeechEnd, speechEnd <= coverage.end.addingTimeInterval(tolerance) {
+            active.activeSpeechEnd = nil
+        }
+        ask.active = active
     }
 
     /// How far along a phase is: before any entry, under way, then the entry's outcome.
@@ -84,149 +714,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
         }
     }
 
-    /// The phone knows this wake's ask will get no answer now (`wakeStart`), or, without one, the ask still waiting
-    /// on its entry. An ask Life already has an entry for keeps that entry's state.
-    public mutating func ended(_ end: HeyLifeEnd, wakeStart: Date? = nil) {
-        let index =
-            wakeStart.map { start in asks.lastIndex { $0.wakes.contains { Self.isSame($0.start, start) } } }
-            ?? asks.indices.last
-        guard let index, asks[index].isBeforeEntry else { return }
-        asks[index].phase = .ended(end)
-        if activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
-    }
-
-    /// The pendant's live level at `at` (0 to 1), heard while the newest ask listens: the mark draws it, and from
-    /// `HeyLifeState.speechLevel` on it counts as his speech, which keeps Life's join window open `joinGap` past it,
-    /// never past `HeyLifeState.listensUntilAtMost`.
-    ///
-    /// Re-armed: an ask "Transcribing" because his speech ended (`speechEnded`), with no entry yet and Life's join window
-    /// still open, listens again when he speaks on, so its next end cuts and posts again.
-    public mutating func heard(level: Double, at: Date, joinGap: TimeInterval) {
-        // A tapped ask is done: his tap sent it, so no sound re-arms it.
-        guard var last = asks.last, last.sent == nil, at < last.joinsUntil else { return }
-        let isSpeech = level >= HeyLifeState.speechLevel
-        switch last.phase {
-        case .listening: break
-        case .transcribing where isSpeech:
-            last.phase = .listening
-            if activeSpeechEnd?.ask == last.id { activeSpeechEnd = nil }
-        default: return
+    private static func entryID(of phase: HeyLifeState.Phase) -> Int? {
+        switch phase {
+        case .answering(let id, _), .answered(let id, _), .entryEnded(let id, _, _): id
+        case .listening, .transcribing, .ended: nil
         }
-        last.level = min(max(level, 0), 1)
-        if isSpeech {
-            last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
-        }
-        asks[asks.count - 1] = last
-    }
-
-    /// The phone heard his speech end after the wake at `wakeStart` (`HeyLifeSpeechEnd`): if that ask still listens, it
-    /// says "Transcribing" at once, not once Life's join gap closes (21 Dec 2026: "Listening" held 10 s after he
-    /// stopped). Its join window stays as it is: speech within it still joins the ask on Life's side.
-    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil) {
-        guard let index = asks.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
-            asks[index].phase == .listening
-        else { return }
-        asks[index].phase = .transcribing
-        activeSpeechEnd = end.map { ActiveSpeechEnd(ask: asks[index].id, at: $0) }
-    }
-
-    /// His words so far in the ask `ask`, as the paired computer previewed them: kept only while it has no entry or
-    /// end (the entry then shows his real words). Empty words change nothing.
-    public mutating func heard(words: String, ask: UUID) {
-        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, let index = asks.firstIndex(where: { $0.id == ask }),
-            asks[index].phase == .listening || asks[index].phase == .transcribing, asks[index].sent == nil
-        else { return }
-        asks[index].words = words
-    }
-
-    /// His tap sent the ask `ask` as `words` (`HeyLifeState.canSend`, which requires shown live words): they show and
-    /// stop changing, and every surface says "Life is answering" until its entry, read by its wake start, moves it on.
-    public mutating func sent(ask: UUID, words: String) {
-        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty, let index = asks.firstIndex(where: { $0.id == ask }), asks[index].canSend else { return }
-        asks[index].sent = words
-        asks[index].words = words
-        asks[index].level = nil
-        if activeSpeechEnd?.ask == ask { activeSpeechEnd = nil }
-    }
-
-    /// The paired computer verified `words` as his at `speechEnd`: allowed even before live preview words arrive,
-    /// only while `ask` still waits on that exact active speech end with nothing sent yet.
-    @discardableResult public mutating func sentVerified(ask: UUID, words: String, speechEnd: Date) -> Bool {
-        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty,
-            let index = asks.firstIndex(where: { $0.id == ask }),
-            asks[index].phase == .transcribing,
-            asks[index].sent == nil,
-            activeSpeechEnd == ActiveSpeechEnd(ask: ask, at: speechEnd)
-        else { return false }
-        asks[index].sent = words
-        asks[index].words = words
-        asks[index].level = nil
-        activeSpeechEnd = nil
-        return true
-    }
-
-    /// What his question row says while the words his tap sent for the wake that started at `wakeStart` are not on
-    /// their way (`held`; nil while they send): they show it, never Life answering. Only an ask his tap sent, before
-    /// its entry.
-    public mutating func sendHeld(_ held: String?, wakeStart: Date) {
-        guard
-            let index = asks.firstIndex(where: { ask in
-                ask.sent != nil && ask.isBeforeEntry && ask.wakes.contains { Self.isSame($0.start, wakeStart) }
-            })
-        else { return }
-        asks[index].sendHeld = held
-    }
-
-    /// What carried his words stopped while the newest ask still listened (the pendant's link, live listening): what
-    /// he said after it reaches Life only once the pendant syncs. Once listening is over his words are already on
-    /// the phone, so a later stop changes nothing.
-    public mutating func interrupted(_ end: HeyLifeEnd) {
-        guard let last = asks.indices.last, asks[last].phase == .listening else { return }
-        asks[last].phase = .ended(end)
-        if activeSpeechEnd?.ask == asks[last].id { activeSpeechEnd = nil }
-    }
-
-    /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`: once that lasted
-    /// `HeyLifeEnd.holds`, the newest ask with no entry ends in `uploadFailed` when some of its words are among those
-    /// not sent (`HeyLifeState.isUnsent`). One failed fragment is not enough.
-    public mutating func uploadsFailing(sentThrough: Date?, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds, let last = asks.indices.last,
-            asks[last].isBeforeEntry, asks[last].isUnsent(sentThrough: sentThrough)
-        else { return }
-        asks[last].phase = .ended(.uploadFailed)
-        if activeSpeechEnd?.ask == asks[last].id { activeSpeechEnd = nil }
-    }
-
-    /// Life has been out of reach `since` (`now`): once that lasted `HeyLifeEnd.holds`, the newest ask with no entry
-    /// ends offline or with the Mac not answering. One failed read is not enough.
-    public mutating func outOfReach(isOffline: Bool, since: Date, now: Date) {
-        guard now.timeIntervalSince(since) >= HeyLifeEnd.holds else { return }
-        ended(isOffline ? .offline : .macNotAnswering)
-    }
-
-    /// Time passed: a closed join gap ends "Listening", and an ask with no news `HeyLifeState.noNewsAfter` past its
-    /// join window ends in `noNews`.
-    public mutating func advance(to now: Date) {
-        for index in asks.indices where asks[index].isBeforeEntry {
-            if now >= asks[index].joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter) {
-                asks[index].phase = .ended(.noNews)
-                if activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
-            } else if now >= asks[index].joinsUntil {
-                asks[index].phase = .transcribing
-            }
-        }
-    }
-
-    /// The next instant `advance` would change something, for the one wake-up its owner schedules.
-    public var nextChange: Date? {
-        asks.flatMap { ask -> [Date] in
-            guard ask.isBeforeEntry else { return [] }
-            let noNews = ask.joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter)
-            return ask.phase == .listening ? [ask.joinsUntil, noNews] : [noNews]
-        }.min()
     }
 
     static func isSame(_ a: Date, _ b: Date) -> Bool { abs(a.timeIntervalSince(b)) <= matchTolerance }

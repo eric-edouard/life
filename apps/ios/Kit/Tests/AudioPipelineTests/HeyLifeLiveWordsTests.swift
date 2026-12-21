@@ -80,20 +80,24 @@ private final class VerifyGate: Sendable {
 }
 
 private final class Hearings: Sendable {
-    struct Hearing: Equatable { var bytes: Int, from: Date, to: Date }
+    struct Hearing: Equatable { var bytes: Int, from: Date, to: Date, isContinuation: Bool = false }
     let heard = Mutex<[Hearing]>([])
     let words = Mutex<[(String, UUID)]>([])
+    let previews = Mutex<[HeyLifeLiveWords.Preview]>([])
     let answer = Mutex<HeyLifeLiveWords.Heard>(.words("Hey Life, book a table"))
 
     var hear: HeyLifeLiveWords.Hear {
-        { [self] ogg, from, to in
-            heard.withLock { $0.append(.init(bytes: ogg.count, from: from, to: to)) }
+        { [self] ogg, from, to, isContinuation in
+            heard.withLock { $0.append(.init(bytes: ogg.count, from: from, to: to, isContinuation: isContinuation)) }
             return answer.withLock { $0 }
         }
     }
 
-    var said: @Sendable (String, UUID) async -> Void {
-        { [self] text, ask in words.withLock { $0.append((text, ask)) } }
+    var said: @Sendable (HeyLifeLiveWords.Preview) async -> Void {
+        { [self] preview in
+            words.withLock { $0.append((preview.words, preview.ask)) }
+            previews.withLock { $0.append(preview) }
+        }
     }
 
     var count: Int { heard.withLock { $0.count } }
@@ -414,8 +418,10 @@ private func page(
     page(live, at: 1, pageIndex: 100)
     page(live, at: 2, pageIndex: 101)
     let verdicts = Verdicts(" Hey Life, book a table for two ")
-    let text = await live.verifiedWords(ask: ask, within: .seconds(30), verify: verdicts.verify)
-    #expect(text == "Hey Life, book a table for two")
+    let verified = await live.verifiedWords(ask: ask, within: .seconds(30), verify: verdicts.verify)
+    #expect(verified?.text == "Hey Life, book a table for two")
+    #expect(verified?.audioStart == wakeAt)
+    #expect(verified?.audioEnd == wakeAt.addingTimeInterval(2))
     let request = try #require(verdicts.asked.withLock { $0.first })
     #expect(verdicts.asked.withLock { $0.count } == 1)
     #expect(request.from == wakeAt && request.to == wakeAt.addingTimeInterval(2))
@@ -436,8 +442,8 @@ private func page(
         page(live, at: 3, pageIndex: 102)
         if filled { page(live, at: 3, lag: 1, pageIndex: 101) }
         let verdicts = Verdicts("Hey Life, check the list")
-        let text = await live.verifiedWords(ask: ask, within: .seconds(30), verify: verdicts.verify)
-        #expect(text == (filled ? "Hey Life, check the list" : nil))
+        let verified = await live.verifiedWords(ask: ask, within: .seconds(30), verify: verdicts.verify)
+        #expect(verified?.text == (filled ? "Hey Life, check the list" : nil))
         #expect(verdicts.asked.withLock { $0.count } == (filled ? 1 : 0))
         live.reset()
     }
@@ -463,7 +469,9 @@ private func page(
     let expectedOgg = try #require(try DictationRecording.oggOpus(pendantPackets: retained.packets))
     let verdicts = Verdicts("Hey Life, check my flights")
     let verified = await live.verifiedWords(ask: ask, within: .seconds(10), verify: verdicts.verify)
-    #expect(verified == "Hey Life, check my flights")
+    #expect(verified?.text == "Hey Life, check my flights")
+    #expect(verified?.audioStart == retained.audioStart)
+    #expect(verified?.audioEnd == retained.audioEnd)
     let request = try #require(verdicts.asked.withLock { $0.first })
     #expect(verdicts.asked.withLock { $0.count } == 1)
     #expect(request.bytes == expectedOgg.count)
@@ -485,7 +493,7 @@ private func page(
     live.follow(listening: late, since: wakeAt, hear: hearings.hear, words: hearings.said)
     page(live, at: 2, pageIndex: 121)
     let clock = ContinuousClock()
-    var text: String? = "unset"
+    var text: HeyLifeLiveWords.VerifiedWords? = .init(text: "unset", audioStart: wakeAt, audioEnd: wakeAt)
     // The paired computer never answers in time: the bound, never the 30 s verdict, even while it is still busy.
     let took = await clock.measure {
         text = await live.verifiedWords(ask: late, within: .milliseconds(100)) { _, _, _ in
@@ -543,9 +551,41 @@ private func page(
     // Next speech end verifies the combined packets cleanly.
     let verdicts = Verdicts("Hey Life, full resumed question")
     let secondVerify = await live.verifiedWords(ask: resumedAsk, within: .seconds(10), verify: verdicts.verify)
-    #expect(secondVerify == "Hey Life, full resumed question")
+    #expect(secondVerify?.text == "Hey Life, full resumed question")
     let request = try #require(verdicts.asked.withLock { $0.first })
     #expect(request.from == wakeAt && request.to == wakeAt.addingTimeInterval(2))
+}
+
+@Test func freshPreviewAndStraddlingRehearHearOnlyUncoveredAudioWithoutAutoVerifyingContinuation() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 200)
+    page(live, at: 2, pageIndex: 201)
+    await hearings.reach(1)
+    // Straddling snapshot: packets up to 3 s arrive, then Entry 1 settles [0, 2 s].
+    page(live, at: 3, pageIndex: 202)
+    hearings.answer.withLock { $0 = .words("and book a taxi") }
+    let beforeCount = hearings.count
+    // Re-hear only uncovered audio (> 2 s) once while transcribing.
+    live.follow(
+        listening: ask, since: wakeAt.addingTimeInterval(2), isContinuation: true, rehearOnce: true,
+        hear: hearings.hear, words: hearings.said)
+    await hearings.reach(beforeCount + 1)
+    await live.settled()
+    let lastHearing = try #require(hearings.heard.withLock { $0.last })
+    #expect(lastHearing.isContinuation == true)
+    #expect(lastHearing.from == wakeAt.addingTimeInterval(2))
+    #expect(lastHearing.to == wakeAt.addingTimeInterval(3))
+    let lastPreview = try #require(hearings.previews.withLock { $0.last })
+    #expect(lastPreview.words == "and book a taxi")
+    #expect(lastPreview.audioStart == wakeAt.addingTimeInterval(2))
+    #expect(lastPreview.audioEnd == wakeAt.addingTimeInterval(3))
+    // Continuations never run /dictation/hey-life/verified auto-submission.
+    let verdicts = Verdicts("should not verify")
+    #expect(await live.verifiedWords(ask: ask, within: .seconds(5), verify: verdicts.verify) == nil)
+    #expect(verdicts.asked.withLock { $0.isEmpty })
 }
 
 @Test func withNothingKeptNothingIsVerified() async throws {

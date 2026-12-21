@@ -368,7 +368,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     // No words yet: nothing to send.
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
     let ask = try #require(thread.heyLifeBubble?.id)
-    thread.heardWords("Add test oat milk", ask: ask)
+    thread.heardWords("Add test oat milk", start: t0, end: t0.addingTimeInterval(2), ask: ask)
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     #expect(thread.heyLifeBubble == nil)
     #expect(thread.heyLife.shown?.sent == "Add test oat milk")
@@ -376,6 +376,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     let request = try #require(life.askedRequests.withLock { $0.last })
     #expect(request.words == "Add test oat milk")
     #expect(request.wakeStart == MainSessionRequest.instant(t0))
+    #expect(request.wroteAt == MainSessionRequest.instant(t0.addingTimeInterval(2)))
     // A second tap sends nothing.
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
 }
@@ -387,7 +388,8 @@ private func opens(_ url: URL) -> ScreenLink? {
     }
     let thread = LifeThread(api: life, cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
-    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    thread.heardWords(
+        "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     try await until { thread.entries.isEmpty }
@@ -402,7 +404,8 @@ private func opens(_ url: URL) -> ScreenLink? {
     }
     let thread = LifeThread(api: life, cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
-    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    thread.heardWords(
+        "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     try await until { thread.entries.first?.phase == .failed }
     #expect(thread.entries.first?.words == "Water test plants")
@@ -415,7 +418,8 @@ private func opens(_ url: URL) -> ScreenLink? {
     }
     let thread = LifeThread(api: life, cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
-    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    thread.heardWords(
+        "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     try await until { thread.entries.first?.phase == .failed }
     let row = try #require(thread.entries.first)
@@ -429,7 +433,8 @@ private func opens(_ url: URL) -> ScreenLink? {
     life.asked = { _ in throw MCPError.offline }
     let thread = LifeThread(api: life, cache: nil, now: { t0 })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
-    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    thread.heardWords(
+        "Water test plants", start: t0, end: t0.addingTimeInterval(2), ask: try #require(thread.heyLifeBubble?.id))
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     try await until { thread.entries.first?.phase == .waiting }
     let shown = HeyLifePresentation(try #require(thread.heyLife.shown))
@@ -445,7 +450,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(6) })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     let ask = try #require(thread.heyLife.shown?.id)
-    thread.heardWords("Add test oat milk", ask: ask)
+    thread.heardWords("Add test oat milk", start: t0, end: t0.addingTimeInterval(2.5), ask: ask)
     let end = t0.addingTimeInterval(3)
     let verified = "Hey Life, add test oat milk"
     // Still listening (he spoke on, re-armed): nothing goes, the next end sends it all.
@@ -463,12 +468,15 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(request.words == verified)
     #expect(request.wakeStart == MainSessionRequest.instant(t0))
     // Written where his speech ended, never when it went: what he says after it is his own words (a continuation).
-    #expect(request.wroteAt == end.formatted(.iso8601))
-    // Sent once: neither his tap nor a second end sends it again, and no sound re-arms it.
+    #expect(request.wroteAt == MainSessionRequest.instant(end))
+    // Sent once: neither his tap nor a second end sends it again, while following speech still opens a continuation.
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
     thread.heardLevel(0.9, at: t0.addingTimeInterval(5))
-    #expect(thread.heyLife.shown?.phase == .transcribing)
+    #expect(thread.heyLife.shown?.phase == .listening)
+    #expect(thread.heyLife.shown?.isContinuation == true)
+    #expect(thread.heyLifeBubble?.id == ask)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
 
@@ -477,7 +485,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(4) })
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     let ask = try #require(thread.heyLife.shown?.id)
-    thread.heardWords("Add test oat milk", ask: ask)
+    thread.heardWords("Add test oat milk", start: t0, end: t0.addingTimeInterval(2.5), ask: ask)
     let end1 = t0.addingTimeInterval(3)
     let end2 = t0.addingTimeInterval(6)
     thread.speechEnded(wakeStart: t0, at: end1)
@@ -494,7 +502,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     try await until { life.askedRequests.withLock { $0.count == 1 } }
     let request = try #require(life.askedRequests.withLock { $0.last })
     #expect(request.words == "Hey Life, add test oat milk and bread")
-    #expect(request.wroteAt == end2.formatted(.iso8601))
+    #expect(request.wroteAt == MainSessionRequest.instant(end2))
     #expect(life.askedRequests.withLock { $0.count } == 1)
 }
 
@@ -520,7 +528,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     let request = try #require(life.askedRequests.withLock { $0.last })
     #expect(request.words == verified)
     #expect(request.wakeStart == MainSessionRequest.instant(t0))
-    #expect(request.wroteAt == end.formatted(.iso8601))
+    #expect(request.wroteAt == MainSessionRequest.instant(end))
     // Neither a later tap nor a duplicate verdict submits again.
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
@@ -534,7 +542,7 @@ private func opens(_ url: URL) -> ScreenLink? {
     let tapThread = LifeThread(api: tapLife, cache: nil, now: { t0.addingTimeInterval(3) })
     tapThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     let tapAsk = try #require(tapThread.heyLife.shown?.id)
-    tapThread.heardWords("Hey Life, set a timer", ask: tapAsk)
+    tapThread.heardWords("Hey Life, set a timer", start: t0, end: t0.addingTimeInterval(2.5), ask: tapAsk)
     let end = t0.addingTimeInterval(2.5)
     tapThread.speechEnded(wakeStart: t0, at: end)
     #expect(tapThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
@@ -552,4 +560,76 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(archiveThread.heyLife.shown?.phase == .answering(entry: 15, step: nil))
     #expect(archiveThread.sendHeyLifeWords("Hey Life, set a timer", ask: archiveAsk, speechEnd: end) == nil)
     #expect(archiveLife.askedRequests.withLock { $0.isEmpty })
+}
+
+@MainActor @Test func continuityKeepsFollowingSpeechVisibleAcrossAnswerAndOfflineRecovery() async throws {
+    // 1. Answer arrives during active follow-up speech: thread bubble stays visible, then settles on continuation coverage.
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":20,"text":"Flight is at 9.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(4) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    let end1 = t0.addingTimeInterval(2.5)
+    thread.speechEnded(wakeStart: t0, at: end1)
+    #expect(
+        thread.sendHeyLifeWords(
+            "Hey Life, check flights", ask: ask, speechEnd: end1,
+            audioStart: t0, audioEnd: end1) != nil)
+    try await until { thread.entries.first?.phase == .answered }
+    // User speaks a continuation inside joinsUntil after Entry 20 answered.
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(5))
+    thread.heardWords("and check the hotel", start: t0.addingTimeInterval(5), end: t0.addingTimeInterval(6.5), ask: ask)
+    #expect(thread.heyLifeBubble?.id == ask)
+    #expect(thread.heyLifeBubble?.phase == .listening)
+    #expect(thread.heyLifeBubble?.words == "and check the hotel")
+    // Re-adopting Entry 20 with [0, 2.5] never clears the newer continuation [5, 6.5].
+    let e20 = try JSONDecoder.json().decode(
+        ThreadWireEntry.self,
+        from: JSONSerialization.data(withJSONObject: [
+            "id": 20, "at": t0.addingTimeInterval(3).timeIntervalSinceReferenceDate,
+            "words": "Hey Life, check flights", "answer": "Flight is at 9.",
+            "wakeStart": t0.timeIntervalSinceReferenceDate,
+            "speechStart": t0.timeIntervalSinceReferenceDate,
+            "speechEnd": end1.timeIntervalSinceReferenceDate,
+            "handed": [], "reactions": [], "refs": [],
+        ]))
+    thread.adopt([e20])
+    #expect(thread.heyLifeBubble?.words == "and check the hotel")
+    // Continuation Entry 21 covering [5, 6.5] settles the bubble cleanly.
+    let e21 = try JSONDecoder.json().decode(
+        ThreadWireEntry.self,
+        from: JSONSerialization.data(withJSONObject: [
+            "id": 21, "at": t0.addingTimeInterval(7).timeIntervalSinceReferenceDate,
+            "words": "and check the hotel", "answer": "Hotel confirmed.",
+            "wakeStart": t0.timeIntervalSinceReferenceDate,
+            "speechStart": t0.addingTimeInterval(5).timeIntervalSinceReferenceDate,
+            "speechEnd": t0.addingTimeInterval(6.5).timeIntervalSinceReferenceDate,
+            "handed": [], "reactions": [], "refs": [],
+        ]))
+    thread.adopt([e20, e21])
+    #expect(thread.heyLifeBubble == nil)
+    #expect(thread.heyLife.shown?.phase == .answered(entry: 21, firstLine: "Hotel confirmed."))
+
+    // 2. Offline tap recovers cleanly when host read adopts its entry by askKey + coverage.
+    let offlineLife = FakeLife()
+    offlineLife.asked = { _ in throw MCPError.offline }
+    let offlineThread = LifeThread(api: offlineLife, cache: nil, now: { t0.addingTimeInterval(2) })
+    offlineThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let offlineAsk = try #require(offlineThread.heyLife.shown?.id)
+    offlineThread.heardWords("check mail", start: t0, end: t0.addingTimeInterval(1.8), ask: offlineAsk)
+    #expect(offlineThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { offlineThread.entries.first?.phase == .waiting }
+    let waitingKey = try #require(offlineThread.entries.first?.key)
+    let recovered = try JSONDecoder.json().decode(
+        ThreadWireEntry.self,
+        from: JSONSerialization.data(withJSONObject: [
+            "id": 30, "at": t0.addingTimeInterval(3).timeIntervalSinceReferenceDate,
+            "askKey": waitingKey, "words": "check mail", "answer": "No new mail.",
+            "wakeStart": t0.timeIntervalSinceReferenceDate,
+            "speechStart": t0.timeIntervalSinceReferenceDate,
+            "speechEnd": t0.addingTimeInterval(1.8).timeIntervalSinceReferenceDate,
+            "handed": [], "reactions": [], "refs": [],
+        ]))
+    offlineThread.adopt([recovered])
+    #expect(offlineThread.heyLife.shown?.phase == .answered(entry: 30, firstLine: "No new mail."))
 }

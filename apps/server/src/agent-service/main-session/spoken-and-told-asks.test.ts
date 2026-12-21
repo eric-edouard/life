@@ -71,8 +71,17 @@ import {
   VOICE_NOT_SET_UP,
 } from "./spoken-and-told-ask-intake";
 import { readSpokenEvidence } from "./spoken-evidence";
-import { answerEntry, endEntryWith, openEntry } from "./thread-entries";
-import { startThreadPushRetries, threadPushIdOf } from "./thread-pushes";
+import {
+  answerEntry,
+  endEntryWith,
+  openEntry,
+  wakeEntryOf,
+} from "./thread-entries";
+import {
+  pushHeyLifeState,
+  startThreadPushRetries,
+  threadPushIdOf,
+} from "./thread-pushes";
 
 // His spoken asks ("hey Life") from the ledger: each one ask of the main session, which always ends with something he
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
@@ -1858,6 +1867,103 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
           .query("select 1 from thread_entry where wake_start is not null")
           .all()
       ).toEqual([]);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("rootWakeStart stays distinct from wake ownership on dedup, notification, and stale Live Activity suppression", async () => {
+    const t = await tapped(10_000, 6_000);
+    try {
+      const entry1 = t.entry?.id ?? 0;
+      t.heyLife.mockClear();
+      // A verified continuation spoken AFTER the tap carries rootWakeStart (NOT wakeStart):
+      // it must NOT be dropped by sentByTapOf, must run once, and must update the root wake's Live Activity.
+      n += 1;
+      const contId = ask(
+        {
+          at: new Date(Date.now() - 2_000).toISOString(),
+          quote: "also check the hotel",
+          ref: `job-cont-dedup${n}:0@x`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: `conv_cont_dedup${n}`,
+          rootWakeStart: t.wakeStart,
+          trigger: "continuation",
+          turns: [0],
+        },
+        "watch",
+        "continued its wake"
+      ).id;
+      await t.receive();
+      const ref2 = await t.toldMain(2);
+      const entry2 = t.entryOf(contId)?.id ?? 0;
+      expect(entry2).toBeGreaterThan(entry1);
+      // Root wake Live Activity receives the newer continuation's answering state.
+      expect(
+        t.heyLife.mock.calls.some(
+          ([s]) =>
+            s.wakeStart === t.wakeStart &&
+            "answering" in s.phase &&
+            s.phase.answering.entry === entry2
+        )
+      ).toBe(true);
+      // An older entry's delayed push retry must NOT overwrite or remotely end the newer continuation's Activity.
+      t.heyLife.mockClear();
+      expect(await pushHeyLifeState(t.s.agentService.db, entry1)).toBe(true);
+      expect(t.heyLife.mock.calls).toEqual([]);
+      // Finish continuation cleanly.
+      t.s.fake.hear(ref2, { kind: "words", text: "Hotel confirmed." });
+      t.s.fake.exit(ref2, true);
+      await settle();
+      expect(
+        t.heyLife.mock.calls.some(
+          ([s]) =>
+            s.wakeStart === t.wakeStart &&
+            "answered" in s.phase &&
+            s.phase.answered.entry === entry2
+        )
+      ).toBe(true);
+    } finally {
+      t.restore();
+    }
+  });
+
+  test("wakeEntryOf ignores rootWakeStart on a continuation spoken outside the tapped span", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = new Date(Date.now() - 20_000).toISOString();
+      const tapEnd = new Date(Date.now() - 18_000).toISOString();
+      // A continuation spoken AFTER tapEnd carries rootWakeStart = wakeStart (no wakeStart ownership).
+      n += 1;
+      ask(
+        {
+          at: new Date(Date.now() - 10_000).toISOString(),
+          quote: "also check the hotel",
+          ref: `job-cont-own${n}:0@x`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: `conv_cont_own${n}`,
+          rootWakeStart: wakeStart,
+          trigger: "continuation",
+          turns: [0],
+        },
+        "watch",
+        "continued its wake"
+      );
+      await d.receive();
+      await d.toldMain(1);
+      // Because the continuation does NOT own wakeStart and was spoken after tapEnd, wakeEntryOf must NOT claim wakeStart.
+      expect(
+        wakeEntryOf(d.s.agentService.db, wakeStart, tapEnd)
+      ).toBeUndefined();
     } finally {
       pushes.mockRestore();
       heyLife.mockRestore();

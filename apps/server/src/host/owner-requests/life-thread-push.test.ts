@@ -863,4 +863,124 @@ describe("a spoken ask's wake", (): void => {
       cleanup();
     }
   });
+
+  it("paired phone thread reads return root wakeStart and speechStart/speechEnd for root, continuation, refused, and tapped entries while non-phone reads omit speech bounds", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const rootWake = "2026-10-19T10:02:00.500Z";
+      const tapEnd = "2026-10-19T10:02:02.400Z";
+      const contStart = "2026-10-19T10:02:05.000Z";
+      const contEnd = "2026-10-19T10:02:07.200Z";
+      const refStart = "2026-10-19T10:02:09.000Z";
+      const refEnd = "2026-10-19T10:02:10.800Z";
+      const contRef = `job-cont:0@${contStart}`;
+      const refusedRef = `job-cont-ref:0@${refStart}`;
+      recordAsk(
+        { at: contStart, quote: "also check the hotel", ref: contRef },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv_c",
+          rootWakeStart: rootWake,
+          trigger: "continuation",
+          turns: [0],
+        },
+        "watch",
+        "continued its wake",
+        Date.parse(contEnd),
+        { arrived: contEnd, ended: contEnd }
+      );
+      recordAsk(
+        { at: refStart, quote: "", ref: refusedRef },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "low",
+          conversation: "conv_c",
+          rootWakeStart: rootWake,
+          trigger: "continuation",
+          turnRefs: [refusedRef],
+          turns: [0],
+        },
+        "watch",
+        "speaker not identified",
+        Date.parse(refEnd),
+        { arrived: refEnd, ended: refEnd }
+      );
+      const now = clock().toISOString();
+      const ago = (s: number) =>
+        new Date(clock().getTime() - s * 1000).toISOString();
+      // 1. Tapped / verified send entry carrying wake_start and wake_sent_at.
+      db.run(
+        "insert into thread_entry (ask_key, asked_at, words, answer, refs, answered_at, wake_start, wake_sent_at) values (?, ?, ?, ?, '[]', ?, ?, ?)",
+        [
+          "8d3c1f2a-0b4e-4c5d-9e6f-7a8b9c0d1e2f",
+          ago(30),
+          "Hey Life, check my flights",
+          "Flight at 9.",
+          now,
+          rootWake,
+          tapEnd,
+        ]
+      );
+      // 2. Verified continuation entry linked by rootWakeStart.
+      db.run(
+        "insert into thread_entry (ask_key, asked_at, words, answer, refs, answered_at) values (?, ?, ?, ?, '[]', ?)",
+        [
+          readAskForRef(contRef)?.id ?? "",
+          ago(20),
+          "also check the hotel",
+          "Hotel confirmed.",
+          now,
+        ]
+      );
+      // 3. Refused continuation entry linked by rootWakeStart.
+      db.run(
+        "insert into thread_entry (ask_key, asked_at, words, error, refs, answered_at) values (?, ?, '', ?, '[]', ?)",
+        [
+          readAskForRef(refusedRef)?.id ?? "",
+          ago(10),
+          "Life couldn't verify your voice.",
+          now,
+        ]
+      );
+      const phoneRead = z
+        .object({
+          items: z.array(
+            z.object({
+              id: z.number(),
+              speechEnd: z.string().optional(),
+              speechStart: z.string().optional(),
+              wakeStart: z.string().optional(),
+            })
+          ),
+        })
+        .parse(await readLifeConversation({ isHisPhone: true }));
+      expect(phoneRead.items).toStrictEqual([
+        {
+          id: 1,
+          speechEnd: tapEnd,
+          speechStart: rootWake,
+          wakeStart: rootWake,
+        },
+        {
+          id: 2,
+          speechEnd: contEnd,
+          speechStart: contStart,
+          wakeStart: rootWake,
+        },
+        {
+          id: 3,
+          speechEnd: refEnd,
+          speechStart: refStart,
+          wakeStart: rootWake,
+        },
+      ]);
+      // Non-phone reads omit speechStart / speechEnd.
+      const nonPhoneJson = JSON.stringify(await readLifeConversation());
+      expect(nonPhoneJson).not.toContain('"speechStart":');
+      expect(nonPhoneJson).not.toContain('"speechEnd":');
+    } finally {
+      cleanup();
+    }
+  });
 });

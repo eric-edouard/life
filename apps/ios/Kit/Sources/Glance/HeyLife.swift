@@ -65,6 +65,23 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// What his question row says while his sent words are not on their way (waiting for a connection, failed,
     /// stopped): every surface says the same, never that Life is answering them. Nil while they are sending.
     public var sendHeld: String?
+    /// True when this state presents an active continuation speech interval after an earlier interval of the same wake
+    /// was already submitted or entered. Phone-local (omitted from push payloads).
+    public var isContinuation: Bool?
+    /// Whether continued speech within `joinsUntil` is currently accepted (`false` after a refusal or final end; nil
+    /// defaults to accepted while listening). Phone-local (omitted from push payloads).
+    public var acceptsContinuation: Bool?
+    /// Start instant of the active uncovered speech interval, if any. Phone-local (omitted from push payloads).
+    public var activeStartedAt: Date?
+    /// Capture start cutoff for live preview hearing (`uncoveredAfter` for a continuation, else first wake start).
+    /// Phone-local (omitted from push payloads).
+    public var previewSince: Date?
+    /// True when a straddling preview snapshot was cleared while transcribing and uncovered audio should be re-heard
+    /// once. Phone-local (omitted from push payloads).
+    public var needsPreviewRehear: Bool?
+    /// Latest covered or submitted audio end instant in this wake, so Smart Turn never re-cuts already-submitted audio.
+    /// Phone-local (omitted from push payloads).
+    public var speechCutoff: Date?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
@@ -106,16 +123,22 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// Whether the phone still hears the pendant for it at `now`: listening, or transcribing with no entry yet while
-    /// Life's join window is open (his speech ended, and may go on: `HeyLifeAsks.heard(level:at:joinGap:)`).
+    /// Whether the phone still keeps the level listener and Smart Turn armed for this ask at `now`: stays armed
+    /// through `joinsUntil` independently of `sent` and answer phase while continued speech is accepted, so follow-up
+    /// speech after a verified send, tap, or early answer is heard and cut cleanly.
     public func isHearing(at now: Date) -> Bool {
-        // Sent by his tap: done, so the phone stops hearing it (no level, no live words, no re-arm).
-        sent == nil && (phase == .listening || (phase == .transcribing && now < joinsUntil))
+        guard now < joinsUntil, acceptsContinuation != false else { return false }
+        switch phase {
+        case .listening, .transcribing, .answering, .answered: return true
+        case .entryEnded: return acceptsContinuation == true
+        case .ended: return false
+        }
     }
 
-    /// Whether his tap may send its live words now: words shown, nothing sent, and no entry or end yet.
+    /// Whether his tap may send its live words now: words shown on the initial wake utterance, nothing sent, and no
+    /// entry or end yet. Unanchored continuations go through the ordinary verified spoken path.
     public var canSend: Bool {
-        sent == nil && words != nil && (phase == .listening || phase == .transcribing)
+        sent == nil && isContinuation != true && words != nil && (phase == .listening || phase == .transcribing)
     }
 
     /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
@@ -235,6 +258,7 @@ extension HeyLifeState {
         if let last {
             if last == self { return .skip }
             if last.phase == phase, last.words == words, last.sent == sent, last.sendHeld == sendHeld,
+                last.isContinuation == isContinuation, last.acceptsContinuation == acceptsContinuation,
                 let lastAt,
                 now.timeIntervalSince(lastAt) < HeyLifeActivityStep.levelEvery
             {
@@ -305,7 +329,8 @@ public struct HeyLifePresentation: Hashable, Sendable {
             entry = nil
         case .listening:
             (title, subline, glyph, action, word) = (
-                Self.listening, "You can keep talking.", .listening, nil, "Listening"
+                Self.listening, state.acceptsContinuation == false ? nil : "You can keep talking.", .listening, nil,
+                "Listening"
             )
             entry = nil
         case .transcribing:

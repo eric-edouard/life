@@ -56,11 +56,15 @@ const world = async (
 const postPreview = (
   services: ReturnType<typeof speechServices>,
   mac: Partial<ReturnType<typeof speechServices>["mac"]> = {},
-  { from = FROM, to = TO }: { from?: string; to?: string } = {}
+  {
+    continuation = false,
+    from = FROM,
+    to = TO,
+  }: { continuation?: boolean; from?: string; to?: string } = {}
 ): Promise<Response> =>
   Promise.resolve(
     createApp({ ...services, mac: { ...services.mac, ...mac } }).request(
-      `/dictation/hey-life?from=${from}&to=${to}`,
+      `/dictation/hey-life?from=${from}&to=${to}${continuation ? "&continuation=1" : ""}`,
       {
         body: new Blob([pendantOgg(SECONDS).slice()]),
         headers: {
@@ -255,6 +259,36 @@ describe("Hey Life live words", (): void => {
       });
       expect(res.status).toBe(HTTP_OK);
       expect(speech.dictates).toBe(1);
+    });
+  });
+
+  it("continuation=1 previews uncovered follow-up speech without a second greeting while still honoring dictation exclusions", async (): Promise<void> => {
+    await world(async (env, speech, services): Promise<void> => {
+      speech.heard = {
+        durationSeconds: SECONDS,
+        models: {},
+        turns: [],
+        words: [spokenWord(0.2, "also"), spokenWord(0.6, "check the hotel")],
+      };
+      // Default route still withholds unanchored speech.
+      const defaultRes = await postPreview(services);
+      expect(defaultRes.status).toBe(HTTP_OK);
+      expect(await defaultRes.json()).toStrictEqual({ text: "" });
+      // Continuation preview returns trimmed follow-up text.
+      const contRes = await postPreview(services, {}, { continuation: true });
+      expect(contRes.status).toBe(HTTP_OK);
+      expect(await contRes.json()).toStrictEqual({
+        text: "also check the hotel",
+      });
+      // Overlapping Mac dictation still holds continuation previews.
+      addQuietRange(env.db, {
+        endedAt: "2026-01-05T10:00:01.000Z",
+        id: "q-cont",
+        source: "com.example.dictation",
+        startedAt: "2026-01-05T09:59:59.500Z",
+      });
+      const heldRes = await postPreview(services, {}, { continuation: true });
+      expect(heldRes.status).toBe(HTTP_HELD);
     });
   });
 });

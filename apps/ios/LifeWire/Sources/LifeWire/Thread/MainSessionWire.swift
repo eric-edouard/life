@@ -88,7 +88,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
             tap: tap ? true : nil, wakeStart: wakeStart.map(Self.instant), words: words.isEmpty ? nil : words,
-            wroteAt: wroteAt.formatted(.iso8601))
+            wroteAt: wakeStart != nil ? Self.instant(wroteAt) : wroteAt.formatted(.iso8601))
     }
     public static func siri(_ words: String) -> Self { Self(siri: true, words: words) }
     /// An instant to the millisecond, as Life keys a wake by it (`wakeStart`).

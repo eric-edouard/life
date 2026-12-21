@@ -319,3 +319,44 @@ test("hey-life-final-pushed (route): Life is told `stored: false` while Apple re
   expect(await tell()).toEqual({ held: false, sent: true, stored: true });
   expect(pushed()).toEqual(["end:answered@bb", "end:answered@bb"]);
 });
+
+test("newer continuation entry reopens the ask and an older entry can never overwrite or remotely end a newer entry", async () => {
+  const a = activities();
+  await mark(a, WAKE, true, ASK);
+  await a.tokenStored(ACTIVITY, ASK);
+  // Entry 1 finishes and ends.
+  await a.told(
+    WAKE.start,
+    { answered: { entry: 10, firstLine: "Flight at 9." } },
+    "check my flight"
+  );
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(true);
+  // Continuation Entry 11 arrives for the same root wake: reopens ask and pushes Entry 11!
+  await a.told(
+    WAKE.start,
+    { answering: { entry: 11, step: "Checking hotels" } },
+    "also check the hotel"
+  );
+  expect(readHeyLifeAsk(env.db, ASK)?.isOver).toBe(false);
+  // Stale retry/end for older Entry 10 is ignored and never kills Entry 11!
+  expect(
+    await a.told(WAKE.start, {
+      answered: { entry: 10, firstLine: "Flight at 9." },
+    })
+  ).toEqual({ held: false, sent: false, taken: true });
+  // Entry 11 finishes cleanly.
+  await a.told(
+    WAKE.start,
+    { answered: { entry: 11, firstLine: "Hotel confirmed." } },
+    "also check the hotel"
+  );
+  expect(pushed()).toEqual([
+    "end:answered@bb",
+    "update:answering@bb",
+    "end:answered@bb",
+  ]);
+  const last = sent.at(-1)?.push;
+  expect(last?.kind === "heyLife.activity" && last.state.asked).toBe(
+    "also check the hotel"
+  );
+});

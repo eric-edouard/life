@@ -22,7 +22,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
         case expireAt(Date)
     }
 
-    public enum Mode: Equatable, Sendable { case idle, activity, notification }
+    public enum Mode: Equatable, Sendable { case idle, starting, activity, notification }
 
     public private(set) var mode = Mode.idle
     public private(set) var followed: UUID?
@@ -40,15 +40,20 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public mutating func follow(_ ask: HeyLifeState?, now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
-            (followed, sent, sentAt, endsAt, mode) = (ask.id, ask, now, nil, .idle)
+            (followed, sent, sentAt, endsAt, mode) = (ask.id, ask, now, nil, .starting)
             return [.endAll(except: ask.id), .start(ask)]
+        }
+        // Active speech resumed under the same wake after an earlier answer ended its activity: start a fresh one.
+        if mode == .idle, ask != sent, ask.isBeforeEntry, ask.sent == nil {
+            (sent, sentAt, endsAt, mode) = (ask, now, nil, .starting)
+            return [.endAll(except: nil), .start(ask)]
         }
         let step = ask.activityStep(after: sent, at: sentAt, now: now)
         guard step != .skip else { return [] }
         let isNewPhase = sent?.phase != ask.phase
         (sent, sentAt) = (ask, now)
         switch mode {
-        case .idle: return []
+        case .idle, .starting: return []
         case .notification: return isNewPhase ? [.notify(ask, isFirst: false)] : []
         case .activity:
             switch step {
@@ -80,16 +85,50 @@ public struct HeyLifeOutside: Equatable, Sendable {
         return (wasNotified ? [.clearNotification] : []) + started(now: now)
     }
 
+    /// The OS ended or dismissed the currently tracked activity for `id` (e.g., an older entry's remote APNs `end`
+    /// push arrived while newer speech or a continuation is still active): if the ask is not final, recover at once by
+    /// starting a fresh activity (or falling back to a local notification if in the background).
+    public mutating func activityEnded(id: UUID, now: Date) -> [Command] {
+        guard mode == .activity, followed == id else { return [] }
+        guard let current = sent, !current.isFinal else {
+            (mode, endsAt) = (.idle, nil)
+            return []
+        }
+        (mode, endsAt, sentAt) = (.starting, nil, now)
+        return [.start(current)]
+    }
+
     /// A state the Mac pushed to the followed ask's activity, as the app sees it (adopted, or a later content update).
-    /// It never has his live words (they never leave the phone), so where the phone's would still show, they go back
-    /// at once: merged, never replaced. Anything else of the pushed state stands.
+    /// A push alone never settles coverage or overwrites active speech or a newer entry; otherwise his phone-local live
+    /// words are merged back in so they never blank.
     public mutating func pushed(_ state: HeyLifeState, now: Date) -> [Command] {
-        guard mode == .activity, state.id == followed, state.words == nil, let words = sent?.words else { return [] }
+        guard mode == .activity, state.id == followed, let current = sent else { return [] }
+        // Never let a push for an earlier entry overwrite active listening, an active continuation, or a newer entry.
+        let isActiveContinuation = current.isContinuation == true && current.isBeforeEntry
+        let isActivelyListening = current.phase == .listening && current.sent == nil
+        let isOlderEntryPush: Bool = {
+            guard let pushedEntry = Self.entryID(of: state.phase), let currentEntry = Self.entryID(of: current.phase)
+            else { return false }
+            return pushedEntry < currentEntry
+        }()
+        if ((isActiveContinuation || isActivelyListening) && !state.isBeforeEntry) || isOlderEntryPush {
+            guard HeyLifePresentation(current) != HeyLifePresentation(state) else { return [] }
+            sentAt = now
+            return [.update(current)]
+        }
+        guard state.words == nil, let words = current.words else { return [] }
         var merged = state
         merged.words = words
         guard HeyLifePresentation(merged) != HeyLifePresentation(state) else { return [] }
         (sent, sentAt) = (merged, now)
         return [.update(merged)]
+    }
+
+    private static func entryID(of phase: HeyLifeState.Phase) -> Int? {
+        switch phase {
+        case .answering(let id, _), .answered(let id, _), .entryEnded(let id, _, _): id
+        case .listening, .transcribing, .ended: nil
+        }
     }
 
     /// iOS refused it an activity (the app in the background): the notification carries it.
@@ -110,7 +149,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
             switch mode {
             case .activity: [.end(nil, stays: nil)]
             case .notification: [.clearNotification]
-            case .idle: []
+            case .idle, .starting: []
             }
         (mode, followed, sent, sentAt, endsAt) = (.idle, nil, nil, nil, nil)
         return commands

@@ -193,6 +193,18 @@ export function dictationRoutes({
         Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
       { message: "from must be before to, at most 10 minutes" }
     );
+  const heyLifePreviewQuery = z
+    .object({
+      continuation: z.literal("1").optional(),
+      from: OffsetInstant,
+      to: OffsetInstant,
+    })
+    .refine(
+      (q) =>
+        Date.parse(q.from) <= Date.parse(q.to) &&
+        Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
+      { message: "from must be before to, at most 10 minutes" }
+    );
   const composer = composerDictation({ config, db });
   const composerRemote = composerRemoteDictation({ config, db, worker });
   const routes = router();
@@ -205,7 +217,7 @@ export function dictationRoutes({
       path: "/dictation/hey-life",
       request: {
         body: ShortOggBody,
-        query: heyLifeQuery,
+        query: heyLifePreviewQuery,
       },
       responses: {
         ...REMOTE_DICTATION_RESPONSES,
@@ -217,7 +229,7 @@ export function dictationRoutes({
       },
     }),
     async (c) => {
-      const { from, to } = c.req.valid("query");
+      const { continuation, from, to } = c.req.valid("query");
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       const said =
         (await heyLifePreviewHeld(
@@ -228,7 +240,12 @@ export function dictationRoutes({
         )) ?? (await handleDictation(composer, bytes, true, c.req.raw.signal));
       if ("text" in said) {
         return c.json(
-          { text: wakeAnchoredTextOf(said.text) ?? "" },
+          {
+            text:
+              continuation === "1"
+                ? said.text.trim()
+                : (wakeAnchoredTextOf(said.text) ?? ""),
+          },
           HTTP_OK,
           NOT_KEPT
         );

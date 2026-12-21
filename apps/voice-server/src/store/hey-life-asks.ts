@@ -86,6 +86,11 @@ export function markHeyLifeWake(
 ): boolean {
   const now = clock();
   return db.transaction((tx) => {
+    const existing = tx
+      .select({ wakeEnd: heyLifeAsk.wakeEnd })
+      .from(heyLifeAsk)
+      .where(eq(heyLifeAsk.askId, askId))
+      .get();
     const isOpen =
       tx
         .select({ askId: heyLifeWake.askId })
@@ -97,6 +102,15 @@ export function markHeyLifeWake(
       .onConflictDoNothing()
       .run();
     if (isOpen) {
+      if (existing) {
+        const nextEnd = new Date(
+          Math.max(existing.wakeEnd.getTime(), wake.end)
+        );
+        tx.update(heyLifeAsk)
+          .set({ isOver: false, updatedAt: now, wakeEnd: nextEnd })
+          .where(eq(heyLifeAsk.askId, askId))
+          .run();
+      }
       return false;
     }
     const first = {
@@ -138,7 +152,11 @@ export function keepHeyLifeState(
   db: Db,
   askId: string,
   push: unknown,
-  { isShown = false, wake }: { isShown?: boolean; wake: Wake }
+  {
+    isShown = false,
+    reopen = false,
+    wake,
+  }: { isShown?: boolean; reopen?: boolean; wake: Wake }
 ): number {
   const now = clock();
   return db.transaction((tx) => {
@@ -159,6 +177,7 @@ export function keepHeyLifeState(
         .get()?.latestSeq ?? 0) + 1;
     tx.update(heyLifeAsk)
       .set({
+        ...(reopen ? { isOver: false } : {}),
         latest: push,
         latestSeq: seq,
         updatedAt: now,

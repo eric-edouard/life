@@ -203,6 +203,12 @@ function wireThreadEntryOf(
     replyEntry: isHisPhone === true ? (e.replyEntry ?? undefined) : undefined,
     reactions: JSON.parse(e.reactions) as unknown[],
     refs: JSON.parse(e.refs) as string[],
+    ...(isHisPhone === true && e.speechEnd !== undefined
+      ? { speechEnd: e.speechEnd }
+      : {}),
+    ...(isHisPhone === true && e.speechStart !== undefined
+      ? { speechStart: e.speechStart }
+      : {}),
     timeZone: readEventZone(e.asked_at),
     spoken: isHisPhone === true ? e.spoken : undefined,
     wakeStart: e.wakeStart,
@@ -216,8 +222,9 @@ const UNDER_WAY_FOR = 10 * 60_000;
 export const STALLED = "Life did not answer.";
 
 /**
- * Each spoken entry's matched on-device wake start (`wakeStart` on its ask, `hear-wake-words.ts`): the key his phone
- * ends that wake's "Listening…" by, so an older entry landing after a newer wake never clears it.
+ * Each spoken entry's wake ownership (`wakeStart`), root wake association (`rootWakeStart`, inherited across the
+ * verified continuation chain), and captured speech bounds (`speechStart`, `speechEnd`) via one batched ledger read.
+ * Wake ownership stays distinct from root association for deduplication, notification and submission.
  */
 export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
   const keys = rows.flatMap((e) =>
@@ -228,7 +235,10 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
     {
       isPress: boolean;
       refusedTurn?: { jobId: string; turnIndex: number };
+      rootWakeStart?: string;
       saidAt: string;
+      speechEnd?: string;
+      speechStart?: string;
       wake: boolean;
       wakeStart?: string;
     }
@@ -237,7 +247,15 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
   withVoiceTurnLookup((turnsOfJob) => {
     for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
       if (asks.has(a.id) || a.via !== "watch") continue;
-      const start = a.after.wakeStart;
+      const ownWakeStart =
+        typeof a.after.wakeStart === "string" ? a.after.wakeStart : undefined;
+      const rootWakeStart =
+        ownWakeStart ??
+        (typeof a.after.rootWakeStart === "string"
+          ? a.after.rootWakeStart
+          : undefined);
+      const speechStart = a.instruction?.at;
+      const speechEnd = a.timing?.ended;
       const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
         ? voiceRefusalWakeTurnOf(a, turnsOfJob)
         : undefined;
@@ -251,9 +269,12 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
               },
             }
           : {}),
+        ...(rootWakeStart !== undefined ? { rootWakeStart } : {}),
         saidAt: a.instruction?.at ?? a.at,
+        ...(speechEnd !== undefined ? { speechEnd } : {}),
+        ...(speechStart !== undefined ? { speechStart } : {}),
         wake: a.after.confidence === "high" && a.after.trigger === undefined,
-        ...(typeof start === "string" ? { wakeStart: start } : {}),
+        ...(ownWakeStart !== undefined ? { wakeStart: ownWakeStart } : {}),
       });
     }
   });
@@ -279,10 +300,24 @@ function shapeEntries(db: Database, rows: ThreadEntryRow[], now: Date) {
     const isSpokenKey = e.askKey !== null && SPOKEN_KEY.test(e.askKey);
     const words = e.words !== null && e.words !== "" ? e.words : undefined;
     const refusedTurn = isSpokenKey ? source?.refusedTurn : undefined;
+    const speechStart = isSpokenKey
+      ? source?.speechStart
+      : (e.wakeStart ?? undefined);
+    const rawTapEnd =
+      e.wakeStart !== null ? (e.wakeSentAt ?? e.asked_at) : undefined;
+    const speechEnd = isSpokenKey
+      ? source?.speechEnd
+      : rawTapEnd !== undefined &&
+          speechStart !== undefined &&
+          Date.parse(rawTapEnd) < Date.parse(speechStart)
+        ? speechStart
+        : rawTapEnd;
     return {
       ...e,
       error,
-      wakeStart: e.wakeStart ?? source?.wakeStart,
+      speechEnd,
+      speechStart,
+      wakeStart: e.wakeStart ?? source?.rootWakeStart,
       spoken:
         isSpokenKey && (words !== undefined || refusedTurn !== undefined)
           ? {

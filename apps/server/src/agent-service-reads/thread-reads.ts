@@ -39,7 +39,7 @@ interface OwnerAskRow {
 // Bound the page first, then resolve its turns together through thread_entry_by_turn.
 // A root may precede the page. A live link stays provisional until the runtime accepts it.
 const threadPageSql = (selection: string): string => `with page as (
-    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wake_start as wakeStart
+    select id, ask_key as askKey, turn_id, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wake_start as wakeStart, wake_sent_at as wakeSentAt
     from thread_entry where deleted_at is null and ${selection}
   ), roots as (
     select turn_id, min(id) as first_id from thread_entry
@@ -47,7 +47,7 @@ const threadPageSql = (selection: string): string => `with page as (
       and follows is null and deleted_at is null
     group by turn_id
   )
-  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart,
+  select id, askKey, asked_at, words, answer, error, refs, reactions, answered_at, follows, acts, wakeStart, wakeSentAt,
     case when answered_at is not null and follows is null and first_id < id and coalesce(answer, '') = '' and error is null then first_id end as replyEntry
   from page left join roots using (turn_id) order by id`;
 
@@ -65,6 +65,8 @@ export interface ThreadEntryRow {
   reactions: string;
   refs: string;
   replyEntry: number | null;
+  /** The submitted audio end instant for a tapped or verified "Hey Life" ask, if stored. */
+  wakeSentAt: string | null;
   /** The "Hey Life" wake whose live words his tap sent as this ask, if it was one. */
   wakeStart: string | null;
   words: string | null;

@@ -133,7 +133,12 @@ public final class LifeThread {
     public private(set) var heyLife = HeyLifeAsks() {
         didSet {
             let (was, isNow) = (oldValue.shown.flatMap(Self.beforeEntry), heyLifeBeforeEntry)
-            if was?.id != isNow?.id || oldValue.shown?.hasEntry != heyLife.shown?.hasEntry { invalidateTimeline() }
+            if was?.id != isNow?.id || oldValue.shown?.hasEntry != heyLife.shown?.hasEntry
+                || oldValue.shown?.sent != heyLife.shown?.sent
+                || oldValue.shown?.activeStartedAt != heyLife.shown?.activeStartedAt
+            {
+                invalidateTimeline()
+            }
             if was != nil, isNow == nil { onSpokenWakeSettled?() }
             if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
             scheduleHeyLifeChange()
@@ -144,10 +149,10 @@ public final class LifeThread {
     /// The newest ask while no entry of Life's shows it: listening, transcribing, or ended for a reason only the phone
     /// knows, which stays until anything newer lands in the thread. What the thread's bubble and the toast draw.
     public var heyLifeBubble: HeyLifeState? {
-        // Once his tap sent the words, his question row stands for them.
+        // Once his tap sent the words, his question row stands for them (until newer uncovered speech arrives).
         guard let ask = heyLife.shown, !ask.hasEntry, ask.sent == nil else { return nil }
-        guard case .ended = ask.phase, let last = ask.wakes.last?.start else { return ask }
-        let isSuperseded = wire.contains { $0.at > last } || pending.contains { $0.at > last }
+        guard case .ended = ask.phase, let anchor = ask.activeStartedAt ?? ask.wakes.last?.start else { return ask }
+        let isSuperseded = wire.contains { $0.at > anchor } || pending.contains { $0.at > anchor }
         return isSuperseded ? nil : ask
     }
     /// The newest "Hey Life" ask while Life has no entry for it: what the thread's bubble and the listening toast
@@ -574,6 +579,7 @@ public final class LifeThread {
 
     private func isTheAsk(_ e: ThreadEntry, _ w: ThreadWireEntry) -> Bool {
         if let askKey = w.askKey { return e.entry == nil && askKey == e.key }
+        if e.wakeStart != nil { return false }
         return e.entry == nil && (w.words ?? "") == e.words && (w.files ?? []).map(\.id) == (e.files ?? []).map(\.id)
             && abs(w.at.timeIntervalSince(e.at)) < 60
     }
@@ -648,8 +654,10 @@ public final class LifeThread {
         heyLife.interrupted(end)
     }
 
-    /// His words so far in the ask `ask` (`HeyLifeAsks.heard(words:ask:)`).
-    public func heardWords(_ words: String, ask: UUID) { heyLife.heard(words: words, ask: ask) }
+    /// His words so far in the ask `ask`, with the exact captured audio range of the preview snapshot.
+    public func heardWords(_ words: String, start: Date, end: Date, ask: UUID) {
+        heyLife.heard(words: words, start: start, end: end, ask: ask)
+    }
 
     /// His speech after the wake at `wakeStart` ended (`HeyLifeAsks.speechEnded`).
     public func speechEnded(wakeStart: Date, at end: Date? = nil) {
@@ -780,14 +788,14 @@ public final class LifeThread {
     /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil,
-        continues: Int? = nil, wakeStart: Date? = nil, at: Date? = nil
+        continues: Int? = nil, wakeStart: Date? = nil, at: Date? = nil, key: String? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !files.isEmpty else { return nil }
         let entry = ThreadEntry(
             id: UUID(), at: at ?? now(), timeZone: TimeZone.current.identifier, words: text,
             files: files.isEmpty ? nil : files,
-            key: UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
+            key: key ?? UUID().uuidString, phase: .sending, tap: tap ? true : nil, matter: matter, continues: continues,
             wakeStart: wakeStart, screen: screen)
         promptSuggestion = nil
         keepsBottomOnGrowth = true
@@ -801,29 +809,37 @@ public final class LifeThread {
     }
 
     /// His tap on Send in the "Hey Life" bubble: the live words he sees, verbatim, go to Life as his ask now, keyed by
-    /// the wake so Life asks it once (the later spoken ask of that wake opens no entry). Every surface says "Life is
-    /// answering" at once (`HeyLifeAsks.sent`); his question row then follows it like a typed ask.
+    /// the wake and stamped with the actual submitted preview audio bounds (`wroteAt = audioEnd`), so any speech after
+    /// that snapshot remains uncovered and continues seamlessly.
     @discardableResult public func sendHeyLifeWords(screen: MainSessionScreen) -> UUID? {
         guard let shown = heyLife.shown, shown.canSend,
-            let words = shown.words?.trimmingCharacters(in: .whitespacesAndNewlines),
-            !words.isEmpty, let wake = shown.wakes.first?.start
+            let wake = shown.wakes.first?.start,
+            let preview = heyLife.sendablePreviewBounds(for: shown.id)
         else { return nil }
-        heyLife.sent(ask: shown.id, words: words)
-        return ask(words, screen: screen, wakeStart: wake, at: nil)
+        let key = UUID().uuidString
+        guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
+        return ask(preview.words, screen: screen, wakeStart: wake, at: bounds.end, key: key)
     }
 
     /// His speech for the ask `ask` ended at `speechEnd` and the paired computer verified `words` as his
     /// (`HeyLifeLiveWords.verifiedWords`): those words, never the bubble's live ones, go as his ask even if live
-    /// preview words never arrived, so Life answers without waiting for the recording. Written at `speechEnd`: the
-    /// pendant's ask of what he said up to there opens no entry, and what he says after it comes on its own (a
-    /// continuation, which steers the turn). Only while `ask` still waits on that exact active speech end with nothing
-    /// sent yet: he spoke on during verification, tapped, or Life already has it, and nothing goes.
-    @discardableResult public func sendHeyLifeWords(_ words: String, ask id: UUID, speechEnd: Date) -> UUID? {
+    /// preview words never arrived, carrying the actual submitted audio bounds (`audioStart`..`audioEnd`, defaulting to
+    /// `speechEnd`). Hearing stays armed through `joinsUntil` so follow-up speech opens a continuation without
+    /// resubmitting or double-acting on this ask.
+    @discardableResult public func sendHeyLifeWords(
+        _ words: String, ask id: UUID, speechEnd: Date, audioStart: Date? = nil, audioEnd: Date? = nil
+    ) -> UUID? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let shown = heyLife.shown, shown.id == id, !words.isEmpty, let wake = shown.wakes.first?.start,
-            heyLife.sentVerified(ask: id, words: words, speechEnd: speechEnd)
+        guard let shown = heyLife.shown, shown.id == id, !words.isEmpty, let wake = shown.wakes.first?.start else {
+            return nil
+        }
+        let key = UUID().uuidString
+        guard
+            heyLife.sentVerified(
+                ask: id, words: words, speechEnd: speechEnd, audioStart: audioStart, audioEnd: audioEnd,
+                localKey: key)
         else { return nil }
-        return ask(words, screen: MainSessionScreen(), wakeStart: wake, at: speechEnd)
+        return ask(words, screen: MainSessionScreen(), wakeStart: wake, at: audioEnd ?? speechEnd, key: key)
     }
 
     /// Ask about the open item or matter.
@@ -1049,6 +1065,10 @@ public final class LifeThread {
                 )
                 item.lifeReaction = reaction ?? item.lifeReaction
             }
+            if let wake = e.wakeStart {
+                heyLife.delivered(
+                    entry: number, localKey: e.key, wakeStart: wake, answer: text, error: nil, canContinue: false)
+            }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
             .failure(.streamDropped), .success(.error(_, _, .agentServiceUnreachable, _)):
             if wasStopped {
@@ -1064,7 +1084,7 @@ public final class LifeThread {
             // Life already has this wake (its spoken ask, or an earlier tap): that entry's own row shows it, and his
             // ask follows that entry on every surface.
             pending.removeAll { $0.id == id }
-            if let wake = e.wakeStart { heyLife.answering(entry: number, wakeStart: wake) }
+            if let wake = e.wakeStart { heyLife.answering(entry: number, wakeStart: wake, localKey: e.key) }
         case .success(.error(let what, let number, let code, let action)):
             update(id) {
                 ($0.phase, $0.why, $0.code, $0.entry, $0.failureAction) = (
@@ -1142,7 +1162,7 @@ public final class LifeThread {
                 case .failed: row.failure
                 case .stopped: "Stopped"  // GlanceCopy.stopped, outside the Kit
                 }
-            heyLife.sendHeld(held, wakeStart: wake)
+            heyLife.sendHeld(held, wakeStart: wake, localKey: row.key)
         }
     }
 

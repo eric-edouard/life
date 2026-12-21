@@ -58,6 +58,12 @@ const TOKEN_RETRY_MS = [2000, 10_000, 60_000, 300_000];
 const PRUNE_EVERY_MS = 5 * 60 * 1000;
 
 const phaseName = (phase: Phase) => Object.keys(phase)[0] ?? "unknown";
+const entryIdOf = (phase: Phase): number | undefined => {
+  if ("answering" in phase) return phase.answering.entry;
+  if ("answered" in phase) return phase.answered.entry;
+  if ("entryEnded" in phase) return phase.entryEnded.entry;
+  return undefined;
+};
 const isGone = (status: number, body: string) =>
   status === 410 || body.includes("BadDeviceToken");
 const latestPushOf = (raw: unknown): HeyLifeActivityPush | null => {
@@ -178,7 +184,11 @@ export function heyLifeActivities(
     }
   };
 
-  /** Keeps `phase` as the ask's latest state, unless it is over or an outcome is kept already and this is not one. */
+  /**
+   * Keeps `phase` as the ask's latest state, unless a newer entry already owns the ask, or the same entry is already
+   * over/final and this is not a final update for it. A newer continuation entry (`nextEntry > prevEntry`) reopens
+   * the ask so follow-up speech updates the Live Activity cleanly.
+   */
   const keep = (
     askId: string,
     phase: Phase,
@@ -186,9 +196,23 @@ export function heyLifeActivities(
   ) => {
     const ask = readHeyLifeAsk(db, askId);
     const latest = latestPushOf(ask?.latest);
+    const prevEntry = latest ? entryIdOf(latest.state.phase) : undefined;
+    const nextEntry = entryIdOf(phase);
     if (
-      ask?.isOver === true ||
-      (latest && isFinalPhase(latest.state.phase) && !isFinalPhase(phase))
+      prevEntry !== undefined &&
+      nextEntry !== undefined &&
+      nextEntry < prevEntry
+    ) {
+      return false;
+    }
+    const isNewerEntry =
+      prevEntry !== undefined &&
+      nextEntry !== undefined &&
+      nextEntry > prevEntry;
+    if (
+      !isNewerEntry &&
+      (ask?.isOver === true ||
+        (latest && isFinalPhase(latest.state.phase) && !isFinalPhase(phase)))
     ) {
       return false;
     }
@@ -199,14 +223,14 @@ export function heyLifeActivities(
       db,
       askId,
       heyLifeActivityPushOf({
-        asked: asked ?? latest?.state.asked,
+        asked: isNewerEntry ? asked : (asked ?? latest?.state.asked),
         id: askId,
         joinsUntil: heyLifeJoinsUntilOf(first.end),
         now: now(),
         phase,
         wake: first,
       }),
-      { wake: first }
+      { reopen: isNewerEntry, wake: first }
     );
     return true;
   };

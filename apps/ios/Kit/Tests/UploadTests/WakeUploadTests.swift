@@ -92,10 +92,15 @@ import Wire
     live.follow(
         listening: ask,
         since: wakeAt,
-        hear: { ogg, from, endDate in
-            do { return .words(try await client.heyLifeWords(ogg, from: from, to: endDate)) } catch { return .held }
+        hear: { ogg, from, endDate, isContinuation in
+            do {
+                return .words(
+                    try await client.heyLifeWords(ogg, from: from, to: endDate, isContinuation: isContinuation))
+            } catch {
+                return .held
+            }
         },
-        words: { text, _ in previewWords.withLock { $0.append(text) } })
+        words: { preview in previewWords.withLock { $0.append(preview.words) } })
 
     await RebuildServer.waitForRequest(host, "POST", "/dictation/hey-life")
     for _ in 0..<400 where previewWords.withLock({ $0.isEmpty }) {
@@ -105,7 +110,7 @@ import Wire
     // Ordinary archive upload is still outstanding; timeline sentThrough has not advanced yet.
     #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty)
 
-    live.follow(listening: nil, since: nil, hear: { _, _, _ in .stop }, words: { _, _ in _ = () })
+    live.follow(listening: nil, since: nil, hear: { _, _, _, _ in .stop }, words: { _ in _ = () })
     // Release the archive upload and verify ordinary pages finish cleanly and contiguously.
     RebuildServer.release(host, archivePrefix)
     try await archiveTask.value
@@ -143,8 +148,8 @@ import Wire
         receivedAt: triggerReceived,
         pageIndex: 200)
     let ask = UUID()
-    live.follow(listening: ask, since: wakeAt, hear: { _, _, _ in .held }, words: { _, _ in _ = () })
-    live.follow(listening: nil, since: nil, hear: { _, _, _ in .held }, words: { _, _ in _ = () })
+    live.follow(listening: ask, since: wakeAt, hear: { _, _, _, _ in .held }, words: { _ in _ = () })
+    live.follow(listening: nil, since: nil, hear: { _, _, _, _ in .held }, words: { _ in _ = () })
 
     let retained = try #require(live.retainedAudio(for: ask))
     let expectedOgg = try #require(try DictationRecording.oggOpus(pendantPackets: retained.packets))
@@ -155,7 +160,7 @@ import Wire
             return nil
         }
     }
-    #expect(verified == "Hey Life, check my flights")
+    #expect(verified?.text == "Hey Life, check my flights")
     let verifiedRequests = RebuildServer.recordedRequests(host, "POST", "/dictation/hey-life/verified")
     #expect(verifiedRequests.count == 1)
     let request = try #require(verifiedRequests.first)
@@ -240,7 +245,7 @@ import Wire
         receivedAt: at(1.84).date,
         pageIndex: 300)
     let askId = UUID()
-    live.follow(listening: askId, since: wakeStart, hear: { _, _, _ in .held }, words: { _, _ in _ = () })
+    live.follow(listening: askId, since: wakeStart, hear: { _, _, _, _ in .held }, words: { _ in _ = () })
     let verdictWhy = Mutex<String?>(nil)
     let verified = await live.verifiedWords(ask: askId, within: .seconds(5)) { ogg, from, to in
         do {
