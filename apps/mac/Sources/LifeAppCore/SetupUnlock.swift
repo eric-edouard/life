@@ -16,17 +16,17 @@ extension Setup {
         changingUnlock = true
         let ran = await host.run(["settings", "unlock", unlockWanted ? "install" : "remove"])
         changingUnlock = false
-        let answer = try? HelperRead.parse(UnlockAnswer.self, code: ran.code, out: ran.out).get()
-        guard (answer?.installed ?? answer?.removed) == true else {
+        switch HelperRead.parse(UnlockAnswer.self, code: ran.code, out: ran.out) {
+        case .success(let answer) where (answer.installed ?? answer.removed) == true:
+            saveWhy = nil
+            if let next = SetupStep.moved(from: step, by: 1, live: live) { explicit = nil; keep(next) }
+        case .success(let answer) where answer.declined == true:
+            saveWhy = "macOS needs your password to change this. Try again when you’re at your Mac."
+        case .success, .failure:
             saveWhy =
-                answer?.declined == true
-                ? "macOS needs your password to change this. Try again when you’re at your Mac."
-                : unlockWanted
-                    ? "Life couldn’t add itself to this Mac’s lock screen."
-                    : "Life couldn’t take itself off this Mac’s lock screen."
-            return
+                unlockWanted
+                ? "Life couldn’t add itself to this Mac’s lock screen."
+                : "Life couldn’t take itself off this Mac’s lock screen."
         }
-        saveWhy = nil
-        if let next = SetupStep.moved(from: step, by: 1, live: live) { explicit = nil; keep(next) }
     }
 }
