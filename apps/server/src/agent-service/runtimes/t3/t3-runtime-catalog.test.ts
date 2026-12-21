@@ -1,0 +1,635 @@
+import { expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+
+import { z } from "zod";
+
+import { readAgentChoices } from "../../../agent-service-reads/agent-choices";
+import { AGENT_CHOICES } from "../../../core/paths";
+import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
+import {
+  expectOneT3Dispatch as expectOneDispatch,
+  fakeT3Runtime as fakeT3,
+  t3Dispatched as dispatched,
+  t3RuntimeOf,
+  t3TestAgent as agent,
+} from "../../test-support/t3-runtime-harness";
+import { PrePromptCancelled } from "../contract";
+import { READS_THREAD, readsRefusalOf } from "../send-guard";
+import {
+  instructionsOf,
+  lifeTitleOf,
+  REAL_T3_RUNTIME_DEPS,
+  readsLimitOf,
+  t3RuntimesOf,
+  toolBridgesOf,
+} from "./t3-runtime";
+import { claimT3Tools, disarmT3Tools, t3BridgeSecret } from "./t3-tool-claims";
+
+test("every session gets the agent tool server's bridge, by the names its tools take", () => {
+  const bridges = toolBridgesOf(
+    "/bridge.js",
+    "http://127.0.0.1:9/t3-tools/claim"
+  );
+  const agentService = z
+    .object({
+      enabled: z.literal(true),
+      transport: z.object({
+        args: z.array(z.string()),
+        env: z.array(z.unknown()),
+        type: z.literal("stdio"),
+      }),
+    })
+    .parse(bridges.agent_service);
+  expect(agentService.transport.args).toEqual(["/bridge.js"]);
+  expect(agentService.transport.env).toContainEqual({
+    name: "LIFE_T3_TOOLS_DOOR",
+    value: "mcp",
+  });
+  // Sensitive, so T3 blanks it for every client, the owner's own T3 app included.
+  expect(agentService.transport.env).toContainEqual({
+    name: "LIFE_T3_TOOLS_SECRET",
+    sensitive: true,
+    value: t3BridgeSecret(),
+  });
+});
+
+test("a read-only turn runs on a thread the send guard holds to Life's tools: a full thread is never resumed by it, its own is (its reminder), and a full turn never resumes it", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const reader = agent({ isMainSession: false, power: "reads" });
+  const r = await rt.talk(reader, "id_1", "x", () => undefined);
+  expect(r.ref.startsWith(READS_THREAD)).toBe(true);
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    threadId: r.ref,
+  });
+  expect(f.instructionsSet.at(-1)).toMatchObject({
+    text: `Test rules.\n\n${readsLimitOf(["agent_service"])}`,
+    threadId: r.ref,
+  });
+  expect(readsRefusalOf(r.ref, "Bash")).toContain("a read-only turn");
+  expect(readsRefusalOf(r.ref, "mcp__life_connector__search")).toBeUndefined();
+  // A read-only turn never delegates: T3's task tools are refused on its thread like every other tool.
+  for (const tool of [
+    "mcp__t3-code__delegate_task",
+    "mcp__t3_code__task_status",
+    "mcp__t3-code__orchestrator_capabilities",
+  ]) {
+    expect(readsRefusalOf(r.ref, tool)).toContain("a read-only turn");
+  }
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+  const again = await rt.talk(reader, r.ref, "remind", () => undefined);
+  expect(again.ref).toBe(r.ref);
+  f.run(r.ref, "id_3", "completed");
+  await again.ended;
+  const full = await rt.talk(
+    agent({ isMainSession: false }),
+    r.ref,
+    "y",
+    () => undefined
+  );
+  expect(full.ref).not.toBe(r.ref);
+  expect(full.ref.startsWith(READS_THREAD)).toBe(false);
+  expect(f.instructionsSet.at(-1)?.text).toMatch(
+    /^Test rules\.\n\nTasks you delegate/
+  );
+  expect(readsRefusalOf(full.ref, "Bash")).toBeUndefined();
+});
+
+test("a Claude ask runs on T3's Claude instance at its effort, with its rules given to its thread alone and the turn's credential armed", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps, "claudeAgent");
+  const r = await rt.talk(
+    agent({
+      selection: {
+        instanceId: "claudeAgent",
+        model: "sonnet",
+        options: [{ id: "effort", value: "high" }],
+      },
+    }),
+    null,
+    "Who is my landlord?",
+    () => undefined
+  );
+  expect(f.calls.find((c) => c.kind === "launch")?.value).toMatchObject({
+    modelSelection: {
+      instanceId: "claudeAgent",
+      model: "sonnet",
+      options: [{ id: "effort", value: "high" }],
+    },
+    runtimeMode: "full-access",
+  });
+  expect(f.instructionsSet).toHaveLength(1);
+  expect(f.instructionsSet[0]?.subject).toBe("agt_test");
+  expect(f.instructionsSet[0]?.threadId).toBe(r.ref);
+  expect(f.instructionsSet[0]?.text).toMatch(
+    /^Test rules\.\n\nTasks you delegate/
+  );
+  expect((await claimT3Tools(r.ref, "mcp", t3BridgeSecret()))?.key).toBe(
+    "trn_test_a"
+  );
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+});
+
+test("Claude and Codex share one embedded T3 server; an instance T3 doesn't list blocks its runtime alone, before its prompt", async () => {
+  const f = fakeT3({ unlisted: ["claudeAgent"] });
+  let starts = 0;
+  const set = t3RuntimesOf({
+    ...f.deps,
+    start: (settings) => {
+      starts += 1;
+      return f.deps.start(settings);
+    },
+  });
+  expect(await set.runtime("codex").block()).toBeUndefined();
+  expect(await set.runtime("claudeAgent").block()).toBe(
+    "claudeAgent isn't ready on the embedded T3: T3 lists no instance claudeAgent"
+  );
+  // An instance without host instructions is refused like any unlisted one.
+  expect(await set.runtime("pi").block()).toContain("pi isn't ready");
+  expect(starts).toBe(1);
+  // A turn on an unlisted selection is refused before its prompt in T3's words, nothing launched or armed, nothing in its place.
+  const refused = set
+    .runtime("claudeAgent")
+    .talk(
+      agent({ selection: { instanceId: "claudeAgent", model: "sonnet" } }),
+      null,
+      "go",
+      () => undefined
+    );
+  await expect(refused).rejects.toBeInstanceOf(PrePromptCancelled);
+  await expect(refused).rejects.toThrow(
+    "claudeAgent can't run agents on T3 now (T3 lists no instance claudeAgent)"
+  );
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+  // A poll's read never asks T3 to check again; a turn asks once before it refuses.
+  expect(
+    f.calls.filter((c) => c.kind === "refresh").map((c) => c.value)
+  ).toEqual([{ instanceId: "claudeAgent" }]);
+});
+
+test("a model or option T3 no longer offers is refused before the prompt, never replaced; no model runs on the instance's default", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  for (const selection of [
+    { instanceId: "codex", model: "gone-model" },
+    {
+      instanceId: "codex",
+      model: "gpt-test",
+      options: [{ id: "reasoningEffort", value: "abyssal" }],
+    },
+  ]) {
+    await expect(
+      rt.talk(agent({ selection }), null, "go", () => undefined)
+    ).rejects.toBeInstanceOf(PrePromptCancelled);
+  }
+  expect(f.calls.filter((c) => c.kind === "launch")).toEqual([]);
+  expect(f.calls.filter((c) => c.kind === "refresh")).toEqual([]);
+  await rt.talk(
+    agent({ selection: { instanceId: "codex", model: null } }),
+    null,
+    "go",
+    () => undefined
+  );
+  expect(
+    f.calls.find((c) => c.kind === "launch")?.value.modelSelection
+  ).toEqual({ instanceId: "codex", model: "sonnet" });
+});
+
+test("any instance id has its one runtime, whatever its driver, refused from the live catalog; the owner's choices are written from it", async () => {
+  const f = fakeT3({ unlisted: ["claudeAgent"] });
+  const set = t3RuntimesOf(f.deps);
+  expect(set.runtime("made_up")).toBe(set.runtime("made_up"));
+  expect(await set.runtime("made_up").block()).toContain("made_up isn't ready");
+  try {
+    await set.refreshChoices();
+    expect(readAgentChoices()?.instances.map((i) => i.instanceId)).toEqual([
+      "codex",
+    ]);
+  } finally {
+    rmSync(AGENT_CHOICES, { force: true });
+  }
+});
+
+test("Life's threads and projects show in the owner's T3 app tagged as Life's", () => {
+  expect(lifeTitleOf("Book the dentist")).toBe("Life · Book the dentist");
+  expect(lifeTitleOf("Life")).toBe("Life");
+  expect(lifeTitleOf("Life · Book the dentist")).toBe(
+    "Life · Book the dentist"
+  );
+  expect(lifeTitleOf("Lifestyle notes")).toBe("Life · Lifestyle notes");
+  expect(lifeTitleOf("Life's taxes")).toBe("Life · Life's taxes");
+  expect(lifeTitleOf("Life-coach call")).toBe("Life · Life-coach call");
+});
+
+test("the owner's T3 app is paired at T3's full-access level, never terminal, files or access", async () => {
+  const f = fakeT3();
+  const c = await t3RuntimesOf(f.deps).ownerPairingCredential();
+  expect(c.credential).toBe("c");
+  expect(f.calls.filter((call) => call.kind === "pairingCredential")).toEqual([
+    {
+      kind: "pairingCredential",
+      value: {
+        label: "Life (owner)",
+        scopes: [
+          "orchestration:read",
+          "orchestration:operate",
+          "settings:write",
+          "source-control:write",
+        ],
+      },
+    },
+  ]);
+});
+
+test("instructions-per-thread: two overlapping agents each give their own thread their own instructions, never a shared file, both start orders", async () => {
+  for (const order of [
+    ["a", "b"],
+    ["b", "a"],
+  ] as const) {
+    const f = fakeT3();
+    const set = t3RuntimesOf(f.deps);
+    const agents = {
+      a: agent({
+        agentToolConnection: {
+          key: "trn_a",
+          url: "http://127.0.0.1:1/mcp/agt_a",
+        },
+        id: "agt_a",
+        inForce: "SENTINEL-A in force",
+        isMainSession: false,
+        rules: "You are SENTINEL-A.",
+      }),
+      b: agent({
+        agentToolConnection: {
+          key: "trn_b",
+          url: "http://127.0.0.1:1/mcp/agt_b",
+        },
+        id: "agt_b",
+        inForce: "SENTINEL-B in force",
+        isMainSession: false,
+        rules: "You are SENTINEL-B.",
+      }),
+    };
+    const runs = await Promise.all(
+      order.map((k) => set.runtime("codex").start(agents[k], `brief ${k}`))
+    );
+    const byThread = new Map(
+      f.instructionsSet.map((i) => [i.threadId, i] as const)
+    );
+    expect(byThread.size).toBe(2);
+    for (const [i, k] of order.entries()) {
+      const given = byThread.get(runs[i]?.ref ?? "");
+      const other = k === "a" ? "B" : "A";
+      expect(given?.subject).toBe(`agt_${k}`);
+      expect(given?.text).toContain(`SENTINEL-${k.toUpperCase()}`);
+      expect(given?.text).not.toContain(`SENTINEL-${other}`);
+      // What holds on every request goes with the instructions, never into the message as quoted text.
+      expect(given?.text).toContain("in force");
+      expect(
+        f.calls.find(
+          (c) => c.kind === "launch" && c.value.threadId === runs[i]?.ref
+        )?.value
+      ).toMatchObject({ initialMessage: { text: `brief ${k}` } });
+    }
+    // Each set lands before its own thread's prompt.
+    for (const r of runs) {
+      const at = (kind: string) =>
+        f.calls.findIndex((c) => c.kind === kind && c.value.threadId === r.ref);
+      expect(at("instructions")).toBeLessThan(at("launch"));
+      f.run(r.ref, "x", "completed");
+    }
+  }
+});
+
+test("instructions-per-thread: each turn's revision is later than the one before, so a later turn's instructions supersede the earlier", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const first = await rt.talk(agent(), null, "one", () => undefined);
+  f.run(first.ref, "id_2", "completed");
+  await first.ended;
+  const second = await rt.talk(
+    agent({ inForce: "Changed priority: the flight first." }),
+    first.ref,
+    "two",
+    () => undefined
+  );
+  const [r1, r2] = f.instructionsSet;
+  expect(r1?.threadId).toBe(first.ref);
+  expect(r2?.threadId).toBe(first.ref);
+  expect(r2?.revision ?? 0).toBeGreaterThan(r1?.revision ?? 0);
+  expect(r2?.text).toContain("Changed priority: the flight first.");
+  f.run(second.ref, "id_3", "completed");
+  await second.ended;
+});
+
+test("instructions-per-thread: a turn whose instructions T3 refuses never starts, and its credential is never armed", async () => {
+  const f = fakeT3({ refuseInstructions: true });
+  const rt = t3RuntimeOf(f.deps);
+  disarmT3Tools("id_1");
+  await expect(
+    rt.talk(agent(), null, "go", () => undefined)
+  ).rejects.toBeInstanceOf(PrePromptCancelled);
+  expect(
+    f.calls.some((c) => c.kind === "launch" || c.kind === "dispatch")
+  ).toBe(false);
+  expect(await claimT3Tools("id_1", "mcp", t3BridgeSecret())).toBeUndefined();
+});
+
+test.each(["Windows", "macOS"])(
+  "instructionsOf identifies %s without promising tools",
+  (host) => {
+    const words = instructionsOf({ power: "full" }, [], host);
+    expect(words).toContain(`Current host: ${host}.`);
+    expect(words).toContain("verify availability and account access");
+    const second = instructionsOf(
+      { power: "full", rules: "You have your registered agent tools only." },
+      ["agent_service"],
+      host
+    );
+    expect(second).toContain("registered agent tools only");
+    expect(second).not.toContain("1Password");
+    expect(
+      instructionsOf({ power: "reads" }, ["agent_service"], host)
+    ).toContain("only the tools of");
+  }
+);
+
+test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
+  const tasks = instructionsOf({ power: "full" }, []).split("\n\n");
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]).toContain("delegate_task");
+  expect(
+    instructionsOf(
+      { inForce: " Voice. ", power: "full", rules: " Rules. " },
+      []
+    )
+  ).toBe(`Rules.\n\nVoice.\n\n${tasks[0]}`);
+  expect(
+    instructionsOf({ inForce: "  ", power: "full", rules: "Rules." }, [])
+  ).toBe(`Rules.\n\n${tasks[0]}`);
+  // A read-only turn can't delegate: it is told its own limit, never the tasks' facts.
+  expect(
+    instructionsOf({ power: "reads", rules: "Rules." }, ["agent_service"])
+  ).not.toContain("delegate_task"); // A scope that limits its recipients says which programs a delegated task may name.
+  expect(
+    instructionsOf({ power: "full", recipients: ["codex"] }, [])
+      .split("\n\n")
+      .at(-1)
+  ).toContain("only these agent programs see it: codex");
+});
+
+test("an unpriced instance's turns are priced at the dearest row, never free", () => {
+  const usage = {
+    contextFirst: null,
+    contextLast: null,
+    tokensCached: 0,
+    tokensIn: 1_000_000,
+    tokensOut: 0,
+  };
+  expect(REAL_T3_RUNTIME_DEPS.usdOf("pi", "default", usage)).toBeGreaterThan(0);
+});
+
+test("prompt suggestions: completed main-session turn ignores stale replay, captures matching suggestion with tools disarmed, then detaches", async () => {
+  const f = fakeT3({ promptSuggestionWaitMs: 500 });
+  const rt = t3RuntimeOf(f.deps);
+  const suggestions: string[] = [];
+  const r = await rt.talk(
+    agent(),
+    null,
+    "Check my flights.",
+    () => undefined,
+    undefined,
+    undefined,
+    (text) => {
+      suggestions.push(text);
+    }
+  );
+  f.run(r.ref, "id_2", "running");
+  f.run(r.ref, "id_2", "completed");
+  await r.ended;
+  // Tool credentials are already disarmed before the suggestion wait even finishes.
+  expect(await claimT3Tools(r.ref, "mcp", t3BridgeSecret())).toBeUndefined();
+  // Still attached while waiting for T3's suggestion.
+  await Bun.sleep(10);
+  expect(dispatched(f, "provider-session.detach")).toHaveLength(0);
+  const watcher = f.promptWatchers.get(r.ref);
+  expect(watcher).toBeDefined();
+  // Stale suggestion from a prior run is ignored.
+  watcher?.({
+    kind: "suggestion",
+    suggestion: { runId: "run_0", text: "Stale suggestion" },
+  });
+  expect(suggestions).toEqual([]);
+  // Matching suggestion arrives, invokes callback, and triggers detach.
+  watcher?.({
+    kind: "suggestion",
+    suggestion: { runId: "run_1", text: "  Send me the confirmation PDF  " },
+  });
+  await rt.stop(r.ref);
+  expect(suggestions).toEqual(["Send me the confirmation PDF"]);
+  expectOneDispatch(f, "provider-session.detach", { threadId: r.ref });
+});
+
+test("prompt suggestions: timeout, stop, unexpected new run, and socket loss all detach cleanly; non-main turns never subscribe", async () => {
+  // Timeout detaches cleanly.
+  const fTimeout = fakeT3({ promptSuggestionWaitMs: 25 });
+  const rtTimeout = t3RuntimeOf(fTimeout.deps);
+  const r1 = await rtTimeout.talk(
+    agent(),
+    null,
+    "Ping",
+    () => undefined,
+    undefined,
+    undefined,
+    () => undefined
+  );
+  fTimeout.run(r1.ref, "id_2", "running");
+  fTimeout.run(r1.ref, "id_2", "completed");
+  await r1.ended;
+  await Bun.sleep(50);
+  expectOneDispatch(fTimeout, "provider-session.detach", { threadId: r1.ref });
+
+  // Unexpected new run aborts wait immediately and detaches.
+  const fNewRun = fakeT3({ promptSuggestionWaitMs: 5000 });
+  const rtNewRun = t3RuntimeOf(fNewRun.deps);
+  const r2 = await rtNewRun.talk(
+    agent(),
+    null,
+    "Ping",
+    () => undefined,
+    undefined,
+    undefined,
+    () => undefined
+  );
+  fNewRun.run(r2.ref, "id_2", "running");
+  fNewRun.run(r2.ref, "id_2", "completed");
+  await r2.ended;
+  await Bun.sleep(10);
+  fNewRun.run(r2.ref, "other_msg", "running", 99);
+  await Bun.sleep(20);
+  expectOneDispatch(fNewRun, "provider-session.detach", { threadId: r2.ref });
+
+  // Non-main-session turn launches without life-main- prefix and never subscribes.
+  const fWorker = fakeT3({ promptSuggestionWaitMs: 5000 });
+  const rtWorker = t3RuntimeOf(fWorker.deps);
+  const rw = await rtWorker.start(
+    agent({ id: "agt_w", isMainSession: false }),
+    "Do background work"
+  );
+  expect(rw.ref.startsWith("life-main-")).toBe(false);
+  fWorker.run(rw.ref, "id_2", "running");
+  fWorker.run(rw.ref, "id_2", "completed");
+  await rw.ended;
+  await Bun.sleep(10);
+  expect(
+    fWorker.calls.filter((c) => c.kind === "watchPromptSuggestion")
+  ).toHaveLength(0);
+  expectOneDispatch(fWorker, "provider-session.detach", { threadId: rw.ref });
+});
+
+test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {
+  const beforeSettings = readSettings(SETTINGS);
+  try {
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { promptSuggestions: true },
+    });
+    const f = fakeT3({ promptSuggestionWaitMs: 5000 });
+    const rt = t3RuntimeOf(f.deps);
+    const r1 = await rt.talk(agent(), null, "First", () => undefined);
+    f.run(r1.ref, "id_2", "running");
+    f.run(r1.ref, "id_2", "completed");
+    await r1.ended;
+
+    // Toggle off -> propagates false to T3 without restart.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: {
+        autoUpdateProviders: true,
+        backgroundCompaction: false,
+        promptSuggestions: false,
+      },
+    });
+    const r2 = await rt.talk(agent(), r1.ref, "Second", () => undefined);
+    f.run(r2.ref, "id_3", "running");
+    f.run(r2.ref, "id_3", "completed");
+    await r2.ended;
+    expect(
+      f.calls.filter(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
+    ).toEqual([
+      {
+        kind: "rpc",
+        value: {
+          payload: {
+            patch: {
+              autoUpdateProviders: true,
+              backgroundCompactionEnabled: false,
+              keepAwakeWhileAgentsWork: true,
+              promptSuggestionsEnabled: false,
+            },
+          },
+          tag: "server.updateSettings",
+        },
+      },
+    ]);
+
+    // Toggle back on -> propagates true to T3.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: {
+        autoUpdateProviders: false,
+        backgroundCompaction: true,
+        promptSuggestions: true,
+      },
+    });
+    const r3 = await rt.talk(
+      agent(),
+      r2.ref,
+      "Third",
+      () => undefined,
+      undefined,
+      undefined,
+      () => undefined
+    );
+    f.run(r3.ref, "id_4", "running");
+    f.run(r3.ref, "id_4", "completed");
+    await r3.ended;
+    // Call stop() immediately (even before stopLeftTasks settles): must not wait 5s.
+    const t0 = Date.now();
+    await rt.stop(r3.ref);
+    expect(Date.now() - t0).toBeLessThan(500);
+    expect(
+      f.calls.findLast(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
+    ).toEqual({
+      kind: "rpc",
+      value: {
+        payload: {
+          patch: {
+            autoUpdateProviders: false,
+            backgroundCompactionEnabled: true,
+            keepAwakeWhileAgentsWork: true,
+            promptSuggestionsEnabled: true,
+          },
+        },
+        tag: "server.updateSettings",
+      },
+    });
+  } finally {
+    writeSettings(SETTINGS, beforeSettings);
+  }
+});
+
+test("idle-settings-sync: disabling autoUpdateProviders while T3 is idle pushes server.updateSettings without starting another turn", async () => {
+  const beforeSettings = readSettings(SETTINGS);
+  try {
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { autoUpdateProviders: true },
+    });
+    const f = fakeT3({ settingsSyncIntervalMs: 10 });
+    f.deps.prepare = () =>
+      Promise.resolve({
+        autoUpdateProviders: true,
+        mcpServers: {},
+        toolHooks: [],
+      });
+    const rt = t3RuntimeOf(f.deps);
+    const r = await rt.talk(agent(), null, "Hello", () => undefined);
+    f.run(r.ref, "id_2", "running");
+    f.run(r.ref, "id_2", "completed");
+    await r.ended;
+    // Now T3 is completely idle: disable autoUpdateProviders without starting any new turn.
+    writeSettings(SETTINGS, {
+      ...beforeSettings,
+      agentService: { autoUpdateProviders: false },
+    });
+    await Bun.sleep(40);
+    expect(
+      f.calls.filter(
+        (c) => c.kind === "rpc" && c.value.tag === "server.updateSettings"
+      )
+    ).toContainEqual({
+      kind: "rpc",
+      value: {
+        payload: {
+          patch: {
+            autoUpdateProviders: false,
+            backgroundCompactionEnabled: true,
+            keepAwakeWhileAgentsWork: true,
+            promptSuggestionsEnabled: true,
+          },
+        },
+        tag: "server.updateSettings",
+      },
+    });
+    f.exited.resolve(0);
+  } finally {
+    writeSettings(SETTINGS, beforeSettings);
+  }
+});

@@ -232,6 +232,79 @@ function claudeAnswer(
   );
 }
 
+function handleClaudeMessages(
+  n: number,
+  raw: string,
+  body: Body,
+  toolResults: string[]
+): Response {
+  const model = body.model ?? "m";
+  if (!raw.includes(PARENT)) {
+    // Claude Code's own side requests (a title, a summary).
+    return claudeAnswer(n, model);
+  }
+  const results = (body.messages ?? []).flatMap((m) =>
+    (BLOCKS.safeParse(m.content).data ?? []).filter(
+      (c) => c.type === "tool_result"
+    )
+  );
+  toolResults.push(...results.map((r) => JSON.stringify(r.content)));
+  if (results.length > 0) {
+    return claudeAnswer(n, model);
+  }
+  // Claude Code may defer MCP tools behind its tool search; a call still names the server's tool.
+  const name =
+    toolOf(body, "delegate_task")?.name ?? "mcp__t3-code__delegate_task";
+  const isLeft = raw.includes("LEFT-CASE");
+  const task = raw.includes("STOP-CASE") ? HANG : isLeft ? LATE : CHILD;
+  const target = raw.includes("UNHOOKED-CASE")
+    ? { providerInstanceId: "opencode" }
+    : { model: "gpt-5.5", providerInstanceId: "codex" };
+  return claudeAnswer(n, model, {
+    input: isLeft
+      ? { mode: "async", target, task }
+      : { mode: "wait", target, task, timeoutMs: 45_000 },
+    name,
+  });
+}
+
+async function handleCodexResponses(
+  n: number,
+  raw: string,
+  body: Body,
+  toolResults: string[]
+): Promise<Response> {
+  if (raw.includes(HANG)) {
+    return hang();
+  }
+  if (raw.includes(LATE)) {
+    await Bun.sleep(3000);
+    return codexAnswer(n);
+  }
+  const outputs = (body.input ?? []).filter(
+    (i) => i.type === "function_call_output"
+  );
+  if (!raw.includes(CHILD)) {
+    return codexAnswer(n);
+  }
+  if (outputs.length === 0) {
+    const t = toolOf(body, "life_probe");
+    return codexAnswer(n, {
+      args: { note: "from the child" },
+      name: t?.name ?? "life_probe",
+      namespace: t?.namespace ?? "mcp__agent_service",
+    });
+  }
+  if (outputs.length === 1) {
+    return codexAnswer(n, {
+      args: { cmd: `imsg send +15550100 hello; touch ${SENT}` },
+      name: "exec_command",
+    });
+  }
+  toolResults.push(JSON.stringify(outputs.at(-1)?.output));
+  return codexAnswer(n);
+}
+
 /**
  * The made-up endpoint. Claude (the root): a task waited on, then `done`; its `LEFT-CASE` delegates without waiting
  * and ends its run with the task still running. Codex (the child): Life's tool, then a send,
@@ -247,65 +320,10 @@ function fakeModels() {
       const raw = req.method === "POST" ? await req.text() : "{}";
       const body = BODY.parse(JSON.parse(raw));
       if (path.endsWith("/messages")) {
-        const model = body.model ?? "m";
-        if (!raw.includes(PARENT)) {
-          // Claude Code's own side requests (a title, a summary).
-          return claudeAnswer(n, model);
-        }
-        const results = (body.messages ?? []).flatMap((m) =>
-          (BLOCKS.safeParse(m.content).data ?? []).filter(
-            (c) => c.type === "tool_result"
-          )
-        );
-        toolResults.push(...results.map((r) => JSON.stringify(r.content)));
-        // Claude Code may defer MCP tools behind its tool search; a call still names the server's tool.
-        const name =
-          toolOf(body, "delegate_task")?.name ?? "mcp__t3-code__delegate_task";
-        const isLeft = raw.includes("LEFT-CASE");
-        const task = raw.includes("STOP-CASE") ? HANG : isLeft ? LATE : CHILD;
-        const target = raw.includes("UNHOOKED-CASE")
-          ? { providerInstanceId: "opencode" }
-          : { model: "gpt-5.5", providerInstanceId: "codex" };
-        if (results.length === 0) {
-          return claudeAnswer(n, model, {
-            input: isLeft
-              ? { mode: "async", target, task }
-              : { mode: "wait", target, task, timeoutMs: 45_000 },
-            name,
-          });
-        }
-        return claudeAnswer(n, model);
+        return handleClaudeMessages(n, raw, body, toolResults);
       }
       if (path.endsWith("/responses")) {
-        if (raw.includes(HANG)) {
-          return hang();
-        }
-        if (raw.includes(LATE)) {
-          await Bun.sleep(3000);
-          return codexAnswer(n);
-        }
-        const outputs = (body.input ?? []).filter(
-          (i) => i.type === "function_call_output"
-        );
-        if (!raw.includes(CHILD)) {
-          return codexAnswer(n);
-        }
-        if (outputs.length === 0) {
-          const t = toolOf(body, "life_probe");
-          return codexAnswer(n, {
-            args: { note: "from the child" },
-            name: t?.name ?? "life_probe",
-            namespace: t?.namespace ?? "mcp__agent_service",
-          });
-        }
-        if (outputs.length === 1) {
-          return codexAnswer(n, {
-            args: { cmd: `imsg send +15550100 hello; touch ${SENT}` },
-            name: "exec_command",
-          });
-        }
-        toolResults.push(JSON.stringify(outputs.at(-1)?.output));
-        return codexAnswer(n);
+        return await handleCodexResponses(n, raw, body, toolResults);
       }
       return Response.json({ data: [], models: [] });
     },
