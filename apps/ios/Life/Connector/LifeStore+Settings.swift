@@ -99,11 +99,11 @@ extension LifeStore {
         if let why = whyOutOfReach { return why }
         do {
             let challenge = try await api.readUnlockChallenge()
-            guard let message = HostUnlock.messageOf(challenge) else { return "Your Mac sent a challenge Life can’t read." }
+            guard let message = HostUnlock.messageOf(challenge) else { return "Your computer sent a challenge Life can’t read." }
             let signature = try await Task.detached { try UnlockKey.sign(message) }.value
             let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
             await refreshSettings()
-            return done.unlocked ? nil : "Your Mac stayed locked."
+            return done.unlocked ? nil : "Your computer stayed locked."
         } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
             return nil
         } catch {

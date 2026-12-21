@@ -4,12 +4,12 @@
 // calls, so nothing here is the boundary. One admin prompt installs a root helper, the plug-in and a sudoers rule for
 // exactly three verbs (`challenge`, `grant`, `repair`); a second removes them. macOS only.
 
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 
 import { readJson, writeJson } from "../../core/files";
+import { sha256Hex } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { permissionsHelperPath } from "../../core/platform";
 import { exec } from "../../core/proc";
@@ -32,10 +32,8 @@ export const publicKeyOf = (hex: string) =>
 /** A key's short code, the same on his phone and in macOS' password prompt (pure): "4821-77". */
 export const shortCodeOf = (keyHex: string) => {
   const n =
-    createHash("sha256")
-      .update(Buffer.from(keyHex, "hex"))
-      .digest()
-      .readUInt32BE(0) % 1_000_000;
+    Number.parseInt(sha256Hex(Buffer.from(keyHex, "hex")).slice(0, 8), 16) %
+    1_000_000;
   const digits = String(n).padStart(6, "0");
   return `${digits.slice(0, 4)}-${digits.slice(4)}`;
 };

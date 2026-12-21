@@ -184,12 +184,14 @@ const MAC_EXCEPTIONS: Record<string, RegExp> = {
 };
 
 /** A Mac source's broken rules: Life's answers are decoded only in `LifeAppWire` (each shape pinned by a fixture), and
- * processes run only through the helper (`Helper.swift`). `LifeEventKit` is a helper of Life's, not the app. */
+ * processes run only through the helper (`Helper.swift`). `LifeEventKit` and `LifeUnlock` are helpers of Life's, not the app. */
 export function macRulesBrokenIn(file: string, text: string) {
   if (
     !file.startsWith(MAC_SOURCES) ||
     file.startsWith(`${MAC_SOURCES}LifeAppWire/`) ||
-    file.startsWith(`${MAC_SOURCES}LifeEventKit/`)
+    file.startsWith(`${MAC_SOURCES}LifeEventKit/`) ||
+    // Unlock's root helper, its own executable run by sudo: it runs `security` and `codesign` itself.
+    file.startsWith(`${MAC_SOURCES}LifeUnlock/`)
   ) {
     return [];
   }

@@ -202,7 +202,10 @@ await Promise.all([
 const buildUnlockPlugin = async (): Promise<void> => {
   const plugin = join(helpers, "LifeUnlock.bundle");
   await mkdir(join(plugin, "Contents", "MacOS"), { recursive: true });
-  await cp(join(MAC, "unlock", "Info.plist"), join(plugin, "Contents", "Info.plist"));
+  await cp(
+    join(MAC, "unlock", "Info.plist"),
+    join(plugin, "Contents", "Info.plist")
+  );
   await run([
     "clang",
     "-fobjc-arc",

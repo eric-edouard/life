@@ -25,25 +25,25 @@ struct HostUnlockRows: View {
         case .noEnclave:
             Row(title: "Needs an iPhone with Face ID", detail: nil) { EmptyView() }
         case .broken:
-            Row(title: "Needs a fix on your Mac", detail: "Open Life on your Mac to repair it") { EmptyView() }
+            Row(title: "Needs a fix on your computer", detail: "Open Life on your computer to repair it") { EmptyView() }
                 .foregroundStyle(Palette.flag)
         case .sendKey:
-            Row(title: "Use this iPhone", detail: "Then approve it on your Mac") {
+            Row(title: "Use this iPhone", detail: "Then approve it on your computer") {
                 RowButton(title: "Set up", isBusy: isBusy) { run { await life.sendUnlockKey() } }
                     .accessibilityIdentifier("host.unlock.setUp")
             }
         case .approveOnMac(let code):
-            Row(title: "Approve on your Mac", detail: "Its password prompt shows \(code). Check it matches.") {
+            Row(title: "Approve on your computer", detail: "Its password prompt shows \(code). Check it matches.") {
                 EmptyView()
             }
         case .otherKey:
-            Row(title: "Your Mac trusts another key", detail: "Not this iPhone’s. Set up again if it should be.") {
+            Row(title: "Your computer trusts another key", detail: "Not this iPhone’s. Set up again if it should be.") {
                 RowButton(title: "Set up", isBusy: isBusy) { run { await life.sendUnlockKey() } }
                     .accessibilityIdentifier("host.unlock.setUp")
             }
             .foregroundStyle(Palette.flag)
         case .ready(let isLocked):
-            Row(title: "Unlock now", detail: isLocked ? "Your Mac is locked" : "Your Mac is unlocked") {
+            Row(title: "Unlock now", detail: isLocked ? "Your computer is locked" : "Your computer is unlocked") {
                 RowButton(title: "Unlock", isBusy: isBusy) { run { await life.unlockHost() } }
                     .disabled(!isLocked)
                     .accessibilityIdentifier("host.unlock.now")

@@ -39,7 +39,7 @@ enum UnlockKey {
     /// His signature of the Mac's challenge: Face ID asks first, then the enclave signs (DER).
     static func sign(_ message: Data) throws -> Data {
         let context = LAContext()
-        context.localizedReason = "Unlock your Mac"
+        context.localizedReason = "Unlock your computer"
         guard let wrapped = Keychain.app.read(account).flatMap({ Data(base64Encoded: $0) }) else {
             throw CocoaError(.fileReadNoSuchFile)
         }
