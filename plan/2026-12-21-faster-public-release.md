@@ -3,7 +3,7 @@
 Created: 21 Dec 2026
 Updated: 21 Dec 2026
 Branch: t3/speed-up-release-pipeline
-PRs: none yet
+PRs: #4308, #4312, #4314 (merged on main 21 Dec)
 
 ## Objective
 
@@ -106,13 +106,19 @@ appears (none expected: GitHub's cache service is already in use).
 ## Milestones
 
 - [x] Plan review · M0
-- [ ] Owner choice on cached intermediates (R1) · M0b
-- [ ] Release CI: warm cache, Windows T3, phase timings · M1
+- [x] Owner choice on cached intermediates (R1) · M0b
+- [x] Release CI: warm cache, Windows T3, phase timings · M1
 - [ ] iOS at approved tag and "release" approval · M2
 - [ ] Rehearsal measured · M3
 - [ ] Next real release measured end to end · M4
 
 ## Next safe action
+
+M3 waits for a promotion that carries #4308, #4312 and #4314 into `production`: a rehearsal runs production's own
+release.yml. The warm-up re-runs on every production move. Then dispatch `release.yml` from `production` with a version
+above the latest release and read the cache hit and the phase timings.
+
+Earlier:
 
 Independent plan review, then two builders in parallel: M1 (workflows and `release.ts`) and M2 (`testflight-delivery.ts`,
 `promote.sh` and docs).
