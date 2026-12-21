@@ -16,6 +16,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { askTimingOf } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
+import * as reporting from "../../core/developer-reporting";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import * as lifeLog from "../../core/log";
 import { setSettings } from "../../core/settings";
@@ -341,6 +342,9 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
   try {
     const ids = (
       ["notYou", "voiceUnknown", "noRequest", "wordsFailed"] as const
@@ -385,7 +389,16 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
         "entryEnded" in state.phase ? state.phase.entryEnded.line : null
       )
     ).toEqual(ids.map(([why]) => MARKED_WAKE_ENDS[why]));
+    expect(reports).toHaveBeenCalledTimes(3);
+    expect(new Set(reports.mock.calls.map(([, event]) => event))).toEqual(
+      new Set([
+        "wake_no_request",
+        "wake_transcript_failed",
+        "wake_voice_unverified",
+      ])
+    );
   } finally {
+    reports.mockRestore();
     pushes.mockRestore();
     heyLife.mockRestore();
   }

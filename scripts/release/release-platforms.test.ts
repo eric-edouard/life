@@ -21,6 +21,8 @@ test("select only the platforms that consume each input", () => {
       ".github/workflows/release.yml",
       "apps/push-relay/image/bun.lock",
       "scripts/release/release-assets.ts",
+      "scripts/release/release-cut-state.ts",
+      "scripts/release/release-cut-fixture.ts",
       "scripts/release/test-support/testflight-delivery-fixture.ts",
       "scripts/release/release-platforms.ts",
       "scripts/packaging/check-windows-install.ps1",
