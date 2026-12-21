@@ -7,7 +7,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
-import { notifyArgs } from "../../core/platform";
+import { isMac, notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
@@ -32,6 +32,7 @@ import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { hostPlatform } from "../platform/host-platform";
+import { readUnlock } from "../platform/unlock-mac";
 import { effectiveVoiceTranscriberOf } from "./computer";
 import { readAccessNow } from "./mac-access";
 
@@ -122,7 +123,7 @@ export async function readMacStepStatuses(
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
-  const [integrations, access, backup, power] = await Promise.all([
+  const [integrations, access, backup, power, unlock] = await Promise.all([
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
@@ -136,6 +137,9 @@ export async function readMacStepStatuses(
       : ("needed" as const),
     needs((s): boolean => s.id === "power")
       ? hostPlatform.power.read()
+      : undefined,
+    needs((s): boolean => s.id === "unlock") && isMac
+      ? readUnlock()
       : undefined,
   ]);
   const stateOf = (id: string) =>
@@ -162,6 +166,15 @@ export async function readMacStepStatuses(
       }
       case "power": {
         return power?.isGranted === true ? "done" : "needed";
+      }
+      case "unlock": {
+        // Half installed (our rule without the rest) is broken whatever the switch says; else needed while his switch
+        // and the Mac disagree: on and not installed, or off and still installed.
+        if (unlock?.hasRule === true && !unlock.isInstalled) {
+          return "broken";
+        }
+        const isWanted = currentSettings.host?.unlockFromPhone === true;
+        return isWanted === (unlock?.isInstalled === true) ? "done" : "needed";
       }
       case "reach": {
         return connector ? "done" : "needed";

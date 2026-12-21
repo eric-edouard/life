@@ -1,0 +1,159 @@
+// Life's root helper for unlocking his Mac from his phone (plan/2026-12-21-your-host-and-your-data.md, Part 4),
+// installed root-owned at /Library/PrivilegedHelperTools/app.life.unlock by his one admin prompt. His user may run
+// exactly `challenge`, `grant` and `repair` through sudo. None of them can unlock without his phone's signature: the
+// lock-screen plug-in checks that. It runs nothing by name and takes no argument but its verb; a grant comes on stdin, hex.
+import CoreGraphics
+import Foundation
+import IOKit
+import IOKit.pwr_mgt
+import Security
+import UnlockRules
+
+let dir = "/var/db/LifeUnlock"
+let bundle = "/Library/Security/SecurityAgentPlugins/LifeUnlock.bundle"
+let right = "system.login.screensaver"
+
+func answer(_ json: [String: Any], code: Int32 = 0) -> Never {
+    if let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]) {
+        FileHandle.standardOutput.write(data + Data("\n".utf8))
+    }
+    exit(code)
+}
+
+func refuse(_ why: String) -> Never { answer(["refused": why], code: 1) }
+
+/// A root-owned file anyone may read, written whole (rename), so the plug-in never reads half of one.
+func writeRootFile(_ name: String, _ data: Data) -> Bool {
+    let path = "\(dir)/\(name)", tmp = "\(dir)/.\(name).tmp"
+    guard FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: 0o644]) else {
+        return false
+    }
+    return rename(tmp, path) == 0
+}
+
+func hostUUID() -> Data? {
+    var u = [UInt8](repeating: 0, count: 16)
+    var t = timespec(tv_sec: 0, tv_nsec: 0)
+    return gethostuuid(&u, &t) == 0 ? Data(u) : nil
+}
+
+/// Whether the console session's screen is locked now.
+func isLocked() -> Bool {
+    let root = IORegistryGetRootEntry(kIOMainPortDefault)
+    defer { IOObjectRelease(root) }
+    let users =
+        IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?
+        .takeRetainedValue() as? [[String: Any]] ?? []
+    return users.contains { ($0["CGSSessionScreenIsLocked"] as? Bool) == true }
+}
+
+func key(_ code: CGKeyCode) {
+    for down in [true, false] {
+        CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: code, keyDown: down)?
+            .post(tap: .cghidEventTap)
+        usleep(40_000)
+    }
+}
+
+/// Wakes the display, reveals the password field and submits it empty: Apple's rule refuses, ours reads the grant.
+func pressAtLockScreen() {
+    var id = IOPMAssertionID(0)
+    _ = IOPMAssertionDeclareUserActivity("Life unlock" as CFString, kIOPMUserActiveLocal, &id)
+    sleep(1)
+    key(56)  // shift: wakes the lock screen
+    sleep(1)
+    key(56)  // shift: shows the password field
+    usleep(500_000)
+    key(36)  // return
+}
+
+func readRight() -> [String: Any]? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+    p.arguments = ["authorizationdb", "read", right]
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return nil }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    guard p.terminationStatus == 0 else { return nil }
+    return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+}
+
+func writeRight(_ value: [String: Any]) -> Bool {
+    guard let data = try? PropertyListSerialization.data(fromPropertyList: value, format: .xml, options: 0) else {
+        return false
+    }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+    p.arguments = ["authorizationdb", "write", right]
+    let input = Pipe()
+    p.standardInput = input
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return false }
+    input.fileHandleForWriting.write(data)
+    try? input.fileHandleForWriting.close()
+    p.waitUntilExit()
+    return p.terminationStatus == 0
+}
+
+func isBundleSound() -> Bool {
+    guard FileManager.default.fileExists(atPath: "\(bundle)/Contents/MacOS/LifeUnlock") else { return false }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    p.arguments = ["--verify", "--strict", bundle]
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    guard (try? p.run()) != nil else { return false }
+    p.waitUntilExit()
+    return p.terminationStatus == 0
+}
+
+guard getuid() == 0 || geteuid() == 0 else { refuse("run through sudo") }
+guard let verb = UnlockRules.verbOf(CommandLine.arguments) else { refuse("takes one verb") }
+
+switch verb {
+case .challenge:
+    var nonce = [UInt8](repeating: 0, count: 32)
+    guard SecRandomCopyBytes(kSecRandomDefault, nonce.count, &nonce) == errSecSuccess, let host = hostUUID(),
+        writeRootFile("challenge", Data(nonce))
+    else { refuse("no challenge written") }
+    answer(["host": UnlockRules.hexOf(host), "nonce": UnlockRules.hexOf(Data(nonce))])
+case .grant:
+    let input = FileHandle.standardInput.readData(ofLength: UnlockRules.maxGrantInput)
+    guard let grant = UnlockRules.grantOf(input) else { refuse("not a signature") }
+    guard isLocked() else { refuse("the screen is not locked") }
+    guard writeRootFile("grant", grant) else { refuse("no grant written") }
+    pressAtLockScreen()
+    var unlocked = false
+    for _ in 0..<10 where !unlocked {
+        usleep(500_000)
+        unlocked = !isLocked()
+    }
+    // Whatever happened, nothing usable stays behind for the next Return at the keyboard.
+    unlink("\(dir)/grant")
+    unlink("\(dir)/challenge")
+    answer(["unlocked": unlocked])
+case .install:
+    guard let now = readRight(), writeRight(UnlockRules.rightWithOurs(now)),
+        (readRight()?["rule"] as? [String])?.last == UnlockRules.rule
+    else { refuse("couldn't add the rule") }
+    answer(["installed": true])
+case .remove:
+    guard let now = readRight() else { refuse("couldn't read the lock screen's right") }
+    if let without = UnlockRules.rightWithoutOurs(now) {
+        guard writeRight(without), readRight().flatMap(UnlockRules.rightWithoutOurs) == nil else {
+            refuse("couldn't remove the rule")
+        }
+    }
+    answer(["removed": true])
+case .repair:
+    guard let now = readRight() else { refuse("couldn't read the lock screen's right") }
+    guard UnlockRules.isDangerous(right: now, isBundleSound: isBundleSound()),
+        let fixed = UnlockRules.rightWithoutOurs(now)
+    else { answer(["repaired": false]) }
+    guard writeRight(fixed) else { refuse("couldn't write the lock screen's right") }
+    answer(["repaired": true])
+}

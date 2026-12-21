@@ -17,6 +17,7 @@ let package = Package(
         .executable(name: "LifeRecovery", targets: ["LifeRecovery"]),
         .executable(name: "LifeApp", targets: ["LifeApp"]),
         .executable(name: "life-eventkit", targets: ["LifeEventKit"]),
+        .executable(name: "life-unlock", targets: ["LifeUnlock"]),
     ],
     dependencies: [.package(path: "../ios/LifeWire")],
     targets: [
@@ -54,5 +55,12 @@ let package = Package(
             swiftSettings: kSettings),
         // A one-shot command on the main actor; EventKit's and the access prompts' async APIs are awaited in turn.
         .executableTarget(name: "LifeEventKit", path: "Sources/LifeEventKit", swiftSettings: kSettings),
+        // The root helper for unlocking his Mac from his phone (copied root-owned by his admin prompt), and its rules.
+        .target(name: "UnlockRules", path: "Sources/UnlockRules", swiftSettings: kSettings),
+        .executableTarget(
+            name: "LifeUnlock", dependencies: ["UnlockRules"], path: "Sources/LifeUnlock", swiftSettings: kSettings),
+        .testTarget(
+            name: "UnlockRulesTests", dependencies: ["UnlockRules"], path: "Tests/UnlockRulesTests",
+            swiftSettings: kSettings),
     ]
 )

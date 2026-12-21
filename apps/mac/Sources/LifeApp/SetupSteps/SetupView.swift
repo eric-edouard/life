@@ -52,6 +52,7 @@ struct SetupView: View {
             case .pair: PairStep(setup: setup)
             case .address: AddressStep(setup: setup)
             case .agents: AgentsStep(setup: setup)
+            case .unlock: UnlockStep(setup: setup)
             }
         }
     }

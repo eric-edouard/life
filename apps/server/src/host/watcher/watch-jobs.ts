@@ -2,7 +2,7 @@ import { clock, HOUR, isMeasuredCopy, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { TEST } from "../../core/paths";
-import { isOwnLife } from "../../core/platform";
+import { isMac, isOwnLife } from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
 import { recordSignIns } from "../../memory/owner-requests/fix-owner-requests";
 import { writePersonPictures } from "../../memory/people/person-pictures";
@@ -30,6 +30,7 @@ import {
 import { sweepDraftFiles } from "../owner-requests/draft-files";
 import { hostPlatform } from "../platform/host-platform";
 import { reconcileNeverSleep } from "../platform/never-sleep";
+import { repairUnlockIfNeeded } from "../platform/unlock-mac";
 import {
   ensureEmbedderModel,
   isEmbedderModelDisabled,
@@ -301,6 +302,12 @@ const WATCH_JOB_DEFINITIONS: {
     every: MIN,
     name: "watch.never-sleep",
     run: () => (isOwnLife() && !TEST ? reconcileNeverSleep() : undefined),
+  },
+  {
+    every: MIN,
+    // Our lock-screen rule without its plug-in would let an empty password in: checked every minute, whatever the switch.
+    name: "watch.unlock-repair",
+    run: () => (isMac && !TEST ? repairUnlockIfNeeded() : undefined),
   },
   {
     every: MIN,

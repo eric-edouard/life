@@ -192,13 +192,16 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   const ids = messaging.macSteps?.map((s) => s.id);
   expect(ids).not.toContain("network:line");
   expect(ids).toContain("network:telegram");
-  // Never sleep's live line pinned too: a laptop on power, held.
+  // Never sleep's live line pinned too: a laptop on power, held; and Unlock from iPhone installed, the Mac unlocked.
   const whole = await readSettingsView({}, steady, undefined, () =>
     Promise.resolve({
-      battery: 80,
-      isHeld: true,
-      isOnBattery: false,
-      state: "on",
+      hostPower: { battery: 80, isHeld: true, isOnBattery: false, state: "on" },
+      hostUnlock: {
+        hasRule: true,
+        isInstalled: true,
+        isLocked: false,
+        trustedCode: "4821-77",
+      },
     })
   );
   // The tests' connector has a web address: the read names where an assistant adds Life.

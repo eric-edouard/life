@@ -87,6 +87,9 @@ public final class Setup {
     public internal(set) var neverSleepAnswered: Bool?
     public var keepsAwake = true
     public internal(set) var grantingNeverSleep = false
+    /// Unlock from iPhone: his phone's switch, and whether its admin prompt is up.
+    public internal(set) var unlockWanted = false
+    public internal(set) var changingUnlock = false
     // Step 8: the copy.
     public internal(set) var folders: [CloudFolder] = []
     public internal(set) var folder: CloudFolder?
@@ -275,6 +278,7 @@ public final class Setup {
         configuredEngine = read.engine
         sources = read.sources ?? []
         neverSleepAnswered = read.host?.neverSleep
+        unlockWanted = read.host?.unlockFromPhone == true
         if refreshVoice && becameReady {
             await refreshVoiceConfiguration()
         }
@@ -401,7 +405,7 @@ public final class Setup {
         case .backup: return hasBackup && backupKey == nil
         case .address: return address.shown == nil
         // Only ever opened from outside (a Mac step, the menu): never a step of the first setup.
-        case .agents: return true
+        case .agents, .unlock: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

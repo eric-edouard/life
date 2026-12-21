@@ -16,6 +16,7 @@ public enum SetupStep: String, Sendable {
     case pair
     case address
     case agents
+    case unlock
 
     /// The steps in the order he meets them.
     public static func ordered(_ catalog: SetupCatalog) -> [SetupStep] {

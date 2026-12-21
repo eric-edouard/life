@@ -7,6 +7,7 @@ import {
 import { SECOND } from "../../core/clock";
 import { gogJson } from "../../core/gog";
 import { isOn, off } from "../../core/outputs";
+import { isMac } from "../../core/platform";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
@@ -65,6 +66,7 @@ import { connectorOrigin, isLoopbackOrigin } from "../connector/connector-http";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { readHostPower } from "../platform/never-sleep";
+import { readUnlock } from "../platform/unlock-mac";
 import {
   cancelEmbedderModelDownload,
   retryEmbedderModelDownload,
@@ -632,8 +634,14 @@ export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
   windows = hostPlatform.windows,
-  readPower: () => Promise<unknown> = () =>
-    readHostPower(hostPlatformFor(windows).power)
+  readHost: () => Promise<{
+    hostPower: unknown;
+    hostUnlock?: unknown;
+  }> = async () => ({
+    hostPower: await readHostPower(hostPlatformFor(windows).power),
+    // Unlock from iPhone is a Mac's alone.
+    ...(isMac && !windows ? { hostUnlock: await readUnlock() } : {}),
+  })
 ) {
   const platform = hostPlatformFor(windows);
   const { words } = platform;
@@ -756,7 +764,7 @@ export async function readSettingsView(
     }),
     ...(includes("profile") && { profile: readProfile() }),
     // What never sleep is doing now (Your Mac / Your PC's live line).
-    ...(includes("host") && { hostPower: await readPower() }),
+    ...(includes("host") && (await readHost())),
     sections: SETTING_SECTIONS.filter(
       (s) =>
         defs.some((d) => d.section === s.id) ||

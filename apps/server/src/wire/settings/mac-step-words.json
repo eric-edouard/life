@@ -24,6 +24,10 @@
       "label": "Never sleep setup",
       "caption": "Lets Life keep your computer awake with its lid closed"
     },
+    "unlock": {
+      "label": "Unlock from iPhone setup",
+      "caption": "Your Mac's password once, to let your iPhone unlock it with Face ID"
+    },
     "pair": {
       "label": "Pair an app",
       "caption": "Shows a code to connect another phone or app"

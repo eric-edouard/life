@@ -33,6 +33,8 @@ public struct SetupSettings: Decodable, Sendable {
 
     public struct Host: Decodable, Sendable {
         public let neverSleep: Bool?
+        /// Unlock from iPhone, as his phone set it.
+        public let unlockFromPhone: Bool?
     }
 }
 
@@ -180,3 +182,9 @@ public struct AgentSignIn: Decodable, Sendable, Equatable {
 
 /// `life settings never-sleep grant`'s answer: whether macOS' admin rule for never sleep is in place.
 public struct NeverSleepGranted: Decodable, Sendable { public let granted: Bool }
+
+/// `life settings unlock install|remove`'s answer: whether his admin prompt went through.
+public struct UnlockAnswer: Decodable, Sendable {
+    public let installed: Bool?
+    public let removed: Bool?
+}

@@ -1,0 +1,70 @@
+import Foundation
+
+/// The root helper's rules, pure: what it accepts and how it edits the lock screen's right
+/// (plan/2026-12-21-your-host-and-your-data.md, Part 4).
+public enum UnlockRules {
+    /// Our rule's name in the authorization database.
+    public static let rule = "app.life.unlock"
+    /// Apple's own password rule: it always stays, and always runs before ours.
+    public static let passwordRule = "use-login-window-ui"
+    /// A grant is one DER ECDSA P-256 signature: never longer than this.
+    public static let maxGrant = 128
+
+    /// Its verbs, each with no argument. `sudo` lets his user run only `challenge`, `grant` and `repair`; `install` and
+    /// `remove` run only inside his admin prompt's root script.
+    public enum Verb: String, CaseIterable, Sendable {
+        case challenge, grant, install, remove, repair
+    }
+
+    /// The right with our rule after every other (Apple's password rule first, so ours can never block it) and
+    /// `k-of-n` 1, so one rule allowing is enough; unchanged rules stay as they are.
+    public static func rightWithOurs(_ right: [String: Any]) -> [String: Any] {
+        var out = right
+        let rules = (right["rule"] as? [String]) ?? [passwordRule]
+        out["rule"] = rules.contains(rule) ? rules : rules + [rule]
+        out["k-of-n"] = 1
+        return out
+    }
+
+    /// The verb a command line names, only with exactly one argument.
+    public static func verbOf(_ arguments: [String]) -> Verb? {
+        arguments.count == 2 ? Verb(rawValue: arguments[1]) : nil
+    }
+
+    /// Most stdin a grant takes: its hex and a line end.
+    public static let maxGrantInput = maxGrant * 2 + 1
+
+    /// A grant read from stdin as hex: a DER signature's plausible size, else nil.
+    public static func grantOf(_ input: Data) -> Data? {
+        let hex = String(decoding: input, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard hex.count.isMultiple(of: 2), hex.allSatisfy(\.isHexDigit) else { return nil }
+        var bytes = [UInt8]()
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            index = next
+        }
+        return (8...maxGrant).contains(bytes.count) && bytes.first == 0x30 ? Data(bytes) : nil
+    }
+
+    /// The right without our rule, `k-of-n` dropped once only one rule remains; nil when ours isn't in it.
+    public static func rightWithoutOurs(_ right: [String: Any]) -> [String: Any]? {
+        guard let rules = right["rule"] as? [String], rules.contains(rule) else { return nil }
+        var out = right
+        let kept = rules.filter { $0 != rule }
+        out["rule"] = kept
+        if kept.count <= 1 { out.removeValue(forKey: "k-of-n") }
+        return out
+    }
+
+    /// Whether the dangerous state holds: our rule is in the right while its plug-in can't load (a missing or broken
+    /// bundle makes macOS run a no-op that lets an empty password in).
+    public static func isDangerous(right: [String: Any], isBundleSound: Bool) -> Bool {
+        ((right["rule"] as? [String]) ?? []).contains(rule) && !isBundleSound
+    }
+
+    /// Bytes as lower-case hex.
+    public static func hexOf(_ data: Data) -> String { data.map { String(format: "%02x", $0) }.joined() }
+}

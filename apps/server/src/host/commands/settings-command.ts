@@ -4,6 +4,7 @@ import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
 import { liftNeverSleep } from "../platform/never-sleep";
+import { installUnlock, removeUnlock } from "../platform/unlock-mac";
 import {
   changeSetting,
   readSettingsView,
@@ -80,6 +81,18 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
         return printJson({ revoked: true });
       }
       throw notDone("never-sleep takes grant, lift or revoke.");
+    })
+  );
+  addSub(cmd, "unlock <install|remove>", slot, (act: string) =>
+    refusingCommand(async () => {
+      // His Mac step: macOS' own admin prompt, on the Mac (`host/platform/unlock-mac.ts`).
+      if (act === "install") {
+        return printJson({ installed: await installUnlock() });
+      }
+      if (act === "remove") {
+        return printJson({ removed: await removeUnlock() });
+      }
+      throw notDone("unlock takes install or remove.");
     })
   );
   addSub(

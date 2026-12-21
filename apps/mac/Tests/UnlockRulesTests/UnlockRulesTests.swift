@@ -1,0 +1,55 @@
+import Foundation
+import Testing
+import UnlockRules
+
+@Suite struct UnlockRulesTests {
+    @Test func verbsTakeNoArgument() {
+        #expect(UnlockRules.verbOf(["helper", "grant"]) == .grant)
+        #expect(UnlockRules.verbOf(["helper", "grant", "x"]) == nil)
+        #expect(UnlockRules.verbOf(["helper"]) == nil)
+        #expect(UnlockRules.verbOf(["helper", "press"]) == nil)
+        #expect(UnlockRules.verbOf(["helper", "enroll"]) == nil)
+    }
+
+    @Test func grantIsOneSignatureInHex() {
+        let hex = { (bytes: [UInt8]) in Data((UnlockRules.hexOf(Data(bytes)) + "\n").utf8) }
+        #expect(UnlockRules.grantOf(hex([0x30] + [UInt8](repeating: 1, count: 70)))?.count == 71)
+        #expect(UnlockRules.grantOf(hex([0x31] + [UInt8](repeating: 1, count: 70))) == nil)
+        #expect(UnlockRules.grantOf(hex([0x30] + [UInt8](repeating: 1, count: 200))) == nil)
+        #expect(UnlockRules.grantOf(Data("30zz".utf8)) == nil)
+        #expect(UnlockRules.grantOf(Data()) == nil)
+    }
+
+    @Test func removalKeepsAppleAndOthers() throws {
+        let right: [String: Any] = [
+            "class": "rule", "k-of-n": 1, "rule": ["use-login-window-ui", "com.other.rule", "app.life.unlock"],
+        ]
+        let out = try #require(UnlockRules.rightWithoutOurs(right))
+        #expect(out["rule"] as? [String] == ["use-login-window-ui", "com.other.rule"])
+        #expect(out["k-of-n"] as? Int == 1)
+        let alone = try #require(
+            UnlockRules.rightWithoutOurs(["k-of-n": 1, "rule": ["use-login-window-ui", "app.life.unlock"]]))
+        #expect(alone["rule"] as? [String] == ["use-login-window-ui"])
+        #expect(alone["k-of-n"] == nil)
+        #expect(UnlockRules.rightWithoutOurs(["rule": ["use-login-window-ui"]]) == nil)
+    }
+
+    @Test func installAppendsOnceAfterApple() {
+        let once = UnlockRules.rightWithOurs(["class": "rule", "rule": ["use-login-window-ui"]])
+        #expect(once["rule"] as? [String] == ["use-login-window-ui", "app.life.unlock"])
+        #expect(once["k-of-n"] as? Int == 1)
+        // A second install changes nothing, and removal brings Apple's right back.
+        let twice = UnlockRules.rightWithOurs(once)
+        #expect(twice["rule"] as? [String] == ["use-login-window-ui", "app.life.unlock"])
+        let back = UnlockRules.rightWithoutOurs(twice)
+        #expect(back?["rule"] as? [String] == ["use-login-window-ui"])
+        #expect(back?["k-of-n"] == nil)
+    }
+
+    @Test func dangerousOnlyWithOurRuleAndABrokenBundle() {
+        let ours: [String: Any] = ["rule": ["use-login-window-ui", "app.life.unlock"]]
+        #expect(UnlockRules.isDangerous(right: ours, isBundleSound: false))
+        #expect(!UnlockRules.isDangerous(right: ours, isBundleSound: true))
+        #expect(!UnlockRules.isDangerous(right: ["rule": ["use-login-window-ui"]], isBundleSound: false))
+    }
+}

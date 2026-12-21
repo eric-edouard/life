@@ -28,6 +28,7 @@ export const SETUP_PAGES = [
   "pair",
   "power",
   "sources",
+  "unlock",
 ] as const;
 export type SetupPage = (typeof SETUP_PAGES)[number];
 
@@ -46,6 +47,8 @@ const SETUP_ORDER = [
   "pair",
   // Only opened from outside (a Mac step, the menu): his agents' accounts on the embedded T3, once agents are on.
   "agents",
+  // Only opened from outside: Unlock from iPhone's admin prompt, once he turns it on (or off) on his phone.
+  "unlock",
 ] as const satisfies readonly string[];
 
 /** The words of iMessage automation's acts, as its tile under the iMessage source names them. */
@@ -145,6 +148,7 @@ export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),
   stepOf("power", "host", { page: "power" }),
+  stepOf("unlock", "host", { page: "unlock" }),
   stepOf("backup", "host", { page: "backup" }),
   ...PERMISSION_STEPS.map((p) =>
     stepOf(`permission:${p}`, "host", { permission: p })

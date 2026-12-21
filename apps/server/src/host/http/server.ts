@@ -31,6 +31,7 @@ import { phoneReportingRoute } from "./phone-reporting-route";
 import { signInRoutes } from "./sign-in-routes";
 import { createStatusReads } from "./status-reads";
 import { warmChatFold } from "./tools/messaging-tools";
+import { unlockRoutes } from "./unlock-routes";
 import { vaultConnectRoute } from "./vault-connect-route";
 import { vaultRoutes } from "./vault-routes";
 import { forwardToVoice } from "./voice-forward";
@@ -231,6 +232,7 @@ export function publicPortRoutes(
     .route("/", chatFileRoutes())
     .route("/", webAddressRoutes())
     .route("/", signInRoutes())
+    .route("/", unlockRoutes())
     .route("/", vaultRoutes())
     .route("/", vaultConnectRoute())
     .route("/", phoneReportingRoute())
