@@ -188,10 +188,15 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
   Imports and backfills run on `backfillEngine`, else `engine`.
 - **Offline fixtures.** Run `bun scripts/evals/icon-cases.ts --check` for icons and `bun test --isolate ./scripts/evals/matter-eval.test.ts` for attention fixtures and scoring with simulated model responses.
 - **Changed prompt cases:** `LIFE_OWNER_DATA_DIR=<fabricated root> LIFE_STATE_DIR=<isolated state> bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>` uses the one stage/suite/case table in `test-data/model-stage-fixtures.json`. The root must contain `fabricated-prompt-cases.json`, fabricated truth naming Avery as the owner, and zones. Self-check cases supply their own preview cards. For `main-session` and `answer-first`, the rendered instructions include the executable, checkout and data paths. Run with copies of Bun, code (`LIFE_CODE_DIR`), fabricated data and isolated state outside any home directory. Check the rendered paths before calling a model and copy back only the verified receipts and calls. It renders production instructions, checks the monthly budget and any shared nightly reserve before each bounded call and writes positive-call evidence to `prompts/rechecks/`. Ordinary checks replay fake I/O and validate existing evidence without asking models; replay can never freeze a bumped version. Unchanged historical versions retain their recorded rechecks. A receipt goes stale when its prompt, its stage's code digest or a system its cases rendered changes (`renderedSystemProblemsOf`, the owner name and machine paths made neutral); the owner-request prompts' version pointers (`owner-request-pages.ts`) are in no code digest and `agent-packet.ts` is omitted from `main-session` and `answer-first` (kept on `agent-service-brief`), so an edit there stales only the stages it renders differently.
-- **Quota:** imports, backfills, evaluations and benchmarks wait above 75% usage only when they share
-  the nightly provider's subscription. The night itself always runs. Compare the effective workload provider
-  (including a model override) with the configured nightly provider. For example, a Codex evaluation
-  uses no nightly reserve when the night runs on OpenRouter. The monthly spending limit applies independently.
+- **Subscription reserve.** Above `subscriptionReservePercent` (75 by default), imports, history, evaluations,
+  benchmarks and optional enrichment wait on the subscription doing that work. Direct requests, local capture
+  and core nightly work remain eligible. The monthly budget still applies. Unknown usage permits progress.
+  Subscription history processes one model call per eligible half-hourly tick. It releases the lock and resumes
+  from the saved evidence, without counting a yield as a retry. Metered history keeps its usual concurrency.
+  Manual imports serialize subscription calls and keep completed batches if interrupted. Run the import again to resume.
+  Embedded T3 supplies expiring, model-specific reserve decisions. A fresh high reading defers only unclaimed
+  routine sweeps. Explicit deadlines, events, retries and starts stay eligible. T3 alone handles exhaustion and backups.
+  Claude readings expire within five minutes. Codex lacks a guaranteed refresh at this pin, so early warnings are unknown.
   The quota is read from `codex app-server` or Claude Code’s `/usage` local command (zero model turns) at the start and end of
   each processing run, eval and bench (`metered`, `run.ts`), logged as `quota.read`, and shown in the report. Model-calling memory commands check `spendGuard` before preparing work; assistant imports check it before every batch. The guard includes today’s live billed spend without changing the public closed-day budget projection. What a run spent
   is derived when read: `useOf` in `run-log.ts`.
@@ -317,17 +322,16 @@ late with harm), or spoken asks above about one a day for a month.
   existing install. Each provider is one entry in `PROVIDERS` there: its models by tier, effort,
   call, keys, its quota, and how many of its calls a step runs at once (`callsAtOnce`: 32 for
   an API engine, 4 for one that starts a program on the Mac).
-- An API engine's model is its routes (`routesOf`): `router:author/model@host,host[=effort]`, then the next router's
-  after a space; a router left out is the engine's own, an effort left out the tier's (a route's effort wins over `LIFE_LLM`'s). Each router (`ROUTERS`) is one endpoint and one key. The hosts are
-  asked one at a time in that order, streamed, within one 60-minute deadline: a host that errs, sends nothing for 5
-  minutes, ends its stream before it finishes or sends something that is not JSON (a refusal) gives way to the next (a
-  router's own fallback acts only before output begins, and on 29 Oct refuseless opened a day's reply and then died).
-  Any other failure (no key, no credit, a reply from a host not listed) skips the rest of that router's hosts.
-- openrouter (`OPENROUTER_API_KEY`, then `ALLMODELS_API_KEY`) runs DeepSeek V4.1 Flash 1214, not abliterated, on
-  `deepinfra/fp8` then `morph/fp8` (both listed by OpenRouter as keeping no data, `zdr`) for background memory steps; at low effort for episodes and extraction (the deep tier, his choice of 14 Nov 2026), medium for fast, none for the instant tier (the delivery gate's call, 4 Dec 2026), high for the main tier, the judge tier at high (the yardstick, it moves only on purpose), then
-  allmodels' abliterated one on Refuseless then Hopper at high (his choice, 8 Nov 2026): about half the price, the abliterated model for what the plain one refuses. `isModelProviderReachable`
-  asks only the first router. allmodels (`ALLMODELS_API_KEY`) runs the abliterated one alone; it ignores `zdr`, so its
-  host list is the guarantee. Every host takes images (the files step sends them).
+- **Subscription memory.** Automatic keeps the tested choice for each task. `memoryTier` selects Haiku, Sonnet
+  or Opus on Claude and low, medium or high effort on the selected Codex model. Instant and evaluation calls keep
+  their own settings. The agent picker uses T3's current models and options. Low, mid and high list prices compare
+  3,000 fresh input and 1,000 output tokens against Haiku and Opus rates. Unpriced models have no price hint.
+  These estimates say nothing about remaining subscription quota.
+- **OpenRouter.** The only model is DeepSeek V4.1 Flash 1214. Memory defaults to `deepinfra/fp8` and
+  `morph/fp8`. Speed preferences can choose other zero-retention hosts for the same model. A retry stays
+  on the same provider. A refusal, missing key or exhausted credit leaves a visible failure. The separate
+  allmodels engine uses its own key and explicit host list. At first read, Life backs up settings with old
+  OpenRouter model pins and converts those pins under the settings lock.
 - Every call logs its tokens, what it read (`reads`: units by source, `readsOf`) and, through a router, what each router
   it tried took (`spentByRouter`: dollars, tokens, and whether every try sent its cost; one that didn't is not reported, its
   dollars a floor) on its `model.run` line, with its run.

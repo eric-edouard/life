@@ -390,16 +390,16 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   with every built-in tool off, no computers, no analytics, error reports, live model catalog or updater (its `.env`,
   docs/operations.md); it keeps each wake's conversation in its own database and session volume there, until
   `docker compose down -v`. Nothing runs unless a developer starts `scripts/evals/replay.ts --run` with such an agent.
-- A new user's default model route, picked in Life.app's setup: OpenRouter, model
-  `~deepseek/deepseek-flash-latest`, every request with `provider: {"zdr": true}`, so only providers that keep nothing
-  serve it (any such provider, wider than the two hosts of 22 Nov, on his words below); the key is made by OpenRouter's OAuth (PKCE) with a spending `limit` ($20 by default), about $5–20 a month: he signs in
-  on OpenRouter's own page in his browser, which returns a code to a loopback port Life listens on for that one
-  answer, and the code goes back to `openrouter.ai` once, for the key.
-  His words of 28 Nov 2026: DeepSeek Flash latest, a zero data retention policy, flagged for audits as the default
-  route. Turn it off by choosing Claude in setup, or by asking Life.
+- OpenRouter memory is optional. Its only model is DeepSeek V4.1 Flash 1214. Requests require zero data
+  retention and deny collection. Life may try another eligible host of this model. A refusal or credit error
+  never forwards the request to allmodels. The separate allmodels engine requires its own selection and key.
+  OpenRouter OAuth (PKCE) returns a code on a loopback port once. Life exchanges it at `openrouter.ai` for a
+  spending-limited key ($20 by default). Choose another engine to stop using this route.
+  A memory key grants no agent access. An independently authorized Pi account on OpenRouter uses the same
+  model and zero-retention constraints in embedded T3 (patch 0014).
   When `engine` or `backfillEngine` is `openrouter`, Life also reads OpenRouter's public model and zero-data-retention
   endpoint catalog (`openrouter.ai`, `models/providers/openrouter-catalog.ts`, cached 1 hour) with no API key and no user
-  data, to populate Settings → AI's model choices and select zero-retention hosts for memory and the replay's outside agents
+  data, to select zero-retention hosts for memory and the replay's outside agents
   (`piRouteOf`). Off when another engine is selected.
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`https://claude.ai/install.sh`, the
   download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in

@@ -5,7 +5,7 @@ import { clock } from "../core/clock";
 import { writeJson } from "../core/files";
 import { AGENT_CHOICES } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
-import type { AgentChoices } from "./agent-choices";
+import { selectionChoicesOf, type AgentChoices } from "./agent-choices";
 import { builtInOf, selectionOf } from "./agent-service-read";
 
 // His defaults (his words of 19 Dec 2026) for what he set none of: Claude Opus 5.5 at medium, else Codex GPT-6.3-Astra at
@@ -130,4 +130,21 @@ test("a fresh install starts on his default T3 lists; what he set stays, and onl
   rmSync(AGENT_CHOICES, { force: true });
   setSettings({ agentService: {} });
   expect(selectionOf({})).toBeUndefined();
+});
+
+test("price hints never invent a model, effort or cost for an unknown T3 listing", () => {
+  const catalog = listing(
+    CLAUDE,
+    instance("codex", "gpt-6.1-sol"),
+    instance("claudeAgent", "claude-haiku-5-5"),
+    instance("codex", "new-release"),
+    PI
+  );
+  const choices = selectionChoicesOf(catalog);
+  expect(choices[0]?.label).toContain("High list price");
+  expect(choices[0]?.value.model).toBe("claude-opus-5-5");
+  expect(choices[3]?.label).toContain("Mid list price");
+  expect(choices[4]?.label).toContain("Low list price");
+  expect(choices[5]?.agent.model).toBe("new-release");
+  expect(choices[6]?.label).not.toContain("list price");
 });

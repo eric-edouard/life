@@ -1040,7 +1040,7 @@
       { "label": "Automatic", "value": null },
       { "label": "Economy", "value": "fast" },
       { "label": "Balanced", "value": "main" },
-      { "label": "Frontier", "value": "deep" }
+      { "label": "High", "value": "deep" }
     ],
     "info": {
       "title": "Subscription memory",

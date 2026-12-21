@@ -59,6 +59,7 @@ describe("the shipped patches", () => {
       "0011-background-compaction-codex-only.patch",
       "0012-resolve-model-selection.patch",
       "0013-claude-browser-code.patch",
+      "0014-pi-openrouter-flash.patch",
     ]);
     await refuseChangedPatches(EMBEDDED_T3_PIN.patches, EMBEDDED_T3_PATCHES);
   });

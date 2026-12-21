@@ -87,7 +87,7 @@ export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
 export const PhoneDictation = z.enum(["apple", "host", "remote"]);
 export type PhoneDictation = z.infer<typeof PhoneDictation>;
 
-/** Allowed OpenRouter model slugs: DeepSeek V4+ Flash/Pro checkpoints and the two official auto-latest aliases. */
+/** Only for recognizing saved choices during the one-time Flash conversion. */
 export const OPENROUTER_MODEL_PATTERN =
   /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/u;
 

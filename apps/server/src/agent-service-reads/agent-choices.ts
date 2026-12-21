@@ -5,6 +5,7 @@ import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
 import { InstanceId, PI_FLASH, ModelSelection } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
+import { isPricedOn, listUsdOf } from "../core/prices";
 import { UsageWindow } from "../core/usage-window";
 
 // What the owner can pick his agents to run on: T3's ready, signed-in instances as its catalog lists them now
@@ -146,9 +147,32 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
   label: string;
   value: { instanceId: string; model: string; options?: SelectionOption[] };
 }[] {
-  return (choices?.instances ?? []).flatMap((i) =>
+  if (!choices) return [];
+  // Compare published rates on the same uncached mix. T3 alone decides eligibility.
+  const day = choices.at.slice(0, 10);
+  const cost = (item: string) =>
+    isPricedOn(item, day)
+      ? listUsdOf(item, day, { input: 3000, cached: 0, output: 1000 })
+      : undefined;
+  const economy = cost("claude:haiku");
+  const frontier = cost("claude:opus");
+  return choices.instances.flatMap((i) =>
     i.models.flatMap((m) => {
-      const label = `${i.label} · ${m.name}`;
+      const rate =
+        m.id === "default" ||
+        (i.driver !== "claudeAgent" && i.driver !== "codex")
+          ? undefined
+          : cost(`${i.driver}:${m.id}`);
+      const band =
+        rate === undefined || economy === undefined || frontier === undefined
+          ? undefined
+          : rate <= economy
+            ? "Low"
+            : rate >= frontier
+              ? "High"
+              : "Mid";
+      const name = band ? `${m.name} · ${band} list price` : m.name;
+      const label = `${i.label} · ${name}`;
       const reasoning = m.options.find(
         (o) => o.role === "reasoning" && o.type === "select"
       );
@@ -156,7 +180,7 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
       const agent = {
         account: i.label,
         instanceId: i.instanceId,
-        model: m.name,
+        model: name,
         modelId: m.id,
       };
       return reasoning?.values?.length

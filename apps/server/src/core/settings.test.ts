@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  readdirSync,
+  readFileSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { PI_FLASH } from "./model-selection";
 import { Preferences } from "./preferences";
 import {
   readBackfillEngine,
@@ -214,5 +221,56 @@ test("his read receipts switch is read again once settings.json is rewritten", (
     expect(readMessagingSignals("line").readReceipts).toBe(true);
   } finally {
     setSettings({ messaging: before });
+  }
+});
+
+test("convert saved OpenRouter pins just once, keep other accounts and reject unrelated damage before writing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-pins-"));
+  const file = join(dir, "settings.json");
+  const pin = {
+    instanceId: "pi",
+    model: "openrouter/other",
+    options: [{ id: "thinking", value: "low" }],
+  };
+  const other = { instanceId: "codex", model: "custom" };
+  const old = {
+    openrouter: { model: "~deepseek/deepseek-pro-latest", speed: "balanced" },
+    agentService: {
+      defaultSelection: pin,
+      scopes: {
+        "project:sample": { selection: pin },
+        "area:home": { selection: other },
+      },
+      instanceDefaults: { pi: { model: pin.model } },
+    },
+  };
+  try {
+    const bad = JSON.stringify({ ...old, subscriptionReservePercent: 101 });
+    writeFileSync(file, bad);
+    expect(() => readSettings(file)).toThrow();
+    expect(readFileSync(file, "utf8")).toBe(bad);
+    expect(readdirSync(dir)).toEqual(["settings.json"]);
+    writeFileSync(file, JSON.stringify(old));
+    const converted = readSettings(file);
+    expect(converted.openrouter).toEqual({ speed: "balanced" });
+    const next = { ...pin, model: PI_FLASH };
+    expect(converted.agentService).toMatchObject({
+      defaultSelection: next,
+      scopes: {
+        "project:sample": { selection: next },
+        "area:home": { selection: other },
+      },
+      instanceDefaults: { pi: { model: PI_FLASH } },
+    });
+    expect(readSettings(file)).toEqual(converted);
+    const backups = readdirSync(dir).filter((name) =>
+      name.startsWith("settings.json.before-flash-")
+    );
+    expect(backups).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(dir, backups[0]!), "utf8"))).toEqual(
+      old
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

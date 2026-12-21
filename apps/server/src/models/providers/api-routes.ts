@@ -7,6 +7,7 @@ import { z } from "zod";
 import { MIN } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
+import { FLASH_MODEL } from "../../core/model-selection";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
 import type { Answer, ModelCall, Tokens } from "../model-call";
@@ -93,7 +94,7 @@ const ROUTED = /^([a-z]+):(.+)$/;
 
 /**
  * An API engine's model as the routes to ask, in order: a router's hosts, `router:author/model@host[,host][=effort]`,
- * then the next router's after a space. A router left out is the engine's own; an effort left out is the run's
+ * then any further routes on the same router after a space. A router left out is the engine's own; an effort left out is the run's
  * (`LIFE_LLM`'s). Throws on a router Life doesn't know.
  */
 export function routesOf(spec: string, engine: string) {
@@ -152,6 +153,17 @@ const expandDynamicRoutes = async (
 
 export async function askRoutes(call: ModelCall): Promise<Answer> {
   const rawHosts = routesOf(call.llm.model, call.llm.engine);
+  if (
+    rawHosts.some(
+      ({ router, model }) =>
+        router !== call.llm.engine ||
+        (router === "openrouter" && model !== FLASH_MODEL)
+    )
+  ) {
+    throw new Error(
+      "Choose one provider. OpenRouter requires DeepSeek Flash 1214."
+    );
+  }
   if (!rawHosts.length) {
     throw new Error(
       `an API engine's model is [router:]author/model@host[,host][=effort], not ${call.llm.model}`
@@ -189,14 +201,10 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
   // (a try that threw may have billed: not priced). Its reported dollars still count: a floor.
   const spentByRouter: Partial<Record<Router, RouterSpent>> = {};
   let answer: Answer = { text: "" };
-  const skipped = new Set<Router>();
   let failed: Route | undefined;
   for (const route of hosts) {
     const { host, router } = route;
     const effort = route.effort ?? call.llm.effort;
-    if (skipped.has(router)) {
-      continue;
-    }
     logRetry(failed);
     let isForAnother: boolean;
     try {
@@ -240,7 +248,7 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
     }
     refusals.push(`${host}: ${answer.refusal}`);
     if (!isForAnother) {
-      skipped.add(router);
+      break;
     }
     failed = route;
   }

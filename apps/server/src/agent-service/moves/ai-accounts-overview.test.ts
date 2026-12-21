@@ -526,3 +526,36 @@ test("case-9b-email-shaped-account-label: a custom account label that is an emai
   expect(accountLabelOf(choices, "codex_2")).toBe("codex_2");
   expect(accountLabelOf(undefined, "x@example.test")).toBe("Your account");
 });
+
+test("AI account status shows only a fresh reserve for the selected agent model, separately from unknown memory allowance", () => {
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" },
+    },
+    engine: "codex",
+  });
+  const catalog = baseCatalog({
+    at: NOW.toISOString(),
+    reservePercent: 75,
+    accounts: [
+      {
+        instanceId: "claudeAgent",
+        reserves: [
+          {
+            model: "claude-opus-5-5",
+            observedAt: NOW.toISOString(),
+            expiresAt: new Date(NOW.getTime() + 300000).toISOString(),
+            over: true,
+          },
+        ],
+      },
+    ],
+  });
+  const view = readAIAccountsOverview({ catalog, now: NOW });
+  expect(view.agents.status).toContain("Above reserve");
+  expect(view.memory.status).toBe("Remaining allowance unknown");
+  expect(
+    readAIAccountsOverview({ catalog, now: new Date(NOW.getTime() + 60000) })
+      .agents.status
+  ).toBeUndefined();
+});

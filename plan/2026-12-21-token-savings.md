@@ -1,4 +1,4 @@
-# Keep Life responsive on a shared subscription [IMPLEMENTING]
+# Keep Life responsive on a shared subscription [REVIEWING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
@@ -20,11 +20,11 @@ One coordinated delivery, with independently useful changes in dependency order.
 
 ## Milestones
 
-- [ ] Evidence · Prove the T3 boundary and capture a comparable baseline.
-- [ ] Reserve · Protect interactive capacity from the first background batch.
-- [ ] Defaults · Resolve cheap, capable models through T3 and preserve explicit choices.
-- [ ] Observer · Reduce repeated Matter context and unnecessary retries.
-- [ ] Agents · Reduce cold context and duplicate work without losing continuity.
+- [x] Evidence · Prove the T3 boundary and capture a comparable baseline.
+- [x] Reserve · Protect interactive capacity from the first background batch.
+- [x] Defaults · Resolve cheap, capable models through T3 and preserve explicit choices.
+- [x] Observer · Reduce repeated Matter context and unnecessary retries.
+- [x] Agents · Reduce cold context and duplicate work without losing continuity.
 - [ ] Delivery · Verify settings, accounting, quality and real use on supported hosts.
 
 ## 1. Evidence and ownership
@@ -104,7 +104,7 @@ Preserve manual account, model, effort, scope, role, worker and backfill choices
 
 **Flash means Flash.** Resolve one approved version through T3 wherever available. The [current memory default](../apps/server/src/models/providers/openrouter-catalog.ts) is `deepseek/deepseek-v4.1-flash-1214`. Check [API routes](../apps/server/src/models/providers/api-engines.ts), Pi, scoped selections, backups, helpers and retries. No automatic move to Pro, a different Flash build or another recipient. Host and speed changes must preserve exact model and retention protections. Retire the model picker across clients in the same change. Keep speed only where compatible. A memory key never authorizes agents. Offer OpenRouter agent work only through an authorized, compatible T3 instance. If absent, explain that setup covers memory only.
 
-**Before changing existing choices.** Inventory explicit non-Flash pins and the separately authorized allmodels fallback on refusal or failure. Measure refusals, failures and successful recoveries on existing evidence, then test critical missed facts with synthetic cases. Recommend removing that automatic fallback from OpenRouter and keeping allmodels as a separately selected provider. Preserve failed evidence for recovery and surface the gap. Test refused text, images, unavailable approved hosts, retired versions and incompatible options. Obtain approval before retiring the prior fallback or converting stored choices. Convert once if needed and remove superseded routes and settings together. No runtime compatibility path or silent overwrite.
+**Approved conversion.** The owner approved retiring the automatic allmodels fallback and converting conflicting OpenRouter choices once. Existing evidence showed some recoveries through that fallback. A refusal may now leave work pending. Preserve the evidence and report the failure. Keep allmodels available through a separate explicit selection.
 
 ## 4. Reduce repeated memory input
 
@@ -144,4 +144,11 @@ One independent review requested a reshape of revision 1 (`3f80dcd3`). Revision 
 
 At pin 180b54c5 the selection RPC exposes exhaustion only. For the proposed narrow signal, use the driver's successful usage lifetime. Claude supplies a five-minute lifetime. Native Codex has no guaranteed periodic refresh when healthy, so its early signal stays unknown. Remove any patch when upstream selection supplies a trustworthy scoped signal. T3 remains authoritative for backup and exhaustion.
 
-Implementation in progress. Verify the isolated provider choices, first-hour behavior and recovery on the integrated branch.
+## Implementation evidence
+
+- The original Pi request hook passed an alternate model through unchanged. [Patch 0014](../scripts/packaging/embedded-t3-patches/0014-pi-openrouter-flash.patch) pins the final OpenRouter payload, strips routing aliases and enforces the same zero-retention policy on embedded Pi. The synthetic alternate-model request fails on the original hook and passes on the patched hook. Retire this patch when T3 exposes equivalent provider restrictions. The personal T3 installation stays untouched.
+- The pinned T3 catalog does not export a comparative rate or validated task tier. The picker annotates known Claude and Codex models with list-price bands from the existing accounting table. It preserves T3 names, model IDs, supported effort options and unpriced choices. This does not select a model. Account availability and updates remain with T3.
+- Eight synthetic attempts across two small commitment cases. Luna low missed two open tasks in one case. Sol low and medium each passed both. Haiku returned CLI errors on the initial attempt and retry. No automatic promotion, prompt version change or historical reprocessing. Automatic keeps existing verified task choices. A larger quality study needs separate approval.
+- Subscription backfill yields after one model call per eligible scheduler tick, currently half-hourly. This bounds first-hour work but can extend catch-up. Manual imports serialize calls and preserve batches, with no autonomous relaunch. Credential file and login directory changes invalidate displayed readings. A Keychain-only account change inside the same directory remains unverified. Admission uses a live quota read.
+- Synthetic Matter inputs fell from 31,637 to 21,874 bytes on the first request and from 126,548 to 111,426 bytes across four batches with an additional lookup. Worker rereads fell from 5,126 to 761 characters and interrupted restart input from 6,678 to 4,049 characters. Keep distinct working-document details. Native investigation, compaction, retries and action authority stay available.
+- Delivery proof still needs the installed build, real matched usage windows and native Windows verification. Input sizes alone cannot establish quota saved, cache creation, recall parity or the proposed percentage targets.

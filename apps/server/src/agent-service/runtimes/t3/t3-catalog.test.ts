@@ -529,3 +529,21 @@ test("the poll caches only scoped, expiring decisions and clears them on timeout
   );
   expect(readAgentChoices(path)?.accounts).toBeUndefined();
 });
+
+test("a removed OpenRouter default cannot silently become the first Pi model", async () => {
+  const flash = "openrouter/deepseek/deepseek-v4.1-flash-1214";
+  const pi = {
+    ...provider,
+    driver: "pi",
+    models: [
+      { name: "Other", slug: "openrouter/other", isDefault: true },
+      { name: "Flash", slug: flash },
+    ],
+  };
+  const catalog = await readT3Catalog({
+    config: async () => ({ ...config, providers: [pi] }),
+  });
+  expect(catalog[0]?.models.map((m) => [m.slug, m.isDefault])).toEqual([
+    [flash, false],
+  ]);
+});

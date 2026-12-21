@@ -89,6 +89,11 @@
       "file": "0013-claude-browser-code.patch",
       "purpose": "Backport T3 03c7035230fe44714488ef5ba4df02edc3c1873e. Use the Claude CLI sign-in link and accept a browser code if a local callback is unavailable. Drop when the pin includes it.",
       "sha256": "dacabd3a65288c41a7c6b5c03643fd70a753d711d19517e08a1eb653abd2ea07"
+    },
+    {
+      "file": "0014-pi-openrouter-flash.patch",
+      "purpose": "Constrain Pi OpenRouter payloads to Flash 1214 on approved zero-retention hosts, even for inherited models. Remove when the T3 provider supports host routing restrictions directly.",
+      "sha256": "df62c2a65c14f2fcc432bc8c383d6b37f86359864c08812e96d578aa0e3de5b2"
     }
   ],
   "production": {

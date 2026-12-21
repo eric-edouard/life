@@ -11,7 +11,8 @@
     },
     "at": "2026-11-18T10:00:00.000Z",
     "memory": {
-      "provider": "Claude"
+      "provider": "Claude",
+      "status": "Remaining allowance unknown"
     }
   },
   "macSteps": [
@@ -2065,6 +2066,7 @@
       "value": 75
     },
     {
+      "caption": "Claude · haiku, sonnet, opus",
       "choices": [
         {
           "label": "Automatic",
@@ -2079,7 +2081,7 @@
           "value": "main"
         },
         {
-          "label": "Frontier",
+          "label": "High",
           "value": "deep"
         }
       ],
@@ -2704,7 +2706,54 @@
       "control": {
         "editor": {
           "items": {
-            "kind": "text"
+            "fields": [
+              {
+                "editor": {
+                  "kind": "text"
+                },
+                "key": "model",
+                "label": "Model",
+                "required": false
+              },
+              {
+                "editor": {
+                  "items": {
+                    "fields": [
+                      {
+                        "editor": {
+                          "kind": "text"
+                        },
+                        "key": "id",
+                        "label": "Id",
+                        "required": true
+                      },
+                      {
+                        "editor": {
+                          "kind": "union",
+                          "variants": [
+                            {
+                              "kind": "text"
+                            },
+                            {
+                              "kind": "boolean"
+                            }
+                          ]
+                        },
+                        "key": "value",
+                        "label": "Value",
+                        "required": true
+                      }
+                    ],
+                    "kind": "object"
+                  },
+                  "kind": "list"
+                },
+                "key": "options",
+                "label": "Options",
+                "required": false
+              }
+            ],
+            "kind": "object"
           },
           "kind": "map"
         },

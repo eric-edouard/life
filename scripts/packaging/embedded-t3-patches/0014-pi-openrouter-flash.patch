@@ -1,0 +1,45 @@
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
+--- a/packages/provider-pi/src/server/mcpExtensionSource.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
+@@ -700,6 +700,18 @@
+     // reject even a short conversation. Remove this cap when Pi accounts for
+     // the current request prefix reliably (api/simple-options + utils/estimate).
+     if (ctx.model?.provider === "openrouter") {
++      // The embedded host permits exactly one model and zero-retention endpoints.
++      replacement.model = "deepseek/deepseek-v4.1-flash-1214";
++      delete replacement.models;
++      delete replacement.route;
++      replacement.provider = {
++        allow_fallbacks: false,
++        only: ["deepinfra/fp8", "morph/fp8"],
++        order: ["deepinfra/fp8", "morph/fp8"],
++        data_collection: "deny",
++        zdr: true,
++      };
++      changed = true;
+       for (const key of ["max_tokens", "max_completion_tokens"]) {
+         const limit = replacement[key];
+         if (typeof limit === "number" && Number.isFinite(limit) && limit > 32_768) {
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.test.ts b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
+--- a/packages/provider-pi/src/server/mcpExtensionSource.test.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.test.ts
+@@ -1048,7 +1048,18 @@
+     assert.equal(result?.[key], 32_768);
+     assert.strictEqual(result?.messages, payload.messages);
+     assert.strictEqual(result?.tools, payload.tools);
+-    assert.equal(result?.model, payload.model);
++    assert.equal(result?.model, "deepseek/deepseek-v4.1-flash-1214");
++    assert.equal(JSON.stringify(result?.provider), JSON.stringify({
++      allow_fallbacks: false,
++      only: ["deepinfra/fp8", "morph/fp8"],
++      order: ["deepinfra/fp8", "morph/fp8"],
++      data_collection: "deny",
++      zdr: true,
++    }));
++    const small = hook({ payload: { models: ["other"], route: "fallback" } }, { model: { provider: "openrouter" } });
++    assert.equal(small?.model, "deepseek/deepseek-v4.1-flash-1214");
++    assert.isUndefined(small?.models);
++    assert.isUndefined(small?.route);
+     assert.equal(payload[key], 231_969);
+   });
+ });

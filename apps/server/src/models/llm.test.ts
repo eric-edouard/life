@@ -1,14 +1,21 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { MODEL_ENV } from "../core/cli-env";
 import { repoFiles } from "../core/git";
 import { LOG_DIR, logEvents, logFileOf } from "../core/log";
+import { FLASH_MODEL } from "../core/model-selection";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { MACHINE_DIR } from "../core/platform";
-import type { Settings } from "../core/settings";
+import { type Settings, settings, setSettings } from "../core/settings";
 import {
   askOnce,
   callCharsOf,
@@ -81,7 +88,7 @@ test("LIFE_LLM: engine/model[/effort] on a copy of the data, refused on his own"
   ).toThrow("never his own");
 });
 
-test("an API engine: only his hosts, one at a time in his order, streamed; a host cut mid-reply, a garbled reply, a 429 or a 5xx gives way to the next, every host's tokens logged; another host, an unnamed one, a cut reply or an error is refused; a router that fails for good gives way to the next router", async () => {
+test("an API engine: only his hosts, one at a time in his order, streamed; a host cut mid-reply, a garbled reply, a 429 or a 5xx gives way to the next, every host's tokens logged; another host, an unnamed one, a cut reply or an error is refused; a router that fails for good never crosses accounts", async () => {
   const asked: { body: Record<string, unknown>; url: string }[] = [];
   let reply: {
     finish?: string;
@@ -271,16 +278,15 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     reply = { ...reply, status: 429 };
     await expect(ask()).rejects.toThrow("hopper: allmodels 429");
     expect(hostsAsked()).toEqual(["refuseless", "hopper"]);
-    // OpenRouter first, its own model on each of its hosts, then allmodels'.
+    // OpenRouter can use only Flash, even when a benchmark specifies a route.
     process.env.OPENROUTER_API_KEY = "test-key";
-    const routed = () =>
+    const routed = (model = `${FLASH_MODEL}@deepinfra/fp8,morph/fp8=medium`) =>
       askOnce({
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
         llm: {
           engine: "openrouter",
-          model:
-            "a/b@deepinfra/fp8,morph/fp8=medium allmodels:x/y@refuseless=high",
+          model,
         },
         prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
@@ -290,30 +296,28 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     reply = { finish: "stop", status: 200 };
     expect(await routed()).toEqual({ ok: true });
     expect(asked[0]?.url).toContain("openrouter.ai");
-    expect(asked[0]?.body.model).toBe("a/b");
+    expect(asked[0]?.body.model).toBe(FLASH_MODEL);
     expect(asked[0]?.body.reasoning_effort).toBe("medium");
     expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
-    // Out of credit: its other host would say the same, allmodels may not.
-    reply = {
-      ...reply,
-      provider: "Refuseless",
-      statusOf: { "deepinfra/fp8": 402 },
-    };
-    expect(await routed()).toEqual({ ok: true });
-    expect(asked[1]?.url).toContain("api.allmodels.io");
-    expect(asked[1]?.body.model).toBe("x/y");
-    expect(asked[1]?.body.reasoning_effort).toBe("high");
-    expect(hostsAsked()).toEqual(["deepinfra/fp8", "refuseless"]);
-    // No key is the same.
+    await expect(routed("a/b@deepinfra/fp8")).rejects.toThrow(
+      "requires DeepSeek Flash"
+    );
+    await expect(
+      routed(`${FLASH_MODEL}@deepinfra/fp8 allmodels:x/y@refuseless=high`)
+    ).rejects.toThrow("Choose one provider");
+    expect(hostsAsked()).toEqual([]);
+    // A credit failure, absent key or unapproved host must never send to allmodels.
+    reply = { ...reply, statusOf: { "deepinfra/fp8": 402 } };
+    await expect(routed()).rejects.toThrow("402");
+    expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
     delete process.env.OPENROUTER_API_KEY;
     reply = { ...reply, statusOf: {} };
-    expect(await routed()).toEqual({ ok: true });
-    expect(hostsAsked()).toEqual(["refuseless"]);
-    // A reply from a host of another router is not the asked host's: refused, and allmodels asked.
+    await expect(routed()).rejects.toThrow("OPENROUTER_API_KEY");
+    expect(hostsAsked()).toEqual([]);
     process.env.OPENROUTER_API_KEY = "test-key";
     reply = { ...reply, provider: "Refuseless" };
-    expect(await routed()).toEqual({ ok: true });
-    expect(hostsAsked()).toEqual(["deepinfra/fp8", "refuseless"]);
+    await expect(routed()).rejects.toThrow("Refuseless");
+    expect(hostsAsked()).toEqual(["deepinfra/fp8"]);
     delete process.env.OPENROUTER_API_KEY;
     reply = { finish: "stop", provider: "", status: 200 };
     await expect(ask()).rejects.toThrow("served by an unnamed host");
@@ -322,7 +326,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
       askOnce({
         dir: mkdtempSync(join(tmpdir(), "life-chat-")),
         input: {},
-        llm: { engine: "openrouter", model: "a/b@deepinfra/fp8" },
+        llm: { engine: "openrouter", model: `${FLASH_MODEL}@deepinfra/fp8` },
         prompt: "eval-judge.v4",
         reads: { memory: 1 } as CallReads,
         run: "r",
@@ -451,6 +455,7 @@ async function spawnBoth() {
       stdout: Response.json(fixtureReply).body,
     };
   }) as unknown as typeof Bun.spawn);
+  mkdirSync(join(MACHINE_DIR, "codex"), { recursive: true });
   // Codex's own login, wherever its home is.
   const { file } = Bun;
   const files = spyOn(Bun, "file").mockImplementation(((p: string) =>
@@ -753,4 +758,30 @@ test("one call holds the provider's context, less the answer: his engine reads t
 
 test("piRouteOf runs on OpenRouter's zero-retention cheap hosts", () => {
   expect(piRouteOf().hosts).toEqual(["deepinfra/fp8", "morph/fp8"]);
+});
+
+test("subscription overrides change ordinary memory only and Automatic restores the task choice", () => {
+  const before = settings().memoryTier;
+  try {
+    setSettings({ memoryTier: null });
+    const judge = llmFor("judge", "claude");
+    const instant = llmFor("instant", "claude");
+    const flash = llmFor("deep", "openrouter");
+    for (const [tier, model, effort] of [
+      ["fast", "haiku", "low"],
+      ["main", "sonnet", "medium"],
+      ["deep", "opus", "high"],
+    ] as const) {
+      setSettings({ memoryTier: tier });
+      expect(llmFor("main", "claude").model).toBe(model);
+      expect(llmFor("fast", "codex").effort).toBe(effort);
+      expect(llmFor("judge", "claude")).toEqual(judge);
+      expect(llmFor("instant", "claude")).toEqual(instant);
+      expect(llmFor("deep", "openrouter")).toEqual(flash);
+    }
+    setSettings({ memoryTier: null });
+    expect(llmFor("fast", "claude").model).toBe("haiku");
+  } finally {
+    setSettings({ memoryTier: before ?? null });
+  }
 });

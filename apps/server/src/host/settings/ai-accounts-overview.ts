@@ -4,6 +4,7 @@ import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import {
   readAgentChoices,
   selectionLabelOf,
+  subscriptionReserveOf,
 } from "../../agent-service-reads/agent-choices";
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import type { StandingMainState } from "../../agent-service-reads/standing-main-read";
@@ -15,9 +16,10 @@ import { off } from "../../core/outputs";
 import { MEMORY_QUOTA_STATE } from "../../core/paths";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
-import { reserved } from "../../memory/runs/schedule";
+import { reserved, reservePercent } from "../../memory/runs/schedule";
 import { zoneAt } from "../../memory/time/zone-store";
 import {
+  hasQuota,
   providerOf,
   readEngine,
   readLatestMemoryQuota,
@@ -169,7 +171,11 @@ function memoryOverviewOf(
   const provider = providerOf(engine).label;
   const q = readLatestMemoryQuota(engine, now, quotaPath);
   if (!q) {
-    return { provider };
+    if (engine === "openrouter")
+      return { provider, status: "DeepSeek Flash 1214" };
+    return hasQuota(engine)
+      ? { provider, status: "Remaining allowance unknown" }
+      : { provider };
   }
   if (reserved(q, now.getTime())) {
     const until =
@@ -197,7 +203,12 @@ function agentsOverviewOf(
   now: Date
 ): AIAccountsOverview["agents"] {
   const selected = selectionOf({});
-  const status = limitLineOf(catalog, selected?.instanceId, now);
+  const reserve =
+    selected &&
+    subscriptionReserveOf(selected, catalog, reservePercent(), now.getTime());
+  const status =
+    limitLineOf(catalog, selected?.instanceId, now) ??
+    (reserve?.over ? "Above reserve. Routine checks can wait." : undefined);
   if (service?.defaultSelection) {
     return {
       configured: "Chosen by you",
