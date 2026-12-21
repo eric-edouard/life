@@ -226,7 +226,7 @@ const pageCatcherOf = (folder: string) => {
 /** Only return known explanations. Raw login output may contain a private link or code. */
 export function claudeLoginProblemOf(line: string) {
   if (/git.bash/i.test(line)) {
-    return "Claude needs Git Bash on this PC. Install Git for Windows and reopen Life.";
+    return "Claude couldn’t start Git Bash on this PC. Reinstall Life or install Git for Windows, then try again.";
   }
   if (
     /timed? ?out|network|ENOTFOUND|ECONN|certificate|fetch failed/i.test(line)

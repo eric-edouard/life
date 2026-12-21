@@ -88,10 +88,10 @@ export const GOG_WINDOWS: Pin = {
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_windows_amd64.zip`,
 };
 
-/** MinGit, Windows' own git, which `scripts/packaging/windows.ts` unpacks: Windows has no git at all until one is installed. */
-export const MIN_GIT_WINDOWS: Pin = {
-  sha256: "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd",
-  url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/MinGit-${GIT_VERSION}-64-bit.zip`,
+/** Git for Windows (x64), which `scripts/packaging/windows.ts` unpacks and prunes: Windows has neither git nor Git Bash (`bash.exe` and `cygpath.exe`, required by Claude Code) until installed. */
+export const GIT_WINDOWS: Pin = {
+  sha256: "d7d89e69855f00e73d957b513c49538a420c465c84b9d212cf1add400eecdf54",
+  url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/Git-${GIT_VERSION}-64-bit.tar.bz2`,
 };
 
 /** What the bundles keep of the release: the server and the libraries it loads from beside it (@loader_path). */

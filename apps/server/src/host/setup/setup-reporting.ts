@@ -57,6 +57,7 @@ type SetupStep = z.infer<typeof SetupStep>;
 const SupervisorStage = z.enum([
   "started",
   "page_served",
+  "open_page",
   "tray_started",
   "first_reconcile",
   "menu_told",

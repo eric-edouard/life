@@ -46,6 +46,51 @@ $app = Invoke-RestMethod "$base/app" -Headers @{ Authorization = 'Bearer ' + $ur
 Write-Host "The setup page answered /app in $([int]((Get-Date) - $started).TotalMilliseconds) ms (started: $($app.started))"
 if ($app.started) { throw 'A fresh install says Life already started' }
 
+# Bundled Git for Windows + Git Bash (`tools\git`): must execute offline with zero system Git on PATH and from a path
+# containing spaces, without mutating global User/Machine `CLAUDE_CODE_GIT_BASH_PATH`.
+$installDir = Split-Path -Parent $exe
+foreach ($rel in @('tools\git\cmd\git.exe', 'tools\git\bin\bash.exe', 'tools\git\usr\bin\bash.exe', 'tools\git\usr\bin\cygpath.exe', 'tools\git\usr\bin\msys-2.0.dll')) {
+  $full = Join-Path $installDir $rel
+  if (!(Test-Path -LiteralPath $full)) { throw "Packaged Windows install is missing $rel" }
+}
+foreach ($scope in @('User', 'Machine')) {
+  if ([Environment]::GetEnvironmentVariable('CLAUDE_CODE_GIT_BASH_PATH', $scope)) {
+    throw "Life must not write CLAUDE_CODE_GIT_BASH_PATH into $scope environment variables"
+  }
+}
+$spaceJunction = Join-Path $env:RUNNER_TEMP 'Life Space Check'
+if (Test-Path -LiteralPath $spaceJunction) { Remove-Item -LiteralPath $spaceJunction -Force }
+New-Item -ItemType Junction -Path $spaceJunction -Target $installDir | Out-Null
+try {
+  $prevPath = $env:PATH
+  $prevGitBash = $env:CLAUDE_CODE_GIT_BASH_PATH
+  try {
+    # Strip any runner-installed Git from PATH so only Life's bundled Git + Bash can answer.
+    $cleanPath = ($prevPath -split ';' | Where-Object { $_ -and $_ -notmatch '(?i)\\git(\\|$)' }) -join ';'
+    $env:PATH = $cleanPath
+    Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
+    $bundledBash = Join-Path $spaceJunction 'tools\git\bin\bash.exe'
+    $bundledGitCmd = Join-Path $spaceJunction 'tools\git\cmd'
+    $env:PATH = "$bundledGitCmd;$cleanPath"
+    $bashOut = & $bundledBash -lc 'cygpath -u "C:\Program Files\Life Test" && git --version'
+    if ($LASTEXITCODE -ne 0) { throw "Bundled Git Bash failed (exit $LASTEXITCODE)" }
+    $bashText = ($bashOut | Out-String)
+    if ($bashText -notmatch '/c/Program Files/Life Test' -or $bashText -notmatch 'git version') {
+      throw "Unexpected bundled Git Bash output: $bashText"
+    }
+    Write-Host "Bundled Git Bash verified from space-containing path ($bundledBash)"
+  } finally {
+    $env:PATH = $prevPath
+    if ($null -eq $prevGitBash) {
+      Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
+    } else {
+      $env:CLAUDE_CODE_GIT_BASH_PATH = $prevGitBash
+    }
+  }
+} finally {
+  Remove-Item -LiteralPath $spaceJunction -Force -ErrorAction SilentlyContinue
+}
+
 # The version and names Bun compiled in on Windows (`--windows-*`), and the icon: every image of tray.ico among the exe's
 # RT_ICON resources, byte for byte.
 $info = (Get-Item -LiteralPath $exe).VersionInfo
