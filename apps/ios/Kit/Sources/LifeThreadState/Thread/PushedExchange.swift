@@ -6,7 +6,7 @@ public enum PushedExchange {
     public static let wait: Duration = .seconds(3)
 
     /// `adoptKept` merges what the extension kept and returns the pushIds it held; `read` is the thread's whole read.
-    @MainActor
+    @preconcurrency @MainActor
     public static func show(
         pushId: String?, wait: Duration = Self.wait, adoptKept: () -> Set<String>,
         read: @escaping @MainActor () async -> Void
