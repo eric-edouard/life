@@ -80,6 +80,7 @@ struct SourcesStep: View {
 /// Finder reveals the installed app so it can be dragged onto the permission list.
 struct DiskAccessHelp: View {
     let setup: Setup
+    var showOpenButton = true
 
     var body: some View {
         Tile {
@@ -88,7 +89,9 @@ struct DiskAccessHelp: View {
                 "If Life isn’t listed, click + and choose Life in Applications, or drag Life from Finder. Choose Quit & Reopen to return here."
             )
             HStack(spacing: Brand.Spacing.s) {
-                Chip(words: "Open Full Disk Access") { setup.openFullDiskAccess() }
+                if showOpenButton {
+                    Chip(words: "Open Full Disk Access") { setup.openFullDiskAccess() }
+                }
                 Chip(words: "Show Life in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
                 }

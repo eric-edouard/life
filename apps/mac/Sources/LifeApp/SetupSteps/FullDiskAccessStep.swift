@@ -20,7 +20,7 @@ struct FullDiskAccessStep: View {
                     "Life reads your notes, messages, mail and photos on this Mac. Turning this on once now avoids interrupting setup later."
                 )
             }
-            Part(at: 2) { DiskAccessHelp(setup: setup) }
+            Part(at: 2) { DiskAccessHelp(setup: setup, showOpenButton: false) }
             Part(at: 3) {
                 VStack(alignment: .leading, spacing: Brand.Spacing.s) {
                     HStack(spacing: Brand.Spacing.s) {

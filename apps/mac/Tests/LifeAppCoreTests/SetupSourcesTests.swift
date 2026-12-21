@@ -373,6 +373,14 @@ import Testing
         #expect(unknown.step == .fullDiskAccess)
         await unknown.checkFullDiskAccess()
         #expect(unknown.fullDiskAccessWhy?.contains("couldn’t verify") == true)
+
+        // An already-started install with revoked FDA is never trapped on Step 2 when stepping Back.
+        let r3 = try Replay(started: true, paired: false)
+        r3.info = try answer(started: true, paired: false, wanted: [], fullDiskAccess: false)
+        let startedRevoked = r3.setup(step: .sources)
+        defer { r3.supervisor.stop(); startedRevoked.pause() }
+        await startedRevoked.refresh()
+        #expect(!startedRevoked.live.contains(.fullDiskAccess))
     }
 }
 

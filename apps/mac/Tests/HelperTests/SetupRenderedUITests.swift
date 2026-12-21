@@ -597,7 +597,12 @@ internal struct SetupRenderedUITests {
 
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(visible.contains("Allow Full Disk Access"))
-        #expect(RenderedSetupHarness.findButton(named: "Open Full Disk Access", in: hosting) != nil)
+        let openButtons = RenderedSetupHarness.accessibilityTree(of: hosting).filter {
+            $0.accessibilityRole?() == .button
+                && ($0.accessibilityLabel?() == "Open Full Disk Access"
+                    || $0.accessibilityTitle?() == "Open Full Disk Access")
+        }
+        #expect(openButtons.count == 1)
         #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Later", in: hosting) == nil)
         #expect(RenderedSetupHarness.findButton(named: "Skip for now", in: hosting) == nil)
