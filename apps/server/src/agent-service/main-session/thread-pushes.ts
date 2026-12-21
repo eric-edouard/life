@@ -1,5 +1,3 @@
-import { activityWordsOf } from "@life/push-relay/apns-request";
-
 import {
   isEntryOpen,
   threadEntryOf,
@@ -11,6 +9,8 @@ import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import type { HeyLifePhaseInput } from "../../sources/voice-server/hey-life-state";
+import { heyLifeStateOf } from "../../sources/voice-server/hey-life-state";
 import {
   notifyHeyLife,
   notifyPhone,
@@ -62,34 +62,26 @@ interface HeyLifeEntry {
 }
 
 /** The phone's own reading of an entry (`HeyLifeAsks.phase(of:)`): its answer's first line, its end, or its latest step. */
-function heyLifePhaseOf(db: Store, e: HeyLifeEntry) {
+function heyLifePhaseInputOf(db: Store, e: HeyLifeEntry): HeyLifePhaseInput {
   const answer = e.answer?.trim();
   if (answer !== undefined && answer !== "") {
-    const firstLine = activityWordsOf(answer.split(/\r?\n/)[0]);
-    return {
-      answered: {
-        entry: e.id,
-        ...(firstLine !== undefined ? { firstLine } : {}),
-      },
-    };
+    return { answer, entry: e.id, kind: "answered" };
   }
   const presented = presentThreadFailure(e.error, usageContextOf());
-  const line = activityWordsOf(presented?.text);
-  if (line !== undefined) {
+  const line = presented?.text.trim();
+  if (line !== undefined && line !== "") {
     return {
-      entryEnded: {
-        canContinue: presented?.canContinue ?? false,
-        entry: e.id,
-        line,
-      },
+      canContinue: presented?.canContinue ?? false,
+      entry: e.id,
+      kind: "entryEnded",
+      text: line,
     };
   }
   const progress = threadEntryProgressOf(db, e.id);
-  const step = activityWordsOf(
-    progress ? `${progress.verb} ${progress.what}` : undefined
-  );
   return {
-    answering: { entry: e.id, ...(step !== undefined ? { step } : {}) },
+    entry: e.id,
+    kind: "answering",
+    ...(progress ? { step: `${progress.verb} ${progress.what}` } : {}),
   };
 }
 
@@ -107,12 +99,13 @@ export async function pushHeyLifeState(db: Store, id: number) {
   if (!e || wakeStart === undefined) {
     return true;
   }
-  const asked = activityWordsOf(e.words);
-  const taken = await notifyHeyLife({
-    ...(asked !== undefined ? { asked } : {}),
-    phase: heyLifePhaseOf(db, e),
-    wakeStart,
-  });
+  const taken = await notifyHeyLife(
+    heyLifeStateOf({
+      asked: e.words,
+      phase: heyLifePhaseInputOf(db, e),
+      wakeStart,
+    })
+  );
   if (taken) {
     log("thread.accepted", { entryId: id, stage: "heyLife" });
   }
