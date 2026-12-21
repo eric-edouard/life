@@ -255,15 +255,16 @@ private struct PrependAnchorTracker: ViewModifier {
     let onShift: (CGFloat) -> Void
 
     func body(content: Content) -> some View {
-        if isAnchor {
-            content.onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.frame(in: .named("threadStack")).minY
-            } action: { previousY, currentY in
-                let delta = currentY - previousY
-                if delta > 0.5 { onShift(delta) }
+        // Keep the observer inside a background so toggling `isAnchor` never resets the row's SwiftUI identity.
+        content.background {
+            if isAnchor {
+                Color.clear.onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named("threadStack")).minY
+                } action: { previousY, currentY in
+                    let delta = currentY - previousY
+                    if delta > 0.5 { onShift(delta) }
+                }
             }
-        } else {
-            content
         }
     }
 }
