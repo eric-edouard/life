@@ -148,7 +148,8 @@ import Wire
         "voice.ready": nil,
         "voice.waiting": nil,
     ]
-    #expect(Set(payloads.keys) == Set(expected.keys))
+    // `heyLife.activity` goes to ActivityKit, never a notification: `HeyLifePushContractTests` decodes it.
+    #expect(Set(payloads.keys).subtracting(["heyLife.activity"]) == Set(expected.keys))
     for (kind, route) in expected {
         let userInfo: [AnyHashable: Any] = try #require(payloads[kind])
         #expect(NotificationRoute(userInfo: userInfo) == route, "\(kind)")

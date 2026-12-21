@@ -293,8 +293,10 @@ private func opens(_ url: URL) -> ScreenLink? {
     let ended = ask(.ended(.pendantDropped))
     #expect(ended.isToasted(endToasted: nil))
     #expect(!ended.isToasted(endToasted: ended.id))
-    // Another ask's end is news again.
-    #expect(ask(.ended(.offline)).isToasted(endToasted: ended.id))
+    // Another ask's end is news again: another wake, so another id.
+    let other = HeyLifeState(
+        wakes: [wake(60)], phase: .ended(.offline), joinsUntil: t0.addingTimeInterval(76))
+    #expect(other.isToasted(endToasted: ended.id))
     var listening = ended
     listening.phase = .listening
     #expect(listening.isToasted(endToasted: ended.id))
