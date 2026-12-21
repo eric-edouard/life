@@ -1,0 +1,56 @@
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+index 5b128081..53665bb3 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -594,12 +594,18 @@ export const layerWithOptions = (
+             Effect.orElseSucceed(() => false),
+           );
+       // Labs flag, read live: Codex picks it up when a thread loads, the others at once.
+-      const backgroundCompactionEnabled = Option.isNone(serverSettings)
+-        ? Effect.succeed(false)
+-        : serverSettings.value.getSettings.pipe(
+-            Effect.map((settings) => settings.backgroundCompactionEnabled),
+-            Effect.orElseSucceed(() => false),
+-          );
++      const backgroundCompactionFor = (driver: string) =>
++        Option.isNone(serverSettings)
++          ? Effect.succeed(false)
++          : serverSettings.value.getSettings.pipe(
++              Effect.map(
++                (settings) =>
++                  settings.backgroundCompactionEnabled &&
++                  (settings.backgroundCompactionDrivers === null ||
++                    settings.backgroundCompactionDrivers.includes(driver)),
++              ),
++              Effect.orElseSucceed(() => false),
++            );
+       // Read at each open; unreadable settings fail the open, so no session starts without its hooks.
+       const toolHooks = Option.isNone(serverSettings)
+         ? Effect.succeed([])
+@@ -3837,7 +3843,7 @@ export const layerWithOptions = (
+                       .supportsMultipleProviderThreadsPerSession
+                       ? promptSuggestionsEnabled
+                       : promptSuggestionsFor(input.threadId),
+-                    backgroundCompaction: backgroundCompactionEnabled,
++                    backgroundCompaction: backgroundCompactionFor(adapter.driver),
+                     toolHooks: sessionToolHooks,
+                     ...(yield* hostSettings.pipe(
+                       Effect.mapError(
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index 60f343c8..7b4771d1 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1781,6 +1781,13 @@ export const ServerSettings = Schema.Struct({
+   promptSuggestionsOnThreads: Schema.NullOr(Schema.Array(Schema.String)).pipe(
+     Schema.withDecodingDefault(Effect.succeed(null)),
+   ),
++  /**
++   * Provider driver names allowed to run background compaction when `backgroundCompactionEnabled`
++   * is true; null allows every driver (upstream default). Edit in settings.json.
++   */
++  backgroundCompactionDrivers: Schema.NullOr(Schema.Array(Schema.String)).pipe(
++    Schema.withDecodingDefault(Effect.succeed(null)),
++  ),
+   codexMcpToolApprovals: Schema.Array(CodexMcpToolApproval).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),

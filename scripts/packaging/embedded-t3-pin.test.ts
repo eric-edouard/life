@@ -34,6 +34,7 @@ describe("the pin", () => {
       "0008-reasoning-role.patch",
       "0009-codex-primary-home.patch",
       "0010-prompt-suggestions-allowlist.patch",
+      "0011-background-compaction-codex-only.patch",
     ]);
   });
 

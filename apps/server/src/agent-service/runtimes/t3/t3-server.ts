@@ -52,6 +52,9 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // No `git fetch` in the background: the battery-saver profile sets its interval to 0
   // (`packages/shared/src/backgroundActivitySettings.ts:46-49`).
   backgroundActivity: { profile: "battery-saver" },
+  // Compact Codex context asynchronously beside turns (scoped to Codex only by patch 0011).
+  backgroundCompactionDrivers: ["codex"],
+  backgroundCompactionEnabled: true,
   // A run cut by a restart is never continued by T3 (line 1503, on by default upstream).
   continueThreadsAfterServerUpdate: false,
   // No authenticated client reaches other loopback ports through T3 (line 1515, on by default upstream).
@@ -86,6 +89,8 @@ const storedSettings = z.record(z.string(), z.unknown());
  * gets (T3's `McpServers`) and the send guard as T3's tool hooks (`settings.toolHooks`, Life's T3 patch 0004).
  */
 export interface T3LifeSettings {
+  autoUpdateProviders?: boolean;
+  backgroundCompaction?: boolean;
   keepAwake?: boolean;
   mcpServers: Record<string, unknown>;
   promptSuggestions?: boolean;
@@ -146,6 +151,12 @@ export function t3SettingsOf(
         }
       : {}),
     ...T3_SETTINGS_LIFE_HOLDS,
+    ...(life.autoUpdateProviders === undefined
+      ? {}
+      : { autoUpdateProviders: life.autoUpdateProviders }),
+    backgroundCompactionEnabled:
+      life.backgroundCompaction ??
+      T3_SETTINGS_LIFE_HOLDS.backgroundCompactionEnabled,
     keepAwakeWhileAgentsWork:
       life.keepAwake ?? T3_SETTINGS_LIFE_HOLDS.keepAwakeWhileAgentsWork,
     promptSuggestionsEnabled:

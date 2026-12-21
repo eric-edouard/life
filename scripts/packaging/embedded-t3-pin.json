@@ -74,6 +74,11 @@
       "file": "0010-prompt-suggestions-allowlist.patch",
       "purpose": "The host-held setting promptSuggestionsOnThreads (thread-id prefixes, null for upstream default) scopes T3 prompt suggestions to matching threads only across single-thread adapters and Codex's shared session, so Life's main-session threads predict follow-ups while worker and read-only threads never fire post-turn sampling calls. Remove when upstream T3 supports per-thread prompt suggestion gating.",
       "sha256": "3613f3e52290c3750fdb7b70dd20b003374861a25517eb3e0f82ab20253ab6d4"
+    },
+    {
+      "file": "0011-background-compaction-codex-only.patch",
+      "purpose": "The host-held setting backgroundCompactionDrivers (driver names, null for upstream default) scopes T3 background compaction to listed drivers only, so Life can enable Codex's safe in-turn async compaction without triggering Claude's untracked post-turn /compact copy that strips tool hooks and discards summaries on detach. Remove when upstream T3 supports per-driver background compaction.",
+      "sha256": "f3d75c61f1577e3d22d40ee0602156096d021a466760a68f3457d2a43c929892"
     }
   ],
   "production": {

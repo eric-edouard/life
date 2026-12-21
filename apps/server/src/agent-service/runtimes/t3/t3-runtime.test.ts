@@ -1975,7 +1975,11 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
     // Toggle off -> propagates false to T3 without restart.
     writeSettings(SETTINGS, {
       ...beforeSettings,
-      agentService: { promptSuggestions: false },
+      agentService: {
+        autoUpdateProviders: true,
+        backgroundCompaction: false,
+        promptSuggestions: false,
+      },
     });
     const r2 = await rt.talk(agent(), r1.ref, "Second", () => undefined);
     f.run(r2.ref, "id_3", "running");
@@ -1991,6 +1995,8 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
         value: {
           payload: {
             patch: {
+              autoUpdateProviders: true,
+              backgroundCompactionEnabled: false,
               keepAwakeWhileAgentsWork: true,
               promptSuggestionsEnabled: false,
             },
@@ -2003,7 +2009,11 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
     // Toggle back on -> propagates true to T3.
     writeSettings(SETTINGS, {
       ...beforeSettings,
-      agentService: { promptSuggestions: true },
+      agentService: {
+        autoUpdateProviders: false,
+        backgroundCompaction: true,
+        promptSuggestions: true,
+      },
     });
     const r3 = await rt.talk(
       agent(),
@@ -2032,6 +2042,8 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
       value: {
         payload: {
           patch: {
+            autoUpdateProviders: false,
+            backgroundCompactionEnabled: true,
             keepAwakeWhileAgentsWork: true,
             promptSuggestionsEnabled: true,
           },

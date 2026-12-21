@@ -1177,8 +1177,35 @@
     "info": {
       "title": "Keep awake while agents work",
       "what": "Prevents your computer from idling to sleep while an embedded agent turn is active.",
-      "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns after the next restart.",
+      "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns.",
       "default": "On."
+    }
+  },
+  {
+    "key": "agentService.backgroundCompaction",
+    "label": "Background compaction",
+    "caption": "Compact Codex thread context beside active turns",
+    "section": "agents",
+    "default": true,
+    "info": {
+      "title": "Background compaction",
+      "what": "Compacts long Codex thread context asynchronously beside active turns instead of stalling mid-turn.",
+      "effect": "Applies to Codex turns only so Claude sessions keep their tool hooks intact. Takes effect on the next turn.",
+      "default": "On."
+    }
+  },
+  {
+    "key": "agentService.autoUpdateProviders",
+    "label": "Auto-update agent CLIs",
+    "caption": "Let T3 update installed provider CLIs automatically when idle",
+    "section": "agents",
+    "default": false,
+    "rules": ["leaves"],
+    "info": {
+      "title": "Auto-update agent CLIs",
+      "what": "Allows the embedded T3 server to install newer versions of your provider CLIs (such as Codex or Claude Code) automatically when idle.",
+      "effect": "Updates your native provider CLI installs in the background without prompting.",
+      "default": "Off."
     }
   },
   {

@@ -551,6 +551,8 @@ describe("the settings Life holds", () => {
   test("each feature that acts or reaches out without a turn is off; prompt suggestions are scoped to main-session threads", () => {
     expect(T3_SETTINGS_LIFE_HOLDS).toMatchObject({
       autoResumeLimitedThreads: false,
+      backgroundCompactionDrivers: ["codex"],
+      backgroundCompactionEnabled: true,
       continueThreadsAfterServerUpdate: false,
       enablePreviewTunnel: false,
       idleCompaction: "off",

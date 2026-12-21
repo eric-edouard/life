@@ -162,6 +162,8 @@ export function prepareT3Settings(): Promise<T3LifeSettings> {
   }
   const agentSettings = settings().agentService;
   return Promise.resolve({
+    autoUpdateProviders: agentSettings?.autoUpdateProviders ?? false,
+    backgroundCompaction: agentSettings?.backgroundCompaction ?? true,
     keepAwake: agentSettings?.keepAwake ?? true,
     mcpServers: toolBridgesOf(
       SHIM,
@@ -212,7 +214,12 @@ interface Running {
   client: T3Client;
   projects: Set<string>;
   server: Awaited<ReturnType<T3RuntimeDeps["start"]>>;
-  syncedSettings: { keepAwake: boolean; promptSuggestions: boolean };
+  syncedSettings: {
+    autoUpdateProviders: boolean;
+    backgroundCompaction: boolean;
+    keepAwake: boolean;
+    promptSuggestions: boolean;
+  };
 }
 
 const linkOf = (threadId: string) => `t3-thread:${threadId}`;
@@ -404,6 +411,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         projects: new Set(),
         server,
         syncedSettings: {
+          autoUpdateProviders: prepared.autoUpdateProviders ?? false,
+          backgroundCompaction: prepared.backgroundCompaction ?? true,
           keepAwake: prepared.keepAwake ?? true,
           promptSuggestions: prepared.promptSuggestions ?? true,
         },
@@ -510,9 +519,13 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
 
   const syncLiveSettings = async (r: Running) => {
     const agentSettings = settings().agentService;
+    const autoUpdateProviders = agentSettings?.autoUpdateProviders ?? false;
+    const backgroundCompaction = agentSettings?.backgroundCompaction ?? true;
     const keepAwake = agentSettings?.keepAwake ?? true;
     const promptSuggestions = agentSettings?.promptSuggestions ?? true;
     if (
+      r.syncedSettings.autoUpdateProviders === autoUpdateProviders &&
+      r.syncedSettings.backgroundCompaction === backgroundCompaction &&
       r.syncedSettings.keepAwake === keepAwake &&
       r.syncedSettings.promptSuggestions === promptSuggestions
     ) {
@@ -521,11 +534,18 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     try {
       await r.client.rpc("server.updateSettings", {
         patch: {
+          autoUpdateProviders,
+          backgroundCompactionEnabled: backgroundCompaction,
           keepAwakeWhileAgentsWork: keepAwake,
           promptSuggestionsEnabled: promptSuggestions,
         },
       });
-      r.syncedSettings = { keepAwake, promptSuggestions };
+      r.syncedSettings = {
+        autoUpdateProviders,
+        backgroundCompaction,
+        keepAwake,
+        promptSuggestions,
+      };
     } catch (error) {
       observed("syncSettings")(error);
     }

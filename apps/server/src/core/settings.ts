@@ -191,6 +191,10 @@ export const Settings = z
           })
           .strict()
           .optional(),
+        /** Let T3 auto-update installed provider CLIs when idle (default false). */
+        autoUpdateProviders: z.boolean().optional(),
+        /** Compact Codex thread context asynchronously beside active turns (default true; Codex only via patch 0011). */
+        backgroundCompaction: z.boolean().optional(),
         /** Hold an OS sleep inhibitor while any agent turn is running (default true). */
         keepAwake: z.boolean().optional(),
         /** Predict the owner's next follow-up in Ask Life's composer (default true). */
