@@ -1063,7 +1063,8 @@ test("Windows shows public visibility and a separate confirmation for changing a
   S.web = { address: "https://abcdef2345.hostedbyme.app", canChange: true };
   expect(ui.address()).toContain("sign in again");
   expect(ui.address()).not.toContain('data-web="use"');
-  S.checkedName = S.webName = "garden";
+  S.checkedName = "garden";
+  S.webName = "garden";
   expect(ui.address()).toContain("Change address once");
   S.web = { address: "https://garden.hostedbyme.app", canChange: false };
   expect(ui.address()).not.toContain("Check availability");

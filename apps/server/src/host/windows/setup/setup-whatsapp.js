@@ -183,7 +183,7 @@ export function whatsappSetup(draw, visible) {
         continue;
       }
       el.onclick = () => {
-        if (Boolean(state.busy)) {
+        if (state.busy !== null && state.busy !== undefined) {
           return;
         }
         const action = el.dataset.whatsapp;

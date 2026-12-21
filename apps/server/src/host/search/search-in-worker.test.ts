@@ -6,7 +6,10 @@ import { searchInWorker } from "./search-in-worker";
 test("concurrent searches fan out across the worker pool, and a stopped worker is replaced", async () => {
   const sent: { id: number; words: string; worker: Worker }[] = [];
   const post = spyOn(Worker.prototype, "postMessage").mockImplementation(
-    function (this: Worker, { id, words }: { id: number; words: string }) {
+    function postMessage(
+      this: Worker,
+      { id, words }: { id: number; words: string }
+    ) {
       sent.push({ id, words, worker: this });
     }
   );

@@ -350,13 +350,13 @@ it("the dispute, replayed: questions never withdraw drafts, explicit edits repla
 
   // The second recipient: his own reply to the agency from his messaging app withdraws its draft and keeps the matter his.
   advance(MIN);
-  const agency = await withMatters([view], async () => {
-    // His edited card holds the landlord's chat; the agency's is another chat, asked by a paired agent of his.
-    return await submitOwnerRequest(
+  // His edited card holds the landlord's chat; the agency's is another chat, asked by a paired agent of his.
+  const agency = await withMatters([view], () =>
+    submitOwnerRequest(
       "planner",
       draftCard("Ben", "Hi Ben, any news on the deposit?")
-    );
-  });
+    )
+  );
   advance(MIN);
   advance(MIN);
   const own = await withdrawDraftsAnsweredInChat(clock(), (cards) =>

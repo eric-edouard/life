@@ -317,6 +317,7 @@ export function whatsappReader(
   let previous = Promise.resolve();
   let retry: ReturnType<typeof setTimeout> | undefined;
   function run(request: Request, delay = 5 * SECOND) {
+    let retryDelay = delay;
     clearTimeout(retry);
     active?.abort();
     const { id, mode } = request;
@@ -377,7 +378,7 @@ export function whatsappReader(
             reply({ id, type: "unlinked" });
           } else if (value.type === "connected" && mode !== "unlink") {
             outcome.retrySync = true;
-            delay = 5 * SECOND;
+            retryDelay = 5 * SECOND;
             reply({ id, type: "connected" });
           } else if (value.type === "qr" && mode === "link") {
             reply({ id, type: "qr", code: value.code });
@@ -400,9 +401,9 @@ export function whatsappReader(
       if (outcome.retrySync) {
         retry = setTimeout(() => {
           if (on()) {
-            run({ id, mode: "sync" }, Math.min(2 * delay, MIN));
+            run({ id, mode: "sync" }, Math.min(2 * retryDelay, MIN));
           }
-        }, delay);
+        }, retryDelay);
       }
     });
   }

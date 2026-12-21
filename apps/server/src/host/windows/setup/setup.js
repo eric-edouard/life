@@ -270,7 +270,9 @@ function draw() {
   drawnStep = step;
   if (entering && step === "address") {
     S.web = null;
-    S.webName = S.webMessage = S.checkedName = "";
+    S.webName = "";
+    S.webMessage = "";
+    S.checkedName = "";
     readWebStatus()
       .then(draw)
       .catch(() => {
@@ -459,7 +461,8 @@ function wire() {
   if (webInput instanceof HTMLInputElement) {
     webInput.oninput = () => {
       S.webName = webInput.value;
-      S.webMessage = S.checkedName = "";
+      S.webMessage = "";
+      S.checkedName = "";
       const use = body.querySelector('[data-web="use"]');
       use?.remove();
       const status = body.querySelector('[role="status"]');
@@ -613,7 +616,8 @@ function tap(el) {
     S.done = false;
     reportStep(step);
     sessionStorage.removeItem("done");
-    S.current = S.explicitStep = step;
+    S.current = step;
+    S.explicitStep = step;
     sessionStorage.setItem("step", step);
     sessionStorage.setItem("explicitStep", step);
     draw();
@@ -769,8 +773,9 @@ async function answered() {
     case "address": {
       if (
         S.web !== null &&
-        !Boolean(S.web.address) &&
-        !Boolean(S.web.customPick)
+        (S.web.address ?? "") === "" &&
+        S.web.customPick !== true &&
+        (typeof S.web.customPick !== "string" || S.web.customPick === "")
       ) {
         await busy("Saving the address…", () => webAction("random"));
       } else {
@@ -838,7 +843,7 @@ async function answered() {
     }
     case "you": {
       go(1);
-      return;
+      break;
     }
     default:
   }

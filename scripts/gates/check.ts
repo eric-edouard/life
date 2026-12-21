@@ -506,13 +506,14 @@ const limitMinutes = (
 const started = performance.now();
 const testReports = new Map<string, string>();
 const start = ([name, cmd]: [string, string[]]) => {
+  let stepCmd = cmd;
   if (cmd[0] === "bun" && cmd[1] === "test") {
     const report = `${process.cwd()}/derived/check/${name}-${crypto.randomUUID()}.xml`;
     testReports.set(name, report);
-    cmd = [...cmd, "--reporter=junit", `--reporter-outfile=${report}`];
+    stepCmd = [...cmd, "--reporter=junit", `--reporter-outfile=${report}`];
   }
   const step = startStep(
-    cmd,
+    stepCmd,
     limitMinutes(name) * MIN,
     `${process.cwd()}/derived/check/running/${name}`,
     undefined,

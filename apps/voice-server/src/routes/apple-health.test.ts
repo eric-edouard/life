@@ -84,7 +84,7 @@ test("identical values keep their cursor; changed rows move after it; pages foll
   expect(
     await (
       await send([
-        { ...workout, kcal: 42.0, startAt: "2026-01-01T11:00:00+01:00" },
+        { ...workout, kcal: 42, startAt: "2026-01-01T11:00:00+01:00" },
         walk,
         sleep,
       ])

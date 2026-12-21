@@ -34,7 +34,11 @@ export async function countReads(run: () => unknown): Promise<ReadCount> {
   }) as typeof JSON.parse;
   const counted = new WeakSet<object>();
   for (const k of ["prepare", "query"] as const) {
-    db[k] = function (this: Database, sql: string, ...rest: unknown[]) {
+    db[k] = function countedQuery(
+      this: Database,
+      sql: string,
+      ...rest: unknown[]
+    ) {
       const s = (original[k] as (...a: unknown[]) => object).call(
         this,
         sql,

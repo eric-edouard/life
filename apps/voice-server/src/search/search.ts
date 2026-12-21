@@ -108,7 +108,7 @@ async function indexConversation(
   conversationId: string,
   seq: number,
   centroids: readonly Float32Array[],
-  beforeBackgroundEmbed: () => Promise<void> = async () => {}
+  beforeBackgroundEmbed?: () => Promise<void>
 ): Promise<{ embedded: number; passages: number }> {
   const loaded = loadTurns(db, conversationId);
   const passages = (loaded ? cutPassages(loaded.turns) : []).map((p) => ({
@@ -130,7 +130,7 @@ async function indexConversation(
     const BATCH = 32;
     const vectors: number[][] = [];
     for (let i = 0; i < texts.length; i += BATCH) {
-      await beforeBackgroundEmbed();
+      await beforeBackgroundEmbed?.();
       vectors.push(
         ...(await embedder.embed(texts.slice(i, i + BATCH), "passage"))
       );
@@ -171,7 +171,7 @@ async function indexStale(
   db: Db,
   embedder: Embedder,
   since: number | null,
-  beforeBackgroundEmbed: () => Promise<void> = async () => {}
+  beforeBackgroundEmbed?: () => Promise<void>
 ) {
   const from = since ?? latestIndexedSeq(db);
   const touched = touchedSince(db, from);

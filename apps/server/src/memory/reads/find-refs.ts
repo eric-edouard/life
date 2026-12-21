@@ -200,7 +200,7 @@ function refusalOf(ref: Ref) {
     case "payments":
       return payments() ? undefined : "payments are off";
     default:
-      return;
+      return undefined;
   }
 }
 

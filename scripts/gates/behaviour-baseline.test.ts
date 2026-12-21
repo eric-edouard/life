@@ -102,7 +102,7 @@ function objectLiteralOf(node: SyntaxNode) {
 /** A literal's value, or undefined when any part of it is computed. */
 function literalOf(raw: unknown): unknown {
   if (!isNode(raw)) {
-    return;
+    return undefined;
   }
   const node = unwrapped(raw);
   switch (node.type) {
@@ -127,7 +127,7 @@ function literalOf(raw: unknown): unknown {
     case "ObjectExpression":
       return objectLiteralOf(node);
     default:
-      return;
+      return undefined;
   }
 }
 

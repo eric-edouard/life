@@ -644,7 +644,7 @@ test("wake priority respects held audio, retry deadlines, source and trimmed sil
     expect(due(100, 89)).toEqual([]);
     const [job] = due(100, 100);
     if (!job) {
-      throw Error("missing eligible job");
+      throw new Error("missing eligible job");
     }
     expect(coversWake(job, { end: 25, sourceId: SOURCE, start: 20 })).toBe(
       true

@@ -302,8 +302,9 @@ const reportNoResult = (
   db: AgentService["db"],
   assignment: string,
   text: string
-): void =>
-  void deliverHandedWork(db, assignment, { isFailure: true, refs: [], text });
+): void => {
+  deliverHandedWork(db, assignment, { isFailure: true, refs: [], text });
+};
 
 /**
  * After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a

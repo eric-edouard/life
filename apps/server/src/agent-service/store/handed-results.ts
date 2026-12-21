@@ -32,12 +32,9 @@ const saveRecord = (
   entry: number,
   assignment: string,
   record: HandedRecord
-): void =>
-  void saveCursor(
-    db,
-    handedRecordName(entry, assignment),
-    JSON.stringify(record)
-  );
+): void => {
+  saveCursor(db, handedRecordName(entry, assignment), JSON.stringify(record));
+};
 
 /** Whether assignment `id` can still take a result: open, its agent active. */
 const isTaking = (db: Database, id: string): boolean => {

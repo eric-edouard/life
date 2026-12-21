@@ -6750,9 +6750,6 @@
     }
   },
   "apps/server/src/memory/reads/find-refs.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
@@ -11803,7 +11800,7 @@
   },
   "scripts/gates/behaviour-baseline.test.ts": {
     "typescript/consistent-return": {
-      "count": 15
+      "count": 7
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 27

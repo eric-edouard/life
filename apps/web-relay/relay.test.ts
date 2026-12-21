@@ -444,7 +444,9 @@ function fakeConnection(macId: string) {
         ? Promise.resolve(next)
         : Promise.race([
             new Promise((resolve) => waiting.push(resolve)),
-            isClosed.then(() => Promise.reject(new Error("closed"))),
+            isClosed.then(() => {
+              throw new Error("closed");
+            }),
           ]);
     },
     close: (code: bigint) => shut(code),

@@ -242,8 +242,8 @@ const supervisedJob = <T, A extends unknown[]>(
 };
 
 /** One small machine record per declared job, never the historical run log. */
-const readJobStatuses = (now = clock().getTime()) => {
-  return Object.keys(JOB_TIMEOUTS).flatMap((name) => {
+const readJobStatuses = (now = clock().getTime()) =>
+  Object.keys(JOB_TIMEOUTS).flatMap((name) => {
     const status = readJson<JobStatus>(join(JOB_STATUS, `${name}.json`));
     if (!status || status.name !== name) {
       return [];
@@ -255,7 +255,6 @@ const readJobStatuses = (now = clock().getTime()) => {
     };
     return [{ ...current, state: jobStateOf(current, now) }];
   });
-};
 
 /** A timeout is a read-time warning; neither a warning nor a dead process releases a service lock here. */
 const jobStateOf = (

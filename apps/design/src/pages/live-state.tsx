@@ -58,7 +58,7 @@ export function Live({ v }: { v: ShownKindState }) {
   const [near, setNear] = useState(false);
   const [crop, setCrop] = useState<Box | null>(null);
   // Brought to its scene in the frame mounted now; the last crop keeps the card's height while it is away.
-  const [isDrawn, setDrawn] = useState(false);
+  const [isDrawn, setIsDrawn] = useState(false);
   const src = urlOf(v.page ?? PROTOTYPE);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -70,7 +70,7 @@ export function Live({ v }: { v: ShownKindState }) {
       ([e]) => {
         setNear(Boolean(e?.isIntersecting));
         if (!e?.isIntersecting) {
-          setDrawn(false);
+          setIsDrawn(false);
         }
       },
       { rootMargin: "600px" }
@@ -119,7 +119,7 @@ export function Live({ v }: { v: ShownKindState }) {
         if (now) {
           setCrop(now);
         }
-        setDrawn(Boolean(now));
+        setIsDrawn(Boolean(now));
       };
       measure();
       if (!stopped) {

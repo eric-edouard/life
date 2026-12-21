@@ -9,9 +9,9 @@ import { exportHashes } from "./export-hashes";
 
 test("resumed backup hashes only changed files and always rehashes its archive", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-hashes-"));
-  const file = join(dir, "audio.ogg"),
-    archive = join(dir, "archive.sqlite"),
-    cache = join(dir, "cache.json");
+  const file = join(dir, "audio.ogg");
+  const archive = join(dir, "archive.sqlite");
+  const cache = join(dir, "cache.json");
   const hashed = spyOn(await import("@life/server/src/core/hash"), "sha256Of");
   try {
     await writeFile(file, "old");

@@ -145,9 +145,9 @@ test("exchange-counts-same-as-full-recount: over three nights (a late message in
       [bo("2025-03-31", 1300, true)],
       [msg("2026-11-02", 0, false)],
     ];
-    let all: SourceEvent[] = [];
+    const all: SourceEvent[] = [];
     for (const night of nights) {
-      all = [...all, ...night];
+      all.push(...night);
       world.set(all);
       expect(writeExchangeCounts(who, world.deps).failed).toBe(0);
       expect(readExchangeCounts()?.people).toEqual(full(all));

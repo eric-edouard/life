@@ -481,7 +481,7 @@ function parseSwiftEncodableStructs(
 ): Map<string, SwiftStructFields> {
   const map = new Map<string, SwiftStructFields>();
   const declRe =
-    /\bstruct\s+(?<name>[A-Za-z_]\w*)\s*:\s*[^\{]*\b(?:Encodable|Codable)\b[^\{]*\{/gu;
+    /\bstruct\s+(?<name>[A-Za-z_]\w*)\s*:\s*[^{]*\b(?:Encodable|Codable)\b[^{]*\{/gu;
   for (const swift of swiftSources.values()) {
     for (const match of swift.matchAll(declRe)) {
       const name = match.groups?.name;
@@ -492,7 +492,7 @@ function parseSwiftEncodableStructs(
 
       // Prefer explicit top-level `enum CodingKeys` / `enum Key: ... CodingKey` when declared.
       const codingKeyRe =
-        /\benum\s+(?:CodingKeys|Key)\s*:\s*[^\{]*CodingKey[^\{]*\{/u;
+        /\benum\s+(?:CodingKeys|Key)\s*:\s*[^{]*CodingKey[^{]*\{/u;
       const ckMatch = codingKeyRe.exec(body);
       if (ckMatch !== null) {
         const ckBody = braceBodyAfter(body, ckMatch.index + ckMatch[0].length);

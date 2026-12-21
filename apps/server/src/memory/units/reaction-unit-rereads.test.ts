@@ -35,8 +35,8 @@ async function expectReread(
   if (!hasReader(source)) {
     throw new Error("missing reader");
   }
-  const oldRead = source.read,
-    oldMissing = source.missing;
+  const oldRead = source.read;
+  const oldMissing = source.missing;
   const settings = readSettings().sources;
   source.read = read;
   source.missing = () => undefined;

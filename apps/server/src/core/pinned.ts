@@ -160,7 +160,7 @@ async function fetchPart(pin: Pin, part: string) {
     }
     await pipeline(
       Readable.from(res.body),
-      async function* (chunks: AsyncIterable<Uint8Array>) {
+      async function* hashChunks(chunks: AsyncIterable<Uint8Array>) {
         for await (const chunk of chunks) {
           alive();
           yield chunk;

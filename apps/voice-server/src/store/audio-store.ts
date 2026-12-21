@@ -253,7 +253,6 @@ export function memoryAudioStore() {
         );
         audio.writes += 1;
       }
-      return Promise.resolve();
     },
     writes: 0,
   };

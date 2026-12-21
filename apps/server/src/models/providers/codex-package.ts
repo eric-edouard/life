@@ -89,10 +89,6 @@ const UNPACK_SAFE_MESSAGES = new Set([
 
 class CodexUnpackError extends Error {
   override name = "CodexUnpackError";
-
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-  }
 }
 
 const isCodexUnpackError = (error: unknown): error is CodexUnpackError =>

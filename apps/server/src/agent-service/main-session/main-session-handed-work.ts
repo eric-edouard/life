@@ -188,6 +188,7 @@ export async function forwardOwnerAskToAgent(
       error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
     };
   }
+  let target = to;
   if (matter !== undefined) {
     const outOfScope = scopeRefusalOf(
       readScopeOfMatter(matter),
@@ -199,23 +200,23 @@ export async function forwardOwnerAskToAgent(
         ? {
             error: `Not done: ${outOfScope}. Hand it to an agent on an allowed program, or start one there.`,
           }
-        : matterWorkPlaceOf(agentService, agent, matter, to));
+        : matterWorkPlaceOf(agentService, agent, matter, target));
     if ("error" in on) {
       return on;
     }
     // Everything checked: only now is work opened on the matter.
-    to =
+    target =
       on.held ??
       openAssignment(agentService, agent, { matter, openedBy: "owner" });
   }
-  const place = placeOf(agentService, agent, to);
+  const place = placeOf(agentService, agent, target);
   if (typeof place !== "string") {
     return place;
   }
   const { destination, ref } = handoffOf(agentService, agent, turn, {
     words: said,
     place,
-    to,
+    to: target,
   });
   if (reportsTo !== undefined && reportsTo === destination) {
     return {
@@ -304,10 +305,11 @@ export async function askAgent(
   matter?: string,
   waitMs = QUESTION_WAIT
 ) {
+  let target = to;
   if (matter !== undefined) {
     const on =
       notActiveOf(agentService, agent) ??
-      matterWorkPlaceOf(agentService, agent, matter, to);
+      matterWorkPlaceOf(agentService, agent, matter, target);
     if ("error" in on) {
       return on;
     }
@@ -316,9 +318,9 @@ export async function askAgent(
         error: `Not done: no work on ${matter} to ask about: hand it the work instead (omit \`kind: question\`).`,
       };
     }
-    to = on.held;
+    target = on.held;
   }
-  const place = placeOf(agentService, agent, to);
+  const place = placeOf(agentService, agent, target);
   if (typeof place !== "string") {
     return place;
   }
