@@ -103,14 +103,19 @@ Only when `Boolean(Bun.env.LIFE_PROMOTION_GROUPS?.trim())` is true (promotion's 
 - Replace `APPROVAL_WAIT_HOURS = 4` with `APPROVAL_WAIT_MINUTES = 30` (`APPROVAL_WAIT_MS = APPROVAL_WAIT_MINUTES *
   MINUTE`), keeping `MAX_APPROVAL_LAUNCHES = 2` (nominally ~1h total with the 5-minute scheduler, instead of 8h).
 
-### D4: Land on `main` and verify live promotion handoff
+### D4: Land on `main` and follow the active batch through M3
 
 - Land D1, D2, and D3 as one focused Strict PR to `main` (with independent Astra review).
-- After landing, check `tools/promote.sh status`:
-  - If the current batch (`d8db4af1ad567` on Round 8) promoted, no manual intervention is needed; the next batch runs
-    with D1, and once it promotes, `production` activates D2 and D3.
-  - If Round 8 escalated at the 8-round cap, run `tools/promote.sh resume promotion` so the next fresh batch immediately
-    pins `main` (including D1), breaks the treadmill, and advances `production` to activate D2 and D3.
+- After landing, check `tools/promote.sh status` and keep M3 open until the active batch (`d8db4af1ad567`, currently on
+  Round 8) reaches a terminal outcome (promoted or escalated):
+  - **Still active** (`approval`, `hosted`, `local`, `repairing`, `publishing`): leave M3 open and schedule a follow-up
+    check to re-verify once it finishes (do not close M3 on an active batch).
+  - **Promoted**: verify `origin/production` advanced; the next batch from `main` will include D1, and once that batch
+    promotes, `production` activates D2 and D3.
+  - **Escalated**: inspect the escalation reason in `life-promotion.json` / `life-promotion.log`, confirm its cause is
+    resolved on `main` (e.g., the D1 `cases-check` failure or 8-round cap), then run `tools/promote.sh resume promotion`
+    followed by `tools/promote.sh now` and verify the newly pinned candidate contains D1's landed commit
+    (`git merge-base --is-ancestor <d1-sha> <candidate>`). Only then mark M3 done.
 
 ## Affected callers & files
 
