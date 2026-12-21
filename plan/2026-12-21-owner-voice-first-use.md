@@ -214,11 +214,44 @@ The readiness card's **Recognized N of M requests this week** is counted locally
 
 Guards: only clips the owner heard and confirmed become evidence; recognized turns never do. Mixed or overlapping turns are never offered. Every new read uses only data already on the device and leaves no copy.
 
+## Reshape after independent review (Astra, 21 Dec): the contract builders follow
+
+Review verdict RESHAPE: direction kept, these decisions replace anything above that conflicts.
+
+1. **No confirmation releases a request.** A held span can still dispatch if its turn becomes the owner's during the hold. Every confirmation surface (sheet, "That was me", "That's me") refuses turns that ended less than 2 minutes ago and turns in a span without a recorded final outcome, checked on the voice server, not only in the UI. A silent marked-wake end is final: a later owner answer never re-credits it (`spoken-and-told-ask-intake.ts:120`). Tests: correction during the hold, after a refusal, after a silent end.
+2. **History refs come from what the ledger really holds.** Ordinary refusals store `span.ref` and conversation-relative turns; only silent marked ends store `turnRefs`. Recover first-turn refs with `parseTurnRef`, deduplicate by wake start, drop continuations and superseded ends. From now on every refusal stores its exact `turnRefs`. A refusal is a candidate, never proof of whose voice it was.
+3. **A confirmation either adds evidence or says why not.** One shared voice-server implementation: revalidate (clean single-speaker turn of at least 3 s via `sampleRange`, not media, not a quiet range, audio playable, current model, not already answered), embed from the stored Ogg through `/embed-ranges` when the sample expired, then the existing owner answer and evidence path, then `upkeep.soon()`. A job with no conversation is its own exemplar group. Candidates are ranked by recency and length, not likeness (expired turns have no vector).
+4. **"Not me" writes nothing.** It only hides the clip. "Don't know" is a negative reference against everyone and overstates a familiar guest.
+5. **Setup:** drop only the named `owner_voice_model` unique index. No eviction, no similarity floor between samples. A retried identical upload adds nothing. Thin profiles (fewer than 3 owner exemplars) get the invitation back with an optional pendant sample. Windows without local speech shows voice setup as unavailable.
+6. **No automatic card yet.** The invitation on Settings › Your voice is the entry until recovery is proven.
+
+### Contracts
+
+Voice server:
+- `GET /owner-voice` adds `exemplars` (owner exemplar count for the current model).
+- `POST /owner-voice` adds a sample when the owner already has one.
+- `POST /owner-voice/candidates` body `{ turns: [{ jobId, turnIndex }] }` (missed wake turns from the host) returns at most 8 validated clips `{ jobId, turnIndex, start, end, day }`, at most 2 per conversation, plus the owner's own "Maybe you" turns of the last 30 days.
+- `POST /owner-voice/confirm` body `{ jobId, turnIndex }` returns `{ state: "added" | "refused", reason }`.
+
+Host:
+- Missed wake turns over 30 days, deduplicated, for the phone: `{ jobId, turnIndex, at }[]`.
+- Readiness counts: owner wakes verified and refused for voice over 7 days; last provider answer and last provider failure times. Ids, counts and times only.
+- Refused spoken entries carry their turn ref so "That was me" can confirm it.
+
+### Lanes, in landing order
+
+1. Voice server: voice-db, setup, candidates, confirm, OpenAPI.
+2. Host: watcher refs, finality of silent ends, ledger reads, connector, readiness counts.
+3. iOS teaching: multi-sample setup, thin-profile invitation, the clip sheet, client.
+4. iOS recovery and check (after 2 and 3): "That was me", "That's me", readiness card, live check.
+
+Every new visible element is shown to the owner on the phone before its PR lands.
+
 ## Milestones
 
 - [x] Diagnose against code, plans, benches and a synthetic test
 - [x] Plan UX, copy, engineering, targets
-- [ ] Independent review (ponytail and unhobble lenses)
+- [x] Independent review (Astra: RESHAPE, folded in above)
 - [ ] Bench (step 1)
 - [ ] Steps 2, 4, 5, 6; step 3 only on bench evidence and the owner's yes
 - [ ] Existing owners: candidates read, re-embed on confirm, refused-wake refs, sheet, pendant sample
