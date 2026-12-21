@@ -4,25 +4,27 @@ import { rmSync } from "node:fs";
 
 import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import * as catalog from "../../agent-service-reads/agent-choices";
-import { followRuntimeSettings } from "../../agent-service/moves/agent-changes";
-import { recordReassignmentOrRuntimeSwitch } from "../../agent-service/moves/agent-moves";
-import { fakeRuntime } from "../../agent-service/test-support/fake-runtime";
-import {
-  advance,
-  seeding,
-  setup,
-} from "../../agent-service/test-support/test-agent-service";
 import { HOUR } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { MEMORY_QUOTA_STATE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
+import {
+  accountLabelOf,
+  readAIAccountsOverview,
+} from "../../host/settings/ai-accounts-overview";
+import {
+  changeSetting,
+  readSettingsView,
+} from "../../host/settings/settings-gate";
 import { PROVIDERS, quota, readLatestMemoryQuota } from "../../models/llm";
 import {
   encodeStoredFailure,
   presentThreadFailure,
 } from "../../wire/main-session-wire";
-import { accountLabelOf, readAIAccountsOverview } from "./ai-accounts-overview";
-import { changeSetting, readSettingsView } from "./settings-gate";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import { advance, seeding, setup } from "../test-support/test-agent-service";
+import { followRuntimeSettings } from "./agent-changes";
+import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
 
 // Synthetic acceptance cases 3, 4, 5, 6, 7, 8, 9, 11 for the shared AI accounts overview projection.
 
