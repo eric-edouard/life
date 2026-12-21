@@ -263,19 +263,25 @@ const expectStillWaiting = async (page: Page, where: string) => {
 };
 
 interface WindowsSetupMetrics {
-  backgroundWorkRunning: boolean;
+  /** Elapsed time from page navigation until Welcome renders hardware probe results. */
   launchToFirstActionMs: number;
-  launchToPairMs: number | null;
-  pairToFirstAnswerMs: number | null;
+  /** Elapsed time from page navigation until the Pair step appears (excludes deliberate negative expiry wait). */
+  launchToPairStepMs: number | null;
+  /** Elapsed time of the positive pairing attempt (minting a fresh code -> confirmed "You're connected"). */
+  pairAttemptToPairedMs: number | null;
+  /** Elapsed time from pairing confirmation to the first authenticated `/mcp` `read_life_status` reply. */
+  pairToFirstStatusReadMs: number | null;
+  /** Actual count of first-run user UI submissions performed during this run. */
   userInterventions: number;
+  /** Observed tab/window switches during the first-run flow (stays in one browser tab). */
   windowSwitches: number;
 }
 
 const metrics: WindowsSetupMetrics = {
-  backgroundWorkRunning: false,
   launchToFirstActionMs: 0,
-  launchToPairMs: null,
-  pairToFirstAnswerMs: null,
+  launchToPairStepMs: null,
+  pairAttemptToPairedMs: null,
+  pairToFirstStatusReadMs: null,
   userInterventions: 0,
   windowSwitches: 0,
 };
@@ -286,7 +292,7 @@ const metrics: WindowsSetupMetrics = {
  * code pairs the loopback phone through the sign-in, `phonePaired` flips and the closing screen shows; then one read
  * and one `search` (the compiled search worker, #2693) over `/mcp`.
  */
-const pairStep = async (page: Page, launchAt: number): Promise<void> => {
+const pairStep = async (page: Page): Promise<void> => {
   const first = await mintCode(page, "4-pair-code");
   const mintedAt = clock().getTime();
   await settle(page, "4-pair-code");
@@ -334,17 +340,21 @@ const pairStep = async (page: Page, launchAt: number): Promise<void> => {
   }
   await expectStillWaiting(page, "an expired code");
 
+  const pairAttemptStartedAt = clock().getTime();
   const link = await mintCode(page, "4-pair-new-code");
   const phone: PairedPhone = await pairPhone(link, back.addresses);
   const pairedAt = clock().getTime();
-  metrics.launchToPairMs = Math.max(0, pairedAt - launchAt);
   try {
     await heading(page, "You’re connected");
+    metrics.pairAttemptToPairedMs = Math.max(
+      0,
+      clock().getTime() - pairAttemptStartedAt
+    );
     if ((await appOf(page)).phonePaired !== true) {
       failures.push("paired: /app does not say phonePaired");
     }
     const status = await phone.call("read_life_status");
-    metrics.pairToFirstAnswerMs = Math.max(0, clock().getTime() - pairedAt);
+    metrics.pairToFirstStatusReadMs = Math.max(0, clock().getTime() - pairedAt);
     const found = await phone.call("search", { query: "dinner" });
     // Cross-version shipped iPhone TestFlight MCP compatibility reads on the live packaged host.
     const agents = await phone.call("read_registered_agents", { limit: 100 });
@@ -352,7 +362,6 @@ const pairStep = async (page: Page, launchAt: number): Promise<void> => {
       limit: 100,
     });
     const instructions = await phone.call("read_instructions", { limit: 100 });
-    metrics.backgroundWorkRunning = true;
     process.stdout.write(
       `paired over loopback; read_life_status ${status.length} chars; agents ${agents.length}; people ${people.length}; instructions ${instructions.length}; search: ${found.slice(0, 120).replaceAll("\n", " ")}\n`
     );
@@ -428,9 +437,10 @@ try {
 
   // 4. Connect your phone (first-run goes directly from AI to Pair).
   await heading(tab, "Now your iPhone");
+  metrics.launchToPairStepMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "4-pair");
   if (isPairing === true) {
-    await pairStep(tab, launchAt);
+    await pairStep(tab);
   } else {
     // Without `--pair`, "Pair later" is available immediately and ends on "Almost ready".
     const pairLater = tab.locator("[data-pair-later]").first();
@@ -447,7 +457,7 @@ try {
   await settle(tab, "5-done");
 
   // 6. Deferred progressive setup: open each optional flow from the closing screen's persistent chips.
-  // 6a. Sources (Google no-client state + planted Gmail source -> inline How far back).
+  // 6a. Sources (Google no-client state + planted Gmail source -> wait for poll -> inline How far back).
   await tab.locator('[data-open-step="sources"]').first().click();
   await heading(tab, "What should Life read?");
   await settle(tab, "6-sources");
@@ -473,7 +483,12 @@ try {
   if (!/exit: 0\s*$/u.test(planted)) {
     throw new Error(`planting the Gmail source failed: ${planted}`);
   }
-  await answer(tab, /^(Continue|Skip for now)/u);
+  // Wait for the page's 3 s poll to observe the planted Gmail source (footer flips from Skip/Connect to Continue)
+  // so `nextStep()` transitions into inline `How far back` instead of closing early.
+  await tab
+    .locator("#go", { hasText: /^Continue$/u })
+    .waitFor({ state: "visible", timeout: STEP_MS });
+  await answer(tab, /^Continue$/u);
 
   await heading(tab, "How far back should Life read?");
   await tab.waitForFunction(
@@ -488,22 +503,30 @@ try {
   await answer(tab, /^Read /u);
   await heading(tab, closingHeading);
 
-  // 6b. Voice & languages (cloud speech pick + skip back to closing screen).
+  // 6b. Voice & languages (works on both local-speech builds and cloud-only builds; skip back to closing screen).
   await tab.locator('[data-open-step="langs"]').first().click();
   await heading(tab, "Which languages are spoken around you?");
-  await tab.click('[data-speech="mai"]');
-  await tab
-    .locator('[data-speech="mai"][aria-pressed="true"]')
-    .waitFor({ timeout: STEP_MS });
+  const cloudSpeechBtn = tab.locator('[data-speech="mai"]');
+  if (await cloudSpeechBtn.isVisible()) {
+    await cloudSpeechBtn.click();
+    await tab
+      .locator('[data-speech="mai"][aria-pressed="true"]')
+      .waitFor({ timeout: STEP_MS });
+  }
   await settle(tab, "8-langs");
-  await tab.click("[data-skip]");
+  await tab.locator("[data-skip]").first().click();
   await heading(tab, closingHeading);
 
-  // 6c. Encrypted backup (discoverable and cleanly skippable back to closing screen).
+  // 6c. Encrypted backup (handles both no-folders `#go` Skip and discovered-folders `[data-skip]` chip).
   await tab.locator('[data-open-step="backup"]').first().click();
   await heading(tab, "Where should Life keep a copy?");
   await settle(tab, "9-backup");
-  await answer(tab, "Skip for now");
+  const skipBackup = tab
+    .locator("[data-skip], #go")
+    .filter({ hasText: "Skip for now" })
+    .first();
+  await skipBackup.waitFor({ state: "visible", timeout: STEP_MS });
+  await skipBackup.click();
   await heading(tab, closingHeading);
 
   // 6d. Custom web address (Settings-only, reachable via Web address chip).

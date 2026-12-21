@@ -354,8 +354,8 @@ test("genuine onboarding suite runs zero-fake init, loopback pairing, /mcp reads
   expect(report.staleLockFiles).toStrictEqual([]);
   expect(report.metrics.launchToFirstActionMs).toBeGreaterThanOrEqual(0);
   expect(report.metrics.launchToPairMs).toBeGreaterThanOrEqual(0);
-  expect(report.metrics.pairToFirstAnswerMs).toBeGreaterThanOrEqual(0);
-  expect(report.metrics.backgroundWorkRunning).toBe(true);
+  expect(report.metrics.pairToFirstStatusReadMs).toBeGreaterThanOrEqual(0);
+  expect(report.metrics.gatewayAliveAfterMcpReads).toBe(true);
   expect(typeof report.capableMacLocalVoiceSeeded).toBe("boolean");
 }, 90_000);
 

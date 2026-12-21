@@ -31,12 +31,14 @@ const ComputerOutput = z.object({
 });
 
 export interface OnboardingTimingMetrics {
-  backgroundWorkRunning: boolean;
+  /** Whether the local gateway process remained alive after serving the authenticated /mcp reads. */
+  gatewayAliveAfterMcpReads: boolean;
+  /** Elapsed time from clean-env helper start until initial `app` + `computer` probes succeed. */
   launchToFirstActionMs: number;
+  /** Elapsed time from start through hostile-git `init` and confirmed loopback phone pairing. */
   launchToPairMs: number;
-  pairToFirstAnswerMs: number;
-  userInterventions: number;
-  windowSwitches: number;
+  /** Elapsed time from pairing completion until the first authenticated `/mcp` `read_life_status` reply. */
+  pairToFirstStatusReadMs: number;
 }
 
 export interface PackagedOnboardingOptions {
@@ -367,10 +369,10 @@ async function verifyPairedGatewayMcpReads(
   runEnv: Record<string, string>,
   journeyStartedAt: number
 ): Promise<{
-  backgroundWorkRunning: boolean;
+  gatewayAliveAfterMcpReads: boolean;
   launchToPairMs: number;
   mcpReadsVerified: number;
-  pairToFirstAnswerMs: number;
+  pairToFirstStatusReadMs: number;
 }> {
   // 4. Start the real gateway, mint a pairing link, pair a loopback phone offline, and run real /mcp reads.
   const gatewayProc = Bun.spawn([...cmd, "gateway"], {
@@ -382,8 +384,8 @@ async function verifyPairedGatewayMcpReads(
   });
   let mcpReadsVerified = 0;
   let launchToPairMs = 0;
-  let pairToFirstAnswerMs = 0;
-  let backgroundWorkRunning = false;
+  let pairToFirstStatusReadMs = 0;
+  let gatewayAliveAfterMcpReads = false;
   try {
     const pair = await runHelper(cmd, ["pair", "--link"], runEnv);
     const link = pair.stdout.trim();
@@ -413,11 +415,11 @@ async function verifyPairedGatewayMcpReads(
           throw new Error(`paired /mcp ${tool} rejected args: ${reply}`);
         }
         if (mcpReadsVerified === 0) {
-          pairToFirstAnswerMs = Math.max(0, realTime() - pairedAt);
+          pairToFirstStatusReadMs = Math.max(0, realTime() - pairedAt);
         }
         mcpReadsVerified += 1;
       }
-      backgroundWorkRunning = gatewayProc.exitCode === null;
+      gatewayAliveAfterMcpReads = gatewayProc.exitCode === null;
     } finally {
       await phone.close();
     }
@@ -430,10 +432,10 @@ async function verifyPairedGatewayMcpReads(
     }
   }
   return {
-    backgroundWorkRunning,
+    gatewayAliveAfterMcpReads,
     launchToPairMs,
     mcpReadsVerified,
-    pairToFirstAnswerMs,
+    pairToFirstStatusReadMs,
   };
 }
 
@@ -733,10 +735,10 @@ export async function runPackagedOnboarding(
       clean.stateDir
     );
     const {
-      backgroundWorkRunning,
+      gatewayAliveAfterMcpReads,
       launchToPairMs,
       mcpReadsVerified,
-      pairToFirstAnswerMs,
+      pairToFirstStatusReadMs,
     } = await verifyPairedGatewayMcpReads(
       options.cmd,
       runEnv,
@@ -762,12 +764,10 @@ export async function runPackagedOnboarding(
       genuinePassed: true,
       mcpReadsVerified,
       metrics: {
-        backgroundWorkRunning,
+        gatewayAliveAfterMcpReads,
         launchToFirstActionMs,
         launchToPairMs,
-        pairToFirstAnswerMs,
-        userInterventions: process.platform === "darwin" ? 5 : 4,
-        windowSwitches: process.platform === "darwin" ? 1 : 0,
+        pairToFirstStatusReadMs,
       },
       pairedAndPersisted,
       staleLockFiles,
