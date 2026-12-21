@@ -94,7 +94,7 @@ struct AskComposer<Plus: View>: View {
                             tentative: dictation.tentative, isWriting: dictation.phase == .writing
                         )
                         .id(dictation.runStarted)
-                        .transition(.asymmetric(insertion: Motion.replaces, removal: .identity))
+                        .transition(.asymmetric(insertion: Motion.replaces, removal: .opacity))
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
@@ -160,7 +160,7 @@ struct AskComposer<Plus: View>: View {
     // Keep both keys in the same slot. Inserting a new key while the bar changes height
     // would start it at the previous top edge, briefly on top of the words.
     private var leadingKey: some View {
-        let isActive = run.dictation.phase != .rest
+        let isActive = isDictationShown
         return ZStack {
             if let plus {
                 plus
@@ -201,7 +201,7 @@ struct AskComposer<Plus: View>: View {
     private func hideDictationAfterFinalWords() {
         Task { @MainActor in
             guard run.dictation.phase == .rest else { return }
-            isDictationShown = false
+            Motion.animate(Motion.keyboard) { isDictationShown = false }
         }
     }
 }
