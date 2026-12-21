@@ -55,18 +55,53 @@ import Testing
 
         let allowed: Set<String> = ["matter_aaaaaaaaaaaa", "msg:whatsapp|1"]
         #expect(
-            RichVisualWebKit.validatedLifeURL(from: "life:matter_aaaaaaaaaaaa", allowedRefs: allowed)?.absoluteString
-                == "life:matter_aaaaaaaaaaaa"
+            RichVisualWebKit.validatedLifeRef(from: "life:matter_aaaaaaaaaaaa", allowedRefs: allowed)
+                == "matter_aaaaaaaaaaaa"
         )
-        #expect(RichVisualWebKit.validatedLifeURL(from: "life:matter_bbbbbbbbbbbb", allowedRefs: allowed) == nil)
-        #expect(RichVisualWebKit.validatedLifeURL(from: "https://example.com", allowedRefs: allowed) == nil)
-        #expect(RichVisualWebKit.validatedLifeURL(from: "life:", allowedRefs: allowed) == nil)
+        #expect(RichVisualWebKit.validatedLifeRef(from: "life:matter_bbbbbbbbbbbb", allowedRefs: allowed) == nil)
+        #expect(RichVisualWebKit.validatedLifeRef(from: "https://example.com", allowedRefs: allowed) == nil)
+        #expect(RichVisualWebKit.validatedLifeRef(from: "life:", allowedRefs: allowed) == nil)
+
+        // Consumer eligibility gate: non-chat consumers (allowsVisual == false) never render WebKit.
+        #expect(!RichVisualWebKit.shouldRenderVisual(allowsVisual: false, failed: false))
+        #expect(!RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: true))
+        #expect(RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: false))
+    }
+
+    @MainActor
+    @Test internal func richVisualLifecycleRecoversOnceThenFallsBackOnTimeoutOrSecondTermination() {
+        var state = RichVisualLifecycle()
+        state.markPainted()
+        #expect(state.hasPainted)
+        #expect(!state.failed)
+
+        // First termination after successful initial paint reloads with a new generation (restarting the watchdog).
+        state.handleTermination()
+        #expect(!state.failed)
+        #expect(!state.hasPainted)
+        #expect(state.reloadGeneration == 1)
+
+        // A stale timeout from generation 0 does NOT fail generation 1.
+        state.handleTimeout(for: 0)
+        #expect(!state.failed)
+
+        // Watchdog timeout on generation 1 falls back cleanly so the visual never stays invisible.
+        state.handleTimeout(for: 1)
+        #expect(state.failed)
+
+        // Second termination after a recovery also falls back immediately.
+        var twice = RichVisualLifecycle()
+        twice.markPainted()
+        twice.handleTermination()
+        twice.markPainted()
+        twice.handleTermination()
+        #expect(twice.failed)
     }
 
     @MainActor
     private final class VisualIsolationDelegate: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var heights: [CGFloat] = []
-        var links: [URL] = []
+        var links: [String] = []
         var cancelledNavigations: [String] = []
         var popupRequests = 0
         var allowedRefs: Set<String>
@@ -82,9 +117,9 @@ import Testing
             {
                 heights.append(h)
             } else if message.name == RichVisualWebKit.linkHandlerName,
-                let url = RichVisualWebKit.validatedLifeURL(from: message.body, allowedRefs: allowedRefs)
+                let bareRef = RichVisualWebKit.validatedLifeRef(from: message.body, allowedRefs: allowedRefs)
             {
-                links.append(url)
+                links.append(bareRef)
             }
         }
 
@@ -301,5 +336,72 @@ import Testing
 
         // Script-driven navigation attempts (life:, form, meta refresh) were cancelled by WKNavigationDelegate.
         #expect(delegate.cancelledNavigations.contains { $0.hasPrefix("life:") })
+    }
+
+    @MainActor
+    @Test internal func richVisualWebKitDeliversGenuineTrustedClickOnValidatedRef() async throws {
+        let ruleList = try #require(
+            await RichVisualWebKit.compileBlockingRules(identifier: "life-rich-visual-click-\(UUID().uuidString)")
+        )
+        let delegate = VisualIsolationDelegate(allowedRefs: ["matter_aaaaaaaaaaaa"])
+        let config = RichVisualWebKit.makeConfiguration(
+            contentRuleList: ruleList,
+            heightHandler: delegate,
+            linkHandler: delegate
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 160),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 320, height: 160), configuration: config)
+        webView.navigationDelegate = delegate
+        webView.uiDelegate = delegate
+        window.contentView = webView
+
+        let html = RichVisualWebKit.wrappedHTML(
+            fragment:
+                #"<a id="t" href="life:matter_aaaaaaaaaaaa" style="display:block;width:320px;height:160px">Open</a>"#,
+            isDark: false
+        )
+        webView.loadHTMLString(html, baseURL: nil)
+        try await Task.sleep(for: .milliseconds(500))
+
+        // Synthetic click must still be ignored.
+        _ = try await webView.evaluateJavaScript("document.getElementById('t').click(); true;")
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(delegate.links.isEmpty)
+
+        // Genuine trusted NSEvent click must deliver the validated bare ref through .defaultClient's lifeLink bridge.
+        let point = NSPoint(x: 100, y: 80)
+        if let down = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: point,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            eventNumber: 1,
+            clickCount: 1,
+            pressure: 1
+        ),
+            let up = NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: point,
+                modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime + 0.02,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 2,
+                clickCount: 1,
+                pressure: 0
+            )
+        {
+            webView.mouseDown(with: down)
+            webView.mouseUp(with: up)
+        }
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(delegate.links == ["matter_aaaaaaaaaaaa"])
     }
 #endif

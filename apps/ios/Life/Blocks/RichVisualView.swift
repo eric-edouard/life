@@ -47,11 +47,8 @@ struct RichVisualView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
     @State private var ruleList: WKContentRuleList?
-    @State private var failed = false
-    @State private var reloadGeneration = 0
-    @State private var crashCount = 0
+    @State private var lifecycle = RichVisualLifecycle()
     @State private var measuredHeight: CGFloat?
-    @State private var hasPainted = false
     @State private var containerWidth: CGFloat = 350
 
     private var cacheKey: String {
@@ -77,7 +74,7 @@ struct RichVisualView: View {
 
     var body: some View {
         Group {
-            if failed {
+            if lifecycle.failed {
                 MarkdownView(text: visual.fallback, isAnswer: true)
             } else if let ruleList {
                 RichVisualWebViewRepresentable(
@@ -85,35 +82,30 @@ struct RichVisualView: View {
                     ruleList: ruleList,
                     isDark: colorScheme == .dark,
                     textScale: textScale,
-                    reloadGeneration: reloadGeneration,
+                    reloadGeneration: lifecycle.reloadGeneration,
                     allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
                     onHeight: { height in
                         RichVisualHeightCache.store(height, for: cacheKey)
                         measuredHeight = height
-                        if !hasPainted {
-                            withAnimation(.easeOut(duration: 0.12)) { hasPainted = true }
+                        if !lifecycle.hasPainted {
+                            withAnimation(.easeOut(duration: 0.12)) { lifecycle.markPainted() }
                         }
                     },
-                    onTrustedLink: { url in
-                        openURL(url)
+                    onTrustedLink: { bareRef in
+                        if let url = URL.lifeOpen(bareRef) {
+                            openURL(url)
+                        }
                     },
                     onTerminate: {
-                        // iOS may Jetsam a backgrounded WebContent process: reload once before falling back.
-                        crashCount += 1
-                        if crashCount <= 1 {
-                            hasPainted = false
-                            reloadGeneration += 1
-                        } else {
-                            failed = true
-                        }
+                        lifecycle.handleTermination()
                     },
                     onFailure: {
-                        failed = true
+                        lifecycle.markFailed()
                     }
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: effectiveHeight)
-                .opacity(hasPainted ? 1 : 0)
+                .opacity(lifecycle.hasPainted ? 1 : 0)
             } else {
                 Color.clear
                     .frame(maxWidth: .infinity)
@@ -126,18 +118,20 @@ struct RichVisualView: View {
             if width > 0 { containerWidth = width }
         }
         .task(id: visual.html) {
-            failed = false
-            hasPainted = false
+            lifecycle.resetForNewHTML()
             measuredHeight = RichVisualHeightCache.height(for: cacheKey)
             guard let compiled = await RichVisualWebKit.compileBlockingRules() else {
-                failed = true
+                lifecycle.markFailed()
                 return
             }
             ruleList = compiled
-            // Fail closed to plain-text fallback if WebKit fails to paint/measure within 2 seconds.
+        }
+        .task(id: "\(visual.html):\(lifecycle.reloadGeneration)") {
+            let generation = lifecycle.reloadGeneration
+            // Fail closed to plain-text fallback if initial load or post-Jetsam reload fails to paint within 2 s.
             try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled, !hasPainted {
-                failed = true
+            if !Task.isCancelled {
+                lifecycle.handleTimeout(for: generation)
             }
         }
     }
@@ -169,14 +163,14 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         var lastTextScale: Double?
         var allowedRefs: Set<String>
         var onHeight: (CGFloat) -> Void
-        var onTrustedLink: (URL) -> Void
+        var onTrustedLink: (String) -> Void
         var onTerminate: () -> Void
         var onFailure: () -> Void
 
         init(
             allowedRefs: Set<String>,
             onHeight: @escaping (CGFloat) -> Void,
-            onTrustedLink: @escaping (URL) -> Void,
+            onTrustedLink: @escaping (String) -> Void,
             onTerminate: @escaping () -> Void,
             onFailure: @escaping () -> Void
         ) {
@@ -194,8 +188,8 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
                     onHeight(height)
                 }
             } else if message.name == RichVisualWebKit.linkHandlerName {
-                if let url = RichVisualWebKit.validatedLifeURL(from: message.body, allowedRefs: allowedRefs) {
-                    onTrustedLink(url)
+                if let bareRef = RichVisualWebKit.validatedLifeRef(from: message.body, allowedRefs: allowedRefs) {
+                    onTrustedLink(bareRef)
                 }
             }
         }
@@ -241,7 +235,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     let reloadGeneration: Int
     let allowsScroll: Bool
     let onHeight: (CGFloat) -> Void
-    let onTrustedLink: (URL) -> Void
+    let onTrustedLink: (String) -> Void
     let onTerminate: () -> Void
     let onFailure: () -> Void
 

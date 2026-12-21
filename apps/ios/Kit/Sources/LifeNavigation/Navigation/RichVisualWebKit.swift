@@ -306,12 +306,12 @@
         }
 
         /// Validates a `life:` link posted from `WKContentWorld.defaultClient`'s trusted click listener against
-        /// the server-validated read-only `allowedRefs` set.
-        public static func validatedLifeURL(from body: Any, allowedRefs: Set<String>) -> URL? {
+        /// the server-validated read-only `allowedRefs` set, returning the bare ref for `URL.lifeOpen(_:)`.
+        public static func validatedLifeRef(from body: Any, allowedRefs: Set<String>) -> String? {
             guard let raw = body as? String, raw.hasPrefix("life:") else { return nil }
             let bare = String(raw.dropFirst(5))
             guard !bare.isEmpty, allowedRefs.contains(bare) else { return nil }
-            return URL(string: "life:\(bare)")
+            return bare
         }
 
         /// Script evaluated in `.defaultClient` to switch theme & text scale without reloading the WebView.
@@ -320,6 +320,56 @@
             let safeScale = textScale.isFinite && textScale > 0 ? min(max(textScale, 0.75), 2.5) : 1.0
             return
                 "document.documentElement.dataset.theme='\(theme)';document.documentElement.style.setProperty('--scale','\(safeScale)');"
+        }
+
+        /// Consumer-level eligibility gate: only explicit live-chat consumers render WebKit, and any failure falls back.
+        public static func shouldRenderVisual(allowsVisual: Bool, failed: Bool) -> Bool {
+            allowsVisual && !failed
+        }
+    }
+
+    /// Deterministic lifecycle state for `RichVisualView`: tracks initial paint, one-retry Jetsam recovery, and
+    /// per-generation watchdog timeouts so a terminated visual can never remain invisible indefinitely.
+    public struct RichVisualLifecycle: Equatable, Sendable {
+        public private(set) var reloadGeneration = 0
+        public private(set) var crashCount = 0
+        public private(set) var hasPainted = false
+        public private(set) var failed = false
+
+        public init() {}
+
+        public mutating func resetForNewHTML() {
+            reloadGeneration = 0
+            crashCount = 0
+            hasPainted = false
+            failed = false
+        }
+
+        public mutating func markPainted() {
+            hasPainted = true
+        }
+
+        public mutating func markFailed() {
+            failed = true
+        }
+
+        /// iOS may Jetsam a backgrounded WebContent process: reload once with a new generation (restarting the
+        /// watchdog), and fall back to plain text on a second termination.
+        public mutating func handleTermination() {
+            crashCount += 1
+            if crashCount <= 1 {
+                hasPainted = false
+                reloadGeneration += 1
+            } else {
+                failed = true
+            }
+        }
+
+        /// Watchdog fired for `generation`: if the current generation still hasn't painted, fail closed to fallback.
+        public mutating func handleTimeout(for generation: Int) {
+            if !hasPainted, generation == reloadGeneration {
+                failed = true
+            }
         }
     }
 #endif

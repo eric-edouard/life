@@ -399,5 +399,21 @@ describe("visual block", () => {
         VISUAL_CATALOG
       )
     ).toStrictEqual({ error: "shape" });
+
+    // A 296-char bare ref becomes 301 chars after `life:` normalization and must be rejected (never bypass ref checks).
+    const oversizedBareRef = "x".repeat(296);
+    expect(
+      parseBlock(
+        {
+          json: JSON.stringify({
+            fallback: "ok",
+            html: "<p>ok</p>",
+            refs: [oversizedBareRef, "life:bogus"],
+          }),
+          kind: "visual",
+        },
+        VISUAL_CATALOG
+      )
+    ).toStrictEqual({ error: "shape" });
   });
 });

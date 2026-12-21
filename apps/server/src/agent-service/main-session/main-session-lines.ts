@@ -142,6 +142,9 @@ async function readBlockCheck(
   if ("error" in b) {
     return { why: b.error };
   }
+  if (b.kind === "visual" && !visualOf(b)) {
+    return { why: "shape" };
+  }
   const all = blockRefsOf(b);
   // An `items` ref is a request his phone draws (`readVisibleRequestsForOwner`), by the ref `read_pending_owner_requests` gives it, or a matter (never
   // its thread: his phone draws no row for one). The thread is read only when a ref is no matter.

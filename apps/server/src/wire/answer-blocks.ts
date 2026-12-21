@@ -23,7 +23,10 @@ const LifeRef = z
   .trim()
   .min(1)
   .max(300)
-  .transform((r) => (r.startsWith(LIFE) ? r : `${LIFE}${r}`));
+  .transform((r) => (r.startsWith(LIFE) ? r : `${LIFE}${r}`))
+  .refine((r) => r.length <= 300, {
+    message: "normalized life: ref must be at most 300 characters",
+  });
 /** A timeline's limits: its rows, a row's title and its detail. */
 const TIMELINE_ROWS = 20;
 const TIMELINE_TITLE = 100;

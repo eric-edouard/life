@@ -505,6 +505,19 @@ describe("visual block", () => {
       expect(late.text).toBe(
         `Late update.\n${fenced("visual", expectedBody)}`.trim()
       );
+
+      // Regression: a 296-char bare ref alongside an invalid ref must be rejected whole, never retaining unchecked refs.
+      const poisoned = {
+        fallback: "ok",
+        html: "<p>ok</p>",
+        refs: ["x".repeat(296), "life:msg:whatsapp|bad"],
+      };
+      const rejected = await checkedTextOf(
+        t.agentService.db,
+        `Check.\n${fenced("visual", poisoned)}`
+      );
+      expect(rejected.text).toBe("Check.");
+      expect(rejected.refs).toEqual([]);
     } finally {
       refs.mockRestore();
     }
