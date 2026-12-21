@@ -71,6 +71,76 @@ const saidOf = (
 });
 
 /** The contexts of `wanted`, by name key, from their units as read (`held`); a name whose unit was not read has none. */
+async function readUnitSourceLines(
+  unit: Unit,
+  people: People
+): Promise<SourceLine[]> {
+  return kindOf(unit.source) === "voice"
+    ? ((await spokenLines([unit], people.resolve, people.truth)).get(unit.id) ??
+        [])
+    : ((await unitLines(unit, people))?.lines ?? []);
+}
+
+async function readShownClipForLine(
+  found: SourceLine,
+  unit: Unit,
+  people: People
+): Promise<RequestForOwner["clips"][number] | null> {
+  // A turn he deleted or cut words in keeps no clip: the voice server's clip would play its words as they were.
+  const turn = parseTurnRef(found.ref);
+  const d = deletionsNow();
+  if (!turn || isGone(found.ref, d) || isCut(found.ref, d)) {
+    return null;
+  }
+  const rawClip = await readTurnClip(turn.jobId, turn.turnIndex).catch(
+    () => null
+  );
+  if (!rawClip) {
+    return null;
+  }
+  const clipScope = voiceDeletionScopeOf(d);
+  const conversationId = rawClip.conversationId ?? unit.key;
+  const clipHidden = isVoiceTurnDeleted(
+    {
+      at: rawClip.at,
+      conversationId,
+      jobId: rawClip.jobId ?? turn.jobId,
+      turnIndex: rawClip.turnIndex ?? turn.turnIndex,
+    },
+    d,
+    clipScope
+  );
+  if (clipHidden) {
+    return null;
+  }
+  const beforePersonId = rawClip.before?.personId;
+  const beforeNames =
+    beforePersonId !== null &&
+    beforePersonId !== undefined &&
+    beforePersonId !== ""
+      ? await readVoiceNames([beforePersonId]).catch(() => ({}))
+      : undefined;
+  const before = shownClipBeforeOf(
+    rawClip.before,
+    d,
+    people,
+    beforeNames,
+    conversationId,
+    clipScope
+  );
+  const out: RequestForOwner["clips"][number] = {
+    at: rawClip.at,
+    audio: rawClip.audio,
+    text: rawClip.text,
+    until: rawClip.until,
+    words: rawClip.words,
+  };
+  if (before !== undefined) {
+    out.before = before;
+  }
+  return out;
+}
+
 export async function readNameContexts(
   wanted: WantedName[],
   people: People,
@@ -92,12 +162,7 @@ export async function readNameContexts(
         return cached.context;
       }
       try {
-        const lines =
-          kindOf(unit.source) === "voice"
-            ? ((await spokenLines([unit], people.resolve, people.truth)).get(
-                unit.id
-              ) ?? [])
-            : ((await unitLines(unit, people))?.lines ?? []);
+        const lines = await readUnitSourceLines(unit, people);
         // The observation's own sentence first; a quote too short or reworded falls back to the first line holding the name.
         const at =
           locate(
@@ -109,68 +174,10 @@ export async function readNameContexts(
           return null;
         }
         const to = unit.title === unit.key ? null : unit.title;
-        // A turn he deleted or cut words in keeps no clip: the voice server's clip would play its words as they were.
-        const turn = parseTurnRef(found.ref);
-        const d = deletionsNow();
-        const rawClip =
-          turn &&
-          !isGone(found.ref, d) &&
-          !isCut(found.ref, d) &&
-          (await readTurnClip(turn.jobId, turn.turnIndex).catch(() => null));
-        const clipScope = rawClip ? voiceDeletionScopeOf(d) : undefined;
-        const clipHidden = Boolean(
-          rawClip &&
-          isVoiceTurnDeleted(
-            {
-              at: rawClip.at,
-              conversationId: rawClip.conversationId ?? unit.key,
-              jobId: rawClip.jobId ?? turn.jobId,
-              turnIndex: rawClip.turnIndex ?? turn.turnIndex,
-            },
-            d,
-            clipScope
-          )
-        );
-        let beforeNames: Record<string, string> | undefined;
-        if (
-          rawClip &&
-          !clipHidden &&
-          rawClip.before?.personId !== null &&
-          rawClip.before?.personId !== undefined &&
-          rawClip.before.personId !== ""
-        ) {
-          beforeNames = await readVoiceNames([rawClip.before.personId]).catch(
-            () => ({})
-          );
-        }
-        const clip: RequestForOwner["clips"][number] | null =
-          rawClip && !clipHidden
-            ? (() => {
-                const before = shownClipBeforeOf(
-                  rawClip.before,
-                  d,
-                  people,
-                  beforeNames,
-                  rawClip.conversationId ?? unit.key,
-                  clipScope
-                );
-                const out: RequestForOwner["clips"][number] = {
-                  at: rawClip.at,
-                  audio: rawClip.audio,
-                  text: rawClip.text,
-                  until: rawClip.until,
-                  words: rawClip.words,
-                };
-                if (before !== undefined) {
-                  out.before = before;
-                }
-                return out;
-              })()
-            : null;
-        const show = (l: SourceLine) => saidOf(l, unit.source, to, people);
+        const clip = await readShownClipForLine(found, unit, people);
         const context = {
           clips: clip ? [clip] : [],
-          said: show(found),
+          said: saidOf(found, unit.source, to, people),
         };
         next.set(w.line.id, { context, hash: unit.hash });
         return context;

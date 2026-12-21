@@ -5984,7 +5984,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 5
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-store.test.ts": {

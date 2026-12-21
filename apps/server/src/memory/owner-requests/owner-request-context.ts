@@ -414,48 +414,46 @@ const closureEndsOf = (
   return undefined;
 };
 
-/**
- * Single source of truth for what tapping one closing option closes (step, linked to-dos, matter outcome): shared by
- * pre-tap wire rendering, `cardVersionOf` binding, and `answer-result.ts` execution. Pure.
- */
-export function resolveOptionClosureOf<
+const nonEmptyRefOf = (value: string | null | undefined): string | undefined =>
+  value !== null && value !== undefined && value !== "" ? value : undefined;
+
+const optionClosureSpecOf = (d: ClosingCard, optionId: string) => {
+  const option =
+    d.options.find((o) => o.id === optionId && o.closesReply === true) ??
+    d.options.find((o) => o.id === optionId);
+  return (
+    closureEndsOf(d, option) ??
+    (d.group === "ending" && optionId === "outdated"
+      ? { action: "done" as const, ends: "matter" as const }
+      : undefined)
+  );
+};
+
+interface ClosureIndex<
+  S extends ClosingStep,
+  M extends ClosingMatter & { steps: readonly S[] },
+> {
+  awaitingFinder: (refs: readonly string[], prefer?: string) => M | undefined;
+  byId: ReadonlyMap<string, M>;
+  ownerStepByRef: ReadonlyMap<string, { steps: readonly S[] }>;
+}
+
+function closureTargetOf<
   S extends ClosingStep,
   M extends ClosingMatter & { steps: readonly S[] },
 >(
   d: ClosingCard,
-  optionId: string,
   matters: readonly M[],
-  ownerSteps: readonly { steps: readonly S[] }[] = [],
-  index?: {
-    awaitingFinder: (refs: readonly string[], prefer?: string) => M | undefined;
-    byId: ReadonlyMap<string, M>;
-    ownerStepByRef: ReadonlyMap<string, { steps: readonly S[] }>;
-  }
-): ResolvedOptionClosure<S> | undefined {
-  const option =
-    d.options.find((o) => o.id === optionId && o.closesReply === true) ??
-    d.options.find((o) => o.id === optionId);
-  const spec =
-    closureEndsOf(d, option) ??
-    (d.group === "ending" && optionId === "outdated"
-      ? { action: "done" as const, ends: "matter" as const }
-      : undefined);
-  if (!spec) {
-    return undefined;
-  }
+  ownerSteps: readonly { steps: readonly S[] }[],
+  index?: ClosureIndex<S, M>
+) {
   const byId = index?.byId ?? new Map(matters.map((m) => [m.id, m]));
   const awaitingFinder =
     index?.awaitingFinder ?? matterFinderOf(matters.filter(isAwaitingHisWord));
-  const matterRef =
-    d.matter !== null && d.matter !== undefined && d.matter !== ""
-      ? d.matter
-      : undefined;
-  const subjectRef =
-    d.subject !== null && d.subject !== undefined && d.subject !== ""
-      ? d.subject
-      : undefined;
+  const matterRef = nonEmptyRefOf(d.matter);
+  const subjectRef = nonEmptyRefOf(d.subject);
   const asked = matterRef === undefined ? undefined : byId.get(matterRef);
-  const v =
+  const matter =
     asked !== undefined && !isAwaitingHisWord(asked)
       ? undefined
       : (asked ??
@@ -463,31 +461,35 @@ export function resolveOptionClosureOf<
           ? undefined
           : awaitingFinder([subjectRef], matterRef)));
   const own =
-    v !== undefined || subjectRef === undefined
+    matter !== undefined || subjectRef === undefined
       ? undefined
       : index === undefined
         ? ownerSteps.find((o) => o.steps.some((s) => s.ref === subjectRef))
         : index.ownerStepByRef.get(subjectRef);
-  const of = v ?? own;
-  const allOpen = of === undefined ? [] : openClosingStepsOf(of);
+  return { holder: matter ?? own, matter, subjectRef };
+}
+
+function buildResolvedOptionClosure<
+  S extends ClosingStep,
+  M extends ClosingMatter & { steps: readonly S[] },
+>(
+  d: ClosingCard,
+  spec: NonNullable<ReturnType<typeof optionClosureSpecOf>>,
+  matter: M | undefined,
+  allOpen: readonly S[],
+  closing: S[],
+  isEnded: boolean
+): ResolvedOptionClosure<S> {
   const isStepOnly = spec.ends === "step";
-  const closing = isStepOnly
-    ? allOpen.filter((s) => s.ref === subjectRef)
-    : allOpen;
   // An implicit draft close ("No reply needed") closes only the open subject step — never unrelated steps on the matter.
   const hasAffectedMatter =
-    v !== undefined &&
+    matter !== undefined &&
     (spec.isImplicitDraftClose !== true || closing.length > 0);
   const closeWhole =
     spec.isImplicitDraftClose === true
       ? hasAffectedMatter && closing.length === allOpen.length
       : !isStepOnly ||
         (closing.length > 0 && closing.length === allOpen.length);
-  const isEnded =
-    subjectRef !== undefined &&
-    matters.some((m) =>
-      m.steps.some((s) => s.ref === subjectRef && s.ending !== undefined)
-    );
   const sortedSteps = [...closing]
     .sort((a, b) => a.ref.localeCompare(b.ref))
     .map((s) => ({
@@ -503,12 +505,21 @@ export function resolveOptionClosureOf<
       ? ("closes_matter" as const)
       : ("keeps_matter_open" as const)
     : ("no_matter" as const);
+  const problem =
+    spec.isImplicitDraftClose !== true &&
+    isStepOnly &&
+    closing.length === 0 &&
+    !isEnded
+      ? `Not done: no open matter holds ${d.subject} open; nothing was closed.`
+      : undefined;
   return {
     closeWhole,
     closing,
     closure: {
       action: spec.action,
-      matter: hasAffectedMatter ? { id: v.id, name: v.name ?? v.id } : null,
+      matter: hasAffectedMatter
+        ? { id: matter.id, name: matter.name ?? matter.id }
+        : null,
       matterOutcome,
       remainingSteps:
         hasAffectedMatter && !closeWhole
@@ -517,15 +528,46 @@ export function resolveOptionClosureOf<
       steps: sortedSteps,
       todoItems,
     },
-    matterId: hasAffectedMatter ? v.id : undefined,
-    problem:
-      spec.isImplicitDraftClose !== true &&
-      isStepOnly &&
-      closing.length === 0 &&
-      !isEnded
-        ? `Not done: no open matter holds ${d.subject} open; nothing was closed.`
-        : undefined,
+    matterId: hasAffectedMatter ? matter.id : undefined,
+    problem,
   };
+}
+
+/**
+ * Single source of truth for what tapping one closing option closes (step, linked to-dos, matter outcome): shared by
+ * pre-tap wire rendering, `cardVersionOf` binding, and `answer-result.ts` execution. Pure.
+ */
+export function resolveOptionClosureOf<
+  S extends ClosingStep,
+  M extends ClosingMatter & { steps: readonly S[] },
+>(
+  d: ClosingCard,
+  optionId: string,
+  matters: readonly M[],
+  ownerSteps: readonly { steps: readonly S[] }[] = [],
+  index?: ClosureIndex<S, M>
+): ResolvedOptionClosure<S> | undefined {
+  const spec = optionClosureSpecOf(d, optionId);
+  if (!spec) {
+    return undefined;
+  }
+  const { holder, matter, subjectRef } = closureTargetOf(
+    d,
+    matters,
+    ownerSteps,
+    index
+  );
+  const allOpen = holder === undefined ? [] : openClosingStepsOf(holder);
+  const closing =
+    spec.ends === "step"
+      ? allOpen.filter((s) => s.ref === subjectRef)
+      : allOpen;
+  const isEnded =
+    subjectRef !== undefined &&
+    matters.some((m) =>
+      m.steps.some((s) => s.ref === subjectRef && s.ending !== undefined)
+    );
+  return buildResolvedOptionClosure(d, spec, matter, allOpen, closing, isEnded);
 }
 
 /** Pre-indexed lookup of every closing option's `AnswerClosure` on a card (by option id), for `requestsForOwnerOf`. */

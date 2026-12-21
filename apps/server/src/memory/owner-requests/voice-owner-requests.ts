@@ -112,27 +112,18 @@ const unitMatchesTurn = (
   return false;
 };
 
-/**
- * Whether a voice turn (a clip or its `before` turn) is hidden by any deletion in `d`:
- * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, or episode deletion.
- */
-export function isVoiceTurnDeleted(
-  target: {
-    at?: string | null;
-    conversationId?: string;
-    jobId?: string;
-    turnIndex?: number;
-  },
-  d: Deletions = deletionsNow(),
-  scope?: VoiceDeletionScope
-): boolean {
+interface VoiceTurnTarget {
+  at?: string | null;
+  conversationId?: string;
+  jobId?: string;
+  turnIndex?: number;
+}
+
+const directVoiceDeletionOf = (target: VoiceTurnTarget, d: Deletions) => {
   const turnRef =
     target.jobId !== undefined && target.turnIndex !== undefined
       ? `${target.jobId}:${target.turnIndex}`
       : undefined;
-  if (turnRef !== undefined && (isGone(turnRef, d) || isCut(turnRef, d))) {
-    return true;
-  }
   const dayUnit =
     target.conversationId !== undefined &&
     target.conversationId !== "" &&
@@ -141,16 +132,68 @@ export function isVoiceTurnDeleted(
     target.at !== ""
       ? voiceUnitId(target.conversationId, localDate(target.at))
       : undefined;
-  if (dayUnit !== undefined && isGone(dayUnit, d)) {
+  const isDeleted =
+    (turnRef !== undefined && (isGone(turnRef, d) || isCut(turnRef, d))) ||
+    (dayUnit !== undefined && isGone(dayUnit, d));
+  return { dayUnit, isDeleted, turnRef };
+};
+
+const turnUnitIdsOf = (
+  dayUnit: string | undefined,
+  units: ReturnType<VoiceDeletionScope>["units"],
+  target: VoiceTurnTarget,
+  turnRef: string | undefined
+): Set<string> => {
+  const turnUnits = new Set<string>();
+  if (dayUnit !== undefined) {
+    turnUnits.add(dayUnit);
+  }
+  for (const u of units) {
+    if (unitMatchesTurn(u, target.conversationId, target.at, turnRef)) {
+      turnUnits.add(u.id);
+    }
+  }
+  return turnUnits;
+};
+
+const episodeCoversTurnAt = (
+  ep: ReturnType<VoiceDeletionScope>["deletedEpisodes"][number],
+  turnUnits: ReadonlySet<string>,
+  atMs: number,
+  unitsById: ReturnType<VoiceDeletionScope>["unitsById"]
+): boolean => {
+  if (!ep.units.some((uId) => turnUnits.has(uId))) {
+    return false;
+  }
+  if (
+    ep.start?.includes(" ") &&
+    ep.end?.includes(" ") &&
+    Number.isFinite(atMs)
+  ) {
+    const { from, to } = episodeSpanOf(ep, unitsById);
+    if (from !== undefined && from !== "" && to !== undefined && to !== "") {
+      const startMs = Date.parse(from);
+      const endMs = Date.parse(to);
+      return startMs <= atMs && atMs < endMs + MIN;
+    }
+  }
+  return true;
+};
+
+/**
+ * Whether a voice turn (a clip or its `before` turn) is hidden by any deletion in `d`:
+ * direct turn deletion/cut (`jobId:turnIndex`), conversation-day unit deletion, frozen chapter unit deletion, or episode deletion.
+ */
+export function isVoiceTurnDeleted(
+  target: VoiceTurnTarget,
+  d: Deletions = deletionsNow(),
+  scope?: VoiceDeletionScope
+): boolean {
+  const { dayUnit, isDeleted, turnRef } = directVoiceDeletionOf(target, d);
+  if (isDeleted) {
     return true;
   }
   const resolved = (scope ?? voiceDeletionScopeOf(d))();
-  if (
-    resolved.deletedUnits.length === 0 &&
-    resolved.deletedEpisodes.length === 0
-  ) {
-    return false;
-  }
   if (
     resolved.deletedUnits.some((u) =>
       unitMatchesTurn(u, target.conversationId, target.at, turnRef)
@@ -161,15 +204,7 @@ export function isVoiceTurnDeleted(
   if (resolved.deletedEpisodes.length === 0) {
     return false;
   }
-  const turnUnits = new Set<string>();
-  if (dayUnit !== undefined) {
-    turnUnits.add(dayUnit);
-  }
-  for (const u of resolved.units) {
-    if (unitMatchesTurn(u, target.conversationId, target.at, turnRef)) {
-      turnUnits.add(u.id);
-    }
-  }
+  const turnUnits = turnUnitIdsOf(dayUnit, resolved.units, target, turnRef);
   if (turnUnits.size === 0) {
     return false;
   }
@@ -177,28 +212,9 @@ export function isVoiceTurnDeleted(
     target.at !== undefined && target.at !== null && target.at !== ""
       ? Date.parse(target.at)
       : Number.NaN;
-  for (const ep of resolved.deletedEpisodes) {
-    if (!ep.units.some((uId) => turnUnits.has(uId))) {
-      continue;
-    }
-    if (
-      ep.start?.includes(" ") &&
-      ep.end?.includes(" ") &&
-      Number.isFinite(atMs)
-    ) {
-      const { from, to } = episodeSpanOf(ep, resolved.unitsById);
-      if (from !== undefined && from !== "" && to !== undefined && to !== "") {
-        const startMs = Date.parse(from);
-        const endMs = Date.parse(to);
-        if (startMs <= atMs && atMs < endMs + MIN) {
-          return true;
-        }
-        continue;
-      }
-    }
-    return true;
-  }
-  return false;
+  return resolved.deletedEpisodes.some((ep) =>
+    episodeCoversTurnAt(ep, turnUnits, atMs, resolved.unitsById)
+  );
 }
 
 /**

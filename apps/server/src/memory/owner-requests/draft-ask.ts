@@ -199,6 +199,45 @@ function oneToOneNameOf(
   return names.size === 1 ? [...names][0] : undefined;
 }
 
+function resolvedChatNameOf(
+  chat: string,
+  s: Sending,
+  events: ReturnType<typeof readRaw>,
+  send: SendPath,
+  people: People,
+  fallback: string
+): string {
+  const storedName = shownChatNameOf(
+    events.findLast((e) => e.chat === chat)?.chatName
+  );
+  const handle = chat === "" ? undefined : s.handleOf?.(chat);
+  const isHandleLike =
+    storedName !== null &&
+    (isPhoneNumber(storedName) ||
+      storedName === chat ||
+      (handle !== undefined &&
+        storedName.toLowerCase() === handle.toLowerCase()));
+  return (
+    (storedName !== null && !isHandleLike ? storedName : undefined) ??
+    oneToOneNameOf(chat, s, events, send, people, isHandleLike) ??
+    storedName ??
+    fallback
+  );
+}
+
+function ambiguousChatErrorOf(
+  to: string,
+  sourceName: string,
+  chats: readonly string[],
+  opensHint?: string
+): Error {
+  return new Error(
+    chats.length > 0
+      ? `Not done: ${to} has ${chats.length} chats on ${sourceName}: give one as \`to\` (${chats.join(", ")}).`
+      : `Not done: no chat of ${to} on ${sourceName} that it can send into: give a chat key from \`read_chat_history\` or a person's name${opensHint ? `, or ${opensHint}` : ""}.`
+  );
+}
+
 /** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
 async function resolveDraftChat(
   draft: MessageDraft,
@@ -214,21 +253,7 @@ async function resolveDraftChat(
     ...new Set((person?.messages ?? byKey).map((e) => e.chat)),
   ]);
   let chat = chats[0] ?? "";
-  const storedName = shownChatNameOf(
-    events.findLast((e) => e.chat === chat)?.chatName
-  );
-  const handle = chat === "" ? undefined : s.handleOf?.(chat);
-  const isHandleLike =
-    storedName !== null &&
-    (isPhoneNumber(storedName) ||
-      storedName === chat ||
-      (handle !== undefined &&
-        storedName.toLowerCase() === handle.toLowerCase()));
-  let name =
-    (storedName !== null && !isHandleLike ? storedName : undefined) ??
-    oneToOneNameOf(chat, s, events, send, people, isHandleLike) ??
-    storedName ??
-    draft.to;
+  let name = resolvedChatNameOf(chat, s, events, send, people, draft.to);
   const opened = chats.length
     ? undefined
     : await send.opens?.(draft.to).catch((error: unknown) => {
@@ -241,11 +266,7 @@ async function resolveDraftChat(
     chat = draft.to;
     name = shownChatNameOf(opened) ?? opened;
   } else if (chats.length !== 1) {
-    throw new Error(
-      chats.length
-        ? `Not done: ${draft.to} has ${chats.length} chats on ${s.name}: give one as \`to\` (${chats.join(", ")}).`
-        : `Not done: no chat of ${draft.to} on ${s.name} that it can send into: give a chat key from \`read_chat_history\` or a person's name${send.opensHint ? `, or ${send.opensHint}` : ""}.`
-    );
+    throw ambiguousChatErrorOf(draft.to, s.name, chats, send.opensHint);
   }
   return { chat, events, name };
 }
