@@ -10,7 +10,17 @@ import {
   heyLifeWake,
   liveActivityStartToken,
 } from "@voice/db/schema";
-import { and, asc, between, desc, eq, lt, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  between,
+  desc,
+  eq,
+  lt,
+  ne,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 
 /** An ask's rows are kept this long after its first wake: past it, nothing of it is pushed any more. */
 export const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
@@ -266,12 +276,14 @@ export function storeStartToken(db: Db, token: string) {
   });
 }
 
-/** Every phone's push-to-start token, newest first. */
+/** Every phone's push-to-start token, newest first, up to `MAX_START_TOKENS`. */
 export const listStartTokens = (db: Db): string[] =>
   db
     .select({ token: liveActivityStartToken.token })
     .from(liveActivityStartToken)
+    .where(ne(liveActivityStartToken.token, ""))
     .orderBy(desc(liveActivityStartToken.updatedAt))
+    .limit(MAX_START_TOKENS)
     .all()
     .map((r) => r.token);
 
