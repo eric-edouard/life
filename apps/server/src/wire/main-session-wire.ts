@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { clock, daysBefore } from "../core/clock";
 import { systemZone } from "../core/platform";
+import type { PrePromptRefusal } from "../core/pre-prompt-refusal";
+import { PRE_PROMPT_REFUSAL_REASONS } from "../core/pre-prompt-refusal";
 import { isTimeZone } from "../core/time-zone";
 import type { BlockKind } from "./answer-blocks";
 import { MatterId } from "./matter-id";
@@ -141,17 +143,10 @@ const StoredUsageWindow = z
   })
   .strict();
 
-export const PRE_PROMPT_REFUSAL_REASONS = [
-  "signed_out",
-  "memory_only",
-  "account_mismatch",
-  "model_unavailable",
-  "account_unavailable",
-  "check_unavailable",
-  "missing_host_hooks",
-] as const;
-export type PrePromptRefusalReason =
-  (typeof PRE_PROMPT_REFUSAL_REASONS)[number];
+export type {
+  PrePromptRefusal,
+  PrePromptRefusalReason,
+} from "../core/pre-prompt-refusal";
 
 export const FAILURE_ACTIONS = [
   "open_agents_settings",
@@ -159,12 +154,6 @@ export const FAILURE_ACTIONS = [
   "sign_in_on_computer",
 ] as const;
 export type FailureAction = (typeof FAILURE_ACTIONS)[number];
-
-export interface PrePromptRefusal {
-  model?: string;
-  program?: string;
-  reason: PrePromptRefusalReason;
-}
 
 const UsageLimitStoredFailure = z
   .object({

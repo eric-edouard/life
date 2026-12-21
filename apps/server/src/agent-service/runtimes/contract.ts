@@ -1,9 +1,9 @@
-import type { UsageWindow } from "../../core/usage-window";
 import type {
   AgentSelection,
   ModelSelection,
 } from "../../core/model-selection";
-import type { PrePromptRefusal } from "../../wire/main-session-wire";
+import type { PrePromptRefusal } from "../../core/pre-prompt-refusal";
+import type { UsageWindow } from "../../core/usage-window";
 
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
 // T3 implements it for each provider instance it offers (`runtimes/t3/t3-runtime.ts`);
