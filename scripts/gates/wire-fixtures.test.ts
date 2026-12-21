@@ -87,6 +87,7 @@ const APPLE_CLIENT_TOOLS = [
   "fetch",
   "mint_pairing_code",
   "open_mac_setup_step",
+  "read_agent_work",
   "read_chat_list",
   "read_design_catalog",
   "read_instructions",

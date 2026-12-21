@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { SignJWT } from "jose";
+import { z } from "zod";
 
 import { DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
@@ -28,6 +29,7 @@ import {
   token,
   verify,
 } from "../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   conversation,
   pageFixture,
@@ -763,5 +765,55 @@ test("an agent's read over its budget keeps the head of its longest list, in its
     cut: {
       why: "over 1500 characters: narrow the read (a smaller limit, a filter)",
     },
+  });
+});
+
+const ToolCallAnswer = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean(),
+  }),
+});
+
+const AgentWorkWire = z.object({
+  finished: z.array(z.unknown()),
+  running: z.array(z.unknown()),
+  version: z.string(),
+});
+
+test("read_agent_work returns the versioned agent-work overview for his token and refuses an agent token", async () => {
+  const byAgent = ToolCallAnswer.parse(
+    (
+      await rpc(await token({ agent: "agt_1" }), "tools/call", {
+        arguments: {},
+        name: "read_agent_work",
+      })
+    ).json
+  ).result;
+  expect(byAgent.isError).toBe(true);
+  const first = ToolCallAnswer.parse(
+    (
+      await rpc(await token({ agent: undefined }), "tools/call", {
+        arguments: {},
+        name: "read_agent_work",
+      })
+    ).json
+  ).result;
+  expect(first.isError).toBe(false);
+  const parsed = AgentWorkWire.parse(
+    JSON.parse(first.content[0]?.text ?? "null")
+  );
+  expectWire("read_agent_work", parsed);
+  const unchanged = ToolCallAnswer.parse(
+    (
+      await rpc(await token({ agent: undefined }), "tools/call", {
+        arguments: { ifNot: parsed.version },
+        name: "read_agent_work",
+      })
+    ).json
+  ).result;
+  expect(JSON.parse(unchanged.content[0]?.text ?? "null")).toStrictEqual({
+    unchanged: true,
+    version: parsed.version,
   });
 });
