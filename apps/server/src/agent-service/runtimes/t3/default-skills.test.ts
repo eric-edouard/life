@@ -28,15 +28,20 @@ afterEach(() => {
   }
 });
 
-const BUNDLED = join(LIFE_CODE_DIR, "assets", "default-skills", "playwriter");
+const BUNDLED = join(
+  LIFE_CODE_DIR,
+  "assets",
+  "default-skills",
+  "web-automation"
+);
 
-function writeSkill(dir: string, body = "# custom playwriter\n") {
+function writeSkill(dir: string, body = "# custom web-automation\n") {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "SKILL.md"), body);
 }
 
 describe("seedDefaultSkills", () => {
-  test("fresh home seeds ~/.agents/skills/playwriter, links ~/.claude/skills/playwriter, and runs once", () => {
+  test("fresh home seeds ~/.agents/skills/web-automation, links ~/.claude/skills/web-automation, and runs once", () => {
     const root = makeTemp();
     const home = join(root, "home");
     const stateFile = join(root, "machine", "default-skills.json");
@@ -51,12 +56,12 @@ describe("seedDefaultSkills", () => {
     });
     expect(first).toEqual({ changed: true });
 
-    const agentsSkill = join(home, ".agents", "skills", "playwriter");
-    const claudeSkill = join(home, ".claude", "skills", "playwriter");
+    const agentsSkill = join(home, ".agents", "skills", "web-automation");
+    const claudeSkill = join(home, ".claude", "skills", "web-automation");
     expect(existsSync(join(agentsSkill, "SKILL.md"))).toBe(true);
     expect(existsSync(join(agentsSkill, "LICENSE"))).toBe(true);
     expect(readFileSync(join(agentsSkill, "SKILL.md"), "utf8")).toContain(
-      "name: playwriter"
+      "name: web-automation"
     );
     expect(lstatSync(claudeSkill).isSymbolicLink()).toBe(true);
     expect(realpathSync(claudeSkill)).toBe(realpathSync(agentsSkill));
@@ -84,8 +89,8 @@ describe("seedDefaultSkills", () => {
       stateFile,
       windows: false,
     });
-    const agentsSkill = join(home, ".agents", "skills", "playwriter");
-    const claudeSkill = join(home, ".claude", "skills", "playwriter");
+    const agentsSkill = join(home, ".agents", "skills", "web-automation");
+    const claudeSkill = join(home, ".claude", "skills", "web-automation");
     rmSync(agentsSkill, { force: true, recursive: true });
 
     expect(existsSync(join(claudeSkill, "SKILL.md"))).toBe(false);
@@ -106,8 +111,8 @@ describe("seedDefaultSkills", () => {
       const root = makeTemp();
       const home = join(root, "home");
       const stateFile = join(root, "machine", "default-skills.json");
-      const agentsSkill = join(home, ".agents", "skills", "playwriter");
-      const claudeSkill = join(home, ".claude", "skills", "playwriter");
+      const agentsSkill = join(home, ".agents", "skills", "web-automation");
+      const claudeSkill = join(home, ".claude", "skills", "web-automation");
       const src = existing === "agents" ? agentsSkill : claudeSkill;
       const dst = existing === "agents" ? claudeSkill : agentsSkill;
       writeSkill(src, `# owner ${existing} skill\n`);
@@ -164,9 +169,9 @@ describe("seedDefaultSkills", () => {
     });
     expect(res).toEqual({ changed: true });
     expect(
-      existsSync(join(home, ".agents", "skills", "playwriter", "SKILL.md"))
+      existsSync(join(home, ".agents", "skills", "web-automation", "SKILL.md"))
     ).toBe(true);
-    expect(existsSync(join(home, ".claude", "skills", "playwriter"))).toBe(
+    expect(existsSync(join(home, ".claude", "skills", "web-automation"))).toBe(
       false
     );
   });
@@ -175,7 +180,7 @@ describe("seedDefaultSkills", () => {
     const root = makeTemp();
     const home = join(root, "home");
     const stateFile = join(root, "machine", "default-skills.json");
-    const agentsSkill = join(home, ".agents", "skills", "playwriter");
+    const agentsSkill = join(home, ".agents", "skills", "web-automation");
     writeSkill(agentsSkill, "# win skill\n");
 
     const calls: { dest: string; target: string; type: "dir" | "junction" }[] =
@@ -193,7 +198,7 @@ describe("seedDefaultSkills", () => {
     expect(res).toEqual({ changed: true });
     expect(calls).toEqual([
       {
-        dest: join(home, ".claude", "skills", "playwriter"),
+        dest: join(home, ".claude", "skills", "web-automation"),
         target: agentsSkill,
         type: "junction",
       },

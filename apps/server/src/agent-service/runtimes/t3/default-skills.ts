@@ -15,12 +15,12 @@ import { errorOf } from "../../../core/log-line";
 import { LIFE_CODE_DIR } from "../../../core/paths";
 import { HOME, isOwnLife, MACHINE_DIR, WINDOWS } from "../../../core/platform";
 
-// One-time seeding of Life's default bundled `playwriter` skill into the shared native skill directory
-// (`~/.agents/skills/playwriter`) with a link in `~/.claude/skills/playwriter` so every T3 provider (including
-// provider switches and quota fallbacks) shares one single source of truth. Tracked once in `MACHINE_DIR` so
-// checkouts and restarts never overwrite or resurrect an edited or deleted skill. Never blocks T3 startup.
+// One-time seeding of Life's default bundled `web-automation` skill into the shared native skill directory
+// (`~/.agents/skills/web-automation`) with a link in `~/.claude/skills/web-automation` so every T3 provider
+// (including provider switches and quota fallbacks) shares one single source of truth. Tracked once in `MACHINE_DIR`
+// so checkouts and restarts never overwrite or resurrect an edited or deleted skill. Never blocks T3 startup.
 
-const SKILL_NAME = "playwriter";
+const SKILL_NAME = "web-automation";
 const SKILL_FILES = ["SKILL.md", "LICENSE"] as const;
 
 const SeedState = z.object({
@@ -72,7 +72,7 @@ function tryLink(
 }
 
 /**
- * Seeds Life's default `playwriter` skill once on the owner's own Life (`isOwnLife`). Writes no provider-specific
+ * Seeds Life's default `web-automation` skill once on the owner's own Life (`isOwnLife`). Writes no provider-specific
  * config and never touches the skill again once recorded in `MACHINE_DIR/default-skills.json`. Never throws.
  */
 export function seedDefaultSkills(

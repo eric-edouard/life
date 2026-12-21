@@ -221,7 +221,7 @@ describe("the launch", () => {
     expect(launch.env).toMatchObject({
       ...agentEnv,
       DO_NOT_TRACK: "1",
-      PATH: `${agentEnv.PATH}:/Applications/Life.app/Contents/Resources/t3/bin`,
+      PATH: `${agentEnv.PATH}:/Applications/Life.app/Contents/Resources/t3/bin:/Users/someone/.bun/bin`,
       PLAYWRITER_TELEMETRY: "0",
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",

@@ -333,8 +333,15 @@ export function t3LaunchOf(
     true
   );
   const posixPath = appendFallbackPath(
-    agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
-    path.join(files.dir, "bin"),
+    appendFallbackPath(
+      agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
+      path.join(files.dir, "bin"),
+      ":",
+      false
+    ),
+    agentEnv.HOME !== undefined && agentEnv.HOME !== ""
+      ? path.join(agentEnv.HOME, ".bun", "bin")
+      : undefined,
     ":",
     false
   );

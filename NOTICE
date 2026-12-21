@@ -101,9 +101,9 @@ It also links, unchanged, what that library uses:
 - SwiftCBOR (https://github.com/valpackett/SwiftCBOR), released into the public
   domain (The Unlicense).
 
-Life ships a default Playwriter agent skill adapted from Playwriter
-(https://github.com/remorses/playwriter, assets/default-skills/playwriter/),
-licensed under the MIT License:
+Life ships a default `web-automation` agent skill whose Playwriter workflow is
+adapted from Playwriter (https://github.com/remorses/playwriter,
+assets/default-skills/web-automation/), licensed under the MIT License:
 
   Copyright (c) 2026 Tommy D. Rossi
 
