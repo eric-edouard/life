@@ -1666,9 +1666,6 @@
   "apps/server/src/core/helper-environment.ts": {
     "life/platform-check-confined": {
       "count": 2
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/core/html-text.ts": {
@@ -2217,7 +2214,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/commands/backup-command.ts": {
@@ -4561,10 +4558,10 @@
       "count": 1
     },
     "typescript/no-misused-promises": {
-      "count": 2
+      "count": 1
     },
     "typescript/strict-void-return": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/host/windows/setup/setup-run.js": {
