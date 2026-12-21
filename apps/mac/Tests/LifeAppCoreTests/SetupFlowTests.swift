@@ -448,6 +448,7 @@ func waitsForCatalog() async throws {
     #expect(setup.closingState == .pairLater)
 }
 
+/// Regression case: setup-far-does-not-skip-backup
 @MainActor
 @Test(
     "setup-far-inline-deferred: deferred source flow chains sources -> messaging -> far -> closing and keeps Far on refused write"

@@ -227,16 +227,16 @@ struct PendantTranscriptionPrompt: View {
     var body: some View {
         Group {
             if let view = life?.settings.value,
-                let words = view.macStepWords,
-                let transcription = view.macSteps(in: "pendant").first(where: {
-                    $0.id == "transcription" && $0.status.needsHim
-                })
+                let words = view.macStepWords
             {
-                RowGroup(surface: .sheet) {
-                    MacStepRows(steps: [transcription], words: words)
-                        .padding(Metrics.Spacing.l)
+                let needed = view.macSteps(in: "pendant").filter(\.status.needsHim)
+                if !needed.isEmpty {
+                    RowGroup(surface: .sheet) {
+                        MacStepRows(steps: needed, words: words)
+                            .padding(Metrics.Spacing.l)
+                    }
+                    .accessibilityIdentifier("pendant.pair.transcriptionPrompt")
                 }
-                .accessibilityIdentifier("pendant.pair.transcriptionPrompt")
             }
         }
         .task { await life?.refreshSettings() }
