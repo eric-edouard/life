@@ -1,5 +1,3 @@
-import { clock } from "../../core/clock";
-import type { Engine } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -31,25 +29,13 @@ import {
 import { pages } from "../../memory/pages/pages";
 import { projectSituations } from "../../memory/pages/project-situations";
 import { situations } from "../../memory/pages/situations";
-import { readWithPeople } from "../../memory/people/closeness";
 import { closeness } from "../../memory/people/closeness-writer";
 import { writeContactPeople } from "../../memory/people/contact-people-writer";
-import type { ConversationSummaryWork } from "../../memory/people/conversation-summaries";
-import {
-  NIGHT_CALLS,
-  readConversationSummaryWork,
-} from "../../memory/people/conversation-summaries";
+import { NIGHT_CALLS } from "../../memory/people/conversation-summaries";
 import { conversationSummaries } from "../../memory/people/conversation-summaries-writer";
 import { writeExchangeCounts } from "../../memory/people/exchange-counts-writer";
-import type { ExchangeReadWork } from "../../memory/people/exchange-reads";
-import {
-  EXCHANGE_READ_SLACK,
-  exchangeReads,
-  readExchangeReadWork,
-} from "../../memory/people/exchange-reads";
+import { exchangeReads } from "../../memory/people/exchange-reads";
 import { writeMentions } from "../../memory/people/mentions-writer";
-import { readPeopleWithStamp } from "../../memory/people/read-people";
-import type { People } from "../../memory/people/read-people";
 import { readVoiceCardParts } from "../../memory/people/voice-card-parts";
 import {
   readVoiceNamingWork,
@@ -60,40 +46,34 @@ import {
 import { dayRecords } from "../../memory/reads/day-records";
 import { reindex } from "../../memory/search/index-writer";
 import { unlockedFor } from "../../memory/store/memory-lock";
-import { dayNow, dayStart, lastDays } from "../../memory/time/zone-store";
-import type { Window } from "../../memory/time/zone-time";
+import { dayNow, lastDays } from "../../memory/time/zone-store";
 import { isDay } from "../../memory/time/zone-time";
-import { readChatDirectory } from "../../memory/units/changed-periods";
 import type { Evidence } from "../../memory/units/gather";
-import { DAYS, gather, hearChatVoiceNotes } from "../../memory/units/gather";
+import { DAYS, hearChatVoiceNotes } from "../../memory/units/gather";
 import { rebuildPassages } from "../../memory/units/passage-rebuild";
-import { refreshPeriodDirectory } from "../../memory/units/period-writer";
 import { writeRecordedDays } from "../../memory/units/recorded-days-writer";
 import { listening } from "../../memory/units/sources";
 import { publishUnits } from "../../memory/units/unit-writer";
-import type { AddOnStepContext } from "../../personal/personal-add-ons";
 import {
   ADD_ON_STEPS,
   situationReadingsNow,
 } from "../../personal/personal-add-ons";
 import { openMattersForIcons, runNightlyMatterSweep } from "./matter-night";
 import { readRequestsForNightReport, whatIsNew } from "./night-reads";
+import type {
+  NightProcessingContext,
+  ProcessingStepOptions,
+} from "./processing-step-context";
+import {
+  evidenceIn,
+  exchangeReadWorkIn,
+  peopleIn,
+  summaryWorkIn,
+} from "./processing-step-context";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
 // order and read by the nightly (`host/night/nightly.ts`), the memory CLI (`host/commands/memory-command.ts`), and the backfill
 // (`host/night/backfill.ts`). Nightly matter phases use the same inventory and keep their existing labels.
-
-type MatterRecords = Awaited<ReturnType<typeof readMatterRecords>>;
-
-/** Shared per-run inputs for a batch of processing steps: each heavy read runs once and is reused by later steps. */
-interface NightProcessingInputs {
-  evidenceRead?: Promise<Evidence>;
-  isNight?: boolean;
-  peopleRead?: Promise<People>;
-  since?: string;
-}
-
-type NightProcessingContext = ProcessingStepContext & NightProcessingInputs;
 
 /** Each step add-on's result, by its step's name (`ADD_ON_STEPS`). */
 type AddOnStepResults = {
@@ -158,90 +138,6 @@ interface ProcessingStep<K extends ProcessingStepName = ProcessingStepName> {
   ) => Promise<ProcessingStepResults[K]>;
   trackNight?: boolean;
 }
-
-const peopleIn = (ctx: NightProcessingContext): Promise<People> => {
-  ctx.peopleRead ??= ctx.people
-    ? Promise.resolve(ctx.people)
-    : readPeopleWithStamp();
-  return ctx.peopleRead;
-};
-
-/**
- * The exchange reads' work from the window `from` back a week (`EXCHANGE_READ_SLACK`) and the chat directory, never
- * every year.
- */
-const exchangeReadWorkIn = async (
-  ctx: NightProcessingContext,
-  from: string
-) => {
-  const people = await peopleIn(ctx);
-  return readExchangeReadWork(
-    await readWithPeople(
-      new Date(dayStart(from).getTime() - EXCHANGE_READ_SLACK)
-    ),
-    readChatDirectory(people.resolve, refreshPeriodDirectory()),
-    people,
-    ctx.now,
-    from
-  );
-};
-
-/** Validates `--from` / `--to` day bounds, or defaults to the last `--days` days. */
-function windowFromOptions(
-  now: Date,
-  opts: Pick<ProcessingStepOptions, "days" | "from" | "to" | "window"> = {}
-): Window {
-  if (opts.window) {
-    return opts.window;
-  }
-  const to = opts.to ?? opts.from;
-  if (
-    (opts.from || opts.to) &&
-    !(opts.from && isDay(opts.from) && to && isDay(to))
-  ) {
-    throw new Error("--from is a day (YYYY-MM-DD), and --to one only with it");
-  }
-  return opts.from && to
-    ? { from: opts.from, to }
-    : lastDays(now, Number(opts.days ?? DAYS));
-}
-
-const evidenceIn = (
-  ctx: NightProcessingContext,
-  opts: ProcessingStepOptions = {}
-): Promise<Evidence> => {
-  const window = ctx.window ?? windowFromOptions(ctx.now, opts);
-  ctx.evidenceRead ??= ctx.evidence
-    ? Promise.resolve(ctx.evidence)
-    : Promise.resolve(peopleIn(ctx)).then((people) =>
-        gather(
-          window,
-          people,
-          opts.gatherTextOnly
-            ? { engine: opts.engine, files: false, voice: false }
-            : undefined
-        )
-      );
-  return ctx.evidenceRead;
-};
-
-const summaryWorkIn = async (
-  ctx: NightProcessingContext,
-  opts: ProcessingStepOptions = {}
-) => {
-  if (ctx.summaryWork && !opts.from) {
-    return ctx.summaryWork;
-  }
-  const work = await readConversationSummaryWork(
-    ctx.now,
-    await peopleIn(ctx),
-    opts.from ? { from: opts.from } : undefined
-  );
-  if (!opts.from) {
-    ctx.summaryWork = work;
-  }
-  return work;
-};
 
 /** Prepares exchange counts, mentions, each step add-on's own work (`prepare`) and the exchange reads once per night. */
 async function prepareYearWork(ctx: NightProcessingContext, from: string) {
@@ -732,14 +628,6 @@ async function runNightStep(
 /** Whether `appointments` runs during the night (its output switch). */
 const isAppointmentsNightOn = () => isOn("appointmentsCalendar");
 
-/** Default `now` context for standalone CLI or backfill step calls. */
-const stepContext = (
-  extra: Partial<NightProcessingContext> = {}
-): NightProcessingContext => ({
-  now: clock(),
-  ...extra,
-});
-
 /** The inventory is the night's only ordering list. Unmetered failures retain their declared log policy. */
 async function runNightProcessing(
   steps: NightStepTracker,
@@ -765,42 +653,13 @@ export type {
   ProcessingStepResults,
 };
 
+export type { ProcessingStepOptions } from "./processing-step-context";
+export { stepContext } from "./processing-step-context";
+
 export {
   isAppointmentsNightOn,
   PROCESSING_STEPS,
   prepareYearWork,
   processingStepOf,
   runNightProcessing,
-  stepContext,
-  windowFromOptions,
 };
-
-export interface ProcessingStepContext extends AddOnStepContext {
-  closedDays?: string[];
-  engine?: Engine;
-  evidence?: Evidence;
-  exchangeReadWork?: ExchangeReadWork;
-  now: Date;
-  people?: People;
-  records?: MatterRecords;
-  summaryWork?: ConversationSummaryWork;
-  window?: Window;
-}
-
-export interface ProcessingStepOptions {
-  again?: boolean;
-  days?: string;
-  engine?: Engine;
-  force?: boolean;
-  from?: string;
-  /** Backfill gathers text only (no files, no voice), independent of whether `engine` is set. */
-  gatherTextOnly?: boolean;
-  limit?: number;
-  only?: string;
-  publishUnits?: boolean;
-  rebuild?: boolean;
-  refuseWhenOff?: boolean;
-  to?: string;
-  window?: Window;
-  zones?: Parameters<typeof collectHistorical>[1];
-}

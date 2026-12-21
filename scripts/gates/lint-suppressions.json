@@ -3699,7 +3699,7 @@
       "count": 3
     },
     "typescript/strict-boolean-expressions": {
-      "count": 22
+      "count": 12
     }
   },
   "apps/server/src/host/outputs/appointments-calendar-time.test.ts": {
