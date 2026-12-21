@@ -113,7 +113,7 @@ export async function readNetworkIntegrationReads(now: Date) {
           SOURCES.map((d) => [
             d.name as string,
             on.has(d.name) &&
-            !(d.name === "whatsapp" && fullDiskAccess !== "done")
+            !(d.bridge?.readByItsApp === true && fullDiskAccess !== "done")
               ? (d.storeAbsent?.() ?? false)
               : false,
           ])
@@ -288,7 +288,8 @@ const sourceFactsOf = (
       ? { at: quietestAt(read.value), ok: true as const }
       : { error: read.error, ok: false as const },
     silentAfter: d.silentAfter,
-    isWhatsappDesktop: d.name === "whatsapp" && d.storeAbsent !== undefined,
+    isWhatsappDesktop:
+      d.bridge?.readByItsApp === true && d.storeAbsent !== undefined,
     storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing: failing && String(failing.error ?? "its copy fails"),
   };
@@ -730,7 +731,7 @@ const copyLineOf = (
   facts: IntegrationFacts,
   holding: Holding | null
 ) =>
-  d.name === "whatsapp" &&
+  d.bridge?.readByItsApp === true &&
   facts.kind === "source" &&
   integrationHealthOf(facts).state === "connecting"
     ? whatsappCopyLineOf(holding, {
