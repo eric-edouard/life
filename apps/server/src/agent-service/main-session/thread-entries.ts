@@ -10,6 +10,8 @@ import {
   insertThreadEntryWithFiles,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
+  tappedWakeEntriesSinceOf,
+  threadEntriesAskedBetweenOf,
   updateThreadEntryReactions,
 } from "../store/thread-writes";
 
@@ -77,20 +79,15 @@ export function tappedEntryHolding(
   if (!Number.isFinite(saidAt)) {
     return undefined;
   }
-  return db
-    .query<
-      { askedAt: string; id: number; sentAt: string | null; wakeStart: string },
-      [string]
-    >(
-      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt from thread_entry where wake_start is not null and asked_at >= ?"
-    )
-    .all(storedAt(saidAt - WAKE_ASK_WITHIN_MS))
-    .find(
-      (e) =>
-        (said.wakeStart !== undefined &&
-          isSameWake(Date.parse(said.wakeStart), Date.parse(e.wakeStart))) ||
-        isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
-    )?.id;
+  return tappedWakeEntriesSinceOf(
+    db,
+    storedAt(saidAt - WAKE_ASK_WITHIN_MS)
+  ).find(
+    (e) =>
+      (said.wakeStart !== undefined &&
+        isSameWake(Date.parse(said.wakeStart), Date.parse(e.wakeStart))) ||
+      isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
+  )?.id;
 }
 
 /**
@@ -105,17 +102,11 @@ export function wakeEntryOf(
 ) {
   const start = Date.parse(wakeStart);
   const tappedAt = Math.min(Date.parse(sentAt), clock().getTime());
-  const near = db
-    .query<
-      { askKey: string | null; id: number; wakeStart: string | null },
-      [string, string]
-    >(
-      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where asked_at >= ? and asked_at <= ?"
-    )
-    .all(
-      storedAt(start - WAKE_TOLERANCE_MS),
-      storedAt(start + WAKE_ASK_WITHIN_MS)
-    );
+  const near = threadEntriesAskedBetweenOf(
+    db,
+    storedAt(start - WAKE_TOLERANCE_MS),
+    storedAt(start + WAKE_ASK_WITHIN_MS)
+  );
   const tapped = near.find(
     (e) => e.wakeStart !== null && Date.parse(e.wakeStart) === start
   );

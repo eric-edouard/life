@@ -287,3 +287,52 @@ export const latestRootThreadEntryOf = (db: Database) =>
       "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null order by id desc limit 1"
     )
     .get();
+
+/** Tapped wake `thread_entry` rows asked at or after `sinceIso` (deleted entries included). */
+export const tappedWakeEntriesSinceOf = (db: Database, sinceIso: string) =>
+  db
+    .query<
+      {
+        askedAt: string;
+        id: number;
+        sentAt: string | null;
+        wakeStart: string;
+      },
+      [string]
+    >(
+      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt from thread_entry where wake_start is not null and asked_at >= ?"
+    )
+    .all(sinceIso);
+
+/** `thread_entry` rows with `asked_at` in `[fromIso, toIso]` inclusive (deleted entries included). */
+export const threadEntriesAskedBetweenOf = (
+  db: Database,
+  fromIso: string,
+  toIso: string
+) =>
+  db
+    .query<
+      { askKey: string | null; id: number; wakeStart: string | null },
+      [string, string]
+    >(
+      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where asked_at >= ? and asked_at <= ?"
+    )
+    .all(fromIso, toIso);
+
+/** Non-deleted `thread_entry` row for Hey Life Live Activity state, or null when absent/deleted. */
+export const heyLifeThreadEntryOf = (db: Database, id: number) =>
+  db
+    .query<
+      {
+        answer: string | null;
+        ask_key: string | null;
+        error: string | null;
+        id: number;
+        wake_start: string | null;
+        words: string | null;
+      },
+      [number]
+    >(
+      "select id, ask_key, words, answer, error, wake_start from thread_entry where id = ? and deleted_at is null"
+    )
+    .get(id);
