@@ -92,9 +92,7 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     }
     public static func siri(_ words: String) -> Self { Self(siri: true, words: words) }
     /// An instant to the millisecond, as Life keys a wake by it (`wakeStart`).
-    static func instant(_ date: Date) -> String {
-        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-    }
+    static func instant(_ date: Date) -> String { date.formatted(.wire) }
     public static let stop = Self(stop: true)
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()
