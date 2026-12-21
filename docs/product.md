@@ -141,6 +141,11 @@ While it listens and until Life's entry has his words, his words so far show too
 and as the last two lines on the Lock Screen. The paired computer previews them about once a second from the pendant
 (`POST /dictation/hey-life`, local Parakeet), held while he may be dictating to his Mac; they stay on the phone, never
 in a push. With no computer's speech service (Windows) only the states show.
+While his words show and Life has no entry yet, a quiet Send pill sits in his bubble (the owner's ask of 21 Dec 2026):
+his tap sends the words he sees, verbatim, as his ask now, without waiting for his pause and the pendant's
+transcription. The bubble gives way to his question at once, and the Lock Screen and the toast say "Life is answering"
+with those words. Life asks it once per wake: the pendant's later ask of that wake opens nothing, and words he says
+after the tap are not asked (they stay in his memory). A new "Hey Life" is a new ask.
 
 ### iPhone updates
 

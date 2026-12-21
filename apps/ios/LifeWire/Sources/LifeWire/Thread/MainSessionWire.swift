@@ -66,6 +66,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public var stop: Bool?
     /// His words are what he tapped (a quick edit's label, a question's answer, an offer), so a redraft on them is `edit:tap`.
     public var tap: Bool?
+    /// The "Hey Life" wake (its mark's start, ISO) whose live words these are: his tap on Send in its bubble.
+    public var wakeStart: String?
     public var words: String?
     /// When he wrote his words (ISO): words written offline go later, and Life's prompt says both times.
     public var wroteAt: String?
@@ -78,16 +80,21 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public static func ask(
         _ words: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
-        matter: String? = nil, continues: Int? = nil
+        matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil
     ) -> Self {
         Self(
             catalog: LifeBlock.catalog, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) }, matter: matter,
             phoneChanges: phoneChanges.isEmpty ? nil : phoneChanges,
             screen: screen,
-            tap: tap ? true : nil, words: words.isEmpty ? nil : words, wroteAt: wroteAt.formatted(.iso8601))
+            tap: tap ? true : nil, wakeStart: wakeStart.map(Self.instant), words: words.isEmpty ? nil : words,
+            wroteAt: wroteAt.formatted(.iso8601))
     }
     public static func siri(_ words: String) -> Self { Self(siri: true, words: words) }
+    /// An instant to the millisecond, as Life keys a wake by it (`wakeStart`).
+    static func instant(_ date: Date) -> String {
+        date.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+    }
     public static let stop = Self(stop: true)
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()

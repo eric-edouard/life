@@ -66,7 +66,10 @@ struct ThreadView: View {
             )
         case .spokenWake:
             if let ask = thread.heyLifeBubble {
-                HeyLifeBubble(ask: ask).transition(.opacity.combined(with: .move(edge: .bottom)))
+                HeyLifeBubble(ask: ask) {
+                    thread.sendHeyLifeWords(screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
     }

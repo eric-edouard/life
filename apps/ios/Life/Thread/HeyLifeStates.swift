@@ -15,6 +15,9 @@
         private static let outside = HeyLifeLiveActivity()
         private var outside: HeyLifeLiveActivity { Self.outside }
 
+        /// Made-up live words, as the computer previews them.
+        private static let liveWords = "remind me to call the test garage about the tyres tomorrow morning"
+
         static let samples: [(name: String, phase: HeyLifeState.Phase, level: Double?)] =
             [
                 ("listening", .listening, 0.7),
@@ -27,15 +30,40 @@
                 ),
             ] + HeyLifeEnd.allCases.map { ("\($0)", .ended($0), nil) }
 
-        private static func ask(_ phase: HeyLifeState.Phase, level: Double?) -> HeyLifeState {
-            HeyLifeState(
+        /// With live words: the bubble's Send, then what every surface says once his tap sent them.
+        static let wordSamples: [(name: String, phase: HeyLifeState.Phase, isSent: Bool)] = [
+            ("listeningWords", .listening, false),
+            ("transcribingWords", .transcribing, false),
+            ("sent", .listening, true),
+        ]
+
+        private static func ask(
+            _ phase: HeyLifeState.Phase, level: Double?, words: String? = nil, isSent: Bool = false
+        ) -> HeyLifeState {
+            var ask = HeyLifeState(
                 wakes: [.init(start: start, end: start.addingTimeInterval(1))], phase: phase,
-                joinsUntil: start.addingTimeInterval(600), level: level)
+                joinsUntil: start.addingTimeInterval(600), level: level, words: words)
+            if isSent { ask.sent = words }
+            return ask
         }
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+                    ForEach(Self.wordSamples, id: \.name) { sample in
+                        let ask = Self.ask(
+                            sample.phase, level: sample.isSent ? nil : 0.7, words: Self.liveWords,
+                            isSent: sample.isSent)
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                            Text(sample.name).font(.caption.monospaced()).foregroundStyle(Palette.faint)
+                            // Once sent, his question row stands for the bubble: only the Lock Screen shows here.
+                            if ask.sent == nil {
+                                HeyLifeBubble(ask: ask) { debugPrint("heyLifeStates: Send on", sample.name) }
+                            }
+                            HeyLifeLockScreen(shown: HeyLifePresentation(ask))
+                                .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
+                        }
+                    }
                     ForEach(Self.samples, id: \.name) { sample in
                         let ask = Self.ask(sample.phase, level: sample.level)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

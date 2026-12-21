@@ -59,6 +59,9 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// real words. Phone-local: never on a wire or in a push, so a state the Mac pushes (which has none) is merged
     /// with the phone's, never put in place of it, or his words would blank.
     public var words: String?
+    /// The live words he sent by his tap on Send (`LifeThread.sendHeyLifeWords`), before Life's entry for them is
+    /// read: every surface says "Life is answering" with them at once. Phone-local, like `words`.
+    public var sent: String?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
@@ -106,6 +109,11 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         phase == .listening || (phase == .transcribing && now < joinsUntil)
     }
 
+    /// Whether his tap may send its live words now: words shown, nothing sent, and no entry or end yet.
+    public var canSend: Bool {
+        sent == nil && words != nil && (phase == .listening || phase == .transcribing)
+    }
+
     /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
     public var hasEntry: Bool {
         switch phase {
@@ -132,7 +140,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// once (`endToasted`, the ask whose end was), so leaving the thread again never repeats it.
     public func isToasted(endToasted: UUID?) -> Bool {
         if case .ended = phase { return id != endToasted }
-        return isBeforeEntry
+        return isBeforeEntry && sent == nil
     }
 
     /// When the Live Activity showing it goes even if nothing moves it on (a suspended app, a Mac that never says):
@@ -222,7 +230,7 @@ extension HeyLifeState {
     public func activityStep(after last: HeyLifeState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
         if let last {
             if last == self { return .skip }
-            if last.phase == phase, last.words == words, let lastAt,
+            if last.phase == phase, last.words == words, last.sent == sent, let lastAt,
                 now.timeIntervalSince(lastAt) < HeyLifeActivityStep.levelEvery
             {
                 return .skip
@@ -280,6 +288,12 @@ public struct HeyLifePresentation: Hashable, Sendable {
     public init(_ state: HeyLifeState) {
         let entry: Int?
         switch state.phase {
+        case .listening where state.sent != nil, .transcribing where state.sent != nil:
+            // His tap sent the live words: Life has them, its entry not read yet.
+            (title, subline, glyph, action, word) = (
+                "Life is answering", state.sent.map { "“\($0)”" }, .answering, nil, "Answering"
+            )
+            entry = nil
         case .listening:
             (title, subline, glyph, action, word) = (
                 Self.listening, "You can keep talking.", .listening, nil, "Listening"
@@ -308,7 +322,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
             entry = nil
         }
         level = glyph == .listening ? state.level : nil
-        words = state.isBeforeEntry ? state.words : nil
+        words = state.isBeforeEntry && state.sent == nil ? state.words : nil
         link = Self.link(entry: entry, action: action)
     }
 

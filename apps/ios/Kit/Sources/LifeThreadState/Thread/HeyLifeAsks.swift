@@ -109,9 +109,17 @@ public struct HeyLifeAsks: Equatable, Sendable {
     public mutating func heard(words: String, ask: UUID) {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty, let index = asks.firstIndex(where: { $0.id == ask }),
-            asks[index].phase == .listening || asks[index].phase == .transcribing
+            asks[index].phase == .listening || asks[index].phase == .transcribing, asks[index].sent == nil
         else { return }
         asks[index].words = words
+    }
+
+    /// His tap sent the ask `ask`'s live words as they stand (`HeyLifeState.canSend`): they stop changing, and every
+    /// surface says "Life is answering" until its entry, read by its wake start, moves it on.
+    public mutating func sent(ask: UUID) {
+        guard let index = asks.firstIndex(where: { $0.id == ask }), asks[index].canSend else { return }
+        asks[index].sent = asks[index].words
+        asks[index].level = nil
     }
 
     /// What carried his words stopped while the newest ask still listened (the pendant's link, live listening): what

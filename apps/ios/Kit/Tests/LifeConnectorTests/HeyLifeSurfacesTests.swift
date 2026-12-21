@@ -358,3 +358,35 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(thread.heyLifeBubble == nil)
     #expect(!thread.timeline(calendar: calendar).lines.contains(.spokenWake(id)))
 }
+
+// hey-life-send-tap: his tap on the bubble's Send asks the words he sees, once, keyed by the wake.
+@MainActor @Test func hisTapSendsTheBubblesWordsWithTheWakeAndTheBubbleGivesWayToHisQuestion() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    // No words yet: nothing to send.
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    let ask = try #require(thread.heyLifeBubble?.id)
+    thread.heardWords("Add test oat milk", ask: ask)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(thread.heyLifeBubble == nil)
+    #expect(thread.heyLife.shown?.sent == "Add test oat milk")
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    let request = try #require(life.askedRequests.withLock { $0.last })
+    #expect(request.words == "Add test oat milk")
+    #expect(request.wakeStart == MainSessionRequest.instant(t0))
+    // A second tap sends nothing.
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+}
+
+@MainActor @Test func aTapLifeAlreadyHasForThatWakeLeavesOnlyItsEntry() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"error","entry":4,"what":"Life already has this request."}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    try await until { thread.entries.isEmpty }
+}

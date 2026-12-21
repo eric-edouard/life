@@ -16,6 +16,8 @@ struct ThreadTurnQuestion: View {
     /// A "Hey Life" ask with no entry yet: where it is (listening, transcribing, or why it ended), inside his own
     /// bubble under his words. Life's side shows only Life's work.
     var heyLife: HeyLifePresentation?
+    /// His tap sends the live words he sees as his ask now: shown while there are live words and no entry.
+    var heyLifeSend: (() -> Void)?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
@@ -55,7 +57,7 @@ struct ThreadTurnQuestion: View {
     private var question: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             Text(showsCapture ? words : (spoken?.opening ?? words)).font(.ownerMessage).foregroundStyle(foreground)
-            if let heyLife { HeyLifeStatus(shown: heyLife, foreground: foreground) }
+            if let heyLife { HeyLifeStatus(shown: heyLife, foreground: foreground, send: heyLifeSend) }
         }
         .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
         .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
@@ -129,6 +131,7 @@ struct ThreadTurnQuestion: View {
 private struct HeyLifeStatus: View {
     let shown: HeyLifePresentation
     let foreground: Color
+    var send: (() -> Void)?
 
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -147,11 +150,16 @@ private struct HeyLifeStatus: View {
                     // The action's screen, by the same link the Lock Screen opens.
                     ActionPill(title: action.label, isFilled: false) { openURL(shown.link) }
                         .transition(.opacity)
+                } else if let send {
+                    // The words he sees, verbatim, go as his ask now: he needn't wait for his pause.
+                    ActionPill(title: "Send", isFilled: false, action: send)
+                        .accessibilityHint("Sends these words to Life now")
+                        .transition(.opacity)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
         }
         .animation(reduceMotion ? Motion.yields : Motion.morph, value: shown)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
