@@ -9,6 +9,7 @@ import { readJson } from "@life/server/src/core/files";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { z } from "zod";
 
+import { execSyncResult } from "../shared/script-cli";
 import { hasSwiftCaseMarker } from "./swift-case-marker";
 
 // Synthetic voice cases are code-owned, so CI protects them even without the owner's data repo.
@@ -94,6 +95,38 @@ const hasMovedSwiftCase = (check: string, id: string): boolean => {
   );
 };
 
+const MAIN = "refs/remotes/origin/main";
+const GIT_TIMEOUT_MS = 10_000;
+
+/** Git's answer in this checkout, or "" when it fails or stalls: a hint never fails the check. */
+const gitText = (args: string[]): string => {
+  const res = execSyncResult(["git", ...args], {
+    cwd: join(import.meta.dir, "../.."),
+    timeout: GIT_TIMEOUT_MS,
+  });
+  return res.code === 0 ? res.stdout : "";
+};
+
+/**
+ * Says when main's copy of the case's test already names it: this checkout lacks that commit (a promotion snapshot
+ * cut before the case went live), and that commit is the fix, not new work.
+ */
+const heldOnMainOf = (check: string, id: string): string => {
+  if (!gitText(["show", `${MAIN}:${check}`]).includes(id)) {
+    return "";
+  }
+  const commit = gitText([
+    "log",
+    "-1",
+    "--format=%H",
+    `-S${id}`,
+    MAIN,
+    "--",
+    check,
+  ]).trim();
+  return `; main already names it there${commit === "" ? "" : ` since ${commit}`}: this checkout lacks that commit`;
+};
+
 const problems = (await readdir(CASES))
   .filter((f) => f.endsWith(".json"))
   .flatMap((file) => {
@@ -134,7 +167,7 @@ const problems = (await readdir(CASES))
         ? ""
         : "check is null only while pending",
       c.status === "test" && !isHeld
-        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS}, ${LIFE_WIRE_TESTS}, ${MAC_TESTS} or ${VOICE_QUIET_TESTS}, or no test there names it`
+        ? `its test ${c.check} is not in apps/server/src/, ${KIT_TESTS}, ${LIFE_WIRE_TESTS}, ${MAC_TESTS} or ${VOICE_QUIET_TESTS}, or no test there names it${heldOnMainOf(check ?? "", id)}`
         : "",
       c.status === "facts" &&
       textOf(join(OWNER_DATA_DIR, c.check ?? "")) === null
