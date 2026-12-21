@@ -236,6 +236,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
   pushed as above.
+- An unlock ask card ("Unlock your computer", asked by `ask_owner_to_unlock_host` when an agent needs his computer
+  unlocked) draws no new visible element: `Unlock`, `Not now`. `Unlock` (`unlocksHost`) runs Unlock from iPhone (Face
+  ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a
+  failure shows its reason under the card and sends nothing. Out of reach it reads "Unlocking needs your computer."
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout

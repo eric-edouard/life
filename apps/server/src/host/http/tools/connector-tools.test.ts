@@ -81,6 +81,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "sleep_host",
     "submit_request_for_owner",
     "request_owner_face_id",
+    "ask_owner_to_unlock_host",
     "change_registered_agent",
     "correct_memory",
     "delete_from_memory",

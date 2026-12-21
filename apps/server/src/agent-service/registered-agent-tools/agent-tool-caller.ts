@@ -94,7 +94,7 @@ export function agentToolCallerOf(
       word === "his"
         ? d.asker === OWNER_ASKER && d.agent === undefined
         : d.asker === AGENT_SERVICE_ID && d.agent === s.agent_id,
-    submitFaceIdRequest: async (ask) => {
+    submitFaceIdRequest: async (ask, { isInline }) => {
       if (word !== "his") {
         const { id } = await submitAgentRequest(
           agentService,
@@ -106,7 +106,9 @@ export function agentToolCallerOf(
         return { id };
       }
       // Typed in his phone's Ask Life: its live answer confirms it inline; the card stays off his thread and unpushed for a grace.
-      const inApp = faceIdInAppOf(agentService, turn?.id);
+      const inApp = isInline
+        ? faceIdInAppOf(agentService, turn?.id)
+        : undefined;
       const heldUntil = inApp
         ? new Date(clock().getTime() + FACE_ID_INLINE_GRACE_MS).toISOString()
         : undefined;

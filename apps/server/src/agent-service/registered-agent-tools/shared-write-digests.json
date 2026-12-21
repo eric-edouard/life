@@ -3,6 +3,11 @@
     "agentTool": "30fa27786166b7ce",
     "connector": "c412369b9148770a"
   },
+  "ask_owner_to_unlock_host": {
+    "agentTool": "f3bc0214bd645dbf",
+    "connector": "38cfe52c5e3e512e",
+    "worker": "f3bc0214bd645dbf"
+  },
   "change_design": {
     "agentTool": "f9906bb83d545663",
     "connector": "371eb2a55cb5fbab"
@@ -45,9 +50,9 @@
     "connector": "defbab0da31fcf53"
   },
   "request_owner_face_id": {
-    "agentTool": "4cfa9590b3050abe",
-    "connector": "158e52304cd432c4",
-    "worker": "4cfa9590b3050abe"
+    "agentTool": "bc5f67cbdfd6ce53",
+    "connector": "e0e941fdadd081fb",
+    "worker": "bc5f67cbdfd6ce53"
   },
   "revoke_paired_app": {
     "agentTool": "ded92441265970e4",

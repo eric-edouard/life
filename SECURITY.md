@@ -730,6 +730,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   withdrawal and Undo never count. Confirmed in place on his phone's typed Ask Life (`face_id` line), it is the same
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
+- Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
+  build it" and "remote unlock, yes" of 21 Dec 2026): an agent, the main session or a connected app may ask, on the
+  same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
+  on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
+  internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no
+  `face_id` line); his phone answers it only after Unlock from iPhone's own Face ID-signed grant, so the unlock still
+  rests on his phone's Secure Enclave key alone. Asked only while Unlock from iPhone is on and installed and the
+  computer doesn't read unlocked; the result reads the lock screen again (`unlocked` only when it reads unlocked).
 - A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),

@@ -43,6 +43,8 @@ export const Option = z
     signsIn: z.literal(true).optional(),
     /** What his pick of it carries besides it: his words (`note`). */
     takes: z.literal("note").optional(),
+    /** Internal to `ask_owner_to_unlock_host`'s card, on its `verifiesOwner` option: his iPhone app unlocks his computer (its Face ID-signed grant) before answering. Refused on `submit_request_for_owner`. */
+    unlocksHost: z.literal(true).optional(),
     /** Internal to `request_owner_face_id`'s card: answered only by his paired iPhone app after Face ID or passcode (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
     verifiesOwner: z.literal(true).optional(),
   })
@@ -100,9 +102,9 @@ export const TYPED_ONLY_REFUSAL =
 export const TYPED_ANSWER_REFUSAL =
   "Not answered: a card typed on his phone is answered only there.";
 
-/** Why `verifiesOwner` is refused on `submit_request_for_owner` (both doors): only `request_owner_face_id` asks it. */
+/** Why `verifiesOwner` or `unlocksHost` is refused on `submit_request_for_owner` (both doors): only `request_owner_face_id` and `ask_owner_to_unlock_host` ask them. */
 export const VERIFIES_OWNER_ONLY_REFUSAL =
-  "`verifiesOwner` is internal to `request_owner_face_id`: call `request_owner_face_id` instead";
+  "`verifiesOwner` and `unlocksHost` are internal: call `request_owner_face_id` or `ask_owner_to_unlock_host` instead";
 
 /** How long a typed card waits for his Send: `OwnerRequestSubmission`'s shortest deadline, and a remainder card's least (`sendOnAnswer`). */
 export const TYPED_DEADLINE_MS = HOUR;

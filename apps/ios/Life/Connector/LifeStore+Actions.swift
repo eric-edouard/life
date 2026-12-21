@@ -121,7 +121,8 @@ extension LifeStore {
     /// A screen's answer, his send tap (`SendTap`): outward actions (sending, signing in, adding to Calendar, running,
     /// computer checks, Face ID confirmation) are never queued while out of reach; his word about himself queues (SHARED-RULES §5).
     /// On a `verifiesOwner` option, runs Face ID (with passcode fallback) before sending `ownerVerified: true`; cancel or
-    /// failure sends nothing and returns false.
+    /// failure sends nothing and returns false. On an `unlocksHost` one, his unlock itself (`unlockHostOutcome`: the
+    /// Secure Enclave signing is the Face ID) comes first; a failure shows its reason on the card and sends nothing.
     @discardableResult
     func answerTapped(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil)
         async
@@ -130,7 +131,18 @@ extension LifeStore {
         let delivery = SendTap.delivery(for: request, on: requestForOwner)
         if delivery == .sendNow, isOutOfReach { return false }
         var request = request.retried(after: state(of: .answer(ref: request.ref)))
-        if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
+        if let requestForOwner, requestForOwner.unlocksHost(for: request) {
+            switch await unlockHostOutcome() {
+            case .unlocked: request.ownerVerified = true
+            case .cancelled: return false
+            case .failed(let why):
+                await runs.perform(.answer(ref: request.ref)) { emit in
+                    emit(.started)
+                    emit(.failed(ActionFailure(reason: why, retry: .allowed)))
+                }
+                return false
+            }
+        } else if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
             guard await Self.authenticateDeviceOwner(reason: "Confirm it’s you") else { return false }
             request.ownerVerified = true
         }

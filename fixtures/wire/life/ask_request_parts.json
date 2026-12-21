@@ -590,5 +590,56 @@
     "question": "Confirm it's you?",
     "ref": "dec_000000000009",
     "title": "Confirm it's you"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "owner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000010",
+    "clips": [],
+    "context": "Finish the build\n\nAsked by your agent.",
+    "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Unlock your computer",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [],
+    "notSent": null,
+    "options": [
+      {
+        "id": "unlock",
+        "label": "Unlock",
+        "unlocksHost": true,
+        "verifiesOwner": true,
+        "takes": null
+      },
+      {
+        "icon": "no",
+        "id": "decline",
+        "label": "Not now",
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": "unlock",
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "openingPart": "now",
+    "pushId": "push-dec_000000000010",
+    "question": "Unlock your computer?",
+    "ref": "dec_000000000010",
+    "title": "Unlock your computer"
   }
 ]

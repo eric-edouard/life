@@ -9,6 +9,7 @@ import {
 import { CORRECT_MEMORY, DELETE_FROM_MEMORY } from "./memory-correction-tools";
 import { CHANGE_LOCAL_CHAT_STATE } from "./messaging-tools";
 import {
+  ASK_OWNER_TO_UNLOCK_HOST,
   REQUEST_OWNER_FACE_ID,
   SUBMIT_REQUEST_FOR_OWNER,
 } from "./owner-request-tools";
@@ -23,6 +24,7 @@ import { CHANGE_TODO_ITEM } from "./todo-list-tools";
 export const SHARED_WRITES = [
   SUBMIT_REQUEST_FOR_OWNER,
   REQUEST_OWNER_FACE_ID,
+  ASK_OWNER_TO_UNLOCK_HOST,
   CHANGE_REGISTERED_AGENT,
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,

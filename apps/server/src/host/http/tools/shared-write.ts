@@ -8,6 +8,7 @@ import { askDeepLinkOf } from "../../../memory/refs/refs";
 import type { MainSessionAct } from "../../../wire/main-session-wire";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
+import type { FaceIdCaller } from "../../owner-requests/face-id-check";
 import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
 import type { Card } from "./submit-request-for-owner";
 import { submitRequestAtConnector } from "./submit-request-for-owner";
@@ -41,9 +42,7 @@ export interface WriteCaller extends Caller {
   ownsFaceIdRequest: (
     d: Pick<SubmittedRequestForOwner, "agent" | "asker">
   ) => boolean;
-  submitFaceIdRequest: (
-    ask: Record<string, unknown>
-  ) => Promise<{ deepLink?: string; id: string }>;
+  submitFaceIdRequest: FaceIdCaller["submitFaceIdRequest"];
   submitRequestForOwner: (
     ask: Card,
     isRecentMailAcknowledged?: boolean
@@ -140,7 +139,7 @@ export const REPORTS_RESULT: TurnRules = {
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
 };
-/** Asks a Face ID check, an act on his words unless resuming an existing `ref` (`request_owner_face_id`). */
+/** Asks a Face ID card, an act on his words unless resuming an existing `ref` (`request_owner_face_id`, `ask_owner_to_unlock_host`). */
 export const REQUESTS_FACE_ID: TurnRules = {
   isActOf: (args) => args.ref === undefined,
 };

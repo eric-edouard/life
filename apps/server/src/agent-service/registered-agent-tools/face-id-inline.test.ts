@@ -14,6 +14,7 @@ import {
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
+import { askOwnerToUnlockHost } from "../../host/owner-requests/unlock-host-ask";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -221,31 +222,58 @@ test("the held card refuses every answer but his iPhone's verified one", async (
     options: ["confirm"],
     ownerVerified: true as const,
   };
-  // His other token (claude.ai, the Mac) with ownerVerified.
-  answers.push(() =>
-    answerWithResult(ref, asked, {
-      isHisPhone: false,
-      reader: { clientId: "claude-client", kind: "app" },
-      report: () => undefined,
-    })
-  );
-  // An agent or a session writing the answer directly.
-  answers.push(() =>
-    answerSubmittedRequest(ref, ["confirm"], undefined, {
-      version: { named: cardVersion, shown: cardVersion },
-      via: "connector",
-    })
-  );
-  // His phone without the check.
-  answers.push(() =>
-    answerWithResult(
-      ref,
-      { cardVersion, options: ["confirm"] },
-      { isHisPhone: true, reader: phoneCaller.reader, report: () => undefined }
-    )
+  answers.push(
+    // His other token (claude.ai, the Mac) with ownerVerified.
+    () =>
+      answerWithResult(ref, asked, {
+        isHisPhone: false,
+        reader: { clientId: "claude-client", kind: "app" },
+        report: () => undefined,
+      }),
+    // An agent or a session writing the answer directly.
+    () =>
+      answerSubmittedRequest(ref, ["confirm"], undefined, {
+        version: { named: cardVersion, shown: cardVersion },
+        via: "connector",
+      }),
+    // His phone without the check.
+    () =>
+      answerWithResult(
+        ref,
+        { cardVersion, options: ["confirm"] },
+        {
+          isHisPhone: true,
+          reader: phoneCaller.reader,
+          report: () => undefined,
+        }
+      )
   );
   for (const answer of answers) {
     await expect(answer()).rejects.toThrow("Confirm on your iPhone.");
   }
   expect(readSubmittedRequestById(ref, fake.now())?.state).toBe("held");
+});
+
+test("an unlock ask on a phone Ask Life turn is never held inline: no face_id line, delivered at once", async () => {
+  const { caller, lines } = mainCallerOf(true);
+  const result = await askOwnerToUnlockHost(
+    { why: "Finish the build" },
+    caller,
+    {
+      hasPhone: () => true,
+      isMacHost: true,
+      isSwitchOn: () => true,
+      readLock: () => Promise.resolve({ isInstalled: true, isLocked: true }),
+      sleep: () => Promise.resolve(),
+      waitMs: 0,
+    }
+  );
+  expect(result.status).toBe("pending");
+  expect(lines).toEqual([]);
+  const d = readSubmittedRequestById(
+    result.status === "pending" ? result.ref : "",
+    clock()
+  );
+  expect(d?.delivered?.verdict).toBe("deliver");
+  expect(d && deliveryOf(d, clock()).state).toBe("delivered");
 });

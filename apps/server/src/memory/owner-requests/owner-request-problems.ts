@@ -301,11 +301,16 @@ const markCountOf = (o: z.infer<typeof Option>) =>
     o.verifiesOwner,
   ].filter(Boolean).length;
 
-/** What breaks the rules of a `verifiesOwner` option: at most one, never on silence, no other mark, no draft. */
+/** What breaks the rules of a `verifiesOwner` option: at most one, never on silence, no other mark, no draft; `unlocksHost` only on it. */
 function verifiesOwnerProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined
 ) {
+  if (
+    ask.options.some((o) => o.unlocksHost === true && o.verifiesOwner !== true)
+  ) {
+    return "an `unlocksHost` option is also `verifiesOwner`";
+  }
   const marked = ask.options.filter((o) => o.verifiesOwner);
   if (marked.length === 0) {
     return false;

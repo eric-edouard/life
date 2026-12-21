@@ -186,6 +186,12 @@ export const isLockedOf = (ioreg: string | null) =>
 export const hasOurRuleOf = (right: string | null) =>
   right !== null && right.includes(`<string>${RULE}</string>`);
 
+/** Whether the screen is locked now, or null when `ioreg` can't be read (never taken for unlocked). */
+export const readIsLocked = async () => {
+  const r = await run(["/usr/sbin/ioreg", "-n", "Root", "-d1"]);
+  return r.code === 0 ? isLockedOf(r.stdout) : null;
+};
+
 /** What Your Mac's unlock row reads: installed, the trusted key's fingerprint, locked now, and the sudoers rule. */
 export async function readUnlock() {
   const [right, ioreg] = await Promise.all([
@@ -283,18 +289,34 @@ export async function unlockChallenge() {
   return { host: out.host, nonce: out.nonce };
 }
 
-/** His phone's signature handed to the lock screen; answers whether the Mac is unlocked now. */
-export async function unlockWithGrant(signatureHex: string) {
-  if (!/^30[0-9a-f]{14,254}$/.test(signatureHex)) {
-    throw notDone("not a signature.");
+/** The helper's refusal of a grant while the screen is not locked (`apps/mac/Sources/LifeUnlock/main.swift`). */
+const NOT_LOCKED = "the screen is not locked";
+
+/**
+ * What the helper's grant answer means (pure): unlocked or not; refused because the screen is not locked reads as
+ * already unlocked (his retry after an unlock whose card answer was lost), so it never fails forever.
+ */
+export const grantAnswerOf = (out: {
+  refused?: string;
+  unlocked?: boolean;
+}) => {
+  if (out.refused === NOT_LOCKED) {
+    return { isAlready: true, unlocked: true };
   }
-  const out = await helperJson("grant", `${signatureHex}\n`);
   if (typeof out.unlocked !== "boolean") {
     throw notDone(
       `not unlocked: ${out.refused ?? "the helper didn't answer"}.`
     );
   }
   return { unlocked: out.unlocked };
+};
+
+/** His phone's signature handed to the lock screen; answers whether the Mac is unlocked now. */
+export async function unlockWithGrant(signatureHex: string) {
+  if (!/^30[0-9a-f]{14,254}$/.test(signatureHex)) {
+    throw notDone("not a signature.");
+  }
+  return grantAnswerOf(await helperJson("grant", `${signatureHex}\n`));
 }
 
 /**
