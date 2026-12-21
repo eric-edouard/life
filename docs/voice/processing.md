@@ -304,7 +304,9 @@ frozen copy of them, and the gate fails when a change moves its committed counts
   references are fixed before nearby naming, so a voice named this way never names another or becomes evidence.
   For a lone profile, `rankPeople` scores the missing runner at 0.6, in every caller: ordinary and
   candidate matches need a 0.1 lead over it; nearby profile naming needs 0.15. Closed choices do not bypass
-  this margin. Owner turns at 0.6 still match without a margin; weaker short turns need the same 0.1 lead.
+  this margin. Owner turns at 0.6 still match without a margin; weaker short turns need the same 0.1 lead,
+  except on an install that knows no voice but the owner's: there his short turns keep the measured 0.5 bar (no
+  runner to lead), since the missing runner guards other people's thin profiles, not his (21 Dec 2026).
 - A provider speaker can hold several people. After the owner's turns leave it, recognition groups its remaining
   clean sampled turns within the job, label and embedding model by exact average linkage. It splits only when every
   group has at least two sampled turns and `minSpeakerSeconds` of speech, and every pair of group centroids

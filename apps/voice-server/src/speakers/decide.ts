@@ -285,6 +285,9 @@ function decisionOf(
   const closed =
     !candidates?.unknown && among.length === candidates?.people.length;
   const least = closed ? RECOGNITION.closedSetTurn : 1;
+  // A fresh install knows only the owner. The lone-profile lead (`rankPeople`) guards other
+  // people's thin profiles; against it his short turns would need 0.6, not their measured 0.5.
+  const isOwnerAlone = profiles.length === 1 && profiles[0]?.isOwner === true;
   const takes = (
     t: NonNullable<ReturnType<typeof nearest>>,
     seconds: number
@@ -300,7 +303,7 @@ function decisionOf(
         (t.score >= RECOGNITION.ownerTurn ||
           (seconds < RECOGNITION.shortTurnSeconds &&
             t.score >= RECOGNITION.ownerShortTurn &&
-            t.margin >= RECOGNITION.margin));
+            (isOwnerAlone || t.margin >= RECOGNITION.margin)));
   const turns =
     candidates || owner
       ? samples.flatMap((s) => {

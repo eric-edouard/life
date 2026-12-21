@@ -118,29 +118,6 @@ test("a lone profile competes with the match threshold in every margin check", (
   ).toEqual([]);
 });
 
-test("a lone owner still takes 0.65 through ownerTurn, but not 0.55 through its short-turn margin", () => {
-  const owner: Profile = {
-    conversations: ["reference"],
-    exemplars: [[1, 0, 0]],
-    isOwner: true,
-    personId: "owner",
-  };
-  const sample = turnAt(0.65, 0, 3);
-  expect(
-    decide(
-      { samples: [sample], vector: null },
-      { people: [owner], strangerConversations: [], strangers: [] }
-    ).turns
-  ).toEqual([{ personId: "owner", score: 0.65, turnIndex: 0 }]);
-  // Below ownerTurn: this specifically exercises the lone-profile margin convention.
-  expect(
-    decide(
-      { samples: [turnAt(0.55, 0, 3)], vector: null },
-      { people: [owner], strangerConversations: [], strangers: [] }
-    ).turns[0]?.personId
-  ).toBeUndefined();
-});
-
 test("a voice under 8 s is named at 0.5 and a 0.2 lead, a person only", () => {
   const voices = { people: profiles, strangerConversations: [], strangers: [] };
   const short = (owner: number, other: number, strangers: number[][] = []) =>
@@ -156,4 +133,36 @@ test("a voice under 8 s is named at 0.5 and a 0.2 lead, a person only", () => {
   const unlike = short(0.2, 0.55, [[0, 0, 1]]);
   expect(unlike.personId).toBeNull();
   expect(unlike.isStranger).toBe(false);
+});
+
+test("on a fresh install, where only the owner has a profile, his short turns keep the 0.5 bar", () => {
+  const alone = (score: number, seconds: number) =>
+    decide(
+      { samples: [turnAt(score, 0.2, seconds)], vector: null },
+      { people: [profiles[0]!], strangerConversations: [], strangers: [] }
+    ).turns.map((t) => t.personId);
+  expect(alone(0.55, 3)).toEqual(["owner"]);
+  expect(alone(0.58, 5)).toEqual(["owner"]);
+  expect(alone(0.48, 3)).toEqual([]);
+  // A long turn still needs 0.6, and a lone non-owner profile still needs its lead.
+  expect(alone(0.55, 10)).toEqual([]);
+  expect(alone(0.61, 10)).toEqual(["owner"]);
+  const lone = decide(
+    { samples: [turnAt(0.2, 0.55, 3)], vector: null },
+    { people: [profiles[1]!], strangerConversations: [], strangers: [] }
+  ).turns;
+  expect(lone).toEqual([]);
+});
+
+test("on a fresh install a short turn more like a stranger than the owner stays put", () => {
+  const sample = turnAt(0.55, 0, 3);
+  const turns = decide(
+    { samples: [sample], vector: null },
+    {
+      people: [profiles[0]!],
+      strangerConversations: ["x"],
+      strangers: [[0, 0, 1]],
+    }
+  ).turns;
+  expect(turns).toEqual([]);
 });
