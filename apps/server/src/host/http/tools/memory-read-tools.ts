@@ -101,7 +101,7 @@ const openFetched = async (
     limit,
     readPeopleAndOrganizations,
     readsOnce(readPublishedMeeting),
-    { at, until },
+    { at, until, spokenEvidence: server.spokenEvidence },
     server.pages
   );
 };

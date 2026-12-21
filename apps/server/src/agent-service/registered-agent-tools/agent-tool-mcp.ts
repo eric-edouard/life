@@ -17,6 +17,7 @@ import type {
 import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
+import { readSpokenEvidence } from "../main-session/spoken-evidence";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
@@ -72,6 +73,8 @@ export function readsServerOf(
   const server = buildServer("reads");
   const role = agentToolRoleOf(agentOf(agentService.db, id), grant?.power);
   if (role === "main") {
+    server.spokenEvidence = (conversation, refs) =>
+      readSpokenEvidence(agentService.db, conversation, refs);
     server.pages.set(
       "answer_blocks",
       Object.entries(BLOCKS)

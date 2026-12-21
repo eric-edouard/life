@@ -39,6 +39,7 @@ When a default runtime is set, a worker waits for its configured runtime, model 
 - An ask line's `instruction.quote` keeps the owner's words whole (clipped at 50,000 characters). This is the one place memory
   stores more than a short quote of speech.
 - `bun life asks [--from d --to d]` lists where each ask's time went: spoken, ended, arrived, recorded.
+- On a whole-turn recording page, the main session’s `fetch` labels visible request starts by their original turn ref and thread entry. A label records the wake decision and thread outcome only. It proves no action or delivery. Missing labels, including on time cuts, leave the decision unknown. Current speaker guesses cannot recover it.
 - Each export copy Life cannot read yet (`pausedImportsNow`) is offered directly by watcher code (`offerPausedImportReports`, `host/integrations/paused-import-requests.ts`) as an owner-request email draft card carrying its zero-PII shape report to `DEVELOPER_CONTACT`, sent only on his Send; the import resumes by itself after an update.
 - Old ledger lines of an agent's updates and replies (`TASK_LINES`) are history, parsed and never written; `read_memory_changes`
   with `about` `task:<id>` is an ask's whole history, and for one before 2 Nov 2026 its agent's lines.

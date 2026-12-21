@@ -2145,3 +2145,65 @@ for (const [bundled, speaker] of [
     }
   });
 }
+
+for (const speaker of ["owner", "unknown", "unverified correction"] as const) {
+  test(`a split wake replay starting at Life keeps the original ${speaker} greeting and one outcome`, async () => {
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          "Hé",
+          "Life, check Lyon",
+          "non, Lille",
+          "background",
+          "unrelated",
+        ].map((text) => ({ text, speakerId: null })),
+      }),
+    });
+    const store = voiceStore();
+    try {
+      apply(
+        store,
+        pageFixture({
+          jobs: [
+            {
+              id: "job-1",
+              captureStart: iso(0),
+              captureEnd: iso(10),
+              endedOnSilence: true,
+              wakeRange: { start: iso(2), end: iso(3) },
+            },
+          ],
+          turns: [
+            speaker !== "unknown"
+              ? fed(0, iso(0), "me", "Me", "c1", true)
+              : fed(0, iso(0), NONE, NONE),
+            fed(1, iso(2), "me", "Me", "c1", true),
+            speaker === "unverified correction"
+              ? fed(2, iso(4), NONE, NONE)
+              : fed(2, iso(4), "me", "Me", "c1", true),
+            fed(3, iso(6), "guest", "Guest"),
+            fed(4, iso(8), "me", "Me", "c1", true),
+          ],
+        }),
+        iso(10)
+      );
+      await hear(store, "c1", iso(2), AT + 10000);
+      expect(readTasks()).toHaveLength(speaker === "owner" ? 1 : 0);
+      await hear(store, "c1", iso(2), AT + 50000);
+      expect(readTasks()).toHaveLength(1);
+      await hear(store, "c1", "", AT + 51000);
+      expect(
+        readTasks().map(({ ask }) => [
+          ask.instruction.quote,
+          ask.after.wakeStart,
+        ])
+      ).toEqual([
+        [speaker === "owner" ? "Hé Life, check Lyon non, Lille" : "", iso(2)],
+      ]);
+    } finally {
+      store.db.close();
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+}

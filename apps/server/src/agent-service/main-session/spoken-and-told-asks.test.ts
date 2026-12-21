@@ -23,6 +23,7 @@ import { ASK_TOLD } from "../../events/events";
 import { ask, asksFor, readAskForRef } from "../../host/owner-requests/asks";
 import { spokenProblemsOf } from "../../host/status/spoken-health";
 import { hear } from "../../host/watcher/hear-wake-words";
+import { readFetch } from "../../memory/reads/words";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
 import { apply } from "../../sources/voice-server/voice-server-feed";
@@ -37,6 +38,7 @@ import {
 import { CUT_BY_RESTART } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
 import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
+import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
   closeOpenAssignment,
@@ -60,6 +62,7 @@ import {
   receiveSpokenAndForwardedOwnerAsks,
   TRANSCRIPT_UNAVAILABLE,
 } from "./spoken-and-told-ask-intake";
+import { readSpokenEvidence } from "./spoken-evidence";
 import { answerEntry, endEntryWith, openEntry } from "./thread-entries";
 import { startThreadPushRetries, threadPushIdOf } from "./thread-pushes";
 
@@ -891,6 +894,22 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     return {
       ...d,
       pushes,
+      openRecording() {
+        const recording = voiceStore();
+        apply(
+          recording,
+          pageFixture({
+            turns: [
+              {
+                ...turnFixture(0, at, "owner", "owner", "c1", true),
+                jobId: job,
+              },
+            ],
+          }),
+          at
+        );
+        return recording;
+      },
       feed,
       ledger,
       entry,
@@ -1028,6 +1047,43 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expectOutcome(c, "Watered.");
   });
 
+  test("only the main session sees the visible root decision and never a removed entry", async () => {
+    using c = chain();
+    await c.feed();
+    await c.run();
+    await c.finish();
+    const service = c.s.agentService;
+    const main = agentInRole(service.db, "main")?.id ?? "";
+    const { spokenEvidence } = readsServerOf(service, main);
+    expect(spokenEvidence).toBeDefined();
+    expect(readsServerOf(service, "other").spokenEvidence).toBeUndefined();
+    const read = () =>
+      readFetch("c1", 0, 1, () => c.openRecording(), { spokenEvidence });
+    expect(await read()).toContain("wake matched, answer recorded");
+    expect(await read()).not.toContain("Watered.");
+    expect(
+      await readFetch("c1", 0, 1, () => c.openRecording(), {
+        spokenEvidence: () => {
+          throw new Error("ledger unavailable");
+        },
+      })
+    ).toContain(c.words);
+    expect(
+      await readFetch("c1", 0, 1, () => c.openRecording(), {
+        spokenEvidence,
+        at: "2000-01-01T00:00:00.000Z",
+      })
+    ).not.toContain("wake matched");
+    expect(
+      spokenEvidence?.("other", [c.ledger()?.instruction?.ref ?? ""]).size
+    ).toBe(0);
+    seeding(service.db).run(
+      "update thread_entry set deleted_at = asked_at where id = ?",
+      [c.entry()?.id ?? -1]
+    );
+    expect(await read()).not.toContain("wake matched");
+  });
+
   test("timeout asks for a repeat without handing over words, even after late naming", async () => {
     using c = chain();
     await c.feed(null, 39999);
@@ -1036,7 +1092,11 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.ledger()?.instruction?.quote).toBe("");
     await c.run();
     await settle();
-    expect(c.entry()?.error).toBe(NOT_SURE);
+    expect(c.entry()?.error).toContain("verify your voice");
+    const ref = c.ledger()?.instruction?.ref ?? "";
+    expect(
+      readSpokenEvidence(c.s.agentService.db, "c1", [ref]).get(ref)
+    ).toContain("speaker unverified");
     await c.feed("owner", 52000);
     await c.run();
     expect(c.s.fake.said).toHaveLength(0);

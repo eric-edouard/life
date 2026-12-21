@@ -355,9 +355,10 @@ const uncoveredTailOf = (
 export const hear = async (
   store: Store,
   conversation: string,
-  from: string,
+  since: string,
   now = clock().getTime()
 ) => {
+  let from = since;
   const all = turnsBetween(store, conversation);
   // His words as a deletion leaves them: what he deleted is never heard, never asked on.
   const words = await readEach(
@@ -381,8 +382,35 @@ export const hear = async (
       who: whose(t),
     };
   });
+  // A naming update or restart can start on the second half of a split greeting.
+  // Recover only its adjacent greeting, never a previous complete request.
+  let firstAtFrom = turns.findIndex((t) => t.at >= from);
+  const first = turns[firstAtFrom];
+  const previous = turns[firstAtFrom - 1];
+  if (
+    previous &&
+    first &&
+    first.who !== "other" &&
+    previous.who !== "other" &&
+    LEADING_NAME.test(first.text) &&
+    Date.parse(first.at) - Date.parse(previous.end) <= GAP_MS
+  ) {
+    const source = all[firstAtFrom - 1];
+    if (source && !words.has(source.jobId)) {
+      previous.text =
+        (await readRequiredTranscript(source.jobId))[source.turnIndex]?.text ??
+        "";
+    }
+    if (
+      isSplitWake(previous, first) &&
+      !wakeOf(previous) &&
+      !isWakeMarkedLeadingName(previous)
+    ) {
+      firstAtFrom -= 1;
+      from = previous.at;
+    }
+  }
   const candidates = spansIn(turns, from);
-  const firstAtFrom = turns.findIndex((t) => t.at >= from);
   const start = continuationStart(turns, conversation, firstAtFrom);
   const leadingContinuation =
     start === undefined ? undefined : continuationSpanAt(turns, start);
@@ -411,6 +439,19 @@ export const hear = async (
     holdUntil(Date.parse(last.end) + MIN);
   }
 
+  const markOf = (indices: number[]) => {
+    const firstIdx = indices[0] ?? -1;
+    const firstTurn = turns[firstIdx];
+    const secondTurn = turns[firstIdx + 1];
+    // The phone's own wake mark this ask matched: its `start` is the key the phone shows the ask's state by.
+    const wakeTurn = overlapsWakeRange(firstTurn)
+      ? firstTurn
+      : isSplitWake(firstTurn, secondTurn) && overlapsWakeRange(secondTurn)
+        ? secondTurn
+        : undefined;
+    return wakeTurn ? { wakeStart: wakeTurn.wake.start } : {};
+  };
+
   // Check every word before either dispatch path. A refusal consumes the same
   // stable ref so a late naming update cannot run a request after asking for a retry.
   const verified = (span: ReturnType<typeof spansIn>[number]): boolean => {
@@ -437,6 +478,9 @@ export const hear = async (
             confidence: "low",
             conversation,
             turns: span.turns,
+            ...(candidates.includes(span)
+              ? markOf(span.turns)
+              : { trigger: "continuation" }),
           },
           "watch",
           "speaker not identified",
@@ -475,15 +519,6 @@ export const hear = async (
     );
   }
   for (const a of spans) {
-    const firstIdx = a.turns[0] ?? -1;
-    const firstTurn = turns[firstIdx];
-    const secondTurn = turns[firstIdx + 1];
-    // The phone's own wake mark this ask matched: its `start` is the key the phone shows the ask's state by.
-    const wakeTurn = overlapsWakeRange(firstTurn)
-      ? firstTurn
-      : isSplitWake(firstTurn, secondTurn) && overlapsWakeRange(secondTurn)
-        ? secondTurn
-        : undefined;
     ask(
       { at: a.at, quote: a.quote, ref: a.ref },
       {
@@ -491,7 +526,7 @@ export const hear = async (
         confidence: a.confidence,
         conversation,
         turns: a.turns,
-        ...(wakeTurn ? { wakeStart: wakeTurn.wake.start } : {}),
+        ...markOf(a.turns),
       },
       "watch",
       "heard its wake",

@@ -70,3 +70,12 @@ test("an outage needs no ask, and a missing entry reaches the red alert without 
     setSettings({ agentService });
   }
 });
+
+test("a direct refusal belongs to its ask and entry even when events arrive out of order", () => {
+  const events = [wake, { ...direct, askId: "elsewhere" }, answered];
+  const check = () =>
+    spokenProblemsOf(events, HOUR, () => entry, Number.POSITIVE_INFINITY);
+  expect(check()).toEqual(["receipt"]);
+  events.push(direct, { ...direct, at: new Date(-MIN).toISOString() });
+  expect(check()).toEqual([]);
+});

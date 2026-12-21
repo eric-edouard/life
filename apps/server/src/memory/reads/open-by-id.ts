@@ -28,6 +28,7 @@ import type { Hit, SharedReads } from "./find-refs";
 import { findRef, readsOnce } from "./find-refs";
 import { readMatterThread } from "./matter-thread";
 import { readPaymentDays } from "./payments-read";
+import type { FetchOptions } from "./words";
 import { readChatsPage, readFetch } from "./words";
 
 /**
@@ -46,7 +47,7 @@ export async function openById(
     o: { before?: string; byId: true; part: string; span?: string }
   ) => Promise<string | Record<string, unknown>>,
   reads = readsOnce(),
-  within: Within = {},
+  within: FetchOptions = {},
   toolPages: ReadonlyMap<string, string> = new Map()
 ): Promise<string | Record<string, unknown>> {
   const ref = parseRef(id);

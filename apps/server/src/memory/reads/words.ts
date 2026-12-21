@@ -71,6 +71,13 @@ const PAGE_CHARS = 50_000;
 /** A fetch by turn ref opens this many turns before it: what led up to his words. */
 const LEAD = 5;
 
+export interface FetchOptions extends Within {
+  spokenEvidence?: (
+    conversation: string,
+    refs: readonly string[]
+  ) => ReadonlyMap<string, string>;
+}
+
 const UNIT_ID = /^unit_[0-9a-f]{12}$/;
 
 /**
@@ -168,7 +175,7 @@ export async function readFetch(
   from?: number,
   limit = PAGE,
   open = readStore,
-  within: Within = {}
+  within: FetchOptions = {}
 ): Promise<string> {
   const isCut = Boolean(within.at || within.until);
   const turn = parseTurnRef(id);
@@ -208,6 +215,20 @@ export async function readFetch(
   if (read.total === 0) {
     return asData([head, "(nothing found)"]);
   }
+  if (isVoice && !span && within.spokenEvidence) {
+    try {
+      const decisions = within.spokenEvidence(
+        unit?.key ?? id,
+        read.lines.map((l) => l.ref)
+      );
+      for (const line of read.lines) {
+        const decision = decisions.get(line.ref);
+        if (decision !== undefined) line.speaker += ` [${decision}]`;
+      }
+    } catch {
+      // A diagnostic read must never cost the caller the transcript.
+    }
+  }
   return pageOf(
     { ...read, head, id: moreOf(id, span), note: wholeNoteOf(unit) },
     fromTurn,
@@ -243,7 +264,7 @@ async function fetchTurn(
   from: number | undefined,
   limit: number,
   open: typeof openStore,
-  within: Within
+  within: FetchOptions
 ) {
   if (!listening()) {
     return asData(["(nothing found)"]);

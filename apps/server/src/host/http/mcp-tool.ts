@@ -22,6 +22,7 @@ import {
 } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
 import type { Reader } from "../../memory/corrections/visibility";
+import type { FetchOptions } from "../../memory/reads/words";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
@@ -506,6 +507,7 @@ export const compiledToolOf = <S extends z.ZodObject>({
  * its description, so a client loads it only for a tool it uses.
  */
 export interface LifeServer {
+  spokenEvidence?: FetchOptions["spokenEvidence"];
   mcp: McpServer;
   mode: "connector" | "registered-agent-tools" | "reads";
   pages: Map<string, string>;

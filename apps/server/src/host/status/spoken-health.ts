@@ -28,14 +28,26 @@ const spokenEventsOf = (events: LogEvent[]) => {
   for (const e of events) {
     if (e.kind === "spoken.wake" && typeof e.askId === "string") {
       wakes.set(e.askId, Date.parse(e.at));
-    } else if (e.kind === "thread.accepted" || e.kind === "spoken.direct") {
-      signals.set(`${e.entryId}:${e.stage ?? e.kind}`, Date.parse(e.at));
+    } else if (
+      typeof e.entryId === "number" &&
+      ((e.kind === "thread.accepted" && typeof e.stage === "string") ||
+        (e.kind === "spoken.direct" && typeof e.askId === "string"))
+    ) {
+      const key =
+        e.kind === "spoken.direct"
+          ? `${e.entryId}:direct:${String(e.askId)}`
+          : `${e.entryId}:${String(e.stage)}`;
+      signals.set(
+        key,
+        Math.max(signals.get(key) ?? Number.NEGATIVE_INFINITY, Date.parse(e.at))
+      );
     }
   }
   return { signals, wakes };
 };
 
 const addWakeProblems = (
+  id: string,
   entry: Timing,
   at: number,
   now: number,
@@ -52,7 +64,7 @@ const addWakeProblems = (
   // No evidence before this wake counts.
   const seen = (stage: string) =>
     signals.get(`${entry.id}:${stage}`) ?? Number.NEGATIVE_INFINITY;
-  if (seen("spoken.direct") < at && seen("thread.heard") < at) {
+  if (seen(`direct:${id}`) < at && seen("thread.heard") < at) {
     problems.add("receipt");
   }
   const answered = entry.answered
@@ -85,7 +97,7 @@ export function spokenProblemsOf(
   const { signals, wakes } = spokenEventsOf(events);
   for (const [id, at] of wakes) {
     if (now - at >= DELIVERY) {
-      addWakeProblems(entryOf(id), at, now, signals, problems);
+      addWakeProblems(id, entryOf(id), at, now, signals, problems);
     }
   }
   return [...problems];

@@ -38,6 +38,10 @@ export const GAP_MS = 15_000;
 export const readAskForRef = (ref: string): LedgerEntry | undefined =>
   readLedgerAskById(askIdOf(ref));
 
+/** Page-sized equivalent of readAskForRef, syncing the ledger once. */
+export const readAsksForRefs = (refs: readonly string[]) =>
+  readLedgerAsksByIds(refs.map(askIdOf));
+
 /** The most recent request covering the last words before this press. A
  * wake saves feed turn ends, while a press saves the end of its last word. */
 export const readLatestSpokenAsk = (
@@ -46,7 +50,7 @@ export const readLatestSpokenAsk = (
   tail: { boundedEndMs: number; end: string },
   hasNewWords: boolean
 ): LedgerEntry | undefined => {
-  const candidates = readLedgerAsksByIds(refs.map(askIdOf));
+  const candidates = readAsksForRefs(refs);
   // The ledger returns newest first. A failed press has no speech timing
   // and must not let a repeat fall back to an older, unrelated request.
   const latestPress = candidates.find((line) => line.after.trigger === "press");

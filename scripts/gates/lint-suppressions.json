@@ -4462,12 +4462,6 @@
     }
   },
   "apps/server/src/host/status/spoken-health.ts": {
-    "typescript/no-base-to-string": {
-      "count": 1
-    },
-    "typescript/restrict-template-expressions": {
-      "count": 2
-    },
     "typescript/strict-boolean-expressions": {
       "count": 2
     }

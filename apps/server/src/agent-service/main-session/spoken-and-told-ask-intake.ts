@@ -160,6 +160,9 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   if (since !== undefined && said < Date.parse(since)) {
     return TOO_OLD;
   }
+  if (a.why === "speaker not identified" && a.after.confidence === "low") {
+    return "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.";
+  }
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
 
