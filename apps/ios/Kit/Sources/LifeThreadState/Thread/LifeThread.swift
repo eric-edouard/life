@@ -1104,9 +1104,17 @@ public final class LifeThread {
     private func update(_ id: UUID, _ change: (inout ThreadEntry) -> Void) {
         guard let at = pending.firstIndex(where: { $0.id == id }) else { return }
         change(&pending[at])
-        // A tapped wake's words waiting for a connection: no surface says Life is answering them yet.
+        // A tapped wake's words not on their way: every surface says what his row says, never Life answering.
         if let wake = pending[at].wakeStart {
-            heyLife.sendWaits(pending[at].phase == .waiting, wakeStart: wake)
+            let row = pending[at]
+            let held: String? =
+                switch row.phase {
+                case .sending, .answered: nil
+                case .waiting: "Waiting for a connection"
+                case .failed: row.failure
+                case .stopped: "Stopped"  // GlanceCopy.stopped, outside the Kit
+                }
+            heyLife.sendHeld(held, wakeStart: wake)
         }
     }
 

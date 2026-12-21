@@ -326,6 +326,22 @@ private func entry(
 
 // MARK: His tap on Send (hey-life-send-tap)
 
+@Test func aTappedAskNeverReArmsLoudAudioInsideTheJoinGapLeavesItsPhaseAndEndsNothing() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.heard(words: "Add test oat milk", ask: ask)
+    asks.speechEnded(wakeStart: t0)
+    asks.sent(ask: ask)
+    let tapped = try #require(asks.shown)
+    // His tap means the ask is done: loud audio 3 s later, inside Life's join gap, re-arms nothing.
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    #expect(asks.shown == tapped)
+    #expect(asks.shown?.phase == .transcribing)
+    #expect(asks.shown?.isHearing(at: t0.addingTimeInterval(8)) == false, "no live level or words, no second end")
+    #expect(HeyLifePresentation(try #require(asks.shown)).title == "Life is answering")
+}
+
 @Test func histapSendsTheLiveWordsHeSeesAndEverySurfaceSaysLifeIsAnsweringAtOnce() throws {
     var asks = HeyLifeAsks()
     asks.heard(wake(0), joinGap: 15)

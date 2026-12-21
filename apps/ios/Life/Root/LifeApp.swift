@@ -326,7 +326,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// his words go at once (`SyncStore.speechEnded`). Listening again after an end (he spoke on), the next end is
     /// heard from that one.
     private func heardLive(start: Date, frames: [Double]) {
-        guard let ask = life.thread.heyLife.shown, ask.phase == .listening, let wake = ask.wakes.last else { return }
+        // A tapped ask is done: no end of his speech cuts or posts it again.
+        guard let ask = life.thread.heyLife.shown, ask.phase == .listening, ask.sent == nil, let wake = ask.wakes.last
+        else { return }
         if speechEnd?.wake != wake {
             speechEnd = (wake, HeyLifeSpeechEnd(after: wake.end))
         } else if let next = speechEnd?.end.next {

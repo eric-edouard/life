@@ -62,8 +62,9 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// The live words he sent by his tap on Send (`LifeThread.sendHeyLifeWords`), before Life's entry for them is
     /// read: every surface says "Life is answering" with them at once. Phone-local, like `words`.
     public var sent: String?
-    /// His sent words wait for a connection (his question row says so): no surface says Life is answering them yet.
-    public var sendWaiting: Bool?
+    /// What his question row says while his sent words are not on their way (waiting for a connection, failed,
+    /// stopped): every surface says the same, never that Life is answering them. Nil while they are sending.
+    public var sendHeld: String?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
@@ -108,7 +109,8 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// Whether the phone still hears the pendant for it at `now`: listening, or transcribing with no entry yet while
     /// Life's join window is open (his speech ended, and may go on: `HeyLifeAsks.heard(level:at:joinGap:)`).
     public func isHearing(at now: Date) -> Bool {
-        phase == .listening || (phase == .transcribing && now < joinsUntil)
+        // Sent by his tap: done, so the phone stops hearing it (no level, no live words, no re-arm).
+        sent == nil && (phase == .listening || (phase == .transcribing && now < joinsUntil))
     }
 
     /// Whether his tap may send its live words now: words shown, nothing sent, and no entry or end yet.
@@ -232,7 +234,7 @@ extension HeyLifeState {
     public func activityStep(after last: HeyLifeState?, at lastAt: Date?, now: Date) -> HeyLifeActivityStep {
         if let last {
             if last == self { return .skip }
-            if last.phase == phase, last.words == words, last.sent == sent, last.sendWaiting == sendWaiting,
+            if last.phase == phase, last.words == words, last.sent == sent, last.sendHeld == sendHeld,
                 let lastAt,
                 now.timeIntervalSince(lastAt) < HeyLifeActivityStep.levelEvery
             {
@@ -292,11 +294,14 @@ public struct HeyLifePresentation: Hashable, Sendable {
         let entry: Int?
         switch state.phase {
         case .listening where state.sent != nil, .transcribing where state.sent != nil:
-            // His tap sent the live words: Life has them, its entry not read yet; offline, they wait as his row says.
+            // His tap sent the live words: Life has them, its entry not read yet; held (offline, failed, stopped),
+            // every surface says what his row says.
             (title, subline, glyph, action, word) =
-                state.sendWaiting == true
-                ? ("Waiting for a connection", state.sent.map { "“\($0)”" }, .transcribing, nil, "Waiting")
-                : ("Life is answering", state.sent.map { "“\($0)”" }, .answering, nil, "Answering")
+                if let held = state.sendHeld {
+                    (held, state.sent.map { "“\($0)”" }, .transcribing, nil, "Waiting")
+                } else {
+                    ("Life is answering", state.sent.map { "“\($0)”" }, .answering, nil, "Answering")
+                }
             entry = nil
         case .listening:
             (title, subline, glyph, action, word) = (

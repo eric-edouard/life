@@ -406,6 +406,22 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(thread.entries.first?.words == "Water test plants")
 }
 
+@MainActor @Test func aFailedTapSaysWhatItsRowSaysNeverLifeIsAnswering() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"error","entry":4,"what":"Life was interrupted. Continue to check what finished.","code":"interrupted"}"#
+    }
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    thread.heardWords("Water test plants", ask: try #require(thread.heyLifeBubble?.id))
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    try await until { thread.entries.first?.phase == .failed }
+    let row = try #require(thread.entries.first)
+    let shown = HeyLifePresentation(try #require(thread.heyLife.shown))
+    #expect(shown.title == row.failure)
+    #expect(shown.glyph != .answering)
+}
+
 @MainActor @Test func anOfflineTapWaitsAsItsRowSaysNeverLifeIsAnswering() async throws {
     let life = FakeLife()
     life.asked = { _ in throw MCPError.offline }

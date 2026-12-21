@@ -80,7 +80,8 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// Re-armed: an ask "Transcribing" because his speech ended (`speechEnded`), with no entry yet and Life's join window
     /// still open, listens again when he speaks on, so its next end cuts and posts again.
     public mutating func heard(level: Double, at: Date, joinGap: TimeInterval) {
-        guard var last = asks.last, at < last.joinsUntil else { return }
+        // A tapped ask is done: his tap sent it, so no sound re-arms it.
+        guard var last = asks.last, last.sent == nil, at < last.joinsUntil else { return }
         let isSpeech = level >= HeyLifeState.speechLevel
         switch last.phase {
         case .listening: break
@@ -122,15 +123,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[index].level = nil
     }
 
-    /// Whether the words his tap sent for the wake that started at `wakeStart` wait for a connection: they show as
-    /// waiting, never as Life answering, until they go. Only an ask his tap sent, before its entry.
-    public mutating func sendWaits(_ isWaiting: Bool, wakeStart: Date) {
+    /// What his question row says while the words his tap sent for the wake that started at `wakeStart` are not on
+    /// their way (`held`; nil while they send): they show it, never Life answering. Only an ask his tap sent, before
+    /// its entry.
+    public mutating func sendHeld(_ held: String?, wakeStart: Date) {
         guard
             let index = asks.firstIndex(where: { ask in
                 ask.sent != nil && ask.isBeforeEntry && ask.wakes.contains { Self.isSame($0.start, wakeStart) }
             })
         else { return }
-        asks[index].sendWaiting = isWaiting ? true : nil
+        asks[index].sendHeld = held
     }
 
     /// What carried his words stopped while the newest ask still listened (the pendant's link, live listening): what
