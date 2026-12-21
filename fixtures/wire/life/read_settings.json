@@ -2204,6 +2204,42 @@
       "value": false
     },
     {
+      "caption": "Predict your next follow-up in the Ask Life composer",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On.",
+        "effect": "Press Space in an empty composer to fill the suggestion. Turning this off hides suggestions and stops post-turn predictions on your main session.",
+        "title": "Prompt suggestions",
+        "what": "After an Ask Life reply settles, predicts your next follow-up right inside the empty composer placeholder."
+      },
+      "isChanged": false,
+      "key": "agentService.promptSuggestions",
+      "label": "Prompt suggestions",
+      "section": "agents",
+      "value": true
+    },
+    {
+      "caption": "Keep your computer awake while an agent turn is running",
+      "control": {
+        "kind": "switch"
+      },
+      "default": true,
+      "info": {
+        "default": "On.",
+        "effect": "Closing a laptop lid still sleeps it. Turning this off lets normal system sleep interrupt running turns after the next restart.",
+        "title": "Keep awake while agents work",
+        "what": "Prevents your computer from idling to sleep while an embedded agent turn is active."
+      },
+      "isChanged": false,
+      "key": "agentService.keepAwake",
+      "label": "Keep awake while agents work",
+      "section": "agents",
+      "value": true
+    },
+    {
       "choices": [
         {
           "label": "None",
