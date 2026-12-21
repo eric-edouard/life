@@ -67,7 +67,7 @@ public struct HeyLifeMark: View {
 
     /// While transcribing the bars meet into one line; while listening each is its own.
     private func barWidth(width: CGFloat, pitch: CGFloat) -> CGFloat {
-        form == .transcribing ? pitch + 0.5 : width
+        form == .transcribing ? pitch + width : width
     }
 
     private func barHeight(_ index: Int, width: CGFloat) -> CGFloat {

@@ -35,7 +35,11 @@ final class HeyLifeLiveActivity {
     }
 
     private func start(_ ask: HeyLifeState) {
-        endActivity(dismissal: .immediate)
+        // Every one still running goes, this launch's or an earlier one's (the app relaunched, or crashed).
+        activity = nil
+        for id in Activity<HeyLifeActivityAttributes>.activities.map(\.id) {
+            Self.apply(.end(nil, .immediate), to: id)
+        }
         followed = ask.id
         sent = (ask, .now)
         if UIApplication.shared.applicationState == .active {
