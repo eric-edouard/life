@@ -218,6 +218,51 @@ interface CommandEnd {
   isRefused?: boolean;
 }
 
+type MacReportData = z.infer<typeof MacReport>;
+type SetupConsentData = z.infer<typeof SetupConsent>;
+
+const macReportEventOf = ([step, command, outcome, seconds]: MacReportData): [
+  SetupEvent,
+  SetupProperties,
+] => {
+  if (!command) {
+    return ["setup_step", { step }];
+  }
+  if (outcome === "stalled") {
+    return ["setup_stalled", { command, seconds, step }];
+  }
+  return ["setup_command", { command, outcome, seconds, step }];
+};
+
+const reportMacEvent = (
+  d: SetupReportingDeps,
+  emit: (event: SetupEvent, fields?: SetupProperties) => void,
+  consent: SetupConsentData | undefined,
+  data: MacReportData
+): string => {
+  const [step, command] = data;
+  const isPostPairAddress =
+    step === "address" || (step === "pair" && command === "web-address-read");
+  if (d.isFinished()) {
+    if (consent && isPostPairAddress) {
+      const [event, props] = macReportEventOf(data);
+      const payload = setupCaptureOf(consent[0], event, props);
+      if (payload) {
+        d.send(payload);
+      }
+      return "on";
+    }
+    d.write(false);
+    return "paired";
+  }
+  if (!consent && (step !== "computer" || command)) {
+    return "inactive";
+  }
+  const [event, props] = macReportEventOf(data);
+  emit(event, props);
+  return "on";
+};
+
 /**
  * Setup's reporter: a step he reached, a command's end and its silences, and setup's finish. Each sends only while
  * `reporting.setup` is on and setup unfinished; the first draws the switch's ID and says `setup_started`, the finish
@@ -323,7 +368,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
         return "off";
       }
       const consent = SetupConsent.safeParse(stored).data;
-      if (args.length === 1 && args[0] === "finish") {
+      const sendFinished = () => {
         d.write(false);
         const payload =
           consent &&
@@ -333,6 +378,9 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
         if (payload) {
           d.send(payload);
         }
+      };
+      if (args.length === 1 && args[0] === "finish") {
+        sendFinished();
         return "finished";
       }
       if (args.length === 1 && args[0] === "status") {
@@ -346,46 +394,7 @@ export function createSetupReporter(deps: Partial<SetupReportingDeps> = {}) {
       if (!parsed.success) {
         return "invalid";
       }
-      const isPostPairAddress =
-        parsed.data[0] === "address" ||
-        (parsed.data[0] === "pair" && parsed.data[1] === "web-address-read");
-      if (d.isFinished()) {
-        if (consent && isPostPairAddress) {
-          const [step, command, outcome, seconds] = parsed.data;
-          const payload = command
-            ? outcome === "stalled"
-              ? setupCaptureOf(consent[0], "setup_stalled", {
-                  command,
-                  seconds,
-                  step,
-                })
-              : setupCaptureOf(consent[0], "setup_command", {
-                  command,
-                  outcome,
-                  seconds,
-                  step,
-                })
-            : setupCaptureOf(consent[0], "setup_step", { step });
-          if (payload) {
-            d.send(payload);
-          }
-          return "on";
-        }
-        d.write(false);
-        return "paired";
-      }
-      const [step, command, outcome, seconds] = parsed.data;
-      if (!consent && (step !== "computer" || command)) {
-        return "inactive";
-      }
-      if (!command) {
-        emit("setup_step", { step });
-      } else if (outcome === "stalled") {
-        emit("setup_stalled", { command, seconds, step });
-      } else {
-        emit("setup_command", { command, outcome, seconds, step });
-      }
-      return "on";
+      return reportMacEvent(d, emit, consent, parsed.data);
     },
     /** Setup's state was read: once finished, turn the switch off, and say so with how long it took when it had reported. */
     progress(): void {

@@ -135,54 +135,34 @@ const awaitingArchiveHealthOf = (
       };
 };
 
-/** An integration's state, in the order the user meets it: off, absent local store, a requirement missing, not readable, then by kind. */
-export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
-  if (!f.on) {
-    return { state: "off", tone: "idle", word: "off" };
-  }
-  // An absent local library (`ENOENT`, e.g. no Photos Library in Pictures) must never falsely blame Full Disk Access.
-  if (
-    f.kind === "source" &&
-    f.storeAbsent === true &&
-    f.missing !== undefined &&
-    f.missing !== ""
-  ) {
-    return {
-      state: "waiting_on_user",
-      tone: "idle",
-      why: f.missing,
-      word: "not found",
-    };
-  }
+const unmetRequirementHealthOf = (
+  f: IntegrationFacts
+): IntegrationHealth | undefined => {
   // A device is no step of its own to wait on: the voice server's own `missing` and the phone's silence judge it. An
   // optional key (a fallback router's) never blocks.
   const unmet = f.requirements.find(
     (r): r is MetRequirement & StepRequirement =>
       r.kind !== "device" && !(r.kind === "key" && r.optional) && !r.done
   );
-  if (unmet) {
-    return {
-      state: "waiting_on_user",
-      tone: "bad",
-      why:
-        unmet.kind === "sign_in" &&
-        unmet.with === "network" &&
-        f.kind === "source" &&
-        f.canReconnectFromPhone
-          ? "On your phone, open Life → Settings → Messaging."
-          : requirementWhyOf(unmet),
-      word: "can't read",
-    };
+  if (!unmet) {
+    return undefined;
   }
-  if (f.kind === "source" && f.awaitingArchive === true) {
-    return awaitingArchiveHealthOf(f);
-  }
-  if (f.missing !== undefined && f.missing !== "") {
-    const why = f.missing;
-    return f.kind === "source" && f.imported === true
-      ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
-      : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
-  }
+  const canPhoneReconnect =
+    unmet.kind === "sign_in" &&
+    unmet.with === "network" &&
+    f.kind === "source" &&
+    f.canReconnectFromPhone === true;
+  return {
+    state: "waiting_on_user",
+    tone: "bad",
+    why: canPhoneReconnect
+      ? "On your phone, open Life → Settings → Messaging."
+      : requirementWhyOf(unmet),
+    word: "can't read",
+  };
+};
+
+const kindHealthOf = (f: IntegrationFacts): IntegrationHealth => {
   switch (f.kind) {
     case "source": {
       return sourceHealthOf(f);
@@ -204,6 +184,40 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
       return voiceHealthOf(f);
     }
   }
+};
+
+/** An integration's state, in the order the user meets it: off, absent local store, a requirement missing, not readable, then by kind. */
+export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
+  if (!f.on) {
+    return { state: "off", tone: "idle", word: "off" };
+  }
+  // An absent local library (`ENOENT`, e.g. no Photos Library in Pictures) must never falsely blame Full Disk Access.
+  if (
+    f.kind === "source" &&
+    f.storeAbsent === true &&
+    nonEmpty(f.missing) !== undefined
+  ) {
+    return {
+      state: "waiting_on_user",
+      tone: "idle",
+      why: f.missing,
+      word: "not found",
+    };
+  }
+  const unmetHealth = unmetRequirementHealthOf(f);
+  if (unmetHealth) {
+    return unmetHealth;
+  }
+  if (f.kind === "source" && f.awaitingArchive === true) {
+    return awaitingArchiveHealthOf(f);
+  }
+  if (nonEmpty(f.missing) !== undefined) {
+    const why = f.missing;
+    return f.kind === "source" && f.imported === true
+      ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
+      : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
+  }
+  return kindHealthOf(f);
 }
 
 /** The facts of one kind of integration, narrowed. */

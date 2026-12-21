@@ -19,17 +19,10 @@ const headlines = {
   outcome: "Apple hasn't confirmed an outcome notification",
 };
 
+type ProblemKey = keyof typeof headlines;
 type Timing = ReturnType<typeof askTimingOf>;
-export function spokenProblemsOf(
-  events: LogEvent[],
-  now: number,
-  entryOf: (id: string) => Timing,
-  outage: number
-) {
-  const problems = new Set<keyof typeof headlines>();
-  if (now - outage >= TRANSCRIPT) {
-    problems.add("recording");
-  }
+
+const spokenEventsOf = (events: LogEvent[]) => {
   const wakes = new Map<string, number>();
   const signals = new Map<string, number>();
   for (const e of events) {
@@ -39,36 +32,60 @@ export function spokenProblemsOf(
       signals.set(`${e.entryId}:${e.stage ?? e.kind}`, Date.parse(e.at));
     }
   }
+  return { signals, wakes };
+};
+
+const addWakeProblems = (
+  entry: Timing,
+  at: number,
+  now: number,
+  signals: Map<string, number>,
+  problems: Set<ProblemKey>
+) => {
+  if (!entry) {
+    problems.add("entry");
+    return;
+  }
+  if (entry.deleted) {
+    return;
+  }
+  // No evidence before this wake counts.
+  const seen = (stage: string) =>
+    signals.get(`${entry.id}:${stage}`) ?? Number.NEGATIVE_INFINITY;
+  if (seen("spoken.direct") < at && seen("thread.heard") < at) {
+    problems.add("receipt");
+  }
+  const answered = entry.answered
+    ? Date.parse(entry.answered)
+    : Number.NEGATIVE_INFINITY;
+  if (answered < at) {
+    if (now - at >= OUTCOME) {
+      problems.add("answer");
+    }
+    return;
+  }
+  if (
+    now - answered >= DELIVERY &&
+    Math.max(seen("thread.answered"), seen("thread.failed")) < answered
+  ) {
+    problems.add("outcome");
+  }
+};
+
+export function spokenProblemsOf(
+  events: LogEvent[],
+  now: number,
+  entryOf: (id: string) => Timing,
+  outage: number
+) {
+  const problems = new Set<ProblemKey>();
+  if (now - outage >= TRANSCRIPT) {
+    problems.add("recording");
+  }
+  const { signals, wakes } = spokenEventsOf(events);
   for (const [id, at] of wakes) {
-    if (now - at < DELIVERY) {
-      continue;
-    }
-    const entry = entryOf(id);
-    if (!entry) {
-      problems.add("entry");
-      continue;
-    }
-    if (entry.deleted) {
-      continue;
-    }
-    // No evidence before this wake counts.
-    const seen = (stage: string) =>
-      signals.get(`${entry.id}:${stage}`) ?? Number.NEGATIVE_INFINITY;
-    if (seen("spoken.direct") < at && seen("thread.heard") < at) {
-      problems.add("receipt");
-    }
-    const answered = entry.answered
-      ? Date.parse(entry.answered)
-      : Number.NEGATIVE_INFINITY;
-    if (answered < at) {
-      if (now - at >= OUTCOME) {
-        problems.add("answer");
-      }
-    } else if (
-      now - answered >= DELIVERY &&
-      Math.max(seen("thread.answered"), seen("thread.failed")) < answered
-    ) {
-      problems.add("outcome");
+    if (now - at >= DELIVERY) {
+      addWakeProblems(entryOf(id), at, now, signals, problems);
     }
   }
   return [...problems];

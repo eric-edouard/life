@@ -207,37 +207,39 @@ export function isDoneOf(
 export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
   d.setupBy !== undefined || (d.imported === true && !r.on.has(d.name));
 
-/** An integration's facts, from its registry entry and the reads: the one builder the snapshot and the list share. */
-export function integrationFactsOf(
+interface BaseFacts {
+  missing: string | undefined;
+  on: boolean;
+  requirements: (Requirement & { done: boolean })[];
+}
+
+const pendantFactsOf = (
+  base: BaseFacts,
   d: Descriptor,
   r: FactReads
-): IntegrationFacts {
-  const base = {
-    missing: r.missing.get(d.name),
-    on: r.on.has(d.name),
-    requirements: requirementsOf(d).map((x) => ({
-      ...x,
-      done: isDoneOf(x, d.name, r),
-    })),
+): IntegrationFacts => {
+  const pendant = pendantOf(r);
+  // Silence counts from the start of his waking hours at the earliest (a night is not silence).
+  const woke = wokeAt(r.now, systemZone())?.toISOString();
+  const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
+  return {
+    ...base,
+    heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
+    kind: "pendant",
+    now: r.t,
+    phoneSilent:
+      !!pendant?.knownAt && r.t - Date.parse(pendant.knownAt) > PHONE_SILENT_MS,
+    readable: r.turn?.ok === true,
+    recording: pendant?.recording === "recording",
+    silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
   };
-  if (d.kind === "voice") {
-    const pendant = pendantOf(r);
-    // Silence counts from the start of his waking hours at the earliest (a night is not silence).
-    const woke = wokeAt(r.now, systemZone())?.toISOString();
-    const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
-    return {
-      ...base,
-      heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
-      kind: "pendant",
-      now: r.t,
-      phoneSilent:
-        !!pendant?.knownAt &&
-        r.t - Date.parse(pendant.knownAt) > PHONE_SILENT_MS,
-      readable: r.turn?.ok === true,
-      recording: pendant?.recording === "recording",
-      silentAfter: woke ? d.silentAfter : Number.POSITIVE_INFINITY,
-    };
-  }
+};
+
+const sourceFactsOf = (
+  base: BaseFacts,
+  d: Descriptor,
+  r: FactReads
+): IntegrationFacts => {
   const read = r.newest.get(d.name) ?? {
     error: "not read",
     ok: false as const,
@@ -260,6 +262,24 @@ export function integrationFactsOf(
     storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing: failing && String(failing.error ?? "its copy fails"),
   };
+};
+
+/** An integration's facts, from its registry entry and the reads: the one builder the snapshot and the list share. */
+export function integrationFactsOf(
+  d: Descriptor,
+  r: FactReads
+): IntegrationFacts {
+  const base: BaseFacts = {
+    missing: r.missing.get(d.name),
+    on: r.on.has(d.name),
+    requirements: requirementsOf(d).map((x) => ({
+      ...x,
+      done: isDoneOf(x, d.name, r),
+    })),
+  };
+  return d.kind === "voice"
+    ? pendantFactsOf(base, d, r)
+    : sourceFactsOf(base, d, r);
 }
 
 /** The Pendant, as the voice server last heard from the phone. */

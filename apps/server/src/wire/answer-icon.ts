@@ -82,23 +82,26 @@ export const isPutOffRole = (role?: OptionRole): boolean =>
 const PUT_OFF_IDS = new Set(["not-now", "wait"]);
 const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
 
-/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "I'll handle it" (`takesOver` -> `take-over`), Life's "No reply needed" (`closesReply` -> `no-reply`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
-export const optionRoleOf = (
-  card: {
-    doneSeenBy?: "access" | "payment" | "tap";
-    group?: RequestForOwnerGroup | null;
-    plan?: unknown;
-  },
-  o: {
-    closesReply?: true;
-    icon?: string;
-    id: string;
-    label: string;
-    looks?: true;
-    outgoing?: true;
-    role?: OptionRole;
-    takesOver?: true;
-  }
+interface OptionRoleCard {
+  doneSeenBy?: "access" | "payment" | "tap";
+  group?: RequestForOwnerGroup | null;
+  plan?: unknown;
+}
+
+interface OptionRoleInput {
+  closesReply?: true;
+  icon?: string;
+  id: string;
+  label: string;
+  looks?: true;
+  outgoing?: true;
+  role?: OptionRole;
+  takesOver?: true;
+}
+
+const cardOptionRoleOf = (
+  card: OptionRoleCard,
+  o: OptionRoleInput
 ): OptionRole | undefined => {
   if (card.plan && (o.id === "start" || o.id === "decline")) {
     return o.id;
@@ -127,6 +130,10 @@ export const optionRoleOf = (
   ) {
     return "show-on-computer";
   }
+  return undefined;
+};
+
+const optionOwnRoleOf = (o: OptionRoleInput): OptionRole | undefined => {
   if (o.takesOver === true) {
     return "take-over";
   }
@@ -145,3 +152,9 @@ export const optionRoleOf = (
   }
   return o.outgoing ? "send" : undefined;
 };
+
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, "Not yet" on a step or ending card, "Show on my computer" on a fix or access card, "I'll handle it" (`takesOver` -> `take-over`), Life's "No reply needed" (`closesReply` -> `no-reply`), the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+export const optionRoleOf = (
+  card: OptionRoleCard,
+  o: OptionRoleInput
+): OptionRole | undefined => cardOptionRoleOf(card, o) ?? optionOwnRoleOf(o);
