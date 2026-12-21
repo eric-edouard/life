@@ -394,10 +394,11 @@ export const turnPlanOf = (db: Database, turnId: number) =>
         .get(turnId) ?? undefined)
     : undefined;
 
-/** The turns that ended at or after `since` (ISO), newest first, `limit` at most: of every agent, the main session's too. */
+/** The turns that ended at or after `since` (ISO, as every `ended_at` is written), latest ended first, `limit` at most:
+ * of every agent, the main session's too. A range on `turn_by_ended`, never a scan of the history. */
 export const turnsEndedSince = (db: Database, since: string, limit: number) =>
   db
     .query<TurnRow, [string, number]>(
-      `select * from turn where ended_at is not null and unixepoch(ended_at) >= unixepoch(?) and ${AGENT_SERVICE_RUN} order by id desc limit ?`
+      `select * from turn where ended_at >= ? and ${AGENT_SERVICE_RUN} order by ended_at desc limit ?`
     )
     .all(since, limit);

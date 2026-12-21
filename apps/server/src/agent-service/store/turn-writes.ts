@@ -307,12 +307,22 @@ export const recordTurnPlan = (
     ]
   );
 
-/** `recordTurnPlan` on the agent service's own store, opened and closed for this one write. */
+/** `recordTurnPlan` on the agent service's own store, opened and closed for this one write. It never waits on a busy
+ * store (`busy_timeout = 0`): a plan is optional, and the worker's event stream must not stall behind another writer;
+ * a busy store throws at once and the next plan update writes again. */
 export const recordTurnPlanInStore = (
   agentId: string,
   steps: readonly PlanStep[]
 ) => {
-  withAgentServiceStore((db) =>
-    recordTurnPlan(db, agentId, steps, clock().toISOString())
-  );
+  withAgentServiceStore((db) => recordTurnPlanAtOnce(db, agentId, steps));
+};
+
+/** `recordTurnPlan` on a connection of its own that never waits for a busy store: it throws at once instead. */
+export const recordTurnPlanAtOnce = (
+  db: Database,
+  agentId: string,
+  steps: readonly PlanStep[]
+) => {
+  db.run("pragma busy_timeout = 0");
+  recordTurnPlan(db, agentId, steps, clock().toISOString());
 };

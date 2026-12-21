@@ -18,11 +18,9 @@ struct AgentWorkPill: View {
             open(Self.zoomSource)
         } label: {
             HStack(spacing: Metrics.Spacing.s) {
-                HStack(spacing: -Metrics.Spacing.compact) {
+                HStack(spacing: Metrics.Spacing.xs) {
                     ForEach(now.running.prefix(Self.ringsShown)) { work in
                         WorkRing(work: work)
-                            .padding(Metrics.Spacing.optical)
-                            .background(Circle().fill(Palette.bg))
                             .appears(.scale(scale: 0.4).combined(with: .opacity))
                     }
                 }

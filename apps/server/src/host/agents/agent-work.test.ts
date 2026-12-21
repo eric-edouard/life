@@ -1,8 +1,16 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test as it, setSystemTime } from "bun:test";
+import { join } from "node:path";
 
 import { register } from "../../agent-service/assignments/assignment-writes";
-import { writing } from "../../agent-service/store/agent-service-writes";
-import { recordTurnPlan } from "../../agent-service/store/turn-writes";
+import {
+  openAgentServiceStore,
+  writing,
+} from "../../agent-service/store/agent-service-writes";
+import {
+  recordTurnPlan,
+  recordTurnPlanAtOnce,
+} from "../../agent-service/store/turn-writes";
 import {
   asgOf,
   seeding,
@@ -93,4 +101,36 @@ it("lists each worker's open turn with its task list's progress and running step
   // Past ten minutes it leaves; an hour with no call marks the open one silent.
   expect(agentWorkOf(db, now + 11 * MIN).finished).toEqual([]);
   expect(agentWorkOf(db, now + 2 * HOUR).running[0]?.isSilent).toBe(true);
+});
+
+it("a task list update never waits for a busy store: it throws at once and the next update writes", () => {
+  const t = setup();
+  const db = t.agentService.db;
+  const worker = register(t.agentService, {
+    brief: "Test: sort the made-up receipts",
+    folder: t.dir,
+    runtime: "fake",
+  });
+  seeding(db).run(
+    "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?, ?, 'event', ?, ?)",
+    [worker, asgOf(t.agentService, worker), iso(Date.now()), iso(Date.now())]
+  );
+  const path = join(t.dir, "agent-service.sqlite");
+  const holder = new Database(path);
+  const own = openAgentServiceStore(path);
+  const steps = [{ status: "running" as const, text: "Open the receipts" }];
+  try {
+    holder.run("begin immediate");
+    const started = performance.now();
+    expect(() => recordTurnPlanAtOnce(own, worker, steps)).toThrow();
+    expect(performance.now() - started).toBeLessThan(500);
+    holder.run("commit");
+    recordTurnPlanAtOnce(own, worker, steps);
+    expect(agentWorkOf(db, Date.now()).running[0]?.doing).toBe(
+      "Open the receipts"
+    );
+  } finally {
+    own.close();
+    holder.close();
+  }
 });

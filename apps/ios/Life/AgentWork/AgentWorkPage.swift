@@ -100,7 +100,7 @@ private struct WorkRow: View {
                         Text(work.meta(at: now)).contentTransition(.numericText())
                         if let runsOn = work.runsOn {
                             Text("·")
-                            ProviderMark(driver: runsOn.driver, size: 10)
+                            ProviderMark(driver: runsOn.driver, size: 10, isQuiet: true)
                             Text(runsOn.words).lineLimit(1)
                         }
                     }
@@ -114,8 +114,9 @@ private struct WorkRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(work.matter == nil)
-        .pageZoomSource(zoomID(zoomScope, work.matter ?? "turn.\(work.turn)"))
+        // Not `.disabled`: a row with no matter reads at full strength, it only opens nothing.
+        .allowsHitTesting(work.matter != nil)
+        .pageZoomSource(zoomID(zoomScope, "turn.\(work.turn)"))
         .animation(Motion.toast, value: work)
         .accessibilityElement(children: .combine)
     }
@@ -135,6 +136,6 @@ private struct WorkRow: View {
                 MatterPresentation(
                     matterId: matter, title: work.title, origin: life.pairedOrigin?.absoluteString,
                     client: life.pairedClientID, pairing: life.cards.pairing)),
-            zoomFrom: zoomID(zoomScope, matter))
+            zoomFrom: zoomID(zoomScope, "turn.\(work.turn)"))
     }
 }
