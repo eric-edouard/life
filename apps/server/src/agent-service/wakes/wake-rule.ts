@@ -219,11 +219,11 @@ export const eventsDataOf = (
 /** An assignment's default wait: its old filters, 24 hours, flagged. */
 export const defaultWaitOf = (
   s: Pick<AssignmentRow, "wait_events">,
-  now: number,
-  reason = "default wait: the last turn ended with neither set_assignment_wake_conditions nor finish_assignment"
+  now: number
 ): AgentWait => ({
   events: filtersOf(s),
-  reason,
+  reason:
+    "default wait: the last turn ended with neither set_assignment_wake_conditions nor finish_assignment",
   until: iso(now + DEFAULT_WAIT),
 });
 
@@ -373,14 +373,17 @@ export function nextWakeOf(
   // His answer to its request, its lapse or its withdrawal, a card's contest (`draft.contested`, 10 minutes to act) and
   // his spoken ask, and the main session's question (its own cause): each wakes the agent at once.
   // His answer first; an event on what he said to handle directly is at once too, as an event (`causeOf`).
+  // Its retries spent (turns that never began drop nothing, so his answer or a matter's deadline event stays queued),
+  // nothing wakes it before the last retry's gap after the last failure, never at once.
+  const spent =
+    last?.ended_at && failures > RETRIES.length
+      ? at(last.ended_at) + (RETRIES.at(-1) ?? 0)
+      : 0;
+  const floored = (w: { at: number; cause: WakeCause } | null) =>
+    w === null ? null : { ...w, at: Math.max(w.at, spent) };
   const answer =
     events.find((e) => AT_ONCE.includes(e.name)) ?? events.find(isDirect);
   if (answer) {
-    // Its retries spent (turns that never began drop nothing), his answer is tried again at the last retry's gap, never at once.
-    const spent =
-      last?.ended_at && failures > RETRIES.length
-        ? at(last.ended_at) + (RETRIES.at(-1) ?? 0)
-        : 0;
     return {
       at: Math.max(at(answer.received_at), spent),
       cause: causeOf(answer, isDirect),
@@ -394,7 +397,7 @@ export function nextWakeOf(
       : events.filter((e) => e !== deadlineEvent);
   const [first] = rest;
   if (first === undefined) {
-    return deadline;
+    return floored(deadline);
   }
   const newest = Math.max(...rest.map((e) => at(e.received_at)));
   const event = {
@@ -407,7 +410,9 @@ export function nextWakeOf(
     ),
     cause: "event" as const,
   };
-  return deadline === null || event.at < deadline.at ? event : deadline;
+  return floored(
+    deadline === null || event.at < deadline.at ? event : deadline
+  );
 }
 
 /**

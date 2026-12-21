@@ -73,8 +73,9 @@ Every agent service turn, a worker's or the main session's, goes through one pat
    words, never a finish or a card while his words wait unread.
 5. **Settle** (`settleAgentTurn`, `closeTurnInTx`): one transaction ends the turn once, records its usage, and consumes
    (or, past `MAX_HANDED`, drops) only the events it was handed; with neither `set_assignment_wake_conditions` nor `finish_assignment`, one reminder,
-   then the default wait. A Matter's assignment whose retries all failed before they began stays open on a default
-   wait (its runtime's fault, not the agent's); only failures of begun turns release it.
+   then the default wait. Past its retries, a Matter's assignment is released only when one of the failed turns began;
+   retries that all failed before they began leave it open on its own wait and watch, and nothing wakes it again before
+   the last retry's gap (`nextWakeOf`). A first turn that never began still closes (step 7).
 6. **Recover** (`recover-agent-turns.ts`): a turn this process no longer drives (a restart, a park on `SessionLive`) is
    reconciled or cut (`endLostTurns`, `endTurnsCutByRestart`); a run never begun is stopped (`endUnbegunTurns`). At the
    helper's start `reconcileAgentService` also withdraws, once, the cards a crash left after an assignment ended or an agent

@@ -3,8 +3,14 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
+import { setSettings } from "../../core/settings";
 import { OWNER_REQUEST_ANSWERED } from "../../events/events";
-import { advance, asgOf, setup } from "../test-support/test-agent-service";
+import {
+  advance,
+  ahead,
+  asgOf,
+  setup,
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 
 // A failed turn, its retries and what it drops (the wait contract, W11): a try counts only for a turn that began.
@@ -12,6 +18,9 @@ import { wakeDue } from "../wakes/wake-due";
 
 afterEach(() => {
   setSystemTime();
+  setSettings((now) => ({
+    agentService: { ...now.agentService, requestedWorkSince: undefined },
+  }));
 });
 
 test("W11: an event handed to every failing turn that began is dropped, flagged, and the default wait stands", async () => {
@@ -119,16 +128,30 @@ test("W11c: a blocked runtime starts no turn, so no try is spent; his answer wak
 
 // 21 Dec 2026: the embedded T3 threw before every turn began (an adapter capability read), and a Matter's standing
 // assignment was closed as "failed: released compute" after its retries, though its agent never ran once.
-test("W11d: a Matter's retries that never began keep its assignment open on a default wait saying why", async () => {
+test("W11d: in requests-only mode, a Matter's retries that never began keep it open on its own wait, tried again after the last gap", async () => {
   const { agentService, fake, seed, turns, waiting } = setup();
+  setSettings((now) => ({
+    agentService: { ...now.agentService, requestedWorkSince: ahead(0) },
+  }));
+  advance(MIN);
   const id = await waiting();
   const asg = asgOf(agentService, id);
-  seed.run("update assignment set matter_id = ? where id = ?", [
+  // A real Matter's deadline is its watch's `matter.woke`, not a SQL wait.
+  seed.run(
+    "update assignment set matter_id = ?, wait_until = null where id = ?",
+    ["matter_test_repair", asg]
+  );
+  seed.run("update turn set matter_id = ? where assignment_id = ?", [
     "matter_test_repair",
     asg,
   ]);
   fake.isFailing = true;
-  for (const wait of [HOUR, 5 * MIN, 10 * MIN, 20 * MIN]) {
+  advance(HOUR);
+  seed.run(
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'matter.woke', ?, ?)",
+    [asg, "mw_1", JSON.stringify({ why: "until" }), clock().toISOString()]
+  );
+  for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
     advance(wait);
     await wakeDue(agentService);
   }
@@ -141,8 +164,19 @@ test("W11d: a Matter's retries that never began keep its assignment open on a de
   const s = currentAssignmentOf(agentService.db, id);
   expect(s?.id).toBe(asg);
   expect(s?.closed_at).toBeNull();
-  expect(s?.wait_is_default).toBe(1);
-  expect(s?.wait_reason).toContain("failed to start");
+  expect(s?.wait_is_default).toBe(0);
+  // Its deadline event is still queued, yet nothing starts before the last retry's gap.
+  advance(MIN);
+  await wakeDue(agentService);
+  expect(turns(id)).toHaveLength(5);
+  advance(19 * MIN);
+  await wakeDue(agentService);
+  expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: "failed" });
+  // The runtime is healthy again: the next try begins.
+  fake.isFailing = false;
+  advance(5 * MIN);
+  await wakeDue(agentService);
+  expect(turns(id).at(-1)).toEqual({ cause: "retry", outcome: null });
 });
 
 test("W11e: a Matter's retries that began and failed still release it", async () => {

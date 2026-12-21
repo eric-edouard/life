@@ -297,9 +297,6 @@ function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
 const KEPT_FAILING =
   "The agent on this kept running into errors and stopped without a result.";
 const NO_RESULT = "The agent on this stopped without giving a result.";
-/** Its default wait's reason after retries whose turns never began. */
-const NEVER_BEGAN =
-  "default wait: its runtime failed to start its last turns; tried again on its next event or this deadline";
 
 const reportNoResult = (
   db: AgentService["db"],
@@ -311,7 +308,8 @@ const reportNoResult = (
 /**
  * After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
- * assignment stays open on a default wait, never closed for it.
+ * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
+ * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries).
  */
 function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
   const turns = lastTurns(db, s.id);
@@ -321,12 +319,6 @@ function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
       s.matter_id !== null &&
       turns.slice(0, failures).every((t) => t.begun_at === null)
     ) {
-      writeWait(
-        db,
-        s.id,
-        defaultWaitOf(s, clock().getTime(), NEVER_BEGAN),
-        true
-      );
       return;
     }
     reportNoResult(db, s.id, KEPT_FAILING);
