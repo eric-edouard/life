@@ -78,6 +78,14 @@ export interface IntegrationHealth {
 /** A requirement with whether it is met now. */
 export type MetRequirement = Requirement & { done: boolean };
 
+/** Fixed recovery line when WhatsApp Desktop's local chat store is absent on this Mac (no path, no logout guess). */
+export const WHATSAPP_STORE_ABSENT_WHY =
+  "Life can’t find WhatsApp’s local chats on this Mac. Open WhatsApp Desktop on this Mac and link it if it shows a QR code.";
+
+/** Fixed retry guidance when copying WhatsApp Desktop's store fails (no raw database or OS error). */
+export const WHATSAPP_COPY_FAILED_WHY =
+  "Life couldn’t finish copying your WhatsApp chats on this Mac. Open WhatsApp Desktop and Life will try again.";
+
 /** What an integration's health reads (the reads are the caller's, `host/integrations/integrations.ts`). */
 export type IntegrationFacts = {
   on: boolean;
@@ -88,8 +96,10 @@ export type IntegrationFacts = {
   | {
       kind: "source";
       awaitingArchive?: boolean;
+      firstCopyInProgress?: boolean;
       imported?: boolean;
       read: { ok: true; at: string | null } | { ok: false; error: string };
+      source?: string;
       storeAbsent?: boolean;
       storeFailing?: string;
       bridgeDown?: string;
@@ -121,10 +131,20 @@ export type IntegrationFacts = {
 const nonEmpty = (s: string | undefined): string | undefined =>
   s !== undefined && s !== "" ? s : undefined;
 
+const storeFailingWhyOf = (
+  f: Extract<IntegrationFacts, { kind: "source" }>
+): string | undefined => {
+  const failing = nonEmpty(f.storeFailing);
+  if (failing === undefined) {
+    return undefined;
+  }
+  return f.source === "whatsapp" ? WHATSAPP_COPY_FAILED_WHY : failing;
+};
+
 const awaitingArchiveHealthOf = (
   f: Extract<IntegrationFacts, { kind: "source" }>
 ): IntegrationHealth => {
-  const failure = nonEmpty(f.storeFailing) ?? nonEmpty(f.bridgeDown);
+  const failure = storeFailingWhyOf(f) ?? nonEmpty(f.bridgeDown);
   return failure !== undefined
     ? { state: "broken", tone: "bad", why: failure, word: "unreadable" }
     : {
@@ -191,6 +211,21 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
   if (!f.on) {
     return { state: "off", tone: "idle", word: "off" };
   }
+  // WhatsApp's absent Desktop store is checked after disabled and access checks, ahead of Photos' storeAbsent + missing and awaitingArchive.
+  if (f.kind === "source" && f.source === "whatsapp") {
+    const unmetHealth = unmetRequirementHealthOf(f);
+    if (unmetHealth) {
+      return unmetHealth;
+    }
+    if (f.storeAbsent === true) {
+      return {
+        state: "broken",
+        tone: "bad",
+        why: WHATSAPP_STORE_ABSENT_WHY,
+        word: "not found",
+      };
+    }
+  }
   // An absent local library (`ENOENT`, e.g. no Photos Library in Pictures) must never falsely blame Full Disk Access.
   if (
     f.kind === "source" &&
@@ -229,11 +264,12 @@ type VoiceFacts = Extract<IntegrationFacts, { kind: "voice" }>;
 
 /** A source's health: unreadable or bridge down is broken, nothing yet is connecting, else its tone. */
 function sourceHealthOf(f: SourceFacts): IntegrationHealth {
-  if (f.storeFailing !== undefined && f.storeFailing !== "") {
+  const failing = storeFailingWhyOf(f);
+  if (failing !== undefined) {
     return {
       state: "broken",
       tone: "bad",
-      why: f.storeFailing,
+      why: failing,
       word: "unreadable",
     };
   }
@@ -244,6 +280,9 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
       why: f.read.error,
       word: "unreadable",
     };
+  }
+  if (f.firstCopyInProgress === true) {
+    return { state: "connecting", tone: "idle", word: "copying history" };
   }
   // An optional sending bridge can sign out while its app keeps reading. Report native failures first.
   if (

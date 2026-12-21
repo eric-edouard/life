@@ -116,6 +116,7 @@ const READ_PATHS: Record<
   holding: "plan",
   incoming: "plan",
   integration: "no: the source's terms",
+  isFirstCopyInProgress: "no: reads the copier checkpoint json",
   junkMail: "no: Mail's skipped-mailbox read, proved in the Mail tests",
   linked: "no: a linked device's archive append and an import's export files",
   messageAt: "plan",

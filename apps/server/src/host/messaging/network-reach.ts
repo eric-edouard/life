@@ -38,6 +38,7 @@ export function networkReachOf(f: IntegrationFacts): NetworkReach {
     f.kind === "source" &&
     f.on &&
     f.read.ok &&
+    f.storeAbsent !== true &&
     (f.storeFailing === undefined || f.storeFailing === "") &&
     (f.missing === undefined || f.missing === "") &&
     f.bridgeDown !== undefined &&

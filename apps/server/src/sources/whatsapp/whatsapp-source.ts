@@ -1,5 +1,12 @@
+import { join } from "node:path";
+
 import { clock, HOUR } from "../../core/clock";
-import { unreadable } from "../../core/file-access";
+import {
+  hasFullDiskAccessFor,
+  isFileAbsent,
+  unreadable,
+} from "../../core/file-access";
+import { settings } from "../../core/settings";
 import { ARCHIVE, archiveDb, incomingArchived } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
@@ -21,11 +28,12 @@ import {
   whatsappRoomOf,
 } from "./whatsapp-bridge";
 import { whatsappMessaging } from "./whatsapp-chats";
-import { copyWhatsapp } from "./whatsapp-copy";
+import { copyWhatsapp, isWhatsappFirstCopyInProgress } from "./whatsapp-copy";
 import { importWhatsappExports, whatsappExportDoor } from "./whatsapp-export";
 import {
   phoneOf,
   readWhatsappLidPhones,
+  WHATSAPP,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
 import { appendLinkedWhatsapp } from "./whatsapp-linked";
@@ -63,6 +71,21 @@ export const linkedWhatsappSource: Descriptor = {
   store: { copies: "messages", deleted: { media: "media" } },
 };
 
+/** Whether the Mac WhatsApp Desktop chat store is absent (`ENOENT`), probed only when WhatsApp is enabled and Full Disk Access allows touching it. */
+export function isWhatsappStoreAbsent(
+  source = WHATSAPP,
+  opts?: { enabled?: boolean; fullDiskAccess?: boolean }
+): boolean {
+  if (!(opts?.enabled ?? settings().sources.includes("whatsapp"))) {
+    return false;
+  }
+  const file = join(source, "ChatStorage.sqlite");
+  if (!(opts?.fullDiskAccess ?? hasFullDiskAccessFor(file))) {
+    return false;
+  }
+  return isFileAbsent(file);
+}
+
 export const whatsappSource: Descriptor = {
   ...linkedWhatsappSource,
   appOpenUrl: network.appOpenUrl,
@@ -75,6 +98,7 @@ export const whatsappSource: Descriptor = {
   },
   handleAliases: () => readWhatsappLidPhones(),
   integration: network.integration,
+  isFirstCopyInProgress: () => isWhatsappFirstCopyInProgress(),
   macOnly: true,
   messaging: whatsappMessaging(),
   missing: () =>
@@ -108,4 +132,5 @@ export const whatsappSource: Descriptor = {
     deleted: { media: "media" },
     fullStoreFile: "ChatStorage.sqlite",
   },
+  storeAbsent: () => isWhatsappStoreAbsent(),
 };

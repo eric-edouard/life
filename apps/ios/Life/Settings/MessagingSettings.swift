@@ -11,7 +11,7 @@ struct MessagingSignIns: View {
     @Environment(LifeStore.self) private var life
 
     var body: some View {
-        let signIns = life.integrations.value?.phoneSignIns ?? []
+        let signIns = (life.integrations.value?.phoneSignIns ?? []).filter { !$0.needsFullDiskAccess }
         if !signIns.isEmpty {
             SettingsBlock {
                 ForEach(signIns) { integration in
@@ -72,9 +72,9 @@ struct MessagingSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) { networks }
             .motion(Motion.standard, value: list.read.value?.networkReach.map(\.source))
-            // Settings may open before Messaging: its networks are the list's, read here once if none is held.
+            // Refresh both network reach and integrations on open so progress and recovery stay current.
             .task {
-                async let chats: Void = list.read.value == nil ? list.refresh() : ()
+                async let chats: Void = list.refresh()
                 async let integrations: Void = life.refreshIntegrations()
                 _ = await (chats, integrations)
             }
@@ -146,14 +146,25 @@ struct MessagingSettings: View {
         let notifyKey = ChatMarkKey.notify(.source(network.source))
         let signals: [ChatSignal] = ChatSignal.allCases.filter { network.takes[$0] }
         let integration = life.integrations.value?.integration("network:\(network.source)")
+        let note = network.settingsNote(in: integration)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             networkHeader(network, integration: integration)
-            if network.source == "whatsapp" {
-                SettingsNote(
-                    text:
-                        "Your chats include messages Life saved before they were edited or deleted. Reconnecting only affects sending."
-                )
-                .padding(.horizontal, Metrics.Spacing.l)
+            if let note {
+                if note.isFlagged {
+                    Text(note.text)
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .padding(.horizontal, Metrics.Spacing.l)
+                } else {
+                    SettingsNote(text: note.text)
+                        .padding(.horizontal, Metrics.Spacing.l)
+                }
+            }
+            if network.source == "whatsapp", network.reach.reads, let holds = integration?.holds, !holds.isEmpty,
+                note?.text != holds
+            {
+                SettingsNote(text: holds)
+                    .padding(.horizontal, Metrics.Spacing.l)
             }
             SettingsBlock {
                 SettingValueRow(
@@ -173,7 +184,7 @@ struct MessagingSettings: View {
     }
 
     private func networkHeader(_ network: ListedReach, integration: Integration?) -> some View {
-        let isFlagged = network.reach.state == .signedOut || integration?.needsSignIn == true
+        let isFlagged = network.isFlaggedInSettings(in: integration)
         return HStack(spacing: Metrics.Spacing.xs) {
             NetworkMark(network: network.source)
             Caps(network.label)

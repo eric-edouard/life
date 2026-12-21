@@ -3,7 +3,11 @@ import { expect, spyOn, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { WINDOWS } from "../../core/platform";
 import { voiceServer } from "../../test-data/store-fixtures";
-import { quietestAt, toneOf } from "../integrations/integration-health";
+import {
+  quietestAt,
+  toneOf,
+  WHATSAPP_STORE_ABSENT_WHY,
+} from "../integrations/integration-health";
 import { alertKeyOf, redCards } from "../outputs/report";
 import * as macAccess from "../setup/mac-access";
 import { crashCard } from "./crash-card";
@@ -43,10 +47,10 @@ test(
     try {
       const cards = await snapshot();
       const red = new Map(redCards(cards).map((c) => [c.id, c]));
-      // The made-up data has no WhatsApp archive and no repos folder; claude.ai is imported or not, by the tests before.
-      expect(red.has("whatsapp")).toBe(WINDOWS);
+      // The made-up data has no WhatsApp Desktop store, no WhatsApp archive and no repos folder; claude.ai is imported or not, by the tests before.
+      expect(red.has("whatsapp")).toBe(true);
       expect(cards.find((c) => c.id === "whatsapp")?.headline).toBe(
-        WINDOWS ? "WhatsApp not archived yet" : "waiting for first copy"
+        WINDOWS ? "WhatsApp not archived yet" : WHATSAPP_STORE_ABSENT_WHY
       );
       expect(red.get("git")?.headline).not.toBe("unreadable");
       expect(red.has("claude")).toBe(false);

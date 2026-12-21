@@ -3,7 +3,11 @@
 
 import { existsSync } from "node:fs";
 
-import { cached, cachedNonBlockingState } from "../../core/cached";
+import {
+  cached,
+  cachedNonBlockingState,
+  forgetCached,
+} from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import {
@@ -90,14 +94,32 @@ export async function readNetworkIntegrationReads(now: Date) {
     latestBridgeChecks(),
     newestOf(),
     // What each source still lacks and Full Disk Access: each a disk read, so read once per window.
-    cached("integration mac", 5000, () => ({
-      fullDiskAccess: readFullDiskAccess(),
-      missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
-      on: new Set(enabledSources().map((d) => d.name as string)),
-      storeAbsent: new Map(
-        SOURCES.map((d) => [d.name as string, d.storeAbsent?.() ?? false])
-      ),
-    })),
+    cached("integration mac", 5000, () => {
+      const fullDiskAccess = readFullDiskAccess();
+      const on = new Set(enabledSources().map((d) => d.name as string));
+      return {
+        firstCopyInProgress: new Map(
+          SOURCES.map((d) => [
+            d.name as string,
+            on.has(d.name) && fullDiskAccess === "done"
+              ? (d.isFirstCopyInProgress?.() ?? false)
+              : false,
+          ])
+        ),
+        fullDiskAccess,
+        missing: new Map(SOURCES.map((d) => [d.name as string, d.missing?.()])),
+        on,
+        storeAbsent: new Map(
+          SOURCES.map((d) => [
+            d.name as string,
+            on.has(d.name) &&
+            !(d.name === "whatsapp" && fullDiskAccess !== "done")
+              ? (d.storeAbsent?.() ?? false)
+              : false,
+          ])
+        ),
+      };
+    }),
   ]);
   return {
     ...mac,
@@ -135,8 +157,9 @@ export type IntegrationReads = Awaited<ReturnType<typeof readIntegrationReads>>;
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "storeAbsent"
+  "firstCopyInProgress" | "storeAbsent"
 > & {
+  firstCopyInProgress?: Map<string, boolean>;
   storeAbsent?: Map<string, boolean>;
 } & Partial<Pick<IntegrationReads, "google" | "life" | "turn">>;
 
@@ -257,6 +280,7 @@ const sourceFactsOf = (
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys ? bridge.text : undefined,
     canReconnectFromPhone: bridge?.canReconnectFromPhone,
+    firstCopyInProgress: r.firstCopyInProgress?.get(d.name) === true,
     imported: d.imported,
     kind: "source",
     now: r.t,
@@ -264,6 +288,7 @@ const sourceFactsOf = (
       ? { at: quietestAt(read.value), ok: true as const }
       : { error: read.error, ok: false as const },
     silentAfter: d.silentAfter,
+    source: d.name,
     storeAbsent: r.storeAbsent?.get(d.name) === true,
     storeFailing: failing && String(failing.error ?? "its copy fails"),
   };
@@ -560,19 +585,51 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
-const holdingSourcesOf = (): {
+/** Short holding cache TTL while an initial copy is still landing slices, keeping hot reads cheap. */
+const COPYING_HOLDING_MS = 5000;
+/** Sources observed mid-first-copy so completion triggers one immediate holding refresh. */
+const copyingHoldings = new Set<string>();
+
+/** First-copy progress line for WhatsApp while awaiting or copying its local store. */
+export function whatsappCopyLineOf(
+  holding: Holding | null,
+  state: { awaitingArchive: boolean; firstCopyInProgress: boolean }
+): string | undefined {
+  if (state.firstCopyInProgress) {
+    if (holding && holding.count > 0) {
+      const records = holding.count === 1 ? "record" : "records";
+      return `Copying WhatsApp chats (${COUNT.format(holding.count)} archived ${records} saved)`;
+    }
+    return "Copying WhatsApp chats…";
+  }
+  if (state.awaitingArchive) {
+    return "Waiting for first copy of WhatsApp chats…";
+  }
+  return undefined;
+}
+
+const holdingSourcesOf = (
+  firstCopyInProgress?: ReadonlyMap<string, boolean>
+): {
   hasPendingHoldings: boolean;
   holdingSources: HoldingSource[];
 } => {
   let hasPendingHoldings = false;
   const holdingSources: HoldingSource[] = readySources().map((d) => {
+    const isCopying = firstCopyInProgress?.get(d.name) === true;
+    if (isCopying) {
+      copyingHoldings.add(d.name);
+    } else if (copyingHoldings.delete(d.name)) {
+      forgetCached(`holding:${d.name}`);
+    }
+    const ms = isCopying ? COPYING_HOLDING_MS : 60 * MIN;
     const state = d.holding
       ? cachedNonBlockingState<Holding | undefined>({
           fallback: undefined,
           key: `holding:${d.name}`,
-          ms: 60 * MIN,
+          ms,
           read: () => d.holding?.() ?? undefined,
-          retryNullAfter: 10_000,
+          retryNullAfter: Math.min(10_000, ms),
         })
       : { isSettled: true, value: undefined };
     hasPendingHoldings ||= !state.isSettled;
@@ -625,12 +682,17 @@ export const offHoldingsOf = (
   );
 };
 
-/** A source's own lines: its holding and, when its import is paused, the paused line (global backfill shows once on AI). */
-const sourceLinesOf = (holding: Holding | null, isPaused: boolean) => {
+/** A source's own lines: its holding and, when its import is paused or copying, its progress line (global backfill shows once on AI). */
+const sourceLinesOf = (
+  holding: Holding | null,
+  isPaused: boolean,
+  copyLine?: string
+) => {
   const holds = holdsLineOf(holding);
+  const backfill = isPaused ? PAUSED_LINE : copyLine;
   return {
-    ...(isPaused ? { backfill: PAUSED_LINE } : {}),
-    ...(holds ? { holds } : {}),
+    ...(backfill !== undefined && backfill !== "" ? { backfill } : {}),
+    ...(holds !== undefined && holds !== "" ? { holds } : {}),
   };
 };
 
@@ -663,6 +725,20 @@ export const sourceIntegrationsOf = (
       })
     );
 
+const copyLineOf = (
+  d: Descriptor,
+  facts: IntegrationFacts,
+  holding: Holding | null
+) =>
+  d.name === "whatsapp" &&
+  facts.kind === "source" &&
+  integrationHealthOf(facts).state === "connecting"
+    ? whatsappCopyLineOf(holding, {
+        awaitingArchive: facts.awaitingArchive === true,
+        firstCopyInProgress: facts.firstCopyInProgress === true,
+      })
+    : undefined;
+
 /** Each messaging network as an integration: each bridged source, in NETWORKS order, its terms its network's. */
 export const networkIntegrationsOf = (
   reads: IntegrationReads,
@@ -675,10 +751,17 @@ export const networkIntegrationsOf = (
     SOURCES.filter((d) => d.bridge === n && appHere(d)).map((d) => ({ d, n }))
   ).map(({ d, n }) => {
     const b = reads.bridges.get(n.name);
+    const facts = integrationFactsOf(d, reads);
+    const lines = linesFor(d);
+    const copyLine =
+      lines.backfill === undefined ? copyLineOf(d, facts, null) : undefined;
     return integrationOf({
-      ...linesFor(d),
+      ...lines,
+      ...(copyLine !== undefined && copyLine !== ""
+        ? { backfill: copyLine }
+        : {}),
       bridgeLinked: b?.signedIn === true,
-      facts: integrationFactsOf(d, reads),
+      facts,
       group: "messaging",
       icon: n.name,
       id: `network:${n.name}`,
@@ -759,7 +842,9 @@ export async function integrationsNow(
       readPayments(now),
       readVoiceStatusFor(deps),
     ]);
-  const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
+  const { hasPendingHoldings, holdingSources } = holdingSourcesOf(
+    reads.firstCopyInProgress
+  );
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   const holding = new Map([
@@ -767,8 +852,14 @@ export async function integrationsNow(
     ...holdingSources.map((s) => [s.name, s.holding] as const),
   ]);
   const pausedNames = new Set(paused.map((p) => p.source));
-  const linesFor = (d: Descriptor) =>
-    sourceLinesOf(holding.get(d.name) ?? null, pausedNames.has(d.name));
+  const linesFor = (d: Descriptor) => {
+    const held = holding.get(d.name) ?? null;
+    const isPaused = pausedNames.has(d.name);
+    const copyLine = isPaused
+      ? undefined
+      : copyLineOf(d, integrationFactsOf(d, reads), held);
+    return sourceLinesOf(held, isPaused, copyLine);
+  };
   const ai: Integration = integrationOf({
     backfill: backfillLineOf({
       engine,

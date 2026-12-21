@@ -56,7 +56,7 @@ struct MenuBar: View {
                 ForEach(rows) { integration in
                     IntegrationRow(
                         integration: integration,
-                        onSignIn: integration.needsSignIn == true
+                        onSignIn: integration.menuShowsSignIn
                             ? {
                                 if let network = integration.network {
                                     NetworkSignInWindow.show(

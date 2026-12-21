@@ -515,6 +515,8 @@ export type Descriptor = {
   missing?: () => string | undefined;
   /** True when the underlying local store path itself is absent (`ENOENT`), distinct from a permission denial. */
   storeAbsent?: () => boolean;
+  /** True while the source's initial archive copy from its local app store is still running (`fresh` without `completedAt`). */
+  isFirstCopyInProgress?: () => boolean;
   /** Its chats as Messaging reads them (glossary "messaging reads"); none for a source Messaging doesn't list. */
   messaging?: MessagingReads;
   /** How `bun life import` brings in its own export; none for a source without one. */

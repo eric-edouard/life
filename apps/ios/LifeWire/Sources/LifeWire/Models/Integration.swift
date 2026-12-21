@@ -79,9 +79,12 @@ public struct IntegrationList: Decodable, Sendable, Equatable, ParsedRead, Names
     /// What he can connect for messaging, in Life's order.
     public var messaging: [Integration] { all.filter { $0.group == .messaging } }
 
-    /// An added network may have no chats yet. Its sign-in is independent of the chat list.
+    /// An added network may have no chats yet. Its sign-in is independent of the chat list, except when WhatsApp's local Mac store is broken or absent.
     public var phoneSignIns: [Integration] {
-        messaging.filter { $0.canReconnectFromPhone == true && $0.network != nil }
+        messaging.filter {
+            $0.canReconnectFromPhone == true && $0.network != nil
+                && !($0.id == "network:whatsapp" && ($0.storeAbsent == true || $0.state == .broken))
+        }
     }
 
     public func integration(_ id: String) -> Integration? { all.first { $0.id == id } }

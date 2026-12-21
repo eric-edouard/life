@@ -80,6 +80,13 @@ struct MessagingStep: View {
                     if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
                         Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                     } else {
+                        if integration.state == .connecting,
+                            let progress = integration.backfill ?? integration.why, !progress.isEmpty
+                        {
+                            Text(progress).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                        } else if integration.state == .working, let holds = integration.holds, !holds.isEmpty {
+                            Text(holds).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                        }
                         PrivacyLine(integration.privacy)
                     }
                 }
@@ -97,6 +104,13 @@ struct MessagingStep: View {
                     if integration.state == .broken || integration.state == .waitingOnUser, let why = integration.why {
                         Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
                     } else {
+                        if integration.state == .connecting,
+                            let progress = integration.backfill ?? integration.why, !progress.isEmpty
+                        {
+                            Text(progress).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                        } else if integration.state == .working, let holds = integration.holds, !holds.isEmpty {
+                            Text(holds).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+                        }
                         PrivacyLine(integration.privacy)
                     }
                 }
@@ -115,6 +129,8 @@ struct MessagingStep: View {
             Chip(words: "Open System Settings", small: true) { setup.openFullDiskAccess() }
         } else if integration.state == .connecting {
             Text("Connecting").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
+        } else if integration.state == .broken {
+            Text("!").font(Brand.sans(Brand.TextSize.line, Brand.Weight.bold)).foregroundStyle(Brand.flag)
         } else if !integration.isSwitchedOn && setup.whatsAppSaved {
             Sentence("Enabled. Checking access…")
         } else if !integration.isSwitchedOn {

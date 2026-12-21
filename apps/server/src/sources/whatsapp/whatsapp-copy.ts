@@ -69,6 +69,19 @@ interface WhatsappCheckpoint {
   stamp?: string;
 }
 
+/** Whether WhatsApp's initial copy from the Mac app is still in progress (`fresh` present, no `completedAt`). */
+export function isWhatsappFirstCopyInProgress(
+  dir = ARCHIVE,
+  checkpointPath = archiveCheckpointPath("whatsapp", dir)
+): boolean {
+  const checkpoint = readJson<WhatsappCheckpoint>(checkpointPath);
+  return (
+    checkpoint !== undefined &&
+    typeof checkpoint.fresh === "number" &&
+    checkpoint.completedAt === undefined
+  );
+}
+
 /** The stores `copyWhatsapp` reads, stamped: their change opens a lap (the archive is its own, never in it). */
 function whatsappCopyStampOf(source: string, bridges: string) {
   const chatStamp = readStoreStamp(join(source, "ChatStorage.sqlite"));

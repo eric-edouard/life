@@ -1,7 +1,11 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
+import { setSettings, settings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
 import type {
@@ -9,11 +13,23 @@ import type {
   Holding,
   HoldingNoun,
 } from "../../sources/shared/contract";
-import { NETWORKS } from "../../sources/shared/networks";
+import { NETWORKS, WAITING_FOR_WHATSAPP } from "../../sources/shared/networks";
+import { isWhatsappFirstCopyInProgress } from "../../sources/whatsapp/whatsapp-copy";
+import {
+  isWhatsappStoreAbsent,
+  linkedWhatsappSource,
+  whatsappSource,
+} from "../../sources/whatsapp/whatsapp-source";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import type { HoldingSource } from "../night/backfill";
-import { googleMissingOf, integrationHealthOf } from "./integration-health";
+import * as macAccess from "../setup/mac-access";
+import {
+  googleMissingOf,
+  integrationHealthOf,
+  WHATSAPP_COPY_FAILED_WHY,
+  WHATSAPP_STORE_ABSENT_WHY,
+} from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
   aiFactsOf,
@@ -27,8 +43,10 @@ import {
   isHiddenInSetupOf,
   networkIntegrationsOf,
   offHoldingsOf,
+  readNetworkIntegrationReads,
   requirementsOf,
   sourceIntegrationsOf,
+  whatsappCopyLineOf,
 } from "./integrations";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
@@ -38,6 +56,7 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   accountsShortOfGrant: [],
   bridges: new Map(),
   failingStores: new Map(),
+  firstCopyInProgress: new Map(),
   fullDiskAccess: "missing",
   google: [],
   isHomeserverMissing: undefined,
@@ -127,8 +146,9 @@ test("a missing Photos library and a first WhatsApp copy are distinct from a mis
   });
   expect(health(whatsapp)).toMatchObject({
     state: "broken",
-    why: "Copy failed",
+    why: WHATSAPP_COPY_FAILED_WHY,
   });
+  expect(health(whatsapp).why).not.toContain("Copy failed");
   r.fullDiskAccess = "missing";
   for (const d of [photos, whatsapp]) {
     expect(health(d).why).toContain("Full Disk Access");
@@ -843,4 +863,212 @@ test("each messaging network reads the source of its own name: Your data hides i
     const bridged = SOURCES.filter((d) => d.bridge === n);
     expect(bridged.map((d) => d.name)).toEqual([n.name]);
   }
+});
+
+describe("WhatsApp Desktop recovery and progress", () => {
+  it("gates the Mac storeAbsent probe on enabled and Full Disk Access, with no Mac probes on the Windows linked source", () => {
+    expect(linkedWhatsappSource.storeAbsent).toBeUndefined();
+    expect(linkedWhatsappSource.isFirstCopyInProgress).toBeUndefined();
+    expect(whatsappSource.storeAbsent).toBeDefined();
+    expect(whatsappSource.isFirstCopyInProgress).toBeDefined();
+
+    const dir = mkdtempSync(join(tmpdir(), "wa-store-probe-"));
+    try {
+      expect(
+        isWhatsappStoreAbsent(dir, { enabled: false, fullDiskAccess: true })
+      ).toBe(false);
+      expect(
+        isWhatsappStoreAbsent(dir, { enabled: true, fullDiskAccess: false })
+      ).toBe(false);
+      expect(
+        isWhatsappStoreAbsent(dir, { enabled: true, fullDiskAccess: true })
+      ).toBe(true);
+      writeFileSync(join(dir, "ChatStorage.sqlite"), "");
+      expect(
+        isWhatsappStoreAbsent(dir, { enabled: true, fullDiskAccess: true })
+      ).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("readNetworkIntegrationReads never probes WhatsApp storeAbsent or checkpoint when disabled or missing Full Disk Access", async () => {
+    const wa = sourceOf("whatsapp");
+    if (!appHere(wa) || wa.storeAbsent === undefined) {
+      return;
+    }
+    const prevSources = settings().sources;
+    const absentSpy = spyOn(wa, "storeAbsent").mockReturnValue(true);
+    const copySpy = spyOn(wa, "isFirstCopyInProgress").mockReturnValue(true);
+    const fdaSpy = spyOn(macAccess, "readFullDiskAccess");
+    try {
+      // Disabled: no probe even with FDA done.
+      setSettings({ sources: prevSources.filter((s) => s !== "whatsapp") });
+      fdaSpy.mockReturnValue("done");
+      forgetCached("integration mac");
+      const disabled = await readNetworkIntegrationReads(
+        new Date("2026-12-21T10:00:00.000Z")
+      );
+      expect(absentSpy).not.toHaveBeenCalled();
+      expect(copySpy).not.toHaveBeenCalled();
+      expect(disabled.storeAbsent.get("whatsapp")).toBe(false);
+      expect(disabled.firstCopyInProgress.get("whatsapp")).toBe(false);
+
+      // Enabled, missing FDA: no probe.
+      setSettings({
+        sources: [...new Set([...prevSources, "whatsapp" as const])],
+      });
+      fdaSpy.mockReturnValue("missing");
+      forgetCached("integration mac");
+      const noFda = await readNetworkIntegrationReads(
+        new Date("2026-12-21T10:00:00.000Z")
+      );
+      expect(absentSpy).not.toHaveBeenCalled();
+      expect(copySpy).not.toHaveBeenCalled();
+      expect(noFda.storeAbsent.get("whatsapp")).toBe(false);
+
+      // Enabled + FDA done: probes run.
+      fdaSpy.mockReturnValue("done");
+      forgetCached("integration mac");
+      const ready = await readNetworkIntegrationReads(
+        new Date("2026-12-21T10:00:00.000Z")
+      );
+      expect(absentSpy).toHaveBeenCalledTimes(1);
+      expect(copySpy).toHaveBeenCalledTimes(1);
+      expect(ready.storeAbsent.get("whatsapp")).toBe(true);
+      expect(ready.firstCopyInProgress.get("whatsapp")).toBe(true);
+    } finally {
+      setSettings({ sources: prevSources });
+      absentSpy.mockRestore();
+      copySpy.mockRestore();
+      fdaSpy.mockRestore();
+      forgetCached("integration mac");
+    }
+  });
+
+  it("reads first-copy state from fresh without completedAt and formats saved archived records without guessing a total", () => {
+    const dir = mkdtempSync(join(tmpdir(), "wa-first-copy-"));
+    const checkpoint = join(dir, "archive-whatsapp.json");
+    try {
+      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(false);
+      writeFileSync(checkpoint, JSON.stringify({ fresh: 2000 }));
+      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(true);
+      writeFileSync(
+        checkpoint,
+        JSON.stringify({ completedAt: 1_700_000_000_000, fresh: 4000 })
+      );
+      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(false);
+      writeFileSync(
+        checkpoint,
+        JSON.stringify({
+          completedAt: 1_700_000_000_000,
+          fresh: 4000,
+          lap: { afterPk: 100, endPk: 4000 },
+        })
+      );
+      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+
+    expect(
+      whatsappCopyLineOf(holding(4000, "2019-03-04T00:00:00.000Z"), {
+        awaitingArchive: false,
+        firstCopyInProgress: true,
+      })
+    ).toBe("Copying WhatsApp chats (4,000 archived records saved)");
+    expect(
+      whatsappCopyLineOf(holding(1, "2026-01-01T00:00:00.000Z"), {
+        awaitingArchive: false,
+        firstCopyInProgress: true,
+      })
+    ).toBe("Copying WhatsApp chats (1 archived record saved)");
+    expect(
+      whatsappCopyLineOf(null, {
+        awaitingArchive: false,
+        firstCopyInProgress: true,
+      })
+    ).toBe("Copying WhatsApp chats…");
+    expect(
+      whatsappCopyLineOf(null, {
+        awaitingArchive: true,
+        firstCopyInProgress: false,
+      })
+    ).toBe("Waiting for first copy of WhatsApp chats…");
+    expect(
+      whatsappCopyLineOf(holding(4000, "2019-03-04T00:00:00.000Z"), {
+        awaitingArchive: false,
+        firstCopyInProgress: false,
+      })
+    ).toBeUndefined();
+  });
+
+  it("projects absent Desktop file, first-copy progress, failed copy, read-only and healthy states into network:whatsapp", () => {
+    const waRow = (
+      over: Partial<IntegrationReads>,
+      linesFor?: (d: Descriptor) => { backfill?: string; holds?: string }
+    ) =>
+      networkIntegrationsOf(
+        reads({
+          fullDiskAccess: "done",
+          newest: new Map([
+            [
+              "whatsapp",
+              { ok: true, value: { at: "2026-11-28T08:55:00.000Z" } },
+            ],
+          ]),
+          on: new Set(["whatsapp"]),
+          ...over,
+        }),
+        linesFor
+      ).find((i) => i.id === "network:whatsapp");
+
+    // Absent Desktop file with existing history -> broken, storeAbsent: true, Desktop recovery why, no copying line.
+    const absent = waRow({
+      storeAbsent: new Map([["whatsapp", true]]),
+    });
+    expect(absent).toMatchObject({
+      state: "broken",
+      storeAbsent: true,
+      why: WHATSAPP_STORE_ABSENT_WHY,
+    });
+    expect(absent?.backfill).toBeUndefined();
+
+    // First copy in progress -> connecting with copying backfill line.
+    const copying = waRow(
+      { firstCopyInProgress: new Map([["whatsapp", true]]) },
+      () => ({
+        backfill: whatsappCopyLineOf(
+          holding(4000, "2019-03-04T00:00:00.000Z"),
+          { awaitingArchive: false, firstCopyInProgress: true }
+        ),
+        holds: "4,000 messages since 2019",
+      })
+    );
+    expect(copying).toMatchObject({
+      backfill: "Copying WhatsApp chats (4,000 archived records saved)",
+      holds: "4,000 messages since 2019",
+      state: "connecting",
+    });
+    expect(copying?.why).toBeUndefined();
+
+    // Waiting before archive file exists -> connecting with waiting backfill and why.
+    const waiting = waRow({
+      missing: new Map([["whatsapp", WAITING_FOR_WHATSAPP]]),
+    });
+    expect(waiting).toMatchObject({
+      backfill: "Waiting for first copy of WhatsApp chats…",
+      state: "connecting",
+      why: WAITING_FOR_WHATSAPP,
+    });
+
+    // Healthy -> working with holdings and no why or backfill.
+    const healthy = waRow({}, () => ({ holds: "48,000 messages since 2014" }));
+    expect(healthy).toMatchObject({
+      holds: "48,000 messages since 2014",
+      state: "working",
+    });
+    expect(healthy?.why).toBeUndefined();
+    expect(healthy?.backfill).toBeUndefined();
+  });
 });

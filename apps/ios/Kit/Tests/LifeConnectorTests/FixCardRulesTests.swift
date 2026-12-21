@@ -296,3 +296,24 @@ private func decodeFixCard(
     #expect(listed.reach.reconnectPage(for: "whatsapp", integrations: integrations, card: nil) == nil)
     #expect(integrations.phoneSignIns.compactMap(\.network) == ["whatsapp"])
 }
+
+@Test func absentOrBrokenWhatsAppDesktopDoesNotOfferSendingSignIn() throws {
+    let absent = try JSONDecoder.wire.decode(
+        IntegrationList.self,
+        from: Data(
+            """
+            [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"",
+              "requirements":[{"kind":"permission","check":"full_disk_access","done":true}],
+              "state":"broken","storeAbsent":true,"bridgeLinked":false,"canReconnectFromPhone":true}]
+            """.utf8))
+    let down = try JSONDecoder.wire.decode(
+        ListedReach.self,
+        from: Data(
+            """
+            {"source":"whatsapp","label":"WhatsApp","unread":0,"state":"down",
+             "why":"Life can’t find WhatsApp’s local chats on this Mac. Open WhatsApp Desktop on this Mac and link it if it shows a QR code.",
+             "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}
+            """.utf8))
+    #expect(absent.phoneSignIns.isEmpty)
+    #expect(down.reach.reconnectPage(for: "whatsapp", integrations: absent, card: nil) == nil)
+}

@@ -30,7 +30,12 @@ struct ChatListScreen: View {
         .scrollEdgeEffectStyle(.soft, for: .vertical)
         .background(Palette.bg.ignoresSafeArea())
         .motion(Motion.standard, value: life.isOutOfReach)
-        .refreshable { await list.refresh() }
+        .refreshable {
+            await list.refresh()
+            if held?.networkReach.contains(where: { $0.notice != nil }) == true {
+                await life.refreshIntegrations()
+            }
+        }
         // Each time the page shows: `ifNot` the version held, so the archived list (no poll keeps it) is never stale.
         .task { await list.refresh() }
         .task(id: pictureIDs) {
@@ -153,12 +158,20 @@ struct ChatNetworkNotice: View {
 
     var body: some View {
         let candidate = reach?.state == .signedOut && !life.isOutOfReach ? source : nil
+        let refreshID: String? =
+            !life.isOutOfReach && (reach?.state == .signedOut || reach?.state == .connecting || reach?.state == .down)
+            ? "\(source):\(reach?.state.rawValue ?? "")"
+            : nil
         HStack(spacing: Metrics.Spacing.s) {
             let integration = life.integrations.value?.integration("network:\(source)")
             let needsAccess = candidate != nil && integration?.needsFullDiskAccess == true
+            let detail =
+                life.isOutOfReach
+                ? message
+                : (reach?.noticeMessage(for: source, integration: integration, defaultMessage: message) ?? message)
             NoticeBlock(
                 title: needsAccess ? "\(NetworkName.name(source)) needs access" : title,
-                message: needsAccess ? integration?.why : message, mark: .alert)
+                message: detail, mark: .alert)
             if let candidate, let reach, !needsAccess {
                 let card = life.signInCard(for: candidate)
                 if let ref = card?.signInPINRef(for: candidate) {
@@ -177,8 +190,8 @@ struct ChatNetworkNotice: View {
                 }
             }
         }
-        .task(id: candidate) {
-            if candidate != nil { await life.refreshIntegrations() }
+        .task(id: refreshID) {
+            if refreshID != nil { await life.refreshIntegrations() }
         }
     }
 }

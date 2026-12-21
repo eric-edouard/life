@@ -40,6 +40,7 @@ struct SettingsSectionPage: View {
                 setupSteps
             }
         }
+        .modifier(MessagingRefreshable(enabled: isMessaging))
         .navigationTitle(view?.sections.first { $0.id == id }?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -47,6 +48,23 @@ struct SettingsSectionPage: View {
     @ViewBuilder private var setupSteps: some View {
         if let view = life.settings.value, let words = view.macStepWords, !view.macSteps(in: id).isEmpty {
             MacStepRows(steps: view.macSteps(in: id), words: words)
+        }
+    }
+}
+
+private struct MessagingRefreshable: ViewModifier {
+    let enabled: Bool
+    @Environment(LifeStore.self) private var life
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.refreshable {
+                async let chats: Void = life.messaging.list.refresh()
+                async let integrations: Void = life.refreshIntegrations()
+                _ = await (chats, integrations)
+            }
+        } else {
+            content
         }
     }
 }

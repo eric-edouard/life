@@ -6,6 +6,8 @@ import {
   integrationHealthOf,
   toneOf,
   waking,
+  WHATSAPP_COPY_FAILED_WHY,
+  WHATSAPP_STORE_ABSENT_WHY,
   wokeAt,
 } from "./integration-health";
 
@@ -309,6 +311,7 @@ test("an absent local store (`storeAbsent: true`) is reported as not found befor
       { check: "full_disk_access", done: false, kind: "permission" },
     ],
     silentAfter: 7 * 24 * HOUR,
+    source: "photos",
     storeAbsent: true,
   });
   expect(result).toEqual({
@@ -317,4 +320,150 @@ test("an absent local store (`storeAbsent: true`) is reported as not found befor
     why: "Life couldn’t find Photos Library.photoslibrary in Pictures.",
     word: "not found",
   });
+});
+
+test("WhatsApp Desktop storeAbsent is broken with Desktop recovery after disabled and FDA checks, ahead of Photos and awaitingArchive", () => {
+  const fda = (done: boolean) => [
+    { check: "full_disk_access" as const, done, kind: "permission" as const },
+  ];
+  // Disabled: off, no notice.
+  expect(
+    integrationHealthOf({
+      kind: "source",
+      now,
+      on: false,
+      read: { at: ago(MIN), ok: true },
+      requirements: fda(true),
+      silentAfter: DAY,
+      source: "whatsapp",
+      storeAbsent: true,
+    })
+  ).toEqual({ state: "off", tone: "idle", word: "off" });
+
+  // Missing Full Disk Access wins over storeAbsent for WhatsApp.
+  expect(
+    integrationHealthOf({
+      awaitingArchive: true,
+      kind: "source",
+      missing: "Waiting for the first copy of WhatsApp chats from this Mac.",
+      now,
+      on: true,
+      read: { error: "ENOENT", ok: false },
+      requirements: fda(false),
+      silentAfter: DAY,
+      source: "whatsapp",
+      storeAbsent: true,
+    })
+  ).toEqual({
+    state: "waiting_on_user",
+    tone: "bad",
+    why: "Turn on Full Disk Access for Life in System Settings.",
+    word: "can't read",
+  });
+
+  // Absent Desktop file with no archive yet (missing + awaitingArchive): broken with fixed Desktop recovery, not Photos waiting_on_user or connecting.
+  expect(
+    integrationHealthOf({
+      awaitingArchive: true,
+      kind: "source",
+      missing: "Waiting for the first copy of WhatsApp chats from this Mac.",
+      now,
+      on: true,
+      read: { error: "ENOENT", ok: false },
+      requirements: fda(true),
+      silentAfter: DAY,
+      source: "whatsapp",
+      storeAbsent: true,
+    })
+  ).toEqual({
+    state: "broken",
+    tone: "bad",
+    why: WHATSAPP_STORE_ABSENT_WHY,
+    word: "not found",
+  });
+
+  // Absent Desktop file with existing archived history: still broken with fixed Desktop recovery.
+  expect(
+    integrationHealthOf({
+      kind: "source",
+      now,
+      on: true,
+      read: { at: ago(MIN), ok: true },
+      requirements: fda(true),
+      silentAfter: DAY,
+      source: "whatsapp",
+      storeAbsent: true,
+    })
+  ).toEqual({
+    state: "broken",
+    tone: "bad",
+    why: WHATSAPP_STORE_ABSENT_WHY,
+    word: "not found",
+  });
+});
+
+test("WhatsApp first copy is connecting, copy failure hides raw errors with retry guidance, and resume reflects current state", () => {
+  const base = {
+    kind: "source" as const,
+    now,
+    on: true,
+    read: { at: ago(365 * DAY), ok: true as const },
+    requirements: [
+      {
+        check: "full_disk_access" as const,
+        done: true,
+        kind: "permission" as const,
+      },
+    ],
+    silentAfter: DAY,
+    source: "whatsapp",
+    storeAbsent: false,
+  };
+  // Active first copy stays connecting even when oldest copied rows predate silentAfter.
+  expect(integrationHealthOf({ ...base, firstCopyInProgress: true })).toEqual({
+    state: "connecting",
+    tone: "idle",
+    word: "copying history",
+  });
+
+  // Failed copy during first copy or after: broken with retry guidance, no raw SQLite/path error.
+  for (const extra of [
+    {
+      awaitingArchive: true,
+      missing: "Waiting for the first copy of WhatsApp chats from this Mac.",
+    },
+    { firstCopyInProgress: true },
+    { firstCopyInProgress: false },
+  ]) {
+    const failed = integrationHealthOf({
+      ...base,
+      ...extra,
+      storeFailing:
+        "SQLITE_BUSY: database is locked at /tmp/secret/ChatStorage.sqlite",
+    });
+    expect(failed).toEqual({
+      state: "broken",
+      tone: "bad",
+      why: WHATSAPP_COPY_FAILED_WHY,
+      word: "unreadable",
+    });
+    expect(failed.why).not.toContain("SQLITE_BUSY");
+    expect(failed.why).not.toContain("ChatStorage.sqlite");
+  }
+
+  // Resume: back to connecting while first copy continues, then working once done.
+  expect(
+    integrationHealthOf({
+      ...base,
+      firstCopyInProgress: true,
+      storeFailing: undefined,
+    })
+  ).toMatchObject({ state: "connecting" });
+  expect(
+    integrationHealthOf({
+      ...base,
+      firstCopyInProgress: false,
+      read: { at: ago(MIN), ok: true },
+    })
+  ).toEqual({ state: "working", tone: "ok", word: "receiving" });
 });

@@ -52,6 +52,40 @@ extension ListedReach {
         return reach.availability
     }
 
+    /// Whether Settings → Messaging highlights this network's availability in the flag colour.
+    public func isFlaggedInSettings(in integration: Integration?) -> Bool {
+        if reach.state == .connecting { return false }
+        return reach.state == .signedOut || (reach.state == .down && !reach.reads)
+            || integration?.needsSignIn == true
+    }
+
+    /// Detail note under a WhatsApp card in Settings → Messaging: recovery, copy progress, read-only reason, or holdings.
+    public func settingsNote(in integration: Integration?) -> (text: String, isFlagged: Bool)? {
+        guard source == "whatsapp" else { return nil }
+        if integration?.needsFullDiskAccess == true {
+            return (integration?.why ?? reach.why ?? "Turn on Full Disk Access for Life in System Settings.", true)
+        }
+        if reach.state == .down, !reach.reads {
+            if let text = reach.why ?? integration?.why, !text.isEmpty { return (text, true) }
+            return nil
+        }
+        if reach.state == .connecting {
+            if let text = integration?.backfill ?? integration?.why, !text.isEmpty { return (text, false) }
+            return ("Waiting for WhatsApp chats from this Mac.", false)
+        }
+        if reach.reads {
+            if let text = reach.why ?? integration?.why, !text.isEmpty {
+                return (text, reach.state == .signedOut)
+            }
+            if let holds = integration?.holds, !holds.isEmpty { return (holds, false) }
+            return nil
+        }
+        if reach.state == .ready, let holds = integration?.holds, !holds.isEmpty {
+            return (holds, false)
+        }
+        return nil
+    }
+
     /// Network issue to show in Messaging, if any.
     public var notice: String? { reach.notice(label) }
 }
@@ -77,6 +111,21 @@ extension NetworkReach {
         case .signedOut: reads ? "\(label) sending paused" : "\(label) is signed out"
         case .down: "\(label) isn’t connected"
         }
+    }
+
+    /// Secondary detail line for a Messaging notice: access guidance, Desktop recovery, copy progress, or default line.
+    public func noticeMessage(for source: String, integration: Integration?, defaultMessage: String?) -> String? {
+        if state == .signedOut, integration?.needsFullDiskAccess == true {
+            return integration?.why ?? why
+        }
+        guard source == "whatsapp" else { return defaultMessage }
+        if state == .down, !reads {
+            return why ?? integration?.why ?? defaultMessage
+        }
+        if state == .connecting {
+            return integration?.backfill ?? integration?.why ?? defaultMessage
+        }
+        return defaultMessage
     }
 }
 

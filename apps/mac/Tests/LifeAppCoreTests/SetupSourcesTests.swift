@@ -338,4 +338,64 @@ func menuIntegrationStatus() throws {
         ])
     #expect(!photos.menuOpensDiskAccess)
     #expect(photos.menuHelp.contains("Pictures"))
+
+    // Missing Full Disk Access on WhatsApp: access button only, no sending sign-in.
+    let waNoAccess = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "waiting_on_user", "id": "network:whatsapp", "needsSignIn": true,
+            "why": "Turn on Full Disk Access for Life in System Settings.",
+        ])
+    #expect(waNoAccess.menuOpensDiskAccess)
+    #expect(!waNoAccess.menuShowsSignIn)
+
+    // Absent Desktop file: Desktop recovery text, no access prompt and no sending sign-in.
+    let waAbsent = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "broken", "id": "network:whatsapp", "storeAbsent": true, "needsSignIn": true,
+            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
+            "why":
+                "Life can’t find WhatsApp’s local chats on this Mac. Open WhatsApp Desktop on this Mac and link it if it shows a QR code.",
+        ])
+    #expect(!waAbsent.menuOpensDiskAccess)
+    #expect(!waAbsent.menuShowsSignIn)
+    #expect(waAbsent.menuStatus.contains("WhatsApp Desktop"))
+    #expect(waAbsent.menuHelp.contains("QR code"))
+
+    // First copy in progress: shows copying count in menuStatus, no sending sign-in.
+    let waCopying = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "connecting", "id": "network:whatsapp",
+            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
+            "backfill": "Copying WhatsApp chats (4,000 archived records saved)",
+            "holds": "4,000 messages since 2019",
+        ])
+    #expect(waCopying.menuStatus == "Copying WhatsApp chats (4,000 archived records saved)")
+    #expect(!waCopying.menuShowsSignIn)
+
+    // Sending-only unavailable: offers bridge sign-in, not Full Disk Access.
+    let waReadOnly = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "waiting_on_user", "id": "network:whatsapp", "needsSignIn": true,
+            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
+            "why": "Reconnect in Life → Settings → Messaging to send again.",
+        ])
+    #expect(!waReadOnly.menuOpensDiskAccess)
+    #expect(waReadOnly.menuShowsSignIn)
+
+    // Healthy WhatsApp: shows holdings and plain privacy line, no troubleshooting notice.
+    let waHealthy = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "working", "id": "network:whatsapp",
+            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
+            "holds": "48,000 messages since 2014",
+            "privacy": "Read from the WhatsApp app on this Mac.",
+        ])
+    #expect(waHealthy.menuStatus == "48,000 messages since 2014")
+    #expect(waHealthy.menuHelp == "Read from the WhatsApp app on this Mac.")
+    #expect(!waHealthy.menuShowsSignIn)
 }
