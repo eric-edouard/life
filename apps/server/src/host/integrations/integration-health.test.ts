@@ -311,7 +311,6 @@ test("an absent local store (`storeAbsent: true`) is reported as not found befor
       { check: "full_disk_access", done: false, kind: "permission" },
     ],
     silentAfter: 7 * 24 * HOUR,
-    source: "photos",
     storeAbsent: true,
   });
   expect(result).toEqual({
