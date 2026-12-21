@@ -280,6 +280,8 @@ export {
   askIdOfWake,
   deleteStartToken,
   dropHeyLifeToken,
+  heyLifeJoinsUntilOf,
+  heyLifeNow,
   keepHeyLifeState,
   listStartTokens,
   markHeyLifeOver,

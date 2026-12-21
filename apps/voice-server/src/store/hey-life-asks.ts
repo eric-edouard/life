@@ -2,6 +2,7 @@
 // phone, each with its token and the last state sent to it), the wakes that belong to it, and each phone's
 // push-to-start token. Kept in the archive so a restart loses no state still owed.
 import { clock } from "@life/server/src/core/clock";
+import { ASK_JOIN_GAP_MS } from "@life/server/src/core/quiet";
 import type { Db } from "@voice/db";
 import {
   heyLifeActivityToken,
@@ -13,6 +14,11 @@ import { and, asc, between, desc, eq, lt, notInArray, sql } from "drizzle-orm";
 
 /** An ask's rows are kept this long after its first wake: past it, nothing of it is pushed any more. */
 export const ASK_KEPT_MS = 24 * 60 * 60 * 1000;
+/** End of the window during which speech after `wakeEndMs` still joins the ask (`core/quiet.ts`). */
+export const heyLifeJoinsUntilOf = (wakeEndMs: number) =>
+  wakeEndMs + ASK_JOIN_GAP_MS;
+/** Current epoch ms from Life's clock, for `push/hey-life-activity.ts`. */
+export const heyLifeNow = () => clock().getTime();
 /** How far a wake start Life names may sit from the one the phone posted: its ISO coding drops below a millisecond. */
 const WAKE_MATCH_MS = 1000;
 /** Phones that start an activity: one per paired iPhone, with room for a rotated token or two. */
