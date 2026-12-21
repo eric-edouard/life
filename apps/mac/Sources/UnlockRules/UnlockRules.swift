@@ -16,12 +16,14 @@ public enum UnlockRules {
         case challenge, grant, install, remove, repair
     }
 
-    /// The right with our rule after every other (Apple's password rule first, so ours can never block it) and
-    /// `k-of-n` 1, so one rule allowing is enough; unchanged rules stay as they are.
-    public static func rightWithOurs(_ right: [String: Any]) -> [String: Any] {
-        var out = right
+    /// The right with our rule after Apple's password rule (so ours can never block it) and `k-of-n` 1, so one rule
+    /// allowing is enough. Nil when the right holds any other rule (a managed Mac): `k-of-n` 1 would turn "all of
+    /// them" into "any one".
+    public static func rightWithOurs(_ right: [String: Any]) -> [String: Any]? {
         let rules = (right["rule"] as? [String]) ?? [passwordRule]
-        out["rule"] = rules.contains(rule) ? rules : rules + [rule]
+        guard rules.filter({ $0 != rule }) == [passwordRule] else { return nil }
+        var out = right
+        out["rule"] = [passwordRule, rule]
         out["k-of-n"] = 1
         return out
     }

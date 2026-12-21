@@ -13,7 +13,10 @@ enum UnlockKey {
 
     static var isAvailable: Bool { SecureEnclave.isAvailable }
 
-    /// The key kept on this phone, if any (a re-enrolled face makes it unusable: then a new one is made).
+    /// Forgets this phone's key: the row then offers Set up again.
+    static func drop() { Keychain.app.delete(account) }
+
+    /// The key kept on this phone, if any. A re-enrolled face leaves it loadable but unable to sign (`unlockHost` drops it).
     static func kept() -> SecureEnclave.P256.Signing.PrivateKey? {
         guard let wrapped = Keychain.app.read(account).flatMap({ Data(base64Encoded: $0) }) else { return nil }
         return try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: wrapped)

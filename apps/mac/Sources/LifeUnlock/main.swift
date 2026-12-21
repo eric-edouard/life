@@ -64,6 +64,8 @@ func pressAtLockScreen() {
     sleep(1)
     key(56)  // shift: shows the password field
     usleep(500_000)
+    // Unlocked by hand meanwhile: no Return typed into his live session.
+    guard isLocked() else { return }
     key(36)  // return
 }
 
@@ -137,7 +139,7 @@ case .grant:
     unlink("\(dir)/challenge")
     answer(["unlocked": unlocked])
 case .install:
-    guard let now = readRight(), writeRight(UnlockRules.rightWithOurs(now)),
+    guard let now = readRight(), let with = UnlockRules.rightWithOurs(now), writeRight(with),
         (readRight()?["rule"] as? [String])?.last == UnlockRules.rule
     else { refuse("couldn't add the rule") }
     answer(["installed": true])

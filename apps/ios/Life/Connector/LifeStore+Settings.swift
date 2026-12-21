@@ -100,7 +100,17 @@ extension LifeStore {
         do {
             let challenge = try await api.readUnlockChallenge()
             guard let message = HostUnlock.messageOf(challenge) else { return "Your computer sent a challenge Life can’t read." }
-            let signature = try await Task.detached { try UnlockKey.sign(message) }.value
+            let signature: Data
+            do {
+                signature = try await Task.detached { try UnlockKey.sign(message) }.value
+            } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
+                return nil
+            } catch {
+                // Face ID changed since setup (`.biometryCurrentSet`): this key can never sign again.
+                UnlockKey.drop()
+                await refreshSettings()
+                return "Face ID changed since you set this up. Set up again."
+            }
             let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
             await refreshSettings()
             return done.unlocked ? nil : "Your computer stayed locked."

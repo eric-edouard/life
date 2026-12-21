@@ -34,12 +34,17 @@ import UnlockRules
         #expect(UnlockRules.rightWithoutOurs(["rule": ["use-login-window-ui"]]) == nil)
     }
 
-    @Test func installAppendsOnceAfterApple() {
-        let once = UnlockRules.rightWithOurs(["class": "rule", "rule": ["use-login-window-ui"]])
+    @Test func installRefusesARightWithOtherRules() {
+        #expect(UnlockRules.rightWithOurs(["rule": ["use-login-window-ui", "authenticate-admin"]]) == nil)
+        #expect(UnlockRules.rightWithOurs(["rule": ["something-else"]]) == nil)
+    }
+
+    @Test func installAppendsOnceAfterApple() throws {
+        let once = try #require(UnlockRules.rightWithOurs(["class": "rule", "rule": ["use-login-window-ui"]]))
         #expect(once["rule"] as? [String] == ["use-login-window-ui", "app.life.unlock"])
         #expect(once["k-of-n"] as? Int == 1)
         // A second install changes nothing, and removal brings Apple's right back.
-        let twice = UnlockRules.rightWithOurs(once)
+        let twice = try #require(UnlockRules.rightWithOurs(once))
         #expect(twice["rule"] as? [String] == ["use-login-window-ui", "app.life.unlock"])
         let back = UnlockRules.rightWithoutOurs(twice)
         #expect(back?["rule"] as? [String] == ["use-login-window-ui"])

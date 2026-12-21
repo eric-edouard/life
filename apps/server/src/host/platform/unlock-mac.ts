@@ -81,6 +81,10 @@ export const installScriptOf = (o: {
     "/bin/mkdir -p /Library/PrivilegedHelperTools /Library/Security/SecurityAgentPlugins",
     `/usr/bin/install -d -m 0755 -o root -g wheel ${UNLOCK_DIR}`,
     `/usr/bin/install -m 0755 -o root -g wheel "$H/life-unlock" ${UNLOCK_HELPER}`,
+    // A re-install (a new phone key) swaps the plug-in: our rule leaves the right first, and the swap stops while it
+    // is still there; the last line puts it back.
+    `if ${HAS_OUR_RULE}; then ${UNLOCK_HELPER} remove; fi`,
+    `if ${HAS_OUR_RULE}; then exit 1; fi`,
     `/bin/rm -rf ${BUNDLE}`,
     `/usr/bin/ditto "$H/LifeUnlock.bundle" ${BUNDLE}`,
     `/usr/sbin/chown -R root:wheel ${BUNDLE}`,
@@ -101,30 +105,56 @@ export const installScriptOf = (o: {
   ].join("\n");
 };
 
-/** The root script his admin prompt runs to turn it off (pure): our place in the right first, then everything else. */
-export const removeScriptOf = () =>
-  [
+/** Shell: true while our rule is still in the lock screen's right (the bundle must then never go). */
+const HAS_OUR_RULE = `/usr/bin/security authorizationdb read ${RIGHT} 2>/dev/null | /usr/bin/grep -q '<string>${RULE}</string>'`;
+
+/**
+ * The root script his admin prompt runs to turn it off (pure): our place in the right first (the installed helper, or
+ * the app's own when the installed one is gone), then a hard stop while the right still names us, and only then the
+ * plug-in: a deleted plug-in with our rule in place would let an empty password in.
+ */
+export const removeScriptOf = (helpers?: string) => {
+  if (helpers !== undefined && /['\n]/.test(helpers)) {
+    throw notDone("unlock's remove got a value it can't take.");
+  }
+  const fallback = helpers === undefined ? "" : `'${helpers}/life-unlock'`;
+  return [
     "set -e",
-    `if [ -x ${UNLOCK_HELPER} ]; then ${UNLOCK_HELPER} remove; fi`,
+    `HELPER=${UNLOCK_HELPER}`,
+    ...(fallback === ""
+      ? []
+      : [
+          `if [ ! -x "$HELPER" ] && /usr/bin/codesign --verify --strict ${fallback}; then HELPER=${fallback}; fi`,
+        ]),
+    `if ${HAS_OUR_RULE}; then "$HELPER" remove; fi`,
+    `if ${HAS_OUR_RULE}; then echo "our rule is still in the lock screen" >&2; exit 1; fi`,
     `/usr/bin/security authorizationdb remove ${RULE} || true`,
     `/bin/rm -rf ${BUNDLE}`,
     `/bin/rm -f ${RULE_FILE} ${UNLOCK_HELPER}`,
     `/bin/rm -rf ${UNLOCK_DIR}`,
   ].join("\n");
+};
 
-const run = (cmd: string[], stdin?: string) =>
-  exec(cmd, { timeout: 20_000, ...(stdin === undefined ? {} : { stdin }) });
+const run = (cmd: string[], stdin?: string, timeout = 20_000) =>
+  exec(cmd, { timeout, ...(stdin === undefined ? {} : { stdin }) });
+
+/** His admin prompt waits for him to compare the code on his phone and type his password. */
+const ADMIN_PROMPT_MS = 300_000;
 
 /** An AppleScript string literal (pure). */
 const appleScriptStringOf = (text: string) =>
   `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 const asAdmin = (script: string, prompt: string) =>
-  run([
-    "osascript",
-    "-e",
-    `do shell script ${appleScriptStringOf(script)} with administrator privileges with prompt ${appleScriptStringOf(prompt)}`,
-  ]).then((r) => r.code === 0);
+  run(
+    [
+      "osascript",
+      "-e",
+      `do shell script ${appleScriptStringOf(script)} with administrator privileges with prompt ${appleScriptStringOf(prompt)}`,
+    ],
+    undefined,
+    ADMIN_PROMPT_MS
+  ).then((r) => r.code === 0);
 
 /** The phone's key waiting for his admin prompt: anyone running as him could write it, so his short code checks it. */
 const PENDING_FILE = () => join(LIFE_STATE_DIR, "unlock-pending-key.json");
@@ -199,7 +229,7 @@ export async function installUnlock() {
 /** His Mac step to turn it off: one admin prompt removes everything installUnlock put in. */
 export const removeUnlock = () =>
   asAdmin(
-    removeScriptOf(),
+    removeScriptOf(appHelpers()),
     "Life will stop your iPhone from unlocking this Mac."
   );
 

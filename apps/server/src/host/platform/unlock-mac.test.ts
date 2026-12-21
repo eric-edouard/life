@@ -88,12 +88,41 @@ test("unlock-install-order: files before the rule, the right last; nothing unche
 
 test("unlock-remove-order: our place in the right goes first, the plug-in after", () => {
   const s = removeScriptOf();
-  expect(at(s, "app.life.unlock remove")).toBeLessThan(
+  expect(at(s, '"$HELPER" remove')).toBeLessThan(
     at(s, "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle")
   );
-  expect(at(s, "app.life.unlock remove")).toBeLessThan(
+  // A hard stop while the right still names us: never the plug-in deleted under our rule (helper gone, say).
+  expect(at(s, "still in the lock screen")).toBeLessThan(
+    at(s, "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle")
+  );
+  expect(removeScriptOf("/Applications/Life.app/Contents/Helpers")).toContain(
+    "HELPER='/Applications/Life.app/Contents/Helpers/life-unlock'"
+  );
+  expect(at(s, '"$HELPER" remove')).toBeLessThan(
     at(s, "authorizationdb remove")
   );
+  expect(() => removeScriptOf("/x'y")).toThrow();
+});
+
+test("unlock-reinstall-order: our rule leaves the right before the plug-in is swapped", () => {
+  const s = installScriptOf({
+    helpers: "/x",
+    keyHex: KEY,
+    uid: 501,
+    user: "alex",
+  });
+  const swap = at(
+    s,
+    "rm -rf /Library/Security/SecurityAgentPlugins/LifeUnlock.bundle"
+  );
+  expect(at(s, "app.life.unlock remove")).toBeLessThan(swap);
+  expect(at(s, "then exit 1; fi")).toBeLessThan(swap);
+  expect(at(s, "app.life.unlock install")).toBeGreaterThan(swap);
+});
+
+test("unlock-short-code: the phone's and the Mac's code agree", () => {
+  // HostUnlockTests.shortCodeMatchesTheMacs pins the same vector on the phone.
+  expect(shortCodeOf(`04${"11".repeat(64)}`)).toBe("6686-34");
 });
 
 test("unlock-reads: the lock state and our rule from macOS' own words", () => {
