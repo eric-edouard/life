@@ -9872,9 +9872,6 @@
     "bun:test/no-conditional-expect": {
       "count": 4
     },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 2
     },
@@ -9882,10 +9879,7 @@
       "count": 2
     },
     "typescript/no-unsafe-member-access": {
-      "count": 8
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
+      "count": 7
     }
   },
   "apps/voice-server/src/naming/wake-recognition.test.ts": {
