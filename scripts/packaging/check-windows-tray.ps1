@@ -1,7 +1,7 @@
 param([Parameter(Mandatory = $true)][string]$Out)
 # The tray's desktop probe, on a disposable Windows runner: a screenshot proves the interactive desktop; tray.ps1, fed one
 # menu by a fake supervisor that then goes silent, must log `menu` then `frozen`; then UI Automation finds its icon in the
-# notification area, a real click opens its menu, Active Accessibility clicks "Agent accounts..." on the live menu (its click on stdout), then "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
+# notification area, a real click opens its menu, Active Accessibility clicks "AI accounts..." on the live menu (its click on stdout), then "Copy diagnostics..." (a zip of Logs in Downloads) and "Restart Life" (the fake ends).
 # Synthetic only: made-up rows, a sleeping process for the supervisor, a temporary Logs folder.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -182,8 +182,8 @@ try {
     throw "No way opened the tray's menu to '$item'"
   }
 
-  # The live menu, before it freezes: "Agent accounts..." asks the supervisor for its page.
-  $agents = OpenMenu "Agent accounts$ellipsis"
+  # The live menu, before it freezes: "AI accounts..." asks the supervisor for its page.
+  $agents = OpenMenu "AI accounts$ellipsis"
   Shot 'menu-live'
   ClickItem $agents
   ClickItem (OpenMenu "Pair an app$ellipsis")
@@ -222,5 +222,5 @@ try {
   if (-not $fake.HasExited) { $fake.Kill() }
   Write-Host "Tray stdout: $($clicks.Result)"
 }
-if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'Agent accounts wrote no click to the supervisor' }
+if ($clicks.Result -notmatch '\{"click":"agent-accounts"\}') { throw 'AI accounts wrote no click to the supervisor' }
 if ($clicks.Result -notmatch '\{"click":"pair-an-app"\}') { throw 'Pair an app wrote no click to the supervisor' }
