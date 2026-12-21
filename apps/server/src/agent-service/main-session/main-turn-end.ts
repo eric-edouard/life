@@ -1,11 +1,25 @@
+import { readAgentChoices } from "../../agent-service-reads/agent-choices";
+import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { SECOND } from "../../core/clock";
+import {
+  type ProviderDiagnostic,
+  providerDiagnosticOf,
+} from "../../core/developer-reporting";
 import { log } from "../../core/log";
+import { settings } from "../../core/settings";
 import { lifeRefsOf } from "../../memory/refs/refs";
-import type { MainSessionAnswer } from "../../wire/main-session-wire";
+import { zoneAt } from "../../memory/time/zone-store";
+import type {
+  MainSessionAnswer,
+  StoredFailure,
+  UsageStatusContext,
+} from "../../wire/main-session-wire";
 import {
   COULD_NOT_FINISH,
+  encodeStoredFailure,
   NO_ANSWER,
   PROVIDER_FAILURE,
+  presentThreadFailure,
   RUN_FAILURE,
   errorAnswerOf,
 } from "../../wire/main-session-wire";
@@ -24,8 +38,17 @@ import { answerEntry, endEntryWith } from "./thread-entries";
 /** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`agent-service.turn`), never to him. */
 export const COULD_NOT_START =
   "Life couldn't start on this: say it again in a moment.";
+export type AskFailure =
+  | ProviderDiagnostic
+  | "ask_start_failed"
+  | "ask_provider_failed"
+  | "ask_stream_lost"
+  | "ask_host_stopped"
+  | "ask_no_answer"
+  | "ask_interrupted";
+
 // Exact Life outcomes only. Stop, arbitrary refusal text and runtime errors never cross this boundary.
-export const askFailures = new Map([
+export const askFailures = new Map<string, AskFailure>([
   [COULD_NOT_START, "ask_start_failed"],
   ...Object.values(PROVIDER_FAILURE).map(
     (line) => [line, "ask_provider_failed"] as const
@@ -34,7 +57,17 @@ export const askFailures = new Map([
   [RUN_FAILURE.host, "ask_host_stopped"],
   [NO_ANSWER, "ask_no_answer"],
   [COULD_NOT_FINISH, "ask_interrupted"],
-] as const);
+]);
+
+/** Live read-only account, backup and time-zone context for Ask Life failure display. */
+export const usageContextOf = (
+  choices = readAgentChoices()
+): UsageStatusContext => ({
+  canSwitchBackup: !settings().agentService?.roleSelections?.main,
+  choices,
+  currentInstanceId: selectionOf({ role: "main" })?.instanceId,
+  timeZoneOf: zoneAt,
+});
 
 /** What he sees on an ask his Stop ended. */
 export const STOPPED = "You stopped this.";
@@ -59,38 +92,105 @@ export async function settleMainSessionAnswer(
   state: TurnState,
   entry: number,
   isOwnFailure = false,
-  isStoppedByOwner = false
+  isStoppedByOwner = false,
+  instanceId?: string
 ): Promise<{
   answer: MainSessionAnswer;
+  failure?: AskFailure;
+  storedError?: string;
   write: (txDb: AgentService["db"]) => void;
 }> {
-  const failed = (why: string) => ({
-    answer: errorAnswerOf(entry, why),
-    write: (txDb: AgentService["db"]) => endEntryWith(txDb, entry, why, true),
-  });
+  const failed = (
+    why: string,
+    opts?: {
+      code?: "interrupted" | "blocked" | null;
+      failure?: AskFailure;
+      storedError?: string;
+    }
+  ) => {
+    const stored = opts?.storedError ?? why;
+    return {
+      answer: errorAnswerOf(entry, why, opts?.code),
+      failure: opts?.failure ?? askFailures.get(why),
+      storedError: stored,
+      write: (txDb: AgentService["db"]) =>
+        endEntryWith(txDb, entry, stored, true),
+    };
+  };
   if (!end.ok) {
     if (isStoppedByOwner) {
       return failed(STOPPED);
     }
     if (end.why === COULD_NOT_START) {
-      return failed(COULD_NOT_START);
+      return failed(COULD_NOT_START, { failure: "ask_start_failed" });
     }
     log("agent-service.turn", {
       ok: false,
       what: "main.failed",
       why: end.why ?? "no reason",
     });
-    return failed(
-      end.failure
-        ? RUN_FAILURE[
-            end.failure === "provider"
-              ? (end.providerFailure ?? "provider")
-              : end.failure
-          ]
-        : isOwnFailure
-          ? COULD_NOT_START
-          : COULD_NOT_FINISH
+    // Privacy: only the allowlisted provider family and outcome may leave under Share error reports.
+    const provider = end.providerUsage?.provider;
+    const driver =
+      provider === "Claude"
+        ? "claudeAgent"
+        : provider === "Codex"
+          ? "codex"
+          : instanceId;
+    const limited = end.providerFailure === "usage_limit";
+    const cause = !limited
+      ? "failed"
+      : end.providerUsage?.limit
+        ? "plan_limit"
+        : "limit_unknown";
+    const category = providerDiagnosticOf(
+      driver,
+      end.usedBackup === true ? `backup_${cause}` : cause
     );
+    if (
+      end.failure === "provider" &&
+      end.providerFailure === "usage_limit" &&
+      (end.providerUsage !== undefined || end.providerResetAt !== undefined)
+    ) {
+      const stored: StoredFailure = {
+        failure: "usage_limit",
+        provider: end.providerUsage?.provider ?? "AI provider",
+        ...(instanceId !== undefined && instanceId !== ""
+          ? { instanceId }
+          : {}),
+        ...(end.providerUsage?.limit ? { limit: end.providerUsage.limit } : {}),
+        ...(end.providerResetAt !== undefined
+          ? { resetAt: end.providerResetAt }
+          : {}),
+      };
+      const raw = encodeStoredFailure(stored);
+      const presented = presentThreadFailure(raw, usageContextOf());
+      return failed(presented?.text ?? RUN_FAILURE.usage_limit, {
+        code: presented?.isBlocked === true ? "blocked" : "interrupted",
+        failure: category,
+        storedError: raw,
+      });
+    }
+    const line = end.failure
+      ? RUN_FAILURE[
+          end.failure === "provider"
+            ? (end.providerFailure ?? "provider")
+            : end.failure
+        ]
+      : isOwnFailure
+        ? COULD_NOT_START
+        : COULD_NOT_FINISH;
+    const failure: AskFailure =
+      end.failure === "provider"
+        ? category
+        : end.failure === "stream"
+          ? "ask_stream_lost"
+          : end.failure === "host"
+            ? "ask_host_stopped"
+            : isOwnFailure
+              ? "ask_start_failed"
+              : "ask_interrupted";
+    return failed(line, { failure });
   }
   const words = await heard.text();
   // A reaction has no text of its own. A spoken notification needs a settled preview.
@@ -99,7 +199,7 @@ export async function settleMainSessionAnswer(
       ? `Life replied with ${heard.reaction}.`
       : words;
   if (!(text.trim() || heard.reaction)) {
-    return failed(NO_ANSWER);
+    return failed(NO_ANSWER, { failure: "ask_no_answer" });
   }
   const refs = [...new Set([...lifeRefsOf(text), ...heard.refs])];
   return {

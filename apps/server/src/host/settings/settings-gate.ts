@@ -6,7 +6,7 @@ import {
   selectionLabelOf,
 } from "../../agent-service-reads/agent-choices";
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
-import { SECOND } from "../../core/clock";
+import { clock, SECOND } from "../../core/clock";
 import { gogJson } from "../../core/gog";
 import { isOn, off } from "../../core/outputs";
 import { isMac } from "../../core/platform";
@@ -26,7 +26,7 @@ import {
   readProjectAreas,
 } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
-import { dayNow } from "../../memory/time/zone-store";
+import { dayNow, zoneAt } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import {
   DEFAULT_OPENROUTER_MODEL,
@@ -46,6 +46,11 @@ import {
   reminderZone,
   readListAccess,
 } from "../../todo-list/backend";
+import {
+  formatLocalReset,
+  isActiveReset,
+  usageWindowLabelOf,
+} from "../../wire/main-session-wire";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type {
   SettingChange,
@@ -547,6 +552,64 @@ const hasAgentChoices = (d: SettingDefinition) =>
   d.key === "agentService.defaultSelection" ||
   d.key === "agentService.roleSelections";
 
+const activeAccountLimitOf = (
+  catalog: ReturnType<typeof readAgentChoices>,
+  instanceId: string | undefined,
+  now: Date
+) => {
+  if (instanceId === undefined || instanceId === "") {
+    return undefined;
+  }
+  const limit = catalog?.accounts?.find(
+    (a) => a.instanceId === instanceId
+  )?.limit;
+  return limit && isActiveReset(limit.resetsAt, now) ? limit : undefined;
+};
+
+const accountLabelOf = (
+  catalog: ReturnType<typeof readAgentChoices>,
+  instanceId: string | undefined
+) =>
+  catalog?.instances.find((i) => i.instanceId === instanceId)?.label ??
+  instanceId ??
+  "Your account";
+
+const limitSentenceOf = (
+  label: string,
+  limit: NonNullable<ReturnType<typeof activeAccountLimitOf>>,
+  now: Date
+) => {
+  const until = formatLocalReset(limit.resetsAt, zoneAt(limit.resetsAt), now);
+  const windowLabel = usageWindowLabelOf(limit);
+  return until !== undefined
+    ? `${label} reached its ${windowLabel} until ${until}.`
+    : `${label} reached its ${windowLabel}.`;
+};
+
+const backupSentenceOf = (
+  catalog: ReturnType<typeof readAgentChoices>,
+  now: Date
+) => {
+  const backup = catalog?.backup;
+  if (!backup) {
+    return undefined;
+  }
+  const backupLabel = selectionLabelOf(backup, catalog);
+  const backupLimit = activeAccountLimitOf(catalog, backup.instanceId, now);
+  if (!backupLimit) {
+    return `Backup: ${backupLabel}. Change in AI accounts on your computer.`;
+  }
+  const until = formatLocalReset(
+    backupLimit.resetsAt,
+    zoneAt(backupLimit.resetsAt),
+    now
+  );
+  const windowLabel = usageWindowLabelOf(backupLimit);
+  return until !== undefined
+    ? `Backup: ${backupLabel} (${windowLabel} until ${until}). Change in AI accounts on your computer.`
+    : `Backup: ${backupLabel} (${windowLabel}). Change in AI accounts on your computer.`;
+};
+
 const overlayRowOf = (
   d: SettingDefinition,
   overlay: OpenRouterOverlay | undefined,
@@ -554,7 +617,13 @@ const overlayRowOf = (
   catalog: ReturnType<typeof readAgentChoices>
 ): {
   caption: string | undefined;
-  choices: readonly { label: string; value: unknown }[] | undefined;
+  choices:
+    | readonly {
+        label: string;
+        value: unknown;
+        agent?: ReturnType<typeof selectionChoicesOf>[number]["agent"];
+      }[]
+    | undefined;
 } => {
   if (overlay && d.key === "openrouter.model") {
     return { caption: overlay.modelCaption, choices: overlay.modelChoices };
@@ -563,6 +632,7 @@ const overlayRowOf = (
     return { caption: overlay.speedCaption, choices: d.choices };
   }
   if (hasAgentChoices(d)) {
+    const now = clock();
     const provider = service?.setupProvider;
     const setup =
       provider === "codex"
@@ -576,21 +646,23 @@ const overlayRowOf = (
       d.key === "agentService.roleSelections"
         ? service?.roleSelections?.main
         : service?.defaultSelection;
+    const match = choices.find(
+      ({ value }) =>
+        value.instanceId === saved?.instanceId && value.model === saved.model
+    );
     if (
-      saved?.model &&
-      !saved.options?.length &&
-      choices.some(
-        ({ value }) =>
-          value.instanceId === saved.instanceId &&
-          value.model === saved.model &&
-          ("options" in value || saved.options !== undefined)
-      )
+      saved?.model !== undefined &&
+      (saved.options?.length ?? 0) === 0 &&
+      match &&
+      ("options" in match.value || saved.options !== undefined)
     ) {
       choices.unshift({
+        agent: { ...match.agent, effort: "Default" },
         label: `${selectionLabelOf(saved, catalog)} · Default effort`,
         value: { ...saved, model: saved.model },
       });
     }
+    const backupNote = backupSentenceOf(catalog, now);
     if (d.key === "agentService.roleSelections") {
       // Ask Life is the only standing role. Keep the existing page and write rules, including reset confirmation.
       const inherited =
@@ -599,32 +671,81 @@ const overlayRowOf = (
           : `Use ${setup}`;
       const selected = selectionOf({ role: "main" });
       const model =
-        selected?.model &&
+        selected?.model !== undefined &&
+        selected.model !== null &&
         catalog?.instances.some(
           (i) =>
             i.instanceId === selected.instanceId &&
             i.models.some((m) => m.id === selected.model)
-        )
+        ) === true
           ? selectionLabelOf(selected, catalog)
           : undefined;
-      return {
-        caption: model
+      const baseCaption =
+        model !== undefined
           ? `Selected model: ${model}. Change it here for Ask Life only.`
-          : "Optional. Ask Life follows Agents run on unless you choose a different model here.",
+          : "Optional. Ask Life follows Agents run on unless you choose a different model here.";
+      const roleLimit = activeAccountLimitOf(
+        catalog,
+        selected?.instanceId,
+        now
+      );
+      const caption = roleLimit
+        ? [
+            baseCaption,
+            limitSentenceOf(
+              accountLabelOf(catalog, selected?.instanceId),
+              roleLimit,
+              now
+            ),
+            service?.roleSelections?.main
+              ? "Automatic backup does not apply while Ask Life uses a custom model."
+              : (backupNote ??
+                "Choose a backup in AI accounts on your computer."),
+          ].join(" ")
+        : baseCaption;
+      return {
+        caption,
         choices: [
           { label: inherited, value: null },
-          ...choices.map(({ label, value }) => ({
+          ...choices.map(({ agent, label, value }) => ({
+            agent,
             label,
             value: { main: value },
           })),
         ],
       };
     }
+    if (provider === "none" && !service?.defaultSelection) {
+      return {
+        caption:
+          "Your memory account doesn’t cover agents. Connect an account in AI accounts on your computer, then choose it here.",
+        choices: [{ label: setup, value: null }, ...choices],
+      };
+    }
+    const primary = selectionOf({});
+    const primaryLimit = activeAccountLimitOf(
+      catalog,
+      primary?.instanceId,
+      now
+    );
+    const parts = [
+      ...(primaryLimit
+        ? [
+            limitSentenceOf(
+              accountLabelOf(catalog, primary?.instanceId),
+              primaryLimit,
+              now
+            ),
+          ]
+        : []),
+      ...(backupNote !== undefined
+        ? [backupNote]
+        : primaryLimit
+          ? ["Choose a backup in AI accounts on your computer."]
+          : []),
+    ];
     return {
-      caption:
-        provider === "none" && !service?.defaultSelection
-          ? "Your memory account doesn’t cover agents. Connect an account in AI accounts on your computer, then choose it here."
-          : d.caption,
+      caption: parts.length > 0 ? parts.join(" ") : d.caption,
       choices: [{ label: setup, value: null }, ...choices],
     };
   }
@@ -757,6 +878,7 @@ export async function readSettingsView(
           ? words(rawCaption)
           : undefined);
     const choices = rawChoices?.map((choice) => ({
+      ...choice,
       label: words(choice.label),
       value: choice.value,
     }));

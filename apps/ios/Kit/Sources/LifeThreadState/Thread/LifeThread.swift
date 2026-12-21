@@ -41,13 +41,18 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var continues: Int?
     /// Interrupted while Life worked on it: Continue takes it up, and its words are never sent again.
     public var isInterrupted: Bool { phase == .failed && code == .interrupted && entry != nil }
+    /// Interrupted during an active provider block with no alternative: never raw-retried as a fresh ask.
+    public var isBlocked: Bool { phase == .failed && code == .blocked && entry != nil }
+    /// Whether tapping a failed question bubble may re-send its raw words as a brand-new ask.
+    public var canAskAgain: Bool { !isInterrupted && !isBlocked }
     /// Screen at submission, preserved for retries and the setup tab.
     public var screen: MainSessionScreen?
     public var failure: String {
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
-        case .interrupted, .unknown, nil: return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
+        case .interrupted, .blocked, .unknown, nil:
+            return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
         }
     }
     public var follows: Int?
@@ -540,7 +545,8 @@ public final class LifeThread {
             entry: w.id, replyEntry: w.replyEntry, answer: w.answer, memoryReceipt: w.memoryReceipt, refs: w.refs,
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), why: w.error,
-            code: w.canContinue == true ? .interrupted : nil, follows: w.follows, handed: w.handed,
+            code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil, follows: w.follows,
+            handed: w.handed,
             reactions: w.reactions, progress: w.progress)
     }
 
@@ -826,7 +832,7 @@ public final class LifeThread {
     /// A tap on his question when Life couldn't answer: the same words, as a new ask. Never an interrupted one.
     public func askAgain(_ id: UUID, screen: MainSessionScreen) {
         // A recording needs review in the composer. Never replay it as a typed instruction.
-        guard let entry = entries.first(where: { $0.id == id }), !entry.isInterrupted, entry.spoken == nil else {
+        guard let entry = entries.first(where: { $0.id == id }), entry.canAskAgain, entry.spoken == nil else {
             return
         }
         guard let at = pending.firstIndex(where: { $0.id == id && $0.phase == .failed }) else {

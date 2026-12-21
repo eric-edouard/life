@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   captureOf,
   PhoneEvent,
+  providerDiagnosticOf,
   Reporting,
   runFailureOf,
 } from "./developer-reporting";
@@ -92,6 +93,14 @@ describe("developer reporting", (): void => {
 
   it("ask, wake and speech queue failures use only current diagnostics consent", () => {
     for (const event of [
+      "provider_codex_plan_limit",
+      "provider_claude_limit_unknown",
+      "provider_other_failed",
+      "provider_claude_sign_in_failed",
+      "provider_codex_update_failed",
+      "provider_other_backup_failed",
+      "provider_other_backup_limit_unknown",
+      "provider_claude_backup_plan_limit",
       "ask_start_failed",
       "ask_provider_failed",
       "ask_stream_lost",
@@ -113,6 +122,27 @@ describe("developer reporting", (): void => {
         event: "$exception",
         properties: { distinct_id: id, $exception_fingerprint: event },
       });
+    }
+  });
+
+  it("provider failures are closed categories with no provider data attached", () => {
+    const event = providerDiagnosticOf(
+      "account@example.test",
+      "sign_in_failed"
+    );
+    expect(event).toBe("provider_other_sign_in_failed");
+    const payload = captureOf(errors, event, start);
+    expect(JSON.stringify(payload)).not.toContain("example.test");
+    expect(Object.keys(payload?.properties ?? {}).sort()).toEqual(
+      Object.keys(captureOf(errors, "crash", start)?.properties ?? {}).sort()
+    );
+    for (const bad of [
+      "provider_codex_plan_limit\n",
+      "provider_account@example.test_failed",
+      "provider_claude_2032-01-03T00:15:00Z",
+      "provider_other_success",
+    ]) {
+      expect(captureOf(errors, bad, start)).toBeUndefined();
     }
   });
 

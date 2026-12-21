@@ -6,6 +6,12 @@ import SwiftUI
 /// choices, explicit ChatGPT linking, and Codex advanced controls. Each agent row shows T3's words and only the controls
 /// T3 says apply now; a sign-in opens its page in his browser and asks here only for what T3 asks back.
 struct AgentsStep: View {
+    private struct BackupDraft: Equatable {
+        var instanceId: String
+        var modelId: String
+        var confirming: Bool
+    }
+
     let setup: Setup
     @State private var pasted = ""
     @State private var values: [String: String] = [:]
@@ -13,6 +19,8 @@ struct AgentsStep: View {
     @State private var signingOut: String?
     /// The added account whose Remove he tapped: asks once.
     @State private var removing: String?
+    /// In-progress backup account/model selection and explicit confirmation step.
+    @State private var backupDraft: BackupDraft?
 
     private var isRowActionBlocked: Bool { setup.isAIBusy || setup.agentSignIn != nil }
 
@@ -47,6 +55,9 @@ struct AgentsStep: View {
                 removing = nil
             }
         }
+        .onChange(of: setup.agentSignIn != nil) { _, signingIn in
+            if signingIn { backupDraft = nil }
+        }
         .task {
             await setup.readCodexScope()
             await setup.followAgents()
@@ -57,6 +68,7 @@ struct AgentsStep: View {
         if let agents = setup.agents {
             VStack(spacing: Brand.Spacing.s) {
                 ForEach(agents) { row($0) }
+                backupTile(for: agents)
             }
         } else if setup.agentsWhy == nil {
             Sentence("Checking accounts…")
@@ -66,9 +78,138 @@ struct AgentsStep: View {
     private func row(_ a: AgentAccount) -> some View {
         Tile {
             LabeledValue(value: state(of: a)) { Text(a.label) }
+            if let limitSummary = a.limitSummary() {
+                Text(limitSummary)
+                    .font(Brand.sans(Brand.TextSize.line))
+                    .foregroundStyle(Brand.flag)
+            }
             if let note = a.note, a.signedIn { Sentence(note) }
             rowBody(for: a)
         }
+    }
+
+    private func backupTile(for agents: [AgentAccount]) -> some View {
+        let eligible = agents.filter { !($0.backupModels ?? []).isEmpty }
+        let current = agents.first(where: { $0.backupModel != nil })
+        return Tile {
+            if let draft = backupDraft {
+                backupDraftBody(draft, eligible: eligible)
+            } else if let row = current, let modelId = row.backupModel {
+                let modelName = row.backupModelLabel(for: modelId)
+                let isAvailable =
+                    row.enabled && row.signedIn && row.ready
+                    && (row.backupModels?.contains(where: { $0.id == modelId }) == true)
+                LabeledValue(value: "\(row.label) · \(modelName)") { Text("Backup account") }
+                if isAvailable {
+                    Sentence(
+                        "Used only for new or continued default agent turns when your default account reaches a verified usage limit. Memory stays separate."
+                    )
+                } else {
+                    Text("This backup is not ready right now, so Life will keep using your default account.")
+                        .font(Brand.sans(Brand.TextSize.line))
+                        .foregroundStyle(Brand.flag)
+                }
+                HStack(spacing: Brand.Spacing.s) {
+                    if !eligible.isEmpty {
+                        Chip(words: "Change backup", small: true) {
+                            beginBackupSelection(current: current, eligible: eligible)
+                        }
+                    }
+                    Chip(words: "Remove backup", small: true) {
+                        act { _ = await setup.clearAgentBackup() }
+                    }
+                }
+                .disabled(isRowActionBlocked)
+            } else {
+                LabeledValue(value: "None") { Text("Backup account") }
+                Sentence(
+                    "Optional. When your default account reaches a verified usage limit, Life can use a backup for default agent turns. Memory stays separate."
+                )
+                if !eligible.isEmpty {
+                    Chip(words: "Choose backup", small: true) {
+                        beginBackupSelection(current: nil, eligible: eligible)
+                    }
+                    .disabled(isRowActionBlocked)
+                } else {
+                    Sentence("Sign in to a ready agent account above to choose a backup.")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func backupDraftBody(_ draft: BackupDraft, eligible: [AgentAccount]) -> some View {
+        let pickedAccount = eligible.first(where: { $0.instanceId == draft.instanceId })
+        let pickedModel = pickedAccount?.backupModels?.first(where: { $0.id == draft.modelId })
+        if draft.confirming, let account = pickedAccount, let model = pickedModel {
+            LabeledValue(value: "\(account.label) · \(model.name)") { Text("Backup account") }
+            Sentence("Use \(account.label) · \(model.name) as your backup agent account?")
+            Sentence(
+                "When your default account reaches a verified usage limit, Life may send conversation context to this account and use its plan allowance or paid usage for default agent turns. You can change or remove this backup at any time. Memory stays separate."
+            )
+            HStack(spacing: Brand.Spacing.s) {
+                Chip(words: "Save backup", small: true) {
+                    act {
+                        if await setup.setAgentBackup(instanceId: account.instanceId, model: model.id) {
+                            backupDraft = nil
+                        }
+                    }
+                }
+                QuietChip(words: "Back") { backupDraft?.confirming = false }
+                QuietChip(words: "Cancel") { backupDraft = nil }
+            }
+            .disabled(isRowActionBlocked)
+        } else {
+            LabeledValue(value: "Choose") { Text("Backup account") }
+            if eligible.isEmpty {
+                Sentence("Sign in to a ready agent account above to choose a backup.")
+            } else {
+                GroupHeading(words: "Account")
+                WrapLayout(spacing: Brand.Spacing.s) {
+                    ForEach(eligible) { account in
+                        LanguagePill(language: account.label, on: draft.instanceId == account.instanceId) {
+                            backupDraft = BackupDraft(
+                                instanceId: account.instanceId,
+                                modelId: account.defaultBackupModel?.id ?? "",
+                                confirming: false)
+                        }
+                    }
+                }
+                .disabled(isRowActionBlocked)
+                if let models = pickedAccount?.backupModels, !models.isEmpty {
+                    GroupHeading(words: "Model")
+                    WrapLayout(spacing: Brand.Spacing.s) {
+                        ForEach(models) { model in
+                            LanguagePill(language: model.name, on: draft.modelId == model.id) {
+                                backupDraft?.modelId = model.id
+                            }
+                        }
+                    }
+                    .disabled(isRowActionBlocked)
+                }
+            }
+            HStack(spacing: Brand.Spacing.s) {
+                if pickedAccount != nil, pickedModel != nil {
+                    Chip(words: "Continue", small: true) { backupDraft?.confirming = true }
+                }
+                QuietChip(words: "Cancel") { backupDraft = nil }
+            }
+            .disabled(isRowActionBlocked)
+        }
+    }
+
+    private func beginBackupSelection(current: AgentAccount?, eligible: [AgentAccount]) {
+        guard let initial = eligible.first(where: { $0.instanceId == current?.instanceId }) ?? eligible.first else {
+            return
+        }
+        let currentModel =
+            current?.instanceId == initial.instanceId
+            ? current?.backupModel.flatMap { id in initial.backupModels?.first(where: { $0.id == id })?.id }
+            : nil
+        backupDraft = BackupDraft(
+            instanceId: initial.instanceId,
+            modelId: currentModel ?? initial.defaultBackupModel?.id ?? "",
+            confirming: false)
     }
 
     @ViewBuilder
@@ -142,9 +283,14 @@ struct AgentsStep: View {
         if step.terminal == true {
             Sentence("This account requires signing in from a terminal.")
         } else if step.url != nil {
-            Sentence("Finish signing in on the page in your browser.")
+            Sentence(
+                step.pasteBack == "code"
+                    ? "Finish in your browser, then paste the code here."
+                    : "Finish signing in on the page in your browser.")
         } else if step.phase == "starting" {
-            Sentence("Preparing to sign in.")
+            SignInPreparation().id(step.flowId)
+        } else if step.phase == "verifying" {
+            Sentence("Checking your sign-in…")
         }
         if let code = step.userCode {
             LabeledValue(value: code) { Text("Code") }
@@ -152,7 +298,7 @@ struct AgentsStep: View {
         if let kind = step.pasteBack {
             Field(
                 label: kind == "code" ? "Paste the code from the page" : "Paste the address the page ended on",
-                text: $pasted)
+                text: $pasted, secure: true)
         }
         ForEach(step.fields ?? [], id: \.name) { f in
             Field(label: f.label, text: binding(f.name), secure: f.secret)
@@ -171,6 +317,7 @@ struct AgentsStep: View {
 
     private func state(of a: AgentAccount) -> String {
         if !a.enabled { return "Off" }
+        if setup.agentSignIn?.instanceId == a.instanceId { return "Signing in…" }
         if a.signedIn { return a.account.map { "Signed in as \($0)" } ?? "Signed in" }
         return a.note ?? (a.ready ? "Not signed in" : "Not ready")
     }
@@ -184,6 +331,23 @@ struct AgentsStep: View {
             await work()
             pasted = ""
             values = [:]
+        }
+    }
+}
+
+/// Keep listening to T3 even when the browser takes longer than usual.
+private struct SignInPreparation: View {
+    @State private var delayed = false
+
+    var body: some View {
+        Sentence(
+            delayed
+                ? "Still waiting for the sign-in link. If no page opened, choose Cancel, then Sign in again."
+                : "Preparing to sign in."
+        )
+        .task {
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            delayed = true
         }
     }
 }

@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-import { AGENTS, createCodexActions } from "./setup/setup-agents.js";
+import {
+  AGENTS,
+  agentLimitSummaryOf,
+  agentsPage,
+  createCodexActions,
+} from "./setup/setup-agents.js";
 import {
   aiCommand,
   aiPicks,
@@ -730,4 +735,135 @@ test("choosing local stops cloud first and stays local if activation fails", asy
   state.speechChoice = "mai";
   await start(false);
   expect(calls.at(-1)).toEqual(["setup-languages", '["English"]', "mai"]);
+});
+
+describe("windows-ai-accounts-limits-and-backup", () => {
+  it("formats verified provider windows across midnight separately from signed-in state and renders backup states", () => {
+    const now = new Date("2026-12-21T22:00:00+01:00");
+    expect(
+      agentLimitSummaryOf(
+        {
+          label: "Codex",
+          limit: {
+            kind: "session",
+            resetsAt: "2026-12-21T23:30:00+01:00",
+            windowDurationMins: 300,
+          },
+        },
+        { locale: "en-US", now, timeZone: "Europe/Paris" }
+      )
+    ).toContain("Codex reached its 5-hour limit. Resets today at ");
+
+    expect(
+      agentLimitSummaryOf(
+        {
+          label: "Codex",
+          limit: {
+            kind: "session",
+            resetsAt: "2026-12-22T01:30:00+01:00",
+            windowDurationMins: 300,
+          },
+        },
+        { locale: "en-US", now, timeZone: "Europe/Paris" }
+      )
+    ).toContain("Codex reached its 5-hour limit. Resets Tue, Dec 22 at ");
+
+    expect(
+      agentLimitSummaryOf(
+        {
+          label: "Claude",
+          limit: {
+            kind: "weekly",
+            resetsAt: "2026-12-28T09:00:00+01:00",
+            windowDurationMins: 10_080,
+          },
+        },
+        { locale: "en-US", now, timeZone: "Europe/Paris" }
+      )
+    ).toContain("Claude reached its weekly limit. Resets Mon, Dec 28 at ");
+
+    const savedRows = AGENTS.rows;
+    const savedDraft = AGENTS.backupDraft;
+    const savedSignIn = AGENTS.signIn;
+    try {
+      AGENTS.backupDraft = undefined;
+      AGENTS.rows = [
+        {
+          account: "primary@example.test",
+          backupModels: [
+            { id: "gpt-6.3-astra", isDefault: true, name: "GPT-6.3-Astra" },
+          ],
+          canAddAccount: false,
+          canInstall: false,
+          canRemove: false,
+          canSignIn: false,
+          canSignOut: true,
+          canUpdate: false,
+          enabled: true,
+          instanceId: "codex",
+          label: "Codex",
+          limit: {
+            kind: "session",
+            resetsAt: "2026-12-22T01:30:00Z",
+            windowDurationMins: 300,
+          },
+          ready: true,
+          signedIn: true,
+        },
+        {
+          account: "backup@example.test",
+          backupModels: [
+            { id: "claude-opus-5-5", isDefault: true, name: "Claude Opus 5.5" },
+            { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+          ],
+          canAddAccount: false,
+          canInstall: false,
+          canRemove: false,
+          canSignIn: false,
+          canSignOut: true,
+          canUpdate: false,
+          enabled: true,
+          instanceId: "claudeAgent",
+          label: "Claude",
+          ready: true,
+          signedIn: true,
+        },
+      ];
+      const idle = agentsPage();
+      expect(idle).toContain("Signed in as primary@example.test");
+      expect(idle).toContain("Codex reached its 5-hour limit. Resets ");
+      expect(idle).toContain("Backup account");
+      expect(idle).toContain("data-agent-backup-open");
+      expect(idle).not.toContain("—");
+
+      AGENTS.backupDraft = {
+        confirming: true,
+        instanceId: "claudeAgent",
+        model: "claude-sonnet-5-5",
+      };
+      const confirm = agentsPage();
+      expect(confirm).toContain(
+        "Use Claude · Claude Sonnet 5.5 as your backup agent account?"
+      );
+      expect(confirm).toContain("conversation context");
+      expect(confirm).toContain("plan allowance or paid usage");
+      expect(confirm).toContain("Memory stays separate");
+      expect(confirm).toContain("data-agent-backup-confirm");
+      AGENTS.backupDraft = undefined;
+      AGENTS.signIn = {
+        instanceId: "claudeAgent",
+        step: { phase: "starting" },
+      };
+      expect(agentsPage()).toContain("Preparing to sign in");
+      AGENTS.signIn.delayed = true;
+      expect(agentsPage()).toContain("Still waiting for the sign-in link");
+      AGENTS.signIn.step = { phase: "waiting", url: "https://example.test/" };
+      expect(agentsPage()).not.toContain("Still waiting");
+      expect(agentsPage()).toContain("Open it again");
+    } finally {
+      AGENTS.rows = savedRows;
+      AGENTS.backupDraft = savedDraft;
+      AGENTS.signIn = savedSignIn;
+    }
+  });
 });

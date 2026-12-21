@@ -304,10 +304,110 @@ test("diagnostic failures keep a safe Continue outcome under the original key, i
       expect(t.fake.said.length).toBe(count);
     }
     expect(reports.mock.calls.map(([, event]) => event)).toEqual([
-      ...Array(5).fill("ask_provider_failed"),
+      "provider_other_limit_unknown",
+      "provider_other_failed",
+      "provider_other_failed",
+      "provider_other_failed",
+      "provider_other_failed",
+
       "ask_host_stopped",
       "ask_stream_lost",
       "ask_interrupted",
+    ]);
+  } finally {
+    reports.mockRestore();
+  }
+});
+
+test("structured usage_limit failures keep fixed diagnostic and Continue identity without leaking private text", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    const resetAt = new Date(clock().getTime() + 2 * 3_600_000).toISOString();
+    const ask = { key: "limit-verified", words: "Remember to call Sam" };
+    const run = askLife(t.agentService, ask, () => undefined);
+    await flush();
+    const ref = t.fake.said.at(-1)?.ref ?? "";
+    await callRegisteredAgentTool(main()?.id ?? "", "change_directory_entry", {
+      action: "add",
+      kind: "area",
+      name: "Travel",
+      said: ask.words,
+    });
+    t.fake.exit(ref, false, {
+      failure: "provider",
+      providerFailure: "usage_limit",
+      providerUsage: {
+        limit: {
+          kind: "session",
+          resetsAt: resetAt,
+          windowDurationMins: 300,
+        },
+        provider: "Codex",
+      },
+      why: "private-account@example.com exceeded quota",
+    });
+    const answer = await run;
+    expect(answer).toMatchObject({
+      code: "blocked",
+      kind: "error",
+    });
+    expect(answer.kind === "error" ? answer.what : "").toContain(
+      "Codex reached its 5-hour limit until"
+    );
+    expect(answer.kind === "error" ? answer.what : "").not.toContain(
+      "private-account@example.com"
+    );
+    expect(reports.mock.calls.map(([, event]) => event)).toEqual([
+      "provider_codex_plan_limit",
+    ]);
+
+    // Continue preserves fixed identity, confirmed receipts, and clean ended wording (no raw JSON).
+    const entry = answer.kind === "error" ? answer.entry : undefined;
+    const resumed = askLife(
+      t.agentService,
+      { continues: entry, key: "limit-continue", words: "Continue" },
+      () => undefined
+    );
+    await flush();
+    const nextMessage = t.fake.said.at(-1)?.message ?? "";
+    expect(nextMessage).toContain("interrupted_asks");
+    expect(nextMessage).toContain('Added area \\"Travel\\"');
+    expect(nextMessage).toContain("Codex reached its 5-hour limit until");
+    expect(nextMessage).not.toContain('\\"failure\\":\\"usage_limit\\"');
+    const nextRef = t.fake.said.at(-1)?.ref ?? "";
+    t.fake.hear(nextRef, { kind: "words", text: "Travel was already added." });
+    t.fake.exit(nextRef);
+    expect(await resumed).toMatchObject({
+      acts: [],
+      kind: "reply",
+      text: "Travel was already added.",
+    });
+
+    // Unknown throttle without verified window names provider without claiming plan exhaustion.
+    const throttleRun = askLife(
+      t.agentService,
+      { key: "limit-throttle", words: "Check flights" },
+      () => undefined
+    );
+    await flush();
+    t.fake.exit(t.fake.said.at(-1)?.ref ?? "", false, {
+      failure: "provider",
+      providerFailure: "usage_limit",
+      providerUsage: { provider: "Claude" },
+      usedBackup: true,
+      why: "secret-org-id rate limit",
+    });
+    const throttleAnswer = await throttleRun;
+    expect(throttleAnswer).toMatchObject({
+      code: "interrupted",
+      kind: "error",
+      what: "Claude limited this request. Wait a moment, then continue, or check AI accounts on your computer.",
+    });
+    expect(reports.mock.calls.map(([, event]) => event)).toEqual([
+      "provider_codex_plan_limit",
+      "provider_claude_backup_limit_unknown",
     ]);
   } finally {
     reports.mockRestore();

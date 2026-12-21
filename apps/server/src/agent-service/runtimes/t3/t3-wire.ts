@@ -138,12 +138,20 @@ export const T3Subagent = z.object({
 });
 export type T3Subagent = z.infer<typeof T3Subagent>;
 
+const ResetAt = z.iso
+  .datetime({ offset: true })
+  .refine((value) => !Number.isNaN(Date.parse(value)));
+
 /** A turn item: what the agent says, thinks and does (`OrchestrationV2TurnItem`), as far as Life maps it. */
 export const T3TurnItem = z
   .object({
     /** An `error` item's failure (T3's session open, for one). */
     failure: z
-      .object({ class: z.string().catch("unknown"), message: z.string() })
+      .object({
+        class: z.string().catch("unknown"),
+        message: z.string(),
+        resetAt: ResetAt.optional().catch(undefined),
+      })
       .partial()
       .optional(),
     id: z.string(),

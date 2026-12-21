@@ -510,6 +510,15 @@ let agentTaps = 0;
 // The helper owns sign-in. Remember only which account this tab asked for, never the URL or code.
 /** @param {typeof AGENTS.signIn} flow */
 function setSignIn(flow) {
+  if (flow?.step.phase === "starting") {
+    const previous = AGENTS.signIn;
+    flow.startedAt =
+      previous?.instanceId === flow.instanceId &&
+      previous.step.flowId === flow.step.flowId
+        ? (previous.startedAt ?? pageNow())
+        : pageNow();
+    flow.delayed = pageNow() - flow.startedAt >= 15000;
+  }
   AGENTS.signIn = flow;
   if (flow) {
     sessionStorage.setItem("signingIn", flow.instanceId);
@@ -521,7 +530,7 @@ function setSignIn(flow) {
 async function loadAccounts() {
   const instanceId = sessionStorage.getItem("signingIn");
   if (instanceId !== null && instanceId !== "" && AGENTS.signIn === undefined) {
-    AGENTS.signIn = { instanceId, step: { phase: "starting" } };
+    setSignIn({ instanceId, step: { phase: "starting" } });
     await handlers.readAgentSignIn();
   }
   await readAgents(true);

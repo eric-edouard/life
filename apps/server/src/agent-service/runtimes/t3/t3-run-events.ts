@@ -150,6 +150,7 @@ export function runFollowerOf(
   const settled = new Set<string>();
   let isProviderError = false;
   let providerFailure: RunEnd["providerFailure"];
+  let providerResetAt: string | undefined;
   let lastError: string | undefined;
 
   /** The item whose words were published last: another's start a new paragraph. */
@@ -233,6 +234,10 @@ export function runFollowerOf(
         kind === "validation_error"
           ? kind
           : undefined;
+      providerResetAt =
+        isProviderError && providerFailure === "usage_limit"
+          ? i.failure?.resetAt
+          : undefined;
       lastError =
         i.text ??
         (typeof i.message === "string" ? i.message : undefined) ??
@@ -300,7 +305,11 @@ export function runFollowerOf(
     on.ended({
       ok: r.status === "completed",
       ...(r.status === "failed" && isProviderError
-        ? { failure: "provider" as const, providerFailure }
+        ? {
+            failure: "provider" as const,
+            providerFailure,
+            ...(providerResetAt !== undefined ? { providerResetAt } : {}),
+          }
         : {}),
       ...(usage ? { usage } : {}),
       ...(why ? { why } : {}),

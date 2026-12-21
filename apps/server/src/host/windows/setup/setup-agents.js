@@ -461,20 +461,24 @@ export const createCodexActions = (deps) => {
 
 /**
  * One agent account as T3 lists it (`agent-service providers`' rows, `ProviderRow`).
- * @typedef {{ account?: string, canAddAccount: boolean, canInstall: boolean, canRemove: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
- *   enabled: boolean, instanceId: string, label: string, note?: string, ready: boolean, signedIn: boolean }} AgentRow
+ * @typedef {{ id: string, isDefault?: boolean, name: string }} AgentBackupModel
+ * @typedef {{ kind: string, resetsAt: string, windowDurationMins?: number }} AgentUsageLimit
+ * @typedef {{ account?: string, backupModel?: string, backupModels?: AgentBackupModel[], canAddAccount: boolean, canInstall: boolean, canRemove: boolean, canSignIn: boolean, canSignOut: boolean, canUpdate: boolean,
+ *   enabled: boolean, instanceId: string, label: string, limit?: AgentUsageLimit, note?: string, ready: boolean, signedIn: boolean }} AgentRow
  * A sign-in T3 runs (`SignInStep`).
  * @typedef {{ fields?: { label: string, name: string, secret: boolean }[], flowId?: string, interactionId?: string,
  *   message?: string, pasteBack?: string, phase: string, terminal?: boolean, url?: string, userCode?: string }} AgentStep
  */
 
 /** The agents page's own state, typed (the page's `S` declares no shape): his accounts as T3 lists them (none until
- * read), a sign-in he started, the account whose Sign out or Remove he tapped (each asks once), and why the last ask
- * failed. */
+ * read), a sign-in he started, the account whose Sign out or Remove he tapped (each asks once), an in-progress backup
+ * selection/confirmation, and why the last ask failed. */
 export const AGENTS = {
+  /** @type {{ confirming: boolean, instanceId: string, model: string } | undefined} */
+  backupDraft: undefined,
   /** @type {AgentRow[] | undefined} */
   rows: undefined,
-  /** @type {{ instanceId: string, step: AgentStep } | undefined} */
+  /** @type {{ instanceId: string, step: AgentStep, startedAt?: number, delayed?: boolean } | undefined} */
   signIn: undefined,
   /** @type {string | undefined} */
   removing: undefined,
@@ -547,10 +551,14 @@ const agentSignInOf = (a) => {
   if (step.terminal === true) {
     return `<div class="say">This account requires signing in from a terminal.</div><div class="chips">${AGENT_CANCEL}</div>`;
   }
+  const preparation =
+    flow.delayed === true
+      ? "Still waiting for the sign-in link. If no page opened, choose Cancel, then Sign in again."
+      : "Preparing to sign in.";
   const page =
     step.url === undefined
       ? step.phase === "starting"
-        ? '<div class="say">Preparing to sign in.</div>'
+        ? `<div class="say">${preparation}</div>`
         : ""
       : `<div class="say">${step.pasteBack === "code" ? "Copy the code from the other tab, then come back here." : "Finish signing in on the page in your browser."} <a href="${esc(step.url)}" target="_blank" rel="noopener noreferrer">Open it again</a></div>`;
   const code =
@@ -613,6 +621,138 @@ const agentChipsOf = (a) => {
   return `<div class="chips">${chips}</div>`;
 };
 
+/** @param {AgentUsageLimit} limit */
+const windowLabelOf = (limit) => {
+  if (limit.kind === "weekly") {
+    return "weekly";
+  }
+  if (limit.kind === "monthly") {
+    return "monthly";
+  }
+  const mins = limit.windowDurationMins;
+  if (typeof mins === "number" && Number.isInteger(mins) && mins > 0) {
+    if (mins % 1440 === 0) {
+      const days = mins / 1440;
+      return days === 7 ? "weekly" : `${days}-day`;
+    }
+    if (mins % 60 === 0) {
+      return `${mins / 60}-hour`;
+    }
+    return `${mins}-minute`;
+  }
+  return limit.kind === "session" ? "session" : "usage";
+};
+
+/** Human-readable verified limit line naming the provider, window and local reset day/time. Pure.
+ * @param {Pick<AgentRow, "label" | "limit">} a
+ * @param {{ locale?: string, now?: Date, timeZone?: string }} [opts] */
+export const agentLimitSummaryOf = (a, opts = {}) => {
+  const { limit } = a;
+  if (limit === undefined) {
+    return "";
+  }
+  const windowLabel = windowLabelOf(limit);
+  const resetDate = new Date(limit.resetsAt);
+  if (Number.isNaN(resetDate.getTime())) {
+    return `${a.label} reached its ${windowLabel} limit.`;
+  }
+  const now = opts.now ?? new Date();
+  const tz = opts.timeZone !== undefined ? { timeZone: opts.timeZone } : {};
+  const dayKey = new Intl.DateTimeFormat("en-CA", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    ...tz,
+  });
+  const timeText = new Intl.DateTimeFormat(opts.locale, {
+    timeStyle: "short",
+    ...tz,
+  }).format(resetDate);
+  if (dayKey.format(resetDate) === dayKey.format(now)) {
+    return `${a.label} reached its ${windowLabel} limit. Resets today at ${timeText}.`;
+  }
+  const dayText = new Intl.DateTimeFormat(opts.locale, {
+    day: "numeric",
+    month: "short",
+    weekday: "short",
+    ...tz,
+  }).format(resetDate);
+  return `${a.label} reached its ${windowLabel} limit. Resets ${dayText} at ${timeText}.`;
+};
+
+/** Exact default backup model for an eligible account row, or its first available model.
+ * @param {AgentRow | undefined} a */
+export const defaultBackupModelOf = (a) => {
+  const models = a?.backupModels ?? [];
+  return models.find((m) => m.isDefault === true) ?? models.at(0);
+};
+
+/** @param {AgentRow[]} rows */
+const agentBackupTileOf = (rows) => {
+  const eligible = rows.filter(
+    (a) => Array.isArray(a.backupModels) && a.backupModels.length > 0
+  );
+  const current = rows.find(
+    (a) => typeof a.backupModel === "string" && a.backupModel !== ""
+  );
+  const draft = AGENTS.backupDraft;
+  const signingIn = AGENTS.signIn !== undefined;
+  if (draft !== undefined && !signingIn) {
+    const account = eligible.find((a) => a.instanceId === draft.instanceId);
+    const model = account?.backupModels?.find((m) => m.id === draft.model);
+    if (draft.confirming && account !== undefined && model !== undefined) {
+      return `<div class="tile"><div class="kv"><span>Backup account</span><b>${esc(account.label)} · ${esc(model.name)}</b></div><div class="say">Use ${esc(account.label)} · ${esc(model.name)} as your backup agent account?</div><div class="say">When your default account reaches a verified usage limit, Life may send conversation context to this account and use its plan allowance or paid usage for default agent turns. You can change or remove this backup at any time. Memory stays separate.</div><div class="chips"><button type="button" class="chip" data-agent-backup-confirm>Save backup</button><button type="button" class="chip" data-agent-backup-back>Back</button><button type="button" class="chip" data-agent-backup-cancel>Cancel</button></div></div>`;
+    }
+    const accountPills =
+      eligible.length > 0
+        ? `<h3 class="grp">Account</h3><div class="vals">${eligible
+            .map(
+              (a) =>
+                `<button type="button" class="val" data-agent-backup-account="${esc(a.instanceId)}" aria-pressed="${String(a.instanceId === draft.instanceId)}">${esc(a.label)}</button>`
+            )
+            .join("")}</div>`
+        : '<div class="say">Sign in to a ready agent account above to choose a backup.</div>';
+    const models = account?.backupModels ?? [];
+    const modelPills =
+      models.length > 0
+        ? `<h3 class="grp">Model</h3><div class="vals">${models
+            .map(
+              (m) =>
+                `<button type="button" class="val" data-agent-backup-model="${esc(m.id)}" aria-pressed="${String(m.id === draft.model)}">${esc(m.name)}</button>`
+            )
+            .join("")}</div>`
+        : "";
+    const nextChip =
+      account !== undefined && model !== undefined
+        ? '<button type="button" class="chip" data-agent-backup-review>Continue</button>'
+        : "";
+    return `<div class="tile"><div class="kv"><span>Backup account</span><b>Choose</b></div>${accountPills}${modelPills}<div class="chips">${nextChip}<button type="button" class="chip" data-agent-backup-cancel>Cancel</button></div></div>`;
+  }
+  if (current !== undefined && current.backupModel !== undefined) {
+    const modelName =
+      current.backupModels?.find((m) => m.id === current.backupModel)?.name ??
+      current.backupModel;
+    const isAvailable =
+      current.enabled &&
+      current.signedIn &&
+      current.ready &&
+      current.backupModels?.some((m) => m.id === current.backupModel) === true;
+    const statusLine = isAvailable
+      ? '<div class="say">Used only for new or continued default agent turns when your default account reaches a verified usage limit. Memory stays separate.</div>'
+      : '<div class="say flag">This backup is not ready right now, so Life will keep using your default account.</div>';
+    const chips = signingIn
+      ? ""
+      : `<div class="chips">${eligible.length > 0 ? '<button type="button" class="chip" data-agent-backup-open>Change backup</button>' : ""}<button type="button" class="chip" data-agent-backup-clear>Remove backup</button></div>`;
+    return `<div class="tile"><div class="kv"><span>Backup account</span><b>${esc(current.label)} · ${esc(modelName)}</b></div>${statusLine}${chips}</div>`;
+  }
+  const emptyAction = signingIn
+    ? ""
+    : eligible.length > 0
+      ? '<div class="chips"><button type="button" class="chip" data-agent-backup-open>Choose backup</button></div>'
+      : '<div class="say">Sign in to a ready agent account above to choose a backup.</div>';
+  return `<div class="tile"><div class="kv"><span>Backup account</span><b>None</b></div><div class="say">Optional. When your default account reaches a verified usage limit, Life can use a backup for default agent turns. Memory stays separate.</div>${emptyAction}</div>`;
+};
+
 /** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
 export function agentsPage() {
   const lead =
@@ -622,12 +762,12 @@ export function agentsPage() {
   }
   // The why sits in a block that is always there, so a refusal redraws it alone and never blanks what he typed.
   const rows = AGENTS.rows
-    .map(
-      (a) =>
-        `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`
-    )
+    .map((a) => {
+      const limitLine = agentLimitSummaryOf(a);
+      return `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${limitLine !== "" ? `<div class="say flag">${esc(limitLine)}</div>` : ""}${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`;
+    })
     .join("");
-  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${rows}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
+  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${rows}${agentBackupTileOf(AGENTS.rows)}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 export default null;

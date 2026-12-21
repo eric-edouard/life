@@ -1556,9 +1556,6 @@
     "life/no-silent-catch": {
       "count": 1
     },
-    "typescript/no-base-to-string": {
-      "count": 1
-    },
     "typescript/no-unsafe-return": {
       "count": 1
     },

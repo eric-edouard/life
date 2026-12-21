@@ -35,6 +35,8 @@ describe("the pin", () => {
       "0009-codex-primary-home.patch",
       "0010-prompt-suggestions-allowlist.patch",
       "0011-background-compaction-codex-only.patch",
+      "0012-resolve-model-selection.patch",
+      "0013-claude-browser-code.patch",
     ]);
   });
 

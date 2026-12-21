@@ -274,6 +274,35 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     #expect(restored.entries.first?.isInterrupted == true)
 }
 
+@MainActor @Test func aBlockedLimitHidesContinueWithoutAllowingRawRetryUntilRechecked() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    life.asked = { _ in
+        #"{"kind":"error","entry":12,"what":"Codex reached its 5-hour limit until today at 18:00.","code":"blocked"}"#
+    }
+    let askId = try #require(thread.ask("Check calendar", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .failed }
+    #expect(thread.entries.first?.isBlocked == true)
+    #expect(thread.entries.first?.isInterrupted == false)
+    #expect(thread.entries.first?.canAskAgain == false)
+    // Tapping a blocked bubble never replays raw words as a fresh ask.
+    thread.askAgain(askId, screen: MainSessionScreen())
+    #expect(life.askedRequests.withLock(\.count) == 1)
+    // History adopts isBlocked cleanly and unlocks Continue once refreshed with canContinue: true.
+    let blockedJson =
+        #"{"id":12,"at":"2026-03-01T10:00:00Z","words":"Check calendar","error":"Codex reached its 5-hour limit until today at 18:00.","isBlocked":true,"handed":[],"refs":[],"reactions":[]}"#
+    let blockedWire = try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(blockedJson.utf8))
+    thread.adopt([blockedWire])
+    #expect(thread.entries.first?.isBlocked == true && thread.entries.first?.isInterrupted == false)
+    #expect(
+        HeyLifeAsks.phase(of: blockedWire)
+            == .entryEnded(entry: 12, line: "Codex reached its 5-hour limit until today at 18:00.", canContinue: false))
+    let unlockedJson =
+        #"{"id":12,"at":"2026-03-01T10:00:00Z","words":"Check calendar","error":"Codex reached its 5-hour limit until today at 18:00. Continue to try again.","canContinue":true,"handed":[],"refs":[],"reactions":[]}"#
+    thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(unlockedJson.utf8))])
+    #expect(thread.entries.first?.isBlocked == false && thread.entries.first?.isInterrupted == true)
+}
+
 @MainActor @Test func deletionBeforeIdentityDropsLateReplyAndKeepsUnsentNeighbor() async throws {
     let life = FakeLife()
     let cache = ReadCache(directory: FileManager.default.temporaryDirectory.appending(path: "adopt-\(UUID())"))

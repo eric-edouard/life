@@ -79,6 +79,16 @@
       "file": "0011-background-compaction-codex-only.patch",
       "purpose": "The host-held setting backgroundCompactionDrivers (driver names, null for upstream default) scopes T3 background compaction to listed drivers only, so Life can enable Codex's safe in-turn async compaction without triggering Claude's untracked post-turn /compact copy that strips tool hooks and discards summaries on detach. Remove when upstream T3 supports per-driver background compaction.",
       "sha256": "f3d75c61f1577e3d22d40ee0602156096d021a466760a68f3457d2a43c929892"
+    },
+    {
+      "file": "0012-resolve-model-selection.patch",
+      "purpose": "Add the read-only server.resolveModelSelection RPC (AuthOrchestrationReadScope) over providerRegistry and serverSettings using T3's resolveNewThreadModelSelection and exhaustedUsageWindow, returning only safe limit facts and confirmed account limits while tracking failed-probe retention and per-window adapter confirmation (including same-value partial ticks) in provider-core so retained, expired, absent-reset, unavailable or unpermitted windows never trigger a switch while the backup keeps its unfiltered exhaustion check. Remove when upstream T3 exposes a read-only model-selection and confirmed-limit resolution RPC.",
+      "sha256": "0a075ec867f5c05297544ae51e800c895d8100d63739ad09b8f1c1d0d87324e9"
+    },
+    {
+      "file": "0013-claude-browser-code.patch",
+      "purpose": "Backport T3 03c7035230fe44714488ef5ba4df02edc3c1873e. Use the Claude CLI sign-in link and accept a browser code if a local callback is unavailable. Drop when the pin includes it.",
+      "sha256": "dacabd3a65288c41a7c6b5c03643fd70a753d711d19517e08a1eb653abd2ea07"
     }
   ],
   "production": {

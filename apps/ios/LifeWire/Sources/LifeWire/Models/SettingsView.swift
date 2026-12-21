@@ -104,6 +104,19 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public struct Choice: Decodable, Hashable, Sendable {
         public let label: String
         public let value: SettingValue
+        public let agent: AgentOption?
+
+        init(label: String, value: SettingValue, agent: AgentOption? = nil) {
+            (self.label, self.value, self.agent) = (label, value, agent)
+        }
+    }
+
+    public struct AgentOption: Decodable, Hashable, Sendable {
+        public let account: String
+        public let instanceId: String
+        public let model: String
+        public let modelId: String
+        public let effort: String?
     }
 
     /// A number's word ("days", "$"), Life's: before the number when `isBefore`.

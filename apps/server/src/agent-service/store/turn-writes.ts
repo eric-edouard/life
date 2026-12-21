@@ -70,6 +70,21 @@ export function rollbackUnbegunTurn(db: Database, turnId: number) {
   return true;
 }
 
+/** Record T3's destination on this claim without changing the agent's default or a settled turn. */
+export function recordClaimedModel(
+  db: Database,
+  turnId: number,
+  model: string
+) {
+  return (
+    runWrite(
+      db,
+      "update turn set model = ? where id = ? and begun_at is null and ended_at is null",
+      [model, turnId]
+    ).changes === 1
+  );
+}
+
 /** Stamps `begun_at` on turn `turnId`. */
 export const beginTurn = (db: Database, turnId: number, at: string) =>
   runWrite(

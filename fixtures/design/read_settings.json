@@ -1004,17 +1004,18 @@
       "default": "claude",
       "info": {
         "default": "Claude, matching Life's primary setup.",
-        "effect": "Switching providers changes which subscription or key runs future memory and chat turns immediately.",
+        "effect": "Changing this affects future memory work. Your choice for Ask Life and other agents stays the same.",
         "note": "Your selected provider reads the content from your enabled sources.",
-        "title": "Provider",
-        "what": "The AI service that builds your memory, powers Ask Life, and handles voice AI."
+        "title": "Memory provider",
+        "what": "The AI service Life uses to build your memory from the sources you turn on."
       },
       "isChanged": false,
       "key": "engine",
-      "label": "Provider",
+      "label": "Memory provider",
       "rules": ["leaves"],
       "section": "ai",
-      "value": "claude"
+      "value": "claude",
+      "caption": "Builds your memory. Choose who answers Ask Life in Agents."
     },
     {
       "control": {
@@ -1136,14 +1137,15 @@
         "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
         "note": "Agents send workspace and context data to the provider of the program you pick.",
         "title": "Agents run on",
-        "what": "The program, model and options new agents run on, picked from what your agent programs offer now."
+        "what": "The default provider, model and thinking effort for Ask Life and other agents. Your memory provider stays separate."
       },
       "isChanged": false,
       "key": "agentService.defaultSelection",
       "label": "Agents run on",
       "rules": ["leaves"],
       "section": "agents",
-      "value": null
+      "value": null,
+      "caption": "For Ask Life and other agents unless you choose a different model for them."
     },
     {
       "caption": "Optional. Ask Life follows Agents run on unless you choose a different model here.",

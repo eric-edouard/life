@@ -4,7 +4,7 @@ import { currentAssignmentOf } from "../../agent-service-reads/agent-service-rea
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";
-import { OWNER_REQUEST_ANSWERED } from "../../events/events";
+import { ASK_TOLD, OWNER_REQUEST_ANSWERED } from "../../events/events";
 import {
   advance,
   ahead,
@@ -199,4 +199,49 @@ test("W11e: a Matter's retries that began and failed still release it", async ()
     .get(asg);
   expect(row?.closed_at).not.toBeNull();
   expect(row?.outcome).toBe("failed: released compute without default timer");
+});
+
+test("worker usage_limit failure reports provider limit and local reset without leaking raw errors", async () => {
+  const { agentService, fake, queue, seed, waiting } = setup();
+  const id = await waiting();
+  const asg = asgOf(agentService, id);
+  const entry = Number(
+    seed.run(
+      "insert into thread_entry (asked_at, words) values (?, 'Compare hotel rates')",
+      [clock().toISOString()]
+    ).lastInsertRowid
+  );
+  seed.run(
+    "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'research', ?)",
+    [entry, asg, clock().toISOString()]
+  );
+  seed.run("insert into cursor (name, value) values (?, ?)", [
+    `work:${entry}:${asg}`,
+    JSON.stringify({ ask: "ask_1" }),
+  ]);
+  queue(id, "ask_1", ASK_TOLD);
+  advance(10 * MIN);
+  const resetAt = new Date(clock().getTime() + 3 * HOUR).toISOString();
+  for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
+    advance(wait);
+    await wakeDue(agentService);
+    const ref = fake.said.at(-1)?.ref ?? "";
+    fake.exit(ref, false, {
+      failure: "provider",
+      providerFailure: "usage_limit",
+      providerUsage: {
+        limit: { kind: "session", resetsAt: resetAt, windowDurationMins: 300 },
+        provider: "Codex",
+      },
+      why: "private-token-123 quota exhausted",
+    });
+    await Bun.sleep(5);
+  }
+  const reply = agentService.db
+    .query<{ answer: string | null }, [number]>(
+      "select answer from thread_entry where follows = ?"
+    )
+    .get(entry);
+  expect(reply?.answer).toContain("Codex reached its 5-hour limit until");
+  expect(reply?.answer).not.toContain("private-token-123");
 });

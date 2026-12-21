@@ -212,4 +212,115 @@ internal struct AIAccountsRenderedUITests {
             if ready() { break }
         }
     }
+
+    @Test("rendered-ai-accounts-limit-and-confirmed-backup")
+    internal func renderedAIAccountsShowsLimitSeparatelyAndConfirmsBackup() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.ai-backup.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+
+        var backupModel: String?
+        var providerInputs: [String] = []
+        let rowsJSON: () -> String = {
+            let backupField = backupModel.map { #","backupModel":"\#($0)""# } ?? ""
+            return """
+                [
+                  {"instanceId":"codex","label":"Codex","enabled":true,"ready":true,"signedIn":true,\
+                "account":"primary@example.test",\
+                "limit":{"kind":"session","windowDurationMins":300,"resetsAt":"2026-12-22T01:30:00Z"},\
+                "backupModels":[{"id":"gpt-6.3-astra","name":"GPT-6.3-Astra","isDefault":true}],\
+                "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false},
+                  {"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":true,"signedIn":true,\
+                "account":"backup@example.test"\(backupField),\
+                "backupModels":[{"id":"claude-opus-5-5","name":"Claude Opus 5.5","isDefault":true},\
+                {"id":"claude-sonnet-5-5","name":"Claude Sonnet 5.5"}],\
+                "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}
+                ]
+                """
+        }
+
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            sleep: { duration in try await Task.sleep(for: duration >= .seconds(1) ? .seconds(60) : duration) },
+            run: { args, input in
+                if args == ["agent-service", "providers"] {
+                    if let input {
+                        providerInputs.append(input)
+                        if input.contains(#""op":"set-backup""#), input.contains(#""confirmed":true"#) {
+                            backupModel = "claude-sonnet-5-5"
+                        } else if input.contains(#""op":"clear-backup""#) {
+                            backupModel = nil
+                        }
+                    }
+                    return (0, rowsJSON(), "")
+                }
+                return Self.replyFor(args: args, scope: "separate\n")
+            })
+
+        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
+        defer { setup.pause() }
+        await setup.refresh()
+        await setup.readSettings(refreshVoice: false)
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await pumpUntil(hosting) { setup.agents != nil }
+
+        let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(initialText.contains("Signed in as primary@example.test"))
+        #expect(initialText.contains("Codex reached its 5-hour limit. Resets "))
+        #expect(initialText.contains("Backup account"))
+        #expect(initialText.contains("None"))
+
+        let chooseButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Choose backup", in: hosting))
+        #expect(chooseButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+
+        let claudePill: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Claude", in: hosting))
+        #expect(claudePill.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+
+        let sonnetPill: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Claude Sonnet 5.5", in: hosting))
+        #expect(sonnetPill.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+
+        // Picking an account and model never writes before explicit confirmation.
+        #expect(!providerInputs.contains { $0.contains("set-backup") })
+
+        let continueButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Continue", in: hosting))
+        #expect(continueButton.accessibilityPerformPress?() == true)
+        await RenderedSetupHarness.pump(hosting)
+
+        let confirmText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(confirmText.contains("Use Claude · Claude Sonnet 5.5 as your backup agent account?"))
+        #expect(confirmText.contains("conversation context"))
+        #expect(confirmText.contains("plan allowance or paid usage"))
+        #expect(confirmText.contains("Memory stays separate"))
+        #expect(!providerInputs.contains { $0.contains("set-backup") })
+
+        let saveButton: AnyObject = try #require(RenderedSetupHarness.findButton(named: "Save backup", in: hosting))
+        #expect(saveButton.accessibilityPerformPress?() == true)
+        await pumpUntil(hosting) { setup.agents?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel != nil }
+        #expect(providerInputs.contains { $0.contains(#""op":"set-backup""#) && $0.contains(#""confirmed":true"#) })
+        let savedText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(savedText.contains("Claude · Claude Sonnet 5.5"))
+
+        let removeBackup: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Remove backup", in: hosting))
+        #expect(removeBackup.accessibilityPerformPress?() == true)
+        await pumpUntil(hosting) { setup.agents?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel == nil }
+        #expect(providerInputs.contains { $0.contains(#""op":"clear-backup""#) })
+    }
 }

@@ -172,7 +172,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   `wakes/agent-service-polls.ts` queues what the polls read, and the tick (`agent-service/agent-service-cycle.ts`) is a table of its phases, each naming the phases it runs after (`TICK_PHASES`; `agent-service-cycle.test.ts` checks the order).
 - `agent-service/runtimes/` is the layer every runtime shares (the contract, the send guard, the agent tool server's keys,
   the start's instance check `runtime-for.ts`) and the one runtime on the embedded T3 for every instance it lists (an agent's
-  selection from T3's catalog, checked before each turn, `t3-catalog.ts`; no fallback) (`runtimes/t3/`: the client, the
+  selection from T3's catalog, checked before each turn, `t3-catalog.ts`. Only T3 may select a confirmed backup on an inherited Ask Life limit, via `t3-usage.ts`) (`runtimes/t3/`: the client, the
   run follower, the tool bridge and its claims, the catalog; the owner's ruling of 18 Dec 2026,
   above). They run on T3's own provider instances, which T3 sets up, signs in, installs and
   updates (the owner's direction of 19 Dec 2026: Life writes no instance of its own; his taps on setup's Agents page go through T3's own calls, `t3-provider-setup.ts`), on native homes: his instruction files,

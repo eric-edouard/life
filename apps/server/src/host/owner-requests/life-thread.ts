@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 
-import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
+import { readAgentChoices } from "../../agent-service-reads/agent-choices";
+import {
+  readAgentServiceStore,
+  selectionOf,
+} from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
@@ -61,8 +65,12 @@ import { readPeople } from "../../memory/people/read-people";
 import { readDraftShown } from "../../memory/reads/draft-shown";
 import { isInboxRequestForOwner } from "../../memory/reads/opening-part";
 import { threadEntryRefOf } from "../../memory/refs/refs";
-import { dayNow, readEventZone } from "../../memory/time/zone-store";
-import { isInterrupted, receiptOfStored } from "../../wire/main-session-wire";
+import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
+import type { UsageStatusContext } from "../../wire/main-session-wire";
+import {
+  presentThreadFailure,
+  receiptOfStored,
+} from "../../wire/main-session-wire";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -147,12 +155,22 @@ function enrichHanded(
   return out;
 }
 
+const usageContextAt = (now: Date): UsageStatusContext => ({
+  canSwitchBackup: !settings().agentService?.roleSelections?.main,
+  choices: readAgentChoices(),
+  currentInstanceId: selectionOf({ role: "main" })?.instanceId,
+  now,
+  timeZoneOf: zoneAt,
+});
+
 function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
   isHisPhone: boolean | undefined,
+  usageCtx: UsageStatusContext,
   matchedEntryId?: number
 ) {
+  const presented = presentThreadFailure(e.error, usageCtx);
   return {
     answer: e.answer,
     answeredAt: e.answered_at,
@@ -164,12 +182,13 @@ function wireThreadEntryOf(
         ? e.askKey
         : undefined,
     at: e.asked_at,
-    canContinue: isInterrupted(e.error) || undefined,
-    error: e.error,
+    canContinue: presented?.canContinue === true ? true : undefined,
+    error: presented?.text ?? null,
     files: e.files,
     follows: e.follows,
     handed: enrichHanded(e.handed, looks),
     id: e.id,
+    ...(presented?.isBlocked === true ? { isBlocked: true } : {}),
     kind: "entry" as const,
     memoryReceipt: receiptOfStored(e.acts),
     progress: e.progress ?? undefined,
@@ -402,10 +421,13 @@ async function readPushIdConversation(
     null
   );
   const looks = await matterLooks();
+  const usageCtx = usageContextAt(now);
   const found = matched.state === "ok" ? matched.value : null;
   const entryItems = (found?.entries ?? [])
     .filter((e) => !isGoneOf(gone, e))
-    .map((e) => wireThreadEntryOf(e, looks, isHisPhone, found?.matchedEntryId));
+    .map((e) =>
+      wireThreadEntryOf(e, looks, isHisPhone, usageCtx, found?.matchedEntryId)
+    );
   const version = answerVersionOf(
     JSON.stringify({
       items: entryItems,
@@ -492,6 +514,7 @@ function buildConversationItems({
   open,
   running,
   to,
+  usageCtx,
   visibleEntries,
 }: {
   before: string | undefined;
@@ -504,6 +527,7 @@ function buildConversationItems({
   open: ReadonlyMap<string, RequestForOwner>;
   running: ReadonlySet<string>;
   to: string;
+  usageCtx: UsageStatusContext;
   visibleEntries: readonly ThreadRow[];
 }) {
   const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
@@ -527,7 +551,9 @@ function buildConversationItems({
     };
   };
   return [
-    ...visibleEntries.map((e) => wireThreadEntryOf(e, looks, isHisPhone)),
+    ...visibleEntries.map((e) =>
+      wireThreadEntryOf(e, looks, isHisPhone, usageCtx)
+    ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
       return ownerRequest
@@ -634,6 +660,7 @@ export async function readLifeConversation(
     open,
     running,
     to,
+    usageCtx: usageContextAt(now),
     visibleEntries,
   });
   const opening = o.before

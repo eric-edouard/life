@@ -4,6 +4,7 @@ import {
   agentOf,
   MAIN_ASK,
   runtimeOf,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
@@ -57,6 +58,7 @@ import {
   screenKeyOf,
   turnsIn,
 } from "./main-session-turn-state";
+import type { AskFailure } from "./main-turn-end";
 import {
   askFailures,
   COULD_NOT_START,
@@ -74,7 +76,7 @@ import {
   recordTold,
 } from "./thread-entries";
 
-export { storedAnswerOf };
+export { storedAnswerOf } from "./stored-ask-answers";
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
 // One native session carries the conversation across asks, its runtime compacting it when it must. A missing session, or one
@@ -94,6 +96,8 @@ interface ActiveAsk {
   /** Its answer, once its turn is under way. */
   ended?: Promise<MainSessionAnswer>;
   entry: number;
+  /** Fixed diagnostic category independent of dynamic failure wording. */
+  failureCategory?: AskFailure;
   /** Settles once its turn is running (its `steer` set) or never will: what an ask during `opening` waits on. */
   launched?: PromiseWithResolvers<void>;
   /** Settles at its running turn's next step ended: when words its runtime refused are offered again. */
@@ -207,7 +211,10 @@ async function steerIntoTurn(
       // An answer of its own ends it at once; else it ends with the turn it went into.
       return await Promise.race([
         taken.answered.promise,
-        running.ended.then((ran) => steeredEnd(entry, ran, taken)),
+        running.ended.then((ran) => {
+          handle.failureCategory = sharedTurn.failureCategory;
+          return steeredEnd(entry, ran, taken);
+        }),
       ]);
     }
     if (!(opening || isWaiting)) {
@@ -285,7 +292,15 @@ const steeredEnd = (
         refs: [],
         text: "",
       }
-    : errorAnswerOf(entry, ran.what);
+    : errorAnswerOf(
+        entry,
+        ran.what,
+        ran.code === "blocked"
+          ? "blocked"
+          : ran.code === "interrupted"
+            ? "interrupted"
+            : null
+      );
 };
 
 /** Stores that end on entry `entry`, in the turn's own settlement; one answered on its own before (`answerFollowUp`) keeps that answer. */
@@ -293,7 +308,8 @@ const endFollowUp = (
   db: AgentService["db"],
   entry: number,
   ran: MainSessionAnswer,
-  followUp: FollowUp
+  followUp: FollowUp,
+  storedError?: string
 ): void => {
   if (!isEntryOpen(db, entry)) {
     return;
@@ -304,7 +320,7 @@ const endFollowUp = (
     answerEntry(db, entry, end);
     return;
   }
-  endEntryWith(db, entry, end.what, true);
+  endEntryWith(db, entry, storedError ?? end.what, true);
   owePushIfAway(db, entry, "thread.failed");
 };
 
@@ -459,13 +475,22 @@ async function answerNow(
           }
         },
         prepareSettleInTx: async (end, isOwnFailure) => {
+          const ranModel =
+            claimedTurn === undefined
+              ? undefined
+              : turnOf(db, claimedTurn)?.model;
+          const ranInstanceId =
+            ranModel?.includes(":") === true
+              ? ranModel.slice(0, ranModel.indexOf(":"))
+              : a.runtime;
           const settled = await settleMainSessionAnswer(
             end,
             heard,
             state,
             entry,
             isOwnFailure && !turnState.isDispatched,
-            handle.abort.signal.aborted
+            handle.abort.signal.aborted,
+            ranInstanceId
           );
           recordMainTurnSpan(
             "main-session.turn.settle",
@@ -476,6 +501,7 @@ async function answerNow(
             settled.answer.kind === "reply"
           );
           turnState.answer = settled.answer;
+          handle.failureCategory = settled.failure;
           const kind =
             settled.answer.kind === "reply"
               ? "thread.answered"
@@ -488,7 +514,13 @@ async function answerNow(
             }
             owePushIfAway(txDb, entry, kind);
             for (const [id, followUp] of state.followUps) {
-              endFollowUp(txDb, id, settled.answer, followUp);
+              endFollowUp(
+                txDb,
+                id,
+                settled.answer,
+                followUp,
+                settled.storedError
+              );
             }
           };
         },
@@ -764,7 +796,9 @@ export function askLife(
       handle.phase = "settled";
       // Privacy: one category per new failed ask to PostHog EU under Share error reports. Replays return above.
       const failure =
-        answered.kind === "error" ? askFailures.get(answered.what) : undefined;
+        answered.kind === "error"
+          ? (handle.failureCategory ?? askFailures.get(answered.what))
+          : undefined;
       if (failure !== undefined) {
         reportToDeveloper(LIFE_STATE_DIR, failure, received);
       }

@@ -20,11 +20,14 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { settings } from "../../core/settings";
+import { zoneAt } from "../../memory/time/zone-store";
 import type { TurnOutcome } from "../../records/registered-agent";
 import {
   COULD_NOT_FINISH,
   CUT_BY_RESTART,
   NO_ANSWER,
+  presentWorkerLimitFailure,
+  RUN_FAILURE,
 } from "../../wire/main-session-wire";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { stopOpenRun } from "../assignments/assignment-writes";
@@ -314,13 +317,39 @@ const reportNoResult = (
   deliverHandedWork(db, assignment, { isFailure: true, refs: [], text });
 };
 
+/** Safe user-facing failure line for a worker's provider error (never exposes raw provider prose). */
+function workerFailureLineOf(end: RunEnd): string | undefined {
+  if (end.failure !== "provider") {
+    return undefined;
+  }
+  if (
+    end.providerFailure === "usage_limit" &&
+    (end.providerUsage !== undefined || end.providerResetAt !== undefined)
+  ) {
+    return presentWorkerLimitFailure(
+      {
+        limit: end.providerUsage?.limit,
+        provider: end.providerUsage?.provider ?? "AI provider",
+        resetAt: end.providerResetAt,
+      },
+      { timeZoneOf: zoneAt }
+    );
+  }
+  return RUN_FAILURE[end.providerFailure ?? "provider"];
+}
+
 /**
  * After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a
  * renewal timer. A Matter's run of failures where no turn began (its runtime never started it) is not the agent's: the
  * assignment stays open on its own wait and watch, untouched (a default wait would silence it in requests-only mode),
  * tried again once its next wake comes due (`nextWakeOf`'s floor after spent retries).
  */
-function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
+function afterFailure(
+  { db }: AgentService,
+  a: AgentRow,
+  s: AssignmentRow,
+  providerLine?: string
+) {
   const turns = lastTurns(db, s.id);
   const failures = failuresOf(turns);
   if (isWaiting(a, s) && failures >= MAX_HANDED) {
@@ -330,7 +359,7 @@ function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
     ) {
       return;
     }
-    reportNoResult(db, s.id, KEPT_FAILING);
+    reportNoResult(db, s.id, providerLine ?? KEPT_FAILING);
     if (s.matter_id !== null) {
       closeOpenAssignment(db, s.id, {
         outcome: "failed: released compute without default timer",
@@ -507,6 +536,7 @@ export async function settleAgentTurn(
   let isNotStarted = false;
   let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
+    const providerLine = workerFailureLineOf(end);
     closed = db.transaction(() => {
       const ok = closeTurnInTx(db, t, "failed", { options, usage });
       isNotStarted =
@@ -514,10 +544,13 @@ export async function settleAgentTurn(
         endNotStarted(
           agentService,
           t,
-          end.why ?? "its first turn ended before it began"
+          providerLine ?? end.why ?? "its first turn ended before it began"
         );
+      if (isNotStarted && providerLine !== undefined) {
+        reportNoResult(db, s.id, providerLine);
+      }
       if (ok && !isNotStarted) {
-        afterFailure(agentService, a, s);
+        afterFailure(agentService, a, s, providerLine);
       }
       return ok;
     })();

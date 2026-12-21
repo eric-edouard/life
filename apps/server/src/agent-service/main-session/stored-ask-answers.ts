@@ -13,9 +13,11 @@ import {
   CUT_BY_RESTART,
   errorAnswerOf,
   NO_ANSWER,
+  presentThreadFailure,
 } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import type { Ask } from "./main-session-prompt";
+import { usageContextOf } from "./main-turn-end";
 import { askEntryOf } from "./thread-entries";
 
 const StringList = z.array(z.string());
@@ -46,15 +48,26 @@ export function storedAnswerOf(
   ) {
     return { kind: "error", what: "Not done: this key asked other words." };
   }
+  const errorAnswer = (raw: string) => {
+    const presented = presentThreadFailure(raw, usageContextOf());
+    const text = presented?.text ?? raw;
+    const code =
+      presented?.isBlocked === true
+        ? "blocked"
+        : presented?.canContinue === true
+          ? "interrupted"
+          : null;
+    return errorAnswerOf(e.id, text, code);
+  };
   if (e.answered_at === null || e.answered_at === "") {
     // A non-null `turn_id` means a turn was claimed and never proven unstarted: never auto-replay a possibly dispatched ask.
     if (e.turn_id !== null) {
-      return errorAnswerOf(e.id, e.error ?? CUT_BY_RESTART);
+      return errorAnswer(e.error ?? CUT_BY_RESTART);
     }
     return { entry: e.id };
   }
   return e.answer === null
-    ? errorAnswerOf(e.id, e.error ?? NO_ANSWER)
+    ? errorAnswer(e.error ?? NO_ANSWER)
     : {
         acts: [],
         entry: e.id,

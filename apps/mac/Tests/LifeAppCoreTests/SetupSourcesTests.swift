@@ -288,6 +288,26 @@ import Testing
         #expect(setup.agentSignIn == nil && r.activations == 2)
     }
 
+    @Test("A delayed browser link from a previous sign-in cannot take over a new attempt")
+    func staleSignInLink() async throws {
+        let r = try Replay(started: true, paired: true)
+        let setup = r.setup(step: .agents)
+        defer { r.supervisor.stop(); setup.pause() }
+        r.replies["agent-service providers"] = (0, #"{"phase":"starting","flowId":"new"}"#, "")
+        await setup.signInAgent("alpha")
+        r.replies["agent-service providers"] = (
+            0, #"{"phase":"waiting","flowId":"old","url":"https://example.test/stale"}"#, ""
+        )
+        let reads = r.ran.count
+        r.holdRun = { _ in
+            if r.ran.count >= reads + 2 { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+        await Task { await setup.followAgents() }.value
+        #expect(r.ran.count >= reads + 2)
+        #expect(setup.agentSignIn?.step.flowId == "new")
+        #expect(setup.agentSignIn?.step.url == nil)
+    }
+
     @Test("Local status timeout is bounded well below URLSession default 60s")
     func boundedLocalStatusTimeout() {
         #expect(Status.localTimeout == 10)

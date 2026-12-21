@@ -118,6 +118,32 @@ public struct SetupCatalog: Codable, Equatable, Sendable {
 /// One agent account on the embedded T3 (`life agent-service providers`, `t3-provider-setup.ts`'s `ProviderRow`): T3's
 /// words for it and what T3 says can be done with it now. Life names no provider: what it can do is T3's.
 public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {
+    /// One exact model T3 offers on an eligible account that may be chosen as backup.
+    public struct BackupModel: Decodable, Identifiable, Sendable, Equatable {
+        public let id: String
+        public let name: String
+        public let isDefault: Bool?
+
+        public init(id: String, name: String, isDefault: Bool? = nil) {
+            self.id = id
+            self.name = name
+            self.isDefault = isDefault
+        }
+    }
+
+    /// Verified usage window currently blocking this account, reported by T3 (`readT3Usage`).
+    public struct UsageLimit: Decodable, Sendable, Equatable {
+        public let kind: String
+        public let resetsAt: String
+        public let windowDurationMins: Int?
+
+        public init(kind: String, resetsAt: String, windowDurationMins: Int? = nil) {
+            self.kind = kind
+            self.resetsAt = resetsAt
+            self.windowDurationMins = windowDurationMins
+        }
+    }
+
     public let instanceId: String
     public let label: String
     public let enabled: Bool
@@ -125,6 +151,9 @@ public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {
     public let signedIn: Bool
     public let account: String?
     public let note: String?
+    public let limit: UsageLimit?
+    public let backupModel: String?
+    public let backupModels: [BackupModel]?
     /// T3 can add another account of this one's provider, with its own sign-in.
     public let canAddAccount: Bool
     public let canInstall: Bool
@@ -142,17 +171,22 @@ public struct AgentAccount: Decodable, Identifiable, Sendable, Equatable {
 public struct ProvidersAsk: Encodable, Sendable, Equatable {
     public let op: String
     public var instanceId: String?
+    public var model: String?
+    public var confirmed: Bool?
     public var flowId: String?
     public var interactionId: String?
     public var values: [String: String]?
     public var callback: String?
 
     public init(
-        _ op: String, instanceId: String? = nil, flowId: String? = nil, interactionId: String? = nil,
+        _ op: String, instanceId: String? = nil, model: String? = nil, confirmed: Bool? = nil,
+        flowId: String? = nil, interactionId: String? = nil,
         values: [String: String]? = nil, callback: String? = nil
     ) {
         self.op = op
         self.instanceId = instanceId
+        self.model = model
+        self.confirmed = confirmed
         self.flowId = flowId
         self.interactionId = interactionId
         self.values = values

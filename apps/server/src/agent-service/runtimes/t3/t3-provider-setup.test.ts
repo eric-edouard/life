@@ -1,7 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
+import * as reporting from "../../../core/developer-reporting";
 import type { ProviderSetupClient } from "./t3-provider-setup";
 import {
+  ProviderSetupAsk,
   providerRowsOf,
   runProviderSetup,
   signInStepOf,
@@ -182,6 +184,37 @@ describe("provider rows", () => {
     expect(row).toMatchObject({ canInstall: false, note: "Downloading 40%" });
   });
 
+  test("account access, update progress and limited compatibility stay distinct", () => {
+    const rows = providerRowsOf({
+      providers: ["queued", "running", "failed", "succeeded", "idle"].map(
+        (status) =>
+          provider({
+            auth: { status: "authenticated" },
+            instanceId: status,
+            updateState: {
+              status,
+              startedAt: "2020-01-01T00:00:00Z",
+              message: "private version details",
+            },
+            message: "model-specific version details",
+            ...(status === "idle"
+              ? { compatibilityAdvisory: { status: "graceful" } }
+              : {}),
+          })
+      ),
+    });
+    expect(
+      rows.every(
+        (r) => r.signedIn && r.note?.includes("version details") !== true
+      )
+    ).toBe(true);
+    expect(rows[0]?.note).toContain("queued");
+    expect(rows[1]?.note).toMatch(/Updating the provider software .+ min/);
+    expect(rows[2]?.note).toContain("couldn’t confirm");
+    expect(rows[3]?.note).toContain("up to date");
+    expect(rows[4]?.note).toContain("Some features");
+  });
+
   test("no update to a version T3 marks broken, nor while one runs; T3's line stays beside a signed-in account", () => {
     const behind = {
       auth: { canLogout: true, status: "authenticated" },
@@ -205,7 +238,8 @@ describe("provider rows", () => {
       ],
     });
     expect(rows.map((r) => r.canUpdate)).toEqual([false, false]);
-    expect(rows[1]).toMatchObject({ note: "Updating", signedIn: true });
+    expect(rows[1]?.note).toContain("Keep Life open");
+    expect(rows[1]?.signedIn).toBe(true);
   });
 });
 
@@ -458,6 +492,7 @@ describe("updating", () => {
       "server.getConfig",
       "provider.addAccount",
       "server.getConfig",
+      "server.resolveModelSelection",
     ]);
     expect(t3.calls[1]?.payload).toEqual({ instanceId: "beta_2" });
   });
@@ -480,6 +515,7 @@ describe("updating", () => {
       "server.getConfig",
       "server.updateSettings",
       "server.getConfig",
+      "server.resolveModelSelection",
     ]);
     expect(t3.calls[1]?.payload).toEqual({
       patch: {},
@@ -503,4 +539,354 @@ describe("updating", () => {
       tag: "provider.install.start",
     });
   });
+});
+
+describe("usage limits and confirmed backup controls", () => {
+  const readyConfig = (extraSettings: Record<string, unknown> = {}) => ({
+    providers: [
+      provider({
+        auth: {
+          canLogout: true,
+          email: "primary@example.test",
+          status: "authenticated",
+        },
+        displayName: "Alpha",
+        driver: "alpha",
+        hostHooks: {
+          hostInstructions: true,
+          personalConfigOff: true,
+          toolHooks: true,
+        },
+        instanceId: "alpha",
+        models: [
+          { isDefault: true, name: "Alpha Pro", slug: "alpha-pro" },
+          { name: "Alpha Fast", slug: "alpha-fast" },
+        ],
+      }),
+      provider({
+        auth: {
+          canLogout: true,
+          email: "backup@example.test",
+          status: "authenticated",
+        },
+        displayName: "Beta work",
+        driver: "beta",
+        hostHooks: {
+          hostInstructions: true,
+          personalConfigOff: true,
+          toolHooks: true,
+        },
+        instanceId: "beta_2",
+        models: [
+          { isDefault: true, name: "Beta Opus", slug: "beta-opus" },
+          { name: "Beta Sonnet", slug: "beta-sonnet" },
+        ],
+      }),
+      provider({
+        auth: { status: "unauthenticated" },
+        displayName: "Gamma",
+        driver: "gamma",
+        hostHooks: {
+          hostInstructions: true,
+          personalConfigOff: true,
+          toolHooks: true,
+        },
+        instanceId: "gamma",
+        models: [{ isDefault: true, name: "Gamma One", slug: "gamma-one" }],
+      }),
+    ],
+    settings: {
+      hostedWebSearchOffThreads: ["life-reads-"],
+      personalHooksAndPlugins: false,
+      toolHooks: [{ command: ["guard"] }],
+      ...extraSettings,
+    },
+  });
+
+  test("annotates rows with verified limits, current backup, and exact available catalog models while keeping signed-in state separate", async () => {
+    const t3 = fakeT3({
+      "server.getConfig": readyConfig(),
+      "server.resolveModelSelection": {
+        accounts: [
+          {
+            instanceId: "alpha",
+            limit: {
+              kind: "session",
+              resetsAt: "2026-12-22T01:30:00Z",
+              windowDurationMins: 300,
+            },
+          },
+          { instanceId: "beta_2" },
+        ],
+        backup: { instanceId: "beta_2", model: "beta-sonnet" },
+        selection: { instanceId: "beta_2", model: "beta-sonnet" },
+      },
+    });
+    const rows = await runProviderSetup(t3.client, { op: "list" });
+    expect(rows).toMatchObject([
+      {
+        account: "primary@example.test",
+        backupModels: [
+          { id: "alpha-pro", isDefault: true, name: "Alpha Pro" },
+          { id: "alpha-fast", name: "Alpha Fast" },
+        ],
+        instanceId: "alpha",
+        limit: {
+          kind: "session",
+          resetsAt: "2026-12-22T01:30:00Z",
+          windowDurationMins: 300,
+        },
+        signedIn: true,
+      },
+      {
+        account: "backup@example.test",
+        backupModel: "beta-sonnet",
+        backupModels: [
+          { id: "beta-opus", isDefault: true, name: "Beta Opus" },
+          { id: "beta-sonnet", name: "Beta Sonnet" },
+        ],
+        instanceId: "beta_2",
+        signedIn: true,
+      },
+      {
+        instanceId: "gamma",
+        signedIn: false,
+      },
+    ]);
+    if (!Array.isArray(rows)) throw new Error("expected account rows");
+    expect(rows[0]?.backupModel).toBeUndefined();
+    expect(rows[1]?.limit).toBeUndefined();
+    expect(rows[2]?.backupModels).toBeUndefined();
+  });
+
+  test("missing or failing usage read never blocks basic setup and preserves backup from server.getConfig", async () => {
+    const t3 = fakeT3({
+      "server.getConfig": readyConfig({
+        fallbackModelSelection: { instanceId: "beta_2", model: "beta-opus" },
+      }),
+    });
+    t3.client.rpc = (tag, payload) => {
+      t3.calls.push({ payload, tag });
+      if (tag === "server.resolveModelSelection") {
+        return Promise.reject(new Error("method not found"));
+      }
+      return Promise.resolve(
+        tag === "server.getConfig"
+          ? readyConfig({
+              fallbackModelSelection: {
+                instanceId: "beta_2",
+                model: "beta-opus",
+              },
+            })
+          : {}
+      );
+    };
+    const rows = await runProviderSetup(t3.client, { op: "list" });
+    expect(Array.isArray(rows)).toBe(true);
+    if (!Array.isArray(rows)) throw new Error("expected account rows");
+    expect(rows[0]?.limit).toBeUndefined();
+    expect(rows[1]?.backupModel).toBe("beta-opus");
+    expect(rows[1]?.backupModels).toEqual([
+      { id: "beta-opus", isDefault: true, name: "Beta Opus" },
+      { id: "beta-sonnet", name: "Beta Sonnet" },
+    ]);
+  });
+
+  test("set-backup requires explicit confirmation, checks T3 catalog via requireT3Selection, and writes fallbackModelSelection only", async () => {
+    expect(
+      ProviderSetupAsk.safeParse({
+        instanceId: "beta_2",
+        model: "beta-sonnet",
+        op: "set-backup",
+      }).success
+    ).toBe(false);
+    expect(
+      ProviderSetupAsk.safeParse({
+        confirmed: false,
+        instanceId: "beta_2",
+        model: "beta-sonnet",
+        op: "set-backup",
+      }).success
+    ).toBe(false);
+
+    const t3 = fakeT3({ "server.getConfig": readyConfig() });
+    await runProviderSetup(t3.client, {
+      confirmed: true,
+      instanceId: "beta_2",
+      model: "beta-sonnet",
+      op: "set-backup",
+    });
+    expect(t3.calls.find((c) => c.tag === "server.updateSettings")).toEqual({
+      payload: {
+        patch: {
+          fallbackModelSelection: {
+            instanceId: "beta_2",
+            model: "beta-sonnet",
+          },
+        },
+      },
+      tag: "server.updateSettings",
+    });
+  });
+
+  test("set-backup refuses an unavailable model or signed-out account before any T3 write", async () => {
+    const badModel = fakeT3({ "server.getConfig": readyConfig() });
+    await expect(
+      runProviderSetup(badModel.client, {
+        confirmed: true,
+        instanceId: "beta_2",
+        model: "made-up-model",
+        op: "set-backup",
+      })
+    ).rejects.toThrow("no longer offers made-up-model");
+    expect(badModel.calls.map((c) => c.tag)).toEqual(["server.getConfig"]);
+
+    const signedOut = fakeT3({ "server.getConfig": readyConfig() });
+    await expect(
+      runProviderSetup(signedOut.client, {
+        confirmed: true,
+        instanceId: "gamma",
+        model: "gamma-one",
+        op: "set-backup",
+      })
+    ).rejects.toThrow("can't run agents on T3 now");
+    expect(signedOut.calls.map((c) => c.tag)).toEqual(["server.getConfig"]);
+  });
+
+  test("clear-backup writes fallbackModelSelection: null only, and remove-account clears backup if removing the backup account", async () => {
+    const clear = fakeT3({ "server.getConfig": readyConfig() });
+    await runProviderSetup(clear.client, { op: "clear-backup" });
+    expect(clear.calls.find((c) => c.tag === "server.updateSettings")).toEqual({
+      payload: { patch: { fallbackModelSelection: null } },
+      tag: "server.updateSettings",
+    });
+
+    const removeBackup = fakeT3({
+      "server.getConfig": readyConfig({
+        fallbackModelSelection: { instanceId: "beta_2", model: "beta-opus" },
+      }),
+    });
+    await runProviderSetup(removeBackup.client, {
+      instanceId: "beta_2",
+      op: "remove-account",
+    });
+    expect(
+      removeBackup.calls.find((c) => c.tag === "server.updateSettings")
+    ).toEqual({
+      payload: {
+        patch: { fallbackModelSelection: null },
+        providerInstanceMutation: { instanceId: "beta_2", operation: "remove" },
+      },
+      tag: "server.updateSettings",
+    });
+  });
+});
+
+test("setup reports only a new failed flow or terminal update once, never a repeated page read", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    const state = {
+      authorizationUrl: null,
+      flowId: "private-flow",
+      message: "private",
+      phase: "starting",
+    };
+    const failed = { ...state, phase: "failed" };
+    const current = {
+      providers: [
+        provider({
+          driver: "claudeAgent",
+          instanceId: "second",
+          updateState: {
+            startedAt: "2099-01-01T10:00:00Z",
+            status: "failed",
+            message: "private",
+          },
+        }),
+      ],
+    };
+    const { client } = fakeT3(
+      {
+        "provider.auth.start": state,
+        "server.getConfig": current,
+        "server.updateProvider": current,
+      },
+      {
+        "provider.auth.subscribe": [
+          failed,
+          { ...failed, flowId: "expired" },
+          failed,
+          failed,
+        ],
+      }
+    );
+    const check = () =>
+      runProviderSetup(client, { op: "sign-in-state", instanceId: "codex" });
+    await runProviderSetup(client, { op: "list" });
+    await check();
+    await runProviderSetup(client, { op: "sign-in", instanceId: "codex" });
+    await check();
+    expect(reports).not.toHaveBeenCalled();
+    await check();
+    await check();
+    await runProviderSetup(client, { op: "update", instanceId: "second" });
+    await runProviderSetup(client, { op: "list" });
+    await expect(
+      runProviderSetup(client, {
+        op: "set-backup",
+        instanceId: "second",
+        model: "unavailable",
+        confirmed: true,
+      })
+    ).rejects.toThrow();
+    expect(reports.mock.calls.map(([, event]) => event)).toEqual([
+      "provider_codex_sign_in_failed",
+      "provider_claude_update_failed",
+      "provider_claude_backup_failed",
+    ]);
+  } finally {
+    reports.mockRestore();
+  }
+});
+
+test("a cancelled sign-in or a success followed by a stale failure sends nothing", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    for (const phase of ["succeeded", "cancelled"]) {
+      const state = {
+        authorizationUrl: null,
+        flowId: "private-flow",
+        message: null,
+        phase: "starting",
+      };
+      const { client } = fakeT3(
+        {
+          "provider.auth.start": state,
+          "provider.auth.cancel": { ...state, phase },
+        },
+        {
+          "provider.auth.subscribe": [
+            ...(phase === "succeeded" ? [{ ...state, phase }] : []),
+            { ...state, phase: "failed" },
+          ],
+        }
+      );
+      const instanceId = "codex";
+      await runProviderSetup(client, { op: "sign-in", instanceId });
+      await runProviderSetup(
+        client,
+        phase === "cancelled"
+          ? { op: "cancel-sign-in", instanceId, flowId: state.flowId }
+          : { op: "sign-in-state", instanceId }
+      );
+      await runProviderSetup(client, { op: "sign-in-state", instanceId });
+    }
+    expect(reports).not.toHaveBeenCalled();
+  } finally {
+    reports.mockRestore();
+  }
 });

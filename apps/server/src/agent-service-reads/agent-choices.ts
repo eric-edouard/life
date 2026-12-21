@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
-import { InstanceId } from "../core/model-selection";
+import { InstanceId, ModelSelection } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
 
 // What the owner can pick his agents to run on: T3's ready, signed-in instances as its catalog lists them now
@@ -41,7 +41,21 @@ export const AgentChoice = z.object({
 });
 export type AgentChoice = z.infer<typeof AgentChoice>;
 
+/** Only the window T3 confirms is blocking work. No allowance calculations or account details. */
+export const UsageWindow = z.object({
+  kind: z.enum(["session", "weekly", "monthly", "other"]),
+  resetsAt: z.iso.datetime({ offset: true }),
+  windowDurationMins: z.number().int().positive().optional(),
+});
+export type UsageWindow = z.infer<typeof UsageWindow>;
+export const AccountUsage = z.object({
+  instanceId: InstanceId,
+  limit: UsageWindow.optional(),
+});
+
 export const AgentChoices = z.object({
+  accounts: z.array(AccountUsage).optional(),
+  backup: ModelSelection.nullable().optional(),
   at: z.iso.datetime(),
   instances: z.array(AgentChoice),
 });
@@ -52,6 +66,21 @@ export const readAgentChoices = (path = AGENT_CHOICES) => {
   const parsed = AgentChoices.safeParse(readJson(path));
   return parsed.success ? parsed.data : undefined;
 };
+
+/** Resolve secondary accounts by their T3 driver. Never derive a provider from a custom account label. */
+export function providerFamilyOf(
+  instanceId: string,
+  choices = readAgentChoices()
+) {
+  const driver =
+    choices?.instances.find((i) => i.instanceId === instanceId)?.driver ??
+    instanceId;
+  return driver === "codex"
+    ? "Codex"
+    : driver === "claudeAgent"
+      ? "Claude"
+      : "AI provider";
+}
 
 /** The words for selection `s` among `choices`: the instance's and model's names, its ids when T3 lists it no more. */
 export function selectionLabelOf(
@@ -68,10 +97,20 @@ export function selectionLabelOf(
 }
 
 /**
- * Every selection the owner can pick in one tap (his settings' pills): each instance's models, and per model each
+ * Keep T3’s display names separate for the phone’s dependent pickers. Each model offers each
  * value of its reasoning option when it has one (`role: "reasoning"`), labelled in T3's words.
  */
-export function selectionChoicesOf(choices: AgentChoices | undefined) {
+export function selectionChoicesOf(choices: AgentChoices | undefined): {
+  agent: {
+    account: string;
+    instanceId: string;
+    model: string;
+    modelId: string;
+    effort?: string;
+  };
+  label: string;
+  value: { instanceId: string; model: string; options?: SelectionOption[] };
+}[] {
   return (choices?.instances ?? []).flatMap((i) =>
     i.models.flatMap((m) => {
       const label = `${i.label} · ${m.name}`;
@@ -79,12 +118,19 @@ export function selectionChoicesOf(choices: AgentChoices | undefined) {
         (o) => o.role === "reasoning" && o.type === "select"
       );
       const base = { instanceId: i.instanceId, model: m.id };
+      const agent = {
+        account: i.label,
+        instanceId: i.instanceId,
+        model: m.name,
+        modelId: m.id,
+      };
       return reasoning?.values?.length
         ? reasoning.values.map((v) => ({
+            agent: { ...agent, effort: v.label },
             label: `${label} · ${v.label}`,
             value: { ...base, options: [{ id: reasoning.id, value: v.id }] },
           }))
-        : [{ label, value: base }];
+        : [{ agent, label, value: base }];
     })
   );
 }

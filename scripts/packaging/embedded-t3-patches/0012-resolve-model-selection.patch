@@ -1,0 +1,1272 @@
+diff --git a/apps/server/src/auth/RpcAuthorization.ts b/apps/server/src/auth/RpcAuthorization.ts
+index 4155305db..9cf1a3bcc 100644
+--- a/apps/server/src/auth/RpcAuthorization.ts
++++ b/apps/server/src/auth/RpcAuthorization.ts
+@@ -70,6 +70,7 @@ export const RPC_REQUIRED_SCOPES = {
+   [WS_METHODS.projectsMutate]: AuthOrchestrationOperateScope,
+   [WS_METHODS.serverProbe]: AuthOrchestrationReadScope,
+   [WS_METHODS.serverGetConfig]: AuthOrchestrationReadScope,
++  [WS_METHODS.serverResolveModelSelection]: AuthOrchestrationReadScope,
+   [WS_METHODS.serverGetNpmRelease]: AuthOrchestrationReadScope,
+   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
+   [WS_METHODS.serverUpdateProvider]: AuthProvidersManageScope,
+diff --git a/apps/server/src/observability/RpcInstrumentation.ts b/apps/server/src/observability/RpcInstrumentation.ts
+index f9b52292f..30384b275 100644
+--- a/apps/server/src/observability/RpcInstrumentation.ts
++++ b/apps/server/src/observability/RpcInstrumentation.ts
+@@ -38,6 +38,7 @@ const RPC_AGGREGATES = {
+   [WS_METHODS.projectsMutate]: "orchestration",
+   [WS_METHODS.serverProbe]: "server",
+   [WS_METHODS.serverGetConfig]: "server",
++  [WS_METHODS.serverResolveModelSelection]: "server",
+   [WS_METHODS.serverGetNpmRelease]: "server",
+   [WS_METHODS.serverRefreshProviders]: "server",
+   [WS_METHODS.toolsList]: "server",
+diff --git a/apps/server/src/provider/resolveModelSelection.test.ts b/apps/server/src/provider/resolveModelSelection.test.ts
+new file mode 100644
+index 000000000..d5e6a2a5e
+--- /dev/null
++++ b/apps/server/src/provider/resolveModelSelection.test.ts
+@@ -0,0 +1,555 @@
++import {
++  DEFAULT_SERVER_SETTINGS,
++  ProjectId,
++  ProviderDriverKind,
++  ProviderInstanceId,
++  type ServerProvider,
++  type ServerProviderUsageWindow,
++  type ServerSettings,
++} from "@t3tools/contracts";
++import {
++  applyUsageLimitsUpdate,
++  resolveUsageLimitsAfterProbe,
++} from "@t3tools/provider-core/server/usageLimits";
++import { describe, expect, it } from "vite-plus/test";
++
++import { resolveServerModelSelection } from "./resolveModelSelection.ts";
++
++const now = Date.parse("2026-12-21T12:10:00.000Z");
++const futureReset = "2026-12-21T15:00:00.000Z";
++const expiredReset = "2026-12-21T12:00:00.000Z";
++
++const sessionWindow: ServerProviderUsageWindow = {
++  id: "primary",
++  kind: "session",
++  label: "5-hour limit",
++  usedPercent: 100,
++  windowDurationMins: 300,
++  resetsAt: futureReset,
++};
++
++const weeklyWindow: ServerProviderUsageWindow = {
++  id: "secondary",
++  kind: "weekly",
++  label: "Weekly limit",
++  usedPercent: 25,
++  windowDurationMins: 10_080,
++  resetsAt: "2026-12-28T00:00:00.000Z",
++};
++
++const codexSelection = {
++  instanceId: ProviderInstanceId.make("codex"),
++  model: "gpt-5.4",
++};
++
++const claudeSelection = {
++  instanceId: ProviderInstanceId.make("claudeAgent"),
++  model: "claude-sonnet-4-6",
++};
++
++function makeProvider(overrides: Partial<ServerProvider> = {}): ServerProvider {
++  return {
++    instanceId: ProviderInstanceId.make("codex"),
++    driver: ProviderDriverKind.make("codex"),
++    enabled: true,
++    installed: true,
++    version: "1.0.0",
++    status: "ready",
++    auth: { status: "authenticated", email: "private@example.com", label: "Pro" },
++    checkedAt: "2026-12-21T12:00:00.000Z",
++    models: [],
++    slashCommands: [],
++    skills: [],
++    ...overrides,
++  };
++}
++
++function makeSettings(overrides: Partial<ServerSettings> = {}): ServerSettings {
++  return {
++    ...DEFAULT_SERVER_SETTINGS,
++    fallbackModelSelection: claudeSelection,
++    ...overrides,
++  };
++}
++
++describe("resolveServerModelSelection", () => {
++  it("returns null selection, backup and confirmed whole-account limits when primary is omitted", () => {
++    const codex = makeProvider({
++      usageLimits: {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [sessionWindow, weeklyWindow],
++      },
++    });
++    const claude = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++      usageLimits: {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [
++          {
++            id: "seven_day_opus",
++            kind: "weekly",
++            label: "Opus weekly",
++            usedPercent: 100,
++            windowDurationMins: 10_080,
++            resetsAt: futureReset,
++          },
++        ],
++      },
++    });
++
++    const result = resolveServerModelSelection({
++      request: {},
++      providers: [codex, claude],
++      settings: makeSettings(),
++      now,
++    });
++
++    expect(result).toEqual({
++      selection: null,
++      backup: claudeSelection,
++      accounts: [
++        {
++          instanceId: codex.instanceId,
++          limit: { kind: "session", windowDurationMins: 300, resetsAt: futureReset },
++        },
++        // Model-scoped exhaustion does not block the whole account.
++        { instanceId: claude.instanceId },
++      ],
++    });
++  });
++
++  it("switches to backup on confirmed exhaustion while still returning primary limit and no raw fields", () => {
++    const codex = makeProvider({
++      usageLimits: {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [sessionWindow],
++      },
++    });
++    const claude = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++    });
++
++    const result = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [codex, claude],
++      settings: makeSettings(),
++      now,
++    });
++
++    expect(result).toEqual({
++      selection: claudeSelection,
++      limit: { kind: "session", windowDurationMins: 300, resetsAt: futureReset },
++      backup: claudeSelection,
++      accounts: [
++        {
++          instanceId: codex.instanceId,
++          limit: { kind: "session", windowDurationMins: 300, resetsAt: futureReset },
++        },
++        { instanceId: claude.instanceId },
++      ],
++    });
++    expect(Object.keys(result.limit ?? {}).sort()).toEqual([
++      "kind",
++      "resetsAt",
++      "windowDurationMins",
++    ]);
++  });
++
++  it("preserves an explicit primary while reporting its confirmed limit", () => {
++    const codex = makeProvider({
++      usageLimits: {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [sessionWindow],
++      },
++    });
++    const claude = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++    });
++
++    const result = resolveServerModelSelection({
++      request: { primary: codexSelection, explicit: true },
++      providers: [codex, claude],
++      settings: makeSettings(),
++      now,
++    });
++
++    expect(result.selection).toEqual(codexSelection);
++    expect(result.limit).toEqual({
++      kind: "session",
++      windowDurationMins: 300,
++      resetsAt: futureReset,
++    });
++  });
++
++  it("does not switch on retained 100% after failed probe or sibling updates, but switches on same-value affected tick", () => {
++    const initialLimits = {
++      checkedAt: "2026-12-21T12:00:00.000Z",
++      windows: [{ ...sessionWindow }, { ...weeklyWindow }],
++    };
++    const retainedLimits = resolveUsageLimitsAfterProbe({
++      published: initialLimits,
++      probed: {
++        checkedAt: "2026-12-21T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    const claude = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++    });
++
++    // Retained 100% after failed probe -> no switch, no confirmed limit.
++    const afterFail = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [makeProvider({ usageLimits: retainedLimits }), claude],
++      settings: makeSettings(),
++      now,
++    });
++    expect(afterFail.selection).toEqual(codexSelection);
++    expect(afterFail.limit).toBeUndefined();
++    expect(afterFail.accounts[0]?.limit).toBeUndefined();
++
++    // Unrelated sibling update (same-value and changed) -> still no switch.
++    const afterSiblingSame = applyUsageLimitsUpdate({
++      previous: retainedLimits,
++      checkedAt: "2026-12-21T12:06:00.000Z",
++      update: { windows: [{ ...weeklyWindow }] },
++    });
++    expect(afterSiblingSame).toBe(retainedLimits);
++    const resSiblingSame = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [makeProvider({ usageLimits: afterSiblingSame }), claude],
++      settings: makeSettings(),
++      now,
++    });
++    expect(resSiblingSame.selection).toEqual(codexSelection);
++    expect(resSiblingSame.limit).toBeUndefined();
++
++    const afterSiblingChanged = applyUsageLimitsUpdate({
++      previous: afterSiblingSame,
++      checkedAt: "2026-12-21T12:07:00.000Z",
++      update: { windows: [{ ...weeklyWindow, usedPercent: 30 }] },
++    });
++    const resSiblingChanged = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [makeProvider({ usageLimits: afterSiblingChanged }), claude],
++      settings: makeSettings(),
++      now,
++    });
++    expect(resSiblingChanged.selection).toEqual(codexSelection);
++    expect(resSiblingChanged.limit).toBeUndefined();
++
++    // Repeated identical 100% reading of the affected window after failure -> switch!
++    const afterSameAffected = applyUsageLimitsUpdate({
++      previous: afterSiblingChanged,
++      checkedAt: "2026-12-21T12:08:00.000Z",
++      update: { windows: [{ ...sessionWindow }] },
++    });
++    expect(afterSameAffected).toBe(afterSiblingChanged);
++    const resSameAffected = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [makeProvider({ usageLimits: afterSameAffected }), claude],
++      settings: makeSettings(),
++      now,
++    });
++    expect(resSameAffected.selection).toEqual(claudeSelection);
++    expect(resSameAffected.limit).toEqual({
++      kind: "session",
++      windowDurationMins: 300,
++      resetsAt: futureReset,
++    });
++    expect(resSameAffected.accounts[0]?.limit).toEqual(resSameAffected.limit);
++  });
++
++  it("switches on fresh push with no preceding probe, and refuses expired/absent/no-permission windows", () => {
++    const claude = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++    });
++
++    const freshPush = applyUsageLimitsUpdate({
++      previous: undefined,
++      checkedAt: "2026-12-21T12:08:00.000Z",
++      update: { windows: [{ ...sessionWindow }] },
++    });
++    expect(
++      resolveServerModelSelection({
++        request: { primary: codexSelection },
++        providers: [makeProvider({ usageLimits: freshPush }), claude],
++        settings: makeSettings(),
++        now,
++      }).selection,
++    ).toEqual(claudeSelection);
++
++    for (const badLimits of [
++      { checkedAt: "2026-12-21T12:00:00.000Z", windows: [{ ...sessionWindow, resetsAt: expiredReset }] },
++      {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [{ id: "primary", kind: "session" as const, label: "5h", usedPercent: 100 }],
++      },
++      {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [sessionWindow],
++        needsUsageAccess: true as const,
++      },
++    ]) {
++      const res = resolveServerModelSelection({
++        request: { primary: codexSelection },
++        providers: [makeProvider({ usageLimits: badLimits }), claude],
++        settings: makeSettings(),
++        now,
++      });
++      expect(res.selection).toEqual(codexSelection);
++      expect(res.limit).toBeUndefined();
++    }
++  });
++
++  it("keeps the unfiltered backup exhaustion check and respects project overrides", () => {
++    const codex = makeProvider({
++      usageLimits: {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [sessionWindow],
++      },
++    });
++    // Backup has an unconfirmed retained 100% window: fail closed and do NOT switch to it.
++    const backupRetained = resolveUsageLimitsAfterProbe({
++      published: {
++        checkedAt: "2026-12-21T12:00:00.000Z",
++        windows: [{ ...sessionWindow, id: "five_hour" }],
++      },
++      probed: {
++        checkedAt: "2026-12-21T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    const backupLimited = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++      usageLimits: backupRetained,
++    });
++
++    const retainedBackupResult = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [codex, backupLimited],
++      settings: makeSettings(),
++      now,
++    });
++    expect(retainedBackupResult.selection).toEqual(codexSelection);
++    expect(retainedBackupResult.limit).toEqual({
++      kind: "session",
++      windowDurationMins: 300,
++      resetsAt: futureReset,
++    });
++    // Account status for backup still reflects confirmed-only limits (none confirmed).
++    expect(retainedBackupResult.accounts[1]?.limit).toBeUndefined();
++
++    // Project disables the backup instance -> stay on primary.
++    const projectId = ProjectId.make("proj_1");
++    const claudeReady = makeProvider({
++      instanceId: claudeSelection.instanceId,
++      driver: ProviderDriverKind.make("claudeAgent"),
++    });
++    const projectDisabledResult = resolveServerModelSelection({
++      request: { primary: codexSelection, projectId },
++      providers: [codex, claudeReady],
++      settings: makeSettings({
++        projectSettingsOverrides: {
++          [projectId]: {
++            providerInstances: {
++              [claudeSelection.instanceId]: { enabled: false },
++            },
++          },
++        },
++      }),
++      now,
++    });
++    expect(projectDisabledResult.selection).toEqual(codexSelection);
++
++    // Same-instance backup (e.g. Claude Opus -> Sonnet) still uses the unfiltered backup check.
++    const claudeOpus = { instanceId: claudeSelection.instanceId, model: "claude-opus-4-6" };
++    const opusConfirmedLimits = {
++      checkedAt: "2026-12-21T12:00:00.000Z",
++      windows: [
++        {
++          id: "five_hour",
++          kind: "session" as const,
++          label: "5h",
++          usedPercent: 100,
++          windowDurationMins: 300,
++          resetsAt: futureReset,
++        },
++        {
++          id: "seven_day_opus",
++          kind: "weekly" as const,
++          label: "Opus weekly",
++          usedPercent: 100,
++          windowDurationMins: 10_080,
++          resetsAt: futureReset,
++        },
++      ],
++    };
++    const afterProbeFail = resolveUsageLimitsAfterProbe({
++      published: opusConfirmedLimits,
++      probed: {
++        checkedAt: "2026-12-21T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    // Only seven_day_opus is confirmed after failure; five_hour stays unconfirmed-retained at 100%.
++    const afterOpusTick = applyUsageLimitsUpdate({
++      previous: afterProbeFail,
++      checkedAt: "2026-12-21T12:08:00.000Z",
++      update: { windows: [opusConfirmedLimits.windows[1]!] },
++    });
++    const sameInstanceResult = resolveServerModelSelection({
++      request: { primary: claudeOpus },
++      providers: [
++        makeProvider({
++          instanceId: claudeSelection.instanceId,
++          driver: ProviderDriverKind.make("claudeAgent"),
++          usageLimits: afterOpusTick,
++        }),
++      ],
++      settings: makeSettings({ fallbackModelSelection: claudeSelection }),
++      now,
++    });
++    // Primary (Opus) has confirmed seven_day_opus limit, but backup (Sonnet on same instance) sees
++    // the unfiltered retained five_hour 100% and refuses to switch.
++    expect(sameInstanceResult.selection).toEqual(claudeOpus);
++    expect(sameInstanceResult.limit).toEqual({
++      kind: "weekly",
++      windowDurationMins: 10_080,
++      resetsAt: futureReset,
++    });
++  });
++
++  it("handles same-driver backup, full refresh after failed probe, stale out-of-order probe and plan-window preservation", () => {
++    const codex2Selection = {
++      instanceId: ProviderInstanceId.make("codex_2"),
++      model: "gpt-5.4",
++    };
++    const initial = {
++      checkedAt: "2026-12-21T12:00:00.000Z",
++      windows: [{ ...sessionWindow }],
++    };
++    const retained = resolveUsageLimitsAfterProbe({
++      published: initial,
++      probed: {
++        checkedAt: "2026-12-21T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    const codex2 = makeProvider({ instanceId: codex2Selection.instanceId });
++    const secondSettings = makeSettings({
++      fallbackModelSelection: codex2Selection,
++      providerInstances: { [codex2Selection.instanceId]: { driver: codex2.driver, enabled: true } },
++    });
++
++    // Stale probe timestamped before the failure cannot confirm.
++    const staleFullProbe = resolveUsageLimitsAfterProbe({
++      published: retained,
++      probed: {
++        checkedAt: "2026-12-21T12:04:00.000Z",
++        windows: [{ ...sessionWindow }],
++      },
++    });
++    expect(
++      resolveServerModelSelection({
++        request: { primary: codexSelection },
++        providers: [makeProvider({ usageLimits: staleFullProbe }), codex2],
++        settings: secondSettings,
++        now,
++      }).selection,
++    ).toEqual(codexSelection);
++
++    // Fresh full refresh after the failure confirms and switches to the second Codex account.
++    const refreshed = resolveUsageLimitsAfterProbe({
++      published: retained,
++      probed: {
++        checkedAt: "2026-12-21T12:08:00.000Z",
++        windows: [{ ...sessionWindow }],
++      },
++    });
++    const refreshedResult = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [makeProvider({ usageLimits: refreshed }), codex2],
++      settings: secondSettings,
++      now,
++    });
++    expect(refreshedResult.selection).toEqual(codex2Selection);
++    expect(refreshedResult.accounts).toEqual([
++      {
++        instanceId: codexSelection.instanceId,
++        limit: { kind: "session", windowDurationMins: 300, resetsAt: futureReset },
++      },
++      { instanceId: codex2Selection.instanceId },
++    ]);
++
++    // Unconfirmed five_hour stays as a plan window so confirmed monthly_spend does not falsely exhaust Claude.
++    const claudeInitial = {
++      checkedAt: "2026-12-21T12:00:00.000Z",
++      windows: [
++        { ...sessionWindow, id: "five_hour" },
++        {
++          id: "monthly_spend",
++          kind: "monthly" as const,
++          label: "Monthly spend",
++          usedPercent: 100,
++          resetsAt: futureReset,
++        },
++      ],
++    };
++    const claudeRetained = resolveUsageLimitsAfterProbe({
++      published: claudeInitial,
++      probed: {
++        checkedAt: "2026-12-21T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    const claudeSpendTick = applyUsageLimitsUpdate({
++      previous: claudeRetained,
++      checkedAt: "2026-12-21T12:08:00.000Z",
++      update: { windows: [claudeInitial.windows[1]!] },
++    });
++    const claudeRes = resolveServerModelSelection({
++      request: { primary: claudeSelection },
++      providers: [
++        makeProvider({
++          instanceId: claudeSelection.instanceId,
++          driver: ProviderDriverKind.make("claudeAgent"),
++          usageLimits: claudeSpendTick,
++        }),
++        codex2,
++      ],
++      settings: secondSettings,
++      now,
++    });
++    expect(claudeRes.selection).toEqual(claudeSelection);
++    expect(claudeRes.limit).toBeUndefined();
++
++    // Non-positive windowDurationMins (e.g. 0) is omitted rather than emitted as 0.
++    const zeroDurationResult = resolveServerModelSelection({
++      request: { primary: codexSelection },
++      providers: [
++        makeProvider({
++          usageLimits: {
++            checkedAt: "2026-12-21T12:00:00.000Z",
++            windows: [{ ...sessionWindow, windowDurationMins: 0 }],
++          },
++        }),
++        codex2,
++      ],
++      settings: secondSettings,
++      now,
++    });
++    expect(zeroDurationResult.limit).toEqual({ kind: "session", resetsAt: futureReset });
++  });
++});
+diff --git a/apps/server/src/provider/resolveModelSelection.ts b/apps/server/src/provider/resolveModelSelection.ts
+new file mode 100644
+index 000000000..9b79a07c0
+--- /dev/null
++++ b/apps/server/src/provider/resolveModelSelection.ts
+@@ -0,0 +1,97 @@
++import type {
++  ServerProvider,
++  ServerProviderUsageWindow,
++  ServerResolveModelSelectionInput,
++  ServerResolveModelSelectionResult,
++  ServerResolvedUsageLimit,
++  ServerSettings,
++} from "@t3tools/contracts";
++import { withConfirmedUsageLimits } from "@t3tools/provider-core/server/usageLimits";
++import {
++  exhaustedUsageWindow,
++  resolveNewThreadModelSelection,
++} from "@t3tools/shared/usageLimits";
++
++const toResolvedLimit = (
++  window: ServerProviderUsageWindow | undefined,
++): ServerResolvedUsageLimit | undefined => {
++  if (window?.resetsAt === undefined) return undefined;
++  const duration =
++    window.windowDurationMins !== undefined &&
++    Number.isInteger(window.windowDurationMins) &&
++    window.windowDurationMins > 0
++      ? window.windowDurationMins
++      : undefined;
++  return {
++    kind: window.kind,
++    ...(duration === undefined ? {} : { windowDurationMins: duration }),
++    resetsAt: window.resetsAt,
++  };
++};
++
++/**
++ * Resolves `server.resolveModelSelection` from the server's cached provider snapshots and settings
++ * without making external calls or returning raw provider fields. Primary exhaustion and account
++ * status use confirmed active limits only; the backup keeps T3's unfiltered exhaustion check.
++ */
++export function resolveServerModelSelection(input: {
++  readonly request: ServerResolveModelSelectionInput;
++  readonly providers: ReadonlyArray<ServerProvider>;
++  readonly settings: ServerSettings;
++  readonly now: number;
++}): ServerResolveModelSelectionResult {
++  const { request, providers, settings, now } = input;
++  const backup = settings.fallbackModelSelection;
++  const confirmedProviders = providers.map((provider) => withConfirmedUsageLimits(provider, now));
++
++  const accounts = confirmedProviders.map((provider) => {
++    const limit = toResolvedLimit(exhaustedUsageWindow(provider, now, null));
++    return {
++      instanceId: provider.instanceId,
++      ...(limit === undefined ? {} : { limit }),
++    };
++  });
++
++  const primary = request.primary;
++  if (primary === undefined) {
++    return {
++      selection: null,
++      backup,
++      accounts,
++    };
++  }
++
++  const confirmedPrimary = confirmedProviders.find(
++    (provider) => provider.instanceId === primary.instanceId,
++  );
++  const limit = toResolvedLimit(exhaustedUsageWindow(confirmedPrimary, now, primary.model));
++
++  // Keep the backup's unfiltered exhaustion check, including when backup shares the primary instance.
++  const unfilteredPrimary = providers.find((provider) => provider.instanceId === primary.instanceId);
++  const sameInstanceBackupBlocked =
++    backup !== null &&
++    backup.instanceId === primary.instanceId &&
++    exhaustedUsageWindow(unfilteredPrimary, now, backup.model) !== undefined;
++  const providersForSelection = providers.map((provider) =>
++    provider.instanceId === primary.instanceId && confirmedPrimary !== undefined
++      ? confirmedPrimary
++      : provider,
++  );
++
++  const resolved = resolveNewThreadModelSelection({
++    defaultSelection: request.explicit ? null : primary,
++    explicitSelection: request.explicit ? primary : null,
++    fallbackSelection: sameInstanceBackupBlocked ? null : backup,
++    providers: providersForSelection,
++    now,
++    settings,
++    projectId: request.projectId ?? null,
++  });
++
++  return {
++    selection: resolved.selection,
++    ...(limit === undefined ? {} : { limit }),
++    backup,
++    accounts,
++  };
++}
+diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
+index 2f6bd5225..a59298df1 100644
+--- a/apps/server/src/ws.ts
++++ b/apps/server/src/ws.ts
+@@ -244,6 +244,7 @@ import * as ProviderAuthService from "./provider/ProviderAuthService.ts";
+ import * as ProviderInstallation from "./provider/providerInstallation.ts";
+ import { BUILT_IN_DRIVERS } from "./provider/builtInDrivers.ts";
+ import { newAccountInstanceIdOf, newProviderAccountOf } from "./provider/providerAccount.ts";
++import { resolveServerModelSelection } from "./provider/resolveModelSelection.ts";
+ import * as ServerSelfUpdate from "./cloud/selfUpdate.ts";
+ import * as NpmRelease from "./cloud/npmRelease.ts";
+ import * as RelayTracing from "./cloud/relayTracing.ts";
+@@ -1231,6 +1232,7 @@ const pickServerWsRpcGroup = <const Tags extends ReadonlyArray<ServerWsRpc["_tag
+ 
+ const SERVER_CONFIG_WS_RPC_TAGS = [
+   WS_METHODS.serverGetConfig,
++  WS_METHODS.serverResolveModelSelection,
+   WS_METHODS.subscribeServerConfig,
+   WS_METHODS.serverGetSettings,
+   WS_METHODS.serverUpdateSettings,
+@@ -2448,6 +2450,24 @@ export const layerServerConfigWsRpc = (options: {
+             workspaceSnapshotsOnDemand: false,
+             deferOpenDiscovery: false,
+           }),
++        [WS_METHODS.serverResolveModelSelection]:
++          /* Request instrumentation already owns the span; keep this helper in that context. */
++          Effect.fnUntraced(function* (input) {
++            const { providers, settings, now } = yield* Effect.all(
++              {
++                providers: providerRegistry.getProviders,
++                settings: serverSettings.getSettings,
++                now: DateTime.now,
++              },
++              { concurrency: "unbounded" },
++            );
++            return resolveServerModelSelection({
++              request: input,
++              providers,
++              settings,
++              now: DateTime.toEpochMillis(now),
++            });
++          }),
+         [WS_METHODS.serverGetSettings]: (_input) =>
+           Effect.map(serverSettings.getSettings, (settings) =>
+             ServerSettings.redactServerSettingsForClient(settings, settingsClient),
+diff --git a/packages/contracts/src/providerUsageLimits.ts b/packages/contracts/src/providerUsageLimits.ts
+index bf31e218d..fc616e022 100644
+--- a/packages/contracts/src/providerUsageLimits.ts
++++ b/packages/contracts/src/providerUsageLimits.ts
+@@ -4,8 +4,11 @@ import {
+   ForwardCompatibleArray,
+   IsoDateTime,
+   NonNegativeInt,
++  PositiveInt,
++  ProjectId,
+   TrimmedNonEmptyString,
+ } from "./baseSchemas.ts";
++import { ModelSelection } from "./modelSelection.ts";
+ import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+ import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
+ 
+@@ -186,3 +189,31 @@ export const UsageLimitsReport = Schema.Struct({
+   notices: Schema.Array(Schema.String),
+ });
+ export type UsageLimitsReport = typeof UsageLimitsReport.Type;
++
++export const ServerResolvedUsageLimit = Schema.Struct({
++  kind: ServerProviderUsageWindow.fields.kind,
++  windowDurationMins: Schema.optionalKey(PositiveInt),
++  resetsAt: IsoDateTime,
++});
++export type ServerResolvedUsageLimit = typeof ServerResolvedUsageLimit.Type;
++
++export const ServerResolveModelSelectionInput = Schema.Struct({
++  primary: Schema.optional(ModelSelection),
++  projectId: Schema.optional(ProjectId),
++  explicit: Schema.optional(Schema.Boolean),
++});
++export type ServerResolveModelSelectionInput = typeof ServerResolveModelSelectionInput.Type;
++
++export const ServerResolveModelSelectionAccount = Schema.Struct({
++  instanceId: ProviderInstanceId,
++  limit: Schema.optionalKey(ServerResolvedUsageLimit),
++});
++export type ServerResolveModelSelectionAccount = typeof ServerResolveModelSelectionAccount.Type;
++
++export const ServerResolveModelSelectionResult = Schema.Struct({
++  selection: Schema.NullOr(ModelSelection),
++  limit: Schema.optionalKey(ServerResolvedUsageLimit),
++  backup: Schema.NullOr(ModelSelection),
++  accounts: Schema.Array(ServerResolveModelSelectionAccount),
++});
++export type ServerResolveModelSelectionResult = typeof ServerResolveModelSelectionResult.Type;
+diff --git a/packages/contracts/src/rpc.ts b/packages/contracts/src/rpc.ts
+index a214261bb..a01b7c765 100644
+--- a/packages/contracts/src/rpc.ts
++++ b/packages/contracts/src/rpc.ts
+@@ -449,6 +449,8 @@ import {
+   UsageLimitSourceError,
+   ProviderConsumeResetCreditInput,
+   ProviderConsumeResetCreditResult,
++  ServerResolveModelSelectionInput,
++  ServerResolveModelSelectionResult,
+ } from "./providerUsageLimits.ts";
+ import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+ import {
+@@ -650,6 +652,7 @@ export const WS_METHODS = {
+ 
+   serverProbe: "server.probe",
+   serverGetConfig: "server.getConfig",
++  serverResolveModelSelection: "server.resolveModelSelection",
+   serverGetNpmRelease: "server.getNpmRelease",
+   serverRefreshProviders: "server.refreshProviders",
+   toolsList: "tools.list",
+@@ -848,6 +851,12 @@ const WsServerGetConfigRpc = Rpc.make(WS_METHODS.serverGetConfig, {
+   error: Schema.Union([KeybindingsConfigError, ServerSettingsError, EnvironmentAuthorizationError]),
+ });
+ 
++const WsServerResolveModelSelectionRpc = Rpc.make(WS_METHODS.serverResolveModelSelection, {
++  payload: ServerResolveModelSelectionInput,
++  success: ServerResolveModelSelectionResult,
++  error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
++});
++
+ export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProviders, {
+   payload: Schema.Struct({
+     instanceId: Schema.optional(ProviderInstanceId),
+@@ -2802,6 +2811,7 @@ export const WsRpcGroup = RpcGroup.make(
+   WsGuestShareCreateRpc,
+   WsServerProbeRpc,
+   WsServerGetConfigRpc,
++  WsServerResolveModelSelectionRpc,
+   WsServerRefreshProvidersRpc,
+   WsToolsListRpc,
+   WsToolsAgentMcpServersRpc,
+diff --git a/packages/provider-core/src/server/usageLimits.test.ts b/packages/provider-core/src/server/usageLimits.test.ts
+index 0f56328db..a30002ce6 100644
+--- a/packages/provider-core/src/server/usageLimits.test.ts
++++ b/packages/provider-core/src/server/usageLimits.test.ts
+@@ -1,6 +1,10 @@
+ import { describe, expect, it } from "vite-plus/test";
+ 
+-import { applyUsageLimitsUpdate, resolveUsageLimitsAfterProbe } from "./usageLimits.ts";
++import {
++  applyUsageLimitsUpdate,
++  resolveUsageLimitsAfterProbe,
++  withConfirmedUsageLimits,
++} from "./usageLimits.ts";
+ 
+ const checkedAt = "2026-09-03T12:00:00.000Z";
+ const session = {
+@@ -112,3 +116,197 @@ describe("resolveUsageLimitsAfterProbe", () => {
+     expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
+   });
+ });
++
++describe("withConfirmedUsageLimits", () => {
++  const now = Date.parse("2026-09-03T12:10:00.000Z");
++  const exhaustedSession = { ...session, usedPercent: 100 };
++  const makeProvider = (usageLimits: typeof published | undefined, overrides = {}) =>
++    ({
++      instanceId: "codex",
++      driver: "codex",
++      enabled: true,
++      installed: true,
++      version: "1.0.0",
++      status: "ready",
++      auth: { status: "authenticated" },
++      checkedAt,
++      models: [],
++      slashCommands: [],
++      skills: [],
++      ...(usageLimits === undefined ? {} : { usageLimits }),
++      ...overrides,
++    }) as Parameters<typeof withConfirmedUsageLimits>[0];
++
++  const exhaustedIds = (provider: Parameters<typeof withConfirmedUsageLimits>[0], at = now) =>
++    (withConfirmedUsageLimits(provider, at).usageLimits?.windows ?? [])
++      .filter((window) => window.usedPercent >= 100)
++      .map((window) => window.id);
++
++  it("rejects retained 100% after a failed probe and keeps sibling updates from confirming it", () => {
++    const initial = {
++      checkedAt: "2026-09-03T12:00:00.000Z",
++      windows: [{ ...exhaustedSession }, { ...weekly }],
++    };
++    expect(exhaustedIds(makeProvider(initial))).toEqual(["five_hour"]);
++
++    const retained = resolveUsageLimitsAfterProbe({
++      published: initial,
++      probed: {
++        checkedAt: "2026-09-03T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    expect(retained).toBe(initial);
++    expect(exhaustedIds(makeProvider(retained))).toEqual([]);
++
++    // Changed sibling update does not confirm the retained exhausted window.
++    const afterSiblingChange = applyUsageLimitsUpdate({
++      previous: retained,
++      checkedAt: "2026-09-03T12:06:00.000Z",
++      update: { windows: [{ ...weekly, usedPercent: 35 }] },
++    });
++    expect(exhaustedIds(makeProvider(afterSiblingChange))).toEqual([]);
++
++    // Repeated identical sibling push also does not confirm the retained exhausted window.
++    const afterSiblingSame = applyUsageLimitsUpdate({
++      previous: afterSiblingChange,
++      checkedAt: "2026-09-03T12:07:00.000Z",
++      update: { windows: [{ ...weekly, usedPercent: 35 }] },
++    });
++    expect(afterSiblingSame).toBe(afterSiblingChange);
++    expect(exhaustedIds(makeProvider(afterSiblingSame))).toEqual([]);
++
++    // Repeated identical 100% push for the affected window confirms it without publishing a new snapshot.
++    const afterSameAffected = applyUsageLimitsUpdate({
++      previous: afterSiblingSame,
++      checkedAt: "2026-09-03T12:08:00.000Z",
++      update: { windows: [{ ...exhaustedSession }] },
++    });
++    expect(afterSameAffected).toBe(afterSiblingSame);
++    expect(exhaustedIds(makeProvider(afterSameAffected))).toEqual(["five_hour"]);
++
++    // A later failed probe invalidates the confirmed window again.
++    const failedAgain = resolveUsageLimitsAfterProbe({
++      published: afterSameAffected,
++      probed: {
++        checkedAt: "2026-09-03T12:09:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    expect(exhaustedIds(makeProvider(failedAgain))).toEqual([]);
++  });
++
++  it("confirms a changed push of the affected window and a fresh push with no preceding probe", () => {
++    const initial = {
++      checkedAt: "2026-09-03T12:00:00.000Z",
++      windows: [{ ...session, usedPercent: 95 }, { ...weekly }],
++    };
++    const retained = resolveUsageLimitsAfterProbe({
++      published: initial,
++      probed: {
++        checkedAt: "2026-09-03T12:05:00.000Z",
++        windows: [],
++        unavailable: { reason: "probeFailed" },
++      },
++    });
++    // Stale push at or before the failed probe cannot confirm.
++    const stalePush = applyUsageLimitsUpdate({
++      previous: retained,
++      checkedAt: "2026-09-03T12:05:00.000Z",
++      update: { windows: [{ ...exhaustedSession }] },
++    });
++    expect(exhaustedIds(makeProvider(stalePush))).toEqual([]);
++
++    // Newer push after the failed probe confirms.
++    const freshPush = applyUsageLimitsUpdate({
++      previous: retained,
++      checkedAt: "2026-09-03T12:06:00.000Z",
++      update: { windows: [{ ...exhaustedSession }] },
++    });
++    expect(exhaustedIds(makeProvider(freshPush))).toEqual(["five_hour"]);
++
++    // No preceding probe plus a fresh push confirms even though unavailable is probeFailed.
++    const noPrecedingProbe = applyUsageLimitsUpdate({
++      previous: undefined,
++      checkedAt: "2026-09-03T12:06:00.000Z",
++      update: { windows: [{ ...exhaustedSession }] },
++    });
++    expect(noPrecedingProbe?.unavailable).toEqual({ reason: "probeFailed" });
++    expect(exhaustedIds(makeProvider(noPrecedingProbe))).toEqual(["five_hour"]);
++
++    // Cold failed probe followed by a later push confirms, but not a push at/before the failure.
++    const coldFailed = {
++      checkedAt: "2026-09-03T12:05:00.000Z",
++      windows: [],
++      unavailable: { reason: "probeFailed" as const },
++    };
++    const equalPush = applyUsageLimitsUpdate({
++      previous: coldFailed,
++      checkedAt: "2026-09-03T12:05:00.000Z",
++      update: { windows: [{ ...exhaustedSession }] },
++    });
++    expect(exhaustedIds(makeProvider(equalPush))).toEqual([]);
++    const laterPush = applyUsageLimitsUpdate({
++      previous: coldFailed,
++      checkedAt: "2026-09-03T12:06:00.000Z",
++      update: { windows: [{ ...exhaustedSession }] },
++    });
++    expect(exhaustedIds(makeProvider(laterPush))).toEqual(["five_hour"]);
++  });
++
++  it("rejects expired or absent resets, missing usage permission, unsupported and raw probeFailed snapshots", () => {
++    expect(
++      exhaustedIds(
++        makeProvider({
++          checkedAt,
++          windows: [{ ...exhaustedSession, resetsAt: "2026-09-03T12:10:00.000Z" }],
++        }),
++      ),
++    ).toEqual([]);
++    expect(
++      exhaustedIds(
++        makeProvider({
++          checkedAt,
++          windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 100 }],
++        }),
++      ),
++    ).toEqual([]);
++    expect(
++      exhaustedIds(
++        makeProvider({
++          checkedAt,
++          windows: [{ ...exhaustedSession }],
++          needsUsageAccess: true,
++        }),
++      ),
++    ).toEqual([]);
++    expect(
++      exhaustedIds(
++        makeProvider({
++          checkedAt,
++          windows: [{ ...exhaustedSession }],
++          unavailable: { reason: "unsupported" },
++        }),
++      ),
++    ).toEqual([]);
++    expect(
++      exhaustedIds(
++        makeProvider({
++          checkedAt,
++          windows: [{ ...exhaustedSession }],
++          unavailable: { reason: "probeFailed" },
++        }),
++      ),
++    ).toEqual([]);
++    expect(
++      exhaustedIds(
++        makeProvider({
++          checkedAt: "not-a-timestamp",
++          windows: [{ ...exhaustedSession }],
++        }),
++      ),
++    ).toEqual([]);
++  });
++});
+diff --git a/packages/provider-core/src/server/usageLimits.ts b/packages/provider-core/src/server/usageLimits.ts
+index a15346c05..b293b8711 100644
+--- a/packages/provider-core/src/server/usageLimits.ts
++++ b/packages/provider-core/src/server/usageLimits.ts
+@@ -58,12 +58,59 @@ const probes = new WeakMap<
+   ServerProviderUsageLimits | null
+ >();
+ const updateTimes = new WeakMap<ServerProviderUsageWindow, string>();
++// Latest valid adapter push timestamp per window object, including same-value ticks that do not
++// allocate or publish a new snapshot. Kept apart from `updateTimes`.
++const adapterConfirmedTimes = new WeakMap<ServerProviderUsageWindow, number>();
++// Latest failed probe time that retained a window (or snapshot). A retained window cannot prove a
++// limit until a later full probe or adapter update for that exact window confirms it.
++const failedProbeTimes = new WeakMap<ServerProviderUsageWindow, number>();
++const snapshotFailedProbeTimes = new WeakMap<ServerProviderUsageLimits["windows"], number>();
+ // A usage or health check can omit the workspace id. Its windows are fresh, but
+ // the retained id still dates from the last probe that supplied it.
+ const retainedWorkspaceTime = new WeakMap<ServerProviderUsageLimits["windows"], string>();
+ // A fallback credential can report its own limits after a workspace confirmed no budgets.
+ export const workspaceUsage = new WeakMap<ServerProviderUsageLimits, ServerProviderUsageLimits>();
+ 
++function parseTimestampMs(value: string | undefined): number | undefined {
++  if (value === undefined) return undefined;
++  const ms = Date.parse(value);
++  return Number.isFinite(ms) ? ms : undefined;
++}
++
++function maxDefined(...values: ReadonlyArray<number | undefined>): number | undefined {
++  let max: number | undefined;
++  for (const value of values) {
++    if (value !== undefined && (max === undefined || value > max)) max = value;
++  }
++  return max;
++}
++
++function recordAdapterConfirmation(
++  window: ServerProviderUsageWindow,
++  checkedAtMs: number | undefined,
++): void {
++  if (checkedAtMs === undefined) return;
++  const previous = adapterConfirmedTimes.get(window);
++  if (previous === undefined || checkedAtMs > previous) {
++    adapterConfirmedTimes.set(window, checkedAtMs);
++  }
++}
++
++function markFailedProbe(
++  windows: ServerProviderUsageLimits["windows"],
++  failedAt: number,
++): void {
++  const previousSnapshot = snapshotFailedProbeTimes.get(windows);
++  snapshotFailedProbeTimes.set(
++    windows,
++    previousSnapshot === undefined ? failedAt : Math.max(previousSnapshot, failedAt),
++  );
++  for (const window of windows) {
++    const previous = failedProbeTimes.get(window);
++    failedProbeTimes.set(window, previous === undefined ? failedAt : Math.max(previous, failedAt));
++  }
++}
++
+ export type UsageReport = ServerProvider & { readonly partial?: boolean };
+ 
+ // A probe can confirm a streamed refill without changing any displayed field.
+@@ -100,9 +147,14 @@ export function applyUsageLimitsUpdate(input: {
+   readonly checkedAt: string;
+ }): ServerProviderUsageLimits | undefined {
+   const { previous, update } = input;
+-  if (update.windows.length === 0 || previous?.unavailable?.reason === "unsupported") {
++  if (
++    update.windows.length === 0 ||
++    previous?.unavailable?.reason === "unsupported" ||
++    previous?.needsUsageAccess === true
++  ) {
+     return previous;
+   }
++  const checkedAtMs = parseTimestampMs(input.checkedAt);
+   const merged = new Map(previous?.windows.map((window) => [window.id, window] as const));
+   // Codex repeats unchanged limits on token ticks; avoid allocating snapshots for no-ops.
+   let changed = false;
+@@ -120,8 +172,12 @@ export function applyUsageLimitsUpdate(input: {
+     };
+     if (existing === undefined || !usageWindowEquals(existing, next)) {
+       updateTimes.set(next, input.checkedAt);
++      recordAdapterConfirmation(next, checkedAtMs);
+       merged.set(window.id, next);
+       changed = true;
++    } else {
++      // Confirm the named window in place without allocating or publishing an unchanged snapshot.
++      recordAdapterConfirmation(existing, checkedAtMs);
+     }
+   }
+   if (!changed && previous !== undefined) {
+@@ -132,6 +188,10 @@ export function applyUsageLimitsUpdate(input: {
+   const limits = makeUsageLimits({ checkedAt: input.checkedAt, windows: merged.values() });
+   const probe = previous && probes.get(previous.windows);
+   probes.set(limits.windows, probe === undefined ? (previous ?? null) : probe);
++  const previousFailedAt = previous && snapshotFailedProbeTimes.get(previous.windows);
++  if (previousFailedAt !== undefined) {
++    snapshotFailedProbeTimes.set(limits.windows, previousFailedAt);
++  }
+   return {
+     ...limits,
+     ...(previous?.resetCredits !== undefined ? { resetCredits: previous.resetCredits } : {}),
+@@ -175,12 +235,29 @@ export function resolveUsageLimitsAfterProbe(input: {
+   }
+   if (!published) return probed;
+   const previous = probes.get(published.windows);
++  const probedAt = parseTimestampMs(probed?.checkedAt);
+   if (
+     published.unavailable &&
+     (published.unavailable.reason !== "probeFailed" || previous === undefined)
+-  )
++  ) {
++    if (
++      published.unavailable.reason === "probeFailed" &&
++      probed &&
++      !probed.unavailable &&
++      !probed.needsUsageAccess
++    ) {
++      const publishedFailedAt = parseTimestampMs(published.checkedAt) ?? Number.POSITIVE_INFINITY;
++      if (probedAt === undefined || probedAt <= publishedFailedAt) {
++        markFailedProbe(probed.windows, publishedFailedAt);
++      }
++    }
+     return probed;
+-  if (probed?.unavailable?.reason === "probeFailed") return published;
++  }
++  if (probed?.unavailable?.reason === "probeFailed") {
++    markFailedProbe(published.windows, probedAt ?? Number.POSITIVE_INFINITY);
++    return published;
++  }
++  const publishedFailedAt = snapshotFailedProbeTimes.get(published.windows);
+   if (
+     probed &&
+     !probed.unavailable &&
+@@ -198,13 +275,98 @@ export function resolveUsageLimitsAfterProbe(input: {
+       }
+       const windows = sortWindows(merged.values());
+       probes.set(windows, probed);
++      if (publishedFailedAt !== undefined && (probedAt === undefined || probedAt <= publishedFailedAt)) {
++        snapshotFailedProbeTimes.set(windows, publishedFailedAt);
++      }
+       return { ...probed, checkedAt: published.checkedAt, windows };
+     }
+     return { ...probed, checkedAt: published.checkedAt, windows: published.windows };
+   }
++  if (
++    probed &&
++    !probed.unavailable &&
++    !probed.needsUsageAccess &&
++    publishedFailedAt !== undefined &&
++    (probedAt === undefined || probedAt <= publishedFailedAt)
++  ) {
++    markFailedProbe(probed.windows, publishedFailedAt);
++  }
+   return probed;
+ }
+ 
++function isConfirmedExhaustedWindow(
++  limits: ServerProviderUsageLimits,
++  window: ServerProviderUsageWindow,
++  now: number,
++): boolean {
++  if (limits.needsUsageAccess) return false;
++  if (limits.unavailable !== undefined && limits.unavailable.reason !== "probeFailed") {
++    return false;
++  }
++  const resetsAtMs = parseTimestampMs(window.resetsAt);
++  if (resetsAtMs === undefined || resetsAtMs <= now) return false;
++
++  const originalProbe = probes.get(limits.windows);
++  const originalProbeFailedAt =
++    originalProbe?.unavailable?.reason === "probeFailed"
++      ? (parseTimestampMs(originalProbe.checkedAt) ?? Number.POSITIVE_INFINITY)
++      : undefined;
++  const failedAt = maxDefined(
++    failedProbeTimes.get(window),
++    snapshotFailedProbeTimes.get(limits.windows),
++    originalProbeFailedAt,
++  );
++
++  const adapterAt = adapterConfirmedTimes.get(window);
++  if (adapterAt !== undefined && (failedAt === undefined || adapterAt > failedAt)) {
++    return true;
++  }
++
++  if (limits.unavailable !== undefined) return false;
++
++  const fullProbeAt =
++    originalProbe === undefined
++      ? parseTimestampMs(limits.checkedAt)
++      : originalProbe === null || originalProbe.unavailable || originalProbe.needsUsageAccess
++        ? undefined
++        : parseTimestampMs(originalProbe.checkedAt);
++  return fullProbeAt !== undefined && (failedAt === undefined || fullProbeAt > failedAt);
++}
++
++/**
++ * Keeps only exhausted windows confirmed by a valid successful full report or a later adapter push
++ * for that exact window, with an active future reset and no conflicting failure at or after it.
++ * Non-exhausted plan windows stay visible so driver pool rules stay intact.
++ */
++export function withConfirmedUsageLimits(
++  provider: ServerProvider,
++  now: number,
++): ServerProvider {
++  const limits = provider.usageLimits;
++  if (
++    !provider.enabled ||
++    !provider.installed ||
++    provider.auth.status === "unauthenticated" ||
++    provider.availability === "unavailable" ||
++    provider.status === "error" ||
++    provider.status === "disabled" ||
++    limits === undefined ||
++    limits.needsUsageAccess ||
++    (limits.unavailable !== undefined && limits.unavailable.reason !== "probeFailed")
++  ) {
++    return limits === undefined ? provider : { ...provider, usageLimits: undefined };
++  }
++  let changed = false;
++  const windows = limits.windows.map((window) => {
++    if ((window.usedPercent ?? 0) < 100 || isConfirmedExhaustedWindow(limits, window, now)) {
++      return window;
++    }
++    changed = true;
++    return { ...window, usedPercent: 0 };
++  });
++  return changed ? { ...provider, usageLimits: { ...limits, windows } } : provider;
++}
++
+ /** What a provider reports when its limits need the user's usage access first. */
+ const needsUsageAccessLimits: Effect.Effect<ServerProviderUsageLimits> = Effect.map(
+   DateTime.now,

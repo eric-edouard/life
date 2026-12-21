@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { clock, daysBefore } from "../core/clock";
+import { systemZone } from "../core/platform";
+import { isTimeZone } from "../core/time-zone";
 import type { BlockKind } from "./answer-blocks";
 import { MatterId } from "./matter-id";
 
@@ -100,7 +103,7 @@ export const PROVIDER_FAILURE = {
   provider:
     "The AI provider didn’t answer. Check your account on your computer under AI accounts before continuing.",
   usage_limit:
-    "Your AI provider reported a limit. Check your plan’s usage or wait for the limit to clear before continuing.",
+    "Your AI provider limited this request. Wait a moment, then continue, or check AI accounts on your computer.",
   transport_error:
     "The connection to the AI provider was interrupted. Check your computer’s internet connection, then continue.",
   permission_error:
@@ -116,13 +119,366 @@ export const RUN_FAILURE = {
 };
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
+
+export type UsageLimitProvider = "Codex" | "Claude" | "AI provider";
+export type UsageWindowKind = "session" | "weekly" | "monthly" | "other";
+
+/** Shape of a verified T3 usage window (`UsageWindow` in `agent-choices.ts`), kept structural for wire purity. */
+export interface UsageLimitWindow {
+  kind: UsageWindowKind;
+  resetsAt: string;
+  windowDurationMins?: number;
+}
+
+const StoredUsageWindow = z
+  .object({
+    kind: z.enum(["session", "weekly", "monthly", "other"]),
+    resetsAt: z.iso.datetime({ offset: true }),
+    windowDurationMins: z.number().int().positive().optional(),
+  })
+  .strict();
+
+/** Structured failure identity kept in `thread_entry.error` so Continue, receipts and diagnostics never depend on wording. */
+const StoredFailure = z
+  .object({
+    failure: z.literal("usage_limit"),
+    instanceId: z.string().min(1).optional(),
+    limit: StoredUsageWindow.optional(),
+    provider: z.enum(["Codex", "Claude", "AI provider"]),
+    resetAt: z.iso.datetime({ offset: true }).optional(),
+  })
+  .strict();
+export type StoredFailure = z.infer<typeof StoredFailure>;
+
+export const encodeStoredFailure = (failure: StoredFailure): string =>
+  JSON.stringify(failure);
+
+/** Decodes a structured failure from `thread_entry.error`; undefined for plain-text errors (never parses prose). */
+export function parseStoredFailure(
+  raw: string | null | undefined
+): StoredFailure | undefined {
+  if (raw === null || raw === undefined || raw === "" || raw[0] !== "{") {
+    return undefined;
+  }
+  try {
+    const parsed = StoredFailure.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const localWallOf = (
+  ms: number,
+  timeZone: string
+): { day: string; hm: string } => {
+  const formatted = new Intl.DateTimeFormat("sv-SE", {
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+    minute: "2-digit",
+    month: "2-digit",
+    timeZone,
+    year: "numeric",
+  }).format(new Date(ms));
+  return { day: formatted.slice(0, 10), hm: formatted.slice(11, 16) };
+};
+
+/** Clear local day and 24-hour time for a reset instant (handles midnight crossings and multi-day windows). */
+export function formatLocalReset(
+  iso: string | undefined,
+  timeZone: string,
+  now = clock()
+): string | undefined {
+  if (iso === undefined) {
+    return undefined;
+  }
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) {
+    return undefined;
+  }
+  const zone = isTimeZone(timeZone) ? timeZone : (systemZone() ?? "UTC");
+  const target = localWallOf(ms, zone);
+  const current = localWallOf(now.getTime(), zone);
+  if (target.day === current.day) {
+    return `today at ${target.hm}`;
+  }
+  const tomorrow = daysBefore(current.day, -1);
+  if (target.day === tomorrow) {
+    return `tomorrow at ${target.hm}`;
+  }
+  const monthIndex = Number(target.day.slice(5, 7)) - 1;
+  const dayNum = Number(target.day.slice(8, 10));
+  const datePart = `${MONTHS[monthIndex] ?? target.day.slice(5, 7)} ${dayNum}`;
+  if (target.day > tomorrow && target.day <= daysBefore(current.day, -6)) {
+    const weekday = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+      weekday: "short",
+    }).format(new Date(`${target.day}T12:00:00Z`));
+    return `${weekday}, ${datePart} at ${target.hm}`;
+  }
+  return `${datePart} at ${target.hm}`;
+}
+
+/** Whether a structured reset timestamp is valid and still in the future. */
+export const isActiveReset = (
+  iso: string | undefined,
+  now = clock()
+): boolean => {
+  if (iso === undefined) {
+    return false;
+  }
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) && ms > now.getTime();
+};
+
+/** Human label for a verified T3 usage window (five-hour, weekly, monthly, or other supported duration). */
+export function usageWindowLabelOf(limit: UsageLimitWindow): string {
+  if (limit.kind === "weekly") {
+    return "weekly limit";
+  }
+  if (limit.kind === "monthly") {
+    return "monthly limit";
+  }
+  const mins = limit.windowDurationMins;
+  if (mins !== undefined && mins > 0) {
+    if (mins % (24 * 60) === 0) {
+      const days = mins / (24 * 60);
+      if (days === 7) return "weekly limit";
+      if (days === 1) return "daily limit";
+      return `${days}-day limit`;
+    }
+    if (mins % 60 === 0) {
+      return `${mins / 60}-hour limit`;
+    }
+    return `${mins}-minute limit`;
+  }
+  return limit.kind === "session" ? "session limit" : "usage limit";
+}
+
+const providerSubjectOf = (provider: UsageLimitProvider): string =>
+  provider === "AI provider" ? "Your AI provider" : provider;
+
+const driverOfProvider = (provider: UsageLimitProvider): string | undefined =>
+  provider === "Codex"
+    ? "codex"
+    : provider === "Claude"
+      ? "claudeAgent"
+      : undefined;
+
+/** Live read-only context used to recheck whether a stored limit still blocks Continue. */
+export interface UsageStatusContext {
+  canSwitchBackup?: boolean;
+  choices?: {
+    accounts?: readonly { instanceId: string; limit?: UsageLimitWindow }[];
+    backup?: { instanceId: string; model?: string | null } | null;
+    instances: readonly { driver: string; instanceId: string; label: string }[];
+  };
+  currentInstanceId?: string;
+  now?: Date;
+  timeZoneOf: (iso: string) => string;
+}
+
+const isInstanceLimited = (
+  choices: UsageStatusContext["choices"],
+  instanceId: string,
+  now: Date
+): boolean => {
+  const limit = choices?.accounts?.find(
+    (a) => a.instanceId === instanceId
+  )?.limit;
+  return isActiveReset(limit?.resetsAt, now);
+};
+
+const hasAvailableBackup = (
+  stored: StoredFailure,
+  ctx: UsageStatusContext,
+  now: Date
+): boolean => {
+  if (ctx.canSwitchBackup === false) {
+    return false;
+  }
+  const backup = ctx.choices?.backup;
+  if (!backup) {
+    return false;
+  }
+  const backupInstance = ctx.choices?.instances.find(
+    (i) => i.instanceId === backup.instanceId
+  );
+  if (!backupInstance) {
+    return false;
+  }
+  const failedId = stored.instanceId ?? ctx.currentInstanceId;
+  if (failedId !== undefined) {
+    if (backup.instanceId === failedId) {
+      return false;
+    }
+  } else {
+    const failedDriver = driverOfProvider(stored.provider);
+    if (failedDriver !== undefined && backupInstance.driver === failedDriver) {
+      return false;
+    }
+  }
+  return !isInstanceLimited(ctx.choices, backup.instanceId, now);
+};
+
+/**
+ * Projects a stored `thread_entry.error` (plain string or structured `StoredFailure`) into user-facing text and
+ * Continue availability, rechecked against current time, account changes and backup availability.
+ */
+export function presentThreadFailure(
+  raw: string | null | undefined,
+  ctx: UsageStatusContext
+): { canContinue: boolean; isBlocked: boolean; text: string } | undefined {
+  if (raw === null || raw === undefined) {
+    return undefined;
+  }
+  const stored = parseStoredFailure(raw);
+  if (!stored) {
+    return { canContinue: isInterrupted(raw), isBlocked: false, text: raw };
+  }
+  const now = ctx.now ?? clock();
+  const who = providerSubjectOf(stored.provider);
+  const accountChanged =
+    stored.instanceId !== undefined &&
+    ctx.currentInstanceId !== undefined &&
+    ctx.currentInstanceId !== stored.instanceId &&
+    !isInstanceLimited(ctx.choices, ctx.currentInstanceId, now);
+
+  if (stored.limit) {
+    const label = usageWindowLabelOf(stored.limit);
+    const until = formatLocalReset(
+      stored.limit.resetsAt,
+      ctx.timeZoneOf(stored.limit.resetsAt),
+      now
+    );
+    const base =
+      until !== undefined
+        ? `${who} reached its ${label} until ${until}.`
+        : `${who} reached its ${label}.`;
+    if (isActiveReset(stored.limit.resetsAt, now)) {
+      if (hasAvailableBackup(stored, ctx, now)) {
+        return {
+          canContinue: true,
+          isBlocked: false,
+          text: `${base} Continue to try your backup, or wait for it to reset.`,
+        };
+      }
+      if (accountChanged) {
+        return {
+          canContinue: true,
+          isBlocked: false,
+          text: `${base} Continue to try your current account.`,
+        };
+      }
+      return {
+        canContinue: false,
+        isBlocked: true,
+        text: `${base} Wait for it to reset, or choose a backup in AI accounts on your computer.`,
+      };
+    }
+    return {
+      canContinue: true,
+      isBlocked: false,
+      text: `${base} Continue to try again.`,
+    };
+  }
+
+  if (stored.resetAt !== undefined) {
+    const until = formatLocalReset(
+      stored.resetAt,
+      ctx.timeZoneOf(stored.resetAt),
+      now
+    );
+    const base =
+      until !== undefined
+        ? `${who} limited this request until ${until}.`
+        : `${who} limited this request.`;
+    if (isActiveReset(stored.resetAt, now) && !accountChanged) {
+      return {
+        canContinue: false,
+        isBlocked: true,
+        text: `${base} Try again after that, or check AI accounts on your computer.`,
+      };
+    }
+    return {
+      canContinue: true,
+      isBlocked: false,
+      text: `${base} Continue to try again.`,
+    };
+  }
+
+  return {
+    canContinue: true,
+    isBlocked: false,
+    text: `${who} limited this request. Wait a moment, then continue, or check AI accounts on your computer.`,
+  };
+}
+
+/** User-facing line when a worker stops on a provider usage limit (verified plan window or unknown throttle). */
+export function presentWorkerLimitFailure(
+  input: {
+    limit?: UsageLimitWindow;
+    provider: UsageLimitProvider;
+    resetAt?: string;
+  },
+  ctx: { now?: Date; timeZoneOf: (iso: string) => string }
+): string {
+  const now = ctx.now ?? clock();
+  const who = providerSubjectOf(input.provider);
+  if (input.limit) {
+    const label = usageWindowLabelOf(input.limit);
+    const until = formatLocalReset(
+      input.limit.resetsAt,
+      ctx.timeZoneOf(input.limit.resetsAt),
+      now
+    );
+    const base =
+      until !== undefined
+        ? `${who} reached its ${label} until ${until}.`
+        : `${who} reached its ${label}.`;
+    return `${base} Wait for it to reset, or choose a backup in AI accounts on your computer.`;
+  }
+  if (input.resetAt !== undefined) {
+    const until = formatLocalReset(
+      input.resetAt,
+      ctx.timeZoneOf(input.resetAt),
+      now
+    );
+    const base =
+      until !== undefined
+        ? `${who} limited this request until ${until}.`
+        : `${who} limited this request.`;
+    return `${base} Try again after that, or check AI accounts on your computer.`;
+  }
+  return `${who} limited this request. Wait a moment, or check AI accounts on your computer.`;
+}
+
 /** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
 export const isInterrupted = (error: string | null | undefined): boolean =>
-  !!error &&
+  error !== null &&
+  error !== undefined &&
+  error !== "" &&
   (error === COULD_NOT_FINISH ||
     error === CUT_BY_RESTART ||
     error === NO_ANSWER ||
-    Object.values(RUN_FAILURE).includes(error));
+    Object.values(RUN_FAILURE).includes(error) ||
+    parseStoredFailure(error) !== undefined);
 
 /** The most files one ask carries. */
 export const MAX_ASK_FILES = 10;
@@ -223,13 +579,22 @@ export type MainSessionAct =
 /** The error answer of entry `entry` that ended with line `what`. */
 export const errorAnswerOf = (
   entry: number,
-  what: string
-): MainSessionAnswer => ({
-  entry,
-  kind: "error",
-  what,
-  ...(isInterrupted(what) ? { code: "interrupted" as const } : {}),
-});
+  what: string,
+  errorCode?: "interrupted" | "blocked" | null
+): MainSessionAnswer => {
+  const code =
+    errorCode === undefined
+      ? isInterrupted(what)
+        ? ("interrupted" as const)
+        : undefined
+      : (errorCode ?? undefined);
+  return {
+    entry,
+    kind: "error",
+    what,
+    ...(code ? { code } : {}),
+  };
+};
 
 /** Each kind of act, once: a kind added to `MainSessionAct` without its entry here does not compile. */
 const ACTS: Record<MainSessionAct["kind"], true> = {
@@ -301,7 +666,12 @@ export type MainSessionAnswer =
       text: string;
     }
   | {
-      code?: "agent_service_off" | "agent_service_unreachable" | "interrupted";
+      // oxfmt-ignore -- keep single-line space after `code?:` for LifesEnumsTests.swift parity regex
+      code?:
+        | "agent_service_off"
+        | "agent_service_unreachable"
+        | "interrupted"
+        | "blocked";
       entry?: number;
       kind: "error";
       what: string;

@@ -128,7 +128,12 @@ test("completed-snapshot-usage: a run that ended while away settles with the usa
 });
 
 function failedWith(
-  ...items: { provider: boolean; kind?: string; status?: string }[]
+  ...items: {
+    provider: boolean;
+    kind?: string;
+    resetAt?: unknown;
+    status?: string;
+  }[]
 ) {
   const ends: RunEnd[] = [];
   runFollowerOf("msg_test", {
@@ -158,16 +163,17 @@ function failedWith(
       ],
       turnItems: items.map((item, n) =>
         T3TurnItem.parse({
-          id: "error_" + n,
+          id: `error_${n}`,
           runId: "run_test",
           type: "error",
           status: "failed",
           failure: {
             class: item.kind,
             message: "Private content saying usage limit exceeded",
+            ...(item.resetAt === undefined ? {} : { resetAt: item.resetAt }),
           },
           ...(item.provider ? { providerTurnId: "provider_test" } : {}),
-          ...(item.status ? { status: item.status } : {}),
+          ...(item.status !== undefined ? { status: item.status } : {}),
         })
       ),
     },
@@ -188,13 +194,14 @@ test.each([true, false])(
       "provider_error",
       "future",
       undefined,
-    ]) {
+    ] as const) {
       const end = failedWith({ provider, kind });
       expect(end?.failure).toBe(provider ? "provider" : undefined);
       expect(end?.providerFailure).toBe(
         provider &&
-          kind &&
-          !["unknown", "provider_error", "future"].includes(kind)
+          kind !== "unknown" &&
+          kind !== "provider_error" &&
+          kind !== "future"
           ? kind
           : undefined
       );
@@ -216,6 +223,57 @@ test("recovered or pending retries and replaced errors cannot diagnose a later f
   }
   expect(
     failedWith(limit, { provider: true, kind: "unknown" })?.providerFailure
+  ).toBeUndefined();
+});
+
+test("only a failed provider usage_limit item with a validated ISO resetAt sets providerResetAt", () => {
+  const utc = "2026-12-21T18:00:00Z";
+  const offset = "2026-12-21T19:00:00+01:00";
+  expect(
+    failedWith({ provider: true, kind: "usage_limit", resetAt: utc })
+      ?.providerResetAt
+  ).toBe(utc);
+  expect(
+    failedWith({ provider: true, kind: "usage_limit", resetAt: offset })
+      ?.providerResetAt
+  ).toBe(offset);
+  // Malformed resetAt is dropped without failing T3TurnItem parsing.
+  for (const bad of ["soon", "", null, 12345, "2026-12-21T18:00:00"]) {
+    const end = failedWith({
+      provider: true,
+      kind: "usage_limit",
+      resetAt: bad,
+    });
+    expect(end?.providerFailure).toBe("usage_limit");
+    expect(end?.providerResetAt).toBeUndefined();
+  }
+  // Non-provider, non-usage_limit, and running/recovered retry notices never carry providerResetAt.
+  expect(
+    failedWith({ provider: false, kind: "usage_limit", resetAt: utc })
+      ?.providerResetAt
+  ).toBeUndefined();
+  expect(
+    failedWith({ provider: true, kind: "transport_error", resetAt: utc })
+      ?.providerResetAt
+  ).toBeUndefined();
+  for (const status of ["running", "completed"]) {
+    expect(
+      failedWith({ provider: true, kind: "usage_limit", resetAt: utc, status })
+        ?.providerResetAt
+    ).toBeUndefined();
+  }
+  // A later failed error replaces an earlier resetAt rather than carrying it forward.
+  expect(
+    failedWith(
+      { provider: true, kind: "usage_limit", resetAt: utc },
+      { provider: true, kind: "usage_limit" }
+    )?.providerResetAt
+  ).toBeUndefined();
+  expect(
+    failedWith(
+      { provider: true, kind: "usage_limit", resetAt: utc },
+      { provider: true, kind: "transport_error" }
+    )?.providerResetAt
   ).toBeUndefined();
 });
 

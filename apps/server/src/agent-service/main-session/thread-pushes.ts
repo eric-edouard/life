@@ -15,7 +15,7 @@ import {
   notifyHeyLife,
   notifyPhone,
 } from "../../sources/voice-server/voice-server-push";
-import { isInterrupted } from "../../wire/main-session-wire";
+import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import {
@@ -24,6 +24,7 @@ import {
   retryBackoffMs,
   UNSENT_THREAD_PUSH_FOR_MS,
 } from "../store/thread-push-queue";
+import { usageContextOf } from "./main-turn-end";
 
 // The thread's notifications: an opaque id and a kind, never his words (SECURITY.md, "What leaves the Mac"). His phone reads the
 // entry itself. One exception, the owner's of 21 Dec 2026: the Hey Life Live Activity of an ask his phone marked gets the
@@ -61,21 +62,33 @@ interface HeyLifeEntry {
 /** The phone's own reading of an entry (`HeyLifeAsks.phase(of:)`): its answer's first line, its end, or its latest step. */
 function heyLifePhaseOf(db: Store, e: HeyLifeEntry) {
   const answer = e.answer?.trim();
-  if (answer) {
+  if (answer !== undefined && answer !== "") {
     const firstLine = activityWordsOf(answer.split(/\r?\n/)[0]);
-    return { answered: { entry: e.id, ...(firstLine ? { firstLine } : {}) } };
+    return {
+      answered: {
+        entry: e.id,
+        ...(firstLine !== undefined ? { firstLine } : {}),
+      },
+    };
   }
-  const line = activityWordsOf(e.error);
+  const presented = presentThreadFailure(e.error, usageContextOf());
+  const line = activityWordsOf(presented?.text);
   if (line !== undefined) {
     return {
-      entryEnded: { canContinue: isInterrupted(e.error), entry: e.id, line },
+      entryEnded: {
+        canContinue: presented?.canContinue ?? false,
+        entry: e.id,
+        line,
+      },
     };
   }
   const progress = threadEntryProgressOf(db, e.id);
   const step = activityWordsOf(
     progress ? `${progress.verb} ${progress.what}` : undefined
   );
-  return { answering: { entry: e.id, ...(step ? { step } : {}) } };
+  return {
+    answering: { entry: e.id, ...(step !== undefined ? { step } : {}) },
+  };
 }
 
 /**
@@ -89,7 +102,7 @@ export async function pushHeyLifeState(db: Store, id: number) {
     )
     .get(id);
   const wakeStart =
-    e?.ask_key == null
+    !e || e.ask_key === null
       ? undefined
       : spokenAsksOf([{ askKey: e.ask_key }]).get(e.ask_key)?.wakeStart;
   if (!e || wakeStart === undefined) {
@@ -97,7 +110,7 @@ export async function pushHeyLifeState(db: Store, id: number) {
   }
   const asked = activityWordsOf(e.words);
   const taken = await notifyHeyLife({
-    ...(asked ? { asked } : {}),
+    ...(asked !== undefined ? { asked } : {}),
     phase: heyLifePhaseOf(db, e),
     wakeStart,
   });

@@ -1,6 +1,11 @@
 // DOM wiring, click/answer dispatch, and agent-account tap handlers for the Windows setup page (`setup.js`).
 
-import { AGENTS, isAgentStep } from "./setup-agents.js";
+import {
+  AGENTS,
+  defaultBackupModelOf,
+  isAgentRows,
+  isAgentStep,
+} from "./setup-agents.js";
 import { readJson, reportStep } from "./setup-run.js";
 import {
   hasEnabledSources,
@@ -76,7 +81,7 @@ import { elapsedOf, pageNow, progressOf } from "./setup-steps.js";
  */
 
 const TAP_SELECTOR =
-  "[data-accounts],[data-web],[data-agent-add-account],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-refresh-folders],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
+  "[data-accounts],[data-web],[data-agent-add-account],[data-agent-backup-account],[data-agent-backup-back],[data-agent-backup-cancel],[data-agent-backup-clear],[data-agent-backup-confirm],[data-agent-backup-model],[data-agent-backup-open],[data-agent-backup-review],[data-agent-cancel],[data-agent-drop],[data-agent-finish],[data-agent-install],[data-agent-keep],[data-agent-off],[data-agent-leave],[data-agent-remove],[data-agent-stay],[data-agent-on],[data-agent-sign-in],[data-agent-sign-out],[data-agent-update],[data-add-google],[data-pair-later],[data-refresh-folders],[data-review],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-speech],[data-retry],[data-save-origin],[data-skip],[data-skip-sources],[data-src],[data-voice-openrouter]";
 
 /** Each plain control's T3 ask, by the data attribute its chip carries. */
 const PLAIN_AGENT_TAPS = [
@@ -206,6 +211,7 @@ export function createSetupHandlers(rawCtx) {
     const flow = AGENTS.signIn;
     const signInId = d.agentSignIn;
     if (signInId !== undefined) {
+      AGENTS.backupDraft = undefined;
       closeSignInTab();
       signInTab = window.open("", "_blank");
       if (signInTab !== null) {
@@ -216,6 +222,32 @@ export function createSetupHandlers(rawCtx) {
           signInId,
           await providersAsk({ instanceId: signInId, op: "sign-in" })
         );
+    }
+    if (
+      d.agentBackupConfirm !== undefined &&
+      flow === undefined &&
+      AGENTS.backupDraft?.confirming === true
+    ) {
+      const { instanceId, model } = AGENTS.backupDraft;
+      return async () => {
+        const reply = await providersAsk({
+          confirmed: true,
+          instanceId,
+          model,
+          op: "set-backup",
+        });
+        if (isAgentRows(reply)) {
+          AGENTS.backupDraft = undefined;
+        }
+      };
+    }
+    if (d.agentBackupClear !== undefined && flow === undefined) {
+      return async () => {
+        const reply = await providersAsk({ op: "clear-backup" });
+        if (isAgentRows(reply)) {
+          AGENTS.backupDraft = undefined;
+        }
+      };
     }
     if (d.agentFinish !== undefined && flow !== undefined) {
       return buildAgentFinishRun(flow);
@@ -250,6 +282,77 @@ export function createSetupHandlers(rawCtx) {
     draw();
   }
 
+  /** Handles UI-only backup picker and confirmation state transitions.
+   * @param {DOMStringMap} d */
+  function backupUiTap(d) {
+    if (AGENTS.signIn !== undefined || S.busy !== null) {
+      return false;
+    }
+    const rows = AGENTS.rows ?? [];
+    const eligible = rows.filter((a) => (a.backupModels?.length ?? 0) > 0);
+    if (d.agentBackupOpen !== undefined) {
+      const cur = rows.find((a) => Boolean(a.backupModel));
+      const init =
+        eligible.find((a) => a.instanceId === cur?.instanceId) ??
+        eligible.at(0);
+      if (init !== undefined) {
+        const keep =
+          cur?.instanceId === init.instanceId &&
+          init.backupModels?.some((m) => m.id === cur.backupModel) === true;
+        AGENTS.signingOut = undefined;
+        AGENTS.removing = undefined;
+        AGENTS.backupDraft = {
+          confirming: false,
+          instanceId: init.instanceId,
+          model:
+            (keep ? cur.backupModel : undefined) ??
+            defaultBackupModelOf(init)?.id ??
+            "",
+        };
+        draw();
+      }
+      return true;
+    }
+    if (d.agentBackupAccount !== undefined) {
+      const picked = eligible.find(
+        (a) => a.instanceId === d.agentBackupAccount
+      );
+      if (picked !== undefined) {
+        AGENTS.backupDraft = {
+          confirming: false,
+          instanceId: picked.instanceId,
+          model: defaultBackupModelOf(picked)?.id ?? "",
+        };
+        draw();
+      }
+      return true;
+    }
+    if (d.agentBackupCancel !== undefined) {
+      AGENTS.backupDraft = undefined;
+      draw();
+      return true;
+    }
+    const draft = AGENTS.backupDraft;
+    if (draft === undefined) {
+      return false;
+    }
+    if (d.agentBackupModel !== undefined) {
+      AGENTS.backupDraft = {
+        ...draft,
+        confirming: false,
+        model: d.agentBackupModel,
+      };
+    } else if (d.agentBackupReview !== undefined) {
+      AGENTS.backupDraft = { ...draft, confirming: true };
+    } else if (d.agentBackupBack !== undefined) {
+      AGENTS.backupDraft = { ...draft, confirming: false };
+    } else {
+      return false;
+    }
+    draw();
+    return true;
+  }
+
   /** A tap on an agent account's control: one ask of T3, then the accounts read again. Whether the tap was the page's.
    * @param {HTMLElement} el */
   function agentTap(el) {
@@ -263,6 +366,9 @@ export function createSetupHandlers(rawCtx) {
     if (d.agentRemove !== undefined || d.agentKeep !== undefined) {
       AGENTS.removing = d.agentRemove;
       draw();
+      return true;
+    }
+    if (backupUiTap(d)) {
       return true;
     }
     const isAgentControl = Object.keys(d).some((k) => k.startsWith("agent"));

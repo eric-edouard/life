@@ -394,4 +394,195 @@ describe("a spoken ask's wake", (): void => {
       cleanup();
     }
   });
+
+  it("history hides immediate Continue during a verified block and unlocks it on expiry, account change, or backup availability", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    const choicesMod = await import("../../agent-service-reads/agent-choices");
+    const { setSettings } = await import("../../core/settings");
+    const resetAt = new Date(clock().getTime() + 2 * 3_600_000).toISOString();
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "default" },
+      },
+    });
+    const choicesSpy = spyOn(choicesMod, "readAgentChoices").mockReturnValue({
+      accounts: [
+        {
+          instanceId: "codex",
+          limit: {
+            kind: "session",
+            resetsAt: resetAt,
+            windowDurationMins: 300,
+          },
+        },
+      ],
+      at: clock().toISOString(),
+      backup: null,
+      instances: [
+        { driver: "codex", instanceId: "codex", label: "Codex", models: [] },
+        {
+          driver: "claudeAgent",
+          instanceId: "claudeAgent",
+          label: "Claude",
+          models: [],
+        },
+      ],
+    });
+    try {
+      const { encodeStoredFailure } =
+        await import("../../wire/main-session-wire");
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, error) values (?, 'Check inbox', null, '[]', ?, ?)",
+        [
+          new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          encodeStoredFailure({
+            failure: "usage_limit",
+            instanceId: "codex",
+            limit: {
+              kind: "session",
+              resetsAt: resetAt,
+              windowDurationMins: 300,
+            },
+            provider: "Codex",
+          }),
+        ]
+      );
+      const blocked = await readLifeConversation({ isHisPhone: true });
+      expect(blocked).toMatchObject({
+        items: [
+          {
+            canContinue: undefined,
+            id: 1,
+            isBlocked: true,
+          },
+        ],
+      });
+      const blockedError =
+        "items" in blocked && blocked.items[0]?.kind === "entry"
+          ? blocked.items[0].error
+          : "";
+      expect(blockedError).toContain("Codex reached its 5-hour limit until");
+      expect(blockedError).not.toContain('{"failure"');
+
+      // Configuring an unblocked backup unlocks Continue on refresh and changes version.
+      choicesSpy.mockReturnValue({
+        accounts: [
+          {
+            instanceId: "codex",
+            limit: {
+              kind: "session",
+              resetsAt: resetAt,
+              windowDurationMins: 300,
+            },
+          },
+          { instanceId: "claudeAgent" },
+        ],
+        at: clock().toISOString(),
+        backup: { instanceId: "claudeAgent", model: "claude-opus-5-5" },
+        instances: [
+          { driver: "codex", instanceId: "codex", label: "Codex", models: [] },
+          {
+            driver: "claudeAgent",
+            instanceId: "claudeAgent",
+            label: "Claude",
+            models: [],
+          },
+        ],
+      });
+      const withBackup = await readLifeConversation({
+        ifNot: blocked.version,
+        isHisPhone: true,
+      });
+      expect(withBackup).toMatchObject({
+        items: [{ canContinue: true, id: 1 }],
+      });
+      expect(
+        "items" in withBackup && withBackup.items[0]?.kind === "entry"
+          ? withBackup.items[0].error
+          : ""
+      ).toContain("Continue to try your backup");
+
+      // Both accounts limited keeps Continue hidden.
+      choicesSpy.mockReturnValue({
+        accounts: [
+          {
+            instanceId: "codex",
+            limit: {
+              kind: "session",
+              resetsAt: resetAt,
+              windowDurationMins: 300,
+            },
+          },
+          {
+            instanceId: "claudeAgent",
+            limit: { kind: "weekly", resetsAt: resetAt },
+          },
+        ],
+        at: clock().toISOString(),
+        backup: { instanceId: "claudeAgent", model: "claude-opus-5-5" },
+        instances: [
+          { driver: "codex", instanceId: "codex", label: "Codex", models: [] },
+          {
+            driver: "claudeAgent",
+            instanceId: "claudeAgent",
+            label: "Claude",
+            models: [],
+          },
+        ],
+      });
+      expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+        items: [{ canContinue: undefined, id: 1, isBlocked: true }],
+      });
+
+      // Switching primary to an unblocked account unlocks Continue on refresh.
+      choicesSpy.mockReturnValue({
+        accounts: [
+          {
+            instanceId: "codex",
+            limit: {
+              kind: "session",
+              resetsAt: resetAt,
+              windowDurationMins: 300,
+            },
+          },
+          { instanceId: "claudeAgent" },
+        ],
+        at: clock().toISOString(),
+        backup: null,
+        instances: [
+          { driver: "codex", instanceId: "codex", label: "Codex", models: [] },
+          {
+            driver: "claudeAgent",
+            instanceId: "claudeAgent",
+            label: "Claude",
+            models: [],
+          },
+        ],
+      });
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "claudeAgent", model: "default" },
+        },
+      });
+      expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+        items: [{ canContinue: true, id: 1 }],
+      });
+
+      // Switching back to the limited account and advancing past expiry unlocks Continue too.
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "codex", model: "default" },
+        },
+      });
+      setSystemTime(new Date(Date.parse(resetAt) + ONE_MINUTE_MS));
+      expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+        items: [{ canContinue: true, id: 1 }],
+      });
+    } finally {
+      setSettings({ agentService: null });
+      choicesSpy.mockRestore();
+      cleanup();
+    }
+  });
 });

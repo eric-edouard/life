@@ -1,4 +1,8 @@
-import type { AgentSelection } from "../../core/model-selection";
+import type { UsageWindow } from "../../agent-service-reads/agent-choices";
+import type {
+  AgentSelection,
+  ModelSelection,
+} from "../../core/model-selection";
 
 // The runtime contract: what the agent service needs from the program a registered agent's sessions run in. The embedded
 // T3 implements it for each provider instance it offers (`runtimes/t3/t3-runtime.ts`);
@@ -20,6 +24,12 @@ export class PrePromptCancelled extends Error {}
 
 /** How a run ended: `ok` false when it failed (`why`: its stop reason or error), and what it used, failed or not (none when the runtime can't say). */
 export interface RunEnd {
+  providerResetAt?: string;
+  usedBackup?: boolean;
+  providerUsage?: {
+    provider: "Codex" | "Claude" | "AI provider";
+    limit?: UsageWindow;
+  };
   failure?: "provider" | "stream" | "host";
   providerFailure?:
     | "usage_limit"
@@ -88,6 +98,8 @@ export type AgentPower = "full" | "reads";
 
 /** What the agent service gives a session it starts or wakes: the agent, where it runs, its model, and its agent tool server (its MCP address and key). */
 export interface Agent {
+  /** Only a managed turn inheriting the default can accept T3's configured backup. */
+  recordBackup?: (selection: ModelSelection) => void;
   agentToolConnection: { key: string; traceId?: string; url: string };
   folder: string;
   /** Rechecks this exact managed turn grant against the service that issued it. */

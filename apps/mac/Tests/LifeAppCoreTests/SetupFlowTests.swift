@@ -1131,3 +1131,51 @@ internal func primaryLinkedCodexScopeMatching() async throws {
     #expect(!setup.isLinkedPrimaryCodex(added))
     #expect(!setup.isLinkedPrimaryCodex(claude))
 }
+
+@MainActor
+@Test("agent-limit-summary-and-backup-controls: formats windows across midnight and sends confirmed backup ops")
+internal func agentLimitSummaryAndBackupControls() async throws {
+    let decodeAccount = { (json: String) throws -> AgentAccount in
+        try JSONDecoder().decode(AgentAccount.self, from: Data(json.utf8))
+    }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(secondsFromGMT: 3600))
+    let locale = Locale(identifier: "en_US_POSIX")
+    let now = try #require(ISO8601DateFormatter().date(from: "2026-12-21T22:00:00+01:00"))
+
+    let sameDay = try decodeAccount(
+        """
+        {"instanceId":"codex","label":"Codex","enabled":true,"ready":true,"signedIn":true,\
+        "limit":{"kind":"session","windowDurationMins":300,"resetsAt":"2026-12-21T23:30:00+01:00"},\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}
+        """)
+    let sameDayText = try #require(sameDay.limitSummary(now: now, calendar: calendar, locale: locale))
+    #expect(sameDayText.contains("Codex reached its 5-hour limit. Resets today at "))
+
+    let nextDay = try decodeAccount(
+        """
+        {"instanceId":"codex","label":"Codex","enabled":true,"ready":true,"signedIn":true,\
+        "limit":{"kind":"session","windowDurationMins":300,"resetsAt":"2026-12-22T01:30:00+01:00"},\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}
+        """)
+    let nextDayText = try #require(nextDay.limitSummary(now: now, calendar: calendar, locale: locale))
+    #expect(nextDayText.contains("Codex reached its 5-hour limit. Resets Tue, Dec 22 at "))
+
+    let weekly = try decodeAccount(
+        """
+        {"instanceId":"claudeAgent","label":"Claude","enabled":true,"ready":true,"signedIn":true,\
+        "limit":{"kind":"weekly","windowDurationMins":10080,"resetsAt":"2026-12-28T09:00:00+01:00"},\
+        "canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}
+        """)
+    let weeklyText = try #require(weekly.limitSummary(now: now, calendar: calendar, locale: locale))
+    #expect(weeklyText.contains("Claude reached its weekly limit. Resets Mon, Dec 28 at "))
+
+    let replay: Replay = try Replay(started: true)
+    let setup: Setup = replay.setup(step: .agents)
+    defer { replay.supervisor.stop(); setup.pause() }
+    replay.replies["agent-service providers"] = (0, "[]", "")
+    let saved = await setup.setAgentBackup(instanceId: "claudeAgent", model: "claude-opus-5-5")
+    let cleared = await setup.clearAgentBackup()
+    #expect(saved && cleared)
+    #expect(replay.ran.filter { $0 == ["agent-service", "providers"] }.count == 4)
+}

@@ -24,3 +24,35 @@ import Testing
     #expect(try row("pills", current: "null", choices: useDefault, live: true).menuChoices == nil)
     #expect(try row("page", current: "null", choices: "").menuChoices == nil)
 }
+
+@Test func accountChangeDiscardsTheOldModelAndEffortUntilACompleteChoiceIsMade() throws {
+    let rows = #"""
+        [
+          {"label":"From setup","value":null},
+          {"label":"One","agent":{"account":"First","instanceId":"a","model":"Same · name","modelId":"m"},"value":{"main":{"instanceId":"a","model":"m"}}},
+          {"label":"Two","agent":{"account":"Second","instanceId":"b","model":"Same · name","modelId":"m","effort":"Low"},"value":{"main":{"instanceId":"b","model":"m","options":[{"id":"effort","value":"low"}]}}},
+          {"label":"Three","agent":{"account":"Second","instanceId":"b","model":"Same · name","modelId":"m","effort":"High"},"value":{"main":{"instanceId":"b","model":"m","options":[{"id":"effort","value":"high"}]}}},
+          {"label":"Four","agent":{"account":"Second","instanceId":"b","model":"Simple","modelId":"s"},"value":{"main":{"instanceId":"b","model":"s"}}}
+        ]
+        """#
+    let choices = try JSONDecoder().decode([Setting.Choice].self, from: Data(rows.utf8))
+    var menu = AgentMenu(choices: choices, value: choices[1].value)
+    #expect(menu.accounts.map { $0.agent?.instanceId } == [nil, "a", "b"])
+    #expect(menu.selected == choices[1].value)
+    menu.chooseAccount("b")
+    #expect(menu.models.map(\.modelId) == ["m", "s"])
+    #expect(menu.selected == nil && menu.model == nil)
+    menu.chooseModel("m")
+    #expect(menu.efforts.map { $0.agent?.effort } == ["Low", "High"])
+    menu.chooseEffort(choices[1].value)
+    #expect(menu.selected == nil)
+    menu.chooseEffort(choices[3].value)
+    #expect(menu.selected == choices[3].value)
+    menu.chooseModel("s")
+    #expect(menu.selected == choices[4].value)
+    menu.chooseAccount("a")
+    #expect(menu.selected == choices[1].value)
+    menu.chooseAccount(nil)
+    #expect(menu.selected == .null)
+    #expect(AgentMenu(choices: choices, value: .string("removed")).selected == nil)
+}

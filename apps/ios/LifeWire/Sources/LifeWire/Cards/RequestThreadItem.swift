@@ -279,6 +279,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var askKey: String?
     /// Interrupted while Life worked on it: the phone offers Continue.
     public var canContinue: Bool?
+    /// Interrupted by an active provider limit with no alternative: hide immediate Continue and never raw-resend.
+    public var isBlocked: Bool?
     /// Life's number for the entry: what a reaction names.
     public let id: Int
     public var timeZone: String?

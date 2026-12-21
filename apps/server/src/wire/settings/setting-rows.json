@@ -52,7 +52,7 @@
     },
     "info": {
       "title": "Share error reports",
-      "what": "Life sends the kind of crash or error to its developer. Messages, recordings, error text and call stacks stay private.",
+      "what": "Life sends the kind of crash or error. AI errors can include the provider family and whether sign-in, an update, a limit or a backup was involved. Account details, model names, reset times, messages, recordings, error text and call stacks stay private.",
       "effect": "PostHog sees your connection address and a random ID for this switch. Turn it off to stop future reports and forget the ID.",
       "default": "On. You can turn this off independently."
     }
@@ -986,7 +986,8 @@
   },
   {
     "key": "engine",
-    "label": "Provider",
+    "label": "Memory provider",
+    "caption": "Builds your memory. Choose who answers Ask Life in Agents.",
     "section": "ai",
     "choices": [
       {
@@ -1008,9 +1009,9 @@
     ],
     "rules": ["leaves"],
     "info": {
-      "title": "Provider",
-      "what": "The AI service that builds your memory, powers Ask Life, and handles voice AI.",
-      "effect": "Switching providers changes which subscription or key runs future memory and chat turns immediately.",
+      "title": "Memory provider",
+      "what": "The AI service Life uses to build your memory from the sources you turn on.",
+      "effect": "Changing this affects future memory work. Your choice for Ask Life and other agents stays the same.",
       "default": "Claude, matching Life's primary setup.",
       "note": "Your selected provider reads the content from your enabled sources."
     },
@@ -1314,6 +1315,7 @@
   {
     "key": "agentService.defaultSelection",
     "label": "Agents run on",
+    "caption": "For Ask Life and other agents unless you choose a different model for them.",
     "section": "agents",
     "hasLiveDefault": true,
     "choices": [
@@ -1325,7 +1327,7 @@
     "rules": ["leaves"],
     "info": {
       "title": "Agents run on",
-      "what": "The program, model and options new agents run on, picked from what your agent programs offer now.",
+      "what": "The default provider, model and thinking effort for Ask Life and other agents. Your memory provider stays separate.",
       "effect": "Agents that name no choice of their own start here. One that is signed out or removed stops new work until you pick another.",
       "default": "Your ChatGPT or Claude subscription from setup. With DeepSeek alone, choose an agent account separately.",
       "note": "Agents send workspace and context data to the provider of the program you pick."

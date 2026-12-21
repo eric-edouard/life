@@ -24,35 +24,69 @@ const Reporting = z
   })
   .strict();
 
-const Failures = z.enum([
-  "crash",
-  "hang",
-  "cpu_exception",
-  "disk_write_exception",
-  "app_error",
-  "server_error",
-  "host_crash",
-  "run_error",
-  "host_setup_failed",
-  "account_check_failed",
-  "voice_service_failed",
-  "voice_feed_failed",
-  "spoken_request_failed",
-  "ask_start_failed",
-  "ask_provider_failed",
-  "ask_stream_lost",
-  "ask_host_stopped",
-  "ask_no_answer",
-  "ask_interrupted",
-  "wake_voice_unverified",
-  "wake_voice_not_set_up",
-  "wake_no_request",
-  "wake_transcript_failed",
-  "pendant_press_failed",
-  "speech_upload_failing",
-  "speech_upload_deferred",
-  "speech_upload_waiting",
+// Keep the full set closed even at the capture boundary. No T3 strings enter the event name.
+const ProviderIssue = z.enum([
+  "plan_limit",
+  "limit_unknown",
+  "failed",
+  "sign_in_failed",
+  "update_failed",
+  "backup_failed",
+  "backup_plan_limit",
+  "backup_limit_unknown",
 ]);
+const ProviderFailure = z.templateLiteral([
+  "provider_",
+  z.enum(["codex", "claude", "other"]),
+  "_",
+  ProviderIssue,
+]);
+export type ProviderDiagnostic = z.infer<typeof ProviderFailure>;
+
+export function providerDiagnosticOf(
+  driver: string | undefined,
+  issue: z.infer<typeof ProviderIssue>
+): ProviderDiagnostic {
+  const family =
+    driver === "codex"
+      ? "codex"
+      : driver === "claudeAgent"
+        ? "claude"
+        : "other";
+  return `provider_${family}_${issue}`;
+}
+
+const Failures = z
+  .enum([
+    "crash",
+    "hang",
+    "cpu_exception",
+    "disk_write_exception",
+    "app_error",
+    "server_error",
+    "host_crash",
+    "run_error",
+    "host_setup_failed",
+    "account_check_failed",
+    "voice_service_failed",
+    "voice_feed_failed",
+    "spoken_request_failed",
+    "ask_start_failed",
+    "ask_provider_failed",
+    "ask_stream_lost",
+    "ask_host_stopped",
+    "ask_no_answer",
+    "ask_interrupted",
+    "wake_voice_unverified",
+    "wake_voice_not_set_up",
+    "wake_no_request",
+    "wake_transcript_failed",
+    "pendant_press_failed",
+    "speech_upload_failing",
+    "speech_upload_deferred",
+    "speech_upload_waiting",
+  ])
+  .or(ProviderFailure);
 /** Never forward a log field. Only a fixed failure category goes to PostHog EU under Share error reports. */
 const runFailureOf = (step: unknown): z.infer<typeof Failures> => {
   switch (step) {
@@ -266,7 +300,7 @@ const basePropertiesOf = (distinctId: string): Record<string, unknown> =>
 // Turn either off in Settings → General. No SDK, automatic properties, profiles or queue.
 const captureOf = (
   reporting: z.infer<typeof Reporting> | undefined,
-  report: Event,
+  report: unknown,
   at: number
 ): { event: string; properties: Record<string, unknown> } | undefined => {
   const isDiagnostic = Failures.safeParse(report).success;

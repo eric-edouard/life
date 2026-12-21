@@ -2,6 +2,7 @@ import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
   runSelectionOf,
+  selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
@@ -9,7 +10,7 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
-import { requestedWorkSince } from "../../core/settings";
+import { requestedWorkSince, settings } from "../../core/settings";
 import { readInForce } from "../../memory/ledger/instructions";
 import {
   readMatterById,
@@ -18,6 +19,7 @@ import {
 import {
   readScopeOfMatter,
   scopeRecipientsOf,
+  scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import { titleOfMatter } from "../../records/matter-event";
 import type { AgentPower, Agent as SessionAgent } from "../runtimes/contract";
@@ -28,6 +30,7 @@ import {
   agentToolConnectionOf,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { recordClaimedModel } from "../store/turn-writes";
 import { rulesOf } from "./agent-packet";
 import { readWorkerBrief } from "./role-agents";
 
@@ -169,8 +172,35 @@ export function sessionAgentFor(
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const grant = turnGrantOf(db, a, start);
   const recipients = scopeRecipientsOf(scope);
+  // A registered worker can name the same instance as the default. Its stored runtime
+  // alone cannot establish consent to move that conversation to a different provider.
+  const inherited =
+    grant !== undefined &&
+    a.role === "main" &&
+    a.model === null &&
+    a.options === null &&
+    !settings().agentService?.roleSelections?.main &&
+    !scopeSelectionOf(scope) &&
+    selectionOf({})?.instanceId === a.runtime &&
+    db
+      .query<{ pinned: number }, [string]>(
+        "select ask not like 'setting:%' as pinned from move where agent_id = ? and assignment_id is null and moved_at is not null and failed is null order by moved_at desc, rowid desc limit 1"
+      )
+      .get(a.id)?.pinned !== 1;
   return {
     selection,
+    ...(inherited
+      ? {
+          recordBackup: ({ instanceId, model }) => {
+            if (
+              activeTurnCredentialOf(db, grant.turnId) !== grant ||
+              !recordClaimedModel(db, grant.turnId, `${instanceId}:${model}`)
+            ) {
+              throw new PrePromptCancelled("turn credential unavailable");
+            }
+          },
+        }
+      : {}),
     ...(recipients ? { recipients } : {}),
     ...(a.role === "main"
       ? {

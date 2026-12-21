@@ -86,6 +86,13 @@ when no agent default was set. Combined setup uses Claude for agents. OpenRouter
 Life checks the primary T3 instance, subscription type, absence of custom endpoints and a single authenticated account
 of that driver before sending a setup-selected turn. No login material is copied. Choose a specific account and model
 in Settings › Agents › Agents run on, or turn off Run agents there. Changing memory settings alone grants nothing.
+
+Choosing a backup in AI accounts allows T3 to hand Ask Life's conversation context, including earlier turns,
+to that account and use its allowance when T3 confirms the default account has reached a limit. Remove the backup
+in AI accounts to stop future switches. Signing in alone grants no switch. Setup subscriptions must pass the same
+checks on the backup. Explicit role choices, registered workers and memory retain their own selections. A failed
+request is never replayed automatically. Continue starts another turn on the same thread.
+
 Hiding a source from memory (`memory.hiddenSources`) only leaves it out of memory's reads, for him and his agents alike: Life still reads and archives it, its model calls still see it, and the archive's reads (`search_chat_messages`, Messaging) still reach it, with agents told it is hidden.
 
 On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
@@ -403,7 +410,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
   voice feed, spoken requests and pendant presses. Ask Life distinguishes failure to start, provider
-  failure, lost reply stream, stopped agent host, an empty reply and other interruptions. A failed
+  failure, lost reply stream, stopped agent host, an empty reply and other interruptions.
+  Under Share error reports, fixed AI failure categories distinguish Codex, Claude or other, a
+  confirmed plan limit, a limit of unknown kind, other provider errors and failed backup
+  attempts, sign-ins and updates. No account IDs, model names, reset times, provider messages
+  or successful uses are sent under this switch. A failed
   wake can report unverified voice, no request or missing transcription. No names, voice scores,
   request identifiers, raw reasons or internal step names leave. When a phone first reports at least five minutes of unsent speech,
   it also sends a fixed category (upload failing, deferred or waiting). The heartbeat, queue length and audio stay

@@ -22,6 +22,8 @@ export function fakeT3Runtime(
   o: {
     /** The instance ids T3's catalog leaves out (missing, signed out, or without both host hooks). */
     unlisted?: string[];
+    resolveSelection?: (input: unknown) => unknown;
+    subscription?: Record<string, string>;
     launchDelayMs?: number;
     /** The launch reaches T3 but its reply is lost (a crash or a disconnect). */
     isLaunchLost?: boolean;
@@ -54,7 +56,7 @@ export function fakeT3Runtime(
   >();
   const exited = Promise.withResolvers<number | null>();
   const listed = (id: string) => ({
-    auth: { status: "authenticated" },
+    auth: { status: "authenticated", type: o.subscription?.[id] },
     displayName: id,
     driver: id,
     hostHooks: {
@@ -155,6 +157,9 @@ export function fakeT3Runtime(
     },
     rpc: (tag, payload) => {
       calls.push({ kind: "rpc", value: { payload, tag } });
+      if (tag === "server.resolveModelSelection" && o.resolveSelection) {
+        return Promise.resolve(o.resolveSelection(payload));
+      }
       if (tag === "server.updateSettings") {
         return Promise.resolve({});
       }

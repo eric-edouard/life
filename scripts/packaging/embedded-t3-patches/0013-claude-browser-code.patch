@@ -1,0 +1,308 @@
+diff --git a/apps/server/src/provider/ClaudeAuth.test.ts b/apps/server/src/provider/ClaudeAuth.test.ts
+index 3e2c0ee6..9418be70 100644
+--- a/apps/server/src/provider/ClaudeAuth.test.ts
++++ b/apps/server/src/provider/ClaudeAuth.test.ts
+@@ -11,26 +11,41 @@ import * as Stream from "effect/Stream";
+ import * as ChildProcess from "effect/process/ChildProcess";
+ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+ 
+-import { claudeSignInUrl, makeClaudeAuth } from "./ClaudeAuth.ts";
++import {
++  claudeSignInUrl,
++  claudeSignInUsesLoopbackCallback,
++  extractClaudeSignInUrl,
++  makeClaudeAuth,
++} from "./ClaudeAuth.ts";
+ 
+ const testLayer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer);
+ const owner = "session-1";
+ const PRINTED_URL = "https://claude.ai/oauth/authorize?abc123";
+ const OPENED_URL =
+   "https://claude.com/cai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A40123%2Fcallback&state=s";
++const OPENED_CODE_URL =
++  "https://claude.ai/oauth/authorize?code=true&redirect_uri=https%3A%2F%2Fconsole.anthropic.com%2Foauth%2Fcode%2Fcallback&state=s";
+ 
+ // Mirrors `claude auth` 2.1.337 over pipes: a link, a prompt, then the code on stdin.
+ // In "browser" mode it opens $BROWSER and waits for the localhost callback, a FIFO here.
+-const fakeClaude = (dir: string) => `#!/bin/sh
++const fakeClaude = (
++  dir: string,
++  options: {
++    readonly openedUrl?: string;
++    readonly skipBrowser?: boolean;
++    readonly browserFlags?: string;
++    readonly printedLine?: string;
++  } = {},
++) => `#!/bin/sh
+ dir='${dir}'
+ case "$1 $2" in
+ "auth login")
+   echo "$3" > "$dir/method"
+   echo $$ > "$dir/pid"
+   echo "Opening browser to sign in…"
+-  if [ -n "$BROWSER" ] && [ "$BROWSER" != true ]; then "$BROWSER" '${OPENED_URL}'; fi
++  ${options.skipBrowser ? ":" : `if [ -n "$BROWSER" ] && [ "$BROWSER" != true ]; then "$BROWSER" ${options.browserFlags ?? ""} '${options.openedUrl ?? OPENED_URL}'; fi`}
+   echo "If the browser didn't open, visit:"
+-  echo '${PRINTED_URL}'
++  printf '%s\\n' '${options.printedLine ?? PRINTED_URL}'
+   printf 'Paste code here if prompted > '
+   if [ -e "$dir/callback" ]; then
+     read -r done < "$dir/callback"
+@@ -51,12 +66,18 @@ esac
+ `;
+ 
+ const makeHarness = Effect.fn("ClaudeAuth.test.makeHarness")(function* (
+-  options: { readonly statusSaysSignedOut?: boolean } = {},
++  options: {
++    readonly statusSaysSignedOut?: boolean;
++    readonly openedUrl?: string;
++    readonly skipBrowser?: boolean;
++    readonly browserFlags?: string;
++    readonly printedLine?: string;
++  } = {},
+ ) {
+   const fs = yield* FileSystem.FileSystem;
+   const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-auth-" });
+   const binaryPath = `${dir}/claude`;
+-  const script = fakeClaude(dir);
++  const script = fakeClaude(dir, options);
+   yield* fs.writeFileString(
+     binaryPath,
+     options.statusSaysSignedOut ? script.replace('touch "$dir/signed-in"', ":") : script,
+@@ -120,6 +141,34 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude Code si
+     }).pipe(Effect.scoped, Effect.provide(testLayer)),
+   );
+ 
++  it.live.each([
++    {
++      label: "opened URL uses a code callback (with $BROWSER flags)",
++      options: { openedUrl: OPENED_CODE_URL, browserFlags: "--new-tab" },
++      expectedUrl: OPENED_CODE_URL,
++    },
++    {
++      label: "CLI skips $BROWSER and prints an ANSI-wrapped link",
++      options: { skipBrowser: true, printedLine: `\u001b[36mVisit: ${PRINTED_URL}\u001b[0m` },
++      expectedUrl: PRINTED_URL,
++    },
++  ])("accepts a pasted auth code in server mode when $label", ({ options, expectedUrl }) =>
++    Effect.gen(function* () {
++      const { fs, dir, controller, waiting, finished } = yield* makeHarness(options);
++      yield* controller.start(owner, Effect.void, undefined, undefined, "server");
++      const prompt = yield* waiting;
++      assert.deepInclude(prompt.interaction, {
++        type: "browser",
++        url: expectedUrl,
++        acceptsCallback: true,
++        callbackKind: "code",
++      });
++      yield* controller.complete(owner, { flowId: prompt.flowId!, callbackUrl: "good-code" });
++      assert.strictEqual((yield* finished).phase, "succeeded");
++      assert.strictEqual(yield* fs.readFileString(`${dir}/received`), "good-code");
++    }).pipe(Effect.scoped, Effect.provide(testLayer)),
++  );
++
+   it.live("fails without echoing a rejected code", () =>
+     Effect.gen(function* () {
+       const { controller, waiting, finished, changes } = yield* makeHarness();
+@@ -186,4 +235,32 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude Code si
+       assert.isUndefined(claudeSignInUrl(url));
+     }
+   });
++
++  it("detects whether a Claude sign-in URL uses a loopback callback or a code page", () => {
++    const withRedirect = (uri: string) =>
++      `https://claude.ai/oauth/authorize?redirect_uri=${encodeURIComponent(uri)}`;
++    assert.isTrue(claudeSignInUsesLoopbackCallback(OPENED_URL));
++    for (const uri of [
++      "http://127.0.0.1:54321/cb",
++      "http://[::1]:54321/cb",
++      "http://localhost.:54321/cb",
++    ]) {
++      assert.isTrue(claudeSignInUsesLoopbackCallback(withRedirect(uri)));
++    }
++    for (const uri of [
++      "https://console.anthropic.com/oauth/code/callback",
++      "https://platform.claude.com/oauth/code/callback",
++      "https://localhost:40123/callback",
++      "http://localhost:0/callback",
++      "http://user:pass@localhost:40123/callback",
++      "http://localhost.evil.test:40123/callback",
++    ]) {
++      assert.isFalse(claudeSignInUsesLoopbackCallback(withRedirect(uri)));
++    }
++    assert.isFalse(claudeSignInUsesLoopbackCallback(PRINTED_URL));
++    assert.strictEqual(
++      extractClaudeSignInUrl(`\u001b[4mOpen (${PRINTED_URL}).\u001b[0m`),
++      PRINTED_URL,
++    );
++  });
+ });
+diff --git a/apps/server/src/provider/ClaudeAuth.ts b/apps/server/src/provider/ClaudeAuth.ts
+index bb8c7fda..ef2a1c00 100644
+--- a/apps/server/src/provider/ClaudeAuth.ts
++++ b/apps/server/src/provider/ClaudeAuth.ts
+@@ -48,9 +48,14 @@ const CLAUDE_AUTH_METHODS: ReadonlyArray<ProviderAuthMethod> = [
+ ];
+ 
+ const STATUS_TIMEOUT = "30 seconds";
++const OPENED_URL_FALLBACK_GRACE = "1 second";
+ const MAX_URL_LENGTH = 16_384;
+ const MAX_CODE_LENGTH = 4_096;
+ const SIGN_IN_HOSTS = /(?:^|\.)(?:claude\.ai|claude\.com|anthropic\.com)$/u;
++// Strips CSI and OSC terminal escape sequences before scanning printed CLI output for sign-in links.
++const ANSI_ESCAPE = /\u001b(?:\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\[[0-9;?]*[ -/]*[@-~])/gu;
++const HTTPS_TOKEN = /https:\/\/\S+/gu;
++const TRAILING_URL_PUNCTUATION = /[.,;:!?)>\]"']+$/u;
+ 
+ const AuthStatus = Schema.fromJsonString(Schema.Struct({ loggedIn: Schema.Boolean }));
+ const decodeAuthStatus = Schema.decodeUnknownOption(AuthStatus);
+@@ -68,6 +73,31 @@ export function claudeSignInUrl(value: string): string | undefined {
+     : undefined;
+ }
+ 
++/** Extracts the first valid Claude sign-in URL from CLI output (stripping ANSI escapes). */
++export function extractClaudeSignInUrl(text: string): string | undefined {
++  for (const match of text.replace(ANSI_ESCAPE, "").matchAll(HTTPS_TOKEN)) {
++    const valid = claudeSignInUrl(match[0].replace(TRAILING_URL_PUNCTUATION, ""));
++    if (valid !== undefined) return valid;
++  }
++  return undefined;
++}
++
++const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
++
++/** True when the sign-in URL redirects back to a local listener instead of showing a code to paste. */
++export function claudeSignInUsesLoopbackCallback(value: string): boolean {
++  const redirect = URL.parse(value)?.searchParams.get("redirect_uri");
++  const parsed = redirect ? URL.parse(redirect) : null;
++  return (
++    parsed !== null &&
++    parsed.protocol === "http:" &&
++    parsed.username === "" &&
++    parsed.password === "" &&
++    parsed.port !== "0" &&
++    LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase().replace(/\.$/u, ""))
++  );
++}
++
+ function quoteShellArgument(value: string): string {
+   return `'${value.replaceAll("'", `'"'"'`)}'`;
+ }
+@@ -160,6 +190,18 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+     const capturedPath = path.join(directory, "url");
+     const env: NodeJS.ProcessEnv = { ...options.environment };
+     const openedUrl = yield* Deferred.make<string>();
++    const readCaptured = fileSystem.readFileString(capturedPath).pipe(
++      Effect.map((text) =>
++        text
++          .split(/\r?\n/u)
++          .map(claudeSignInUrl)
++          .find((u) => u !== undefined),
++      ),
++      Effect.orElseSucceed(() => undefined),
++      Effect.flatMap((url) =>
++        url === undefined ? Effect.void : Deferred.succeed(openedUrl, url).pipe(Effect.asVoid),
++      ),
++    );
+     // Cleared when the folder watch fails, so the flow uses the link the CLI prints.
+     let capturing = capturesBrowser;
+     if (capturesBrowser) {
+@@ -168,7 +210,7 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+       yield* fileSystem
+         .writeFileString(
+           helper,
+-          `#!/bin/sh\nprintf '%s\\n' "$1" > ${quoteShellArgument(partial)} && mv ${quoteShellArgument(partial)} ${quoteShellArgument(capturedPath)}\n`,
++          `#!/bin/sh\nprintf '%s\\n' "$@" > ${quoteShellArgument(partial)} && mv ${quoteShellArgument(partial)} ${quoteShellArgument(capturedPath)}\n`,
+           { mode: 0o700 },
+         )
+         .pipe(
+@@ -177,13 +219,6 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+           ),
+         );
+       env.BROWSER = helper;
+-      const readCaptured = fileSystem.readFileString(capturedPath).pipe(
+-        Effect.map((text) => claudeSignInUrl(text)),
+-        Effect.orElseSucceed(() => undefined),
+-        Effect.flatMap((url) =>
+-          url === undefined ? Effect.void : Deferred.succeed(openedUrl, url).pipe(Effect.asVoid),
+-        ),
+-      );
+       const watching = yield* Deferred.make<void>();
+       const markWatching = () => Deferred.doneUnsafe(watching, Exit.void);
+       yield* fileSystem.watch(directory, { onReady: markWatching }).pipe(
+@@ -234,7 +269,7 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+       Stream.decodeText(),
+       Stream.splitLines,
+       Stream.runForEach((line) => {
+-        const url = line.trim().startsWith("https://") ? claudeSignInUrl(line) : undefined;
++        const url = extractClaudeSignInUrl(line);
+         return url === undefined
+           ? Effect.void
+           : Deferred.succeed(printedUrl, url).pipe(Effect.asVoid);
+@@ -250,10 +285,35 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+       ),
+     );
+     const useOpenedUrl = sameMachine && capturing;
+-    const url = yield* Effect.raceFirst(
+-      Deferred.await(useOpenedUrl ? openedUrl : printedUrl),
++    // If Claude skips $BROWSER in server mode (e.g. headless/SSH), fall back to the printed link.
++    const [url, fromOpenedBrowser] = yield* Effect.raceFirst(
++      useOpenedUrl
++        ? Effect.raceFirst(
++            Deferred.await(openedUrl).pipe(
++              Effect.map((u): readonly [string, boolean] => [u, true]),
++            ),
++            Deferred.await(printedUrl).pipe(
++              Effect.flatMap((u) =>
++                Effect.sleep(OPENED_URL_FALLBACK_GRACE).pipe(
++                  Effect.andThen(readCaptured),
++                  Effect.andThen(Deferred.poll(openedUrl)),
++                  Effect.flatMap((opt) =>
++                    Option.isSome(opt)
++                      ? opt.value.pipe(
++                          Effect.map((opened): readonly [string, boolean] => [opened, true]),
++                        )
++                      : Effect.succeed<readonly [string, boolean]>([u, false]),
++                  ),
++                ),
++              ),
++            ),
++          )
++        : Deferred.await(printedUrl).pipe(
++            Effect.map((u): readonly [string, boolean] => [u, false]),
++          ),
+       stoppedEarly,
+     );
++    const acceptsCodeCallback = !fromOpenedBrowser || !claudeSignInUsesLoopbackCallback(url);
+     let submitted = false;
+     yield* context.setInteraction(
+       {
+@@ -261,14 +321,13 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+         id: context.flowId,
+         url,
+         requiresConsent: false,
+-        // The localhost link needs no code. claude.ai's code page shows one to paste back.
+-        acceptsCallback: !useOpenedUrl,
++        // A localhost redirect completes automatically; claude.ai's code page shows a code to paste back.
++        acceptsCallback: acceptsCodeCallback,
+         callbackKind: "code",
+       },
+       undefined,
+-      useOpenedUrl
+-        ? undefined
+-        : // Untraced, and never logged: the argument is the one-time code.
++      acceptsCodeCallback
++        ? // Untraced, and never logged: the argument is the one-time code.
+           Effect.fnUntraced(function* (pasted: string) {
+             const code = pasted.trim();
+             if (submitted) {
+@@ -286,7 +345,8 @@ export const makeClaudeAuth = Effect.fn("ClaudeAuth.make")(function* (options: {
+             submitted = true;
+             yield* Queue.offer(stdin, `${code}\n`);
+             yield* context.verifying;
+-          }),
++          })
++        : undefined,
+     );
+ 
+     const exitCode = yield* Fiber.join(exited);

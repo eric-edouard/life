@@ -46,7 +46,7 @@ const patchOf = (file: string, from: string, to: string) =>
   `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-${from}\n+${to}\n`;
 
 describe("the shipped patches", () => {
-  test("are the pinned eight, in order, each at its pinned sha256", async () => {
+  test("are the pinned patches, in order, each at its pinned sha256", async () => {
     expect(EMBEDDED_T3_PIN.patches.map((p) => p.file)).toEqual([
       "0003-host-thread-instructions.patch",
       "0004-tool-hooks.patch",
@@ -56,6 +56,9 @@ describe("the shipped patches", () => {
       "0008-reasoning-role.patch",
       "0009-codex-primary-home.patch",
       "0010-prompt-suggestions-allowlist.patch",
+      "0011-background-compaction-codex-only.patch",
+      "0012-resolve-model-selection.patch",
+      "0013-claude-browser-code.patch",
     ]);
     await refuseChangedPatches(EMBEDDED_T3_PIN.patches, EMBEDDED_T3_PATCHES);
   });

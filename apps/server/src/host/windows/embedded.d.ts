@@ -69,10 +69,23 @@ declare module "*/setup-state.js" {
 }
 
 declare module "*/setup-agents.js" {
+  export function agentsPage(): string;
+  export function agentLimitSummaryOf(
+    account: {
+      label: string;
+      limit?: { kind: string; resetsAt: string; windowDurationMins?: number };
+    },
+    options?: { locale?: string; now?: Date; timeZone?: string }
+  ): string;
   export const AGENTS: {
+    backupDraft?: { confirming: boolean; instanceId: string; model: string };
     rows?: Record<string, unknown>[];
     removing?: string;
-    signIn?: { instanceId: string; step: Record<string, unknown> };
+    signIn?: {
+      delayed?: boolean;
+      instanceId: string;
+      step: Record<string, unknown>;
+    };
     signingOut?: string;
     why: string;
   };

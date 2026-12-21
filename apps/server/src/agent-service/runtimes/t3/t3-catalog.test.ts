@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   selectionChoicesOf,
+  providerFamilyOf,
   withReasoningOf,
 } from "../../../agent-service-reads/agent-choices";
 import type { SelectionOption } from "../../../core/model-selection";
@@ -454,4 +455,21 @@ test("setup subscription requires the primary signed-in account and one declared
     ])
       await expect(check(...accounts)).rejects.toThrow(SelectionRefused);
   }
+});
+
+test("failure diagnostics identify additional accounts by driver only", () => {
+  const catalog = {
+    at: "2026-01-01T10:00:00Z",
+    instances: [
+      {
+        driver: "claudeAgent",
+        instanceId: "secondary",
+        label: "Private",
+        models: [],
+      },
+      { driver: "unknown", instanceId: "another", label: "Claude", models: [] },
+    ],
+  };
+  expect(providerFamilyOf("secondary", catalog)).toBe("Claude");
+  expect(providerFamilyOf("another", catalog)).toBe("AI provider");
 });

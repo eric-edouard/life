@@ -15,7 +15,10 @@ interface RunBody {
 }
 interface AgentAsk {
   callback?: string;
+  confirmed?: boolean;
   flowId?: string;
+  instanceId?: string;
+  model?: string;
   op?: string;
 }
 
@@ -46,6 +49,13 @@ const agentAskOf = (input: string | undefined): AgentAsk | undefined => {
     }
     return {
       ...(typeof parsed.op === "string" ? { op: parsed.op } : {}),
+      ...(typeof parsed.instanceId === "string"
+        ? { instanceId: parsed.instanceId }
+        : {}),
+      ...(typeof parsed.model === "string" ? { model: parsed.model } : {}),
+      ...(typeof parsed.confirmed === "boolean"
+        ? { confirmed: parsed.confirmed }
+        : {}),
       ...(typeof parsed.flowId === "string" ? { flowId: parsed.flowId } : {}),
       ...(typeof parsed.callback === "string"
         ? { callback: parsed.callback }
@@ -600,4 +610,145 @@ test.skipIf(!browser)(
     }
   },
   20_000
+);
+
+test.skipIf(!browser)(
+  "AI accounts shows verified limit separately from sign-in and requires confirmation before saving or removing backup",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    let backup: { instanceId: string; model: string } | null = null;
+    const writes: AgentAsk[] = [];
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({ json: { started: true } })
+      );
+      await page.route("**/run", (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        const reply = (data: unknown) =>
+          route.fulfill({ body: `${JSON.stringify(data)}\nexit: 0` });
+        if (body === undefined || body.args[0] !== "agent-service") {
+          return reply({});
+        }
+        const ask = agentAskOf(body.input);
+        if (ask?.op === "set-backup") {
+          writes.push(ask);
+          if (
+            ask.confirmed === true &&
+            ask.instanceId !== undefined &&
+            ask.model !== undefined
+          ) {
+            backup = { instanceId: ask.instanceId, model: ask.model };
+          }
+        } else if (ask?.op === "clear-backup") {
+          writes.push(ask);
+          backup = null;
+        }
+        return reply([
+          {
+            account: "primary@example.test",
+            backupModel:
+              backup?.instanceId === "codex" ? backup.model : undefined,
+            backupModels: [
+              { id: "gpt-6.3-astra", isDefault: true, name: "GPT-6.3-Astra" },
+            ],
+            canAddAccount: false,
+            canInstall: false,
+            canRemove: false,
+            canSignIn: false,
+            canSignOut: true,
+            canUpdate: false,
+            enabled: true,
+            instanceId: "codex",
+            label: "Codex",
+            limit: {
+              kind: "session",
+              resetsAt: "2026-12-22T01:30:00Z",
+              windowDurationMins: 300,
+            },
+            ready: true,
+            signedIn: true,
+          },
+          {
+            account: "backup@example.test",
+            backupModel:
+              backup?.instanceId === "claudeAgent" ? backup.model : undefined,
+            backupModels: [
+              {
+                id: "claude-opus-5-5",
+                isDefault: true,
+                name: "Claude Opus 5.5",
+              },
+              { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+            ],
+            canAddAccount: false,
+            canInstall: false,
+            canRemove: false,
+            canSignIn: false,
+            canSignOut: true,
+            canUpdate: false,
+            enabled: true,
+            instanceId: "claudeAgent",
+            label: "Claude",
+            ready: true,
+            signedIn: true,
+          },
+        ]);
+      });
+
+      await page.goto(setupPageUrlOf(setup.url, "agents"));
+      await page
+        .getByText("Signed in as primary@example.test", { exact: true })
+        .waitFor();
+      await page.getByText(/Codex reached its 5-hour limit\. Resets/).waitFor();
+      await page
+        .getByRole("button", { name: "Choose backup", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Claude", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Claude Sonnet 5.5", exact: true })
+        .click();
+      expect(writes).toEqual([]);
+
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
+      await page
+        .getByText(
+          "Use Claude · Claude Sonnet 5.5 as your backup agent account?"
+        )
+        .waitFor();
+      await page.getByText(/conversation context/).waitFor();
+      await page.getByText(/plan allowance or paid usage/).waitFor();
+      expect(writes).toEqual([]);
+
+      await page
+        .getByRole("button", { name: "Save backup", exact: true })
+        .click();
+      await page
+        .getByText("Claude · Claude Sonnet 5.5", { exact: true })
+        .waitFor();
+      expect(writes).toEqual([
+        {
+          confirmed: true,
+          instanceId: "claudeAgent",
+          model: "claude-sonnet-5-5",
+          op: "set-backup",
+        },
+      ]);
+
+      await page
+        .getByRole("button", { name: "Remove backup", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Choose backup", exact: true })
+        .waitFor();
+      expect(writes).toHaveLength(2);
+      expect(writes[1]).toEqual({ op: "clear-backup" });
+    } finally {
+      await page.close();
+    }
+  },
+  15_000
 );

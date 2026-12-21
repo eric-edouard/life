@@ -81,7 +81,7 @@ struct ThreadView: View {
                 ThreadTurnQuestion(
                     words: entry.words, spoken: entry.spoken, files: entry.files ?? [],
                     state: entry.phase == .waiting
-                        ? .waiting : entry.phase == .failed && !entry.isInterrupted ? .failed : .sent,
+                        ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                     reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                 ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
                 .transition(.identity)

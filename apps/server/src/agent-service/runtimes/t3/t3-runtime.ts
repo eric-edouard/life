@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
 
+import { providerFamilyOf } from "../../../agent-service-reads/agent-choices";
 import {
   clearRootSessions,
   linkRootSession,
@@ -10,6 +11,10 @@ import {
 import { sha256Hex } from "../../../core/hash";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
+import {
+  selectionKeyOf,
+  type ModelSelection,
+} from "../../../core/model-selection";
 import {
   LIFE_CODE_DIR,
   ROOT_SESSIONS,
@@ -45,6 +50,7 @@ import type { T3ToolDoor } from "./t3-tool-wire";
 import { T3_CLAIM_PATH, T3_TOOL_ENV } from "./t3-tool-wire";
 import type { ActiveT3Turn, RunningT3, T3TurnDeps } from "./t3-turn";
 import { runT3Turn } from "./t3-turn";
+import { readT3Usage } from "./t3-usage";
 import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
 // The one runtime for every instance T3 lists: agents on the embedded T3 server (`plan/2026-12-18-finish-t3.md`), Life's
@@ -265,6 +271,40 @@ async function checkSelection(client: T3Client, agent: Agent) {
     });
   } catch (error) {
     throw new PrePromptCancelled(whyOf(error));
+  }
+}
+
+/** Validate T3's suggested destination against Life's own subscription and tool restrictions. */
+async function selectionForTurn(
+  client: T3Client,
+  agent: Agent,
+  projectId: string
+): Promise<ModelSelection> {
+  const primary = await checkSelection(client, agent);
+  if (!agent.recordBackup) return primary;
+  const decision = await readT3Usage(client, { primary, projectId });
+  const selected = decision?.selection;
+  if (
+    !selected ||
+    !decision.limit ||
+    !decision.backup ||
+    selected.instanceId === primary.instanceId ||
+    selectionKeyOf(selected) !== selectionKeyOf(decision.backup) ||
+    (agent.recipients && !agent.recipients.includes(selected.instanceId))
+  )
+    return primary;
+  const id = selected.instanceId;
+  const setupProvider = id === "codex" || id === "claudeAgent" ? id : undefined;
+  if (agent.selection.setupProvider && !setupProvider) return primary;
+  try {
+    return await requireT3Selection(client, {
+      ...selected,
+      ...(agent.selection.setupProvider && setupProvider
+        ? { setupProvider }
+        : {}),
+    });
+  } catch {
+    return primary;
   }
 }
 
@@ -500,7 +540,8 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
     const r = await up();
     await syncLiveSettings(r);
-    const modelSelection = await checkSelection(r.client, agent);
+    const projectId = projectIdOf(agent.folder);
+    const modelSelection = await selectionForTurn(r.client, agent, projectId);
     if (ref !== null) {
       suggestionAborts.get(ref)?.();
       await unloading.get(ref);
@@ -508,7 +549,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (signal?.aborted === true) {
       throw new PrePromptCancelled("cancelled");
     }
-    return await runT3Turn(
+    const usedBackup = modelSelection.instanceId !== agent.selection.instanceId;
+    if (usedBackup) {
+      agent.recordBackup?.(modelSelection);
+    }
+    const run = await runT3Turn(
       {
         active,
         deps,
@@ -517,7 +562,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           Object.keys(toolBridgesOf("", ""))
         ),
         observed,
-        projectId: projectIdOf(agent.folder),
+        projectId,
         projectTitle: lifeTitleOf(basename(agent.folder) || "Life"),
         r,
         retitle,
@@ -541,6 +586,29 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         signal,
       }
     );
+    return {
+      ...run,
+      ended: run.ended.then(async (end) => {
+        if (end.ok || end.failure !== "provider") return end;
+        const provider = providerFamilyOf(modelSelection.instanceId);
+        const usage =
+          end.providerFailure === "usage_limit"
+            ? await readT3Usage(r.client, {
+                explicit: true,
+                primary: modelSelection,
+                projectId,
+              })
+            : undefined;
+        return {
+          ...end,
+          usedBackup,
+          providerUsage: {
+            provider,
+            ...(usage?.limit ? { limit: usage.limit } : {}),
+          },
+        };
+      }),
+    };
   };
 
   /**
@@ -659,7 +727,11 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       const { client } = await up();
       const answer = await runProviderSetup(client, ask);
       // His picker follows what he just changed, not the next poll; a read changes nothing.
-      if (ask.op !== "list" && ask.op !== "sign-in-state") {
+      if (
+        ask.op !== "list" &&
+        (ask.op !== "sign-in-state" ||
+          (!Array.isArray(answer) && answer.phase === "succeeded"))
+      ) {
         await refreshAgentChoices(client).catch(observed("choices"));
       }
       return answer;

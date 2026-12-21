@@ -9,6 +9,7 @@ import type {
 } from "../../../core/model-selection";
 import { AGENT_CHOICES } from "../../../core/paths";
 import { READS_THREAD } from "../send-guard";
+import { readT3Usage } from "./t3-usage";
 
 // T3's catalog of what an agent can run on, read over its own `server.getConfig` (`config.providers`, one per provider
 // instance): Life lists the instances that are ready and signed in, with their models and each model's options, and
@@ -96,6 +97,7 @@ type T3Config = z.infer<typeof Config>;
 
 /** What the catalog read needs of a T3 client (`T3Client.config`). */
 export interface T3CatalogClient {
+  rpc?: (tag: string, payload: unknown) => Promise<unknown>;
   config: () => Promise<unknown>;
 }
 
@@ -462,6 +464,11 @@ export async function refreshAgentChoices(
     );
   signIns = { at: realTime(), providers: [...new Set(providers)] };
   const choices = agentChoicesOf(catalogOf(config));
+  const usage = await readT3Usage(client);
+  if (usage) {
+    choices.accounts = usage.accounts;
+    choices.backup = usage.backup;
+  }
   writeJson(path, choices);
   return choices;
 }

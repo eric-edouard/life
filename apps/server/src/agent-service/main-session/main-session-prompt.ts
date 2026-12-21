@@ -27,13 +27,15 @@ import type {
   MainSessionScreen,
 } from "../../wire/main-session-wire";
 import {
+  confirmedChangesOf,
   hisOwnWordsOf,
   isInterrupted,
-  confirmedChangesOf,
+  presentThreadFailure,
 } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { historyWordsOf } from "./main-session-fresh";
 import { mainSessionHealthAt } from "./main-session-health";
+import { usageContextOf } from "./main-turn-end";
 
 // Pure prompt formatting for Ask Life (`main-session.ts`): setup interview prompt line and per-ask message assembly.
 
@@ -199,12 +201,13 @@ const interruptedBefore = (
   const gone = deletionsNow().refs;
   const visible = [...just, ...named].filter((e) => !isGoneOf(gone, e));
   const spoken = spokenAsksOf(visible);
+  const usageCtx = usageContextOf();
   return visible
     .toSorted((a, b) => a.id - b.id)
     .map((e) => ({
       ...historyWordsOf(e, spoken),
       changed: confirmedChangesOf(e.acts),
-      ended: e.error,
+      ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error,
       entry: e.id,
       handed: handedWorkOfEntry(db, e.id).map((h) => ({
         assignment: h.assignment_id,

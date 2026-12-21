@@ -846,13 +846,19 @@ test("Ask Life inherits setup and only changes through a confirmed catalog choic
   try {
     setSettings({ agentService: { setupProvider: "codex" } });
     const v = await readSettingsView({ section: "agents" }, () =>
-      Promise.resolve(new Map())
+      Promise.resolve(new Map<string, MacStepStatus>())
     );
     const role = v.settings.find((s) => s.key === key);
     expect(role?.label).toBe("Ask Life model");
+    const picker = {
+      account: "Codex",
+      instanceId: "codex",
+      model: "Small",
+      modelId: "small",
+    };
     expect(role?.choices).toEqual([
       { label: "Use ChatGPT from setup", value: null },
-      { label: "Codex · Small", value: { main: agent } },
+      { agent: picker, label: "Codex · Small", value: { main: agent } },
     ]);
     expect(
       v.settings.find((s) => s.key === "agentService.defaultSelection")
@@ -863,7 +869,7 @@ test("Ask Life inherits setup and only changes through a confirmed catalog choic
     ).rejects.toThrow("Are you sure?");
     await set(key, role?.choices?.[1]?.value);
     const changed = await readSettingsView({ key }, () =>
-      Promise.resolve(new Map())
+      Promise.resolve(new Map<string, MacStepStatus>())
     );
     expect(changed.settings[0]?.caption).toContain("Codex · Small");
     expect(readSettings().agentService?.roleSelections).toEqual({
@@ -898,14 +904,122 @@ test("Ask Life inherits setup and only changes through a confirmed catalog choic
       ],
     });
     const inherited = await readSettingsView({ key }, () =>
-      Promise.resolve(new Map())
+      Promise.resolve(new Map<string, MacStepStatus>())
     );
     expect(inherited.settings[0]?.choices?.[1]).toEqual({
+      agent: { ...picker, effort: "Default" },
       label: "Codex · Small · Default effort",
       value: { main: agent },
     });
+    expect(inherited.settings[0]?.choices?.[2]?.agent).toEqual({
+      ...picker,
+      effort: "Medium",
+    });
+    const main = await readSettingsView(
+      { key: "agentService.defaultSelection" },
+      () => Promise.resolve(new Map<string, MacStepStatus>())
+    );
+    expect(main.settings[0]?.choices?.[1]?.agent).toEqual({
+      ...picker,
+      effort: "Medium",
+    });
     await set(key, null);
     expect(readSettings().agentService).toEqual({ setupProvider: "codex" });
+  } finally {
+    choices.mockRestore();
+  }
+});
+
+test("phone agent settings show active account limit, backup choice and expiry cleanly", async () => {
+  const future = new Date(Date.now() + 2 * 3_600_000).toISOString();
+  const expired = new Date(Date.now() - 60_000).toISOString();
+  const instances = [
+    {
+      driver: "codex",
+      instanceId: "codex",
+      label: "Codex",
+      models: [{ id: "small", name: "Small", options: [] }],
+    },
+    {
+      driver: "claudeAgent",
+      instanceId: "claudeAgent",
+      label: "Claude",
+      models: [{ id: "opus", name: "Opus", options: [] }],
+    },
+  ];
+  const choices = spyOn(catalog, "readAgentChoices").mockReturnValue({
+    accounts: [
+      {
+        instanceId: "codex",
+        limit: { kind: "session", resetsAt: future, windowDurationMins: 300 },
+      },
+      { instanceId: "claudeAgent" },
+    ],
+    at: new Date().toISOString(),
+    backup: { instanceId: "claudeAgent", model: "opus" },
+    instances,
+  });
+  try {
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "small" },
+      },
+    });
+    const limited = await readSettingsView({ section: "agents" }, () =>
+      Promise.resolve(new Map<string, MacStepStatus>())
+    );
+    const defaultRow = limited.settings.find(
+      (s) => s.key === "agentService.defaultSelection"
+    );
+    expect(defaultRow?.caption).toContain(
+      "Codex reached its 5-hour limit until"
+    );
+    expect(defaultRow?.caption).toContain(
+      "Backup: Claude · Opus. Change in AI accounts on your"
+    );
+
+    // Explicit Ask Life override notes that automatic backup does not apply.
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "small" },
+        roleSelections: { main: { instanceId: "codex", model: "small" } },
+      },
+    });
+    const customRole = await readSettingsView({ section: "agents" }, () =>
+      Promise.resolve(new Map<string, MacStepStatus>())
+    );
+    const roleRow = customRole.settings.find(
+      (s) => s.key === "agentService.roleSelections"
+    );
+    expect(roleRow?.caption).toContain("Codex reached its 5-hour limit until");
+    expect(roleRow?.caption).toContain(
+      "Automatic backup does not apply while Ask Life uses a custom model."
+    );
+
+    // Expired limits are ignored; backup remains shown without claiming a block.
+    choices.mockReturnValue({
+      accounts: [
+        {
+          instanceId: "codex",
+          limit: {
+            kind: "session",
+            resetsAt: expired,
+            windowDurationMins: 300,
+          },
+        },
+      ],
+      at: new Date().toISOString(),
+      backup: { instanceId: "claudeAgent", model: "opus" },
+      instances,
+    });
+    const afterReset = await readSettingsView({ section: "agents" }, () =>
+      Promise.resolve(new Map<string, MacStepStatus>())
+    );
+    const afterDefault = afterReset.settings.find(
+      (s) => s.key === "agentService.defaultSelection"
+    );
+    expect(afterDefault?.caption).not.toContain("reached its");
+    expect(afterDefault?.caption).toContain("Backup: Claude · Opus.");
   } finally {
     choices.mockRestore();
   }

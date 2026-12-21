@@ -125,10 +125,11 @@ public enum MainSessionAct: Equatable, Sendable {
 }
 
 /// Why an ask failed (`MainSessionAnswer`'s `code`): Life's agent service is off or did not answer, or the ask was
-/// interrupted while Life worked on it (Continue takes it up, never the same words again).
+/// interrupted while Life worked on it (Continue takes it up, never the same words again; `blocked` holds Continue
+/// during a known provider block with no alternative while still keeping the ask from raw resend).
 public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
     case agentServiceOff = "agent_service_off", agentServiceUnreachable = "agent_service_unreachable"
-    case interrupted, unknown
+    case interrupted, blocked, unknown
 }
 
 /// The call's end: Life's thread entry and Markdown, or why it failed.

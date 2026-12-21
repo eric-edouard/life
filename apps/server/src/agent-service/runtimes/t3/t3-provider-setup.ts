@@ -1,7 +1,24 @@
 import { z } from "zod";
 
+import type { UsageWindow } from "../../../agent-service-reads/agent-choices";
+import { clock, MIN, realTime } from "../../../core/clock";
+import {
+  providerDiagnosticOf,
+  reportToDeveloper,
+} from "../../../core/developer-reporting";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
+import { ModelSelection, SelectionOption } from "../../../core/model-selection";
+import { LIFE_STATE_DIR } from "../../../core/paths";
+import type { T3Catalog } from "./t3-catalog";
+import { readT3Catalog, requireT3Selection } from "./t3-catalog";
+import {
+  observeUpdates,
+  recordUpdate,
+  setupDrivers,
+  signInAttempts,
+} from "./t3-setup-reporting";
+import { readT3Usage } from "./t3-usage";
 
 // The owner's provider setup on the embedded T3, from Life's setup pages (Mac and Windows) through the helper's
 // `life agent-service providers` (the owner's direction of 19 Dec 2026: T3 owns provider setup, sign-in, installs,
@@ -44,6 +61,14 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
     instanceId: z.string().min(1),
     op: z.literal("cancel-sign-in"),
   }),
+  z.strictObject({
+    confirmed: z.literal(true),
+    instanceId: z.string().min(1),
+    model: z.string().trim().min(1),
+    op: z.literal("set-backup"),
+    options: z.array(SelectionOption).optional(),
+  }),
+  z.strictObject({ op: z.literal("clear-backup") }),
 ]);
 export type ProviderSetupAsk = z.infer<typeof ProviderSetupAsk>;
 
@@ -79,13 +104,16 @@ const Provider = z
       .loose()
       .optional(),
     compatibilityAdvisory: z
-      .object({ latestVersionStatus: z.string().optional() })
+      .object({
+        latestVersionStatus: z.string().optional(),
+        status: z.string().optional(),
+      })
       .loose()
       .nullish(),
     status: z.string(),
     unavailableReason: z.string().optional(),
     updateState: z
-      .object({ message: z.string().nullable(), status: z.string() })
+      .object({ startedAt: z.string().nullish(), status: z.string() })
       .loose()
       .optional(),
     versionAdvisory: z
@@ -104,6 +132,7 @@ const Config = z
     providers: z.array(Provider),
     settings: z
       .object({
+        fallbackModelSelection: z.unknown().optional(),
         providerInstances: z
           .record(z.string(), z.record(z.string(), z.unknown()))
           .optional(),
@@ -113,10 +142,30 @@ const Config = z
   })
   .loose();
 
+/** One exact model offered by an eligible account (`t3-catalog.ts`) that may be chosen as backup. */
+export interface BackupModelOption {
+  id: string;
+  isDefault?: boolean;
+  name: string;
+}
+
+/** Safe read-only usage and backup snapshot from T3 (`readT3Usage`). */
+export interface ProviderUsageSnapshot {
+  accounts: readonly {
+    instanceId: string;
+    limit?: UsageWindow;
+  }[];
+  backup: ModelSelection | null;
+}
+
 /** One instance as the setup pages draw it: T3's words and what T3 says can be done with it now. */
 export interface ProviderRow {
   /** The account it is signed in with, as T3 names it. */
   account?: string;
+  /** Exact model id stored as T3's `fallbackModelSelection` when this instance is the configured backup. */
+  backupModel?: string;
+  /** Exact models T3 offers for this instance when ready, signed in and meeting Life's host-hook checks. */
+  backupModels?: BackupModelOption[];
   /** T3 can add another account of this one's provider, with its own sign-in. */
   canAddAccount: boolean;
   canInstall: boolean;
@@ -128,6 +177,8 @@ export interface ProviderRow {
   enabled: boolean;
   instanceId: string;
   label: string;
+  /** Verified usage window currently blocking this account, reported by T3 (`readT3Usage`). */
+  limit?: UsageWindow;
   /** T3's own line about it (its message, why it's unavailable, an update's state); none when all is well. */
   note?: string;
   ready: boolean;
@@ -141,17 +192,45 @@ const InstallState = z
 type InstallState = z.infer<typeof InstallState>;
 const INSTALLING = new Set(["downloading", "extracting", "verifying"]);
 
-type ProviderRecord = z.infer<typeof Provider>;
+export type ProviderRecord = z.infer<typeof Provider>;
 
 function providerNoteOf(
   p: ProviderRecord,
   install: InstallState | undefined
 ): string | undefined {
-  const installMessage =
-    install?.phase === "idle" ? undefined : install?.message;
-  return (
-    p.unavailableReason ?? p.updateState?.message ?? installMessage ?? p.message
-  );
+  // Raw updater output can include paths, package versions and terminal commands.
+  const update = p.updateState;
+  if (update?.status === "queued") return "Update queued. Keep Life open.";
+  if (update?.status === "running") {
+    const started = Date.parse(update.startedAt ?? "");
+    const minutes = Math.floor((realTime() - started) / MIN);
+    const elapsed = minutes > 0 ? ` (${minutes} min)` : "";
+    return `Updating the provider software${elapsed}. Keep Life open. New requests may have to wait.`;
+  }
+  if (p.unavailableReason !== undefined && p.unavailableReason !== "")
+    return p.unavailableReason;
+  if (
+    install &&
+    install.phase !== "idle" &&
+    install.message !== null &&
+    install.message !== ""
+  )
+    return install.message;
+  if (update?.status === "failed" || update?.status === "unchanged") {
+    return canUpdateProvider(p)
+      ? "The update didn’t finish. Check your connection, then choose Update again."
+      : "Life couldn’t confirm the update. Check this account again before retrying.";
+  }
+  if (p.auth.status === "authenticated" && p.status === "ready") {
+    if (p.compatibilityAdvisory?.status === "graceful") {
+      return canUpdateProvider(p)
+        ? "Some features may be unavailable until you update."
+        : "Some features may be unavailable with this version.";
+    }
+    if (update?.status === "succeeded")
+      return "Provider software is up to date.";
+  }
+  return p.message;
 }
 
 function canInstallProvider(
@@ -182,9 +261,21 @@ function canUpdateProvider(p: ProviderRecord): boolean {
   );
 }
 
+function validLimitOf(limit: UsageWindow | undefined): UsageWindow | undefined {
+  if (limit === undefined || !Number.isFinite(Date.parse(limit.resetsAt))) {
+    return undefined;
+  }
+  return limit;
+}
+
 function providerRowOf(
   p: ProviderRecord,
-  install: InstallState | undefined
+  install: InstallState | undefined,
+  extra?: {
+    backupModel?: string;
+    backupModels?: BackupModelOption[];
+    limit?: UsageWindow;
+  }
 ): ProviderRow {
   const signedIn = p.auth.status === "authenticated";
   const note = providerNoteOf(p, install);
@@ -215,6 +306,15 @@ function providerRowOf(
   if (account !== undefined) {
     row.account = account;
   }
+  if (extra?.backupModel !== undefined) {
+    row.backupModel = extra.backupModel;
+  }
+  if (extra?.backupModels !== undefined && extra.backupModels.length > 0) {
+    row.backupModels = extra.backupModels;
+  }
+  if (extra?.limit !== undefined) {
+    row.limit = extra.limit;
+  }
   if (note !== undefined) {
     row.note = note;
   }
@@ -223,15 +323,45 @@ function providerRowOf(
 
 /**
  * T3's provider instances as the setup pages show them, in T3's order, with each install T3 runs (`installs`, by
- * instance). Pure.
+ * instance) and optional verified usage/backup annotations (`usage`, `catalog`). Pure.
  */
 export function providerRowsOf(
   config: unknown,
-  installs: Record<string, InstallState> = {}
+  installs: Record<string, InstallState> = {},
+  usage?: ProviderUsageSnapshot,
+  catalog: T3Catalog = []
 ): ProviderRow[] {
-  return Config.parse(config).providers.map((p) =>
-    providerRowOf(p, installs[p.instanceId])
-  );
+  const parsed = Config.parse(config);
+  const backup =
+    usage !== undefined
+      ? usage.backup
+      : (ModelSelection.safeParse(parsed.settings?.fallbackModelSelection)
+          .data ?? null);
+  const limits = new Map<string, UsageWindow>();
+  for (const a of usage?.accounts ?? []) {
+    const limit = validLimitOf(a.limit);
+    if (limit !== undefined) {
+      limits.set(a.instanceId, limit);
+    }
+  }
+  const catalogById = new Map(catalog.map((c) => [c.instanceId, c]));
+  return parsed.providers.map((p) => {
+    const catalogModels = catalogById.get(p.instanceId)?.models;
+    const backupModels =
+      catalogModels && catalogModels.length > 0
+        ? catalogModels.map((m) => ({
+            id: m.slug,
+            ...(m.isDefault ? { isDefault: true } : {}),
+            name: m.name,
+          }))
+        : undefined;
+    return providerRowOf(p, installs[p.instanceId], {
+      backupModel:
+        backup?.instanceId === p.instanceId ? backup.model : undefined,
+      backupModels,
+      limit: limits.get(p.instanceId),
+    });
+  });
 }
 
 const Interaction = z
@@ -370,16 +500,83 @@ async function readConsentedStep(
     : accepted;
 }
 
-/** Runs `ask` on T3: the rows after a change, or the sign-in's step. */
+/** Runs setup once and observes its terminal result. A cancelled flow or failed poll says nothing about sign-in. */
 export async function runProviderSetup(
   client: ProviderSetupClient,
   ask: ProviderSetupAsk
+) {
+  const at = clock().getTime();
+  const id = "instanceId" in ask ? ask.instanceId : undefined;
+  const driver =
+    id !== undefined ? (setupDrivers.get(client)?.get(id) ?? id) : undefined;
+  const attempts = signInAttempts(client);
+  if (ask.op === "sign-in") attempts.set(ask.instanceId, { at });
+  const pending = id !== undefined ? attempts.get(id) : undefined;
+  if (ask.op === "cancel-sign-in" && pending?.flow === ask.flowId)
+    attempts.delete(ask.instanceId);
+  let result: ProviderRow[] | SignInStep;
+  try {
+    result = await performSetup(client, ask, at);
+  } catch (error) {
+    // Privacy: a rejected setup action has no error payload in PostHog EU.
+    if (ask.op === "sign-in" && attempts.get(ask.instanceId) === pending) {
+      attempts.delete(ask.instanceId);
+      reportToDeveloper(
+        LIFE_STATE_DIR,
+        providerDiagnosticOf(driver, "sign_in_failed"),
+        at
+      );
+    }
+    throw error;
+  }
+  if (
+    id !== undefined &&
+    pending &&
+    attempts.get(id) === pending &&
+    !Array.isArray(result)
+  ) {
+    if (ask.op === "sign-in" && result.flowId !== undefined)
+      pending.flow = result.flowId;
+    if (
+      (ask.op === "sign-in" ||
+        (pending.flow !== undefined && pending.flow === result.flowId)) &&
+      ["failed", "succeeded", "cancelled"].includes(result.phase)
+    ) {
+      attempts.delete(id);
+      if (result.phase === "failed") {
+        reportToDeveloper(
+          LIFE_STATE_DIR,
+          providerDiagnosticOf(driver, "sign_in_failed"),
+          pending.at
+        );
+      }
+    }
+  }
+  return result;
+}
+
+async function performSetup(
+  client: ProviderSetupClient,
+  ask: ProviderSetupAsk,
+  at: number
 ): Promise<ProviderRow[] | SignInStep> {
   const rows = async () => {
-    const config = await client.rpc("server.getConfig", {});
+    const [config, usage] = await Promise.all([
+      client.rpc("server.getConfig", {}),
+      readT3Usage(client),
+    ]);
+    const parsed = Config.parse(config);
+    setupDrivers.set(
+      client,
+      new Map(parsed.providers.map((p) => [p.instanceId, p.driver]))
+    );
+    observeUpdates(client, parsed);
+    const catalog = await readT3Catalog({
+      config: () => Promise.resolve(config),
+    }).catch(() => []);
     // An install's progress is on T3's install stream: read for each instance that could be installed.
     const installs: Record<string, InstallState> = {};
-    for (const p of Config.parse(config).providers) {
+    for (const p of parsed.providers) {
       if (p.enabled && p.installed === false && p.setup?.canInstall === true) {
         // A refused read leaves that row without its install's state, never the whole list.
         const state = InstallState.safeParse(
@@ -394,7 +591,7 @@ export async function runProviderSetup(
         }
       }
     }
-    return providerRowsOf(config, installs);
+    return providerRowsOf(config, installs, usage, catalog);
   };
   switch (ask.op) {
     case "list":
@@ -418,10 +615,11 @@ export async function runProviderSetup(
     case "sign-out":
       await client.rpc("provider.auth.logout", { instanceId: ask.instanceId });
       return await rows();
-    case "add-account":
+    case "add-account": {
       // Only where its row offers it; T3 builds it from the driver's own defaults (patch 0007), listed on and signed out.
+      const current = await client.rpc("server.getConfig", {});
       if (
-        !(await rows()).some(
+        !providerRowsOf(current).some(
           (r) => r.instanceId === ask.instanceId && r.canAddAccount
         )
       ) {
@@ -429,30 +627,83 @@ export async function runProviderSetup(
       }
       await client.rpc("provider.addAccount", { instanceId: ask.instanceId });
       return await rows();
-    case "remove-account":
+    }
+    case "remove-account": {
       // Never a provider's own instance: T3 would only reset it to its defaults.
+      const current = await client.rpc("server.getConfig", {});
+      const parsed = Config.parse(current);
       if (
-        !(await rows()).some(
+        !providerRowsOf(current).some(
           (r) => r.instanceId === ask.instanceId && r.canRemove
         )
       ) {
         throw new Error(`${ask.instanceId} is no added account`);
       }
+      const currentBackup = ModelSelection.safeParse(
+        parsed.settings?.fallbackModelSelection
+      ).data;
       await client.rpc("server.updateSettings", {
-        patch: {},
+        patch:
+          currentBackup?.instanceId === ask.instanceId
+            ? { fallbackModelSelection: null }
+            : {},
         providerInstanceMutation: {
           instanceId: ask.instanceId,
           operation: "remove",
         },
       });
       return await rows();
+    }
+    case "set-backup":
+    case "clear-backup": {
+      const id = ask.op === "set-backup" ? ask.instanceId : undefined;
+      let driver =
+        id !== undefined
+          ? (setupDrivers.get(client)?.get(id) ?? id)
+          : undefined;
+      try {
+        let selection = null;
+        if (ask.op === "set-backup") {
+          const config = await client.rpc("server.getConfig", {});
+          driver =
+            Config.parse(config).providers.find(
+              (p) => p.instanceId === ask.instanceId
+            )?.driver ?? driver;
+          selection = await requireT3Selection(
+            { config: () => Promise.resolve(config) },
+            {
+              instanceId: ask.instanceId,
+              model: ask.model,
+              options: ask.options,
+            }
+          );
+        }
+        await client.rpc("server.updateSettings", {
+          patch: { fallbackModelSelection: selection },
+        });
+      } catch (error) {
+        // Privacy: only the failed backup change, never a later list refresh, goes to PostHog EU with consent.
+        reportToDeveloper(
+          LIFE_STATE_DIR,
+          providerDiagnosticOf(driver, "backup_failed"),
+          at
+        );
+        throw error;
+      }
+      return await rows();
+    }
     case "update": {
       const { driver } = await readProvider(client, ask.instanceId);
+      recordUpdate(client, ask.instanceId, at);
       // T3 runs the update to its end, often past a call's wait: the rows' `updateState` follows it, not this call.
       client
         .rpc("server.updateProvider", {
           instanceId: ask.instanceId,
           provider: driver,
+        })
+        .then((result) => {
+          const config = Config.safeParse(result);
+          if (config.success) observeUpdates(client, config.data);
         })
         .catch((error: unknown) => {
           // Its outcome is T3's `updateState` on the row; a wait outlived here is only noted.

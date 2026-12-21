@@ -260,6 +260,49 @@ func computerHandoffsDecode() throws {
                     ProvidersAsk("finish-sign-in", instanceId: "a", flowId: "f", callback: "http://x")
                 ).utf8)) as? [String: String]
     #expect(finish == ["op": "finish-sign-in", "instanceId": "a", "flowId": "f", "callback": "http://x"])
+    let backup =
+        try JSONSerialization.jsonObject(
+            with: Data(
+                HelperRead.json(
+                    ProvidersAsk("set-backup", instanceId: "claude", model: "claude-opus-5-5", confirmed: true)
+                ).utf8)) as? [String: AnyHashable]
+    #expect(
+        backup == [
+            "op": "set-backup",
+            "instanceId": "claude",
+            "model": "claude-opus-5-5",
+            "confirmed": true,
+        ])
+    let clear =
+        try JSONSerialization.jsonObject(
+            with: Data(HelperRead.json(ProvidersAsk("clear-backup")).utf8)) as? [String: String]
+    #expect(clear == ["op": "clear-backup"])
+}
+
+@Test func agentAccountDecodesUsageLimitAndBackupFields() throws {
+    let json = """
+        {
+          "instanceId": "codex",
+          "label": "Codex",
+          "enabled": true,
+          "ready": true,
+          "signedIn": true,
+          "account": "user@example.test",
+          "limit": {"kind": "session", "windowDurationMins": 300, "resetsAt": "2026-12-22T01:30:00Z"},
+          "backupModel": "gpt-6.3-astra",
+          "backupModels": [{"id": "gpt-6.3-astra", "name": "GPT-6.3-Astra", "isDefault": true}],
+          "canAddAccount": false,
+          "canInstall": false,
+          "canRemove": false,
+          "canSignIn": false,
+          "canSignOut": true,
+          "canUpdate": false
+        }
+        """
+    let account = try JSONDecoder().decode(AgentAccount.self, from: Data(json.utf8))
+    #expect(account.limit == .init(kind: "session", resetsAt: "2026-12-22T01:30:00Z", windowDurationMins: 300))
+    #expect(account.backupModel == "gpt-6.3-astra")
+    #expect(account.backupModels == [.init(id: "gpt-6.3-astra", name: "GPT-6.3-Astra", isDefault: true)])
 }
 
 @Test("setup report status decodes the helper's on, off and paired answers and rejects invalid ones")

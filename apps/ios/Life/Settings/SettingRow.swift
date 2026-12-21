@@ -104,9 +104,81 @@ struct SettingChoices: View {
     let change: (SettingValue) -> Void
 
     var body: some View {
-        let options = choices.map { ($0.value, $0.label) }
-        let current: [(SettingValue, String)] =
-            choices.contains { $0.value == value } ? [] : [(value, GlanceCopy.unavailable)]
-        RowMenu(title: setting.label, choices: current + options, selection: value, set: change)
+        if choices.contains(where: { $0.agent != nil }) {
+            AgentPickers(choices: choices, value: value, change: change)
+        } else {
+            let options = choices.map { ($0.value, $0.label) }
+            let current: [(SettingValue, String)] =
+                choices.contains { $0.value == value } ? [] : [(value, GlanceCopy.unavailable)]
+            RowMenu(title: setting.label, choices: current + options, selection: value, set: change)
+        }
+    }
+}
+
+private struct AgentPickers: View {
+    let choices: [Setting.Choice]
+    let value: SettingValue
+    let change: (SettingValue) -> Void
+    @State private var draft: AgentMenu?
+
+    var body: some View {
+        let menu = draft ?? AgentMenu(choices: choices, value: value)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            if menu.account == nil && menu.selected == nil {
+                Text("Your previous choice is unavailable. Choose a provider.").font(.line).foregroundStyle(
+                    Palette.flag)
+            }
+            LabeledContent("Provider") {
+                RowMenu(
+                    title: "Provider",
+                    choices: menu.accounts.map { ($0.agent?.instanceId, $0.agent?.account ?? $0.label) },
+                    selection: menu.account
+                ) { id in
+                    var next = menu
+                    next.chooseAccount(id)
+                    draft = next
+                }
+            }
+            if menu.account != nil {
+                LabeledContent("Model") {
+                    RowMenu(
+                        title: "Model",
+                        choices: [(nil, "Choose model")] + menu.models.map { (Optional($0.modelId), $0.model) },
+                        selection: menu.model
+                    ) { id in
+                        var next = menu
+                        if let id { next.chooseModel(id) } else { next.chooseAccount(menu.account) }
+                        draft = next
+                    }
+                }
+            }
+            if menu.efforts.contains(where: { $0.agent?.effort != nil }) {
+                LabeledContent("Thinking effort") {
+                    RowMenu(
+                        title: "Thinking effort",
+                        choices: [(nil, "Choose effort")]
+                            + menu.efforts.map { (Optional($0.value), $0.agent?.effort ?? "Default") },
+                        selection: menu.selected
+                    ) { value in
+                        var next = menu
+                        next.chooseEffort(value ?? .null)
+                        draft = next
+                    }
+                }
+            }
+            if draft != nil && menu.selected != value {
+                HStack {
+                    Button(GlanceCopy.save) {
+                        if let selected = menu.selected { change(selected) }
+                        draft = nil
+                    }
+                    .buttonStyle(.pill(.filled))
+                    .disabled(menu.selected == nil)
+                    Button("Cancel") { draft = nil }
+                }
+            }
+        }
+        .onChange(of: value) { draft = nil }
+        .onChange(of: choices) { draft = nil }
     }
 }

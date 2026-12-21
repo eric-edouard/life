@@ -27,10 +27,16 @@ extension Setup {
         while !Task.isCancelled {
             if !isAIBusy {
                 if let flow = agentSignIn {
+                    let changes = agentChanges
                     let step: AgentSignIn? = await providersAsk(
                         ProvidersAsk("sign-in-state", instanceId: flow.instanceId), isRead: true)
-                    // A failed read ends nothing: only a step T3 returned does.
-                    if let step, agentSignIn?.instanceId == flow.instanceId { show(step, for: flow.instanceId) }
+                    // A cancelled attempt must never open its page over a new sign-in on the same account.
+                    if let step, changes == agentChanges, !Task.isCancelled,
+                        agentSignIn?.instanceId == flow.instanceId,
+                        step.flowId == nil || flow.step.flowId == nil || step.flowId == flow.step.flowId
+                    {
+                        show(step, for: flow.instanceId)
+                    }
                 }
                 await readAgents(isPoll: true)
             }
@@ -71,6 +77,31 @@ extension Setup {
     public func removeAgentAccount(_ instanceId: String) async {
         guard agentSignIn == nil else { return }
         await ask(ProvidersAsk("remove-account", instanceId: instanceId))
+    }
+
+    /// Saves a confirmed backup selection to T3 (`fallbackModelSelection` via `server.updateSettings`).
+    @discardableResult
+    public func setAgentBackup(instanceId: String, model: String) async -> Bool {
+        guard agentSignIn == nil else { return false }
+        var saved = false
+        await asking {
+            let rows: [AgentAccount]? = await providersAsk(
+                ProvidersAsk("set-backup", instanceId: instanceId, model: model, confirmed: true))
+            saved = rows != nil
+        }
+        return saved
+    }
+
+    /// Clears T3's backup selection (`fallbackModelSelection: null`).
+    @discardableResult
+    public func clearAgentBackup() async -> Bool {
+        guard agentSignIn == nil else { return false }
+        var cleared = false
+        await asking {
+            let rows: [AgentAccount]? = await providersAsk(ProvidersAsk("clear-backup"))
+            cleared = rows != nil
+        }
+        return cleared
     }
 
     /// Sign in: T3 starts its own sign-in, and its page opens in his browser.
@@ -172,5 +203,72 @@ extension Setup {
     public func closeAgents() {
         agentSignIn = nil
         host.closeWindow()
+    }
+}
+
+extension AgentAccount {
+    /// Exact available default model for backup selection, or the first listed model when none is marked default.
+    public var defaultBackupModel: BackupModel? {
+        backupModels?.first(where: { $0.isDefault == true }) ?? backupModels?.first
+    }
+
+    /// Friendly model name when T3's catalog lists `modelId`, falling back to its exact id.
+    public func backupModelLabel(for modelId: String) -> String {
+        backupModels?.first(where: { $0.id == modelId })?.name ?? modelId
+    }
+
+    /// Human-readable limit line naming the provider, verified window and local reset day/time.
+    public func limitSummary(
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String? {
+        guard let limit else { return nil }
+        let window = Self.windowLabel(for: limit)
+        guard let resetDate = Self.parseISO8601(limit.resetsAt) else {
+            return "\(label) reached its \(window) limit."
+        }
+        let resetText = Self.formatReset(resetDate, now: now, calendar: calendar, locale: locale)
+        return "\(label) reached its \(window) limit. Resets \(resetText)."
+    }
+
+    private static func windowLabel(for limit: UsageLimit) -> String {
+        if limit.kind == "weekly" { return "weekly" }
+        if limit.kind == "monthly" { return "monthly" }
+        if let mins = limit.windowDurationMins, mins > 0 {
+            if mins.isMultiple(of: 1440) {
+                let days = mins / 1440
+                return days == 7 ? "weekly" : "\(days)-day"
+            }
+            if mins.isMultiple(of: 60) {
+                return "\(mins / 60)-hour"
+            }
+            return "\(mins)-minute"
+        }
+        return limit.kind == "session" ? "session" : "usage"
+    }
+
+    private static func parseISO8601(_ value: String) -> Date? {
+        let withFractional = ISO8601DateFormatter()
+        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFractional.date(from: value) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: value)
+    }
+
+    private static func formatReset(_ date: Date, now: Date, calendar: Calendar, locale: Locale) -> String {
+        let time = date.formatted(
+            Date.FormatStyle(
+                date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "today at \(time)"
+        }
+        let day = date.formatted(
+            Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+                .weekday(.abbreviated)
+                .month(.abbreviated)
+                .day())
+        return "\(day) at \(time)"
     }
 }

@@ -15,10 +15,15 @@ import { isPending } from "../../memory/owner-requests/draft-contest";
 import { isHiddenByDeletion } from "../../memory/owner-requests/submitted-request-state";
 import { readOpenSubmittedRequests } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
-import { confirmedChangesOf } from "../../wire/main-session-wire";
+import type { UsageStatusContext } from "../../wire/main-session-wire";
+import {
+  confirmedChangesOf,
+  presentThreadFailure,
+} from "../../wire/main-session-wire";
 import { readMainBrief } from "../assignments/agent-packet";
 import type { Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
+import { usageContextOf } from "./main-turn-end";
 
 // When the main session starts fresh (the owner's word of 17 Dec 2026: its native conversation is kept, its runtime resumes
 // and compacts it; Life resets it for no size and no idle time). Only a session that can't be trusted is replaced, and the
@@ -51,7 +56,8 @@ export const historyWordsOf = (
 const exchangeLineOf = (
   e: Exchange,
   isAnswered: boolean,
-  spoken: ReturnType<typeof spokenAsksOf>
+  spoken: ReturnType<typeof spokenAsksOf>,
+  usageCtx: UsageStatusContext
 ): string => {
   const answer = e.answer ?? "";
   const changed = confirmedChangesOf(e.acts);
@@ -69,7 +75,9 @@ const exchangeLineOf = (
     ...(isAnswered && answer.length > ANSWER_CHARS ? { answerCut: true } : {}),
     ...historyWordsOf(e, spoken),
     ...(changed !== undefined && changed.length > 0 ? { changed } : {}),
-    ...(e.error === null ? {} : { ended: e.error }),
+    ...(e.error === null
+      ? {}
+      : { ended: presentThreadFailure(e.error, usageCtx)?.text ?? e.error }),
     entry: e.id,
     ...(e.files === undefined ? {} : { files: e.files }),
   });
@@ -82,7 +90,10 @@ const carriedExchanges = (db: AgentService["db"], entry: number): string[] => {
     (e) => !isGoneOf(gone, e)
   );
   const spoken = spokenAsksOf(visible);
-  const lines = visible.map((e, i) => exchangeLineOf(e, i < ANSWERED, spoken));
+  const usageCtx = usageContextOf();
+  const lines = visible.map((e, i) =>
+    exchangeLineOf(e, i < ANSWERED, spoken, usageCtx)
+  );
   let left = CARRIED_CHARS;
   const cut = lines.findIndex((line) => {
     left -= line.length;

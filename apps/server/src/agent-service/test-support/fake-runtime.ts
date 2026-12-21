@@ -55,6 +55,9 @@ export function fakeRuntime() {
       {
         failure,
         providerFailure,
+        providerResetAt,
+        providerUsage,
+        usedBackup,
         isBegunLate = false,
         isContextFull,
         usage,
@@ -70,6 +73,9 @@ export function fakeRuntime() {
         isContextFull,
         ok,
         providerFailure,
+        providerResetAt,
+        providerUsage,
+        usedBackup,
         usage,
         why,
       });
