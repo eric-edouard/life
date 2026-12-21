@@ -940,16 +940,16 @@
   },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.test.ts": {
     "typescript/no-unsafe-assignment": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-member-access": {
-      "count": 8
+      "count": 7
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 5
     },
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts": {
@@ -1060,9 +1060,6 @@
     }
   },
   "apps/server/src/agent-service/registered-agent-tools/vault-1password.test.ts": {
-    "typescript/no-floating-promises": {
-      "count": 2
-    },
     "typescript/no-unsafe-assignment": {
       "count": 3
     }

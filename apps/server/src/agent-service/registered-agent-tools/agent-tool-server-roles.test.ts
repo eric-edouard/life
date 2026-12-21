@@ -1,0 +1,327 @@
+import { expect, spyOn, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { clock } from "../../core/clock";
+import * as outputs from "../../core/outputs";
+import * as platform from "../../core/platform";
+import { setSettings, settings } from "../../core/settings";
+import { canSignInNow } from "../../memory/asks/sign-in-ready";
+import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { register } from "../assignments/assignment-writes";
+import type { AgentPower } from "../runtimes/contract";
+import { sendRefusalOf } from "../runtimes/send-guard";
+import type { AgentService } from "../store/agent-service-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import { fakeRuntime } from "../test-support/fake-runtime";
+import {
+  agentToolRpcOf,
+  fetchAtReadsOf,
+  listAgentTools,
+  on,
+  seeding,
+} from "../test-support/test-agent-service";
+
+const dir = mkdtempSync(join(tmpdir(), "agent-tools-roles-"));
+const service: AgentService = {
+  db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
+  runtimes: { fake: fakeRuntime().runtime },
+};
+
+const agent = (brief = "Test brief: a made-up bakery's order"): string => {
+  const id = register(service, { brief, folder: dir, runtime: "fake" });
+  seeding(service.db).run("update agent set link = ? where id = ?", [
+    `fake://${id}`,
+    id,
+  ]);
+  const assignment = on(service, id).id;
+  seeding(service.db).run(
+    "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'first turn', ?)",
+    [id, assignment, clock().toISOString()]
+  );
+  return id;
+};
+
+/** What the agent tool server of an agent of each role lists, every tool offered: his own Life, his to-do list and `told-life` on. */
+async function everyRoleToolServer() {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
+  const wasSources = settings().sources;
+  setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
+  try {
+    // One agent per standing role (`one_agent_per_role`), made once.
+    const ofRole = (role: "main") => {
+      const held = agentInRole(service.db, role)?.id;
+      if (held !== undefined && held !== "") {
+        return held;
+      }
+      const id = agent(`Test brief: a made-up ${role}`);
+      seeding(service.db).run("update agent set role = ? where id = ?", [
+        role,
+        id,
+      ]);
+      return id;
+    };
+    return {
+      main: await listAgentTools(service, ofRole("main")),
+      worker: await listAgentTools(service, agent()),
+    };
+  } finally {
+    own.mockRestore();
+    todoList.mockRestore();
+    setSettings({ sources: wasSources });
+  }
+}
+
+/** What agent `id`'s reads beside its agent tool server list. */
+const readsListOf = async (id: string, power: AgentPower) =>
+  z
+    .object({
+      result: z.object({
+        tools: z.array(z.object({ description: z.string(), name: z.string() })),
+      }),
+    })
+    .parse(
+      JSON.parse(
+        (
+          await agentToolRpcOf(
+            service,
+            "reads",
+            id,
+            { method: "tools/list" },
+            power
+          )
+        )
+          .split("\n")
+          .find((l) => l.startsWith("data:"))
+          ?.slice(5) ?? "{}"
+      )
+    ).result.tools;
+
+const ConnectorToolsResponse = z.object({
+  result: z.object({
+    tools: z.array(z.object({ name: z.string() })),
+  }),
+});
+
+// Reach: what a role's listing and its tool pages point to is there for that role. Every `ask/<tool>` it is shown opens
+// on its reads, and a Life tool it is shown but cannot call is named only to say who does that (the reviewed list
+// below), never as a step for it to take.
+const NAMED_FOR_ANOTHER_ROLE = [
+  "main: ask/read_matters names read_people_and_organization_pictures",
+  "main: ask/read_pending_owner_requests names answer_request_for_owner",
+  "main: ask/read_people_and_organizations names answer_request_for_owner",
+  "main: ask/submit_request_for_owner names read_contested_request",
+  "main: read_pending_owner_requests names answer_request_for_owner",
+  "reader: ask/read_instructions names apply_owner_instruction",
+  "reader: ask/read_instructions names delete_from_memory",
+  "reader: ask/read_matters names read_people_and_organization_pictures",
+  "reader: ask/read_pending_owner_requests names answer_request_for_owner",
+  "reader: ask/read_pending_owner_requests names save_owner_words_to_memory",
+  "reader: ask/read_people_and_organizations names answer_request_for_owner",
+  "reader: ask/read_registered_agents names change_registered_agent",
+  "reader: ask/read_settings names change_setting",
+  "reader: ask/read_settings names open_mac_setup_step",
+  "reader: ask/read_settings names revoke_paired_app",
+  "reader: ask/submit_request_for_owner names read_contested_request",
+  "reader: read_life_calendar_appointment names remove_or_restore_life_appointment",
+  "reader: read_open_todo_items names change_todo_item",
+  "reader: read_pending_owner_requests names answer_request_for_owner",
+  "worker: ask/change_setting names apply_owner_instruction",
+  "worker: ask/read_instructions names apply_owner_instruction",
+  "worker: ask/read_instructions names delete_from_memory",
+  "worker: ask/read_matters names read_people_and_organization_pictures",
+  "worker: ask/read_pending_owner_requests names answer_request_for_owner",
+  "worker: ask/read_pending_owner_requests names save_owner_words_to_memory",
+  "worker: ask/read_people_and_organizations names answer_request_for_owner",
+  "worker: ask/read_registered_agents names change_registered_agent",
+  "worker: ask/read_settings names open_mac_setup_step",
+  "worker: ask/read_settings names revoke_paired_app",
+  "worker: read_life_calendar_appointment names remove_or_restore_life_appointment",
+  "worker: read_open_todo_items names change_todo_item",
+  "worker: read_pending_owner_requests names answer_request_for_owner",
+];
+
+test("each role opens every tool page it is pointed to and is told to call only its own tools", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
+  try {
+    const main =
+      agentInRole(service.db, "main")?.id ??
+      (() => {
+        const id = agent("Test brief: a made-up main");
+        seeding(service.db).run("update agent set role = 'main' where id = ?", [
+          id,
+        ]);
+        return id;
+      })();
+    const roles = await Promise.all(
+      (
+        [
+          ["main", main, "full"],
+          ["worker", agent(), "full"],
+          ["reader", agent(), "reads"],
+        ] as const
+      ).map(async ([role, id, power]) => ({
+        id,
+        listed: [
+          ...(await listAgentTools(service, id, power)),
+          ...(await readsListOf(id, power)),
+        ],
+        power,
+        role,
+      }))
+    );
+    const connector = ConnectorToolsResponse.parse(
+      (await rpc(await token(), "tools/list")).json
+    ).result.tools;
+    const lifeTools = new Set(
+      [...connector, ...roles.flatMap((r) => r.listed)].map((t) => t.name)
+    );
+    const named: string[] = [];
+    const missing: string[] = [];
+    for (const { id, listed, power, role } of roles) {
+      const has = new Set(listed.map((t) => t.name));
+      const texts: [string, string][] = listed.map((t) => [
+        t.name,
+        t.description,
+      ]);
+      const opened = new Set<string>();
+      for (const [from, text] of texts) {
+        for (const [, tool] of text.matchAll(/ask\/([a-z_]+)/g)) {
+          const ref = `ask/${tool}`;
+          if (!opened.has(ref)) {
+            opened.add(ref);
+            const page = await fetchAtReadsOf(service, id, ref, power);
+            missing.push(
+              ...(page.includes(`no page ${ref}`) ? [`${role}: ${ref}`] : [])
+            );
+            texts.push([ref, page]);
+          }
+        }
+        for (const [, tool] of text.matchAll(/`([a-z_]+)`/g)) {
+          if (
+            tool !== undefined &&
+            tool !== "" &&
+            lifeTools.has(tool) &&
+            !has.has(tool)
+          ) {
+            named.push(`${role}: ${from} names ${tool}`);
+          }
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+    expect([...new Set(named)].toSorted((a, b) => a.localeCompare(b))).toEqual(
+      NAMED_FOR_ANOTHER_ROLE
+    );
+  } finally {
+    own.mockRestore();
+    todoList.mockRestore();
+  }
+});
+
+// Regression case `every-door-tool-passes-the-send-guard` (#2325): every tool the agent tool server offers, the optional ones on, goes through.
+test("the send guard lets every tool of the agent tool server through", async () => {
+  const names = Object.values(await everyRoleToolServer()).flatMap((tools) =>
+    tools.map((t) => t.name)
+  );
+  expect(names).toContain("forward_owner_ask_to_agent");
+  expect(
+    names.flatMap((name) => {
+      const why = sendRefusalOf(
+        { tool_input: {}, tool_name: `mcp__agent_service__${name}` },
+        { ownAddresses: [] }
+      );
+      return why === undefined ? [] : [`${name}: ${why}`];
+    })
+  ).toEqual([]);
+});
+
+// Each tool declares the roles whose agent tool server lists it (`allowedAgentRoles`): the main session its acts on his words,
+// and workers their own work. Pinned here, with what each role's agent tool server costs its agent to read (lowered as texts shrink): its longest description and all
+// of them, in characters, as his own Life shows them (19 Dec 2026): every role's tools as short lines, their tool pages
+// on the reads beside their agent tool server (`isReadingThisLife`).
+const ROLE_TOOL_SERVERS: Record<
+  "main" | "worker",
+  { longest: number; tools: string[]; total: number }
+> = {
+  main: {
+    longest: 750,
+    tools: [
+      "answer_follow_up",
+      "apply_owner_instruction",
+      "change_design",
+      "change_directory_entry",
+      "change_local_chat_state",
+      "change_registered_agent",
+      "change_setting",
+      "change_todo_item",
+      "correct_memory",
+      "create_artifact_draft",
+      "create_matter",
+      "delete_from_memory",
+      "forward_owner_ask_to_agent",
+      "open_mac_setup_step",
+      "read_artifact_context",
+      "read_assignment",
+      "remove_or_restore_life_appointment",
+      "request_host_update",
+      "revoke_paired_app",
+      "save_owner_words_to_memory",
+      "submit_request_for_owner",
+      "update_artifact_preferences",
+    ],
+    // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`).
+    total: 8300,
+  },
+  worker: {
+    longest: 850,
+    tools: [
+      "answer_assignment_question",
+      "change_setting",
+      "create_artifact_draft",
+      "create_matter",
+      "end_matter_steps",
+      "finish_assignment",
+      "read_agent_turn_context",
+      "read_artifact_context",
+      "read_assignment_origin_conversation",
+      "read_assignment_question",
+      "read_contested_request",
+      "read_forwarded_owner_ask",
+      "read_work_result",
+      "replace_matter_work_notes",
+      "report_work_result",
+      "set_assignment_wake_conditions",
+      "submit_request_for_owner",
+    ],
+    total: 7600,
+  },
+};
+
+test("each role's agent tool server lists its own tools alone, within its description budget", async () => {
+  const toolsByRole = await everyRoleToolServer();
+  for (const role of ["main", "worker"] as const) {
+    const tools = toolsByRole[role];
+    const { longest, total, tools: names } = ROLE_TOOL_SERVERS[role];
+    // A worker's read of a signed-in site is offered only once Life can sign in on this Mac.
+    const offered =
+      role === "worker" && canSignInNow()
+        ? [...names, "read_signed_in_site"].toSorted((a, b) =>
+            a.localeCompare(b)
+          )
+        : names;
+    expect([role, tools.map((t) => t.name).toSorted()]).toEqual([
+      role,
+      offered,
+    ]);
+    const sizes = tools.map((t) => t.description.length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(longest);
+    expect(sizes.reduce((n, size) => n + size, 0)).toBeLessThanOrEqual(total);
+  }
+});
