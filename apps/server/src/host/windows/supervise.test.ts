@@ -5,7 +5,12 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { isAnotherSupervisorRunning, quitOf } from "./supervise";
+import {
+  activateExistingSupervisor,
+  quitOf,
+  startupPageOf,
+  startupSetupOpenerOf,
+} from "./supervise";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervisor-loop";
 import {
   HEALTHY_RUN_MS,
@@ -298,13 +303,28 @@ test("a second start decides by the page: a live one means a supervisor runs, a 
   gone.stop(true);
   try {
     // No file: the first supervisor, whatever a pid file of an older session said.
-    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("takeover");
     // The running supervisor's page, its key in the fragment as `serveSetup` writes it.
     writeFileSync(file, `http://127.0.0.1:${page.port}/#key`);
-    expect(await isAnotherSupervisorRunning(file)).toBe(true);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("activated");
     // A port nothing answers on: its file is taken over.
     writeFileSync(file, `http://127.0.0.1:${port}/#key`);
-    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("takeover");
   } finally {
     page.stop(true);
     rmSync(dir, { force: true, recursive: true });
@@ -317,15 +337,21 @@ test("the page is asked without the key, and a refused or slow one means this st
   writeFileSync(file, "http://127.0.0.1:1/#secret");
   try {
     const asked: string[] = [];
-    const answered = await isAnotherSupervisorRunning(file, (url) => {
-      asked.push(url);
-      return Promise.resolve();
+    const answered = await activateExistingSupervisor({
+      file,
+      open: () => Promise.resolve(true),
+      reachPage: (url) => {
+        asked.push(url);
+        return Promise.resolve();
+      },
     });
-    expect([answered, asked]).toEqual([true, ["http://127.0.0.1:1/"]]);
-    const refused = await isAnotherSupervisorRunning(file, () =>
-      Promise.reject(new Error("refused"))
-    );
-    expect(refused).toBe(false);
+    expect([answered, asked]).toEqual(["activated", ["http://127.0.0.1:1/"]]);
+    const refused = await activateExistingSupervisor({
+      file,
+      open: () => Promise.resolve(true),
+      reachPage: () => Promise.reject(new Error("refused")),
+    });
+    expect(refused).toBe("takeover");
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -408,11 +434,21 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
     await later();
     // The tray is gone and the nightly still runs: the page is still this supervisor's.
     expect(steps).toEqual(["tray"]);
-    expect(await isAnotherSupervisorRunning(file)).toBe(true);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("activated");
     children[2]?.ended();
     await exited.promise;
     expect(steps).toEqual(["tray", "release", "exit"]);
-    expect(await isAnotherSupervisorRunning(file)).toBe(false);
+    expect(
+      await activateExistingSupervisor({
+        file,
+        open: () => Promise.resolve(true),
+      })
+    ).toBe("takeover");
   } finally {
     page.stop(true);
     rmSync(dir, { force: true, recursive: true });
@@ -720,5 +756,239 @@ describe("hygiene regressions", () => {
     await expect(supervisor.reconcile()).resolves.toMatchObject({
       started: true,
     });
+  });
+});
+
+describe("D2 instant Windows startup setup open and recovery", () => {
+  test("startupPageOf maps minimal local startup state to the right page or none", () => {
+    expect(
+      startupPageOf({
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        started: false,
+      })
+    ).toEqual({ open: true, step: undefined });
+    expect(
+      startupPageOf({
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        started: true,
+      })
+    ).toEqual({ open: true, step: "pair" });
+    expect(
+      startupPageOf({
+        needsSpeechRecheck: true,
+        phonePaired: true,
+        started: true,
+      })
+    ).toEqual({ open: true, step: "langs" });
+    expect(
+      startupPageOf({
+        needsSpeechRecheck: false,
+        phonePaired: true,
+        started: true,
+      })
+    ).toEqual({ open: false });
+  });
+
+  test("opens immediately on startup and never duplicates when reconcile finishes later", async () => {
+    const opened: (string | undefined)[] = [];
+    let notified = 0;
+    const opener = startupSetupOpenerOf({
+      onOpened: () => {
+        notified += 1;
+      },
+      open: (step) => {
+        opened.push(step);
+        return Promise.resolve(true);
+      },
+      readState: () => ({
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        started: false,
+      }),
+    });
+
+    expect(await opener.attemptInitial()).toBe("opened");
+    expect(
+      await opener.onReconcile({ phonePaired: false, started: false })
+    ).toBe("already_handled");
+    expect(opened).toEqual([undefined]);
+    expect(notified).toBe(1);
+    expect(opener.status()).toBe("settled");
+  });
+
+  test("recovers once on reconcile after a first-read failure without duplicating on later minutes", async () => {
+    const opened: (string | undefined)[] = [];
+    const errors: unknown[] = [];
+    const opener = startupSetupOpenerOf({
+      onError: (err) => errors.push(err),
+      open: (step) => {
+        opened.push(step);
+        return Promise.resolve(true);
+      },
+      readSpeechRecheck: () => false,
+      readState: () => {
+        throw new Error("settings locked");
+      },
+    });
+
+    expect(await opener.attemptInitial()).toBe("read_error");
+    expect(errors).toHaveLength(1);
+    expect(opened).toEqual([]);
+    expect(opener.status()).toBe("pending");
+
+    expect(
+      await opener.onReconcile({ phonePaired: false, started: true })
+    ).toBe("opened");
+    expect(
+      await opener.onReconcile({ phonePaired: false, started: true })
+    ).toBe("already_handled");
+    expect(opened).toEqual(["pair"]);
+  });
+
+  test("slow initial read racing with reconcile or manual tray click never opens a duplicate tab", async () => {
+    const slow = Promise.withResolvers<{
+      needsSpeechRecheck: boolean;
+      phonePaired: boolean;
+      started: boolean;
+    }>();
+    const opened: (string | undefined)[] = [];
+    const opener = startupSetupOpenerOf({
+      open: (step) => {
+        opened.push(step);
+        return Promise.resolve(true);
+      },
+      readSpeechRecheck: () => false,
+      readState: () => slow.promise,
+    });
+
+    const initial = opener.attemptInitial();
+    expect(
+      await opener.onReconcile({ phonePaired: false, started: false })
+    ).toBe("opened");
+    slow.resolve({
+      needsSpeechRecheck: false,
+      phonePaired: false,
+      started: false,
+    });
+    expect(await initial).toBe("already_handled");
+    expect(opened).toEqual([undefined]);
+
+    // Manual tray click while a slow initial read is pending suppresses automatic open.
+    const slow2 = Promise.withResolvers<{
+      needsSpeechRecheck: boolean;
+      phonePaired: boolean;
+      started: boolean;
+    }>();
+    const opened2: (string | undefined)[] = [];
+    const opener2 = startupSetupOpenerOf({
+      open: (step) => {
+        opened2.push(step);
+        return Promise.resolve(true);
+      },
+      readState: () => slow2.promise,
+    });
+    const initial2 = opener2.attemptInitial();
+    opener2.markOpenedManually();
+    slow2.resolve({
+      needsSpeechRecheck: false,
+      phonePaired: false,
+      started: false,
+    });
+    expect(await initial2).toBe("already_handled");
+    expect(opened2).toEqual([]);
+  });
+
+  test("blocked browser launch reports error once and does not spam retries on subsequent reconciles", async () => {
+    const errors: unknown[] = [];
+    let attempts = 0;
+    const opener = startupSetupOpenerOf({
+      onError: (err) => errors.push(err),
+      open: () => {
+        attempts += 1;
+        return Promise.resolve(false);
+      },
+      readState: () => ({
+        needsSpeechRecheck: false,
+        phonePaired: false,
+        started: false,
+      }),
+    });
+
+    expect(await opener.attemptInitial()).toBe("failed");
+    expect(
+      await opener.onReconcile({ phonePaired: false, started: false })
+    ).toBe("already_handled");
+    expect(attempts).toBe(1);
+    expect(errors).toHaveLength(1);
+    expect(opener.status()).toBe("failed");
+  });
+
+  test("already configured host opens no setup page on startup or reconcile", async () => {
+    let attempts = 0;
+    const opener = startupSetupOpenerOf({
+      open: () => {
+        attempts += 1;
+        return Promise.resolve(true);
+      },
+      readState: () => ({
+        needsSpeechRecheck: false,
+        phonePaired: true,
+        started: true,
+      }),
+    });
+
+    expect(await opener.attemptInitial()).toBe("skipped");
+    expect(await opener.onReconcile({ phonePaired: true, started: true })).toBe(
+      "already_handled"
+    );
+    expect(attempts).toBe(0);
+    expect(opener.status()).toBe("settled");
+  });
+
+  test("activateExistingSupervisor distinguishes live activation, blocked browser, and dead setup server takeover", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-activate-"));
+    const file = join(dir, "setup.url");
+    writeFileSync(file, "http://127.0.0.1:41234/#secret-fragment");
+    try {
+      const probed: string[] = [];
+      const opened: string[] = [];
+      expect(
+        await activateExistingSupervisor({
+          file,
+          open: (url) => {
+            opened.push(url);
+            return Promise.resolve(true);
+          },
+          reachPage: (url) => {
+            probed.push(url);
+            return Promise.resolve();
+          },
+        })
+      ).toBe("activated");
+      expect(probed).toEqual(["http://127.0.0.1:41234/"]);
+      expect(opened).toEqual(["http://127.0.0.1:41234/#secret-fragment"]);
+
+      // Blocked browser during repeated activation never triggers takeover of a live supervisor.
+      expect(
+        await activateExistingSupervisor({
+          file,
+          open: () => Promise.resolve(false),
+          reachPage: () => Promise.resolve(),
+        })
+      ).toBe("activation_failed");
+
+      // Unavailable setup server triggers takeover.
+      expect(
+        await activateExistingSupervisor({
+          file,
+          open: () => Promise.resolve(true),
+          reachPage: () => Promise.reject(new Error("ECONNREFUSED")),
+        })
+      ).toBe("takeover");
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 });

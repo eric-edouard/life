@@ -242,14 +242,96 @@ describe("the launch", () => {
       },
       true
     );
-    // The bundled node and git first, then his own PATH, then ~/.bun/bin fallback for global installs.
+    // The bundled node and git first, then his own PATH, then ~/.bun/bin fallback, then tools\git\usr\bin last (no System32 shadowing).
     expect(win.env.PATH?.split(";").at(0)).toBe("C:\\Life app\\t3\\bin");
-    expect(win.env.PATH?.split(";").slice(-2)).toEqual([
+    expect(win.env.PATH?.split(";").slice(-3)).toEqual([
       "C:\\Users\\someone\\bin",
       "C:\\Users\\someone\\.bun\\bin",
+      "C:\\Life app\\tools\\git\\usr\\bin",
     ]);
     expect(win.env.PLAYWRITER_TELEMETRY).toBe("0");
     expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
+  });
+
+  test("Windows embedded T3 resolves bundled CLAUDE_CODE_GIT_BASH_PATH from paths with spaces without mutating global env", () => {
+    const dir = "C:\\Program Files\\Life App\\t3";
+    const binBash = "C:\\Program Files\\Life App\\tools\\git\\bin\\bash.exe";
+    const usrBash =
+      "C:\\Program Files\\Life App\\tools\\git\\usr\\bin\\bash.exe";
+    const winFiles = embeddedT3FilesOf(dir, true);
+
+    const launchWithBin = t3LaunchOf(
+      {
+        base: "C:\\Life data\\t3",
+        files: winFiles,
+        hasFile: (f) => f === binBash,
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      true
+    );
+    expect(launchWithBin.env.CLAUDE_CODE_GIT_BASH_PATH).toBe(binBash);
+
+    // Falls back to usr\bin\bash.exe when bin\bash.exe is absent.
+    const launchWithUsr = t3LaunchOf(
+      {
+        base: "C:\\Life data\\t3",
+        files: winFiles,
+        hasFile: (f) => f === usrBash,
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      true
+    );
+    expect(launchWithUsr.env.CLAUDE_CODE_GIT_BASH_PATH).toBe(usrBash);
+
+    // Heals a stale CLAUDE_CODE_GIT_BASH_PATH to Life's bundled bash.exe.
+    const healed = t3LaunchOf(
+      {
+        agentEnv: { CLAUDE_CODE_GIT_BASH_PATH: "C:\\Removed\\bash.exe" },
+        base: "C:\\Life data\\t3",
+        files: winFiles,
+        hasFile: (f) => f === binBash,
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      true
+    );
+    expect(healed.env.CLAUDE_CODE_GIT_BASH_PATH).toBe(binBash);
+
+    // Preserves a valid explicit CLAUDE_CODE_GIT_BASH_PATH.
+    const custom = "C:\\Custom Git\\bin\\bash.exe";
+    const preserved = t3LaunchOf(
+      {
+        agentEnv: { CLAUDE_CODE_GIT_BASH_PATH: custom },
+        base: "C:\\Life data\\t3",
+        files: winFiles,
+        hasFile: (f) => f === custom || f === binBash,
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      true
+    );
+    expect(preserved.env.CLAUDE_CODE_GIT_BASH_PATH).toBe(custom);
+
+    // Omits CLAUDE_CODE_GIT_BASH_PATH when neither explicit nor bundled exists (including a stale unbundled override).
+    const absent = t3LaunchOf(
+      {
+        agentEnv: { CLAUDE_CODE_GIT_BASH_PATH: "C:\\Removed\\bash.exe" },
+        base: "C:\\Life data\\t3",
+        files: winFiles,
+        hasFile: () => false,
+        now: 0,
+        port: 46_204,
+        secrets,
+      },
+      true
+    );
+    expect(absent.env.CLAUDE_CODE_GIT_BASH_PATH).toBeUndefined();
   });
 
   test("the bootstrap token and readiness proof match T3's derivation", () => {

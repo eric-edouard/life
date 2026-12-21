@@ -2,7 +2,9 @@
 
 export const MODEL_ENV = [
   ..."HOME LANG LC_ALL LOGNAME PATH SHELL TERM TMPDIR USER".split(" "),
-  ..."APPDATA LOCALAPPDATA PATHEXT SystemRoot TEMP TMP USERPROFILE".split(" "),
+  ..."APPDATA CLAUDE_CODE_GIT_BASH_PATH LOCALAPPDATA PATHEXT SystemRoot TEMP TMP USERPROFILE".split(
+    " "
+  ),
 ];
 
 export const cliEnv = () =>

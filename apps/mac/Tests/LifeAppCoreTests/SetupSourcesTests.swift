@@ -127,18 +127,46 @@ import Testing
         #expect(r.defaults.stringArray(forKey: Setup.keptTicked) == nil)
     }
 
-    @Test("A missing settings reply blocks writes, then an already enabled WhatsApp source can continue")
+    @Test("A linked WhatsApp source can continue without another settings write")
     func whatsApp() async throws {
         let r = try Replay()
+        r.integrations = [
+            try fixtureIntegration(
+                "network:telegram", ["id": "network:whatsapp", "state": "working", "requirements": []])
+        ]
         let setup = r.setup(step: .messaging)
         defer { r.supervisor.stop(); setup.pause() }
         await setup.refresh()
-        r.replies["settings"] = (1, "", "private")
-        await setup.enableWhatsAppReader()
-        #expect(setup.saveWhy != nil && !setup.whatsAppSaved)
-        r.replies["settings"] = (0, #"{"sources":["whatsapp"]}"#, "")
-        await setup.enableWhatsAppReader()
-        #expect(setup.whatsAppSaved && setup.messagingAnswer == "Continue" && setup.saveWhy == nil)
+        #expect(setup.messagingAnswer == "Continue")
+        #expect(!r.ran.contains { $0.starts(with: ["settings", "set"]) })
+    }
+
+    @Test("WhatsApp history is optional after linking and never changes the approved range")
+    func whatsAppHistory() async throws {
+        let r = try Replay()
+        let setup = r.setup(step: .far)
+        defer { r.supervisor.stop(); setup.pause() }
+        await setup.refresh()
+        #expect(!setup.canImportWhatsApp)
+        r.integrations = [
+            try fixtureIntegration(
+                "network:telegram",
+                [
+                    "id": "network:whatsapp", "state": "working", "bridgeLinked": true,
+                ])
+        ]
+        await r.supervisor.refresh()
+        #expect(setup.canImportWhatsApp)
+        r.replies["archive whatsapp-history status"] = (0, #"{"phase":"ready","added":0}"#, "")
+        let ready = await setup.whatsAppHistory(start: false)
+        #expect(ready?.phase == .ready)
+        #expect(!r.ran.contains(["archive", "whatsapp-history", "start"]))
+        r.replies["archive whatsapp-history start"] = (0, #"{"phase":"copying","added":0}"#, "")
+        let started = await setup.whatsAppHistory(start: true)
+        #expect(started?.phase == .copying)
+        r.replies["archive whatsapp-history status"] = (0, #"{"phase":"done","added":120}"#, "")
+        let done = await setup.whatsAppHistory(start: false)
+        #expect(done?.added == 120)
         #expect(!r.ran.contains { $0.starts(with: ["settings", "set"]) })
     }
 
@@ -412,14 +440,6 @@ func menuIntegrationStatus() throws {
     let unknown = try fixtureIntegration("source:notes", ["state": "future"])
     #expect(!unknown.menuOpensDiskAccess)
     #expect(unknown.menuStatus == "Status unavailable")
-    let archive = try fixtureIntegration(
-        "source:notes",
-        [
-            "state": "connecting", "id": "network:whatsapp", "why": "Waiting for a copy", "backfill": "Reading history",
-        ])
-    #expect(!archive.menuOpensDiskAccess)
-    #expect(archive.menuStatus == "Waiting for a copy")
-    #expect(archive.menuHelp.contains("WhatsApp"))
     let photos = try fixtureIntegration(
         "source:notes",
         [
@@ -429,63 +449,26 @@ func menuIntegrationStatus() throws {
     #expect(!photos.menuOpensDiskAccess)
     #expect(photos.menuHelp.contains("Pictures"))
 
-    // Missing Full Disk Access on WhatsApp: access button only, no sending sign-in.
-    let waNoAccess = try fixtureIntegration(
+    let waSignedOut = try fixtureIntegration(
         "source:notes",
         [
             "state": "waiting_on_user", "id": "network:whatsapp", "needsSignIn": true,
-            "why": "Turn on Full Disk Access for Life in System Settings.",
+            "requirements": [["kind": "sign_in", "with": "network", "done": false]],
+            "why": "On your phone, open Life → Settings → Messaging.",
         ])
-    #expect(waNoAccess.menuOpensDiskAccess)
-    #expect(!waNoAccess.menuShowsSignIn)
-
-    // Absent Desktop file: Desktop recovery text, no access prompt and no sending sign-in.
-    let waAbsent = try fixtureIntegration(
-        "source:notes",
-        [
-            "state": "broken", "id": "network:whatsapp", "storeAbsent": true, "needsSignIn": true,
-            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
-            "why":
-                "Life can’t find WhatsApp’s local chats on this Mac. Open WhatsApp Desktop on this Mac and link it if it shows a QR code.",
-        ])
-    #expect(!waAbsent.menuOpensDiskAccess)
-    #expect(!waAbsent.menuShowsSignIn)
-    #expect(waAbsent.menuStatus.contains("WhatsApp Desktop"))
-    #expect(waAbsent.menuHelp.contains("QR code"))
-
-    // First copy in progress: shows copying count in menuStatus, no sending sign-in.
-    let waCopying = try fixtureIntegration(
-        "source:notes",
-        [
-            "state": "connecting", "id": "network:whatsapp",
-            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
-            "backfill": "Copying WhatsApp chats (4,000 archived records saved)",
-            "holds": "4,000 messages since 2019",
-        ])
-    #expect(waCopying.menuStatus == "Copying WhatsApp chats (4,000 archived records saved)")
-    #expect(!waCopying.menuShowsSignIn)
-
-    // Sending-only unavailable: offers bridge sign-in, not Full Disk Access.
-    let waReadOnly = try fixtureIntegration(
-        "source:notes",
-        [
-            "state": "waiting_on_user", "id": "network:whatsapp", "needsSignIn": true,
-            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
-            "why": "Reconnect in Life → Settings → Messaging to send again.",
-        ])
-    #expect(!waReadOnly.menuOpensDiskAccess)
-    #expect(waReadOnly.menuShowsSignIn)
+    #expect(!waSignedOut.menuOpensDiskAccess)
+    #expect(waSignedOut.menuShowsSignIn)
 
     // Healthy WhatsApp: shows holdings and plain privacy line, no troubleshooting notice.
     let waHealthy = try fixtureIntegration(
         "source:notes",
         [
             "state": "working", "id": "network:whatsapp",
-            "requirements": [["kind": "permission", "check": "full_disk_access", "done": true]],
+            "requirements": [["kind": "sign_in", "with": "network", "done": true]],
             "holds": "48,000 messages since 2014",
-            "privacy": "Read from the WhatsApp app on this Mac.",
+            "privacy": "Link WhatsApp to read and send.",
         ])
     #expect(waHealthy.menuStatus == "48,000 messages since 2014")
-    #expect(waHealthy.menuHelp == "Read from the WhatsApp app on this Mac.")
+    #expect(waHealthy.menuHelp == "Link WhatsApp to read and send.")
     #expect(!waHealthy.menuShowsSignIn)
 }

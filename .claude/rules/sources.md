@@ -38,8 +38,8 @@ Moved from the root `AGENTS.md`.
   One exemption: the gateway's Messaging reads over the `(chat, at)` index (the chat fold's cold `chatList`, a chat
   page's calls range, `host/messaging/chat-fold.ts`, `host/messaging/chat-page.ts`). A reader polled by the agent service is never exempt.
 
-- **Stores another app holds open are read by stat, never a watch:** chat.db and ChatStorage (`inPlaceFiles`, the
-  `-wal` beside each) change in place while imagent and WhatsApp keep them open, so a watch never hears them;
+- **Stores another app holds open are read by stat, never a watch:** chat.db and the WhatsApp bridge database (`inPlaceFiles`, the
+  `-wal` beside each) change in place while their processes keep them open, so a watch never hears them.
   `chat-sync` reads their stat every 500 ms (`core/file-trigger.ts`), as Reminders' store is read.
 
 - **Chat rows never enter `messages`:** an `m.reaction` or `m.sticker` (and its redaction) goes to `reactions` or
@@ -54,7 +54,7 @@ Moved from the root `AGENTS.md`.
   a second (asks inside it coalesce into one copy after it). A copy says what it wrote (`Copied`): `messages` touch
   `MESSAGES_ARRIVED`, chat rows alone `CHATS_CHANGED` (no unit build wakes).
 
-- WhatsApp's `REACTION_LOOKBACK` is the bounded exception for receipts without a reaction-time index: targets from 30 days before the requested window; only reactions inside that window and within 30 days of their target enter memory.
+- WhatsApp reads live traffic and reactions through its one linked bridge. Only an explicit history import opens Desktop. Prove the same account before copying, skip known stanzas across aliases and never emit pre-link history as arrivals.
 
 - **Copiers hold typed handles, never a database:** each store's DDL and writes live in `sources/archive/archive-store.ts`
   alone (`with<Store>Archive`), each pass copies one bounded slice, fresh rows first, its checkpoint written after the

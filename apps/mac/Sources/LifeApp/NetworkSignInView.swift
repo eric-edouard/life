@@ -80,9 +80,6 @@ struct NetworkSignInView: View {
                 let seconds = max(0, Int(context.date.timeIntervalSince(started)))
                 Sentence("Elapsed \(seconds / 60)m \(seconds % 60)s. Cancelling stops setup cleanly.")
             }
-            if flow.network == "whatsapp" {
-                Sentence("The QR link is for sending. It isn’t needed to read WhatsApp on this Mac.")
-            }
         case .step(let step) where step.cookies != nil:
             if let cookies = step.cookies {
                 Text(

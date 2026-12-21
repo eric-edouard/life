@@ -152,7 +152,9 @@ export const WHATSAPP_SCHEMA = `create table if not exists messages (
   drop view if exists deleted;
   create view deleted as
     select m.*, d.seenAt as deletedSeenAt from messages m
-      join messages d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe and d.type = 14
+      join messages d on d.chat is m.chat and d.type = 14 and
+        (d.id = 'bridge-delete:' || m.id or
+         (d.id not glob 'bridge-delete:*' and d.at = m.at and d.fromMe = m.fromMe))
      where m.type <> 14 and (m.text <> '' or m.media <> '');
   -- A call's details, one row per version seen: its length lands only once it ends.
   create table if not exists phone_calls (chat text, id text not null, details blob not null, seenAt text not null,
@@ -201,6 +203,21 @@ export interface WhatsappExportSaying extends WhatsappSaying {
 
 /** The WhatsApp archive's writes and the reads its copier and export import compare with. */
 export interface WhatsappArchive {
+  /** A bridge slice is already keyed by original event and ordered by Synapse stream. */
+  appendBridge: (versions: readonly WhatsappExportMessage[]) => number;
+  lastBridgeRow: () => number;
+  bridgeVersion: (
+    chat: string,
+    id: string
+  ) =>
+    | { at: string; fromMe: number; sender: string | null; stream: number }
+    | undefined;
+  bridgeCommit: (
+    row: number,
+    chat: string,
+    id: string,
+    seenAt: string
+  ) => boolean;
   appendCalls: (
     calls: readonly WhatsappCallVersion[],
     isFull: boolean
@@ -231,6 +248,41 @@ export function withWhatsappArchive<T>(
       "select min(rowid) as stream from messages where chat is ? and id = ?"
     );
     return use({
+      appendBridge: (versions) =>
+        insertRecords(
+          db,
+          `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+         values ($id, $chat, $chatName, $sender, $senderName, $fromMe, $at, $type, $text, $media, $seenAt)`,
+          versions
+        ),
+      lastBridgeRow: () =>
+        db
+          .query<{ n: number }, []>(
+            "select coalesce(max(rowid),0) as n from messages"
+          )
+          .get()?.n ?? 0,
+      bridgeVersion: (chat, id) =>
+        db
+          .query<
+            {
+              at: string;
+              fromMe: number;
+              sender: string | null;
+              stream: number;
+            },
+            [string, string]
+          >(
+            "select rowid as stream, at, fromMe, sender from messages where chat is ? and id = ? order by rowid limit 1"
+          )
+          .get(chat, id) ?? undefined,
+      bridgeCommit: (row, chat, id, seenAt) =>
+        Boolean(
+          db
+            .query(
+              "select 1 from messages where rowid = ? and chat = ? and id = ? and seenAt = ?"
+            )
+            .get(row, chat, id, seenAt)
+        ),
       appendCalls: (calls, isFull) =>
         insertRecords(
           db,

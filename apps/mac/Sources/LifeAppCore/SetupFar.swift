@@ -49,3 +49,28 @@ extension Setup {
         await read(from: from)
     }
 }
+
+extension Setup {
+    public var canImportWhatsApp: Bool {
+        supervisor.integrations.contains {
+            $0.id == "network:whatsapp" && $0.isSwitchedOn && $0.bridgeLinked == true
+        }
+    }
+
+    public struct WhatsAppHistory: Decodable {
+        public enum Phase: String, Decodable {
+            case ready, copying, access, missing, unverified, disconnected, failed, done
+        }
+        public let phase: Phase
+        public let added: Int
+    }
+
+    /// The helper only queues work. Closing setup leaves the archive process to finish.
+    public func whatsAppHistory(start: Bool) async -> WhatsAppHistory? {
+        let answer = await host.run(["archive", "whatsapp-history", start ? "start" : "status"])
+        guard case .success(let status) = HelperRead.parse(WhatsAppHistory.self, code: answer.code, out: answer.out)
+        else { return nil }
+        if status.phase == .done { await supervisor.refresh() }
+        return status
+    }
+}

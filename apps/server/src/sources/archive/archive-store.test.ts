@@ -43,6 +43,10 @@ const schemaOf = (open: (dir: string) => Database) => {
   }
 };
 
+// Only this reconstructed view changes on opening the previous archive. Pin the exact SQL independently of the writer.
+const WHATSAPP_DELETED_VIEW =
+  "CREATE VIEW deleted as select m.*, d.seenAt as deletedSeenAt from messages m join messages d on d.chat is m.chat and d.type = 14 and (d.id = 'bridge-delete:' || m.id or (d.id not glob 'bridge-delete:*' and d.at = m.at and d.fromMe = m.fromMe)) where m.type <> 14 and (m.text <> '' or m.media <> '')";
+
 test("capture-archive-schema-snapshot: every archive store keeps its exact sqlite_master schema", () => {
   expect(schemaOf(openWhatsapp)).toEqual([
     {
@@ -89,7 +93,7 @@ test("capture-archive-schema-snapshot: every archive store keeps its exact sqlit
     },
     {
       name: "deleted",
-      sql: "CREATE VIEW deleted as select m.*, d.seenAt as deletedSeenAt from messages m join messages d on d.chat is m.chat and d.at = m.at and d.fromMe = m.fromMe and d.type = 14 where m.type <> 14 and (m.text <> '' or m.media <> '')",
+      sql: WHATSAPP_DELETED_VIEW,
       tbl_name: "deleted",
       type: "view",
     },
@@ -424,7 +428,7 @@ const MAIN_SCHEMAS: {
   },
 ];
 
-test("capture-archive-opener-no-live-ddl-drift: opening an existing main-schema archive adds only its A1 indexes", () => {
+test("capture-archive-opener-no-live-ddl-drift: opening an existing archive adds only its A1 indexes and refreshes the exact WhatsApp deletion view", () => {
   for (const { file, indexes, mainSql, open } of MAIN_SCHEMAS) {
     const dir = mkdtempSync(join(tmpdir(), "archive-no-drift-"));
     try {
@@ -445,7 +449,15 @@ test("capture-archive-opener-no-live-ddl-drift: opening an existing main-schema 
       expect(
         after.filter((r) => isBefore.has(`${r.type} ${r.name}`)),
         file
-      ).toEqual(before);
+      ).toEqual(
+        before.map((row) =>
+          file === "whatsapp.sqlite" &&
+          row.type === "view" &&
+          row.name === "deleted"
+            ? { ...row, sql: WHATSAPP_DELETED_VIEW }
+            : row
+        )
+      );
       expect(added.map((r) => `${r.type} ${r.name}`).sort(), file).toEqual(
         named.map((n) => `index ${n}`).sort()
       );

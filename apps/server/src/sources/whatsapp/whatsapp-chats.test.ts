@@ -17,7 +17,10 @@ import {
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
-import { readWhatsappChatPictures } from "./whatsapp-pictures";
+import {
+  readWhatsappChatPictures,
+  readWhatsappPictures,
+} from "./whatsapp-pictures";
 
 // WhatsApp's chats as Messaging reads them (sources/whatsapp/whatsapp-chats.ts): a made-up archive, app store and bridge.
 
@@ -595,4 +598,110 @@ test("whatsapp-reaction-change: live reactions change and disappear without chan
   expect(reads.inPlace?.().get(BEN)).not.toBe(second);
   expect(page()?.reactions).toEqual([]);
   expect(page()?.text).toBe("Lunch");
+});
+
+test("bridge deletes only the target stanza even beside a same-second sibling", () => {
+  const { archive, bridges, add, db } = setUp();
+  add(BEN, "A", 1, "kept");
+  add(BEN, "B", 1, "removed");
+  const reads = whatsappMessaging({ archive, bridges });
+  const cursor = reads.end();
+  add(BEN, "bridge-delete:B", 1, "", { type: 14, seen: 3 });
+  expect(reads.changed(cursor).messages).toEqual([
+    { chat: BEN, id: id(BEN, "B") },
+  ]);
+  add(BEN, "bridge-delete:A", 2, "", { type: 14, seen: 5 });
+  expect(
+    db.query("select id,deletedSeenAt from deleted order by id").all()
+  ).toEqual([
+    { id: "A", deletedSeenAt: at(5) },
+    { id: "B", deletedSeenAt: at(3) },
+  ]);
+  add(BEN, "C", 1, "sibling");
+  expect(
+    Object.fromEntries(reads.page(BEN, {}, 10).map((m) => [m.text, m.deleted]))
+  ).toEqual({ kept: { at: at(5) }, removed: { at: at(3) }, sibling: null });
+  expect(db.query("select count(*) n from deleted").get()).toEqual({ n: 2 });
+});
+
+test("linked rooms refresh active reactions, marks and local avatars without Desktop", () => {
+  const { archive, bridges, add } = setUp();
+  add(BEN, "target", 1, "hello");
+  const file = join(bridges, "whatsapp", "whatsapp.db");
+  using bridge = new Database(file);
+  bridge.run(`create table user_login(bridge_id,user_mxid,id);
+ create table user_portal(bridge_id,user_mxid,login_id,portal_id,portal_receiver,last_read);
+ create table portal(bridge_id,id,receiver,mxid,avatar_mxc,other_user_id);
+ create table whatsmeow_lid_map(lid,pn);
+ create table message(bridge_id,room_id,room_receiver,id,part_id,sender_id);
+ create table reaction(bridge_id,room_id,room_receiver,message_id,message_part_id,sender_id,sender_mxid,emoji,mxid,timestamp);
+ create table ghost(bridge_id,id,avatar_mxc);
+ create table whatsmeow_chat_settings(our_jid,chat_jid,muted_until,pinned,archived);
+ insert into whatsmeow_chat_settings values ('123:2@s.whatsapp.net','${BEN}',${(T0 + 7_200_000) / 1000},1,0),
+    ('123:2@s.whatsapp.net','${GROUP}',0,0,1);
+ insert into user_login values ('','@owner:life.local','123');
+ insert into whatsmeow_lid_map values ('900000000001','33600000001'),('999','123');
+ insert into user_portal values ('','@owner:life.local','123','${BEN_LID}','123',null),
+ ('','@owner:life.local','123','${GROUP}','',null);
+ insert into portal values ('','${BEN_LID}','123','!dm','','lid-900000000001'),
+ ('','${GROUP}','','!group','mxc://life.local/abcdef',null),
+ ('','456@lid','456','!other','mxc://life.local/abcdef',null);
+ insert into ghost values ('','lid-900000000001','mxc://life.local/abcdef'),('','lid-456','mxc://life.local/abcdef');
+ insert into message values ('','${BEN_LID}','123','${BEN}:${BEN_LID}:target','','lid-900000000001');`);
+  const media = join(bridges, "synapse/media_store/local_content/ab/cd");
+  mkdirSync(media, { recursive: true });
+  writeFileSync(join(media, "ef"), "avatar");
+  expect(
+    readWhatsappPictures(undefined, bridges).map((p) => p.chat ?? p.handles[0])
+  ).toEqual([GROUP, "+33600000001"]);
+  const reads = whatsappMessaging({
+    archive,
+    bridges,
+    now: () => T0 + 3_600_000,
+  });
+  expect(reads.inPlaceFiles).toEqual([file, `${file}-wal`]);
+  expect(reads.chatOfRoom?.("!other")).toBeUndefined();
+  expect(reads.chatOfRoom?.("!dm")).toBe(BEN);
+  const through = reads.readThrough([BEN, GROUP]);
+  expect(through.get(BEN)).toMatchObject({
+    unread: null,
+    network: { pinned: 0, mutedUntil: at(120) },
+  });
+  expect(through.get(GROUP)?.network.archived).toBe(true);
+  bridge.run(`delete from whatsmeow_chat_settings;
+    insert into whatsmeow_chat_settings values ('123:2@s.whatsapp.net','${BEN}',-1,0,1),
+      ('456:2@s.whatsapp.net','${BEN}',0,1,0)`);
+  expect(reads.readThrough([BEN]).get(BEN)?.network).toMatchObject({
+    mutedUntil: "always",
+    pinned: null,
+    archived: true,
+  });
+  const empty = reads.inPlace?.().get(BEN);
+  bridge.run(`insert into reaction values ('','${BEN_LID}','123','${BEN}:${BEN_LID}:target','','lid-999','@whatsapp_lid-999:life.local','👍','$mine',${(T0 + 120_000) * 1e6}),
+ ('','${GROUP}','','${BEN}:${BEN_LID}:target','','lid-999','','wrong','$other',${(T0 + 120_000) * 1e6})`);
+  expect(reads.inPlace?.().get(BEN)).not.toBe(empty);
+  expect(reads.page(BEN, {}, 1)[0]?.reactions).toEqual([
+    { key: "👍", fromMe: true, sender: "me" },
+  ]);
+  expect(
+    readWhatsapp(new Date(at(2)), new Date(at(3)), { archive, bridges })
+  ).toMatchObject([
+    { at: at(2), reaction: { onText: "hello", onId: id(BEN, "target") } },
+  ]);
+  bridge.run(
+    "update reaction set sender_id='lid-900000000001' where mxid='$mine'"
+  );
+  expect(reads.page(BEN, {}, 1)[0]?.reactions).toEqual([]);
+  bridge.run(
+    "update reaction set sender_mxid='@whatsapp_lid-900000000001:life.local' where mxid='$mine'"
+  );
+  expect(reads.page(BEN, {}, 1)[0]?.reactions).toEqual([
+    { key: "👍", fromMe: false, sender: "+33600000001" },
+  ]);
+  bridge.run("delete from reaction");
+  expect(reads.inPlace?.().get(BEN)).toBe(empty);
+  expect(reads.page(BEN, {}, 1)[0]?.reactions).toEqual([]);
+  bridge.run("insert into user_login values ('','@owner:life.local','456')");
+  expect(reads.chatOfRoom?.("!dm")).toBeUndefined();
+  expect(readWhatsappPictures(undefined, bridges)).toEqual([]);
 });

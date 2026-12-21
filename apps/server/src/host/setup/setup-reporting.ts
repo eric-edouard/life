@@ -57,6 +57,7 @@ type SetupStep = z.infer<typeof SetupStep>;
 const SupervisorStage = z.enum([
   "started",
   "page_served",
+  "open_page",
   "tray_started",
   "first_reconcile",
   "menu_told",
@@ -83,7 +84,6 @@ const MacOperation = z.enum([
   "voice-sign-in-chatgpt",
   "web-address-pick",
   "web-address-read",
-  "whatsapp-enable",
   "whatsapp-qr",
 ]);
 const MacStep = z.enum(SETUP_CATALOG.pages);

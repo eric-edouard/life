@@ -117,8 +117,8 @@ export function hasCompleteBridgeSetup(n: Network): boolean {
 
 /**
  * A bridge's config as Life keeps it (`healBridges`, the add path). Catch-up on: what came in while it was signed out or
- * stopped is bridged once it is back (up to 500 messages a chat); a chat first seen keeps the bridge's own initial count
- * (50), since a chat begun while signed out would lose its messages at 0 (`docs/use/bridges.md`). Double puppeting on
+ * stopped is bridged once it is back (up to 500 messages a chat). Only a newly generated WhatsApp config requests
+ * full history, bounded to 50 initial chats and 200 messages each. Healing preserves that choice. Double puppeting on
  * only while the portal joins gate is open and lists `network` (it joins his account to every portal of that network):
  * the token as this homeserver's secret, his real-app tags and mutes bridged after a room's creation too. Otherwise the
  * gate closes: the secret removed, both flags back to the bridges' default, so a pass then a fail leaves the config as it
@@ -129,8 +129,14 @@ export function bridgeConfigOf(
   {
     asToken,
     gate,
+    fresh,
     network,
-  }: { asToken: string | null; gate: PortalJoins; network: SourceName }
+  }: {
+    fresh?: boolean;
+    asToken: string | null;
+    gate: PortalJoins;
+    network: SourceName;
+  }
 ) {
   const on = Boolean(
     asToken && isPortalJoinGateOpen(gate) && gate.doublePuppet.includes(network)
@@ -141,6 +147,15 @@ export function bridgeConfigOf(
     Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
   );
   return withKeys(config, {
+    ...(fresh === true && network === "whatsapp"
+      ? {
+          "network.history_sync.request_full_sync": true,
+          "network.history_sync.max_initial_conversations": 50,
+          "network.history_sync.media_requests.auto_request_media": false,
+          "backfill.max_initial_messages": 200,
+          "backfill.queue.enabled": false,
+        }
+      : {}),
     "backfill.enabled": true,
     "backfill.max_catchup_messages": 500,
     "bridge.mute_only_on_create": !on,
@@ -553,7 +568,12 @@ async function writeConfig(
             domain: SERVER,
           },
         },
-        { asToken: doublePuppetTokenOf(gate), gate, network: n.name }
+        {
+          asToken: doublePuppetTokenOf(gate),
+          fresh: true,
+          gate,
+          network: n.name,
+        }
       )
     );
   } finally {
@@ -744,9 +764,6 @@ export function afterLinked(n: Network): boolean {
 
 /** The bridge setup's sources write, under the settings lock, with one owner-change line when it changes. */
 export function changeBridgeSource(n: Network, on: boolean): boolean {
-  if (n.readByItsApp) {
-    return false;
-  }
   let changed = false;
   setSettings((current) => {
     if (current.sources.includes(n.name) === on) {

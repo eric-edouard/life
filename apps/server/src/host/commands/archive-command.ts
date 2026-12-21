@@ -1,15 +1,14 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { Command } from "commander";
 
 import { clock, DAY } from "../../core/clock";
-import { hold } from "../../core/lock";
-import { ARCHIVED } from "../../memory/units/sources";
+import { ARCHIVED, enabledSources } from "../../memory/units/sources";
 import { ARCHIVE } from "../../sources/archive/archived";
+import { whatsappHistory } from "../../sources/whatsapp/whatsapp-history";
 import { deletedIn, runArchive } from "../processes/archive";
 import type { ExitSlot } from "./cli-output";
-import { addSub } from "./cli-output";
+import { addSub, printJson } from "./cli-output";
 
 function printDeleted(days: number): void {
   const since = new Date(clock().getTime() - days * DAY).toISOString();
@@ -39,28 +38,16 @@ export function buildArchiveCommand(slot: ExitSlot): Command {
     },
     { cmd: { hidden: true, isDefault: true }, options: ["--once"] }
   );
+  addSub(cmd, "whatsapp-history <action>", slot, (action: string) => {
+    if (action !== "start" && action !== "status") return 2;
+    if (!enabledSources().some((s) => s.name === "whatsapp" && s.bridge)) {
+      return printJson({ phase: "disconnected", added: 0 });
+    }
+    return printJson(whatsappHistory(action));
+  });
   addSub(cmd, "deleted [days]", slot, (days = "7") => {
     printDeleted(Number(days));
     return 0;
   });
-  for (const fullSource of ARCHIVED) {
-    const { copyFull, fullStoreFile } = fullSource.store;
-    if (!copyFull) {
-      continue;
-    }
-    addSub(cmd, `${fullSource.name} <folder>`, slot, async (folder: string) => {
-      if (fullStoreFile && !existsSync(join(folder, fullStoreFile))) {
-        console.error(
-          `usage: bun life archive ${fullSource.name} <folder containing ${fullStoreFile}>`
-        );
-        return 2;
-      }
-      await hold("archive");
-      console.log(
-        `${copyFull(folder).messages} new ${fullSource.label} message versions`
-      );
-      return 0;
-    });
-  }
   return cmd;
 }

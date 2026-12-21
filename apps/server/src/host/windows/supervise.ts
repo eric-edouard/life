@@ -23,6 +23,7 @@ import {
   readComputerHandoff,
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
+import { hasPairedPhone } from "../connector/oauth-store";
 import { integrationsNow } from "../integrations/integrations";
 import { liftNeverSleep } from "../platform/never-sleep";
 import { readVoiceServerFingerprint } from "../processes/voice";
@@ -32,6 +33,7 @@ import {
   clearComputerHandoffs,
 } from "../setup/computer-handoffs";
 import { enableWhatsapp } from "../setup/connect-whatsapp";
+import { isSetUp } from "../setup/init";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
@@ -117,7 +119,7 @@ export interface QuitSteps {
   exit: () => void;
   /** The tray gone from his screen (and the minute stopped). */
   hideTray: () => void;
-  /** The page closed and its address removed: what tells a second start this supervisor runs (`isAnotherSupervisorRunning`). */
+  /** The page closed and its address removed: what tells a second start this supervisor runs (`activateExistingSupervisor`). */
   release: () => void;
   restartUnchanged?: () => void;
   /** Every child stopped, a running nightly let end (`supervisorOf`'s `stop`). */
@@ -165,21 +167,166 @@ export function quitOf(steps: QuitSteps) {
   };
 }
 
-/** Whether another supervisor runs: its page answers (`setup.url`, read without the key). No file, a refused connection
- * or no answer in a second means none does, and this start takes over (a pid outlives its process and gets reused). */
-export async function isAnotherSupervisorRunning(
+/** Minimal local startup state that decides whether setup's browser tab should open right away. */
+export interface StartupSetupState {
+  needsSpeechRecheck: boolean;
+  phonePaired: boolean;
+  started: boolean;
+}
+
+/** Which setup step (if any) should open automatically on startup from minimal authoritative local state. Pure. */
+export function startupPageOf(
+  state: StartupSetupState
+): { open: false } | { open: true; step: string | undefined } {
+  if (state.started && state.needsSpeechRecheck) {
+    return { open: true, step: "langs" };
+  }
+  if (!(state.started && state.phonePaired)) {
+    return { open: true, step: state.started ? "pair" : undefined };
+  }
+  return { open: false };
+}
+
+/** Fast local check (no CLI probes, no network, no child startup) used to open setup immediately at launch. */
+export function readStartupSetupState(): StartupSetupState {
+  const started = isSetUp();
+  const phonePaired = hasPairedPhone();
+  const needsSpeechRecheck =
+    started &&
+    settings().voice?.transcriber === "local" &&
+    speechToRecheck() !== undefined;
+  return { needsSpeechRecheck, phonePaired, started };
+}
+
+export type InitialSetupOutcome =
+  | "already_handled"
+  | "failed"
+  | "opened"
+  | "read_error"
+  | "skipped";
+
+/**
+ * Coordinates the one automatic startup setup open across immediate local-state reads, slower/failed reads,
+ * later reconcile recovery, and manual tray opens so setup opens as soon as state is known without duplicate tabs.
+ */
+export function startupSetupOpenerOf(deps: {
+  onError?: (error: unknown) => void;
+  onOpened?: () => void;
+  open: (step?: string) => Promise<boolean>;
+  readSpeechRecheck?: () => boolean;
+  readState: () => Promise<StartupSetupState> | StartupSetupState;
+}) {
+  let status: "failed" | "opening" | "pending" | "settled" = "pending";
+  const apply = async (
+    state: StartupSetupState
+  ): Promise<InitialSetupOutcome> => {
+    if (status !== "pending") {
+      return "already_handled";
+    }
+    const decision = startupPageOf(state);
+    if (!decision.open) {
+      status = "settled";
+      return "skipped";
+    }
+    status = "opening";
+    try {
+      const opened = await deps.open(decision.step);
+      if (opened) {
+        status = "settled";
+        deps.onOpened?.();
+        return "opened";
+      }
+      status = "failed";
+      deps.onError?.(
+        new Error("Life couldn't open the setup page in the default browser.")
+      );
+      return "failed";
+    } catch (error) {
+      status = "failed";
+      deps.onError?.(error);
+      return "failed";
+    }
+  };
+  return {
+    attemptInitial: async (): Promise<InitialSetupOutcome> => {
+      if (status !== "pending") {
+        return "already_handled";
+      }
+      let state: StartupSetupState;
+      try {
+        state = await deps.readState();
+      } catch (error) {
+        deps.onError?.(error);
+        return "read_error";
+      }
+      return await apply(state);
+    },
+    markOpenedManually: (): void => {
+      if (status === "pending") {
+        status = "settled";
+      }
+    },
+    onReconcile: async (answer: {
+      phonePaired: boolean;
+      started: boolean;
+    }): Promise<InitialSetupOutcome> => {
+      if (status !== "pending") {
+        return "already_handled";
+      }
+      let needsSpeechRecheck = false;
+      if (answer.started) {
+        try {
+          needsSpeechRecheck =
+            deps.readSpeechRecheck?.() ??
+            (settings().voice?.transcriber === "local" &&
+              speechToRecheck() !== undefined);
+        } catch {
+          needsSpeechRecheck = false;
+        }
+      }
+      return await apply({
+        needsSpeechRecheck,
+        phonePaired: answer.phonePaired,
+        started: answer.started,
+      });
+    },
+    status: () => status,
+  };
+}
+
+/**
+ * Checks whether an existing supervisor's setup server answers (`file`, probed without its key fragment); if live,
+ * opens it in the browser without starting a second supervisor. Returns `"takeover"` when no live server answers.
+ */
+export async function activateExistingSupervisor({
   file = SETUP_PAGE_FILE,
-  reachPage: (url: string) => Promise<unknown> = (url) =>
-    fetch(url, { signal: AbortSignal.timeout(1000) })
-): Promise<boolean> {
+  open = openInBrowser,
+  reachPage = (url: string) =>
+    fetch(url, { signal: AbortSignal.timeout(1000) }),
+}: {
+  file?: string;
+  open?: (url: string) => Promise<boolean>;
+  reachPage?: (url: string) => Promise<unknown>;
+} = {}): Promise<"activated" | "activation_failed" | "takeover"> {
+  let rawUrl: string;
+  let probeUrl: string;
   try {
-    // The page's address without its key fragment: the key is for the browser, never for this check.
-    const url = new URL(readFileSync(file, "utf-8").trim());
-    url.hash = "";
-    await reachPage(url.href);
-    return true;
+    rawUrl = readFileSync(file, "utf-8").trim();
+    const parsed = new URL(rawUrl);
+    parsed.hash = "";
+    probeUrl = parsed.href;
   } catch {
-    return false;
+    return "takeover";
+  }
+  try {
+    await reachPage(probeUrl);
+  } catch {
+    return "takeover";
+  }
+  try {
+    return (await open(rawUrl)) ? "activated" : "activation_failed";
+  } catch {
+    return "activation_failed";
   }
 }
 
@@ -338,14 +485,8 @@ export async function superviseCommand(): Promise<number> {
     );
     return 2;
   }
-  // The page decides: a running supervisor's answers, so this start only shows it and leaves.
-  if (await isAnotherSupervisorRunning()) {
-    try {
-      // Awaited: this process leaves now, and the browser would never be told.
-      await openInBrowser(readFileSync(SETUP_PAGE_FILE, "utf-8").trim());
-    } catch {
-      // The page answered, so there is one to open; a browser that would not start shows nothing.
-    }
+  // The page decides: a running supervisor's answers, so this start only opens it and leaves.
+  if ((await activateExistingSupervisor()) !== "takeover") {
     return 0;
   }
   // Never before the check above: a second start would overwrite the files the running tray reads.
@@ -357,14 +498,25 @@ export async function superviseCommand(): Promise<number> {
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
   publishLinkFailure(undefined);
   const whatsapp = whatsappLive(enableWhatsapp);
-  const page = serveSetup(
-    runHelper,
-    () => reconcileOnMutate(),
-    reporter,
-    whatsapp
-  );
-  writeFileSync(SETUP_PAGE_FILE, page.url);
-  reached("page_served");
+  let page: ReturnType<typeof serveSetup> | undefined;
+  try {
+    page = serveSetup(runHelper, () => reconcileOnMutate(), reporter, whatsapp);
+    writeFileSync(SETUP_PAGE_FILE, page.url);
+    reached("page_served");
+  } catch (error) {
+    page?.close();
+    failedAt("page_served")(error);
+    return 1;
+  }
+
+  // Open setup right away from minimal local state without blocking on full integration/CLI reconciliation.
+  const initialSetup = startupSetupOpenerOf({
+    onError: failedAt("open_page"),
+    onOpened: () => reached("open_page"),
+    open: (step) => page.open(step),
+    readState: readStartupSetupState,
+  });
+  void initialSetup.attemptInitial();
 
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
@@ -552,13 +704,17 @@ export async function superviseCommand(): Promise<number> {
         // stop that fails skips it, and the next start matches never sleep at once).
         quit(() => liftNeverSleep().then(() => undefined, failedAt("quit")));
       } else {
-        page.open(trayStepOf(click));
+        initialSetup.markOpenedManually();
+        void page.open(trayStepOf(click));
       }
     },
     onHandoffAck: (ids) => handoffWrites.ack(ids),
     onHandoffClick: (id) => {
       handleWindowsHandoffClick(id, {
-        openPage: (step) => page.open(step),
+        openPage: (step) => {
+          initialSetup.markOpenedManually();
+          void page.open(step);
+        },
       });
     },
     onHandoffDismiss: (id) => handoffWrites.dismiss(id),
@@ -579,24 +735,13 @@ export async function superviseCommand(): Promise<number> {
 
   // The menu's own items (Set up, Pair, Quit) before the first reconcile, which may take a while: never an empty tray.
   tell(lastMenu);
-  // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
-  // A first read that failed leaves Life running and opens no page: the next minute reconciles again.
+  // If minimal startup state couldn't be read, the first successful reconcile recovers and opens setup once.
   const first = await supervisor.reconcile().catch((error: unknown) => {
     failedAt("first_reconcile")(error);
   });
   if (first !== undefined) {
     reached("first_reconcile");
-  }
-  if (first === undefined) {
-    // Nothing known yet: no page opens on a guess.
-  } else if (
-    first.started &&
-    settings().voice?.transcriber === "local" &&
-    speechToRecheck() !== undefined
-  ) {
-    page.open("langs");
-  } else if (!(first.started && first.phonePaired)) {
-    page.open(first.started ? "pair" : undefined);
+    void initialSetup.onReconcile(first);
   }
   let lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
   // The menu reads the integrations, some over the network: one that never answers keeps the tray's last menu.
@@ -621,7 +766,8 @@ export async function superviseCommand(): Promise<number> {
     // A minute that failed changes nothing: the next one reconciles again, and the tray keeps its last rows.
     supervisor
       .minute()
-      .then(() => {
+      .then((answer) => {
+        void initialSetup.onReconcile(answer);
         lastHandoffsVersion = computerHandoffsVersionOf(readComputerHandoffs());
         return menuNow();
       })

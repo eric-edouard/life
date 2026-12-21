@@ -1,0 +1,510 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { whatsappFixture } from "../../test-data/store-fixtures";
+import { openWhatsapp } from "../archive/archive-store";
+import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
+import { mediaOf, OWNER } from "../matrix/matrix-homeserver";
+import { toAppleS } from "../shared/normalize";
+import {
+  whatsappEventOf,
+  whatsappRoomOf,
+  whatsappNewChatHandleOf,
+} from "./whatsapp-bridge";
+import {
+  copyWhatsappBridge,
+  readWhatsappCaptureIssue,
+  whatsappCheckpoint,
+} from "./whatsapp-bridge-copy";
+import {
+  whatsappHistory,
+  copyRequestedWhatsappHistory,
+} from "./whatsapp-history";
+
+const NOW = 1_800_000_000_000;
+const PEER = "@whatsapp_lid-22:life.local";
+const SELF = "@whatsapp_lid-11:life.local";
+const PN = "2@s.whatsapp.net";
+const text = (body: string) => ({ msgtype: "m.text", body });
+const edit = (event_id: string, body: string) => ({
+  "m.relates_to": { event_id, rel_type: "m.replace" },
+  "m.new_content": text(body),
+});
+function fixture() {
+  const machine = mkdtempSync(join(tmpdir(), "wa-copy-"));
+  const root = join(machine, "bridges");
+  mkdirSync(root);
+  const dir = join(machine, "archive");
+  const synapse = join(root, "homeserver.db");
+  const hs = new Database(synapse);
+  hs.exec(`create table events(stream_ordering integer primary key,event_id text,room_id text,type text,sender text,origin_server_ts integer,rejection_reason text,outlier integer default 0);
+ create table stream_positions(stream_name text,instance_name text,stream_id integer);
+ insert into stream_positions values ('events','master',0);
+ create table event_json(event_id text,json text);
+ create table current_state_events(room_id,type,event_id);
+ create table room_memberships(room_id,user_id,membership,display_name,event_stream_ordering);`);
+  mkdirSync(join(root, "whatsapp"));
+  writeFileSync(
+    join(root, "whatsapp/config.yaml"),
+    "appservice:\n  username_template: whatsapp_{{.}}\n"
+  );
+  const db = new Database(join(root, "whatsapp/whatsapp.db"));
+  db.exec(`create table user_login(id text,user_mxid text,metadata text);
+ insert into user_login values ('1','@owner:life.local','{"logged_in_at":1799999999}');
+ create table whatsmeow_lid_map(pn text,lid text);insert into whatsmeow_lid_map values ('1','11'),('2','22');
+ create table portal(id text,receiver text,mxid text,name text);
+ insert into portal values ('22@lid','1','!dm','Peer'),('55@g.us','','!group','Friends');
+ create table user_portal(portal_id text,portal_receiver text,login_id text,user_mxid text);
+ insert into user_portal select id,receiver,'1','@owner:life.local' from portal;
+ create table message(id text,mxid text,room_id text,room_receiver text,sender_id text,timestamp integer);`);
+  const archive = openWhatsapp(dir);
+  function event(
+    id: string,
+    content: object,
+    sender = PEER,
+    room = "!dm",
+    ts = NOW,
+    type = "m.room.message"
+  ) {
+    hs.run(
+      "insert into events(event_id,room_id,sender,origin_server_ts,type) values (?,?,?,?,?)",
+      [id, room, sender, ts, type]
+    );
+    hs.run("insert into event_json values (?,?)", [
+      id,
+      JSON.stringify({ content }),
+    ]);
+    hs.run(
+      "update stream_positions set stream_id=(select max(stream_ordering) from events)"
+    );
+  }
+  function map(
+    id: string,
+    stanza: string,
+    own = false,
+    at = NOW,
+    group = false
+  ) {
+    const chat = group ? "55@g.us" : "22@lid";
+    db.run("insert into message values (?,?,?,?,?,?*1000000)", [
+      `${chat}:${own ? "11" : "22"}@lid:${stanza}`,
+      id,
+      chat,
+      group ? "" : "1",
+      own ? "lid-11" : "lid-22",
+      at,
+    ]);
+  }
+  const path = archiveCheckpointPath("whatsapp-bridge", dir);
+  const state = () =>
+    whatsappCheckpoint.parse(JSON.parse(readFileSync(path, "utf8")));
+  const copy = (now = NOW) =>
+    copyWhatsappBridge(dir, now, synapse, root).messages;
+  const rows = () =>
+    archive
+      .query<
+        {
+          chat: string;
+          id: string;
+          type: number;
+          text: string;
+          media: string;
+          fromMe: number;
+        },
+        []
+      >("select * from messages order by rowid")
+      .all();
+  const remove = (id: string, target: string, at = NOW) =>
+    event(id, { redacts: target }, PEER, "!dm", at, "m.room.redaction");
+  return {
+    dir,
+    root,
+    hs,
+    db,
+    archive,
+    event,
+    map,
+    copy,
+    rows,
+    state,
+    path,
+    remove,
+    synapse,
+  };
+}
+
+test("a missing owner send cannot hold new traffic, pending originals precede edits and get a final lookup after sleep", () => {
+  const f = fixture();
+  f.event("$failed", text("unsent"), OWNER);
+  f.event("$late", text("A"));
+  f.event("$edit", edit("$late", "B"));
+  f.event("$again", edit("$late", "A"));
+  f.event("$old", text("old"));
+  f.map("$old", "OLD", false, NOW - 2000);
+  f.event("$own", text("echo"), SELF);
+  f.map("$own", "ECHO", true);
+  f.event("$group", text("https://example.test"), PEER, "!group");
+  f.map("$group", "GROUP", false, NOW, true);
+  expect(f.copy()).toBe(3);
+  expect(f.rows().map((r) => r.fromMe)).toEqual([0, 1, 0]);
+  expect(f.state().pending.length).toBe(4);
+  f.map("$late", "LATE");
+  expect(f.copy(NOW + 90_000)).toBe(3);
+  expect(
+    f
+      .rows()
+      .slice(-3)
+      .map((r) => r.text)
+  ).toEqual(["A", "B", "A"]);
+  expect(f.state()).toMatchObject({
+    pending: [],
+    skipped: 1,
+    linkedAt: NOW - 1000,
+  });
+  expect(f.copy()).toBe(0);
+  f.db.run("delete from message");
+  f.remove("$redact", "$late");
+  expect(f.copy()).toBe(1);
+  expect(f.rows().at(-1)?.id).toBe("bridge-delete:LATE");
+  const arrivals = incomingArchived("whatsapp", "id", 1, f.dir, 1);
+  expect(arrivals.rows.map((r) => r.id)).toEqual(["whatsapp:22@lid/ECHO"]);
+  expect(incomingArchived("whatsapp", "id", 4, f.dir)).toMatchObject({
+    end: 8,
+    rows: [{ row: 4 }],
+  });
+});
+
+test("wrong author, room, bot, malformed events, fake calls and reactions cannot supply a message or an edit", () => {
+  const f = fixture();
+  f.event("$ok", text("A"));
+  f.map("$ok", "A");
+  f.event("$bad", edit("$ok", "wrong"), SELF);
+  f.event("$other", edit("$ok", "wrong"), PEER, "!group");
+  f.event("$misplaced", text("wrong portal"));
+  f.map("$misplaced", "MISPLACED", false, NOW, true);
+  f.remove("$redacted", "$misplaced");
+  f.event("$bot", text("bot"), "@whatsapp_bot:life.local");
+  f.map("$bot", "BOT");
+  f.event("$wrong", text("wrong sender"), PEER);
+  f.map("$wrong", "WRONG", true);
+  f.event("$malformed", text("bad"));
+  f.hs.run("update event_json set json='{' where event_id='$malformed'");
+  f.event("$call", {
+    ...text("call"),
+    "com.beeper.action_message": { type: "call" },
+  });
+  f.map("$call", "CALL");
+  f.event("$fake", text("fake"));
+  f.map("$fake", "FAKE::call");
+  f.event("$reaction", text("bad"), PEER, "!dm", NOW, "m.reaction");
+  f.event("$else", text("bad"), PEER, "!else");
+  f.map("$else", "ELSE");
+  expect(f.copy()).toBe(1);
+  expect(f.rows()[0]?.text).toBe("A");
+  expect(whatsappEventOf(PN, `whatsapp:${PN}/call`, f.root)).toBeUndefined();
+  expect(whatsappRoomOf(PN, f.root)).toBe("!dm");
+  f.db
+    .exec(`insert into portal values ('2@s.whatsapp.net','1','!conflict','Other');
+ insert into user_portal values ('2@s.whatsapp.net','1','1','@owner:life.local')`);
+  expect(whatsappRoomOf(PN, f.root)).toBeUndefined();
+  expect(whatsappNewChatHandleOf(PN, f.root)).toBeUndefined();
+  expect(whatsappNewChatHandleOf("3@lid", f.root)).toBe("3@lid");
+  f.db.run("update user_login set id='9'");
+  expect(whatsappNewChatHandleOf("3@lid", f.root)).toBeUndefined();
+});
+
+test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-up and holds the cursor on account change", () => {
+  const f = fixture();
+  const at = new Date(NOW - 5000).toISOString();
+  f.archive.run(
+    "insert into messages values ('S',?,null,null,null,1,?,0,'native','','seen'), ('A',?,null,null,null,0,?,0,'original','','seen')",
+    [PN, at, PN, at]
+  );
+  f.event("$s", text("sent"), OWNER);
+  f.map("$s", "S", true, NOW - 1000);
+  f.event("$a", text("wrong"));
+  f.map("$a", "A", false, NOW - 5000);
+  f.event("$oldEdit", edit("$a", "before"), PEER, "!dm", NOW - 2000);
+  f.event("$history", text("history"));
+  f.map("$history", "H", false, NOW - 500);
+  f.event("$oldGone", text("gone"), PEER, "!dm", NOW - 5000);
+  f.remove("$r1", "$oldGone");
+  expect(f.copy()).toBe(0);
+  expect(readWhatsappCaptureIssue(f.dir)).toContain("sent");
+  f.db.run("update message set timestamp=?*1000000 where mxid='$s'", [
+    NOW - 5000,
+  ]);
+  expect(f.copy(NOW + 1000)).toBe(1);
+  expect(readWhatsappCaptureIssue(f.dir)).toBeUndefined();
+  expect(f.state()).toMatchObject({ baseline: 2, cutover: NOW });
+  f.db.run("update user_login set id='9'");
+  f.event("$edit", edit("$a", "after"));
+  f.remove("$r2", "$a");
+  f.event("$gone", text("missing"));
+  f.remove("$r3", "$gone");
+  expect(f.copy()).toBe(0);
+  expect(f.state().after).toBe(6);
+  expect(readWhatsappCaptureIssue(f.dir)).toContain("account");
+  f.db.run(
+    "update user_login set id='1',metadata='{\"logged_in_at\":1800000001}'"
+  );
+  expect(f.copy(NOW + 5000)).toBe(2);
+  expect(f.copy(NOW + 65_000)).toBe(2);
+  expect(
+    f
+      .rows()
+      .slice(3, 5)
+      .map((r) => [r.chat, r.id])
+  ).toEqual([
+    [PN, "A"],
+    [PN, "bridge-delete:A"],
+  ]);
+  expect(f.rows()[5]?.id).toStartWith("bridge-redacted:");
+  expect(f.state().linkedAt).toBe(NOW - 1000);
+  expect(
+    incomingArchived("whatsapp", "id", 1, f.dir).rows.map((r) => r.row)
+  ).toEqual([6]);
+});
+
+test("export-only archives admit a fresh link and already redacted incoming originals have no send target", () => {
+  const f = fixture();
+  f.archive.run(
+    "insert into messages values ('export:x','export:x',null,null,null,1,'old',0,'export','','seen')"
+  );
+  f.event("$in", text("received"));
+  f.remove("$gone", "$in");
+  f.event("$out", text("failed"), OWNER);
+  f.event(
+    "$redact",
+    { redacts: "$out" },
+    OWNER,
+    "!dm",
+    NOW,
+    "m.room.redaction"
+  );
+  expect(f.copy()).toBe(0);
+  expect(f.copy(NOW + 61_000)).toBe(2);
+  expect(f.rows()[1]?.id).toStartWith("bridge-redacted:");
+  expect(
+    whatsappEventOf(PN, `whatsapp:${PN}/${f.rows()[1]?.id}`, f.root)
+  ).toBeUndefined();
+  expect(f.copy(NOW + 61_000)).toBe(0);
+});
+
+test("local files only, voice, file names, captions and HD replacements", () => {
+  const f = fixture();
+  const url = "mxc://life.local/abcdefgh";
+  const localFile = (id: string) => {
+    const path = mediaOf(id, f.synapse);
+    if (path === undefined) throw new Error("missing media path");
+    return path;
+  };
+  const file = localFile(url);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, "media");
+  const link = "mxc://life.local/abcdlink";
+  symlinkSync(file, localFile(link));
+  const folded = "mxc://life.local/ABCDfolded";
+  const foldedFile = localFile(folded);
+  mkdirSync(dirname(foldedFile), { recursive: true });
+  writeFileSync(foldedFile, "folded");
+  const doc = {
+    msgtype: "m.file",
+    body: "a.pdf",
+    url,
+    info: { mimetype: "application/pdf" },
+  };
+  const contents = [
+    doc,
+    { ...doc, filename: "a.pdf", body: "caption" },
+    {
+      ...doc,
+      msgtype: "m.audio",
+      info: { mimetype: "audio/ogg; codecs=opus" },
+    },
+    { ...doc, url: link },
+    { ...doc, url: "mxc://evil/abcdefgh" },
+    { ...doc, url: "mxc://life.local/../../unsafe" },
+    { ...doc, url: "mxc://life.local/missing" },
+    { ...doc, msgtype: "m.image", info: { mimetype: "../../bad" } },
+    { ...doc, url: folded },
+  ];
+  for (const [i, c] of contents.entries()) {
+    f.event(`$${i}`, c);
+    f.map(`$${i}`, `M${i}`);
+  }
+  f.event("$hd", {
+    ...edit("$7", "HD"),
+    "m.new_content": {
+      ...doc,
+      msgtype: "m.image",
+      info: { mimetype: "image/jpeg" },
+      filename: "photo.jpg",
+      body: "HD",
+    },
+  });
+  expect(f.copy()).toBe(10);
+  const rows = f.rows();
+  expect(rows[0]).toMatchObject({ type: 8, text: "a.pdf" });
+  expect(rows[1]).toMatchObject({ type: 0, text: "caption" });
+  expect(rows[2]?.media).toEndWith(".ogg");
+  expect(rows.slice(3, 7).every((r) => !r.media)).toBeTrue();
+  expect(rows[7]?.media).toEndWith(".bin");
+  expect(rows[8]?.media).toEndWith(".pdf");
+  expect(rows[9]?.media).toEndWith(".jpg");
+  expect(readFileSync(join(f.dir, "media", rows[9]?.media ?? ""), "utf8")).toBe(
+    "media"
+  );
+});
+
+test("a failed slice rolls back and resumes without replaying edits after a committed slice", () => {
+  const f = fixture();
+  f.event("$a", text("A"));
+  f.map("$a", "A", false, NOW - 2000);
+  f.event("$edit", edit("$a", "B"));
+  f.event("$again", edit("$a", "A"));
+  f.archive.exec(
+    "create trigger fail before insert on messages when new.text='B' begin select raise(abort,'failed'); end"
+  );
+  expect(() => f.copy()).toThrow("failed");
+  expect(f.rows()).toHaveLength(0);
+  const start = f.state();
+  expect(start.after).toBe(0);
+  const next = readFileSync(`${f.path}.next`);
+  f.archive.exec("drop trigger fail");
+  expect(f.copy()).toBe(3);
+  writeFileSync(f.path, JSON.stringify(start));
+  writeFileSync(`${f.path}.next`, next);
+  expect(f.copy()).toBe(0);
+  expect(f.rows()).toHaveLength(3);
+  expect(incomingArchived("whatsapp", "id", 1, f.dir).rows).toHaveLength(0);
+});
+
+test("a redaction waits for its pending original and uses a real mapping that arrived while asleep", () => {
+  const f = fixture();
+  f.event("$a", text("first"));
+  f.remove("$r", "$a");
+  f.event("$b", text("second"));
+  f.map("$b", "B");
+  expect(f.copy()).toBe(1);
+  f.map("$a", "A");
+  expect(f.copy(NOW + 61_000)).toBe(2);
+  expect(f.rows().map((r) => r.id)).toEqual(["B", "A", "bridge-delete:A"]);
+  expect(f.state().skipped).toBe(0);
+});
+
+test("capture reads one bounded fresh slice per tick", () => {
+  const f = fixture();
+  f.hs.transaction(() => {
+    for (let i = 0; i < 500; i++)
+      f.event(`$${i}`, text("bot"), "@bot:life.local");
+  })();
+  f.event("$next", text("next"));
+  f.map("$next", "NEXT");
+  expect(f.copy()).toBe(0);
+  expect(f.state().after).toBe(500);
+  expect(f.copy()).toBe(1);
+  expect(f.copy()).toBe(0);
+});
+
+test("an explicit Desktop import verifies disjoint history only with both independent outgoing matches", () => {
+  const f = fixture();
+  const desktop = whatsappFixture();
+  const at = new Date(NOW - 120000).toISOString();
+  f.archive.run(
+    "insert into messages values ('old',?,null,null,null,1,?,0,'before','','seen')",
+    [PN, at]
+  );
+  f.event("$recent", text("after"), SELF);
+  f.map("$recent", "recent", true, NOW - 500);
+  expect(f.copy()).toBe(0);
+  expect(readWhatsappCaptureIssue(f.dir)).toContain("How far back");
+  expect(existsSync(f.path)).toBe(false);
+  expect(whatsappRoomOf(PN, f.root)).toBeUndefined();
+  desktop.wa.run("insert into ZWACHATSESSION values (2,'22@lid','Test')");
+  desktop.add(1, "recent", 0, "after");
+  desktop.add(2, "old", 0, "before");
+  desktop.add(3, "gap", 0, "missed");
+  desktop.wa.run(
+    "update ZWAMESSAGE set ZCHATSESSION=2,ZISFROMME=1,ZMESSAGEDATE=? where Z_PK=1",
+    [toAppleS(NOW - 500)]
+  );
+  desktop.wa.run(
+    "update ZWAMESSAGE set ZCHATSESSION=2,ZMESSAGEDATE=? where Z_PK=2",
+    [toAppleS(NOW - 120000)]
+  );
+  desktop.wa.run("update ZWAMESSAGE set ZMESSAGEDATE=? where Z_PK=3", [
+    toAppleS(NOW - 90000),
+  ]);
+  const run = () => {
+    expect(whatsappHistory("start", f.dir, f.root).phase).toBe("copying");
+    copyRequestedWhatsappHistory(f.dir, f.root, desktop.source);
+    return whatsappHistory("status", f.dir, f.root).phase;
+  };
+  // The current account matches, but the only older message was received.
+  expect(run()).toBe("unverified");
+  expect(existsSync(f.path)).toBe(false);
+  expect(f.rows()).toHaveLength(1);
+  desktop.wa.run("update ZWAMESSAGE set ZISFROMME=1 where Z_PK=2");
+  desktop.wa.run("update ZWAMESSAGE set ZISFROMME=0 where Z_PK=1");
+  expect(run()).toBe("unverified");
+  expect(existsSync(f.path)).toBe(false);
+  desktop.wa.run("update ZWAMESSAGE set ZISFROMME=1 where Z_PK=1");
+  expect(run()).toBe("done");
+  expect(f.state().baseline).toBe(1);
+  f.event("$new", text("live"));
+  f.map("$new", "new");
+  expect(f.copy()).toBe(2);
+  expect(readWhatsappCaptureIssue(f.dir)).toBeUndefined();
+  expect(f.rows().map((r) => r.id)).toEqual(["old", "gap", "recent", "new"]);
+  expect(
+    incomingArchived("whatsapp", "id", 1, f.dir).rows.map((r) => r.id)
+  ).toEqual(["whatsapp:22@lid/new"]);
+  expect(whatsappRoomOf(PN, f.root)).toBe("!dm");
+  desktop.wa.close();
+});
+
+test("a later visible event cannot advance past a still uncommitted WhatsApp message", () => {
+  const f = fixture();
+  f.event("$other", text("other"), OWNER, "!other");
+  f.hs.run("update events set stream_ordering=2");
+  f.hs.run("update stream_positions set stream_id=0");
+  expect(f.copy()).toBe(0);
+  expect(f.state().after).toBe(0);
+  f.event("$late", text("sent earlier"));
+  f.hs.run("update events set stream_ordering=1 where event_id='$late'");
+  f.hs.run("update stream_positions set stream_id=2");
+  f.map("$late", "LATE");
+  expect(f.copy()).toBe(1);
+  expect(f.state().after).toBe(2);
+  expect(f.copy()).toBe(0);
+  expect(f.rows().map((r) => r.id)).toEqual(["LATE"]);
+});
+
+test("other networks' backlogs and owner echoes stay out of WhatsApp pages and retries", () => {
+  const f = fixture();
+  f.hs.transaction(() => {
+    for (let i = 0; i < 550; i++)
+      f.event(`$other${i}`, text("other"), OWNER, "!other");
+  })();
+  f.event("$dm", text("now"));
+  f.map("$dm", "NOW");
+  expect(f.copy()).toBe(1);
+  expect(f.state()).toMatchObject({ pending: [], skipped: 0, after: 551 });
+  f.event("$before", text("race"), PEER, "!new");
+  expect(f.copy()).toBe(0);
+  expect(f.state().pending).toHaveLength(1);
+  f.db.run("update portal set mxid='!new' where id='22@lid'");
+  f.map("$before", "RACE");
+  expect(f.copy()).toBe(1);
+});

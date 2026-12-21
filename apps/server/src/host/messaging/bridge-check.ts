@@ -6,6 +6,7 @@ import { enabledSources } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
+import { readWhatsappCaptureIssue } from "../../sources/whatsapp/whatsapp-bridge-copy";
 import { needsAppKeys } from "./app-keys";
 
 /**
@@ -19,47 +20,23 @@ interface BridgeCheck {
   isAdded?: true;
   needsKeys?: true;
   needsSignIn?: true;
-  neverLinked?: true;
   ok: boolean;
   signedIn?: boolean;
   text: string;
 }
 
-/**
- * Whether a network's bridge can read now: none needed for a network its own app is read from, its keys first when it
- * has app keys pending, then its bridge's live login check.
- */
-export async function readBridgeCheck(
-  n: Network
-): Promise<BridgeCheck | undefined> {
-  // A network its own app is read from (WhatsApp) has a bridge only for sending: no bridge or never linked is no problem.
-  if (n.readByItsApp === true && !matrixService.isBridgeAdded(n.name)) {
-    return undefined;
-  }
-  const check = await readLiveBridgeCheck(n);
-  if (n.readByItsApp === true && check.neverLinked === true) {
-    // Offer optional sending in Settings without marking the native reader as broken.
-    return {
-      canReconnectFromPhone: true,
-      isAdded: true,
-      neverLinked: true,
-      ok: true,
-      signedIn: false,
-      text: "read only",
-    };
-  }
-  return check;
-}
-
 /** What a network's bridge says now; the CLI's words go to `command`, alone. */
-async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
+export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   if (!matrixService.isBridgeAdded(n.name)) {
     return {
       command: `bun life bridge add ${n.name}`,
       needsSignIn: true,
       ok: false,
       signedIn: false,
-      text: "no bridge",
+      text:
+        n.name === "whatsapp"
+          ? "Link WhatsApp in Messaging on your Mac."
+          : "no bridge",
     };
   }
   if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {
@@ -75,16 +52,16 @@ async function readLiveBridgeCheck(n: Network): Promise<BridgeCheck> {
   }
   try {
     const logins = await matrixService.readLogins(n.name);
-    const signIn = matrixService.signInOf(logins);
-    const needsSignIn = signIn !== undefined;
-    const why = matrixService.bridgeBlockOf(n.name, logins);
+    const needsSignIn = matrixService.signInOf(logins) !== undefined;
+    const why =
+      matrixService.bridgeBlockOf(n.name, logins) ??
+      (n.name === "whatsapp" ? readWhatsappCaptureIssue() : undefined);
     return why
       ? {
           // An added bridge past its keys that needs signing in: every network's sign-in runs from his phone.
           ...(needsSignIn ? { canReconnectFromPhone: true as const } : {}),
           isAdded: true,
           ...(needsSignIn ? { needsSignIn: true as const } : {}),
-          ...(signIn === "never-linked" ? { neverLinked: true as const } : {}),
           ok: false,
           signedIn: logins.length > 0 && !needsSignIn,
           text: why,
@@ -117,11 +94,7 @@ async function bridgeChecksNow() {
       name: n.name,
     }))
   );
-  return new Map(
-    found.flatMap((f) =>
-      f.check ? [[f.name, f.check] as [string, BridgeCheck]] : []
-    )
-  );
+  return new Map(found.map(({ name, check }) => [name, check] as const));
 }
 
 let bridges = new Map<string, BridgeCheck>();

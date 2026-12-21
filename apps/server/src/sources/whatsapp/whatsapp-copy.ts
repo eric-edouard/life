@@ -1,9 +1,10 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 import { clock, SECOND } from "../../core/clock";
 import { cloneFileAtomically, readJson, writeJson } from "../../core/files";
+import { pathInside } from "../../core/path-inside";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore, readStoreStamp } from "../../core/sqlite";
 import type { WhatsappArchive } from "../archive/archive-store";
@@ -18,7 +19,7 @@ import {
   fillWhatsappDetails,
   hasOpenWhatsappDetailsFill,
 } from "./whatsapp-details";
-import { readWhatsappLidPhones, WHATSAPP } from "./whatsapp-lids";
+import { readWhatsappLidPhones, whatsappChatKeyOf } from "./whatsapp-lids";
 
 // WhatsApp archive copier: copies new and changed messages, calls, details, and media from ChatStorage.sqlite.
 
@@ -69,32 +70,16 @@ interface WhatsappCheckpoint {
   stamp?: string;
 }
 
-/** Whether WhatsApp's initial copy from the Mac app is still in progress (`fresh` present, no `completedAt`). */
-export function isWhatsappFirstCopyInProgress(
-  dir = ARCHIVE,
-  checkpointPath = archiveCheckpointPath("whatsapp", dir)
-): boolean {
-  const checkpoint = readJson<WhatsappCheckpoint>(checkpointPath);
-  return (
-    checkpoint !== undefined &&
-    typeof checkpoint.fresh === "number" &&
-    checkpoint.completedAt === undefined
-  );
-}
-
 /** The stores `copyWhatsapp` reads, stamped: their change opens a lap (the archive is its own, never in it). */
 function whatsappCopyStampOf(source: string, bridges: string) {
   const chatStamp = readStoreStamp(join(source, "ChatStorage.sqlite"));
   if (!chatStamp) {
     return "";
   }
-  const contactsDir = existsSync(join(source, "ContactsV2.sqlite"))
-    ? source
-    : WHATSAPP;
   return [
     chatStamp,
     readStoreStamp(join(source, "CallHistory.sqlite")),
-    readStoreStamp(join(contactsDir, "ContactsV2.sqlite")),
+    readStoreStamp(join(source, "ContactsV2.sqlite")),
     readStoreStamp(bridgeDbFile("whatsapp", bridges)),
   ].join("\n");
 }
@@ -133,6 +118,7 @@ interface Slice {
 }
 
 interface SliceContext {
+  before?: number;
   archive: WhatsappArchive;
   dir: string;
   isFull: boolean;
@@ -147,8 +133,8 @@ interface SliceContext {
  * the next slice starts, none once this one reached `throughPk`.
  */
 function copySlice(c: SliceContext, s: Slice) {
-  const rows = c.whatsapp
-    .query<StoreRow, [number, string, number, number, number]>(
+  const page = c.whatsapp
+    .query<StoreRow, [number, string, number, number, number, number]>(
       `select m.Z_PK as pk, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type, m.ZISFROMME as fromMe,
               m.ZMESSAGEDATE as at, coalesce(m.ZTEXT, '') as text, coalesce(i.ZMEDIALOCALPATH, '') as media,
               s.ZCONTACTJID as chat, s.ZPARTNERNAME as chatName,
@@ -158,21 +144,31 @@ function copySlice(c: SliceContext, s: Slice) {
          left join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
          left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
         where (m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2))))
-          and m.Z_PK > ?3 and m.Z_PK <= ?4
+          and m.Z_PK > ?3 and m.Z_PK <= ?4 and m.ZMESSAGEDATE < ?6
         order by m.Z_PK limit ?5`
     )
-    .all(s.since, s.recentCallIds, s.afterPk, s.throughPk, c.slice);
-  const isOpen = rows.length === c.slice;
-  const throughPk = isOpen ? (rows.at(-1)?.pk ?? s.throughPk) : s.throughPk;
+    .all(
+      s.since,
+      s.recentCallIds,
+      s.afterPk,
+      s.throughPk,
+      c.slice,
+      c.before ?? Number.MAX_SAFE_INTEGER
+    );
+  const isOpen = page.length === c.slice;
+  const throughPk = isOpen ? (page.at(-1)?.pk ?? s.throughPk) : s.throughPk;
+  const rows = c.before === undefined ? page : missingHistory(c, page);
   // Two rows of the store under one (chat, id, type) across the window keep the old rule (a version once archived is
   // never added again): counted for this slice's keys over the whole window, so a slice boundary changes nothing.
-  const shared = new Set(
-    c.whatsapp
-      .query<
-        { chat: string | null; id: string; type: number },
-        [number, string, number, number, string]
-      >(
-        `select s.ZCONTACTJID as chat, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type
+  const shared = c.isFull
+    ? new Set<string>()
+    : new Set(
+        c.whatsapp
+          .query<
+            { chat: string | null; id: string; type: number },
+            [number, string, number, number, string]
+          >(
+            `select s.ZCONTACTJID as chat, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, m.ZMESSAGETYPE as type
            from ZWAMESSAGE m
            left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
           where (m.ZMESSAGEDATE > ?1 or (m.ZMESSAGETYPE = 59 and m.ZSTANZAID in (select value from json_each(?2)))
@@ -180,16 +176,24 @@ function copySlice(c: SliceContext, s: Slice) {
             and coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) in (select value from json_each(?5))
           group by s.ZCONTACTJID, coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK), m.ZMESSAGETYPE
          having count(*) > 1`
-      )
-      .all(
-        s.shareSince,
-        s.recentCallIds,
-        s.afterPk,
-        throughPk,
-        JSON.stringify(rows.map((r) => r.id))
-      )
-      .map(keyOf)
-  );
+          )
+          .all(
+            s.shareSince,
+            s.recentCallIds,
+            s.afterPk,
+            throughPk,
+            JSON.stringify(rows.map((r) => r.id))
+          )
+          .map(keyOf)
+      );
+  for (const { media } of rows) {
+    const from = join(c.source, "Message", media);
+    const to = join(c.dir, "media", media);
+    if (media && !existsSync(to) && existsSync(from)) {
+      // Atomic APFS clone: temp sibling then rename so a crash never leaves a partial file.
+      cloneFileAtomically(from, to);
+    }
+  }
   const messages = c.archive.appendMessages(
     rows.map((r) => ({
       at: fromAppleS(r.at).toISOString(),
@@ -207,43 +211,111 @@ function copySlice(c: SliceContext, s: Slice) {
     })),
     c.isFull
   );
-  for (const { media } of rows) {
-    const from = join(c.source, "Message", media);
-    const to = join(c.dir, "media", media);
-    if (media && !existsSync(to) && existsSync(from)) {
-      // Atomic APFS clone: temp sibling then rename so a crash never leaves a partial file.
-      cloneFileAtomically(from, to);
-    }
-  }
   c.archive.appendCalls(
     c.whatsapp
       .query<
         { chat: string | null; details: Uint8Array; id: string },
-        [number, number, string, number, number]
+        [number, number, string, number, number, number]
       >(
         `select coalesce(m.ZSTANZAID, 'pk:' || m.Z_PK) as id, s.ZCONTACTJID as chat, i.ZMETADATA as details
            from ZWAMESSAGE m
            join ZWAMEDIAITEM i on i.Z_PK = m.ZMEDIAITEM
            left join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION
           where m.ZMESSAGETYPE = ?1 and (m.ZMESSAGEDATE > ?2 or m.ZSTANZAID in (select value from json_each(?3)))
-            and i.ZMETADATA is not null and m.Z_PK > ?4 and m.Z_PK <= ?5
+            and i.ZMETADATA is not null and m.Z_PK > ?4 and m.Z_PK <= ?5 and m.ZMESSAGEDATE < ?6
           order by m.Z_PK`
       )
-      .all(CALL, s.callsSince, s.recentCallIds, s.afterPk, throughPk)
+      .all(
+        CALL,
+        s.callsSince,
+        s.recentCallIds,
+        s.afterPk,
+        throughPk,
+        c.before ?? Number.MAX_SAFE_INTEGER
+      )
       .map((call) => ({ ...call, seenAt: s.seenAt })),
     c.isFull
   );
   const chatRows = copyWhatsappDetails(
     c.whatsapp,
     c.archive,
-    { afterPk: s.afterPk, since: s.since, throughPk },
-    s.seenAt
+    { afterPk: s.afterPk, before: c.before, since: s.since, throughPk },
+    s.seenAt,
+    c.before === undefined
+      ? undefined
+      : new Map(rows.map((r) => [JSON.stringify([r.chat, r.id]), r.media]))
   );
   return {
     chatRows,
     lastPk: isOpen ? throughPk : undefined,
     messages,
   };
+}
+
+/** Resolve both directions once per slice. A Desktop spelling must never add a second version of a bridge stanza. */
+function missingHistory(c: SliceContext, page: StoreRow[]) {
+  const aliases = new Map<string, string[]>();
+  for (const lid of c.phones.keys()) {
+    const key = whatsappChatKeyOf(lid, c.phones);
+    const group = aliases.get(key) ?? [key];
+    group.push(lid);
+    aliases.set(key, group);
+  }
+  const seen = new Set<string>();
+  const root = join(c.source, "Message");
+  return page.filter((r) => {
+    const chat = r.chat === null ? null : whatsappChatKeyOf(r.chat, c.phones);
+    const keys = chat === null ? [null] : (aliases.get(chat) ?? [chat]);
+    const key = JSON.stringify([chat, r.id]);
+    if (
+      seen.has(key) ||
+      keys.some((k) => c.archive.firstVersionStream(k, r.id) !== undefined)
+    ) {
+      return false;
+    }
+    seen.add(key);
+    if (r.media) {
+      const file = resolve(root, r.media);
+      if (
+        pathInside(root, file) !== r.media ||
+        !existsSync(file) ||
+        pathInside(realpathSync(root), realpathSync(file)) === null
+      ) {
+        r.media = "";
+      }
+    }
+    return true;
+  });
+}
+
+/** One requested slice. Freeze the last key on the first pass, independently of live capture. */
+export function copyWhatsappHistorySlice(
+  c: Omit<SliceContext, "archive" | "isFull" | "before">,
+  range: { afterPk: number; before: number; top?: number }
+) {
+  const top =
+    range.top ??
+    c.whatsapp
+      .query<{ pk: number }, []>(
+        "select coalesce(max(Z_PK), 0) as pk from ZWAMESSAGE"
+      )
+      .get()?.pk ??
+    0;
+  return withWhatsappArchive(c.dir, (archive) => {
+    const copied = copySlice(
+      { ...c, archive, isFull: true, before: toAppleS(range.before) },
+      {
+        afterPk: range.afterPk,
+        throughPk: top,
+        since: 0,
+        callsSince: 0,
+        shareSince: 0,
+        recentCallIds: "[]",
+        seenAt: clock().toISOString(),
+      }
+    );
+    return { ...copied, top };
+  });
 }
 
 /** The CallHistory calls that ended in the last window before `now`: their call rows are re-read whatever their date. */
@@ -263,7 +335,7 @@ const recentCallIdsOf = (source: string, fromMs: number, now: number) =>
  * one-time fill. Unchanged stores with nothing open open nothing. An explicit older store (`isFull`) is read whole.
  */
 export function copyWhatsapp(
-  source = WHATSAPP,
+  source: string,
   dir = ARCHIVE,
   now = clock().getTime(),
   isFull = false,
@@ -294,10 +366,7 @@ export function copyWhatsapp(
         archive,
         dir,
         isFull,
-        phones: readWhatsappLidPhones(
-          bridges,
-          existsSync(join(source, "ContactsV2.sqlite")) ? source : WHATSAPP
-        ),
+        phones: readWhatsappLidPhones(bridges, source),
         slice,
         source,
         whatsapp,

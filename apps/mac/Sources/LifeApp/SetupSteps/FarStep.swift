@@ -19,6 +19,9 @@ struct FarStep: View {
                 }
             } else {
                 Part(at: 1) { Lead("Life reads in the background, newest first. You can use it from tonight.") }
+                if setup.canImportWhatsApp {
+                    Part(at: 2) { WhatsAppHistoryTile(setup: setup) }
+                }
                 if let far = setup.aiIntegration?.howFarBack {
                     Part(at: 2) {
                         if !setup.holdingSources.isEmpty {

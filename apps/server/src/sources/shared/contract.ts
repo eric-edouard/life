@@ -95,11 +95,7 @@ export interface AppStore {
   copies: string;
   /** Copies what is new into the archive (a chat's `messages` mark `MESSAGES_ARRIVED`, its `chatRows` `CHATS_CHANGED`), none for a store Life no longer copies. A copy over the network is async: the archive never waits on it to copy the other stores. */
   copy?: () => Copied | Promise<Copied>;
-  /** Single implementer (WhatsApp): imports a full older store folder via `bun life archive <source> <folder>` (`host/processes/archive.ts`). */
-  copyFull?: (folder: string) => Copied;
   deleted?: { media?: string };
-  /** Single implementer (WhatsApp): validates whether `folder` holds a copyable backup store (`host/processes/archive.ts`). */
-  fullStoreFile?: string;
 }
 /**
  * A card's draft as a send path takes it: `text`, `files` (in order, each its bytes, checked against the digest the card showed),
@@ -515,8 +511,6 @@ export type Descriptor = {
   missing?: () => string | undefined;
   /** True when the underlying local store path itself is absent (`ENOENT`), distinct from a permission denial. */
   storeAbsent?: () => boolean;
-  /** True while the source's initial archive copy from its local app store is still running (`fresh` without `completedAt`). */
-  isFirstCopyInProgress?: () => boolean;
   /** Its chats as Messaging reads them (glossary "messaging reads"); none for a source Messaging doesn't list. */
   messaging?: MessagingReads;
   /** How `bun life import` brings in its own export; none for a source without one. */

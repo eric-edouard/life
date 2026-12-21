@@ -1,8 +1,11 @@
 import { describe, expect, it, test } from "bun:test";
 
+import { clock } from "../../core/clock";
+import { logEvents, logFileOf } from "../../core/log";
 import {
   containmentLineOf,
   containOrEnd,
+  openInBrowser,
   REFUSED_HELPER,
   runHelperOf,
 } from "./children";
@@ -91,5 +94,61 @@ describe("setup helper cancellation", (): void => {
     expect(lines).toStrictEqual(["step one"]);
     expect(result.error).toBe("Cancelled.");
     expect(result.code).not.toBe(0);
+  });
+});
+
+describe("openInBrowser", () => {
+  test("returns true on clean launch, false with scrubbed error on blocked launch, and falls back when PowerShell throws", async () => {
+    const secretUrl = "http://127.0.0.1:41234/#very-secret-key";
+    expect(await openInBrowser("file:///C:/bad.exe")).toBe(false);
+    expect(await openInBrowser(secretUrl, () => Promise.resolve(0))).toBe(true);
+
+    // Non-zero exit (e.g. blocked browser / MessageBox shown) does not invoke explorer fallback and never logs the key.
+    let fallbackCalled = 0;
+    expect(
+      await openInBrowser(
+        secretUrl,
+        () => Promise.resolve(1),
+        () => {
+          fallbackCalled += 1;
+          return Promise.resolve(0);
+        }
+      )
+    ).toBe(false);
+    expect(fallbackCalled).toBe(0);
+    const lastBlocked = logEvents(
+      logFileOf(clock().toISOString()),
+      "run.error"
+    ).findLast((e) => e.step === "windows.open-browser");
+    expect(lastBlocked?.error).toContain("exit 1");
+    expect(JSON.stringify(lastBlocked)).not.toContain("very-secret-key");
+
+    // PowerShell unavailable (throws): falls back to explorer.exe, treating explorer's typical exit 1 as opened.
+    const fallbackTargets: string[] = [];
+    expect(
+      await openInBrowser(
+        secretUrl,
+        () => Promise.reject(new Error(`spawn failed ${secretUrl}`)),
+        (target) => {
+          fallbackTargets.push(target);
+          return Promise.resolve(1);
+        }
+      )
+    ).toBe(true);
+    expect(fallbackTargets).toEqual([secretUrl]);
+
+    // Both PowerShell and explorer fail: returns false and keeps the URL out of logs.
+    expect(
+      await openInBrowser(
+        secretUrl,
+        () => Promise.reject(new Error(`spawn failed ${secretUrl}`)),
+        () => Promise.reject(new Error(`explorer failed ${secretUrl}`))
+      )
+    ).toBe(false);
+    const lastBoth = logEvents(
+      logFileOf(clock().toISOString()),
+      "run.error"
+    ).findLast((e) => e.step === "windows.open-browser");
+    expect(JSON.stringify(lastBoth)).not.toContain("very-secret-key");
   });
 });

@@ -1,6 +1,6 @@
-# Messaging bridges: read LINE, Instagram, Messenger, LinkedIn and Telegram
+# Messaging bridges: read WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram
 
-Life reads LINE, Instagram, Messenger, LinkedIn and Telegram through a bridge into its archive: a small program linked to your account as
+Life reads WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram through a bridge into its archive: a small program linked to your account as
 one more device, like WhatsApp Web.
 
 The bridges and their local Matrix server (Synapse) run on your Mac as one background job, talk to nothing but
@@ -53,9 +53,13 @@ itself, and the card shows the PIN to enter in LINE on your phone; a new one at 
 LINE refuses the password, Life forgets it and lets you enter your new email and password on your phone. A network that is already signed in
 can't be signed in again through this flow.
 
-WhatsApp has one chat history in Life. It combines your saved archive with messages from the WhatsApp app on
-your Mac, including versions Life saved before edits or deletions. If sending signs out, **Reconnect** restores
-sending. The archive stays in place and the Mac app can keep receiving messages.
+On Mac, link WhatsApp in **Messaging** with a QR code or phone number. This one link lets Life read new messages and send approved drafts. If it signs out, choose **Reconnect**. Your saved chats stay available.
+
+For older conversations, choose **Import older chats** in **How far back**. Install WhatsApp for Mac if prompted, link the same account and wait for your chats to appear. Life checks a direct message you sent on both devices before adding missing messages from before you linked Life. Coverage depends on what synced to the Mac. You can close WhatsApp when the import finishes.
+
+If Life can’t verify your saved chats after linking, open **How far back** and choose **Import older chats**. WhatsApp for Mac must contain both a direct message you sent in your saved history and one you sent that’s visible on the new link. Life leaves your history untouched if either match is missing.
+
+Life can keep a message it received before someone deleted it. It may miss a deletion made by a group administrator because the bridge doesn’t reliably identify the administrator’s role.
 
 For other networks, while a bridge was signed out, its network keeps your messages: once it is back, the bridge catches up on them (up to
 500 a chat), and Life copies them as usual. They arrive late; one from a day already read is read at night.
@@ -67,7 +71,7 @@ wait for it. Then it logs in with your phone number and the code Telegram sends 
 
 The bridges are also the only way Life sends: a card's draft (a message, or a file, a reply, a reaction, mentions, as
 the chat allows: its bridge says), on your answer to its send option, goes as you into its
-one chat through the network's bridge (Instagram, Messenger, LinkedIn, Telegram once linked, and WhatsApp, whose bridge
-stays linked only for this: WhatsApp is read from its Mac app). A card can also start a one-to-one WhatsApp chat
+one chat through the network's bridge (Instagram, Messenger, LinkedIn, Telegram and WhatsApp once linked).
+A card can also start a one-to-one WhatsApp chat
 with a number the bridge never saw, as `<digits>@s.whatsapp.net`: Life asks WhatsApp whether the number has an account.
 A group the bridge never saw can't be opened. Other networks send only into a chat the bridge already holds. LINE sends once linked. Mail sends from a Gmail account that gog holds (a new mail, or a reply in its thread); if a send says gog can't use the account, sign in again with `bun life connect-google <account>` ([your own Google client](google.md)). iMessage sends through the Messages app, with no bridge: macOS asks once to let Life control Messages (System Settings → Privacy & Security → Automation).

@@ -45,10 +45,8 @@ public func chatRowTimeOf(_ date: Date, now: Date, calendar: Calendar, locale: L
 }
 
 extension ListedReach {
-    /// A healthy native WhatsApp reader does not establish that sending has been linked.
     public func availability(in integration: Integration?) -> String {
         if integration?.needsFullDiskAccess == true { return "Needs access" }
-        if source == "whatsapp", reach.state == .ready, integration?.bridgeLinked == false { return "Read only" }
         return reach.availability
     }
 
@@ -59,30 +57,13 @@ extension ListedReach {
             || integration?.needsSignIn == true
     }
 
-    /// Detail note under a WhatsApp card in Settings → Messaging: recovery, copy progress, read-only reason, or holdings.
+    /// Detail note under a WhatsApp card in Settings → Messaging: connection issues or holdings.
     public func settingsNote(in integration: Integration?) -> (text: String, isFlagged: Bool)? {
         guard source == "whatsapp" else { return nil }
-        if integration?.needsFullDiskAccess == true {
-            return (integration?.why ?? reach.why ?? "Turn on Full Disk Access for Life in System Settings.", true)
-        }
-        if reach.state == .down, !reach.reads {
+        if reach.state == .down || reach.state == .signedOut {
             if let text = reach.why ?? integration?.why, !text.isEmpty { return (text, true) }
-            return nil
         }
-        if reach.state == .connecting {
-            if let text = integration?.backfill ?? integration?.why, !text.isEmpty { return (text, false) }
-            return ("Waiting for WhatsApp chats from your computer.", false)
-        }
-        if reach.reads {
-            if let text = reach.why ?? integration?.why, !text.isEmpty {
-                return (text, reach.state == .signedOut)
-            }
-            if let holds = integration?.holds, !holds.isEmpty { return (holds, false) }
-            return nil
-        }
-        if reach.state == .ready, let holds = integration?.holds, !holds.isEmpty {
-            return (holds, false)
-        }
+        if let holds = integration?.holds, !holds.isEmpty { return (holds, false) }
         return nil
     }
 
@@ -113,18 +94,12 @@ extension NetworkReach {
         }
     }
 
-    /// Secondary detail line for a Messaging notice: access guidance, Desktop recovery, copy progress, or default line.
+    /// Secondary detail line for a Messaging notice: access guidance or connection status.
     public func noticeMessage(for source: String, integration: Integration?, defaultMessage: String?) -> String? {
         if state == .signedOut, integration?.needsFullDiskAccess == true {
             return integration?.why ?? why
         }
-        guard source == "whatsapp" else { return defaultMessage }
-        if state == .down, !reads {
-            return why ?? integration?.why ?? defaultMessage
-        }
-        if state == .connecting {
-            return integration?.backfill ?? integration?.why ?? defaultMessage
-        }
+        if source == "whatsapp", state == .down { return why ?? integration?.why ?? defaultMessage }
         return defaultMessage
     }
 }

@@ -464,7 +464,7 @@ test("a full older-store copy is append-only and repeatable, including missing m
   }
 });
 
-test("a backup without ContactsV2 uses the Mac's contacts for sender LIDs", () => {
+test("a backup without ContactsV2 preserves sender LIDs without reading another account’s contacts", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   // WHATSAPP is inside the test's isolated home, never the owner's app folder.
   mkdirSync(WHATSAPP, { recursive: true });
@@ -474,7 +474,7 @@ test("a backup without ContactsV2 uses the Mac's contacts for sender LIDs", () =
   try {
     add(1, "backup", 0, "a made-up message");
     expect(copyWhatsapp(source, dir, now, true).messages).toBe(1);
-    expect(readIn(dir, dir, new Date(0))[0]?.sender).toBe("+66600000001");
+    expect(readIn(dir, dir, new Date(0))[0]?.sender).toBe("777@lid");
   } finally {
     rmSync(contacts);
     wa.close();
@@ -573,7 +573,10 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
   expect(whatsappRoomOf("155@s.whatsapp.net", bridges)).toBeUndefined();
   mkdirSync(join(bridges, "whatsapp"), { recursive: true });
   const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
-  db.run("create table portal (id text not null, mxid text)");
+  db.exec(`create table portal (id text not null, mxid text);
+    create table user_login (id text, user_mxid text);
+    insert into user_login values ('1234','@owner:life.local');
+    create table user_portal (portal_id text, portal_receiver text, login_id text,user_mxid text);`);
   db.run(
     "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
   );
@@ -581,6 +584,8 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
     "insert into portal values ('900@lid', '!kit:life.local'), ('120@g.us', '!group:life.local'), ('901@lid', null)"
   );
   db.run("insert into whatsmeow_lid_map values ('900', '155'), ('901', '156')");
+  db.exec(`alter table portal add column receiver text default '1234';
+    insert into user_portal select id,receiver,'1234','@owner:life.local' from portal;`);
   db.close();
   expect(whatsappRoomOf("155@s.whatsapp.net", bridges)).toBe("!kit:life.local");
   expect(whatsappRoomOf("900@lid", bridges)).toBe("!kit:life.local");
@@ -600,7 +605,10 @@ test("a message id of Life's is the bridge's one message of that chat ending in 
   const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
   mkdirSync(join(bridges, "whatsapp"), { recursive: true });
   const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
-  db.run("create table portal (id text not null, mxid text)");
+  db.exec(`create table portal (id text not null, mxid text);
+    create table user_login (id text, user_mxid text);
+    insert into user_login values ('1234','@owner:life.local');
+    create table user_portal (portal_id text, portal_receiver text, login_id text,user_mxid text);`);
   db.run(
     "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
   );
@@ -617,6 +625,9 @@ test("a message id of Life's is the bridge's one message of that chat ending in 
     ('900@lid:900@lid:DUP3', '900@lid', '$dup1'),
     ('900@lid:1234@s.whatsapp.net:DUP3', '900@lid', '$dup2'),
     ('901@lid:901@lid:AAA1', '901@lid', '$other')`);
+  db.exec(`alter table portal add column receiver text default '1234';
+    insert into user_portal select id,receiver,'1234','@owner:life.local' from portal;`);
+  db.run("alter table message add column room_receiver text default '1234'");
   db.close();
   const kit = "155@s.whatsapp.net";
   expect(whatsappEventOf(kit, `whatsapp:${kit}/AAA1`, bridges)).toBe("$one");
@@ -764,7 +775,7 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     add(2, "recent-photo", 1, "recent", 60, "Media/recent.jpg");
     add(3, "gap-photo", 1, "mid-gap", 12 * 86_400, "Media/gap.jpg");
     writeFileSync(join(source, "Message/Media/gap.jpg"), "gap-bytes");
-    // Replace the fixture file with a directory so copyFileSync throws AFTER the archive commits both messages.
+    // Replace the fixture file with a directory so copyFileSync throws before either row can claim a file.
     rmSync(join(source, "Message/Media/recent.jpg"), { force: true });
     mkdirSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
 
@@ -778,7 +789,8 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     // Fix the media file and retry: still queries from the 20-day baseline and clones `gap.jpg` too.
     rmSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
     writeFileSync(join(source, "Message/Media/recent.jpg"), "recent-bytes");
-    expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
+    expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(2);
+    expect(copyWhatsapp(source, dir, now + 10000).messages).toBe(0);
     expect(readFileSync(join(dir, "media/Media/recent.jpg"), "utf8")).toBe(
       "recent-bytes"
     );

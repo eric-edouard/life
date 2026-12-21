@@ -91,7 +91,7 @@ test("syncBundledBridge copies when missing or changed, skips when identical, an
 
 test("settings-setup-cli-owner-gates: bridge add/remove records each source change once", () => {
   const before = readSettings();
-  const network = NETWORKS.find((n: Network) => !n.readByItsApp);
+  const network = NETWORKS.find((n: Network) => n.name === "whatsapp");
   if (!network) {
     throw new Error("No bridged network");
   }

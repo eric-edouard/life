@@ -1,12 +1,28 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { resticBinaryPath } from "@life/server/src/core/platform";
 
 import { copyGoogleClient } from "./google-client";
-import { renameRestic, stageLocalSpeech, vpkArgs } from "./windows";
+import {
+  EXCLUDED_BUNDLED_GIT_TAR_PATHS,
+  pruneAndVerifyBundledGit,
+  renameRestic,
+  REQUIRED_BUNDLED_GIT_FILES,
+  stageLocalSpeech,
+  vpkArgs,
+} from "./windows";
 
 const args = {
   icon: "/b/life.ico",
@@ -140,5 +156,66 @@ test("the Windows speech package contains the offline check and locked software 
     ).toBe("OggS");
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("pruneAndVerifyBundledGit strips non-CLI bloat and broken POSIX symlinks while keeping Git, Bash, and cygpath", async () => {
+  expect(EXCLUDED_BUNDLED_GIT_TAR_PATHS).toEqual(["dev", "dev/*", "etc/mtab"]);
+  const dir = await mkdtemp(join(tmpdir(), "life-win-git-"));
+  const touch = async (rel: string) => {
+    const full = join(dir, ...rel.split("/"));
+    await mkdir(dirname(full), { recursive: true });
+    await writeFile(full, "stub");
+  };
+  try {
+    for (const rel of REQUIRED_BUNDLED_GIT_FILES) {
+      await touch(rel);
+    }
+    await touch("ucrt64/share/doc/git-doc/index.html");
+    await touch("ucrt64/bin/git-lfs.exe");
+    await touch("usr/share/vim/vim91/defaults.vim");
+    await touch("usr/bin/vim.exe");
+    await touch("usr/bin/vi");
+    await touch("usr/bin/perl5.42.3.exe");
+    await touch("usr/bin/msys-perl5_42.dll");
+    await touch("usr/lib/perl5/core_perl/strict.pm");
+    await touch("cmd/gitk.exe");
+    await mkdir(join(dir, "etc"), { recursive: true });
+    await symlink("/proc/mounts", join(dir, "etc", "mtab"));
+    await mkdir(join(dir, "dev"), { recursive: true });
+    await symlink("/proc/self/fd", join(dir, "dev", "fd"));
+
+    await pruneAndVerifyBundledGit(dir);
+    for (const rel of REQUIRED_BUNDLED_GIT_FILES) {
+      expect(existsSync(join(dir, ...rel.split("/")))).toBe(true);
+    }
+    expect(existsSync(join(dir, "ucrt64", "share", "doc"))).toBe(false);
+    // Keep git-lfs.exe because Git for Windows' etc/gitconfig sets [filter "lfs"] required = true.
+    expect(existsSync(join(dir, "ucrt64", "bin", "git-lfs.exe"))).toBe(true);
+    expect(existsSync(join(dir, "usr", "share", "vim"))).toBe(false);
+    expect(existsSync(join(dir, "usr", "bin", "vim.exe"))).toBe(false);
+    expect(existsSync(join(dir, "usr", "bin", "vi"))).toBe(false);
+    expect(existsSync(join(dir, "usr", "bin", "perl5.42.3.exe"))).toBe(false);
+    expect(existsSync(join(dir, "usr", "bin", "msys-perl5_42.dll"))).toBe(
+      false
+    );
+    expect(existsSync(join(dir, "usr", "lib", "perl5"))).toBe(false);
+    expect(existsSync(join(dir, "cmd", "gitk.exe"))).toBe(false);
+    expect(existsSync(join(dir, "dev"))).toBe(false);
+
+    // An unexpected broken symlink fails packaging loudly.
+    await symlink("/proc/does-not-exist", join(dir, "usr", "bin", "dangling"));
+    await expect(pruneAndVerifyBundledGit(dir)).rejects.toThrow(
+      "broken symlinks: usr/bin/dangling"
+    );
+    await rm(join(dir, "usr", "bin", "dangling"));
+
+    // Removing a required binary fails packaging loudly.
+    await rm(join(dir, "usr", "bin", "cygpath.exe"));
+    await expect(pruneAndVerifyBundledGit(dir)).rejects.toThrow(
+      "usr/bin/cygpath.exe"
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

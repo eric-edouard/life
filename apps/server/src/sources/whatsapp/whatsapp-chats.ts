@@ -21,7 +21,11 @@ import {
   archivedTitleReader,
   shownChatNameOf,
 } from "../archive/archived";
-import { BRIDGES, withBridgeDb } from "../matrix/matrix-homeserver";
+import {
+  BRIDGES,
+  bridgeDbFile,
+  withBridgeDb,
+} from "../matrix/matrix-homeserver";
 import type { PageSide } from "../shared/chat-reads";
 import {
   changedMessagesOf,
@@ -54,7 +58,7 @@ import {
   phoneOf,
   readWhatsappLidPhones,
   senderOf,
-  WHATSAPP,
+  readWhatsappPortals,
   whatsappChatKeyOf,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
@@ -67,7 +71,7 @@ import {
 } from "./whatsapp-window";
 
 // WhatsApp's chats as Messaging reads them (glossary "messaging reads"): pages from the archive's copy through the
-// window query (`whatsapp-window.ts`), read through and in-place fingerprints live from the app's own store, read-only.
+// window query (`whatsapp-window.ts`), marks and active reactions from the linked bridge.
 // One 1:1 conversation is filed under its phone JID and each `@lid` WhatsApp later gives it: the chat key is the phone
 // JID when one is known for a `@lid` (`readChatKeyOf`), and a page reads every key; ids keep the key a row was archived under.
 
@@ -94,7 +98,7 @@ const STICKER = 15;
 interface Ctx {
   archive: string;
   bridges: string;
-  whatsapp: string;
+  whatsapp?: string;
 }
 
 interface Details {
@@ -117,13 +121,15 @@ export const WHATSAPP_STORE_SHAPE: StoreShape = {
 
 /** The app's own store, read-only; none when it isn't on this Mac. */
 const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
-  withReadOnlyDb(
-    join(ctx.whatsapp, "ChatStorage.sqlite"),
-    read,
-    none,
-    undefined,
-    { shape: WHATSAPP_STORE_SHAPE, store: "whatsapp" }
-  );
+  ctx.whatsapp === undefined
+    ? none
+    : withReadOnlyDb(
+        join(ctx.whatsapp, "ChatStorage.sqlite"),
+        read,
+        none,
+        undefined,
+        { shape: WHATSAPP_STORE_SHAPE, store: "whatsapp" }
+      );
 
 /** A row's file as the page serves it, the one `read` makes (`readWhatsapp`), with what the chat page needs beside. */
 function fileOfRow(ctx: Ctx, r: WhatsappRow): ChatFile | undefined {
@@ -236,9 +242,13 @@ function messagesOf(
     return [];
   }
   const reactions = Map.groupBy(
-    readWhatsappReactions(ctx.whatsapp, {
-      wanted: rows.map((r) => ({ chat: r.chat, id: String(r.id) })),
-    }),
+    readWhatsappReactions(
+      ctx.whatsapp,
+      {
+        wanted: rows.map((r) => ({ chat: r.chat, id: String(r.id) })),
+      },
+      ctx
+    ),
     (r) => JSON.stringify([r.chat, r.onId])
   );
   const wanted = JSON.stringify(
@@ -279,10 +289,11 @@ function messagesOf(
       .map((r) => [
         pairOf(r),
         db
-          .query<{ at: string | null }, [string, string, number]>(
-            "select min(seenAt) as at from messages where chat is ? and at = ? and fromMe = ? and type = 14"
+          .query<{ at: string | null }, [string, string, string, number]>(
+            `select min(seenAt) as at from messages where chat is ? and type = 14 and
+              (id = 'bridge-delete:' || ? or (id not glob 'bridge-delete:*' and at = ? and fromMe = ?))`
           )
-          .get(r.chat, r.at, r.fromMe)?.at ?? null,
+          .get(r.chat, String(r.id), r.at, r.fromMe)?.at ?? null,
       ])
   );
   return rows.map((r) => ({
@@ -465,9 +476,38 @@ const mutedUntilOf = (seconds: number | null, now: number) => {
   return until - now > ALWAYS_MS ? "always" : new Date(until).toISOString();
 };
 
-/** Read through, live from the app's store: his unread count (-1 is marked unread), archived, muted. */
+/** The bridge reports tags and mute changes, but no exact unread count. */
 function readThroughOf(ctx: Ctx, chats: string[], now: number) {
   const through = new Map<string, ReadThrough>();
+  if (ctx.whatsapp === undefined) {
+    const portals = new Map(
+      readWhatsappPortals(ctx.bridges).map((p) => [p.chat, p])
+    );
+    for (const chat of chats) {
+      const p = portals.get(chat);
+      const muted = p?.muted ?? 0;
+      through.set(chat, {
+        delivered: null,
+        mine: null,
+        theirs: null,
+        unread: null,
+        network: p
+          ? {
+              archived: p.archived,
+              markedUnread: null,
+              pinned: p.pinned,
+              mutedUntil:
+                muted === -1000 || muted > now + ALWAYS_MS
+                  ? "always"
+                  : muted > now
+                    ? new Date(muted).toISOString()
+                    : null,
+            }
+          : NO_NETWORK_MARKS,
+      });
+    }
+    return through;
+  }
   const keys = new Map(
     chats.flatMap((chat) =>
       whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp).map(
@@ -530,8 +570,7 @@ function readThroughOf(ctx: Ctx, chats: string[], now: number) {
 }
 
 /**
- * One fingerprint per chat with a message in the last 7 days, read live (ChatStorage changes rows in place): its
- * unread count, archived, and how many of his messages are at each status. Folded to canonical keys.
+ * Keep a fingerprint even when a portal has no reactions, so the first addition and last removal both refresh.
  */
 function readInPlace(ctx: Ctx, now: number) {
   const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
@@ -559,10 +598,30 @@ function readInPlace(ctx: Ctx, now: number) {
     []
   );
   const reactions = Map.groupBy(
-    readWhatsappReactions(ctx.whatsapp, { since: new Date(now - IN_PLACE_MS) }),
+    readWhatsappReactions(
+      ctx.whatsapp,
+      { since: new Date(now - IN_PLACE_MS) },
+      ctx
+    ),
     (r) => canonical(r.chat)
   );
   const prints = new Map<string, string>();
+  if (ctx.whatsapp === undefined) {
+    for (const { chat, archived, pinned, muted } of readWhatsappPortals(
+      ctx.bridges
+    )) {
+      prints.set(
+        chat,
+        fingerprintOf({
+          archived,
+          pinned,
+          muted,
+          reactions: reactions.get(chat) ?? [],
+        })
+      );
+    }
+    return prints;
+  }
   for (const [chat, sessions] of Map.groupBy(rows, (r) => canonical(r.jid))) {
     prints.set(
       chat,
@@ -607,7 +666,11 @@ function readChanged(ctx: Ctx, from: Record<string, number>) {
           const chat = canonical(r.chat as string);
           chats.add(chat);
           messages.set(
-            archivedMessageId("whatsapp", r.chat as string, r.id),
+            archivedMessageId(
+              "whatsapp",
+              r.chat as string,
+              r.id.replace(/^bridge-delete:/, "")
+            ),
             chat
           );
         }
@@ -678,16 +741,21 @@ function readFile(ctx: Ctx, id: string, part: FilePart) {
 export function whatsappMessaging({
   archive = ARCHIVE,
   bridges = BRIDGES,
-  whatsapp = WHATSAPP,
+  whatsapp,
   now = () => clock().getTime(),
-} = {}): MessagingReads {
+}: Partial<Ctx> & { now?: () => number } = {}): MessagingReads {
   const ctx: Ctx = { archive, bridges, whatsapp };
-  const store = join(whatsapp, "ChatStorage.sqlite");
+  const store =
+    whatsapp !== undefined
+      ? join(whatsapp, "ChatStorage.sqlite")
+      : bridgeDbFile("whatsapp", bridges);
   return {
     changed: (from) => readChanged(ctx, from),
     changeStores: [archiveDb("whatsapp", archive)],
     chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => {
+      if (whatsapp === undefined)
+        return readWhatsappPortals(bridges).find((p) => p.room === room)?.chat;
       const id = withBridgeDb(
         "whatsapp",
         (db) =>

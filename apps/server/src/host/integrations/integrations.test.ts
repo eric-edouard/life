@@ -1,11 +1,7 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
-import { setSettings, settings } from "../../core/settings";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
 import type {
@@ -13,24 +9,12 @@ import type {
   Holding,
   HoldingNoun,
 } from "../../sources/shared/contract";
-import { NETWORKS, WAITING_FOR_WHATSAPP } from "../../sources/shared/networks";
-import { isWhatsappFirstCopyInProgress } from "../../sources/whatsapp/whatsapp-copy";
-import {
-  isWhatsappStoreAbsent,
-  linkedWhatsappSource,
-  whatsappSource,
-} from "../../sources/whatsapp/whatsapp-source";
+import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import { networkReachOf } from "../messaging/network-reach";
 import type { HoldingSource } from "../night/backfill";
-import * as macAccess from "../setup/mac-access";
-import {
-  googleMissingOf,
-  integrationHealthOf,
-  WHATSAPP_COPY_FAILED_WHY,
-  WHATSAPP_STORE_ABSENT_WHY,
-} from "./integration-health";
+import { googleMissingOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
   aiFactsOf,
@@ -44,10 +28,8 @@ import {
   isHiddenInSetupOf,
   networkIntegrationsOf,
   offHoldingsOf,
-  readNetworkIntegrationReads,
   requirementsOf,
   sourceIntegrationsOf,
-  whatsappCopyLineOf,
 } from "./integrations";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
@@ -57,7 +39,7 @@ const reads = (over: Partial<IntegrationReads> = {}): IntegrationReads => ({
   accountsShortOfGrant: [],
   bridges: new Map(),
   failingStores: new Map(),
-  firstCopyInProgress: new Map(),
+
   fullDiskAccess: "missing",
   google: [],
   isHomeserverMissing: undefined,
@@ -121,39 +103,21 @@ test("each network is one messaging row, in NETWORKS order, with its network's t
   );
 });
 
-test("a missing Photos library and a first WhatsApp copy are distinct from a missing permission", () => {
+test("a missing Photos library is distinct from a missing permission", () => {
   const photos = sourceOf("photos");
-  const whatsapp = sourceOf("whatsapp");
-  if (!appHere(photos) || whatsapp.store?.app === undefined) {
+  if (!appHere(photos)) {
     return;
   }
   const r = reads({
     fullDiskAccess: "done",
-    missing: new Map([
-      ["photos", photos.missing?.()],
-      ["whatsapp", whatsapp.missing?.()],
-    ]),
-    on: new Set(["photos", "whatsapp"]),
+    missing: new Map([["photos", photos.missing?.()]]),
+    on: new Set(["photos"]),
   });
   const health = (d: Descriptor) =>
     integrationHealthOf(integrationFactsOf(d, r));
   expect(health(photos).why).toContain("Pictures");
-  expect(health(whatsapp)).toMatchObject({ state: "connecting", tone: "idle" });
-  r.failingStores.set("whatsapp", {
-    at: r.now.toISOString(),
-    error: "Copy failed",
-    kind: "run.error",
-    step: "archive.whatsapp",
-  });
-  expect(health(whatsapp)).toMatchObject({
-    state: "broken",
-    why: WHATSAPP_COPY_FAILED_WHY,
-  });
-  expect(health(whatsapp).why).not.toContain("Copy failed");
   r.fullDiskAccess = "missing";
-  for (const d of [photos, whatsapp]) {
-    expect(health(d).why).toContain("Full Disk Access");
-  }
+  expect(health(photos).why).toContain("Full Disk Access");
 });
 
 test("a network's requirements: its app keys first, then signing in", () => {
@@ -162,9 +126,8 @@ test("a network's requirements: its app keys first, then signing in", () => {
     { kind: "key", name: "telegram", opens: "https://my.telegram.org" },
     { kind: "sign_in", with: "network" },
   ]);
-  // Reading WhatsApp needs only permission. Sending uses a separately linked bridge.
   expect(requirementsOf(sourceOf("whatsapp"))).toEqual([
-    { check: "full_disk_access", kind: "permission" },
+    { kind: "sign_in", with: "network" },
   ]);
   // A source with terms of its own keeps them.
   expect(requirementsOf(sourceOf("git"))).toEqual([]);
@@ -673,7 +636,7 @@ test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits 
   expect(check({ credits: 10, keySet: true, online: true })).toBe(true);
 });
 
-test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked bridge is not reported broken (#1949)", async () => {
+test("WhatsApp needs a link for both reading and sending, with phone recovery after installation", async () => {
   const { readBridgeCheck } = await import("../messaging/bridge-check");
   const { matrixService } = await import("../../sources/matrix/matrix-service");
   const wa = NETWORKS.find((n) => n.name === "whatsapp");
@@ -687,20 +650,21 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
   const loginsSpy = spyOn(matrixService, "readLogins").mockResolvedValue([]);
   try {
     addedSpy.mockReturnValue(false);
-    expect(await readBridgeCheck(wa)).toBeUndefined();
+    expect(await readBridgeCheck(wa)).toMatchObject({
+      text: "Link WhatsApp in Messaging on your Mac.",
+      needsSignIn: true,
+      signedIn: false,
+    });
     addedSpy.mockReturnValue(true);
-    const optional = await readBridgeCheck(wa);
-    expect(optional).toMatchObject({
-      ok: true,
+    const unlinked = await readBridgeCheck(wa);
+    expect(unlinked).toMatchObject({
+      ok: false,
       signedIn: false,
       canReconnectFromPhone: true,
     });
-    if (!optional) {
-      throw new Error("missing optional sending check");
-    }
     const firstLink = networkIntegrationsOf(
       reads({
-        bridges: new Map([["whatsapp", optional]]),
+        bridges: new Map([["whatsapp", unlinked]]),
         fullDiskAccess: "done",
         newest: new Map([["whatsapp", { ok: true, value: { at: null } }]]),
         on: new Set(["whatsapp"]),
@@ -709,9 +673,9 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
     expect(firstLink).toMatchObject({
       bridgeLinked: false,
       canReconnectFromPhone: true,
-      state: "connecting",
+      state: "waiting_on_user",
+      needsSignIn: true,
     });
-    expect(firstLink?.needsSignIn).toBeUndefined();
     // Once a login exists, a sign-out offers phone recovery.
     loginsSpy.mockResolvedValue([
       { state: { message: "logged out", state_event: "LOGGED_OUT" } },
@@ -724,6 +688,7 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
     });
     const waIntegration = networkIntegrationsOf(
       reads({
+        on: new Set(["whatsapp"]),
         bridges: new Map([
           [
             "whatsapp",
@@ -748,8 +713,8 @@ test("whatsapp-never-linked-not-broken: a readByItsApp network with an unlinked 
     }
     loginsSpy.mockRejectedValue(new Error("offline"));
     const offline = await readBridgeCheck(line);
-    expect(offline?.signedIn).toBeUndefined();
-    expect(offline?.canReconnectFromPhone).toBeUndefined();
+    expect(offline.signedIn).toBeUndefined();
+    expect(offline.canReconnectFromPhone).toBeUndefined();
   } finally {
     addedSpy.mockRestore();
     linkedSpy.mockRestore();
@@ -866,270 +831,58 @@ test("each messaging network reads the source of its own name: Your data hides i
   }
 });
 
-describe("WhatsApp Desktop recovery and progress", () => {
-  it("gates the Mac storeAbsent probe on enabled and Full Disk Access, with no Mac probes on the Windows linked source", () => {
-    expect(linkedWhatsappSource.storeAbsent).toBeUndefined();
-    expect(linkedWhatsappSource.isFirstCopyInProgress).toBeUndefined();
-    expect(whatsappSource.storeAbsent).toBeDefined();
-    expect(whatsappSource.isFirstCopyInProgress).toBeDefined();
-
-    const dir = mkdtempSync(join(tmpdir(), "wa-store-probe-"));
-    try {
-      expect(
-        isWhatsappStoreAbsent(dir, { enabled: false, fullDiskAccess: true })
-      ).toBe(false);
-      expect(
-        isWhatsappStoreAbsent(dir, { enabled: true, fullDiskAccess: false })
-      ).toBe(false);
-      expect(
-        isWhatsappStoreAbsent(dir, { enabled: true, fullDiskAccess: true })
-      ).toBe(true);
-      writeFileSync(join(dir, "ChatStorage.sqlite"), "");
-      expect(
-        isWhatsappStoreAbsent(dir, { enabled: true, fullDiskAccess: true })
-      ).toBe(false);
-    } finally {
-      rmSync(dir, { force: true, recursive: true });
-    }
+test("an empty linked WhatsApp archive is ready without disk access, failures stay private and disabled links stay quiet", () => {
+  const d = sourceOf("whatsapp");
+  const r = reads({
+    bridges: new Map([
+      ["whatsapp", { ok: true, signedIn: true, text: "bridge running" }],
+    ]),
+    newest: new Map([["whatsapp", { ok: true, value: { at: null } }]]),
+    on: new Set(["whatsapp"]),
   });
-
-  it("readNetworkIntegrationReads never probes WhatsApp storeAbsent or checkpoint when disabled or missing Full Disk Access", async () => {
-    const wa = sourceOf("whatsapp");
-    if (!appHere(wa) || wa.storeAbsent === undefined) {
-      return;
-    }
-    const prevSources = settings().sources;
-    const absentSpy = spyOn(wa, "storeAbsent").mockReturnValue(true);
-    const copySpy = spyOn(wa, "isFirstCopyInProgress").mockReturnValue(true);
-    const fdaSpy = spyOn(macAccess, "readFullDiskAccess");
-    try {
-      // Disabled: no probe even with FDA done.
-      setSettings({ sources: prevSources.filter((s) => s !== "whatsapp") });
-      fdaSpy.mockReturnValue("done");
-      forgetCached("integration mac");
-      const disabled = await readNetworkIntegrationReads(
-        new Date("2026-12-21T10:00:00.000Z")
-      );
-      expect(absentSpy).not.toHaveBeenCalled();
-      expect(copySpy).not.toHaveBeenCalled();
-      expect(disabled.storeAbsent.get("whatsapp")).toBe(false);
-      expect(disabled.firstCopyInProgress.get("whatsapp")).toBe(false);
-
-      // Enabled, missing FDA: no probe.
-      setSettings({
-        sources: [...new Set([...prevSources, "whatsapp" as const])],
-      });
-      fdaSpy.mockReturnValue("missing");
-      forgetCached("integration mac");
-      const noFda = await readNetworkIntegrationReads(
-        new Date("2026-12-21T10:00:00.000Z")
-      );
-      expect(absentSpy).not.toHaveBeenCalled();
-      expect(copySpy).not.toHaveBeenCalled();
-      expect(noFda.storeAbsent.get("whatsapp")).toBe(false);
-
-      // Enabled + FDA done: probes run.
-      fdaSpy.mockReturnValue("done");
-      forgetCached("integration mac");
-      const ready = await readNetworkIntegrationReads(
-        new Date("2026-12-21T10:00:00.000Z")
-      );
-      expect(absentSpy).toHaveBeenCalledTimes(1);
-      expect(copySpy).toHaveBeenCalledTimes(1);
-      expect(ready.storeAbsent.get("whatsapp")).toBe(true);
-      expect(ready.firstCopyInProgress.get("whatsapp")).toBe(true);
-    } finally {
-      setSettings({ sources: prevSources });
-      absentSpy.mockRestore();
-      copySpy.mockRestore();
-      fdaSpy.mockRestore();
-      forgetCached("integration mac");
-    }
+  const reach = () => networkReachOf(integrationFactsOf(d, r));
+  expect(reach()).toEqual({ state: "ready" });
+  const archived = reads({
+    ...r,
+    bridges: new Map(),
+    newest: new Map([
+      ["whatsapp", { ok: true, value: { at: r.now.toISOString() } }],
+    ]),
   });
-
-  it("reads first-copy state from fresh without completedAt and formats saved archived records without guessing a total", () => {
-    const dir = mkdtempSync(join(tmpdir(), "wa-first-copy-"));
-    const checkpoint = join(dir, "archive-whatsapp.json");
-    try {
-      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(false);
-      writeFileSync(checkpoint, JSON.stringify({ fresh: 2000 }));
-      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(true);
-      writeFileSync(
-        checkpoint,
-        JSON.stringify({ completedAt: 1_700_000_000_000, fresh: 4000 })
-      );
-      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(false);
-      writeFileSync(
-        checkpoint,
-        JSON.stringify({
-          completedAt: 1_700_000_000_000,
-          fresh: 4000,
-          lap: { afterPk: 100, endPk: 4000 },
-        })
-      );
-      expect(isWhatsappFirstCopyInProgress(dir, checkpoint)).toBe(false);
-    } finally {
-      rmSync(dir, { force: true, recursive: true });
-    }
-
-    expect(
-      whatsappCopyLineOf(holding(4000, "2019-03-04T00:00:00.000Z"), {
-        awaitingArchive: false,
-        firstCopyInProgress: true,
-      })
-    ).toBe("Copying WhatsApp chats (4,000 archived records saved)");
-    expect(
-      whatsappCopyLineOf(holding(1, "2026-01-01T00:00:00.000Z"), {
-        awaitingArchive: false,
-        firstCopyInProgress: true,
-      })
-    ).toBe("Copying WhatsApp chats (1 archived record saved)");
-    expect(
-      whatsappCopyLineOf(null, {
-        awaitingArchive: false,
-        firstCopyInProgress: true,
-      })
-    ).toBe("Copying WhatsApp chats…");
-    expect(
-      whatsappCopyLineOf(null, {
-        awaitingArchive: true,
-        firstCopyInProgress: false,
-      })
-    ).toBe("Waiting for first copy of WhatsApp chats…");
-    expect(
-      whatsappCopyLineOf(holding(4000, "2019-03-04T00:00:00.000Z"), {
-        awaitingArchive: false,
-        firstCopyInProgress: false,
-      })
-    ).toBeUndefined();
+  expect(networkReachOf(integrationFactsOf(d, archived)).state).not.toBe(
+    "ready"
+  );
+  r.newest.set("whatsapp", {
+    ok: false,
+    error: "SQLITE_BUSY /private/chat.sqlite",
   });
-
-  it("keeps a failed WhatsApp archive read private and waits for Desktop even when sending needs sign-in", () => {
-    const r = reads({
-      fullDiskAccess: "done",
-      newest: new Map([
-        ["whatsapp", { ok: false, error: "SQLITE_BUSY /private/chat.sqlite" }],
-      ]),
-      on: new Set(["whatsapp"]),
-    });
-    const facts = () => integrationFactsOf(whatsappSource, r);
-    expect(integrationHealthOf(facts())).toMatchObject({
-      state: "broken",
-      why: WHATSAPP_COPY_FAILED_WHY,
-    });
-    expect(networkReachOf(facts())).toStrictEqual({
-      state: "down",
-      why: WHATSAPP_COPY_FAILED_WHY,
-    });
-    expect(
-      integrationHealthOf(integrationFactsOf(linkedWhatsappSource, r)).why
-    ).not.toBe(WHATSAPP_COPY_FAILED_WHY);
-    r.missing.set("whatsapp", WAITING_FOR_WHATSAPP);
-    r.bridges.set("whatsapp", {
-      canReconnectFromPhone: true,
-      isAdded: true,
-      needsSignIn: true,
-      ok: false,
-      signedIn: false,
-      text: "logged out",
-    });
-    expect(integrationHealthOf(facts())).toMatchObject({
-      state: "connecting",
-      why: WAITING_FOR_WHATSAPP,
-    });
-    expect(networkReachOf(facts())).toStrictEqual({ state: "connecting" });
-    r.failingStores.set("whatsapp", {
-      at: r.now.toISOString(),
-      error: "SQLITE_BUSY",
-      kind: "run.error",
-      step: "archive.whatsapp",
-    });
-    expect(networkReachOf(facts())).toStrictEqual({
-      state: "down",
-      why: WHATSAPP_COPY_FAILED_WHY,
-    });
+  expect(reach()).toEqual({
+    state: "down",
+    why: "Life couldn’t read your WhatsApp archive. Life will try again.",
   });
-
-  it("projects absent Desktop file, first-copy progress, failed copy, read-only and healthy states into network:whatsapp", () => {
-    const waRow = (
-      over: Partial<IntegrationReads>,
-      linesFor?: (d: Descriptor) => { backfill?: string; holds?: string }
-    ) =>
-      networkIntegrationsOf(
-        reads({
-          fullDiskAccess: "done",
-          newest: new Map([
-            [
-              "whatsapp",
-              { ok: true, value: { at: "2026-11-28T08:55:00.000Z" } },
-            ],
-          ]),
-          on: new Set(["whatsapp"]),
-          ...over,
-        }),
-        linesFor
-      ).find((i) => i.id === "network:whatsapp");
-
-    // Absent Desktop file with existing history -> broken, storeAbsent: true, Desktop recovery why, no copying line.
-    const absent = waRow({
-      storeAbsent: new Map([["whatsapp", true]]),
-    });
-    expect(absent).toMatchObject({
-      state: "broken",
-      storeAbsent: true,
-      why: WHATSAPP_STORE_ABSENT_WHY,
-    });
-    expect(absent?.backfill).toBeUndefined();
-
-    // First copy in progress -> connecting with copying backfill line.
-    const copying = waRow(
-      { firstCopyInProgress: new Map([["whatsapp", true]]) },
-      () => ({
-        backfill: whatsappCopyLineOf(
-          holding(4000, "2019-03-04T00:00:00.000Z"),
-          { awaitingArchive: false, firstCopyInProgress: true }
-        ),
-        holds: "4,000 messages since 2019",
-      })
-    );
-    expect(copying).toMatchObject({
-      backfill: "Copying WhatsApp chats (4,000 archived records saved)",
-      holds: "4,000 messages since 2019",
-      state: "connecting",
-    });
-    expect(copying?.why).toBeUndefined();
-
-    // Waiting before archive file exists -> connecting with waiting backfill and why.
-    const waiting = waRow({
-      bridges: new Map([
-        [
-          "whatsapp",
-          {
-            canReconnectFromPhone: true,
-            isAdded: true,
-            needsSignIn: true,
-            ok: false,
-            signedIn: false,
-            text: "logged out",
-          },
-        ],
-      ]),
-      missing: new Map([["whatsapp", WAITING_FOR_WHATSAPP]]),
-    });
-    expect(waiting?.needsSignIn).toBeUndefined();
-    expect(waiting).toMatchObject({
-      backfill: "Waiting for first copy of WhatsApp chats…",
-      state: "connecting",
-      why: WAITING_FOR_WHATSAPP,
-    });
-
-    // Healthy -> working with holdings and no why or backfill.
-    const healthy = waRow({}, () => ({ holds: "48,000 messages since 2014" }));
-    expect(healthy).toMatchObject({
-      holds: "48,000 messages since 2014",
-      state: "working",
-    });
-    expect(healthy?.why).toBeUndefined();
-    expect(healthy?.backfill).toBeUndefined();
+  r.newest.set("whatsapp", { ok: true, value: { at: null } });
+  r.failingStores.set("whatsapp", {
+    at: r.now.toISOString(),
+    error: "SQLITE_BUSY /private/chat.sqlite",
+    kind: "run.error",
+    step: "archive.whatsapp",
   });
+  expect(reach()).toEqual({
+    state: "down",
+    why: "Life couldn’t read your WhatsApp archive. Life will try again.",
+  });
+  r.failingStores.clear();
+  expect(reach()).toEqual({ state: "ready" });
+  r.bridges.set("whatsapp", {
+    ok: false,
+    signedIn: false,
+    canReconnectFromPhone: true,
+    needsSignIn: true,
+    text: "logged out",
+  });
+  r.on.clear();
+  const row = networkIntegrationsOf(r).find((i) => i.id === "network:whatsapp");
+  expect(row?.state).toBe("off");
+  expect(row?.needsSignIn).toBeUndefined();
+  expect(row?.canReconnectFromPhone).toBeUndefined();
 });

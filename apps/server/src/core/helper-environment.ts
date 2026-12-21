@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { isMainThread } from "node:worker_threads";
 
 // A temp folder that exists, before anything here makes one: a TMPDIR inherited from the process that started the app
@@ -28,6 +28,56 @@ export const isToolsFirstOnPath = (
   path: string | undefined,
   toolsDir: string
 ) => path?.split(";")[0]?.toLowerCase() === toolsDir.toLowerCase();
+
+/** Candidate Git Bash paths bundled beside `life.exe`, wrapper first so `usr\bin` is prepared on launch. */
+export const windowsBundledGitBashCandidatesOf = (appDir: string): string[] => [
+  win32.join(appDir, "tools", "git", "bin", "bash.exe"),
+  win32.join(appDir, "tools", "git", "usr", "bin", "bash.exe"),
+];
+
+/** Resolves Life's bundled Git Bash executable beside `appDir`, or undefined when not bundled. Pure. */
+export const windowsBundledGitBashOf = (
+  appDir: string,
+  exists: (file: string) => boolean = existsSync
+): string | undefined =>
+  windowsBundledGitBashCandidatesOf(appDir).find((candidate) =>
+    exists(candidate)
+  );
+
+/**
+ * `CLAUDE_CODE_GIT_BASH_PATH` for Life's managed Windows child environment: preserves an existing valid path,
+ * otherwise uses Life's bundled `bash.exe` without touching global user environment variables. Pure.
+ */
+export const windowsGitBashEnvValueOf = (
+  current: string | undefined,
+  appDir: string,
+  exists: (file: string) => boolean = existsSync
+): string | undefined => {
+  const trimmed = current?.trim();
+  if (trimmed && exists(trimmed)) {
+    return trimmed;
+  }
+  return windowsBundledGitBashOf(appDir, exists);
+};
+
+/**
+ * Builds the bundled Windows `PATH`: `tools\bin` and `tools\git\cmd` first, followed by the existing PATH, with
+ * `tools\git\usr\bin` appended at the end so MSYS2 utilities like `cygpath.exe` resolve without shadowing Windows'
+ * `System32\find.exe` or `System32\sort.exe`. Pure.
+ */
+export const windowsBundledPathOf = (
+  appDir: string,
+  startingPath: string | undefined
+): string => {
+  const tools = win32.join(appDir, "tools", "bin");
+  const gitCmd = win32.join(appDir, "tools", "git", "cmd");
+  const gitUsrBin = win32.join(appDir, "tools", "git", "usr", "bin");
+  const base = [tools, gitCmd, startingPath].filter(Boolean).join(";");
+  const parts = base.split(";").filter(Boolean);
+  return parts.some((entry) => entry.toLowerCase() === gitUsrBin.toLowerCase())
+    ? base
+    : [...parts, gitUsrBin].join(";");
+};
 /**
  * A bare Windows helper sets its resource/data/state paths and bundled tools, then restarts once: Bun resolves bare
  * programs against its initial PATH. The child inherits the corrected PATH, so it runs without another restart.
@@ -51,10 +101,15 @@ if (IS_COMPILED_HELPER && process.platform === "win32" && isMainThread) {
   } else {
     delete process.env.LIFE_EMBEDDED_T3_DIR;
   }
+  const gitBash = windowsGitBashEnvValueOf(
+    process.env.CLAUDE_CODE_GIT_BASH_PATH,
+    exe
+  );
+  if (gitBash) {
+    process.env.CLAUDE_CODE_GIT_BASH_PATH = gitBash;
+  }
   const startingPath = process.env.PATH;
-  process.env.PATH = [tools, join(exe, "tools", "git", "cmd"), startingPath]
-    .filter(Boolean)
-    .join(";");
+  process.env.PATH = windowsBundledPathOf(exe, startingPath);
   if (!isToolsFirstOnPath(startingPath, tools)) {
     // The exe re-running itself, not a model call.
     const self = process.execPath;

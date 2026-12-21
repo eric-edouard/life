@@ -61,10 +61,7 @@ import {
   NETWORKS,
   networkNamed,
 } from "@life/server/src/sources/shared/networks";
-import {
-  readEndedWhatsappCalls,
-  readWhatsapp,
-} from "@life/server/src/sources/whatsapp/whatsapp";
+import { readWhatsapp } from "@life/server/src/sources/whatsapp/whatsapp";
 import { whatsappMessaging } from "@life/server/src/sources/whatsapp/whatsapp-chats";
 import {
   ANA,
@@ -116,7 +113,6 @@ const READ_PATHS: Record<
   holding: "plan",
   incoming: "plan",
   integration: "no: the source's terms",
-  isFirstCopyInProgress: "no: reads the copier checkpoint json",
   junkMail: "no: Mail's skipped-mailbox read, proved in the Mail tests",
   linked: "no: a linked device's archive append and an import's export files",
   messageAt: "plan",
@@ -240,14 +236,6 @@ const BASELINE: Record<string, Record<string, number>> = {
   },
   "whatsapp.messageAt": {},
   "whatsapp.read": {},
-  "whatsapp.readEnded": {
-    "whatsapp.readEnded: CORRELATED SCALAR SUBQUERY 6": 1,
-    "whatsapp.readEnded: CORRELATED SCALAR SUBQUERY 9": 1,
-    "whatsapp.readEnded: CORRELATED SCALAR SUBQUERY 11": 1,
-    "whatsapp.readEnded: SCAN messages": 1,
-    "whatsapp.readEnded: SCAN phone_calls USING COVERING INDEX sqlite_autoindex_phone_calls_1": 1,
-    "whatsapp.readEnded: SCAN ZWACDCALLEVENT": 2,
-  },
 };
 
 // Parameterized readers only. Calling SOURCES' closures would open the owner's stores.
@@ -431,12 +419,9 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     "whatsapp.read": () => {
       readWhatsapp(SINCE, BEFORE, { archive, bridges: root, whatsapp: root });
     },
-    "whatsapp.readEnded": () => {
-      readEndedWhatsappCalls(SINCE, BEFORE, archive, root, root);
-    },
   };
   const networks: readonly Network[] = NETWORKS;
-  for (const network of networks.filter((n) => !n.readByItsApp)) {
+  for (const network of networks.filter((n) => n.name !== "whatsapp")) {
     openBridged(network.name, archive).close();
     runs[`${network.name}.read`] = () => {
       readBridged(network, SINCE, BEFORE, { archive, synapse: hs.synapse });
@@ -497,13 +482,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
       SOURCES.filter((s) => s.messaging)
         .map((s): string => s.name)
         .toSorted()
-    ).toEqual(
-      [
-        "imessage",
-        "whatsapp",
-        ...networks.filter((n) => !n.readByItsApp).map((n) => n.name),
-      ].toSorted()
-    );
+    ).toEqual(["imessage", ...networks.map((n) => n.name)].toSorted());
     const problems: typeof BASELINE = {};
     for (const [name, run] of Object.entries(runs)) {
       const queries = explainedOf(run, name);

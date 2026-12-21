@@ -9,6 +9,7 @@ import {
   readImessageAutomation,
 } from "../../core/imessage-automation";
 import { writePrivate } from "../../core/secret";
+import { settings } from "../../core/settings";
 import type { MatrixLogin as Login } from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
@@ -79,24 +80,6 @@ const signInFixOf = (n: SignIn): Fix => {
       question: `Open ${n.label} on your phone and enter this PIN.`,
       ref: `fix:signed-out/${n.name}`,
       title: `Sign ${n.label} back in`,
-    };
-  }
-  if (
-    NETWORKS.some(
-      (network) =>
-        network.name === n.name &&
-        "readByItsApp" in network &&
-        network.readByItsApp
-    )
-  ) {
-    const signedOut = n.state === "signed-out";
-    const title = `${signedOut ? "Reconnect" : "Connect"} ${n.label} to send messages`;
-    return {
-      context: `Life keeps your saved ${n.label} history. Sign in to send messages from Life.`,
-      options: ["later"],
-      question: `${title}?`,
-      ref: `fix:${signedOut ? "signed-out" : "not-linked"}/${n.name}`,
-      title,
     };
   }
   return n.state === "signed-out"
@@ -199,6 +182,9 @@ export const signInsOf = (
     return state ? [{ label, name, state }] : [];
   });
 
+const wantsSignIn = ({ name }: { name: string }) =>
+  name !== "whatsapp" || settings().sources.includes("whatsapp");
+
 let readAt = 0;
 
 /**
@@ -213,11 +199,13 @@ export async function recordSignIns() {
   readAt = now;
   const before = statSync(SIGN_INS, { throwIfNoEntry: false })?.mtimeMs;
   const reads = await Promise.all(
-    NETWORKS.filter((n) => isBridgeAdded(n.name)).map(async (n) => ({
-      label: n.label,
-      logins: await readLogins(n.name).catch(() => undefined),
-      name: n.name,
-    }))
+    NETWORKS.filter((n) => wantsSignIn(n) && isBridgeAdded(n.name)).map(
+      async (n) => ({
+        label: n.label,
+        logins: await readLogins(n.name).catch(() => undefined),
+        name: n.name,
+      })
+    )
   );
   // He linked or removed one meanwhile (`forgetSignIn`): these reads may predate it; the next ones won't.
   if (statSync(SIGN_INS, { throwIfNoEntry: false })?.mtimeMs !== before) {
@@ -235,7 +223,7 @@ const isAutomationAccessReadyNow = () => {
 /** The fix asks now (`fixesOf`), read only: whether the last push reached his phone, the sign-ins the watcher stored, the month's spending host read (`budget`), the PIN of a sign-in it started (`readPin`) and iMessage automation's proof. */
 export const fixesNow = (budget: MonthBudget | undefined, today: string) =>
   fixesOf(
-    withPins(readStoredSignIns()),
+    withPins(readStoredSignIns()).filter(wantsSignIn),
     budget,
     today.slice(0, 7),
     readPhonePushFailing(),

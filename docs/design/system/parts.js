@@ -46,6 +46,7 @@ export const MARK = {
   play: svg("M8 6.5 18 12 8 17.5Z"),
   playOff: svg("M8 6.5 18 12 8 17.5ZM4 4l16 16"),
   plus: svg("M12 5v14M5 12h14", 2),
+  sparkle: svg("M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z"),
   pulse: svg("M3 12h4l2.5-6 4 12 2.5-6H21"),
   reply: svg("M9 4 4 9l5 5M4 9h10a6 6 0 0 1 6 6v5", 2),
   settings: svg("M4 8h3.5M11.5 8H20M11.5 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM4 16h8.5M16.5 16H20M16.5 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"),

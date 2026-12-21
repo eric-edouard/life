@@ -333,7 +333,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes
   the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
 - The chat list, conversation and chat info offer Reconnect for each signed-out network the phone can sign in to.
-  The notices stay above scrolling messages, including for a merged chat’s other networks and WhatsApp’s sending bridge.
+  The notices stay above scrolling messages, including for a merged chat’s other networks and WhatsApp’s linked account.
   Reconnect opens that network directly. Done returns to the chat or list. If a sign-in is waiting for a PIN, **Show PIN** opens its existing card from Chats or Settings.
 - Settings → Messaging shows sign-in for each added network that needs it, even before its first chat
   (`canReconnectFromPhone`; disabled while out of reach). Tapping Reconnect walks through the bridge's own step on the

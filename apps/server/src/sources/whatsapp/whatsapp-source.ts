@@ -1,20 +1,11 @@
-import { join } from "node:path";
-
-import { clock, HOUR } from "../../core/clock";
-import {
-  hasFullDiskAccessFor,
-  isFileAbsent,
-  unreadable,
-} from "../../core/file-access";
-import { settings } from "../../core/settings";
-import { ARCHIVE, archiveDb, incomingArchived } from "../archive/archived";
+import { HOUR } from "../../core/clock";
+import { incomingArchived } from "../archive/archived";
 import { matrixSend } from "../matrix/matrix-send";
 import type { Descriptor } from "../shared/contract";
-import { networkNamed, WAITING_FOR_WHATSAPP } from "../shared/networks";
+import { networkNamed } from "../shared/networks";
 import {
   isWhatsappGroup,
   newestWhatsapp,
-  readEndedWhatsappCalls,
   readWhatsapp,
   readWhatsappMessageAt,
   readWhatsappPushName,
@@ -23,23 +14,24 @@ import {
   whatsappEventOf,
   whatsappGhostOf,
   whatsappHandleOf,
+  whatsappNewChatHandleOf,
   whatsappIdOf,
   whatsappLinkOf,
   whatsappRoomOf,
 } from "./whatsapp-bridge";
+import { copyWhatsappBridge } from "./whatsapp-bridge-copy";
 import { whatsappMessaging } from "./whatsapp-chats";
-import { copyWhatsapp, isWhatsappFirstCopyInProgress } from "./whatsapp-copy";
 import { importWhatsappExports, whatsappExportDoor } from "./whatsapp-export";
+import { copyRequestedWhatsappHistory } from "./whatsapp-history";
 import {
   phoneOf,
   readWhatsappLidPhones,
-  WHATSAPP,
   whatsappChatKeysOf,
 } from "./whatsapp-lids";
 import { appendLinkedWhatsapp } from "./whatsapp-linked";
 import { readWhatsappPictures } from "./whatsapp-pictures";
 
-// WhatsApp as a source: read from the archive's copy of its app store, sent through its bridge.
+// WhatsApp as a source: linked for live messages, with a separate optional Desktop history import.
 
 const network = networkNamed("whatsapp");
 
@@ -71,21 +63,6 @@ export const linkedWhatsappSource: Descriptor = {
   store: { copies: "messages", deleted: { media: "media" } },
 };
 
-/** Whether the Mac WhatsApp Desktop chat store is absent (`ENOENT`), probed only when WhatsApp is enabled and Full Disk Access allows touching it. */
-export function isWhatsappStoreAbsent(
-  source = WHATSAPP,
-  opts?: { enabled?: boolean; fullDiskAccess?: boolean }
-): boolean {
-  if (!(opts?.enabled ?? settings().sources.includes("whatsapp"))) {
-    return false;
-  }
-  const file = join(source, "ChatStorage.sqlite");
-  if (!(opts?.fullDiskAccess ?? hasFullDiskAccessFor(file))) {
-    return false;
-  }
-  return isFileAbsent(file);
-}
-
 export const whatsappSource: Descriptor = {
   ...linkedWhatsappSource,
   appOpenUrl: network.appOpenUrl,
@@ -98,23 +75,15 @@ export const whatsappSource: Descriptor = {
   },
   handleAliases: () => readWhatsappLidPhones(),
   integration: network.integration,
-  isFirstCopyInProgress: () => isWhatsappFirstCopyInProgress(),
   macOnly: true,
   messaging: whatsappMessaging(),
-  missing: () =>
-    unreadable(
-      archiveDb("whatsapp"),
-      "Life can’t read the WhatsApp archive.",
-      WAITING_FOR_WHATSAPP
-    ),
   pictures: () => readWhatsappPictures(),
   reach: { handles: (d) => d.whatsapp, order: 1 },
-  readEnded: (since, through) => readEndedWhatsappCalls(since, through),
   send: {
     ...matrixSend("whatsapp", {
       eventOf: whatsappEventOf,
       ghostOf: whatsappGhostOf,
-      handleOf: whatsappHandleOf,
+      handleOf: whatsappNewChatHandleOf,
       idOf: whatsappIdOf,
       roomOf: whatsappRoomOf,
     }),
@@ -124,13 +93,15 @@ export const whatsappSource: Descriptor = {
   },
   shownNameOf: (handle: string) => readWhatsappPushName(handle),
   store: {
-    app: "WhatsApp",
     copies: "messages",
-    copy: copyWhatsapp,
-    copyFull: (folder) =>
-      copyWhatsapp(folder, ARCHIVE, clock().getTime(), true),
+    copy: () => {
+      const live = copyWhatsappBridge();
+      // Historical rows refresh chats, never the incoming message trigger.
+      return {
+        messages: live.messages,
+        chatRows: live.chatRows + copyRequestedWhatsappHistory(),
+      };
+    },
     deleted: { media: "media" },
-    fullStoreFile: "ChatStorage.sqlite",
   },
-  storeAbsent: () => isWhatsappStoreAbsent(),
 };

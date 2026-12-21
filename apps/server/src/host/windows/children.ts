@@ -46,13 +46,15 @@ export async function openInBrowser(
       stderr: "ignore",
       stdout: "ignore",
       windowsHide: true,
-    }).exited
-) {
+    }).exited,
+  fallbackLaunch = (target: string) =>
+    Bun.spawn(["explorer.exe", target], { windowsHide: true }).exited
+): Promise<boolean> {
   if (!/^https:\/\/|^http:\/\/127\.0\.0\.1:\d+\//u.test(url)) {
-    return;
+    return false;
   }
   try {
-    await launch(
+    const code = await launch(
       [
         "powershell.exe",
         "-NoProfile",
@@ -62,16 +64,28 @@ export async function openInBrowser(
       ],
       url
     );
+    if (code === 0) {
+      return true;
+    }
+    log("run.error", {
+      ...errorOf(`Life couldn't open the default browser (exit ${code}).`),
+      step: "windows.open-browser",
+    });
+    return false;
   } catch {
     // No interpreter on this PC. Never log the exception, which can include the URL.
+    // `explorer.exe` commonly exits 1 even after opening the URL, so any non-throwing completion counts as opened.
     try {
-      await Bun.spawn(["explorer.exe", url], { windowsHide: true }).exited;
+      await fallbackLaunch(url);
+      return true;
     } catch {
-      log("run.error", {
-        ...errorOf("Life couldn't open the default browser."),
-        step: "windows.open-browser",
-      });
+      // Fall through to structured error below.
     }
+    log("run.error", {
+      ...errorOf("Life couldn't open the default browser."),
+      step: "windows.open-browser",
+    });
+    return false;
   }
 }
 

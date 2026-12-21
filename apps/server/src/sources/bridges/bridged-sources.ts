@@ -12,9 +12,9 @@ const EXPORTS: Partial<Record<Network["name"], ExportDoor>> = {
   instagram: instagramExportDoor,
 };
 
-/** Every bridged network as a source, in NETWORKS order: all but the one read by its own app (WhatsApp). */
+/** Every bridged network as a source, in NETWORKS order: WhatsApp has its own archive descriptor. */
 export const bridgedSources = NETWORKS.filter(
-  (n: Network) => !n.readByItsApp
+  (n: Network) => n.name !== "whatsapp"
 ).map((n): Descriptor => {
   const exports = EXPORTS[n.name];
   return {

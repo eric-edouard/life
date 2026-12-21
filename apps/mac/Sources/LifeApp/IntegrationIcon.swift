@@ -20,7 +20,6 @@ extension Integration {
         "photos": "/System/Applications/Photos.app",
         "phone": "/System/Applications/FaceTime.app",
         "screen": "/System/Applications/System Settings.app",
-        "whatsapp": "/Applications/WhatsApp.app",
         "telegram": "/Applications/Telegram.app",
         "line": "/Applications/LINE.app",
         "messenger": "/Applications/Messenger.app",

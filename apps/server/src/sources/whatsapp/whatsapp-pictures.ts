@@ -3,38 +3,66 @@ import { join } from "node:path";
 
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
-import { BRIDGES, ghostPicturesOf } from "../matrix/matrix-homeserver";
-import { isBridgeAdded } from "../matrix/matrix-login";
+import {
+  BRIDGES,
+  mediaOf,
+  SERVER,
+  withBridgeDb,
+} from "../matrix/matrix-homeserver";
 import type { Picture } from "../shared/contract";
 import {
   readWhatsappLidPhones,
   senderOf,
-  WHATSAPP,
-  whatsappJidOf,
+  WHATSAPP_READER_SHAPE,
+  readWhatsappPortals,
+  whatsappGhostJidOf,
 } from "./whatsapp-lids";
 
-// WhatsApp profile and group pictures: people's as the bridge keeps them, each group's as the Mac app keeps it.
-
-/**
- * The pictures WhatsApp shows: people's as the bridge keeps them, each by Life's sender (a ghost's id, a phone's digits
- * or `lid-<n>`, `whatsappGhostOf`, read back as its WhatsApp id), none while the bridge isn't added; and each group's
- * own (`readWhatsappChatPictures`).
- */
+/** Only avatars from linked portals and their peers or message authors. */
 export function readWhatsappPictures(
-  whatsapp = WHATSAPP,
+  whatsapp?: string,
   bridges = BRIDGES
 ): Picture[] {
-  const groups = readWhatsappChatPictures(whatsapp);
-  if (!isBridgeAdded("whatsapp")) {
-    return groups;
+  if (whatsapp !== undefined) return readWhatsappChatPictures(whatsapp);
+  const portals = readWhatsappPortals(bridges);
+  if (!portals.length) return [];
+  const sender = senderOf(readWhatsappLidPhones(bridges));
+  const pictures: Picture[] = [];
+  const add = (url: string, target: Omit<Picture, "bytes">) => {
+    if (!url.startsWith(`mxc://${SERVER}/`)) return;
+    const file = mediaOf(url, join(bridges, "synapse", "homeserver.db"));
+    if (file !== undefined && existsSync(file))
+      pictures.push({ ...target, bytes: readFileSync(file) });
+  };
+  for (const p of portals) {
+    if (p.chat.endsWith("@g.us")) add(p.avatar, { chat: p.chat, handles: [] });
+    else if (p.avatar) add(p.avatar, { handles: [sender(p.chat)] });
   }
-  const sender = senderOf(readWhatsappLidPhones(bridges, whatsapp));
-  return [
-    ...ghostPicturesOf("whatsapp", (id) => [
-      sender(id.startsWith("lid-") ? `${id.slice(4)}@lid` : whatsappJidOf(id)),
-    ]),
-    ...groups,
-  ];
+  const ghosts =
+    withBridgeDb(
+      "whatsapp",
+      (db) =>
+        db
+          .query<{ id: string; avatar: string }, [string]>(
+            `with rooms as materialized (select json_extract(value,'$.id') id,json_extract(value,'$.receiver') receiver,
+      json_extract(value,'$.bridge') bridge,json_extract(value,'$.peer') peer from json_each(?)),
+    people as (select bridge,peer id from rooms union
+      select r.bridge,m.sender_id from rooms r join message m on m.bridge_id=r.bridge and m.room_id=r.id and m.room_receiver=r.receiver)
+    select g.id,g.avatar_mxc avatar from people p join ghost g on g.bridge_id=p.bridge and g.id=p.id where g.avatar_mxc<>''`
+          )
+          .all(JSON.stringify(portals)),
+      {
+        ...WHATSAPP_READER_SHAPE,
+        ghost: ["bridge_id", "id", "avatar_mxc"],
+        message: ["bridge_id", "room_id", "room_receiver", "sender_id"],
+      },
+      bridges
+    ) ?? [];
+  for (const g of ghosts) {
+    const jid = whatsappGhostJidOf(g.id);
+    if (jid !== undefined) add(g.avatar, { handles: [sender(jid)] });
+  }
+  return pictures;
 }
 
 /**
@@ -45,7 +73,7 @@ export const WHATSAPP_CHAT_PICTURE_SHAPE: StoreShape = {
   ZWAPROFILEPICTUREITEM: ["Z_PK", "ZJID", "ZPATH"],
 };
 
-export function readWhatsappChatPictures(whatsapp = WHATSAPP): Picture[] {
+export function readWhatsappChatPictures(whatsapp: string): Picture[] {
   const file = join(whatsapp, "ChatStorage.sqlite");
   if (!existsSync(file)) {
     return [];

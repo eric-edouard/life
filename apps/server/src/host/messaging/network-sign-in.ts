@@ -228,10 +228,10 @@ async function needsSignIn(n: Network, signal?: AbortSignal) {
 }
 
 /** Already signed in, the answer is done and no login starts, so no account is swapped. */
-const ALREADY_LINKED = (n: Network) => ({
-  network: n.name,
-  status: "done" as const,
-});
+const alreadyLinked = (n: Network) => {
+  afterLinked(n);
+  return { network: n.name, status: "done" as const };
+};
 
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
 const linkedOf = (n: Network, step: Promise<LoginStep>) =>
@@ -443,7 +443,7 @@ const startInitialNetworkSignIn = async (
     signInNeeded = await needsSignIn(n, signal);
   }
   if (!signInNeeded) {
-    return ALREADY_LINKED(n);
+    return alreadyLinked(n);
   }
   onStage?.("starting_login");
   return answerOf(
@@ -468,7 +468,7 @@ const submitAppKeysSignInStep = async (
     }
   );
   if (!(await needsSignIn(n, signal))) {
-    return ALREADY_LINKED(n);
+    return alreadyLinked(n);
   }
   onStage?.("starting_login");
   return answerOf(
@@ -728,7 +728,7 @@ const startPhoneReconnect = async (
   }
   const chosen = phoneFlowOf(n, requestedFlow);
   if (!(await needsSignIn(n))) {
-    return ALREADY_LINKED(n);
+    return alreadyLinked(n);
   }
   const started = await linkedOf(n, startLogin(n.name, chosen));
   const step = await resolveRememberedStep(n, started, submitSaved);

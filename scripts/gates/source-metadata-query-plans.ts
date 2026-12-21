@@ -166,7 +166,7 @@ const bridgeRuns = async ({ root, archive }: Fixture): Promise<Runs> => {
             ? "create table whatsmeow_lid_map (lid text primary key, pn text)"
             : "")
       );
-      if (!network.readByItsApp) {
+      if (network.name !== "whatsapp") {
         runs[`${network.name}.newest`] = (): void => {
           newestBridged(network.name, archive);
         };

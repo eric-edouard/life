@@ -22,8 +22,8 @@ export const hasPhoneCallsTable = (db: Database) =>
 // (and a row with no chat) are not conversations.
 // Only the (chat, id) pairs `touched` names are ranked: a pair with no version in the range can't have its chosen
 // version there. Of a pair's versions, the latest with a text or a file, else the latest, ranked in one window (a
-// correlated subquery per row took 51 s over a row copied 13,059 times). A message is deleted when a placeholder shares
-// its chat, time and author (the archive's `deleted` view), joined here once from the placeholders of the chats touched.
+// correlated subquery per row took 51 s over a row copied 13,059 times). A message is deleted by target stanza for bridge placeholders, by
+// chat, time and direction for native ones (the archive's `deleted` view), joined here once from the placeholders of the chats touched.
 function windowSqlOf(
   db: Database,
   touched: string,
@@ -39,6 +39,9 @@ function windowSqlOf(
   gone as materialized (select distinct g.chat, g.at, g.fromMe
     from touched t cross join messages m on m.chat = t.chat and m.id = t.id
       cross join messages g on g.chat = m.chat and g.at = m.at and g.fromMe = m.fromMe
+    where g.type = 14 and g.id not glob 'bridge-delete:*'),
+  targeted as materialized (select distinct t.chat, t.id
+    from touched t cross join messages g on g.chat = t.chat and g.id = 'bridge-delete:' || t.id
     where g.type = 14),
   ranked as (select m.*, row_number() over (
       partition by m.chat, m.id order by (m.text <> '' or m.media <> '') desc, m.rowid desc) as n
@@ -52,9 +55,10 @@ function windowSqlOf(
     }
   select m.id, m.chat, m.chatName, m.sender, m.fromMe, m.at, m.type,
     iif(m.type = 8, '', m.text) as text, iif(m.type = 8, m.text, '') as name, iif(m.type = 7, '', m.media) as media,
-    g.at is not null as deleted, ${hasCalls ? "iif(m.type = 59, c.details)" : "null"} as call
+    (g.at is not null or d.id is not null) as deleted, ${hasCalls ? "iif(m.type = 59, c.details)" : "null"} as call
   from ranked m
-  left join gone g on g.chat = m.chat and g.at = m.at and g.fromMe = m.fromMe${
+  left join gone g on g.chat = m.chat and g.at = m.at and g.fromMe = m.fromMe
+  left join targeted d on d.chat = m.chat and d.id = m.id${
     hasCalls
       ? "\n  left join calls c on c.chat = m.chat and c.id = m.id and c.n = 1"
       : ""

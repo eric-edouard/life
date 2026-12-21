@@ -1,8 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 
+import { cliEnv } from "../../core/cli-env";
 import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
+import { claudeEnvOf } from "../../models/runtime-auth";
 import {
   authUrlOf,
   challengeOf,
@@ -151,6 +153,29 @@ test("a Claude shim cannot claim an installation or disclose its login output", 
     "private-data"
   );
   expect(claudeLoginProblemOf("private-data")).toBeUndefined();
+  expect(claudeLoginProblemOf("Git Bash missing: C:\\secret\\user")).toContain(
+    "Git Bash"
+  );
+  expect(
+    claudeLoginProblemOf("Git Bash missing: C:\\secret\\user")
+  ).not.toContain("secret");
+});
+
+test("cliEnv and claudeEnvOf preserve CLAUDE_CODE_GIT_BASH_PATH with spaces for managed Claude children", () => {
+  const prev = process.env.CLAUDE_CODE_GIT_BASH_PATH;
+  const spaced =
+    "C:\\Users\\Sam Example\\AppData\\Local\\LifeApp\\current\\tools\\git\\bin\\bash.exe";
+  process.env.CLAUDE_CODE_GIT_BASH_PATH = spaced;
+  try {
+    expect(cliEnv().CLAUDE_CODE_GIT_BASH_PATH).toBe(spaced);
+    expect(claudeEnvOf().CLAUDE_CODE_GIT_BASH_PATH).toBe(spaced);
+  } finally {
+    if (prev === undefined) {
+      delete process.env.CLAUDE_CODE_GIT_BASH_PATH;
+    } else {
+      process.env.CLAUDE_CODE_GIT_BASH_PATH = prev;
+    }
+  }
 });
 
 test("signInClaude observes a stream failure from claude auth login", async (): Promise<void> => {

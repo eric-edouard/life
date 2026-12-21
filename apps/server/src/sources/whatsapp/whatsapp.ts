@@ -29,7 +29,6 @@ import {
 import {
   readWhatsappLidPhones,
   senderOf,
-  WHATSAPP,
   whatsappJidOf,
 } from "./whatsapp-lids";
 import {
@@ -94,9 +93,10 @@ export const isWhatsappGroup = (chat: string) => chat.endsWith("@g.us");
  */
 export function readWhatsappPushName(
   handle: string,
-  source = WHATSAPP,
+  source?: string,
   bridges = BRIDGES
 ): string | undefined {
+  if (source === undefined) return undefined;
   const file = join(source, "ChatStorage.sqlite");
   if (!existsSync(file)) {
     return undefined;
@@ -230,7 +230,7 @@ export function readWhatsapp(
     archive = ARCHIVE,
     bridges = BRIDGES,
     chats,
-    whatsapp = WHATSAPP,
+    whatsapp,
   }: {
     archive?: string;
     bridges?: string;
@@ -264,7 +264,7 @@ export function readWhatsapp(
     }),
     (entry) => entry.id
   );
-  if (calls.size) {
+  if (whatsapp !== undefined && calls.size > 0) {
     const ids = [...calls.keys()];
     const uniqueChats = uniqueCallChatsOf(archive, ids);
     for (const [id, history] of readCallHistory(whatsapp, ids)) {
@@ -279,15 +279,23 @@ export function readWhatsapp(
     }
   }
   const sender = senderOf(phones);
-  const reactions: SourceEvent[] = readWhatsappReactions(whatsapp, {
-    before,
-    ...(chats === undefined ? {} : { chats }),
-    since: new Date(since.getTime() - REACTION_LOOKBACK),
-  }).flatMap((target) =>
+  const reactions: SourceEvent[] = readWhatsappReactions(
+    whatsapp,
+    {
+      before,
+      ...(chats === undefined ? {} : { chats }),
+      since:
+        whatsapp !== undefined
+          ? new Date(since.getTime() - REACTION_LOOKBACK)
+          : since,
+    },
+    { archive, bridges }
+  ).flatMap((target) =>
     target.reactions
       .filter(
         (r) =>
-          Date.parse(r.at) - Date.parse(target.at) <= REACTION_LOOKBACK &&
+          (whatsapp === undefined ||
+            Date.parse(r.at) - Date.parse(target.at) <= REACTION_LOOKBACK) &&
           Date.parse(r.at) >= since.getTime() &&
           (!before || Date.parse(r.at) < before.getTime())
       )
@@ -381,9 +389,10 @@ export function readEndedWhatsappCalls(
   since: Date,
   through: Date,
   archive = ARCHIVE,
-  whatsapp = WHATSAPP,
+  whatsapp?: string,
   bridges = BRIDGES
 ) {
+  if (whatsapp === undefined) return [];
   const history = readCallHistory(whatsapp, { since, through });
   if (!history.size) {
     return [];

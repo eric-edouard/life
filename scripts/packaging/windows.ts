@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -15,8 +15,8 @@ import { sha256Hasher } from "@life/server/src/core/hash";
 import type { Pin } from "@life/server/src/core/pinned";
 import {
   cachedDownload,
+  GIT_WINDOWS,
   GOG_WINDOWS,
-  MIN_GIT_WINDOWS,
   RESTIC_WINDOWS,
 } from "@life/server/src/core/pinned";
 import { resticBinaryPath, WINDOWS } from "@life/server/src/core/platform";
@@ -38,7 +38,7 @@ import { copyWindowsT3 } from "./windows-t3";
 import UV_WINDOWS from "./windows-uv.json" with { type: "json" };
 
 // The Windows package, built from the Mac or Linux (packaging bundle W): `life.exe` (the supervisor, the helper commands
-// and the agent service in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, MinGit's `tools\git\cmd`) and
+// and the agent service in one Bun binary), the resources it reads beside it, its tools (`tools\bin`, bundled Git for Windows' `tools\git`) and
 // voice's server, packed by Velopack's `vpk` into `dist/windows/releases`: Setup.exe, the full package and the feed
 // `life.exe` updates from. It builds on the Mac, Linux or a Windows runner. Usage: `bun scripts/packaging/windows.ts [version]`
 // (default `LIFE_VERSION`, else `DEFAULT_VERSION`). The orchestrator runs it; `vpk` comes from `dotnet tool install -g vpk`.
@@ -106,11 +106,129 @@ const TAR = WINDOWS
   ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
   : "tar";
 
-/** `pin`'s zip, checked against its sha256, unpacked into `dest` (`TAR`, which reads zip on the Mac, Linux and Windows). */
-async function unzip(pin: Pin, dest: string) {
+/** `pin`'s archive (`.zip` or `.tar.bz2`), checked against its sha256, unpacked into `dest` (`TAR`, which reads both on the Mac, Linux and Windows). */
+async function unpackArchive(
+  pin: Pin,
+  dest: string,
+  exclude: readonly string[] = []
+) {
   await mkdir(dest, { recursive: true });
-  const zip = await cachedDownload(pin, CACHE);
-  await execOk([TAR, "-xf", zip, "-C", dest], { timeout: 300_000 });
+  const archive = await cachedDownload(pin, CACHE);
+  await execOk(
+    [
+      TAR,
+      "-xf",
+      archive,
+      "-C",
+      dest,
+      ...exclude.map((pattern) => `--exclude=${pattern}`),
+    ],
+    { timeout: 300_000 }
+  );
+}
+
+/** Broken POSIX symlinks inside `Git-*-64-bit.tar.bz2` (`/proc/*`) that fail Windows `tar.exe` / `vpk pack` (MSYS2 provides `/dev` and `/proc` virtually). */
+export const EXCLUDED_BUNDLED_GIT_TAR_PATHS = [
+  "dev",
+  "dev/*",
+  "etc/mtab",
+] as const;
+
+/** Executables bundled Git for Windows must keep so both Git CLI and Claude Code's Git Bash (`cygpath` included) work offline. */
+export const REQUIRED_BUNDLED_GIT_FILES = [
+  "cmd/git.exe",
+  "bin/bash.exe",
+  "usr/bin/bash.exe",
+  "usr/bin/cygpath.exe",
+  "usr/bin/msys-2.0.dll",
+] as const;
+
+/** Non-CLI extras pruned from `Git-*-64-bit.tar.bz2` (HTML docs, Tcl/Tk GUIs, Vim/`vi`, Perl, locales, broken POSIX links) to keep Setup.exe lean without touching Git, Git LFS, or Bash/MSYS2 coreutils. */
+const PRUNED_BUNDLED_GIT_PATHS = [
+  "cmd/git-gui.exe",
+  "cmd/gitk.exe",
+  "dev",
+  "etc/mtab",
+  "ucrt64/bin/tcl86.dll",
+  "ucrt64/bin/tclsh.exe",
+  "ucrt64/bin/tk86.dll",
+  "ucrt64/bin/wish.exe",
+  "ucrt64/lib/dde1.4",
+  "ucrt64/lib/reg1.3",
+  "ucrt64/lib/tcl8",
+  "ucrt64/lib/tcl8.6",
+  "ucrt64/lib/tk8.6",
+  "ucrt64/share/doc",
+  "ucrt64/share/git-gui",
+  "ucrt64/share/gitk",
+  "ucrt64/share/gitweb",
+  "ucrt64/share/locale",
+  "usr/bin/ex.exe",
+  "usr/bin/perl.exe",
+  "usr/bin/rview.exe",
+  "usr/bin/rvim.exe",
+  "usr/bin/vi",
+  "usr/bin/view.exe",
+  "usr/bin/vim.exe",
+  "usr/bin/vimdiff.exe",
+  "usr/lib/perl5",
+  "usr/share/doc",
+  "usr/share/info",
+  "usr/share/locale",
+  "usr/share/man",
+  "usr/share/perl5",
+  "usr/share/vim",
+] as const;
+
+const PERL_STUB_PATTERN = /^(?:perl5(?:\.\d+)*\.exe|msys-perl5_\d+\.dll)$/i;
+
+/** Recursively finds any dangling symlinks under `dir` that would break `vpk pack`. */
+async function findBrokenSymlinks(dir: string, rel = ""): Promise<string[]> {
+  const broken: string[] = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isSymbolicLink() || lstatSync(full).isSymbolicLink()) {
+      if (!existsSync(full)) {
+        broken.push(nextRel);
+      }
+    } else if (entry.isDirectory()) {
+      broken.push(...(await findBrokenSymlinks(full, nextRel)));
+    }
+  }
+  return broken;
+}
+
+/** Removes non-CLI bloat from unpacked Git for Windows and verifies every required Git/Bash binary is present with zero broken symlinks. */
+export async function pruneAndVerifyBundledGit(gitDir: string) {
+  await Promise.all(
+    PRUNED_BUNDLED_GIT_PATHS.map((rel) =>
+      rm(join(gitDir, ...rel.split("/")), { force: true, recursive: true })
+    )
+  );
+  const usrBin = join(gitDir, "usr", "bin");
+  if (existsSync(usrBin)) {
+    const extras = (await readdir(usrBin)).filter((name) =>
+      PERL_STUB_PATTERN.test(name)
+    );
+    await Promise.all(
+      extras.map((name) => rm(join(usrBin, name), { force: true }))
+    );
+  }
+  const brokenLinks = await findBrokenSymlinks(gitDir);
+  if (brokenLinks.length > 0) {
+    throw new Error(
+      `windows: bundled Git for Windows contains broken symlinks: ${brokenLinks.join(", ")}`
+    );
+  }
+  const missing = REQUIRED_BUNDLED_GIT_FILES.filter(
+    (rel) => !existsSync(join(gitDir, ...rel.split("/")))
+  );
+  if (missing.length > 0) {
+    throw new Error(
+      `windows: bundled Git for Windows is missing required files: ${missing.join(", ")}`
+    );
+  }
 }
 
 /** restic's zip unpacks `restic_0.19.1_windows_amd64.exe`, but `tools\bin` is on the PATH and the code runs `restic`. */
@@ -299,10 +417,12 @@ async function build(version: string) {
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);
   const tools = join(APP, "tools");
-  await unzip(RESTIC_WINDOWS, bin);
+  await unpackArchive(RESTIC_WINDOWS, bin);
   await renameRestic(bin, basename(resticDest));
-  await unzip(GOG_WINDOWS, bin);
-  await unzip(MIN_GIT_WINDOWS, join(tools, "git"));
+  await unpackArchive(GOG_WINDOWS, bin);
+  const gitDir = join(tools, "git");
+  await unpackArchive(GIT_WINDOWS, gitDir, EXCLUDED_BUNDLED_GIT_TAR_PATHS);
+  await pruneAndVerifyBundledGit(gitDir);
   if (process.env.LIFE_WINDOWS_LOCAL_SPEECH === "1") {
     await stageLocalSpeech(APP);
     const uv = await cachedDownload(UV_WINDOWS, CACHE);

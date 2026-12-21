@@ -1,9 +1,10 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, posix, win32 } from "node:path";
 
 import { sameSecret } from "../../../core/hash";
+import { windowsGitBashEnvValueOf } from "../../../core/helper-environment";
 import { held, releasePath, takeOwned } from "../../../core/lock";
 import { EMBEDDED_T3_BASE } from "../../../core/paths";
 import { embeddedT3Dir, WINDOWS } from "../../../core/platform";
@@ -155,6 +156,7 @@ export function t3LaunchOf(
     agentEnv?: Partial<Record<string, string>>;
     base: string;
     files: EmbeddedT3Files;
+    hasFile?: (file: string) => boolean;
     now: number;
     port: number;
     secrets: T3LaunchSecrets;
@@ -162,25 +164,48 @@ export function t3LaunchOf(
   windows = WINDOWS
 ): T3Launch {
   const path = windows ? win32 : posix;
-  const { agentEnv = {}, base, files, port, secrets } = input;
+  const {
+    agentEnv = {},
+    base,
+    files,
+    hasFile = existsSync,
+    port,
+    secrets,
+  } = input;
   const home = path.join(base, "home");
   const system = process.env.SystemRoot ?? "C:\\Windows";
+  const winAppDir = path.join(files.dir, "..");
   const winUserHome = agentEnv.USERPROFILE ?? agentEnv.HOME;
   const winPath = appendFallbackPath(
-    [
-      path.join(files.dir, "bin"),
-      path.join(files.dir, "..", "tools", "git", "cmd"),
-      path.join(system, "System32"),
-      path.join(system, "System32", "WindowsPowerShell", "v1.0"),
-      system,
-      ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
-    ].join(";"),
-    winUserHome !== undefined && winUserHome !== ""
-      ? path.join(winUserHome, ".bun", "bin")
-      : undefined,
+    appendFallbackPath(
+      [
+        path.join(files.dir, "bin"),
+        path.join(winAppDir, "tools", "git", "cmd"),
+        path.join(system, "System32"),
+        path.join(system, "System32", "WindowsPowerShell", "v1.0"),
+        system,
+        ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
+      ].join(";"),
+      winUserHome !== undefined && winUserHome !== ""
+        ? path.join(winUserHome, ".bun", "bin")
+        : undefined,
+      ";",
+      true
+    ),
+    path.join(winAppDir, "tools", "git", "usr", "bin"),
     ";",
     true
   );
+  const winGitBash = windows
+    ? windowsGitBashEnvValueOf(
+        agentEnv.CLAUDE_CODE_GIT_BASH_PATH,
+        winAppDir,
+        hasFile
+      )
+    : undefined;
+  const { CLAUDE_CODE_GIT_BASH_PATH: _winExplicitBash, ...otherAgentEnv } =
+    agentEnv;
+  const baseAgentEnv = windows ? otherAgentEnv : agentEnv;
   const posixPath = appendFallbackPath(
     appendFallbackPath(
       agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
@@ -226,7 +251,7 @@ export function t3LaunchOf(
     })}\n`,
     cwd: path.join(base, "work"),
     env: allowlistEnv(T3_ENV_KEYS, {
-      ...agentEnv,
+      ...baseAgentEnv,
       DO_NOT_TRACK: "1",
       HOME: agentEnv.HOME ?? home,
       MCP_CONNECTION_NONBLOCKING: "1",
@@ -236,6 +261,7 @@ export function t3LaunchOf(
       ...(windows
         ? {
             APPDATA: agentEnv.APPDATA ?? path.join(home, "AppData", "Roaming"),
+            ...(winGitBash ? { CLAUDE_CODE_GIT_BASH_PATH: winGitBash } : {}),
             COMSPEC: path.join(system, "System32", "cmd.exe"),
             LOCALAPPDATA:
               agentEnv.LOCALAPPDATA ?? path.join(home, "AppData", "Local"),

@@ -15,7 +15,6 @@ public final class SetupProgress {
         case voice = "voice-sign-in-chatgpt"
         case webAddressPick = "web-address-pick"
         case webAddressRead = "web-address-read"
-        case enable = "whatsapp-enable"
         case qr = "whatsapp-qr"
     }
 

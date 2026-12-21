@@ -92,9 +92,9 @@ conversation's turns) and checked by the nightly.
 
 `unit_quotes` inside `LIFE_STATE_DIR/memory/index.sqlite` indexes each unit’s source-qualified `quotes` by ref and day (no words), maintained incrementally with `unit_lines` via the projection engine's cursors (`projection_cursors`). Deletion seeks the named refs and reads and rebuilds only reached days, in consecutive runs. It is rebuildable and never exported (`unit-quotes.sqlite` is retired).
 
-WhatsApp reaction read ids encode their target stanza, native reaction stanza and instant after `reaction/` so the archived target can resolve the ref; bridged reaction read ids resolve against `reactions.eventId`.
+WhatsApp reaction read ids encode the target stanza, reaction id and instant after `reaction/`. Active reactions come from the linked bridge. Other bridged reaction read ids resolve against `reactions.eventId`.
 
-WhatsApp's `REACTION_LOOKBACK` bounds native target reads to 30 days before the requested window because receipts have no reaction-time index; reactions must fall inside that window and be within 30 days of their target. Older-target reactions are not read by this bounded exception.
+WhatsApp bridge deletions use type 14 with `bridge-delete:<target stanza>` in the target’s stored chat. Only historical Desktop placeholders use the timestamp and direction fallback.
 
 An active chat reaction is a source event with `isReaction: true` and `reaction: {key, onId?, onText?, onSender?}`
 (`records/source.ts`). `onId` is its target's source read id; deletions and cuts scrub `onText` through that id.
@@ -823,7 +823,7 @@ the chat page; nothing of them reaches units (`sources/tests/memory-reads-unchan
   description, image}`. Read per field by `stream`, never by rowid; no unique key, every write deduped
   (`insertDetails`, `sources/archive/archived.ts`).
 
-The one-time backfill (bridged) and fill (WhatsApp) of these rows keep their cursors in `LIFE_STATE_DIR/archive-<source>-details.json`.
+The independent WhatsApp cursors in `LIFE_STATE_DIR` are `archive-whatsapp-bridge.json` (login, first link, adopted baseline, cutover, stream and pending mappings) and `archive-whatsapp-history.json` (explicit Desktop request, progress, frozen upper key and account). A prepared `.next` cursor is published only on a matching committed slice. `archive-whatsapp-bridge-issue.json` holds a blocking account or identity issue until resolved. An unverified adoption candidate there can only be used to request the two Desktop matches. It never authorizes capture or sends.
 
 ## The matter index (not in memory/)
 
