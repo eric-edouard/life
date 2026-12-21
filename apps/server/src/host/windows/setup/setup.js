@@ -659,7 +659,7 @@ function initSpeechChoice() {
   if (
     S.computer === null ||
     S.computer === false ||
-    !Boolean(S.computer.speech) ||
+    S.computer.speech === undefined ||
     typeof S.computer.speech !== "object" ||
     S.speechChoice !== ""
   ) {

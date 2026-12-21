@@ -246,7 +246,7 @@ export function createSetupHandlers(rawCtx) {
   /** A tap whose ask failed outside T3's answer (the page lost its server): said on the page.
    * @param {unknown} error */
   function reportAgentTapFailure(error) {
-    AGENTS.why = error instanceof Error ? error.message : String(error);
+    AGENTS.why = String(error);
     draw();
   }
 
@@ -458,36 +458,13 @@ export function createSetupHandlers(rawCtx) {
     handleActionButtonTap(data);
   }
 
-  /** @type {WeakMap<Element, Set<string>>} */
-  const wiredEvents = new WeakMap();
-
-  /** Attaches `fn` once per `(el, event)` so partial redraws never stack duplicate listeners.
-   * @param {Element | null} el
-   * @param {string} event
-   * @param {EventListener} fn */
-  function listenOnce(el, event, fn) {
-    if (el === null) {
-      return;
-    }
-    let seen = wiredEvents.get(el);
-    if (seen === undefined) {
-      seen = new Set();
-      wiredEvents.set(el, seen);
-    }
-    if (seen.has(event)) {
-      return;
-    }
-    seen.add(event);
-    el.addEventListener(event, fn);
-  }
-
   /** @param {HTMLElement} body */
   function wireWebInput(body) {
     const webInput = body.querySelector("#web-name");
     if (!(webInput instanceof HTMLInputElement)) {
       return;
     }
-    listenOnce(webInput, "input", () => {
+    webInput.oninput = () => {
       S.webName = webInput.value;
       S.webMessage = "";
       S.checkedName = "";
@@ -496,7 +473,7 @@ export function createSetupHandlers(rawCtx) {
       if (status !== null) {
         status.textContent = "";
       }
-    });
+    };
   }
 
   /** Every control of the step it draws: each a tap on one command or one answer. */
@@ -509,7 +486,7 @@ export function createSetupHandlers(rawCtx) {
     /** @type {NodeListOf<HTMLElement>} */
     const all = body.querySelectorAll(TAP_SELECTOR);
     for (const el of all) {
-      listenOnce(el, "click", () => tap(el));
+      el.onclick = () => tap(el);
     }
     wireWebInput(body);
     const syncGo = () => {
@@ -525,48 +502,48 @@ export function createSetupHandlers(rawCtx) {
     /** @type {HTMLInputElement | null} */
     const setupReport = body.querySelector("[data-setup-report]");
     if (setupReport !== null) {
-      listenOnce(setupReport, "change", () => {
+      setupReport.onchange = () => {
         void actions
           .writeSetting("reporting.setup", setupReport.checked)
           .then(draw);
-      });
+      };
     }
     /** @type {HTMLInputElement | null} */
     const name = body.querySelector("#name");
     if (name !== null) {
-      listenOnce(name, "input", () => {
+      name.oninput = () => {
         S.name = name.value;
         syncGo();
-      });
+      };
     }
     /** @type {HTMLInputElement | null} */
     const email = body.querySelector("#email");
     if (email !== null) {
-      listenOnce(email, "input", () => {
+      email.oninput = () => {
         S.email = email.value;
-      });
+      };
     }
     /** @type {HTMLInputElement | null} */
     const phone = body.querySelector("#phone");
     if (phone !== null) {
-      listenOnce(phone, "input", () => {
+      phone.oninput = () => {
         S.phone = phone.value;
         syncGo();
-      });
+      };
     }
     /** @type {HTMLInputElement | null} */
     const extraGoogle = body.querySelector("#extra-google");
     if (extraGoogle !== null) {
-      listenOnce(extraGoogle, "input", () => {
+      extraGoogle.oninput = () => {
         S.extraGoogle = extraGoogle.value;
-      });
+      };
     }
     /** @type {HTMLInputElement | null} */
     const origin = body.querySelector("#origin");
     if (origin !== null) {
-      listenOnce(origin, "input", () => {
+      origin.oninput = () => {
         S.origin = origin.value;
-      });
+      };
     }
   }
 
@@ -628,7 +605,7 @@ export function createSetupHandlers(rawCtx) {
     },
     computer: () => go(1),
     far: async () => {
-      if (!Boolean(hasEnabledSources())) {
+      if (hasEnabledSources() !== true) {
         go(1);
         return;
       }

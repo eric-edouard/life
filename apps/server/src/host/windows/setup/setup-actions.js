@@ -436,21 +436,21 @@ export function createSetupActions(rawCtx) {
           t: "Add $10 of credits to start",
           wait: "Waiting for your credits…",
           why: "No credits yet: the payment didn't go through.",
+        },
+        {
+          fix: "Try again",
+          run: () =>
+            waitFor(() => {
+              const aiInt = /** @type {{ state?: string } | undefined} */ (
+                /** @type {unknown} */ (aiIntegration())
+              );
+              return aiInt?.state === "working";
+            }, 120),
+          t: "A first word with DeepSeek",
+          wait: "Asking…",
+          why: "DeepSeek didn't answer yet.",
         }
       );
-      lines.push({
-        fix: "Try again",
-        run: () =>
-          waitFor(() => {
-            const aiInt = /** @type {{ state?: string } | undefined} */ (
-              /** @type {unknown} */ (aiIntegration())
-            );
-            return aiInt?.state === "working";
-          }, 120),
-        t: "A first word with DeepSeek",
-        wait: "Asking…",
-        why: "DeepSeek didn't answer yet.",
-      });
     }
     return lines;
   }
@@ -580,7 +580,7 @@ export function createSetupActions(rawCtx) {
 
   /** A fresh pairing link (`pair --link`) on his tap: its QR, the code in it, and gone after its 5 minutes. */
   async function showCode() {
-    if (!Boolean(started())) {
+    if (started() !== true) {
       return;
     }
     const rawProblem = /** @type {unknown} */ (phoneOriginProblem());
