@@ -153,64 +153,138 @@ const withVaryAcceptEncoding = (headers: Headers) => {
 const gzipSseBody = (body: ReadableStream<Uint8Array>) => {
   const gzip = createGzip();
   const reader = body.getReader();
-  return new ReadableStream<Uint8Array>({
-    cancel: async (reason) => {
-      gzip.destroy();
-      await reader.cancel(reason);
-    },
-    start: (controller) => {
-      let closed = false;
-      gzip.on("data", (chunk: Buffer) => {
-        if (!closed) {
-          controller.enqueue(new Uint8Array(chunk));
-        }
+  const pending: Uint8Array[] = [];
+  let closed = false;
+  const isClosed = () => closed;
+  let gzipError: Error | undefined;
+  const closeUpstream = (reason?: unknown) => {
+    closed = true;
+    gzip.destroy();
+    return reader.cancel(reason).catch((error: unknown) => {
+      log("mcp.call", {
+        error: true,
+        refused: error instanceof Error ? error.name : "cancel",
       });
-      gzip.on("end", () => {
-        if (!closed) {
-          closed = true;
-          controller.close();
-        }
-      });
-      gzip.on("error", (err) => {
-        if (!closed) {
-          closed = true;
-          controller.error(err);
-        }
-      });
-      const pump = async (): Promise<void> => {
-        try {
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) {
-              if (!gzip.destroyed) {
-                gzip.end();
-              }
-              return;
-            }
-            if (value.byteLength > 0 && !gzip.destroyed) {
-              // Flush each SSE frame immediately so progress notifications never stall.
-              await new Promise<void>((resolve, reject) => {
-                gzip.write(value, (err) => {
-                  if (err) {
-                    reject(err);
-                    return;
-                  }
-                  if (gzip.destroyed) {
-                    resolve();
-                    return;
-                  }
-                  gzip.flush(constants.Z_SYNC_FLUSH, () => {
-                    resolve();
-                  });
-                });
-              });
-            }
-          }
-        } catch (err) {
-          gzip.destroy(err instanceof Error ? err : new Error(String(err)));
+    });
+  };
+  gzip.on("data", (chunk: Buffer) => {
+    pending.push(new Uint8Array(chunk));
+  });
+  gzip.on("error", (err) => {
+    gzipError = err;
+    void closeUpstream(err);
+  });
+  const drain = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    if (pending.length === 0) {
+      return false;
+    }
+    for (const chunk of pending) {
+      controller.enqueue(chunk);
+    }
+    pending.length = 0;
+    return true;
+  };
+  const writeAndFlush = (chunk: Uint8Array) =>
+    new Promise<void>((resolve, reject) => {
+      if (gzipError) {
+        reject(gzipError);
+        return;
+      }
+      if (closed || gzip.destroyed) {
+        resolve();
+        return;
+      }
+      const settle = (err?: Error) => {
+        gzip.off("error", onError);
+        gzip.off("close", onClose);
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
         }
       };
-      void pump();
+      const onError = (err: Error) => settle(err);
+      const onClose = () => settle(gzipError);
+      gzip.once("error", onError);
+      gzip.once("close", onClose);
+      gzip.write(chunk, (writeErr) => {
+        if (writeErr) {
+          settle(writeErr);
+          return;
+        }
+        if (closed || gzip.destroyed) {
+          settle(gzipError);
+          return;
+        }
+        // Flush each SSE frame immediately so progress notifications never stall.
+        gzip.flush(constants.Z_SYNC_FLUSH, () => settle(gzipError));
+      });
+    });
+  const finishGzip = () =>
+    new Promise<void>((resolve, reject) => {
+      if (gzipError) {
+        reject(gzipError);
+        return;
+      }
+      if (closed || gzip.destroyed) {
+        resolve();
+        return;
+      }
+      const settle = (err?: Error) => {
+        gzip.off("end", onEnd);
+        gzip.off("error", onError);
+        gzip.off("close", onClose);
+        if (err) {
+          reject(err);
+        } else {
+          resolve();
+        }
+      };
+      const onEnd = () => settle();
+      const onError = (err: Error) => settle(err);
+      const onClose = () => settle(gzipError);
+      gzip.once("end", onEnd);
+      gzip.once("error", onError);
+      gzip.once("close", onClose);
+      gzip.end();
+    });
+
+  return new ReadableStream<Uint8Array>({
+    cancel: (reason) => closeUpstream(reason),
+    // Pull-driven so downstream backpressure pauses upstream reads; returns after each flushed SSE chunk.
+    pull: async (controller) => {
+      try {
+        while (!isClosed()) {
+          const { done, value } = await reader.read();
+          if (done) {
+            await finishGzip();
+            if (!isClosed()) {
+              closed = true;
+              drain(controller);
+              controller.close();
+            }
+            return;
+          }
+          if (value.byteLength === 0) {
+            continue;
+          }
+          await writeAndFlush(value);
+          if (gzipError) {
+            throw gzipError;
+          }
+          if (!isClosed() && drain(controller)) {
+            return;
+          }
+        }
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        await closeUpstream(error);
+        try {
+          controller.error(error);
+        } catch {
+          // Stream may already be cancelled/closed by downstream.
+        }
+      }
     },
   });
 };
@@ -294,7 +368,7 @@ export function createMcp(issuer: string) {
     .all("/mcp", async (c) => {
       const req = c.req.raw;
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
-      (c.env as Bun.Server<undefined> | undefined)?.timeout?.(req, 255);
+      (c.env as Bun.Server<undefined> | undefined)?.timeout(req, 255);
       return await maybeGzipMcpResponse(
         req,
         await handler.fetch(req, { authInfo: c.get("auth") })

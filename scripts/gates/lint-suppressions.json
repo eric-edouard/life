@@ -2765,9 +2765,6 @@
     }
   },
   "apps/server/src/host/http/mcp.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },

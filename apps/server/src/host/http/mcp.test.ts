@@ -942,3 +942,43 @@ test("maybeGzipMcpResponse streams SSE frames immediately via Z_SYNC_FLUSH witho
   rest += dec.decode();
   expect(rest).toBe(frame2);
 });
+
+test("maybeGzipMcpResponse respects SSE backpressure and cancels upstream on downstream cancel", async () => {
+  let pulls = 0;
+  let cancelled = false;
+  const enc = new TextEncoder();
+  const upstream = new ReadableStream<Uint8Array>(
+    {
+      cancel: () => {
+        cancelled = true;
+      },
+      pull: (controller) => {
+        pulls += 1;
+        controller.enqueue(
+          enc.encode(`event: message\ndata: {"n":${pulls}}\n\n`)
+        );
+        if (pulls >= 200) {
+          controller.close();
+        }
+      },
+    },
+    { highWaterMark: 0 }
+  );
+  const res = await maybeGzipMcpResponse(
+    new Request("http://localhost/mcp", {
+      headers: { "accept-encoding": "gzip" },
+      method: "POST",
+    }),
+    new Response(upstream, {
+      headers: { "content-type": "text/event-stream" },
+    })
+  );
+  await Bun.sleep(20);
+  // With no downstream reads, the pull-based gzip stream must not drain the 200-frame source.
+  expect(pulls).toBeLessThan(10);
+  if (res.body === null) {
+    throw new Error("Expected SSE response body");
+  }
+  await res.body.cancel();
+  expect(cancelled).toBe(true);
+});
