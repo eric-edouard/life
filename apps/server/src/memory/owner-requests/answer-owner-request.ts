@@ -343,7 +343,7 @@ async function thisIs(
 }
 
 /** The new matter a check offers, as it reads now: its steps (what his word is pinned to) and its goal. */
-async function createNewMatter(c: Pick<RequestForOwner, "ref">) {
+async function readExistingMatter(c: Pick<RequestForOwner, "ref">) {
   const v = matterOfSteps(await readMatterBook(await readPeople(), dayNow()), [
     c.ref,
   ]);
@@ -735,7 +735,7 @@ const WRITERS: {
   },
   "new matter": {
     dismiss: async (c, a) => {
-      const { id } = await createNewMatter(c);
+      const { id } = await readExistingMatter(c);
       const words = a.note?.trim();
       const done = appendMatterEvent({
         action: "dismissed",
@@ -755,7 +755,10 @@ const WRITERS: {
         );
       }
       return [
-        await x.startAgent(c, a.note ?? (await createNewMatter(c)).goal.text),
+        await x.startAgent(
+          c,
+          a.note ?? (await readExistingMatter(c)).goal.text
+        ),
       ];
     },
   },
