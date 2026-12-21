@@ -102,6 +102,7 @@ final class RebuildServer: URLProtocol {
         var backup = #"{"packs":[]}"#
         var feed = #"{"cursor":"1","more":false}"#
         var heyLifeWords = #"{"text":"Hey Life, check my flights"}"#
+        var heyLifeVerified = #"{"text":"Hey Life, check my flights"}"#
         var failures: [String: [Int]] = [:]
         /// The code a 409 answers with.
         var conflict = "held"
@@ -152,6 +153,13 @@ final class RebuildServer: URLProtocol {
             .map { ($0.path, $0.body) }
     }
 
+    static func recordedRequests(_ host: String, _ method: String, _ prefix: String)
+        -> [(path: String, query: String?, body: Data)]
+    {
+        hosts.withLock { $0[host]?.requests ?? [] }.filter { $0.method == method && $0.path.hasPrefix(prefix) }
+            .map { ($0.path, $0.query, $0.body) }
+    }
+
     override static func canInit(with request: URLRequest) -> Bool { true }
     override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {
@@ -191,11 +199,11 @@ final class RebuildServer: URLProtocol {
     }
 
     private func answer(_ host: String, _ path: String, _ method: String) {
-        let (failure, held, feed, backup, heyLifeWords, conflict) = Self.hosts.withLock { hosts in
+        let (failure, held, feed, backup, heyLifeWords, heyLifeVerified, conflict) = Self.hosts.withLock { hosts in
             let failure = hosts[host]?.failures[path]?.first
             if failure != nil { hosts[host]?.failures[path]?.removeFirst() }
             let host = hosts[host] ?? Host()
-            return (failure, host.held, host.feed, host.backup, host.heyLifeWords, host.conflict)
+            return (failure, host.held, host.feed, host.backup, host.heyLifeWords, host.heyLifeVerified, host.conflict)
         }
         if failure == 0 { client!.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
         let status = failure ?? 200
@@ -212,6 +220,8 @@ final class RebuildServer: URLProtocol {
             answer = backup
         } else if method == "POST", path == "/dictation/hey-life" {
             answer = heyLifeWords
+        } else if method == "POST", path == "/dictation/hey-life/verified" {
+            answer = heyLifeVerified
         } else {
             answer = "{}"
         }

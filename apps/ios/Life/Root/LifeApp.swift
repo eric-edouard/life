@@ -338,7 +338,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             speechEnd = (wake, next)
         }
         guard let end = speechEnd?.end.heard(start: start, levels: frames) else { return }
-        life.thread.speechEnded(wakeStart: wake.start)
+        life.thread.speechEnded(wakeStart: wake.start, at: end)
         sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
         Task { await sendVerifiedWords(ask: ask.id, speechEnd: end) }
     }

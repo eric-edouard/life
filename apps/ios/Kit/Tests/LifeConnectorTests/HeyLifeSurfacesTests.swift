@@ -438,7 +438,7 @@ private func opens(_ url: URL) -> ScreenLink? {
 }
 
 // hey-life-verified: at his speech end, the words the paired computer verified as his go as his ask, written at that
-// end; never the bubble's live words.
+// end; never the bubble's live words, and allowed even when live preview words never arrived.
 @MainActor @Test func atHisSpeechEndTheVerifiedWordsGoAsHisAskOnceWrittenWhereHisSpeechEnded() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"# }
@@ -450,15 +450,16 @@ private func opens(_ url: URL) -> ScreenLink? {
     let verified = "Hey Life, add test oat milk"
     // Still listening (he spoke on, re-armed): nothing goes, the next end sends it all.
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
-    thread.speechEnded(wakeStart: t0)
-    // Another ask's end, or no words, sends nothing.
+    thread.speechEnded(wakeStart: t0, at: end)
+    // Another ask's end, a mismatched speech end, or no words, sends nothing.
     #expect(thread.sendHeyLifeWords(verified, ask: UUID(), speechEnd: end) == nil)
+    #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end.addingTimeInterval(1)) == nil)
     #expect(thread.sendHeyLifeWords("  ", ask: ask, speechEnd: end) == nil)
     #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) != nil)
     #expect(thread.heyLife.shown?.sent == verified)
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     let request = try #require(life.askedRequests.withLock { $0.last })
-    // The route's words, not the live preview's.
+    // The route's anchored words, not the live preview's.
     #expect(request.words == verified)
     #expect(request.wakeStart == MainSessionRequest.instant(t0))
     // Written where his speech ended, never when it went: what he says after it is his own words (a continuation).
@@ -477,25 +478,78 @@ private func opens(_ url: URL) -> ScreenLink? {
     thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
     let ask = try #require(thread.heyLife.shown?.id)
     thread.heardWords("Add test oat milk", ask: ask)
-    thread.speechEnded(wakeStart: t0)
+    let end1 = t0.addingTimeInterval(3)
+    let end2 = t0.addingTimeInterval(6)
+    thread.speechEnded(wakeStart: t0, at: end1)
     // While the verdict is on its way he speaks on: the ask listens again, and the verdict's words never go.
     thread.heardLevel(0.9, at: t0.addingTimeInterval(4))
     #expect(thread.heyLife.shown?.phase == .listening)
-    #expect(
-        thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: t0.addingTimeInterval(3)) == nil)
+    #expect(thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: end1) == nil)
+    // Even after a second speech end (`end2`), a late verdict for `end1` is refused; only `end2` can submit.
+    thread.speechEnded(wakeStart: t0, at: end2)
+    #expect(thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: end1) == nil)
     #expect(thread.entries.isEmpty)
     #expect(thread.heyLife.shown?.sent == nil)
+    #expect(thread.sendHeyLifeWords("Hey Life, add test oat milk and bread", ask: ask, speechEnd: end2) != nil)
+    try await until { life.askedRequests.withLock { $0.count == 1 } }
+    let request = try #require(life.askedRequests.withLock { $0.last })
+    #expect(request.words == "Hey Life, add test oat milk and bread")
+    #expect(request.wroteAt == end2.formatted(.iso8601))
+    #expect(life.askedRequests.withLock { $0.count } == 1)
 }
 
-@MainActor @Test func withNoLiveWordsHisSpeechEndSendsNothingAndThePendantsAskStaysHisAsk() async throws {
+@MainActor @Test func verifiedShortQuestionReachesOutboxEvenWhenPreviewNeverArrived() async throws {
     let life = FakeLife()
-    let thread = LifeThread(api: life, cache: nil, now: { t0 })
-    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    life.asked = { _ in #"{"kind":"reply","entry":12,"text":"Checked.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(2) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(0.4))
     let ask = try #require(thread.heyLife.shown?.id)
-    thread.speechEnded(wakeStart: t0)
-    #expect(
-        thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: t0.addingTimeInterval(3)) == nil)
-    #expect(thread.entries.isEmpty)
-    #expect(thread.heyLife.shown?.sent == nil)
-    #expect(thread.heyLife.shown?.phase == .transcribing)
+    let end = t0.addingTimeInterval(0.9)
+    // Preview never arrived: manual tap stays blocked (`canSend == false`), verified submission still reaches outbox.
+    #expect(thread.heyLife.shown?.words == nil)
+    #expect(thread.heyLife.shown?.canSend == false)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    thread.speechEnded(wakeStart: t0, at: end)
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    let verified = "Hey Life, check my flights"
+    #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) != nil)
+    #expect(thread.heyLife.shown?.sent == verified)
+    #expect(thread.heyLife.shown?.words == verified)
+    #expect(thread.heyLifeBubble == nil)
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    let request = try #require(life.askedRequests.withLock { $0.last })
+    #expect(request.words == verified)
+    #expect(request.wakeStart == MainSessionRequest.instant(t0))
+    #expect(request.wroteAt == end.formatted(.iso8601))
+    // Neither a later tap nor a duplicate verdict submits again.
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
+    #expect(life.askedRequests.withLock { $0.count } == 1)
+}
+
+@MainActor @Test func noDoubleSubmitWhenTapOrArchiveLandsBeforeLateVerdict() async throws {
+    // 1. Manual tap wins before a late verified verdict arrives: only the tap submits.
+    let tapLife = FakeLife()
+    tapLife.asked = { _ in #"{"kind":"reply","entry":14,"text":"Done.","refs":[],"acts":[]}"# }
+    let tapThread = LifeThread(api: tapLife, cache: nil, now: { t0.addingTimeInterval(3) })
+    tapThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let tapAsk = try #require(tapThread.heyLife.shown?.id)
+    tapThread.heardWords("Hey Life, set a timer", ask: tapAsk)
+    let end = t0.addingTimeInterval(2.5)
+    tapThread.speechEnded(wakeStart: t0, at: end)
+    #expect(tapThread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
+    #expect(tapThread.sendHeyLifeWords("Hey Life, set a timer", ask: tapAsk, speechEnd: end) == nil)
+    try await until { tapLife.askedRequests.withLock { $0.count == 1 } }
+    #expect(tapLife.askedRequests.withLock { $0.count } == 1)
+
+    // 2. Archive entry lands before a late verified verdict arrives: verified submission is dropped.
+    let archiveLife = FakeLife()
+    let archiveThread = LifeThread(api: archiveLife, cache: nil, now: { t0.addingTimeInterval(4) })
+    archiveThread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let archiveAsk = try #require(archiveThread.heyLife.shown?.id)
+    archiveThread.speechEnded(wakeStart: t0, at: end)
+    archiveThread.adopt([try entry(15, at: 3, wakeStart: 0)])
+    #expect(archiveThread.heyLife.shown?.phase == .answering(entry: 15, step: nil))
+    #expect(archiveThread.sendHeyLifeWords("Hey Life, set a timer", ask: archiveAsk, speechEnd: end) == nil)
+    #expect(archiveLife.askedRequests.withLock { $0.isEmpty })
 }

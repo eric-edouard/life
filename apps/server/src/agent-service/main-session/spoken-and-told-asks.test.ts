@@ -1762,11 +1762,16 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       });
       await t.receive();
       await t.toldMain(2);
-      expect(t.entryOf(across)?.id).toBeNumber();
+      const acrossEntry = t.entryOf(across);
+      expect(acrossEntry?.id).toBeNumber();
+      expect(acrossEntry?.words).toBe("and test bread");
       expect(t.entryOf(before)).toBeNull();
       const prompt = t.s.fake.said[1]?.message ?? "";
-      expect(prompt).toContain("and test bread");
-      expect(prompt).not.toContain("add test oat milk");
+      const speechLine = prompt
+        .split("\n")
+        .find((line) => line.startsWith("Speech captured from"));
+      expect(speechLine).toContain("and test bread");
+      expect(speechLine).not.toContain("add test oat milk");
     } finally {
       t.restore();
     }

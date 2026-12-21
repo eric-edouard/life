@@ -443,7 +443,7 @@ private func page(
     live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     let retained = try #require(live.retainedAudio(for: ask))
-    let expectedOgg = try DictationRecording.oggOpus(pendantPackets: retained.packets)
+    let expectedOgg = try #require(try DictationRecording.oggOpus(pendantPackets: retained.packets))
     let verdicts = Verdicts("Hey Life, check my flights")
     let verified = await live.verifiedWords(ask: ask, within: .seconds(10), verify: verdicts.verify)
     #expect(verified == "Hey Life, check my flights")
@@ -472,7 +472,7 @@ private func page(
     // The paired computer never answers in time: the bound, never the 30 s verdict, even while it is still busy.
     let took = await clock.measure {
         text = await live.verifiedWords(ask: late, within: .milliseconds(100)) { _, _, _ in
-            do { try await Task.sleep(for: .seconds(30)) } catch {}
+            do { try await Task.sleep(for: .seconds(30)) } catch { /* cancelled when the bound fires */  }
             return "Too late"
         }
     }

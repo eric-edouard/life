@@ -17,8 +17,14 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// How many asks it keeps: the newest is the one shown.
     static let kept = 8
 
+    private struct ActiveSpeechEnd: Equatable, Sendable {
+        var ask: UUID
+        var at: Date
+    }
+
     /// His asks, oldest first.
     public private(set) var asks: [HeyLifeState] = []
+    private var activeSpeechEnd: ActiveSpeechEnd?
 
     public init(asks: [HeyLifeState] = []) { self.asks = asks }
 
@@ -34,11 +40,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
             last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
             last.phase = .listening
             asks[asks.count - 1] = last
+            activeSpeechEnd = nil
             return
         }
         guard !asks.contains(where: { $0.wakes.contains { Self.isSame($0.start, wake.start) } }) else { return }
         asks.append(HeyLifeState(wakes: [wake], joinsUntil: joinsUntil))
         asks = Array(asks.suffix(Self.kept))
+        activeSpeechEnd = nil
     }
 
     /// Life's entries as read: each moves only the ask holding its wake start, and only forward. Any entry beats
@@ -50,7 +58,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 let index = asks.firstIndex(where: { $0.wakes.contains { Self.isSame($0.start, start) } })
             else { continue }
             let next = Self.phase(of: entry)
-            if Self.rank(next) >= Self.rank(asks[index].phase) { asks[index].phase = next }
+            if Self.rank(next) >= Self.rank(asks[index].phase) {
+                asks[index].phase = next
+                if next != .transcribing, activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
+            }
         }
     }
 
@@ -61,6 +72,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             Self.rank(asks[index].phase) < Self.rank(.answering(entry: entry, step: nil))
         else { return }
         asks[index].phase = .answering(entry: entry, step: nil)
+        if activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
     }
 
     /// How far along a phase is: before any entry, under way, then the entry's outcome.
@@ -80,6 +92,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             ?? asks.indices.last
         guard let index, asks[index].isBeforeEntry else { return }
         asks[index].phase = .ended(end)
+        if activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
     }
 
     /// The pendant's live level at `at` (0 to 1), heard while the newest ask listens: the mark draws it, and from
@@ -94,7 +107,9 @@ public struct HeyLifeAsks: Equatable, Sendable {
         let isSpeech = level >= HeyLifeState.speechLevel
         switch last.phase {
         case .listening: break
-        case .transcribing where isSpeech: last.phase = .listening
+        case .transcribing where isSpeech:
+            last.phase = .listening
+            if activeSpeechEnd?.ask == last.id { activeSpeechEnd = nil }
         default: return
         }
         last.level = min(max(level, 0), 1)
@@ -107,11 +122,12 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// The phone heard his speech end after the wake at `wakeStart` (`HeyLifeSpeechEnd`): if that ask still listens, it
     /// says "Transcribing" at once, not once Life's join gap closes (21 Dec 2026: "Listening" held 10 s after he
     /// stopped). Its join window stays as it is: speech within it still joins the ask on Life's side.
-    public mutating func speechEnded(wakeStart: Date) {
+    public mutating func speechEnded(wakeStart: Date, at end: Date? = nil) {
         guard let index = asks.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
             asks[index].phase == .listening
         else { return }
         asks[index].phase = .transcribing
+        activeSpeechEnd = end.map { ActiveSpeechEnd(ask: asks[index].id, at: $0) }
     }
 
     /// His words so far in the ask `ask`, as the paired computer previewed them: kept only while it has no entry or
@@ -124,14 +140,32 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[index].words = words
     }
 
-    /// The ask `ask` went as `words` (his tap's live words as they stand, or the words the paired computer verified as
-    /// his; `HeyLifeState.canSend`): they show and stop changing, and every surface says "Life is answering" until its
-    /// entry, read by its wake start, moves it on.
+    /// His tap sent the ask `ask` as `words` (`HeyLifeState.canSend`, which requires shown live words): they show and
+    /// stop changing, and every surface says "Life is answering" until its entry, read by its wake start, moves it on.
     public mutating func sent(ask: UUID, words: String) {
-        guard let index = asks.firstIndex(where: { $0.id == ask }), asks[index].canSend else { return }
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, let index = asks.firstIndex(where: { $0.id == ask }), asks[index].canSend else { return }
         asks[index].sent = words
         asks[index].words = words
         asks[index].level = nil
+        if activeSpeechEnd?.ask == ask { activeSpeechEnd = nil }
+    }
+
+    /// The paired computer verified `words` as his at `speechEnd`: allowed even before live preview words arrive,
+    /// only while `ask` still waits on that exact active speech end with nothing sent yet.
+    @discardableResult public mutating func sentVerified(ask: UUID, words: String, speechEnd: Date) -> Bool {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty,
+            let index = asks.firstIndex(where: { $0.id == ask }),
+            asks[index].phase == .transcribing,
+            asks[index].sent == nil,
+            activeSpeechEnd == ActiveSpeechEnd(ask: ask, at: speechEnd)
+        else { return false }
+        asks[index].sent = words
+        asks[index].words = words
+        asks[index].level = nil
+        activeSpeechEnd = nil
+        return true
     }
 
     /// What his question row says while the words his tap sent for the wake that started at `wakeStart` are not on
@@ -152,6 +186,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
     public mutating func interrupted(_ end: HeyLifeEnd) {
         guard let last = asks.indices.last, asks[last].phase == .listening else { return }
         asks[last].phase = .ended(end)
+        if activeSpeechEnd?.ask == asks[last].id { activeSpeechEnd = nil }
     }
 
     /// The phone's uploads have failed `since` (`now`), sent only before `sentThrough`: once that lasted
@@ -162,6 +197,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
             asks[last].isBeforeEntry, asks[last].isUnsent(sentThrough: sentThrough)
         else { return }
         asks[last].phase = .ended(.uploadFailed)
+        if activeSpeechEnd?.ask == asks[last].id { activeSpeechEnd = nil }
     }
 
     /// Life has been out of reach `since` (`now`): once that lasted `HeyLifeEnd.holds`, the newest ask with no entry
@@ -177,6 +213,7 @@ public struct HeyLifeAsks: Equatable, Sendable {
         for index in asks.indices where asks[index].isBeforeEntry {
             if now >= asks[index].joinsUntil.addingTimeInterval(HeyLifeState.noNewsAfter) {
                 asks[index].phase = .ended(.noNews)
+                if activeSpeechEnd?.ask == asks[index].id { activeSpeechEnd = nil }
             } else if now >= asks[index].joinsUntil {
                 asks[index].phase = .transcribing
             }

@@ -384,3 +384,41 @@ private func entry(
     asks.received([try entry(9, at: 3, wakeStart: 0, answer: "Added.")])
     #expect(asks.shown?.phase == .answered(entry: 9, firstLine: "Added."))
 }
+
+@Test func verifiedSendWorksWithoutPreviewWordsOnlyOnMatchingActiveSpeechEnd() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    let end1 = t0.addingTimeInterval(2)
+    let end2 = t0.addingTimeInterval(5)
+    // No preview words yet: manual tap stays disallowed (`canSend == false`).
+    #expect(asks.shown?.canSend == false)
+    asks.sent(ask: ask, words: "Hey Life, check my flights")
+    #expect(asks.shown?.sent == nil)
+    // Verified send still requires an active speech end.
+    let beforeSpeechEnd = asks.sentVerified(ask: ask, words: "Hey Life, check my flights", speechEnd: end1)
+    #expect(!beforeSpeechEnd)
+    asks.speechEnded(wakeStart: t0, at: end1)
+    // Blank text or mismatched speech end is refused.
+    let blankWords = asks.sentVerified(ask: ask, words: "   ", speechEnd: end1)
+    let wrongEnd = asks.sentVerified(ask: ask, words: "Hey Life, check my flights", speechEnd: end2)
+    #expect(!blankWords)
+    #expect(!wrongEnd)
+    // Resuming speech clears end1; a later end2 rejects any stale verdict for end1.
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(3), joinGap: 15)
+    #expect(asks.shown?.phase == .listening)
+    asks.speechEnded(wakeStart: t0, at: end2)
+    let staleEnd = asks.sentVerified(ask: ask, words: "Hey Life, check my flights", speechEnd: end1)
+    #expect(!staleEnd)
+    // Matching active speech end succeeds even with no preview words arrived.
+    let sentVerified = asks.sentVerified(ask: ask, words: " Hey Life, check my flights ", speechEnd: end2)
+    #expect(sentVerified)
+    #expect(asks.shown?.sent == "Hey Life, check my flights")
+    #expect(asks.shown?.words == "Hey Life, check my flights")
+    #expect(asks.shown?.level == nil)
+    // Prior submission blocks any second verified send or manual tap.
+    let duplicate = asks.sentVerified(ask: ask, words: "Hey Life, check my flights", speechEnd: end2)
+    #expect(!duplicate)
+    asks.sent(ask: ask, words: "Other")
+    #expect(asks.shown?.sent == "Hey Life, check my flights")
+}

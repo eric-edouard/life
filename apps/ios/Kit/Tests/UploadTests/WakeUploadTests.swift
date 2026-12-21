@@ -6,6 +6,7 @@ import Synchronization
 import Testing
 import Timeline
 @testable import Upload
+import Wire
 
 /// In the background a fragment is followed by a rest as long as it took; while a "Hey Life" wake is open the next one
 /// goes at once, so the wake's words are not held behind the rest (21 Dec 2026: a 4 s rest after a 4 s send).
@@ -105,6 +106,68 @@ import Timeline
 
     live.follow(listening: nil, since: nil, hear: { _, _, _ in .stop }, words: { _, _ in _ = () })
     // Release the archive upload and verify ordinary pages finish cleanly and contiguously.
+    RebuildServer.release(host, archivePrefix)
+    try await archiveTask.value
+    let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
+    #expect(try sent.map { try metadata($0.body)["pages"] as? [[Int]] } == [[[0, 14]]])
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").count == 1)
+}
+
+/// While ordinary archive speech uploads are held, an initial short question fully inside the triggering page still
+/// reaches `/dictation/hey-life/verified` with its exact trimmed snapshot and conservative Mac bounds, even with no
+/// preview hearing, and releases archive uploads cleanly and contiguously afterward.
+@Test(.timeLimit(.minutes(1))) func initialShortQuestionReachesVerifierWhileArchiveUploadIsHeld() async throws {
+    let host = "live-verified-backlog-\(UUID().uuidString).test"
+    let fixture = try ScannerFixture()
+    try await fixture.store(0..<15)
+    let client = RebuildServer.client(host)
+    let uploader = try makeUploader(fixture, host: host)
+
+    // Hold the ordinary archive speech upload so archive backlog stays in flight.
+    let archivePrefix = "/sources/pendant-1/speech/"
+    RebuildServer.hold(host, archivePrefix)
+    let archiveTask = Task { try await uploader.run(savedThrough: at(400).date) }
+    await RebuildServer.waitForRequest(host, "PUT", archivePrefix)
+
+    // Single triggering page containing pre-wake preamble + short question [wakeAt - 1.20 s, wakeAt + 0.44 s],
+    // received at wakeAt + 0.64 s; preview cadence is slow so no preview ever arrives.
+    let wakeAt = Date(timeIntervalSince1970: 1_800_000_000)
+    let triggerStart = wakeAt.addingTimeInterval(-1.20)
+    let triggerReceived = wakeAt.addingTimeInterval(0.64)
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let packets = Array(repeating: Data([0xF8, 0xFF, 0xFE]), count: 82)
+    live.observe(
+        packets: packets,
+        deviceTimeMillis: Int64((triggerStart.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: triggerReceived,
+        pageIndex: 200)
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: { _, _, _ in .held }, words: { _, _ in _ = () })
+    live.follow(listening: nil, since: nil, hear: { _, _, _ in .held }, words: { _, _ in _ = () })
+
+    let retained = try #require(live.retainedAudio(for: ask))
+    let expectedOgg = try #require(try DictationRecording.oggOpus(pendantPackets: retained.packets))
+    let verified = await live.verifiedWords(ask: ask, within: .seconds(5)) { ogg, from, endDate in
+        do {
+            return try await client.heyLifeVerifiedWords(ogg, from: from, to: endDate).text
+        } catch {
+            return nil
+        }
+    }
+    #expect(verified == "Hey Life, check my flights")
+    let verifiedRequests = RebuildServer.recordedRequests(host, "POST", "/dictation/hey-life/verified")
+    #expect(verifiedRequests.count == 1)
+    let request = try #require(verifiedRequests.first)
+    #expect(request.body == expectedOgg)
+    let queryItems = URLComponents(string: "https://\(host)\(request.path)?\(request.query ?? "")")?.queryItems ?? []
+    let fromParam = queryItems.first { $0.name == "from" }?.value
+    let toParam = queryItems.first { $0.name == "to" }?.value
+    #expect(fromParam == wakeAt.addingTimeInterval(-0.50).formatted(.wire))
+    #expect(toParam == triggerReceived.formatted(.wire))
+    // Archive upload is still held; timeline sentThrough has not advanced yet.
+    #expect(RebuildServer.requests(host, "PUT", "/sources/pendant-1/timeline").isEmpty)
+
+    // Release archive upload and verify ordinary pages finish contiguously with no page loss.
     RebuildServer.release(host, archivePrefix)
     try await archiveTask.value
     let sent = RebuildServer.requests(host, "PUT", "/sources/pendant-1/speech/")
