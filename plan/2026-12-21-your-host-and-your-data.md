@@ -124,8 +124,9 @@ His words (21 Dec 2026): "wipe = hide it from memory everywhere, keep the raw ar
 - **Aggregate layers** (situations, personas, styles, histories, pages, matter bodies): builders, writers and digests
   are raw, so hiding forces no rebuild and no spend, and Show in memory stays exact. Said plainly: they may mention the
   source for as long as it is hidden.
-- **Agents told:** `read_settings` and the agent packet state the fact "hidden from memory by the owner; don't carry it
-  into memory". `search_chat_messages` and the Messaging reads still reach the archive; the model judges.
+- **Agents told:** `read_settings` (`hiddenFromMemory`) and the agent packet state his intent as a fact
+  (`hiddenSourcesLineOf`): "The owner asked that these sources stay out of memory: X. Memory's reads leave them out;
+  Life still reads and archives them, and chat and mail reads still reach the archive." The model judges.
 - **iPhone:** each Your data row gets "Hide from memory" / "Show in memory" behind "Are you sure?". A hidden row reads
   "Hidden" and still shows what it holds.
 

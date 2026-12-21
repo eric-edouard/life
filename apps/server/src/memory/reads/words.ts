@@ -20,6 +20,10 @@ import { readChatsStyleLines } from "../communication-styles/record-style-wants"
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone, messageRefOf } from "../corrections/deletions";
+import {
+  hiddenRecordWordsOf,
+  isSourceHidden,
+} from "../corrections/hidden-sources";
 import { OWNER } from "../identity/read-truth";
 import { chatTakesLinesOf } from "../owner-requests/draft-ask";
 import { sentDraftsNow } from "../owner-requests/submitted-requests";
@@ -179,6 +183,15 @@ export async function readFetch(
 ): Promise<string> {
   const isCut = Boolean(within.at || within.until);
   const turn = parseTurnRef(id);
+  // A recording or an import of a source he hid from memory opens nothing, by its turn, its id or its unit.
+  const imported = importedSourceOf(id);
+  const isHidden =
+    imported === undefined
+      ? turn !== null && isSourceHidden("voice")
+      : isSourceHidden(imported.name);
+  if (isHidden) {
+    return asData([`(${hiddenRecordWordsOf(id)})`]);
+  }
   if (turn) {
     return await fetchTurn(id, turn, from, limit, open, within);
   }
@@ -198,6 +211,9 @@ export async function readFetch(
   }
   const { unit } = found;
   const isVoice = !unit || kindOf(unit.source) === "voice";
+  if (isVoice && isSourceHidden("voice")) {
+    return asData([`(${hiddenRecordWordsOf(id)})`]);
+  }
   if (isCut && !isVoice) {
     return asData([`(${WITHIN_REFUSED})`]);
   }

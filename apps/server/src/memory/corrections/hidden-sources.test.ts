@@ -29,6 +29,7 @@ import {
 import { situationInputOf } from "../pages/situations";
 import { findTurn } from "../reads/find-refs";
 import { readDayParts } from "../reads/read-day";
+import { readFetch } from "../reads/words";
 import { inputsOf } from "../runs/run";
 import { search } from "../search/search";
 import { EPISODES, INDEX, UNITS } from "../store/memory-paths";
@@ -353,4 +354,24 @@ describe("matters", () => {
     ).toBeUndefined();
     expect(visibleMatterOf(view, () => false)).toBe(view);
   });
+});
+
+test("hidden-sources: a recorded conversation or a hidden import opens nothing by id, and opens again when shown", async () => {
+  const opened: string[] = [];
+  const open = () => {
+    opened.push("store");
+    throw new Error("the store was read");
+  };
+  hide(["voice", "chatgpt"]);
+  expect(await readFetch("conv-hidden-1", 0, 10, open)).toContain(
+    hiddenRecordWordsOf("conv-hidden-1")
+  );
+  expect(await readFetch("chatgpt:abc", 0, 10, open)).toContain(
+    hiddenRecordWordsOf("chatgpt:abc")
+  );
+  expect(opened).toEqual([]);
+  hide([]);
+  expect(await readFetch("chatgpt:abc", 0, 10, open)).not.toContain(
+    hiddenRecordWordsOf("chatgpt:abc")
+  );
 });

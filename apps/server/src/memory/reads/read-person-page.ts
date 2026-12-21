@@ -11,7 +11,10 @@ import {
   isBeingMade,
   styleForChat,
 } from "../communication-styles/communication-style-read";
-import { visibleSourceSqlOf } from "../corrections/hidden-sources";
+import {
+  isSourceHidden,
+  visibleSourceSqlOf,
+} from "../corrections/hidden-sources";
 import { episodeTitlesOf } from "../episodes/person-episode-titles";
 import {
   readEpisodesWith,
@@ -563,7 +566,11 @@ function timelineOf(
       kind: "episode" as const,
       line: episodeLine(m),
     })),
-    ...conversationsWith(store, voiceIds, byId).map((c) => ({
+    // Recorded conversations are voice's: they hide with it.
+    ...(isSourceHidden("voice")
+      ? []
+      : conversationsWith(store, voiceIds, byId)
+    ).map((c) => ({
       day: localDate(c.start_at),
       kind: "conversation" as const,
       line: `- ${c.id} ${localDate(c.start_at)}: ${conversationLabel(c.start_at, c.names)}`,
