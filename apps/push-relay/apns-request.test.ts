@@ -13,9 +13,9 @@ const PUSH = {
   kind: "requestForOwner.new",
   pushId: "0123456789abcdef",
 } as const;
-const KEY_PEM: string = generateKeyPairSync("ec", { namedCurve: "P-256" })
-  .privateKey.export({ format: "pem", type: "pkcs8" })
-  .toString();
+const KEY_PEM: string = generateKeyPairSync("ec", {
+  namedCurve: "P-256",
+}).privateKey.export({ format: "pem", type: "pkcs8" });
 const pusherOn = (
   environment: "production" | "sandbox",
   transport: Parameters<typeof apnsPusher>[2]

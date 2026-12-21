@@ -280,9 +280,9 @@ function matterShownOf({ matter }: Extract<Hit, { kind: "matter" }>) {
  */
 export async function readChatShown(hit: Extract<Hit, { kind: "chat" }>) {
   // `read_chat_history`' own lines, under its heading's place: the chat's name first.
-  const read = String(
-    (await readChatsPage({ chat: hit.chat }, { [hit.source]: hit.table })) ?? ""
-  );
+  const read =
+    (await readChatsPage({ chat: hit.chat }, { [hit.source]: hit.table })) ??
+    "";
   return asData([
     `Chat "${hit.name}" on ${hit.label} (${hit.ref})`,
     ...read.split("\n").slice(2),

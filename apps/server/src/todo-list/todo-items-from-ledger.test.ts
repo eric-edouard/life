@@ -80,7 +80,7 @@ test("an item's closedAt is the last time it turned closed; reopening clears it"
 
 test("one list app's open items: another app's item stays out", () => {
   const add = (target: string, at: string, id: string) =>
-    action({ after: { title: String(target) }, at, id, target });
+    action({ after: { title: target }, at, id, target });
   const actions = [
     add("reminder:12", "2026-10-15T10:00:00.000Z", "entry_0123456789ab"),
     add(

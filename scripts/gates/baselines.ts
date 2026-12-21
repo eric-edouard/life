@@ -782,10 +782,9 @@ if (import.meta.main) {
     usage: "Usage: bun scripts/gates/baselines.ts [--base <ref>]",
   });
   // The merge base by default: main's later drops are not this branch's rises.
-  const base = String(
+  const base =
     values.base ??
-      gitOut(LIFE_CODE_DIR, ["merge-base", "origin/main", "HEAD"]).trim()
-  );
+    gitOut(LIFE_CODE_DIR, ["merge-base", "origin/main", "HEAD"]).trim();
   const read = readerOf(base);
   const dated = datedProblemsOf(
     read,

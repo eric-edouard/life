@@ -265,7 +265,7 @@ function scanSkillRoot(
     if (!(entry.isDirectory() || entry.isSymbolicLink())) {
       continue;
     }
-    const name = String(entry.name);
+    const name = entry.name;
     if (!watchedNames.has(name)) {
       continue;
     }

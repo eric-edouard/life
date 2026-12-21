@@ -372,9 +372,7 @@ export function assessWakeDrift(
       continue;
     }
     const person = personOf(speaker);
-    const isOwner = Boolean(
-      ownerPersonId !== null && person?.id === ownerPersonId
-    );
+    const isOwner = ownerPersonId !== null && person?.id === ownerPersonId;
     const isUnnamed = person === null;
     settledTurns.push({
       endMs: t.endAt.getTime(),

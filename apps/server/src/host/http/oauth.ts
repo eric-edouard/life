@@ -331,7 +331,7 @@ function approvalPage(
   const hidden = Object.entries(data)
     .map(
       ([k, v]) =>
-        `<input type="hidden" name="${Bun.escapeHTML(k)}" value="${Bun.escapeHTML(String(v))}">`
+        `<input type="hidden" name="${Bun.escapeHTML(k)}" value="${Bun.escapeHTML(v)}">`
     )
     .join("");
   const back = new URL(data.redirect_uri).host;

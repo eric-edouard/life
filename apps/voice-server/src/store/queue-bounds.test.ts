@@ -73,14 +73,12 @@ describe("bounded voice queues", () => {
       });
       const reads = queries.mock.calls.filter(
         ([statement]) =>
-          String(statement).includes('from "speech_fragments"') ||
-          String(statement).includes('from "conversations"')
+          statement.includes('from "speech_fragments"') ||
+          statement.includes('from "conversations"')
       );
       expect({
         several: reads.length > sample.count / sample.fragmentPage,
-        bounded: reads.every(([statement]) =>
-          String(statement).includes("limit ?")
-        ),
+        bounded: reads.every(([statement]) => statement.includes("limit ?")),
       }).toStrictEqual({ several: true, bounded: true });
     } finally {
       queries.mockRestore();

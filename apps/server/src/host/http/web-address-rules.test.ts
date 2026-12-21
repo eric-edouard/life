@@ -50,7 +50,7 @@ test("a certificate is due at two thirds of its life, and a warning within 10 da
 test("the transparency watch names only the certificates whose key isn't this Mac's", () => {
   const { privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const ours = publicKeyShaOf(
-    privateKey.export({ format: "pem", type: "pkcs8" }).toString()
+    privateKey.export({ format: "pem", type: "pkcs8" })
   );
   expect(ours).toHaveLength(64);
   expect(

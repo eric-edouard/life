@@ -47,7 +47,7 @@ describe("retired phone setting rule", (): void => {
   it("retires the phone setting rule and allows messaging signals by words", async (): Promise<void> => {
     await withCleanSettings(async (): Promise<void> => {
       const hasPhoneRule: boolean = SETTING_DEFINITIONS.some((def) =>
-        def.rules.some((rule) => String(rule) === "phone")
+        def.rules.some((rule: string) => rule === "phone")
       );
       expect(hasPhoneRule).toBe(false);
 

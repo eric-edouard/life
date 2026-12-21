@@ -47,7 +47,7 @@ export function exchangeCountsOf(list: SourceEvent[]): ExchangeCounts[] {
       days: [...new Set(exchange.map((e) => localDate(e.at)))],
       got: 0,
       gotDeleted: 0,
-      heOpened: !!first.fromMe,
+      heOpened: first.fromMe,
       hisAnswerHours: [],
       hisWaits: [],
       sent: 0,

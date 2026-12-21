@@ -17,7 +17,7 @@ it(
       f.config.baseOid = "1111111111111111111111111111111111111111";
       result = await f.run("merge-pr.ts", ["7"]);
       expect(result.exitCode).toBe(1);
-      expect(result.stderr.toString()).toContain("base moved");
+      expect(result.stderr).toContain("base moved");
       expect(f.calls().some(isDoorMerge)).toBe(false);
       expect(
         f.calls().some((args) => args.some((arg) => arg.includes("log.ts")))

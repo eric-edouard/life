@@ -34,9 +34,7 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
         paid("t3", "groceries", 56),
       ]),
   });
-  const text = String(
-    await readPaymentDays({ from: "2026-11-01", to: "2026-11-30" })
-  );
+  const text = await readPaymentDays({ from: "2026-11-01", to: "2026-11-30" });
   expect(text).toContain("(its ref: payments-days:2026-11-01/2026-11-30)");
   const table = parseBlock({
     json: JSON.stringify(BLOCKS.table.example),
@@ -44,9 +42,7 @@ test("unnarrowed, it names its ref, and its per-category lines hold a spending t
   }) as AnswerBlock;
   expect(valueProblemOf(table, text)).toBeUndefined();
   expect(
-    String(
-      await readPaymentDays({ from: "2026-11-01", to: "2026-11-30", who: "x" })
-    )
+    await readPaymentDays({ from: "2026-11-01", to: "2026-11-30", who: "x" })
   ).not.toContain("its ref");
   spy.mockRestore();
 });
@@ -59,13 +55,11 @@ test("unknown who returns without reading payments or stays", async () => {
     between,
   });
   try {
-    const text = String(
-      await readPaymentDays({
-        from: "2025-01-01",
-        to: "2026-12-06",
-        who: "NobodyKnownAnywhere",
-      })
-    );
+    const text = await readPaymentDays({
+      from: "2025-01-01",
+      to: "2026-12-06",
+      who: "NobodyKnownAnywhere",
+    });
     expect(text).not.toContain("Payments ");
     expect(between).not.toHaveBeenCalled();
   } finally {

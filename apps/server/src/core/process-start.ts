@@ -36,7 +36,7 @@ const windowsStartOf = (): StartReader => {
     },
   });
   return (pid) => {
-    const handle = BigInt(symbols.OpenProcess(QUERY_LIMITED, 0, pid));
+    const handle = symbols.OpenProcess(QUERY_LIMITED, 0, pid);
     let started: number | undefined;
     if (handle !== 0n) {
       // Creation, exit, kernel and user time: four FILETIMEs (100 ns since 1601).

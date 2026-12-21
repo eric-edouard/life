@@ -61,7 +61,7 @@ test("launcher activates only a map token, waits for it, opens fragment through 
       file,
       readToken: () => Promise.resolve("test-map-bearer"),
       request: (url: string, options?: RequestInit) => {
-        if (String(url).endsWith("/voices")) {
+        if (url.endsWith("/voices")) {
           return Promise.resolve(
             new Response("shell", { headers: { "Content-Type": "text/html" } })
           );

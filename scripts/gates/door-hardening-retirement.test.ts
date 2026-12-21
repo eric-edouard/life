@@ -27,9 +27,9 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
       f.git("update-ref", "refs/pull/7/head", f.config.pr.headRefOid);
       f.git("checkout", "production");
       const result = await f.run("merge-pr.ts", ["7"]);
-      expect(result.stderr.toString()).toContain("Refusing to merge");
+      expect(result.stderr).toContain("Refusing to merge");
       expect(result.exitCode).toBe(1);
-      expect(result.stderr.toString()).not.toContain("at checkRetiringMerge");
+      expect(result.stderr).not.toContain("at checkRetiringMerge");
     }
     expect(f.calls().some(isDoorMerge)).toBe(false);
   } finally {

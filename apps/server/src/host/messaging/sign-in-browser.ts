@@ -292,7 +292,7 @@ async function collect(step: CookieStep, profile: string, quit: () => boolean) {
       .then(
         (r) =>
           JSON.parse(
-            String((r.result as { value?: string } | undefined)?.value ?? "{}")
+            (r.result as { value?: string } | undefined)?.value ?? "{}"
           ) as { storage?: Record<string, string>; url?: string }
       )
       .catch((): { storage?: Record<string, string>; url?: string } => ({}));

@@ -337,7 +337,7 @@ test("own-turn SQL stays correlated in SELECT and WHERE, matching the JS rule", 
     .all();
   expect(selected).toHaveLength(3);
   for (const row of selected) {
-    expect(Boolean(row.clean)).toBe(
+    expect(row.clean).toBe(
       !ownTurns.has(turnKey(row.sample.jobId, row.sample.turnIndex))
     );
   }

@@ -118,7 +118,7 @@ function pendantCard(r: Reads, d: Descriptor, h: IntegrationHealth): Card {
     // Red when the newest speech can't be read: why, not the phone's state.
     headline: r.turn.ok
       ? (pendant?.recording ?? "unknown")
-      : clip(String(r.turn.error), 200),
+      : clip(r.turn.error, 200),
     id: "pendant",
     name: d.label,
     tone: h.tone,
@@ -215,9 +215,7 @@ function sourceCards(r: Reads): Card[] {
               ? { tone: "ok" as const, word: "readable" }
               : { tone: "bad" as const, word: "unreadable" }),
             group: "sources" as const,
-            headline: r.contacts.ok
-              ? "readable"
-              : clip(String(r.contacts.error), 200),
+            headline: r.contacts.ok ? "readable" : clip(r.contacts.error, 200),
             id: "contacts",
             name: "Contacts",
           },
@@ -279,7 +277,7 @@ function outputCards(r: Reads): Card[] {
   );
   const failed = acts.filter((a) => a.result === "failed").length;
   const mailFailed = r.errorsToday.filter((e) =>
-    String(e.step).startsWith(EMAIL_STEP)
+    e.step.startsWith(EMAIL_STEP)
   ).length;
   const mails = since(r.sent, DAY, r.t);
   return [

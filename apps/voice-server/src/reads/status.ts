@@ -75,9 +75,7 @@ export function status(db: Db, parts: Parts) {
     // from a chapter's end to its summary, median and 90th percentile over the last day.
     // Where each chain last got to: a push sent, a token stored, what the phone saw.
     lastStepsLast24h: lastSteps(db, day),
-    problemsLast24h: Object.fromEntries(
-      problems.map((p) => [p.kind, Number(p.n)])
-    ),
+    problemsLast24h: Object.fromEntries(problems.map((p) => [p.kind, p.n])),
     // Latency: median and 90th percentile seconds over the last day, speech end to upload to words.
     transcription: { ...live.transcription, latency: latency(db, day) },
     // Cached wake-word drift report (zero raw text or audio), refreshed on the background cycle.

@@ -166,7 +166,7 @@ export function onFileChange(t: FileTrigger): () => void {
     try {
       watcher = watch(t.dir, (_, file) => {
         // No name (some platforms): any change in the folder may be one of its files'.
-        if (!file || t.named(String(file))) {
+        if (!file || t.named(file)) {
           onEvent();
         }
       });

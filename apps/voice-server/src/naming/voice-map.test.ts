@@ -76,9 +76,8 @@ test("map token kind mints only its own hash and config validates it", () => {
   expect(() => loadConfig({ MAP_TOKEN_HASH: "bad" })).toThrow();
   expect(() => mintToken("not-a-kind")).toThrow();
   for (const kind of ["device", "mac", "read", "corrections"]) {
-    expect(String(mintToken(kind).variable)).toBe(
-      `${kind.toUpperCase()}_TOKEN_HASH`
-    );
+    const variable: string = mintToken(kind).variable;
+    expect(variable).toBe(`${kind.toUpperCase()}_TOKEN_HASH`);
   }
 });
 

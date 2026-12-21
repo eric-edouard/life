@@ -152,7 +152,7 @@ if (import.meta.main) {
     options: { ref: { type: "string" } },
     usage: "Usage: bun scripts/doors/merge-trace.ts [--ref origin/main]",
   });
-  const ref = String(values.ref ?? "origin/main");
+  const ref = values.ref ?? "origin/main";
   const pushed = new Set([
     ...readPushed(LIFE_CODE_DIR),
     ...(ref.endsWith("production")

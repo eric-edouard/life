@@ -72,7 +72,7 @@ const isEnospc = (error: unknown): boolean =>
 
 export async function defaultFreeDiskBytes(dir: string): Promise<number> {
   const fsStats = await statfs(dir);
-  return Number(fsStats.bavail) * Number(fsStats.bsize);
+  return fsStats.bavail * fsStats.bsize;
 }
 
 /** Follows at most `MAX_REDIRECT_HOPS` redirects manually, validating every hop against `isAllowedEmbedderUrl`. */

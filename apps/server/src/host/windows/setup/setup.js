@@ -976,7 +976,7 @@ async function startVoice() {
     S.computer !== false &&
     Boolean(S.computer.speech) &&
     S.speechChoice !== "mai";
-  const model = String(S.speechChoice) || "ultra";
+  const model = S.speechChoice || "ultra";
   const names = JSON.stringify(
     Object.keys(S.langs).filter((name) => S.langs[name])
   );

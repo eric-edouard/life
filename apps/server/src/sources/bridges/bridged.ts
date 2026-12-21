@@ -47,9 +47,7 @@ export function portalsOf(bridge: string, bridges = BRIDGES) {
             where mxid is not null and json_extract(metadata, '$.igid') is not null`
           )
           .all()
-          .map(
-            (p) => [String(p.igid), { other: p.other, room: p.room }] as const
-          ),
+          .map((p) => [p.igid, { other: p.other, room: p.room }] as const),
       BRIDGE_PORTAL_IGID_SHAPE,
       bridges
     ) ?? []

@@ -113,7 +113,7 @@ export async function release({
     "origin.git",
     "repo",
     "state",
-  ].map((d) => String(join(root, d)));
+  ].map((d) => join(root, d));
   await mkdir(stubs);
   await mkdir(state);
   await writeStateFiles(state, [

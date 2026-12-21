@@ -48,24 +48,24 @@ function swap({
     logs,
     join(root, "Library/Application Support/Life/state/desk"),
     join(apps, "Life.app"),
-    String(fresh),
+    fresh,
     ...(interrupted
       ? [join(root, "Library/Application Support/Life/naming-in-progress")]
       : []),
   ]) {
-    mkdirSync(String(dir), { recursive: true });
+    mkdirSync(dir, { recursive: true });
   }
-  writeFileSync(join(String(apps), "Life.app/version"), "previous");
-  writeFileSync(join(String(fresh), "version"), "new");
+  writeFileSync(join(apps, "Life.app/version"), "previous");
+  writeFileSync(join(fresh, "version"), "new");
   const calls = join(root, "calls");
   const functions: string[] = [];
   const stub = (name: string, body: string) => {
     functions.push(`${name}() { ${body.replaceAll("exit ", "return ")}\n}`);
     writeFileSync(
-      join(String(stubs), name),
+      join(stubs, name),
       `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
     );
-    chmodSync(join(String(stubs), name), 0o755);
+    chmodSync(join(stubs, name), 0o755);
   };
   for (const name of ["osascript", "pkill", "open", "sleep"]) {
     stub(name, "exit 0");
@@ -89,24 +89,19 @@ esac`
   if (appCrash) {
     const day = new Date().toISOString().slice(0, 10);
     writeFileSync(
-      join(String(logs), `${day}.jsonl`),
+      join(logs, `${day}.jsonl`),
       `${JSON.stringify({ command: "app", step: "crash", time: "2999-01-01T00:00:00" })}\n`
     );
   }
 
   const env = {
     HOME: root,
-    LIFE_APPS_DIR: String(apps),
-    LIFE_LOG_DIR: String(logs),
+    LIFE_APPS_DIR: apps,
+    LIFE_LOG_DIR: logs,
     PATH: `${stubs}:/usr/bin:/bin`,
   };
   // Nothing outside this run's temp folder can be touched.
-  for (const path of [
-    env.HOME,
-    env.LIFE_APPS_DIR,
-    env.LIFE_LOG_DIR,
-    String(stubs),
-  ]) {
+  for (const path of [env.HOME, env.LIFE_APPS_DIR, env.LIFE_LOG_DIR, stubs]) {
     expect(path.startsWith(tmpdir())).toBe(true);
   }
   expect(env.PATH).toBe(`${stubs}:/usr/bin:/bin`);
@@ -117,14 +112,14 @@ esac`
       `${functions.join("\n")}\nsource "$1" "$2"`,
       "swap-test",
       join(LIFE_CODE_DIR, "tools/swap-life.sh"),
-      String(fresh),
+      fresh,
     ],
     { env }
   );
   return {
     code: run.exitCode,
     out: run.stdout.toString(),
-    version: readFileSync(join(String(apps), "Life.app/version"), "utf-8"),
+    version: readFileSync(join(apps, "Life.app/version"), "utf-8"),
   };
 }
 

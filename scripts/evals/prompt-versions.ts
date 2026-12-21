@@ -456,7 +456,7 @@ export async function renderedSystemProblemsOf(
   const changed = await Promise.all(
     calls.map(async (call) => {
       const item = fixture.cases.find((c) => c.id === call.id);
-      const now = item && String(await render(stage, file, item));
+      const now = item && (await render(stage, file, item));
       return now !== undefined &&
         comparableSystemOf(now, readOwnerName()) ===
           comparableSystemOf(call.system, CASE_OWNER)
@@ -657,10 +657,10 @@ async function evaluateCase(
       host: typeof line.host === "string" ? line.host : "",
       router: line.router,
     }),
-    input: Number(tokens?.input ?? 0),
+    input: tokens?.input ?? 0,
     model: llm.model,
     ok: true as const,
-    output: Number(tokens?.output ?? 0),
+    output: tokens?.output ?? 0,
     prompt: file.replace(MD_END, ""),
     run,
   };
