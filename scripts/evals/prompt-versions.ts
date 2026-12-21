@@ -119,15 +119,11 @@ export function casePasses(fixture: StageCase, output: unknown) {
 
 const MODEL_STAGE_FIXTURES =
   "apps/server/src/test-data/model-stage-fixtures.json";
-const SHARED_RECEIPT_CODE = [
-  "apps/server/src/models/llm.ts",
-  "apps/server/src/models/prompt-parts.ts",
-] as const;
-// `owner-request-pages.ts` (the owner-request prompts' version pointers and their composition) is in no code digest,
-// and `agent-packet.ts` is omitted from `main-session` and `answer-first` (kept on `agent-service-brief`, whose input
-// packet it builds): what they render is checked whole against each receipt's recorded systems
-// (`renderedSystemProblemsOf`), so an edit stales only the stages whose rendered prompt it changes (the owner's choices
-// of 19 Dec 2026 and 20 Dec 2026).
+const SHARED_RECEIPT_CODE: readonly string[] = [];
+// `llm.ts`, `prompt-parts.ts`, `owner-request-pages.ts`, and `agent-packet.ts` (kept on `agent-service-brief`) are
+// omitted from the raw code digest: rendered system text is checked whole against every receipt's recorded systems
+// (`renderedSystemProblemsOf`), so lint/format/quota edits stop invalidating all 26 stages while real prompt changes
+// stale only the affected stage(s) (owner, 19–21 Dec 2026).
 const ASK_NEED_PAGE_CODE = ["apps/server/src/memory/asks/needs.ts"] as const;
 const OWNER_REQUEST_RULES_CODE = [
   ...ASK_NEED_PAGE_CODE,

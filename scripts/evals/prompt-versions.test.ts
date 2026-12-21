@@ -457,8 +457,8 @@ describe("an agent-packet edit", (): void => {
   });
 });
 
-describe("receiptCodeDigest fixtures and shared core", (): void => {
-  it("isolates per-stage fixtures while keeping shared core global", (): void => {
+describe("receiptCodeDigest fixtures and omitted shared files", (): void => {
+  it("isolates per-stage fixtures, ignores raw llm.ts/prompt-parts.ts edits, and keeps stage code scoped", (): void => {
     const fixtureEdit = readReceiptFixture({
       "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
         "event-message": { cases: [{ id: "e1" }] },
@@ -473,10 +473,17 @@ describe("receiptCodeDigest fixtures and shared core", (): void => {
       receiptCodeDigest("setup-interview", readReceiptFixture())
     );
     const sharedEdit = readReceiptFixture({
+      "apps/server/src/models/llm.ts": "v2",
       "apps/server/src/models/prompt-parts.ts": "v2",
     });
-    expect(receiptCodeDigest("setup-interview", sharedEdit)).not.toBe(
+    expect(receiptCodeDigest("setup-interview", sharedEdit)).toBe(
       receiptCodeDigest("setup-interview", readReceiptFixture())
+    );
+    const stageEdit = readReceiptFixture({
+      "apps/server/src/events/events.ts": "v2",
+    });
+    expect(receiptCodeDigest("event-message", stageEdit)).not.toBe(
+      receiptCodeDigest("event-message", readReceiptFixture())
     );
     const runnerEdit = readReceiptFixture({
       "scripts/evals/prompt-versions.ts": "v2",
