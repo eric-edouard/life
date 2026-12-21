@@ -268,11 +268,13 @@ struct ThreadView: View {
     var body: some View {
         let timeline = thread.timeline(calendar: calendar)
         let activeSendID = latestSendingTurnID(in: timeline)
-        let activeLine: ThreadTimeline.Line? = {
-            guard let pinnedTurnID, let last = timeline.lines.last, last.turnID == pinnedTurnID else { return nil }
-            return last
+        let effectivePinnedID = activeSendID ?? pinnedTurnID
+        let pinnedLastID: UUID? = {
+            guard let effectivePinnedID, let last = timeline.lines.last, last.turnID == effectivePinnedID else {
+                return nil
+            }
+            return last.turnID
         }()
-        let historyLines = activeLine != nil ? Array(timeline.lines.dropLast()) : timeline.lines
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
@@ -283,9 +285,11 @@ struct ThreadView: View {
                         }
                     }
                     if timeline.lines.isEmpty { empty }
-                    ForEach(Array(historyLines.enumerated()), id: \.element.turnID) { index, item in
-                        let prevHasResponse = index > 0 ? lineHasVisibleResponse(historyLines[index - 1]) : true
+                    ForEach(Array(timeline.lines.enumerated()), id: \.element.turnID) { index, item in
+                        let prevHasResponse = index > 0 ? lineHasVisibleResponse(timeline.lines[index - 1]) : true
+                        let isPinnedRow = item.turnID == pinnedLastID
                         line(item, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
+                            .frame(minHeight: isPinnedRow ? activeMinHeight : nil, alignment: .top)
                             .id(item.turnID)
                             .modifier(
                                 PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
@@ -295,15 +299,6 @@ struct ThreadView: View {
                                 }
                             )
                     }
-                }
-                if let activeLine {
-                    // Non-lazy sibling outside `LazyVStack`: measured synchronously on every frame with zero
-                    // cell-recycling glitches, keeping the freshly sent bubble pinned cleanly at the top while
-                    // the answer streams underneath.
-                    let prevHasResponse = historyLines.last.map(lineHasVisibleResponse) ?? true
-                    line(activeLine, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
-                        .frame(minHeight: activeMinHeight, alignment: .top)
-                        .id(activeLine.turnID)
                 }
                 Notices()
             }
@@ -327,7 +322,7 @@ struct ThreadView: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(activeLine == nil && thread.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
+        .defaultScrollAnchor(pinnedLastID == nil && thread.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
             let visibleHeight = max(
