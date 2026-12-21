@@ -449,6 +449,74 @@ describe("a spoken ask's wake", (): void => {
     }
   });
 
+  it("a guest turn before an unidentified wake is never exposed as spoken.turn (with wakeTurnRef and on historical ends)", async (): Promise<void> => {
+    const { cleanup, db } = await setupThreadPushFixture();
+    try {
+      const tGuest = "2026-10-19T10:00:00.000Z";
+      const tWake = "2026-10-19T10:00:10.000Z";
+      // New silent end with explicit wakeTurnRef (turn 0 is guest before wake; turn 1 is unidentified wake).
+      recordAsk(
+        { at: tWake, quote: "", ref: "wake:job-guest-new" },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [`job-guest-new:0@${tGuest}`, `job-guest-new:1@${tWake}`],
+          wakeStart: tWake,
+          wakeTurnRef: `job-guest-new:1@${tWake}`,
+        },
+        "watch",
+        "marked wake ended: voiceUnknown"
+      );
+      // Historical silent end without wakeTurnRef: wakeStart filters out the earlier guest turn.
+      recordAsk(
+        { at: tWake, quote: "", ref: "wake:job-guest-hist" },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          turnRefs: [`job-guest-hist:0@${tGuest}`, `job-guest-hist:1@${tWake}`],
+          wakeStart: tWake,
+        },
+        "watch",
+        "marked wake ended: voiceUnknown"
+      );
+      const newKey = readAskForRef("wake:job-guest-new")?.id ?? "";
+      const histKey = readAskForRef("wake:job-guest-hist")?.id ?? "";
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'unknown')",
+        [
+          new Date(clock().getTime() - 2 * ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          newKey,
+        ]
+      );
+      db.run(
+        "insert into thread_entry (asked_at, words, answer, refs, answered_at, ask_key, error) values (?, '', null, '[]', ?, ?, 'unknown')",
+        [
+          new Date(clock().getTime() - ONE_MINUTE_MS).toISOString(),
+          clock().toISOString(),
+          histKey,
+        ]
+      );
+      const page = await readLifeConversation({ isHisPhone: true });
+      expect(page).toMatchObject({
+        items: [
+          {
+            id: 1,
+            spoken: { turn: { jobId: "job-guest-new", turnIndex: 1 } },
+          },
+          {
+            id: 2,
+            spoken: { turn: { jobId: "job-guest-hist", turnIndex: 1 } },
+          },
+        ],
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
   it("the phone can continue a failed diagnostic ask from history", async (): Promise<void> => {
     const { cleanup, db } = await setupThreadPushFixture();
     try {

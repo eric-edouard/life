@@ -53,12 +53,13 @@ export const turnFixture = (
   personId: string | null,
   personName: string | null,
   conversationId: string | null = "c1",
-  isOwner = false
+  isOwner = false,
+  basis: "owner" | "recognized" | null = null
 ) => ({
   conversationId,
   endAt: startAt,
   jobId: "job-1",
-  speaker: { isOwner, personId, personName },
+  speaker: { basis, isOwner, personId, personName },
   startAt,
   turnIndex,
 });

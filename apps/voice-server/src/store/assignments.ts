@@ -132,6 +132,7 @@ export function assignmentRows(db: Db, where: SQL) {
     jobId: a.jobId,
     personId: a.personId,
     personName,
+    source: a.source,
     speakerLabel: a.speakerLabel,
     status: a.status,
     turnIndex: a.turnIndex,

@@ -5,10 +5,6 @@ import { SECOND } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
-import {
-  OWNER_SPEAKER_ANSWERS,
-  recordOwnerSpeakerAnswer,
-} from "../../sources/voice-server/owner-speaker-answers";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   readConversations,
@@ -421,7 +417,7 @@ test("voice refusal asks store exact turnRefs for every turn in the refused span
   }
 });
 
-test("finality: owner correction during the 40 s hold never releases the held span, while automatic recognition still dispatches", async () => {
+test("finality: owner answer (basis=owner) during the 40 s hold stays held then refuses, while automatic recognition still dispatches", async () => {
   const server = voiceServer({
     "/transcription-jobs/job-hold-owner/transcript": () => ({
       turns: [{ speakerId: NONE, text: "Hey Life, check the weather" }],
@@ -431,18 +427,17 @@ test("finality: owner correction during the 40 s hold never releases the held sp
     }),
   });
   const store = voiceStore();
-  await rm(OWNER_SPEAKER_ANSWERS, { force: true });
   try {
     apply(
       store,
       pageFixture({
         turns: [
           {
-            ...fed(0, iso(0), NONE, NONE, "c-owner", false),
+            ...fed(0, iso(0), NONE, NONE, "c-owner", false, null),
             jobId: "job-hold-owner",
           },
           {
-            ...fed(0, iso(0), NONE, NONE, "c-auto", false),
+            ...fed(0, iso(0), NONE, NONE, "c-auto", false, null),
             jobId: "job-hold-auto",
           },
         ],
@@ -454,35 +449,100 @@ test("finality: owner correction during the 40 s hold never releases the held sp
     expect((await hear(store, "c-auto", "", AT + 10_000)).heard).toBe(false);
     expect(readTasks()).toHaveLength(0);
 
-    // Owner manually confirms job-hold-owner:0 during the hold; job-hold-auto:0 is recognized automatically.
-    recordOwnerSpeakerAnswer("job-hold-owner", 0, AT + 15_000);
+    // Owner manually assigns job-hold-owner:0 via any path (feed emits basis="owner");
+    // job-hold-auto:0 is recognized automatically (feed emits basis="recognized").
     apply(
       store,
       pageFixture({
         turns: [
           {
-            ...fed(0, iso(0), "p-me", "Me", "c-owner", true),
+            ...fed(0, iso(0), "p-me", "Me", "c-owner", true, "owner"),
             jobId: "job-hold-owner",
           },
           {
-            ...fed(0, iso(0), "p-me", "Me", "c-auto", true),
+            ...fed(0, iso(0), "p-me", "Me", "c-auto", true, "recognized"),
             jobId: "job-hold-auto",
           },
         ],
       }),
       iso(16)
     );
-    await hear(store, "c-owner", "", AT + 20_000);
-    await hear(store, "c-auto", "", AT + 20_000);
-    // Only the automatically recognized span dispatches; the owner-corrected held span never does.
+    // During the hold: owner-answered span stays held (never dispatches); recognized span dispatches.
+    expect((await hear(store, "c-owner", "", AT + 20_000)).heard).toBe(false);
+    expect((await hear(store, "c-auto", "", AT + 20_000)).heard).toBe(true);
     expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
       "Hey Life, check the time",
+    ]);
+
+    // After the 40 s hold expires: owner-answered span settles as a wordless voice refusal, never dispatching.
+    await hear(store, "c-owner", "", AT + 50_000);
+    expect(
+      readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
+    ).toEqual([
+      ["Hey Life, check the time", "high"],
+      ["", "low"],
     ]);
   } finally {
     store.db.close();
     server.close();
     await rm(LEDGER, { force: true });
-    await rm(OWNER_SPEAKER_ANSWERS, { force: true });
+  }
+});
+
+test("finality: automatic recognition in the same recording still dispatches when another speaker or turn has an owner answer", async () => {
+  const server = voiceServer({
+    "/transcription-jobs/job-mixed/transcript": () => ({
+      turns: [
+        { speakerId: NONE, text: "Guest talking here" },
+        { speakerId: NONE, text: "Hey Life, check the train" },
+        { speakerId: NONE, text: "Hey Life, owner answered turn" },
+      ],
+    }),
+  });
+  const store = voiceStore();
+  try {
+    apply(
+      store,
+      pageFixture({
+        turns: [
+          // Guest turn answered by owner.
+          {
+            ...fed(0, iso(0), "p-ana", "Ana", "c-mixed", false, "owner"),
+            endAt: iso(2),
+            jobId: "job-mixed",
+          },
+          // Owner turn recognized automatically in the same recording.
+          {
+            ...fed(1, iso(5), "p-me", "Me", "c-mixed", true, "recognized"),
+            endAt: iso(8),
+            jobId: "job-mixed",
+          },
+          // Later turn in the same recording assigned to owner by manual answer.
+          {
+            ...fed(2, iso(30), "p-me", "Me", "c-mixed", true, "owner"),
+            endAt: iso(33),
+            jobId: "job-mixed",
+          },
+        ],
+      }),
+      iso(35)
+    );
+    await hear(store, "c-mixed", "", AT + 40_000);
+    // Turn 1 (recognized) dispatches immediately; turn 2 (basis=owner) stays held and never dispatches.
+    expect(readTasks().map((t) => t.ask.instruction.quote)).toEqual([
+      "Hey Life, check the train",
+    ]);
+    await hear(store, "c-mixed", "", AT + 80_000);
+    expect(
+      readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
+    ).toEqual([
+      ["Hey Life, check the train", "high"],
+      ["", "low"],
+    ]);
+  } finally {
+    store.db.close();
+    server.close();
+    await rm(LEDGER, { force: true });
   }
 });
 
@@ -493,34 +553,32 @@ test("finality: owner correction after a voice refusal never releases or dispatc
     }),
   });
   const store = voiceStore();
-  await rm(OWNER_SPEAKER_ANSWERS, { force: true });
   try {
     apply(
       store,
       pageFixture({
         turns: [
           {
-            ...fed(0, iso(0), NONE, NONE, "c1", false),
+            ...fed(0, iso(0), NONE, NONE, "c1", false, null),
             jobId: "job-after-refusal",
           },
         ],
       }),
       iso(5)
     );
-    // Hold expires -> refusal recorded.
+    // Hold expires -> refusal recorded with exact turnRefs and wakeTurnRef.
     await hear(store, "c1", "", AT + 50_000);
     expect(
       readTasks().map((t) => [t.ask.instruction.quote, t.ask.after.confidence])
     ).toEqual([["", "low"]]);
 
     // Later owner confirms the turn.
-    recordOwnerSpeakerAnswer("job-after-refusal", 0, AT + 180_000);
     apply(
       store,
       pageFixture({
         turns: [
           {
-            ...fed(0, iso(0), "p-me", "Me", "c1", true),
+            ...fed(0, iso(0), "p-me", "Me", "c1", true, "owner"),
             jobId: "job-after-refusal",
           },
         ],
@@ -536,7 +594,6 @@ test("finality: owner correction after a voice refusal never releases or dispatc
     store.db.close();
     server.close();
     await rm(LEDGER, { force: true });
-    await rm(OWNER_SPEAKER_ANSWERS, { force: true });
   }
 });
 
@@ -547,7 +604,6 @@ test("finality: owner correction after a silent marked-wake end never writes a n
     }),
   });
   const store = voiceStore();
-  await rm(OWNER_SPEAKER_ANSWERS, { force: true });
   try {
     apply(
       store,
@@ -565,7 +621,7 @@ test("finality: owner correction after a silent marked-wake end never writes a n
         ],
         turns: [
           {
-            ...fed(0, iso(0), NONE, NONE, "c-silent", false),
+            ...fed(0, iso(0), NONE, NONE, "c-silent", false, null),
             endAt: iso(4),
             jobId: "job-after-silent",
           },
@@ -579,13 +635,13 @@ test("finality: owner correction after a silent marked-wake end never writes a n
       readTasks().map((t) => [t.ask.instruction.ref, t.ask.after.markedWakeEnd])
     ).toEqual([["wake:job-after-silent", "voiceUnknown"]]);
 
-    // Later the feed updates the turn to owner (even without recordOwnerSpeakerAnswer): finality holds in hear().
+    // Later the feed updates the turn to owner (even if marked recognized): finality holds in hear().
     apply(
       store,
       pageFixture({
         turns: [
           {
-            ...fed(0, iso(0), "p-me", "Me", "c-silent", true),
+            ...fed(0, iso(0), "p-me", "Me", "c-silent", true, "owner"),
             endAt: iso(4),
             jobId: "job-after-silent",
           },
@@ -600,6 +656,5 @@ test("finality: owner correction after a silent marked-wake end never writes a n
     store.db.close();
     server.close();
     await rm(LEDGER, { force: true });
-    await rm(OWNER_SPEAKER_ANSWERS, { force: true });
   }
 });

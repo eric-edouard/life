@@ -119,7 +119,8 @@ Every writer of something the feed carries logs `(kind, ref)` in `change_log`, l
 - Turns carry the live conversation they fall in (`conversationId`): the server's placement is the one rule, the
   phone places nothing by time. A regroup re-sends only the turns whose conversation changed.
 - Turns carry their speaker with `displayName`, the one name every reader gives it (`transcript.ts` `speakerNames`):
-  the person's name, else "Speaker N" in its conversation, as the summaries render it. Text is already without
+  the person's name, else "Speaker N" in its conversation, as the summaries render it, and `basis` (`owner`,
+  `recognized` or `null`, from the turn's effective `speaker_assignments.source`). Text is already without
   dictation and media (`keptWords`, the one hiding rule); empty when all is hidden. A speaker change re-sends the
   conversations it speaks in, with their chapters and turns; audio landing before words already there (late, or sent
   newest first) re-sends its conversation's turns, whose numbers may move.

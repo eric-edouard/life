@@ -144,6 +144,7 @@
       "jobId": "00000000-0000-4000-8000-000000000003",
       "language": "eng",
       "speaker": {
+        "basis": "owner",
         "displayName": "Dave",
         "isOwner": true,
         "label": "speaker_0",
@@ -165,6 +166,7 @@
       "jobId": "00000000-0000-4000-8000-000000000003",
       "language": "eng",
       "speaker": {
+        "basis": "owner",
         "displayName": "Marie-Jo",
         "isOwner": false,
         "label": "speaker_1",

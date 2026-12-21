@@ -7,10 +7,10 @@
         {
           "speaker": {
             "isOwner": true,
-            "match": null,
             "name": "Dave",
-            "state": "named",
-            "voice": "00000000-0000-4000-8000-000000000012"
+            "voice": "00000000-0000-4000-8000-000000000012",
+            "match": null,
+            "state": "named"
           },
           "text": "Remember the plumber.",
           "turnIndex": 0
@@ -18,10 +18,10 @@
         {
           "speaker": {
             "isOwner": false,
-            "match": 0.8,
             "name": "Marie-Jo",
-            "state": "recognized",
-            "voice": "00000000-0000-4000-8000-000000000004"
+            "voice": "00000000-0000-4000-8000-000000000004",
+            "match": 0.8,
+            "state": "recognized"
           },
           "text": "Monday at nine.",
           "turnIndex": 1

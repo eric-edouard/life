@@ -121,6 +121,7 @@ test("turns come with their conversation, and again with a newer seq when revise
     [1, "Monday at nine.", id],
   ]);
   expect(first.turns[0]?.speaker).toEqual({
+    basis: null,
     displayName: "Speaker 1",
     isOwner: false,
     label: "speaker_0",
@@ -519,4 +520,101 @@ test("a pull from nothing gets no re-sends for renames made before it began; an 
   expect(
     (await get(`since=${before}.${before}`)).turns.map((t) => t.turnIndex)
   ).toEqual([0, 1]);
+});
+
+test("feed carries per-turn speaker.basis: recognized vs owner vs null, scoped to accepted rows only", async () => {
+  const { jobId } = conversation();
+  const ownerId = randomUUID();
+  const guestId = randomUUID();
+  env.db.transaction(() => {
+    env.db
+      .insert(people)
+      .values([
+        { id: ownerId, isOwner: true, name: "Me" },
+        { id: guestId, name: "Ana" },
+      ])
+      .run();
+    // Automatic recognition names speaker_0 as owner; speaker_1 starts unnamed.
+    env.db
+      .insert(speakerAssignments)
+      .values({
+        jobId,
+        personId: ownerId,
+        source: "recognized",
+        speakerLabel: "speaker_0",
+        status: "person",
+      })
+      .run();
+  });
+
+  const initial = await get("since=0");
+  expect(
+    initial.turns.map((t) => [t.turnIndex, t.speaker.isOwner, t.speaker.basis])
+  ).toEqual([
+    [0, true, "recognized"],
+    [1, false, null],
+  ]);
+
+  // Rejected (unauthenticated) speaker assignment changes nothing.
+  const rejected = await app.request(
+    `/transcripts/${jobId}/speakers/speaker_1`,
+    {
+      body: JSON.stringify({
+        target: { kind: "person", personId: ownerId },
+        turnIndex: 1,
+      }),
+      headers: { "content-type": "application/json" },
+      method: "PUT",
+    }
+  );
+  expect(rejected.status).toBe(401);
+  expect(
+    (await get("since=0")).turns.map((t) => [
+      t.turnIndex,
+      t.speaker.isOwner,
+      t.speaker.basis,
+    ])
+  ).toEqual([
+    [0, true, "recognized"],
+    [1, false, null],
+  ]);
+
+  // Accepted owner per-turn assignment on turn 1 sets basis="owner" on turn 1 only; turn 0 stays "recognized".
+  const accepted = await app.request(
+    `/transcripts/${jobId}/speakers/speaker_1`,
+    {
+      body: JSON.stringify({
+        target: { kind: "person", personId: ownerId },
+        turnIndex: 1,
+      }),
+      headers: {
+        Authorization: `Bearer ${OWNER_TOKEN}`,
+        "content-type": "application/json",
+      },
+      method: "PUT",
+    }
+  );
+  expect(accepted.status).toBe(200);
+  expect(
+    (await get("since=0")).turns.map((t) => [
+      t.turnIndex,
+      t.speaker.isOwner,
+      t.speaker.basis,
+    ])
+  ).toEqual([
+    [0, true, "recognized"],
+    [1, true, "owner"],
+  ]);
+
+  // Assigning speaker_1 (whole label) to a guest still leaves turn 0 recognized as owner.
+  assign(env.db, {
+    jobId,
+    speakerLabel: "speaker_1",
+    target: { kind: "person", personId: guestId },
+    turnIndex: null,
+  });
+  const afterGuest = await get("since=0");
+  expect(
+    afterGuest.turns.find((t) => t.turnIndex === 0)?.speaker
+  ).toMatchObject({ basis: "recognized", isOwner: true });
 });

@@ -82,6 +82,19 @@ const isCovered = (
   );
 };
 
+/** The turns overlapping the wake interval (`[wake_start_at - 500 ms, wake_end_at + 500 ms]`), else all turns. */
+const wakeTurnsOf = (
+  job: MarkedJob,
+  turns: readonly JobTurn[]
+): readonly JobTurn[] => {
+  const start = Date.parse(job.wake_start_at) - WAKE_TOLERANCE_MS;
+  const end = Date.parse(job.wake_end_at) + WAKE_TOLERANCE_MS;
+  const atWake = turns.filter(
+    (t) => Date.parse(t.at) <= end && Date.parse(t.end ?? t.at) >= start
+  );
+  return atWake.length > 0 ? atWake : turns;
+};
+
 /** Why this marked recording ends silently today, or undefined while it is covered or not settled yet. */
 const endOf = (
   store: Store,
@@ -89,7 +102,7 @@ const endOf = (
   turns: readonly JobTurn[],
   pending: Pending,
   now: number
-): MarkedWakeEnd | undefined => {
+): { wakeTurn?: JobTurn; why: MarkedWakeEnd } | undefined => {
   if (job.state !== "completed" && job.state !== "failed") {
     return undefined;
   }
@@ -100,7 +113,7 @@ const endOf = (
     return undefined;
   }
   if (job.state === "failed") {
-    return "wordsFailed";
+    return { why: "wordsFailed" };
   }
   const latest = Math.max(
     Date.parse(job.wake_end_at) + MIN,
@@ -110,18 +123,16 @@ const endOf = (
   if (now < latest + MARGIN_MS) {
     return undefined;
   }
-  const start = Date.parse(job.wake_start_at) - WAKE_TOLERANCE_MS;
-  const end = Date.parse(job.wake_end_at) + WAKE_TOLERANCE_MS;
-  const atWake = turns.filter(
-    (t) => Date.parse(t.at) <= end && Date.parse(t.end ?? t.at) >= start
-  );
-  const heard = atWake.length > 0 ? atWake : turns;
+  const heard = wakeTurnsOf(job, turns);
   const voices = new Set(heard.map((t) => whose(t)));
   if (voices.size === 0 || voices.has("me")) {
-    return "noRequest";
+    return { wakeTurn: heard[0], why: "noRequest" };
   }
   // Someone the voice server named is not him; a voice it could not name may be his, so Life says it couldn't tell.
-  return voices.has("unknown") ? "voiceUnknown" : "notYou";
+  const unknownTurn = heard.find((t) => whose(t) === "unknown");
+  return unknownTurn
+    ? { wakeTurn: unknownTurn, why: "voiceUnknown" }
+    : { wakeTurn: heard[0], why: "notYou" };
 };
 
 /**
@@ -147,19 +158,29 @@ export const endSilentMarkedWakes = (
         continue;
       }
       const turns = turnsOf(store, job.id);
-      const why = endOf(store, job, turns, pending, now);
-      if (why === undefined) {
+      const ended = endOf(store, job, turns, pending, now);
+      if (ended === undefined) {
         continue;
       }
+      const { wakeTurn, why } = ended;
       ask(
         { at: job.wake_start_at, quote: "", ref },
         {
           agent: AGENT_SERVICE_ID,
           confidence: "none",
           markedWakeEnd: why,
-          // Ids only: the intake drops this end when a real ask of one of them arrives first (a late re-credit).
+          // Ids only: `turnRefs` holds the recording's turns; `wakeTurnRef` pins the exact turn the decision used.
           turnRefs: turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at)),
           wakeStart: job.wake_start_at,
+          ...(wakeTurn
+            ? {
+                wakeTurnRef: turnRef(
+                  wakeTurn.jobId,
+                  wakeTurn.turnIndex,
+                  wakeTurn.at
+                ),
+              }
+            : {}),
         },
         "watch",
         `marked wake ended: ${why}`,

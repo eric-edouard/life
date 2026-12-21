@@ -7,6 +7,8 @@ import type { Store } from "./voice-store";
 /** A recorded turn: where its words are (`readTranscript(jobId)[turnIndex]`), when, and who the voice server says spoke. */
 export interface VoiceTurn {
   at: string;
+  /** How the voice server attributed the speaker: owner answer (`owner`), automatic recognition (`recognized`), or unknown/legacy (`null`). */
+  basis: "owner" | "recognized" | null;
   /** When it ended, and when the feed first brought it; null on a turn stored before 20 Oct. */
   end: string | null;
   jobId: string;
@@ -76,10 +78,15 @@ export const isVoiceRefusalAsk = (
   return false;
 };
 
+const MARKED_WAKE_TURN_TOLERANCE_MS = 500;
+
 /**
- * Recovers `{ jobId, turnIndex, at }[]` from a voice-refusal ledger ask: prefers exact `after.turnRefs`
- * (always present on silent marked-wake ends and new refusals), else recovers the first turn from
- * `instruction.ref` (`span.ref`) via `parseTurnRef`.
+ * Recovers `{ jobId, turnIndex, at }[]` from a voice-refusal ledger ask:
+ * - On a silent `voiceUnknown` marked-wake end: prefers explicit `after.wakeTurnRef` (the exact unidentified wake turn
+ *   the decision used); on historical ends without `wakeTurnRef`, filters `after.turnRefs` to turns at/after
+ *   `wakeStart - 500 ms` so earlier guest turns in the recording are not exposed.
+ * - On an ordinary refusal: prefers exact `after.turnRefs`, else recovers the first turn from `instruction.ref`
+ *   (`span.ref`) via `parseTurnRef`.
  */
 export const voiceRefusalTurnRefsOf = (
   a: LedgerEntry
@@ -93,6 +100,40 @@ export const voiceRefusalTurnRefsOf = (
     const bare = parseTurnRef(ref);
     return bare ? { ...bare, at: fallbackAt } : null;
   };
+  if (a.after.markedWakeEnd !== undefined) {
+    if (typeof a.after.wakeTurnRef === "string") {
+      const wake = fromRef(a.after.wakeTurnRef);
+      if (wake) {
+        return [wake];
+      }
+    }
+    if (Array.isArray(a.after.turnRefs)) {
+      const exact = a.after.turnRefs.flatMap((ref) => {
+        if (typeof ref !== "string") {
+          return [];
+        }
+        const parsed = fromRef(ref);
+        return parsed ? [parsed] : [];
+      });
+      if (exact.length > 0) {
+        const wakeStartMs =
+          typeof a.after.wakeStart === "string"
+            ? Date.parse(a.after.wakeStart)
+            : Number.NaN;
+        if (Number.isFinite(wakeStartMs)) {
+          const atOrAfter = exact.filter(
+            (t) =>
+              Date.parse(t.at) >= wakeStartMs - MARKED_WAKE_TURN_TOLERANCE_MS
+          );
+          if (atOrAfter.length > 0) {
+            return atOrAfter;
+          }
+        }
+        return exact;
+      }
+    }
+    return [];
+  }
   if (Array.isArray(a.after.turnRefs)) {
     const exact = a.after.turnRefs.flatMap((ref) => {
       if (typeof ref !== "string") {
@@ -110,6 +151,23 @@ export const voiceRefusalTurnRefsOf = (
   return first ? [first] : [];
 };
 
+/**
+ * The single turn ref (`{ jobId, turnIndex }`) a refused spoken entry offers for "That was me":
+ * explicit `after.wakeTurnRef` when recorded, else the first turn recovered by `voiceRefusalTurnRefsOf`.
+ */
+export const voiceRefusalWakeTurnOf = (
+  a: LedgerEntry
+): { jobId: string; turnIndex: number } | undefined => {
+  if (typeof a.after.wakeTurnRef === "string") {
+    const parsed = parseTurnRef(a.after.wakeTurnRef);
+    if (parsed) {
+      return parsed;
+    }
+  }
+  const first = voiceRefusalTurnRefsOf(a)[0];
+  return first ? { jobId: first.jobId, turnIndex: first.turnIndex } : undefined;
+};
+
 export const nameOf = (
   personId: string | null,
   personName: string | null,
@@ -124,6 +182,7 @@ export interface VoiceTurnRow {
   person_id: string | null;
   person_name: string | null;
   seen_at: string | null;
+  speaker_basis?: string | null;
   start_at: string;
   turn_index: number;
 }
@@ -274,6 +333,10 @@ export function whose(t: VoiceTurn): "me" | "unknown" | "other" {
 
 export const voiceTurnOf = (t: VoiceTurnRow, byId: Map<string, string>) => ({
   at: t.start_at,
+  basis:
+    t.speaker_basis === "owner" || t.speaker_basis === "recognized"
+      ? t.speaker_basis
+      : null,
   end: t.end_at,
   jobId: t.job_id,
   name: nameOf(t.person_id, t.person_name, byId),

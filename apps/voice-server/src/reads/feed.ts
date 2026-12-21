@@ -325,6 +325,7 @@ function loadFeedTurns(
         jobId: t.jobId,
         language: t.language,
         speaker: {
+          basis: person ? (speaker?.source ?? null) : null,
           displayName: displayName(person, voices, t),
           isOwner: person?.id === ownerPersonId,
           label: t.speakerLabel,

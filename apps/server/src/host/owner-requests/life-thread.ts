@@ -68,7 +68,7 @@ import { threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone, zoneAt } from "../../memory/time/zone-store";
 import {
   isVoiceRefusalAsk,
-  voiceRefusalTurnRefsOf,
+  voiceRefusalWakeTurnOf,
 } from "../../sources/voice-server/voice-turns";
 import type { UsageStatusContext } from "../../wire/main-session-wire";
 import {
@@ -234,7 +234,7 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
     if (asks.has(a.id) || a.via !== "watch") continue;
     const start = a.after.wakeStart;
     const refused = isVoiceRefusalAsk(a, { includeContinuations: true })
-      ? voiceRefusalTurnRefsOf(a)[0]
+      ? voiceRefusalWakeTurnOf(a)
       : undefined;
     asks.set(a.id, {
       isPress: a.after.trigger === "press",

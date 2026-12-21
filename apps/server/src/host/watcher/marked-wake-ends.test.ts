@@ -237,3 +237,49 @@ test("after the hearing drops a marked wake (another voice, a misheard name), th
   expect(guestEnd?.after.markedWakeEnd).toBe("voiceUnknown");
   expect(JSON.stringify(guestEnd)).not.toMatch(/on tonight/u);
 });
+
+test("a guest turn before an unidentified wake is never stored as wakeTurnRef", () => {
+  n += 1;
+  const job = `job-guest-first-${n}`;
+  const conv = `c-guest-first-${n}`;
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation(conv)],
+      jobs: [
+        {
+          captureEnd: iso(20),
+          captureStart: iso(0),
+          endedOnSilence: true,
+          id: job,
+          state: "completed",
+          wakeRange: { end: iso(12), start: iso(10) },
+        },
+      ],
+      turns: [
+        // Turn 0: guest speaking BEFORE the wake at 10 s.
+        {
+          ...fed(0, iso(0), "p-ana", "Ana", conv, false),
+          endAt: iso(5),
+          jobId: job,
+        },
+        // Turn 1: unidentified speaker AT the wake at 10 s.
+        {
+          ...fed(1, iso(10), NONE, NONE, conv, false),
+          endAt: iso(14),
+          jobId: job,
+        },
+      ],
+    }),
+    iso(15)
+  );
+  endSilentMarkedWakes(store, new Map(), LATER);
+  const a = readAskForRef(`wake:${job}`);
+  expect(a?.after.markedWakeEnd).toBe("voiceUnknown");
+  expect(a?.after.wakeTurnRef).toBe(turnRef(job, 1, iso(10)));
+  expect(a?.after.turnRefs).toEqual([
+    turnRef(job, 0, iso(0)),
+    turnRef(job, 1, iso(10)),
+  ]);
+});

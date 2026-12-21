@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { recordOwnerSpeakerAnswer } from "./owner-speaker-answers";
 import type { Write } from "./voice-server-call";
 import { writeVoiceServer } from "./voice-server-call";
 
@@ -110,15 +109,6 @@ export async function forward(kind: string, a: Fix) {
   const missing = f.needs.filter((k) => a[k] === undefined);
   if (missing.length > 0) {
     throw new Error(`${kind} needs: ${missing.join(", ")}`);
-  }
-  if (
-    kind === "speaker" &&
-    a.jobId !== undefined &&
-    a.jobId !== "" &&
-    !(a.to !== undefined && SPECIAL.has(a.to))
-  ) {
-    // Arm the finality guard before sending so a fast feed update never releases a held wake.
-    recordOwnerSpeakerAnswer(a.jobId, a.turnIndex);
   }
   return await writeVoiceServer(f.request(a));
 }

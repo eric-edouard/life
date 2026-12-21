@@ -46,6 +46,15 @@ export function openStore(dir = WATCH) {
       if (!jobCols.has("wake_end_at")) {
         db.run("alter table transcription_jobs add column wake_end_at text");
       }
+      const turnCols = new Set(
+        db
+          .query<{ name: string }, []>("pragma table_info(turns)")
+          .all()
+          .map((c) => c.name)
+      );
+      if (!turnCols.has("speaker_basis")) {
+        db.run("alter table turns add column speaker_basis text");
+      }
       return;
     }
     // seen_at belongs to Life, not the feed; retain it until the replay finishes, including across restarts.
@@ -75,6 +84,7 @@ export function openStore(dir = WATCH) {
       create table turns (
         job_id text not null, turn_index integer not null, conversation_id text not null, start_at text not null,
         person_id text, person_name text, is_owner integer not null default 0, end_at text, seen_at text,
+        speaker_basis text,
         primary key (job_id, turn_index));
       create table transcription_jobs (id text primary key, ended_on_silence integer,
         state text, source_id text, first_page integer, last_page integer, capture_start text, capture_end text,

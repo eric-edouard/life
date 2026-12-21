@@ -256,6 +256,12 @@ const Feed = z
           jobId: z.uuid(),
           language: z.string(),
           speaker: z.object({
+            basis: z
+              .enum(["owner", "recognized"])
+              .nullable()
+              .describe(
+                "How the turn's person was attributed: an owner answer (`owner`), automatic recognition (`recognized`), or unnamed (`null`)"
+              ),
             displayName: z
               .string()
               .describe(

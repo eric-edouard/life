@@ -5,7 +5,6 @@ import { z } from "zod";
 import { DAY } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { recordOwnerSpeakerAnswer } from "./owner-speaker-answers";
 import {
   call,
   voiceServerMissing,
@@ -427,11 +426,6 @@ export async function answerNamingQueue(
     | { kind: "assign"; personId: string }
     | { kind: "stranger" | "media" | "not_relevant" }
 ) {
-  if (answer.kind === "confirm" || answer.kind === "assign") {
-    for (const v of voices) {
-      recordOwnerSpeakerAnswer(v.jobId);
-    }
-  }
   const done = await writeVoiceServer({
     body: { answer, voices },
     method: "POST",

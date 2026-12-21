@@ -105,15 +105,19 @@ describe("missedWakeTurnsOf", () => {
         },
         "marked wake ended: voiceUnknown"
       ),
-      // Unsuperseded silent voiceUnknown end -> kept.
+      // Unsuperseded silent voiceUnknown end with an earlier guest turn -> only the wake turn (turn 2) is kept.
       makeAsk(
         "wake:job-silent",
         tSilent,
         {
           confidence: "none",
           markedWakeEnd: "voiceUnknown",
-          turnRefs: [turnRef("job-silent", 2, tSilent)],
+          turnRefs: [
+            turnRef("job-silent", 0, ago(5 * DAY + 10_000)),
+            turnRef("job-silent", 2, tSilent),
+          ],
           wakeStart: tSilent,
+          wakeTurnRef: turnRef("job-silent", 2, tSilent),
         },
         "marked wake ended: voiceUnknown"
       ),
