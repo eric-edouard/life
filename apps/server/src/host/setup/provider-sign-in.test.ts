@@ -5,6 +5,7 @@ import { cliEnv } from "../../core/cli-env";
 import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
 import { claudeEnvOf } from "../../models/runtime-auth";
+import { hostPlatform } from "../platform/host-platform";
 import {
   authUrlOf,
   challengeOf,
@@ -175,6 +176,61 @@ test("cliEnv and claudeEnvOf preserve CLAUDE_CODE_GIT_BASH_PATH with spaces for 
     } else {
       process.env.CLAUDE_CODE_GIT_BASH_PATH = prev;
     }
+  }
+});
+
+test("signInClaude drains stdout before returning ok when login exits right after emitting the Windows auth URL", async (): Promise<void> => {
+  const proc = await import("../../core/proc");
+  const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
+  let statusCalls = 0;
+  const auth = spyOn(proc, "exec").mockImplementation(() => {
+    statusCalls += 1;
+    return Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout:
+        statusCalls === 1
+          ? '{"loggedIn":false}'
+          : '{"loggedIn":true,"authMethod":"claude.ai"}',
+      timedOut: false,
+    });
+  });
+  const url = `https://claude.ai/oauth/authorize?${"a".repeat(48)}`;
+  const realSpawn = Bun.spawn;
+  const prevWindows = hostPlatform.windows;
+  const prevCaught = hostPlatform.isClaudePageCaught;
+  hostPlatform.windows = true;
+  hostPlatform.isClaudePageCaught = false;
+  Reflect.set(Bun, "spawn", () => ({
+    exitCode: 0,
+    exited: Promise.resolve(0),
+    kill: (): undefined => undefined,
+    stderr: new Response("").body,
+    stdout: new ReadableStream<Uint8Array>({
+      async start(controller): Promise<void> {
+        for (let i = 0; i < 4; i++) {
+          await Promise.resolve();
+        }
+        controller.enqueue(new TextEncoder().encode(`${url}\r\n`));
+        controller.close();
+      },
+    }),
+  }));
+  const opened: string[] = [];
+  try {
+    expect(
+      await signInClaude(new AbortController().signal, (page): void => {
+        opened.push(page);
+      })
+    ).toStrictEqual({ ok: true });
+    expect(opened).toStrictEqual([url]);
+  } finally {
+    hostPlatform.windows = prevWindows;
+    hostPlatform.isClaudePageCaught = prevCaught;
+    Reflect.set(Bun, "spawn", realSpawn);
+    auth.mockRestore();
+    program.mockRestore();
   }
 });
 

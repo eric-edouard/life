@@ -366,6 +366,9 @@ export async function signInClaude(
       if (signal.aborted) {
         return { ok: false };
       }
+      if (login.exitCode !== null) {
+        await drained;
+      }
       handOn();
       if (
         (login.exitCode !== null || waited % STATUS_STEP === 0) &&
@@ -374,7 +377,6 @@ export async function signInClaude(
         return { ok: true };
       }
       if (login.exitCode !== null) {
-        await drained;
         return {
           ok: false,
           error:

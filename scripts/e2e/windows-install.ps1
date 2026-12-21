@@ -146,12 +146,21 @@ process.exit(0);
       # Strip bundledGitCmd back out so `life.exe` itself (not this script) must supply Git + CLAUDE_CODE_GIT_BASH_PATH.
       $env:PATH = $cleanPath
       Remove-Item Env:CLAUDE_CODE_GIT_BASH_PATH -ErrorAction SilentlyContinue
+      # life.exe is compiled with --windows-hide-console (GUI subsystem), so its streams go through files and wait explicitly.
       $lifeInSpaces = Join-Path $spaceJunction 'life.exe'
-      $signInOut = & $lifeInSpaces sign-in claude 2>&1
-      $signInCode = $LASTEXITCODE
-      $signInText = ($signInOut | Out-String)
-      if ($signInCode -ne 0 -or $signInText -notmatch 'open: https://claude\.ai/oauth/authorize\?a{48}') {
-        throw "Compiled life.exe sign-in claude failed (exit $signInCode): $signInText"
+      $signInOutFile = Join-Path $probeRoot 'sign-in.out'
+      $signInErrFile = Join-Path $probeRoot 'sign-in.err'
+      $signInRun = Start-Process -FilePath $lifeInSpaces -ArgumentList @('sign-in', 'claude') -RedirectStandardOutput $signInOutFile -RedirectStandardError $signInErrFile -PassThru
+      $null = $signInRun.Handle
+      if (-not $signInRun.WaitForExit(120000)) {
+        $signInRun.Kill($true)
+        throw 'Compiled life.exe sign-in claude timed out'
+      }
+      $signInCode = $signInRun.ExitCode
+      $signInStdout = if (Test-Path -LiteralPath $signInOutFile) { Get-Content -LiteralPath $signInOutFile -Raw } else { '' }
+      $signInStderr = if (Test-Path -LiteralPath $signInErrFile) { Get-Content -LiteralPath $signInErrFile -Raw } else { '' }
+      if ($signInCode -ne 0 -or $signInStdout -notmatch 'open: https://claude\.ai/oauth/authorize\?a{48}') {
+        throw "Compiled life.exe sign-in claude failed (exit $signInCode): stdout=[$signInStdout] stderr=[$signInStderr]"
       }
       Write-Host "Compiled life.exe sign-in claude reached authentication with bundled Git Bash from space-containing path"
     } finally {
