@@ -1,5 +1,6 @@
 import { UNLINKED } from "../../core/agent-acts";
 import { FILE_TOOLS } from "../../core/agent-tool-wire";
+import { isOtherOpenRouterModel } from "../../core/model-selection";
 // The send guard: what an agent of his own Life may not send by itself (his word of 20 Nov 2026: "yes you can add it":
 // the tools that put words in front of another person in his name, outside a card, are refused; everything else keeps
 // full power). Pure: the rules over one tool call and the facts its row passes (`SendFacts`), and `agentActOf`, what a
@@ -205,6 +206,9 @@ function t3RefusalOf(c: GuardedCall, f: SendFacts) {
     });
   }
   if (c.tool_name.endsWith("delegate_task")) {
+    const model = fieldOf(targetOf(c.tool_input), "model");
+    if (typeof model === "string" && isOtherOpenRouterModel(model.trim()))
+      return "OpenRouter uses DeepSeek Flash.";
     return isElsewhere(c.tool_input)
       ? "A delegated task runs on this Mac only: leave out `target.environmentId`."
       : undefined;

@@ -2024,7 +2024,7 @@
       "default": "claude",
       "info": {
         "default": "Claude, matching Life's primary setup.",
-        "effect": "Changing this affects future memory work. Your choice for Ask Life and other agents stays the same.",
+        "effect": "OpenRouter is recommended for memory to protect your subscription. It uses separately billed credits and is optional. Ask Life and other agents keep their own accounts.",
         "note": "Your selected provider reads the content from your enabled sources.",
         "title": "Memory provider",
         "what": "The AI service Life uses to build your memory from the sources you turn on."
@@ -2041,32 +2041,62 @@
       "value": "claude"
     },
     {
+      "control": {
+        "kind": "stepper",
+        "max": 100,
+        "min": 0
+      },
+      "default": 75,
+      "info": {
+        "default": "75% used.",
+        "effect": "Lower it to leave more room for questions. If usage is unknown, history keeps moving in small batches.",
+        "note": "This cannot guarantee remaining quota. OpenRouter credits and the monthly spending limit are separate.",
+        "title": "Subscription usage",
+        "what": "When measured usage passes this percentage, Life gives your questions priority over history and routine work."
+      },
+      "isChanged": false,
+      "key": "subscriptionReservePercent",
+      "label": "Pause background work above",
+      "section": "ai",
+      "unit": {
+        "isBefore": false,
+        "word": "%"
+      },
+      "value": 75
+    },
+    {
       "choices": [
         {
-          "label": "Flash 1214 (default)",
+          "label": "Automatic",
           "value": null
         },
         {
-          "label": "Auto-latest Flash",
-          "value": "~deepseek/deepseek-flash-latest"
+          "label": "Economy",
+          "value": "fast"
+        },
+        {
+          "label": "Balanced",
+          "value": "main"
+        },
+        {
+          "label": "Frontier",
+          "value": "deep"
         }
       ],
       "control": {
         "kind": "pills"
       },
       "default": null,
-      "hasLiveDefault": true,
       "info": {
-        "default": "DeepSeek V4.1 Flash 1214.",
-        "effect": "Changes future memory steps and new agent sessions. Eval judge stays pinned to the baseline model.",
-        "note": "Only zero-data-retention models with 1M context, image input, and reasoning appear here.",
-        "title": "OpenRouter model",
-        "what": "Which zero-retention DeepSeek model OpenRouter runs for memory and interactive agents."
+        "default": "Automatic keeps each task on its proven setting.",
+        "effect": "Claude uses Haiku, Sonnet or Opus. ChatGPT uses your installed memory model with low, medium or high effort.",
+        "note": "OpenRouter uses DeepSeek Flash. This choice leaves your conversations and evaluation model alone.",
+        "title": "Subscription memory",
+        "what": "Pick the model or reasoning level for memory and history on your subscriptions."
       },
       "isChanged": false,
-      "key": "openrouter.model",
-      "label": "OpenRouter model",
-      "rules": ["leaves"],
+      "key": "memoryTier",
+      "label": "Subscription memory",
       "section": "ai",
       "value": null
     },
@@ -2674,54 +2704,7 @@
       "control": {
         "editor": {
           "items": {
-            "fields": [
-              {
-                "editor": {
-                  "kind": "text"
-                },
-                "key": "model",
-                "label": "Model",
-                "required": false
-              },
-              {
-                "editor": {
-                  "items": {
-                    "fields": [
-                      {
-                        "editor": {
-                          "kind": "text"
-                        },
-                        "key": "id",
-                        "label": "Id",
-                        "required": true
-                      },
-                      {
-                        "editor": {
-                          "kind": "union",
-                          "variants": [
-                            {
-                              "kind": "text"
-                            },
-                            {
-                              "kind": "boolean"
-                            }
-                          ]
-                        },
-                        "key": "value",
-                        "label": "Value",
-                        "required": true
-                      }
-                    ],
-                    "kind": "object"
-                  },
-                  "kind": "list"
-                },
-                "key": "options",
-                "label": "Options",
-                "required": false
-              }
-            ],
-            "kind": "object"
+            "kind": "text"
           },
           "kind": "map"
         },

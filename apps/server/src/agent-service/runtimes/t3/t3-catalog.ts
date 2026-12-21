@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AgentChoices } from "../../../agent-service-reads/agent-choices";
 import { clock, MIN, realTime } from "../../../core/clock";
 import { writeJson } from "../../../core/files";
+import { isOtherOpenRouterModel } from "../../../core/model-selection";
 import type {
   ModelSelection,
   SelectionOption,
@@ -325,12 +326,14 @@ function catalogOf(config: T3Config) {
       displayName: p.displayName,
       driver: p.driver,
       instanceId: p.instanceId,
-      models: p.models.map((m) => ({
-        isDefault: m.isDefault === true,
-        name: m.name,
-        options: descriptorsOf(m, config.modelCapabilityProfiles),
-        slug: m.slug,
-      })),
+      models: p.models
+        .filter((m) => !isOtherOpenRouterModel(m.slug))
+        .map((m) => ({
+          isDefault: m.isDefault === true,
+          name: m.name,
+          options: descriptorsOf(m, config.modelCapabilityProfiles),
+          slug: m.slug,
+        })),
     }));
 }
 export type T3Catalog = Awaited<ReturnType<typeof readT3Catalog>>;
@@ -410,7 +413,8 @@ function resolveCatalogModel(
 ): T3Catalog[number]["models"][number] {
   const model =
     named === null
-      ? (instance.models.find((m) => m.isDefault) ?? instance.models[0])
+      ? (instance.models.find((m) => m.isDefault) ??
+        (instance.driver === "pi" ? undefined : instance.models[0]))
       : instance.models.find((m) => m.slug === named);
   if (model === undefined) {
     throw new SelectionRefused(

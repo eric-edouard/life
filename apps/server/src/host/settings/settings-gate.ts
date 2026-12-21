@@ -520,20 +520,13 @@ function readProfile() {
 type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay>;
 
 const loadOpenRouterOverlay = async (
-  defs: readonly SettingDefinition[],
   current: Settings
 ): Promise<OpenRouterOverlay> => {
   const catalog = await readOpenRouterCatalog();
-  const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
-  if (catalog) {
-    await ensureModelEndpoints(activeModel, catalog);
-  }
-  const modelDef = defs.find((d): boolean => d.key === "openrouter.model");
+  if (catalog) await ensureModelEndpoints(DEFAULT_OPENROUTER_MODEL, catalog);
   return openRouterSettingOverlay(
-    current.openrouter?.model,
     current.openrouter?.speed ?? "balanced",
-    catalog,
-    modelDef?.default
+    catalog
   );
 };
 
@@ -544,10 +537,10 @@ const readOpenRouterOverlay = (
   const isOpenRouterActive =
     current.engine === "openrouter" || current.backfillEngine === "openrouter";
   const hasOpenRouterRow = defs.some(
-    (d): boolean => d.key === "openrouter.model" || d.key === "openrouter.speed"
+    (d): boolean => d.key === "openrouter.speed"
   );
   return isOpenRouterActive && hasOpenRouterRow
-    ? loadOpenRouterOverlay(defs, current)
+    ? loadOpenRouterOverlay(current)
     : undefined;
 };
 
@@ -581,9 +574,6 @@ const overlayRowOf = (
       }[]
     | undefined;
 } => {
-  if (overlay && d.key === "openrouter.model") {
-    return { caption: overlay.modelCaption, choices: overlay.modelChoices };
-  }
   if (overlay && d.key === "openrouter.speed") {
     return { caption: overlay.speedCaption, choices: d.choices };
   }

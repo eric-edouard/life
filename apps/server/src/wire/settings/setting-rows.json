@@ -1011,7 +1011,7 @@
     "info": {
       "title": "Memory provider",
       "what": "The AI service Life uses to build your memory from the sources you turn on.",
-      "effect": "Changing this affects future memory work. Your choice for Ask Life and other agents stays the same.",
+      "effect": "OpenRouter is recommended for memory to protect your subscription. It uses separately billed credits and is optional. Ask Life and other agents keep their own accounts.",
       "default": "Claude, matching Life's primary setup.",
       "note": "Your selected provider reads the content from your enabled sources."
     },
@@ -1019,29 +1019,36 @@
     "macStep": "ai"
   },
   {
-    "key": "openrouter.model",
-    "label": "OpenRouter model",
+    "key": "subscriptionReservePercent",
+    "label": "Pause background work above",
+    "section": "ai",
+    "default": 75,
+    "unit": { "isBefore": false, "word": "%" },
+    "info": {
+      "title": "Subscription usage",
+      "what": "When measured usage passes this percentage, Life gives your questions priority over history and routine work.",
+      "effect": "Lower it to leave more room for questions. If usage is unknown, history keeps moving in small batches.",
+      "default": "75% used.",
+      "note": "This cannot guarantee remaining quota. OpenRouter credits and the monthly spending limit are separate."
+    }
+  },
+  {
+    "key": "memoryTier",
+    "label": "Subscription memory",
     "section": "ai",
     "choices": [
-      {
-        "label": "Flash 1214 (default)",
-        "value": null
-      },
-      {
-        "label": "Auto-latest Flash",
-        "value": "~deepseek/deepseek-flash-latest"
-      }
+      { "label": "Automatic", "value": null },
+      { "label": "Economy", "value": "fast" },
+      { "label": "Balanced", "value": "main" },
+      { "label": "Frontier", "value": "deep" }
     ],
-    "rules": ["leaves"],
     "info": {
-      "title": "OpenRouter model",
-      "what": "Which zero-retention DeepSeek model OpenRouter runs for memory and interactive agents.",
-      "effect": "Changes future memory steps and new agent sessions. Eval judge stays pinned to the baseline model.",
-      "default": "DeepSeek V4.1 Flash 1214.",
-      "note": "Only zero-data-retention models with 1M context, image input, and reasoning appear here."
-    },
-    "default": null,
-    "hasLiveDefault": true
+      "title": "Subscription memory",
+      "what": "Pick the model or reasoning level for memory and history on your subscriptions.",
+      "effect": "Claude uses Haiku, Sonnet or Opus. ChatGPT uses your installed memory model with low, medium or high effort.",
+      "default": "Automatic keeps each task on its proven setting.",
+      "note": "OpenRouter uses DeepSeek Flash. This choice leaves your conversations and evaluation model alone."
+    }
   },
   {
     "key": "openrouter.speed",

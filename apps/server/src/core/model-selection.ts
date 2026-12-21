@@ -1,5 +1,20 @@
 import { z } from "zod";
 
+import { OPENROUTER_DEEPSEEK } from "./prices";
+
+export const FLASH_MODEL = OPENROUTER_DEEPSEEK.slice("openrouter:".length);
+export const PI_FLASH = `openrouter/${FLASH_MODEL}`;
+export const isOtherOpenRouterModel = (id: string) =>
+  id.startsWith("openrouter/") && id !== PI_FLASH;
+export const SelectedModel = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(
+    (id) => !isOtherOpenRouterModel(id),
+    "OpenRouter uses DeepSeek Flash."
+  );
+
 // What an agent runs on, as T3 names it (`ModelSelection`, T3's `contracts/src/modelSelection.ts`): one of T3's provider
 // instances, a model it offers and that model's options. Life names no provider: an instance, its models and their
 // options come from T3's live catalog (`readT3Catalog`, `agent-service/runtimes/t3/t3-catalog.ts`).
@@ -20,7 +35,7 @@ export const InstanceId = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/u);
 export const ModelSelection = z
   .object({
     instanceId: InstanceId,
-    model: z.string().trim().min(1),
+    model: SelectedModel,
     options: z.array(SelectionOption).optional(),
   })
   .strict();
@@ -37,7 +52,7 @@ export interface AgentSelection {
 
 /** His selection setting: T3's, its model left out to take the instance's default model. */
 export const SettingSelection = ModelSelection.extend({
-  model: z.string().trim().min(1).optional(),
+  model: SelectedModel.optional(),
 });
 
 /** One key per selection, so two read as the same choice only when instance, model and options all match. */

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { existsSync, readFileSync, copyFileSync, constants } from "node:fs";
+import { dirname, isAbsolute, join } from "node:path";
 
 import { z } from "zod";
 
@@ -11,6 +11,9 @@ import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
 import {
   InstanceId,
+  SelectedModel,
+  PI_FLASH,
+  isOtherOpenRouterModel,
   SelectionOption,
   SettingSelection,
 } from "./model-selection";
@@ -209,7 +212,7 @@ export const Settings = z
             InstanceId,
             z
               .object({
-                model: z.string().trim().min(1).optional(),
+                model: SelectedModel.optional(),
                 options: z.array(SelectionOption).optional(),
               })
               .strict()
@@ -241,6 +244,10 @@ export const Settings = z
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
     /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
     engine: Engine.optional(),
+    /** The share used above which discretionary subscription work waits. */
+    subscriptionReservePercent: z.number().int().min(0).max(100).optional(),
+    /** Explicit working tier on the isolated subscription runner. Judges and metered routes stay fixed. */
+    memoryTier: z.enum(["fast", "main", "deep"]).optional(),
     /** GitHub's historical read allowlist (owner/name): only these archived repositories remain readable. */
     githubRepos: z
       .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
@@ -282,10 +289,9 @@ export const Settings = z
      * its run key (`host/windows/supervise.ts`). On unless `false`.
      */
     openAtLogin: z.boolean().optional(),
-    /** OpenRouter model and host-routing preferences for memory and interactive `pi` sessions; absent uses defaults. */
+    /** OpenRouter host-routing preferences for memory and interactive `pi` sessions; absent uses defaults. */
     openrouter: z
       .object({
-        model: z.string().regex(OPENROUTER_MODEL_PATTERN).optional(),
         speed: OpenRouterSpeed.optional(),
       })
       .strict()
@@ -466,10 +472,68 @@ export type Settings = z.infer<typeof Settings>;
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
+/** One-time conversion. Only model fields are changed. Reject unrelated invalid data before writing. */
+function convertFlash(raw: unknown) {
+  if (!isObject(raw)) return false;
+  let changed = false;
+  const route = raw.openrouter;
+  if (
+    isObject(route) &&
+    typeof route.model === "string" &&
+    OPENROUTER_MODEL_PATTERN.test(route.model)
+  ) {
+    delete route.model;
+    if (!Object.keys(route).length) delete raw.openrouter;
+    changed = true;
+  }
+  const service = raw.agentService;
+  if (!isObject(service)) return changed;
+  const values = (v: unknown) => (isObject(v) ? Object.values(v) : []);
+  for (const selection of [
+    service.defaultSelection,
+    ...values(service.instanceDefaults),
+    ...values(service.roleSelections),
+    ...values(service.scopes).map((scope) =>
+      isObject(scope) ? scope.selection : undefined
+    ),
+  ]) {
+    if (
+      isObject(selection) &&
+      typeof selection.model === "string" &&
+      isOtherOpenRouterModel(selection.model.trim())
+    ) {
+      selection.model = PI_FLASH;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+const rawSettings = (path: string): unknown =>
+  existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
+
+/** A missing file is every default. A corrupt file stops the reader. */
 export function readSettings(path = SETTINGS): Settings {
-  const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf-8")) : {};
-  return Settings.parse(raw);
+  const raw = rawSettings(path);
+  if (!convertFlash(raw)) return Settings.parse(raw);
+  return withSyncLock(join(dirname(path), "settings.lock"), () =>
+    readLockedSettings(path)
+  );
+}
+
+function readLockedSettings(path: string) {
+  const raw = rawSettings(path);
+  const changed = convertFlash(raw);
+  const parsed = Settings.parse(raw);
+  if (changed) {
+    copyFileSync(
+      path,
+      `${path}.before-flash-${crypto.randomUUID()}`,
+      constants.COPYFILE_EXCL
+    );
+    writeSettings(path, raw);
+  }
+  return parsed;
 }
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
@@ -525,7 +589,7 @@ export function setSettings(
     join(LIFE_STATE_DIR, "settings.lock"),
     () => {
       // Read afresh under the write lock, independently of this process's cache.
-      const now = readSettings();
+      const now = readLockedSettings(SETTINGS);
       const next = Settings.parse(
         Object.fromEntries(
           Object.entries({

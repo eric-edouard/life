@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
-import { InstanceId, ModelSelection } from "../core/model-selection";
+import { InstanceId, PI_FLASH, ModelSelection } from "../core/model-selection";
 import { AGENT_CHOICES } from "../core/paths";
 import { UsageWindow } from "../core/usage-window";
 
@@ -177,7 +177,7 @@ const BUILT_IN_SELECTIONS: readonly {
     modelId: "gpt-6.3-astra",
     options: [{ id: "reasoningEffort", value: "medium" }],
   },
-  { driver: "pi", modelId: "openrouter/deepseek/deepseek-v4.1-flash-1214" },
+  { driver: "pi", modelId: PI_FLASH },
 ];
 
 /**

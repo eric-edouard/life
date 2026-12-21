@@ -677,13 +677,10 @@ test("each provider's model and effort by tier", () => {
     "allmodels/deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high"
   );
   expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
-    "openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high"
+    "openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high"
   );
   // The app asks for every key an engine's routes need.
-  expect(engineKeys().openrouter).toEqual([
-    "OPENROUTER_API_KEY",
-    "ALLMODELS_API_KEY",
-  ]);
+  expect(engineKeys().openrouter).toEqual(["OPENROUTER_API_KEY"]);
 });
 
 test("the AI integration's check lists every key its engine takes, each with the page where it is made", async () => {
@@ -703,12 +700,6 @@ test("the AI integration's check lists every key its engine takes, each with the
         name: "OPENROUTER_API_KEY",
         opens: "https://openrouter.ai/settings/keys",
         set: true,
-      },
-      {
-        name: "ALLMODELS_API_KEY",
-        opens: "https://allmodels.io",
-        optional: true,
-        set: false,
       },
     ]);
   } finally {

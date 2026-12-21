@@ -45,19 +45,19 @@ export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 
 /**
  * OpenRouter's model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
- * fp8 hosts OpenRouter lists as keeping no data; then allmodels' abliterated one at high, for what they refuse or fail.
+ * fp8 hosts OpenRouter lists as keeping no data; no fallback to another router on refusal or failure.
  * Episodes and extraction (the deep tier) think at low (his choice of 14 Nov 2026, after a bench of 6 low runs against
  * 3 high: as many true facts held, about half as many wrong facts, about 3 fewer episodes found of 61, about 10% fewer
  * tokens). The fast tier thinks at medium, the working main tier (pages, personas, the exchange reads) at high, and the
  * judge tier at high because it is the yardstick: the stored baselines were graded at high and it moves only on purpose.
  */
-const routed = (effort: string, fallback = "high") =>
-  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort} allmodels:${DEEPSEEK_FLASH}=${fallback}`;
+const routed = (effort: string) =>
+  `${OPENROUTER_DEEPSEEK}@${OPENROUTER_CHEAP_HOSTS}=${effort}`;
 export const OPENROUTER_MODELS: Record<Tier, string> = {
   deep: routed("low"),
   fast: routed("medium"),
   // The gate's call, on his card's way to him: 0.7 to 2 s at none against 4.7 to 15 s at low (16 and 8 calls, 4 Dec 2026).
-  instant: routed("none", "none"),
+  instant: routed("none"),
   judge: routed("high"),
   main: routed("high"),
 };
@@ -150,14 +150,6 @@ export async function creditsNow() {
 
 const CHAT_COMPLETIONS = /\/chat\/completions$/u;
 
-const TIER_EFFORTS: Record<Tier, { effort: string; fallback: string }> = {
-  deep: { effort: "low", fallback: "high" },
-  fast: { effort: "medium", fallback: "high" },
-  instant: { effort: "none", fallback: "none" },
-  judge: { effort: "high", fallback: "high" },
-  main: { effort: "high", fallback: "high" },
-};
-
 interface PiRoute {
   baseUrl: string;
   contextTokens: number;
@@ -174,19 +166,19 @@ export const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
 ): string => {
-  if (tier === "judge" || !(cfg?.model || cfg?.speed)) {
+  if (tier === "judge" || !cfg?.speed) {
     return OPENROUTER_MODELS[tier];
   }
-  const model = cfg.model ?? DEFAULT_OPENROUTER_MODEL;
+  const model = DEFAULT_OPENROUTER_MODEL;
   const speed: OpenRouterSpeed = cfg.speed ?? "balanced";
-  const { effort, fallback } = TIER_EFFORTS[tier];
+  const effort = routesOf(OPENROUTER_MODELS[tier], "openrouter")[0]?.effort;
   const resolved = openRouterHostsOf(model, speed, false);
   // If catalog is warm (non-static), use concrete ZDR hosts now; else defer to async resolution in `askRoutes`.
   const hostSpec =
     resolved && !resolved.isStaticFallback
       ? resolved.hosts.join(",")
       : `${DYNAMIC_OPENROUTER_HOST}:${speed}`;
-  return `openrouter:${model}@${hostSpec}=${effort} allmodels:${DEEPSEEK_FLASH}=${fallback}`;
+  return `openrouter:${model}@${hostSpec}=${effort}`;
 };
 
 const baseOpenRouterRoute = (): {
@@ -210,7 +202,7 @@ export const piRouteOf = (
   cfg: Settings["openrouter"] = settings().openrouter
 ): PiRoute => {
   const base = baseOpenRouterRoute();
-  const model = cfg?.model ?? base.model;
+  const model = base.model;
   const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
   const hosts =
     openRouterHostsOf(model, pref, false)?.hosts ??

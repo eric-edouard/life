@@ -34,11 +34,6 @@ import { claude } from "./providers/claude";
 import { codex } from "./providers/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
-import {
-  DEFAULT_OPENROUTER_MODEL,
-  isFlashModel,
-} from "./providers/openrouter-catalog";
-
 /**
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
  * settings name claude, so no test reaches Codex).
@@ -87,6 +82,13 @@ const EFFORTS = new Set([
 /** Read once at the start of a run, so the engine cannot change halfway through it. */
 export function llmFor(tier: Tier, engine = readEngine()): Llm {
   const p = PROVIDERS[engine];
+  if (
+    (engine === "claude" || engine === "codex") &&
+    tier !== "judge" &&
+    tier !== "instant"
+  ) {
+    tier = settings().memoryTier ?? tier;
+  }
   const model =
     engine === "openrouter" ? openRouterRouteFor(tier) : p.models[tier];
   return llmOverride() ?? { effort: p.effort?.[tier], engine, model };
@@ -192,16 +194,6 @@ export const callsAtOnceOf = (llm: Llm) => PROVIDERS[llm.engine].callsAtOnce;
 /** An engine's label and its terms as an integration, for the integration read. */
 export const providerOf = (engine: Engine) => {
   const { integration, label, pricedAs } = PROVIDERS[engine];
-  if (engine === "openrouter") {
-    const chosen = settings().openrouter?.model;
-    if (
-      chosen &&
-      chosen !== DEFAULT_OPENROUTER_MODEL &&
-      !isFlashModel(chosen)
-    ) {
-      return { integration, label, pricedAs: `openrouter:${chosen}` };
-    }
-  }
   return { integration, label, pricedAs };
 };
 

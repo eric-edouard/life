@@ -114,7 +114,7 @@ describe("openrouter model pattern", (): void => {
 });
 
 describe("openrouter catalog discovery", (): void => {
-  it("filters to 1m zdr image+reasoning models and resolves aliases", async (): Promise<void> => {
+  it("lists only the approved Flash build with 1m context, images and reasoning", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
       const catalog = await readOpenRouterCatalog(mockFetcher);
       if (!catalog) {
@@ -122,9 +122,6 @@ describe("openrouter catalog discovery", (): void => {
       }
       expect(catalog.models.map((entry): string => entry.id)).toStrictEqual([
         "deepseek/deepseek-v4.1-flash-1214",
-        "deepseek/deepseek-v4.1-flash-1017",
-        "deepseek/deepseek-v4-pro-0813",
-        "~deepseek/deepseek-flash-latest",
       ]);
       expect(
         catalog.zdrByModel
@@ -132,7 +129,7 @@ describe("openrouter catalog discovery", (): void => {
           ?.has("bad@host=evil")
       ).toBe(false);
       const eps = await ensureModelEndpoints(
-        "~deepseek/deepseek-flash-latest",
+        DEFAULT_OPENROUTER_MODEL,
         catalog,
         mockFetcher
       );
@@ -149,23 +146,21 @@ describe("openrouter catalog discovery", (): void => {
 describe("openrouter host ranking", (): void => {
   it("ranks balanced, cheapest, and fastest hosts from loaded endpoints", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
-      const catalog = await loadCatalogWithEndpoints(
-        "~deepseek/deepseek-flash-latest"
-      );
+      const catalog = await loadCatalogWithEndpoints(DEFAULT_OPENROUTER_MODEL);
       const balanced = openRouterHostsOf(
-        "~deepseek/deepseek-flash-latest",
+        DEFAULT_OPENROUTER_MODEL,
         "balanced",
         false,
         catalog
       );
       const cheapest = openRouterHostsOf(
-        "~deepseek/deepseek-flash-latest",
+        DEFAULT_OPENROUTER_MODEL,
         "cheapest",
         false,
         catalog
       );
       const fastest = openRouterHostsOf(
-        "~deepseek/deepseek-flash-latest",
+        DEFAULT_OPENROUTER_MODEL,
         "fastest",
         false,
         catalog
@@ -212,55 +207,44 @@ describe("openrouter offline fallback", (): void => {
 });
 
 describe("openrouter settings overlay and routing", (): void => {
-  it("produces unique labels and preserves saved custom model offline", (): void => {
-    const offlineOverlay = openRouterSettingOverlay(
-      "deepseek/deepseek-v4-pro-0813",
-      "balanced",
-      undefined
-    );
+  it("retains the speed setting without offering other models", () => {
     expect(
-      offlineOverlay.modelChoices.some(
-        (choice): boolean => choice.value === "deepseek/deepseek-v4-pro-0813"
-      )
-    ).toBe(true);
-    const labels = offlineOverlay.modelChoices.map(
-      (choice): string => choice.label
-    );
-    expect(new Set(labels).size).toBe(labels.length);
+      Object.keys(openRouterSettingOverlay("balanced", undefined))
+    ).toEqual(["speedCaption"]);
   });
 
   it("formats live host pricing and interactive speed captions", async (): Promise<void> => {
     await withColdClock(async (): Promise<void> => {
       const catalog = await loadCatalogWithEndpoints(DEFAULT_OPENROUTER_MODEL);
-      const liveOverlay = openRouterSettingOverlay(
-        undefined,
-        "balanced",
-        catalog
-      );
-      expect(liveOverlay.modelCaption).toContain("deepinfra/fp8");
-      expect(liveOverlay.modelCaption).toContain("$0.098");
+      const liveOverlay = openRouterSettingOverlay("balanced", catalog);
+      expect(liveOverlay.speedCaption).toContain("deepinfra/fp8");
+      expect(liveOverlay.speedCaption).toContain("$0.098");
       expect(liveOverlay.speedCaption).toContain("modal/fast");
     });
   });
 });
 
 describe("openrouter route resolution", (): void => {
-  it("pins judge and defers cold pro route expansion until live lookup", (): void => {
+  it("pins judge and keeps Flash on every host and effort", (): void => {
     runWithColdClock((): void => {
       expect(
         openRouterRouteFor("judge", {
-          model: "deepseek/deepseek-v4-pro-0813",
           speed: "cheapest",
         })
       ).toBe(OPENROUTER_MODELS.judge);
-      const coldPro = openRouterRouteFor("main", {
-        model: "deepseek/deepseek-v4-pro-0813",
+      const coldFlash = openRouterRouteFor("main", {
         speed: "balanced",
       });
-      expect(coldPro).toContain(
-        "openrouter:deepseek/deepseek-v4-pro-0813@auto:balanced=high"
+      expect(coldFlash).toContain(
+        "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high"
       );
-      expect(coldPro).not.toContain("deepinfra/fp8");
+      expect(coldFlash).not.toContain("deepinfra/fp8");
+      for (const spec of [...Object.values(OPENROUTER_MODELS), coldFlash]) {
+        expect(spec.startsWith(`openrouter:${DEFAULT_OPENROUTER_MODEL}@`)).toBe(
+          true
+        );
+        expect(spec).not.toContain("allmodels");
+      }
       expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
         `openrouter/${OPENROUTER_MODELS.judge}`
       );

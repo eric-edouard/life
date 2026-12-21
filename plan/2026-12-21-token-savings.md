@@ -1,18 +1,18 @@
-# Keep Life responsive on a shared subscription [PAUSED]
+# Keep Life responsive on a shared subscription [IMPLEMENTING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
 Branch: t3/audit-agent-token-usage
 Base: b83978788a
 PRs: none
-Revision: 2, planning complete, implementation outside this request
+Revision: 2, approved for implementation
 Work-Outcome: shared-allowance | performance | product | Life | Memory and agents
 
 ## Decision in brief
 
 Make direct requests the first claim on available capacity. Keep capturing while expensive processing waits. Spend less on routine work and repeated context so deep work can still go deep. A subscription alone must be usable from the first ask. Recommend optional, separately billed OpenRouter for background memory. Never require it.
 
-One coordinated delivery, with independently useful changes in dependency order. This document proposes behavior. It authorizes no model trials, default changes, provider access, migration or release.
+One coordinated delivery, with independently useful changes in dependency order. The owner authorized implementation, Flash-only routing, removal of automatic allmodels fallback, one-time conversion of conflicting choices and up to 12 synthetic trial calls on connected providers. Promotion requires a separate decision.
 
 **Two corrections govern every milestone.** OpenRouter always uses the same DeepSeek Flash model. Only subscriptions need cost tiers. T3 owns provider and model behavior, including updates. Add no parallel catalog, quota reader, fallback router or agent loop in Life. Keep only the isolated memory exceptions below.
 
@@ -140,6 +140,8 @@ If quality or availability drops, revert the affected change, restore the last p
 
 ## Review and next step
 
-One independent review requested a reshape of revision 1 (`3f80dcd3`). Revision 2 names the isolated memory exception and its removal tests, specifies the T3 contract and host read boundary, replaces the proposed 50/70/85 bands with one reserve, and drops the ten-minute unknown-quota throttle. It separates metered work and records the existing fallback decision. The revised proposal has no second review verdict.
+One independent review requested a reshape of revision 1 (`3f80dcd3`). Revision 2 names the isolated memory exception and its removal tests, specifies the T3 contract and host read boundary, replaces the proposed 50/70/85 bands with one reserve, and drops the ten-minute unknown-quota throttle. It separates metered work and records the existing fallback decision. The focused independent recheck passed revision 2.
 
-The requested deliverable is this plan. Implementation is paused. On authorization, start with the account mismatch, first-hour and interrupted-backfill fixtures. Resolve any remaining review and approval requirements before changing behavior.
+At pin 180b54c5 the selection RPC exposes exhaustion only. For the proposed narrow signal, use the driver's successful usage lifetime. Claude supplies a five-minute lifetime. Native Codex has no guaranteed periodic refresh when healthy, so its early signal stays unknown. Remove any patch when upstream selection supplies a trustworthy scoped signal. T3 remains authoritative for backup and exhaustion.
+
+Implementation in progress. Verify the isolated provider choices, first-hour behavior and recovery on the integrated branch.

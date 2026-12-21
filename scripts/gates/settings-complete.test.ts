@@ -85,7 +85,6 @@ const MUST_LEAVE = [
   "engine",
   "githubRepos",
   "mail",
-  "openrouter.model",
   "openrouter.speed",
   "pastCalendar",
   "reposFolder",
