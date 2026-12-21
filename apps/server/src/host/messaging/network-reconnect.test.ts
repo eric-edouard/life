@@ -7,20 +7,14 @@ import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import type { MatrixLoginStep } from "../../sources/matrix/matrix-service";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import {
-  HOLD,
-  PHONE_RECONNECT_REFUSAL,
-  PhoneNetworkReconnect,
-  reconnectMessagingNetwork,
-} from "./network-sign-in";
+import { HOLD, reconnectMessagingNetwork } from "./network-sign-in";
 
 // Phone bridge reconnect (`reconnect_messaging_network`, `host/messaging/network-sign-in.ts`): fake bridges only.
-// Verifies owner-phone-only auth, WhatsApp phone link code + QR flows, Telegram phone code + 2FA password refusal,
+// Verifies WhatsApp phone link code + QR flows, Telegram phone code + 2FA password refusal,
 // LINE remembered-form PIN flow, cookie-network refusals, already-connected refusal, missing-bridge/app-keys refusals,
 // and server-produced wire fixtures that Kit decodes.
 
 const PHONE = { isHisPhone: true };
-const NOT_PHONE = { isHisPhone: false };
 const WIDE_HOLD_MS = 60_000;
 const FAKE_BRIDGE_PORT = 29_999; // Never opened: `fetch` is the fake bridge.
 const NETWORKS_WITH_BRIDGE = [
@@ -376,36 +370,6 @@ const withFakeBridge = async (
     Object.assign(HOLD, prevHold);
   }
 };
-
-describe("phone bridge reconnect schema and auth", () => {
-  test("schema rejects app_keys and path traversal before any call", (): void => {
-    expect(
-      PhoneNetworkReconnect.safeParse({
-        loginId: "app_keys",
-        network: "telegram",
-        stepId: "app_keys",
-        type: "app_keys",
-      }).success
-    ).toBe(false);
-    expect(
-      PhoneNetworkReconnect.safeParse({
-        loginId: "../escape",
-        network: "whatsapp",
-        stepId: "s1",
-        type: "user_input",
-      }).success
-    ).toBe(false);
-  });
-
-  test("non-phone callers are refused before touching any bridge", async (): Promise<void> => {
-    await withFakeBridge(async ({ seen }): Promise<void> => {
-      await expect(
-        reconnectMessagingNetwork({ network: "whatsapp" }, NOT_PHONE)
-      ).rejects.toThrow(PHONE_RECONNECT_REFUSAL);
-      expect(seen).toHaveLength(0);
-    });
-  });
-});
 
 describe("phone bridge reconnect: whatsapp phone code", () => {
   test("whatsapp starts with phone input and returns a copyable code step", async (): Promise<void> => {

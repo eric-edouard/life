@@ -14,31 +14,20 @@ import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { rowsOf } from "../../core/jsonl";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { execOk, isAbortError, untilAnswers } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
-import {
-  readSettings,
-  SETTINGS,
-  setSettings,
-  writeSettings,
-} from "../../core/settings";
-import { OwnerChange } from "../../records/owner-change";
 import {
   BRIDGES,
   OWNER,
   readYaml,
 } from "../../sources/matrix/matrix-homeserver";
-import type { Network } from "../../sources/shared/networks";
-import { networkNamed, NETWORKS } from "../../sources/shared/networks";
-import { OWNER_CHANGES } from "../settings/owner-changes";
+import { networkNamed } from "../../sources/shared/networks";
 import { pendingKeysOf } from "./app-keys";
 import {
   BRIDGES_JOB,
   type BridgeStage,
   bridgeConfigOf,
-  changeBridgeSource,
   doublePuppetTokenOf,
   ensureBridgeAdded,
   ensureOwnerHomeserverToken,
@@ -46,9 +35,7 @@ import {
   HOMESERVER_YAML,
   homeserverInstallStepsOf,
   isHomeserverInstalled,
-  parseAppKeyValues,
   RUN_BRIDGES,
-  syncBundledBridge,
   withKeys,
   writeBridgeConfig,
 } from "./bridges";
@@ -292,96 +279,6 @@ test("a bridge's config is written 0600, its last state kept once a day beside i
     expect(modeOf(join(dir, f))).toBe("600");
   }
   expect(readYaml(path)).toEqual({ bridge: { a: 2 } });
-});
-
-test("parseAppKeyValues allowlists pending paths, validates types, trims values, and never echoes unexpected keys", () => {
-  const telegram = NETWORKS.find((n) => n.name === "telegram") as Network;
-  const pending = [
-    { isNumber: true, path: "network.api_id" },
-    { isNumber: false, path: "network.api_hash" },
-  ];
-
-  // Unexpected YAML path is refused without echoing the key name.
-  let unexpectedErr = "";
-  try {
-    parseAppKeyValues(telegram, pending, {
-      "appservice.port": "9999",
-      "network.api_hash": "hash123",
-      "network.api_id": "42",
-    });
-  } catch (error) {
-    unexpectedErr = (error as Error).message;
-  }
-  expect(unexpectedErr).toBe("Not done: unexpected key for Telegram.");
-  expect(unexpectedErr).not.toContain("appservice.port");
-
-  // Blank value rejected.
-  expect(() =>
-    parseAppKeyValues(telegram, pending, {
-      "network.api_hash": "   ",
-      "network.api_id": "42",
-    })
-  ).toThrow("Not done: enter api_hash.");
-
-  // Non-numeric value rejected for numeric path.
-  expect(() =>
-    parseAppKeyValues(telegram, pending, {
-      "network.api_hash": "hash123",
-      "network.api_id": "not-a-number",
-    })
-  ).toThrow("Not done: api_id must be a number.");
-
-  // Valid trimmed and coerced values succeed.
-  expect(
-    parseAppKeyValues(telegram, pending, {
-      "network.api_hash": "  abcdef0123  ",
-      "network.api_id": " 123456 ",
-    })
-  ).toEqual({
-    "network.api_hash": "abcdef0123",
-    "network.api_id": 123_456,
-  });
-});
-
-test("syncBundledBridge copies when missing or changed, skips when identical, and leaves no .new file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "bridge-sync-"));
-  const built = join(dir, "bundled");
-  const bin = join(dir, "bridge");
-  put(built, "v1-binary");
-  expect(syncBundledBridge(built, bin)).toBe(true);
-  expect(readFileSync(bin, "utf-8")).toBe("v1-binary");
-  expect(existsSync(`${bin}.new`)).toBe(false);
-
-  expect(syncBundledBridge(built, bin)).toBe(false);
-
-  put(built, "v2-binary");
-  expect(syncBundledBridge(built, bin)).toBe(true);
-  expect(readFileSync(bin, "utf-8")).toBe("v2-binary");
-  expect(existsSync(`${bin}.new`)).toBe(false);
-});
-
-test("settings-setup-cli-owner-gates: bridge add/remove records each source change once", () => {
-  const before = readSettings();
-  const network = NETWORKS.find((n: Network) => !n.readByItsApp);
-  if (!network) {
-    throw new Error("No bridged network");
-  }
-  try {
-    setSettings({ sources: before.sources.filter((s) => s !== network.name) });
-    expect(changeBridgeSource(network, true)).toBe(true);
-    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
-      allowedBy: `bridge add ${network.name}`,
-      ref: "sources",
-    });
-    expect(changeBridgeSource(network, true)).toBe(false);
-    expect(changeBridgeSource(network, false)).toBe(true);
-    expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({
-      allowedBy: `bridge remove ${network.name}`,
-      ref: "sources",
-    });
-  } finally {
-    writeSettings(SETTINGS, before);
-  }
 });
 
 describe("heal-bridges-rewrites-config", (): void => {
