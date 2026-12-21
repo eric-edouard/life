@@ -237,6 +237,8 @@ public final class LifeThread {
     private var epoch = 0
     private var currentPairing: (Int, Int) { (generation.current, epoch) }
     private var stopped: Set<UUID> = []
+    /// Active wake starts cancelled locally while offline/unreachable, retried on reconnect until acknowledged.
+    private var pendingWakeCancels: Set<Date> = []
     /// Entries with a call under way: one call each, so a repeat never sends the same ask twice.
     private var flying: Set<UUID> = []
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
@@ -302,6 +304,7 @@ public final class LifeThread {
         epoch += 1
         deletedIDs.removeAll()
         deletedKeys.removeAll()
+        pendingWakeCancels.removeAll()
         heyLife = HeyLifeAsks()
         for key in traces.keys { endTrace(key, .reset) }
         (
@@ -882,14 +885,28 @@ public final class LifeThread {
     }
 
     /// Stops listening and cancels a local "Hey Life" ask before Life has an entry for it, propagating cancellation to
-    /// the host when an active wake was listening or confirming.
+    /// the host when an active wake was listening or confirming (and retrying on reconnect if currently offline).
     public func cancelHeyLife(ask id: UUID) {
         onCancelHeyLife?()
         guard let wakeStart = heyLife.cancel(ask: id) else { return }
-        let pairing = currentPairing
+        pendingWakeCancels.insert(wakeStart)
         Task { [weak self] in
-            guard let self, pairing == self.currentPairing else { return }
-            _ = try? await self.api.askLife(.cancelWake(wakeStart), answerKey: nil) { _ in }
+            await self?.flushWakeCancels()
+        }
+    }
+
+    private func flushWakeCancels() async {
+        let pairing = currentPairing
+        for wakeStart in Array(pendingWakeCancels) {
+            guard pairing == currentPairing else { return }
+            do {
+                _ = try await api.askLife(.cancelWake(wakeStart), answerKey: nil) { _ in }
+                if pairing == currentPairing {
+                    pendingWakeCancels.remove(wakeStart)
+                }
+            } catch {
+                // Keep queued in `pendingWakeCancels` so `sendWaiting` retries on reconnect.
+            }
         }
     }
 
@@ -920,6 +937,7 @@ public final class LifeThread {
 
     /// Resume offline and disconnected asks in order.
     public func sendWaiting(screen: MainSessionScreen) async {
+        await flushWakeCancels()
         let pairing = currentPairing
         guard sendingWaitingPairing.map({ $0 == pairing }) != true else { return }
         sendingWaitingPairing = pairing

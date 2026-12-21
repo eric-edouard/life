@@ -680,7 +680,13 @@ export const MainSessionAsk = MainSessionAskFields.refine(
 )
   .refine(
     (a) =>
-      isAskOf(a) || !(a.phoneChanges || a.wroteAt || a.matter || a.continues),
+      isAskOf(a) ||
+      !(
+        a.phoneChanges ||
+        (a.wroteAt && !(a.stop === true && a.wakeStart !== undefined)) ||
+        a.matter ||
+        a.continues
+      ),
     {
       message:
         "`phoneChanges`, `wroteAt`, `matter` and `continues` go only with `words` or `files`",

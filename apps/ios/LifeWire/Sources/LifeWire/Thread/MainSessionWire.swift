@@ -100,8 +100,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public static let stop = Self(stop: true)
 
     /// Cancels an active "Hey Life" wake on the host so neither a racing verified send nor a later batch upload runs it.
-    public static func cancelWake(_ wakeStart: Date, at: Date = .now) -> Self {
-        Self(stop: true, wakeStart: Self.instant(wakeStart), wroteAt: Self.instant(at))
+    public static func cancelWake(_ wakeStart: Date) -> Self {
+        Self(stop: true, wakeStart: Self.instant(wakeStart))
     }
     public static func react(entry: Int, with: String) -> Self { Self(react: Reaction(entry: entry, with: with)) }
     public static let present = Self()

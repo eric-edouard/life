@@ -333,7 +333,7 @@ export const tappedWakeEntriesSinceOf = (db: Database, sinceIso: string) =>
       },
       [string]
     >(
-      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt, (deleted_at is not null and words = '') as isCancelled from thread_entry where wake_start is not null and asked_at >= ?"
+      "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt, (deleted_at is not null and words = '') as isCancelled from thread_entry where wake_start is not null and asked_at >= ? order by isCancelled desc, id desc"
     )
     .all(sinceIso);
 

@@ -165,10 +165,14 @@ export const cancelWakeEntry = (
     const at = sentAt ?? clock().toISOString();
     const existing = wakeEntryOf(db, wakeStart, at);
     if (existing !== undefined) {
-      return {
-        alreadyAskedKey: readLiveEntryAskKey(db, existing) ?? undefined,
-        id: existing,
-      };
+      const alreadyAskedKey = readLiveEntryAskKey(db, existing) ?? undefined;
+      // Record a cancelled tombstone too when a racing live entry already existed so later batch intake never runs
+      // `laterWordsOf` as a continuation for this cancelled wake.
+      if (alreadyAskedKey !== undefined) {
+        const tombstoneId = insertCancelledWakeEntry(db, { at, wakeStart });
+        return { alreadyAskedKey, id: tombstoneId };
+      }
+      return { id: existing };
     }
     return { id: insertCancelledWakeEntry(db, { at, wakeStart }) };
   })();

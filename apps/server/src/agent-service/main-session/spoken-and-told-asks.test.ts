@@ -2080,4 +2080,71 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       heyLife.mockRestore();
     }
   });
+
+  test("cancelMainSessionWake after a racing verified send still blocks laterWordsOf on batch upload", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = new Date(Date.now() - 10_000).toISOString();
+      const sentAt = new Date(Date.now() - 9_000).toISOString();
+      const cancelAt = new Date(Date.now() - 8_000).toISOString();
+      const laterTurnAt = new Date(Date.now() - 6_000).toISOString();
+
+      // Racing verified send lands first.
+      const pending = askLife(
+        d.s.agentService,
+        {
+          key: "racing-first-key",
+          wakeStart,
+          words: "Hey Life do something",
+          wroteAt: sentAt,
+        },
+        () => {}
+      );
+      await settle();
+
+      // Owner taps Cancel right after: stops the turn and records cancellation.
+      await cancelMainSessionWake(d.s.agentService, wakeStart, cancelAt);
+      await pending;
+
+      // Batch upload arrives with a post-cancel turn in the same span: must NOT run laterWordsOf as a continuation.
+      const beforeCount = d.s.agentService.db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is null"
+        )
+        .get()?.c;
+      n += 1;
+      ask(
+        {
+          at: wakeStart,
+          quote: "Hey Life do something. And more words",
+          ref: `cancel-race-batch-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-cancel-race",
+          turns: [0, 1],
+          turnsSaid: [
+            { at: wakeStart, quote: "Hey Life do something." },
+            { at: laterTurnAt, quote: "And more words" },
+          ],
+          wakeStart,
+        },
+        "watch",
+        "heard its wake"
+      );
+      await d.receive();
+      const afterCount = d.s.agentService.db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is null"
+        )
+        .get()?.c;
+      expect(afterCount).toBe(beforeCount);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
 });
