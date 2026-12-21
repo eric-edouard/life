@@ -246,3 +246,123 @@ test("an unknown voice after an interjection holds the ask for naming instead of
     await rm(LEDGER, { force: true });
   }
 });
+
+// Review of #4345: a back-and-forth must not keep his ask open for ever (a 10-minute, 61-turn span).
+test("a long alternating chat ends his ask 15 s after his last turn before the first interjection", () => {
+  const chat = [turn(0, "me", "Hey Life, remind me to call the bank", 2)];
+  for (let s = 3; s < 600; s += 4) {
+    chat.push(turn(s, s % 8 === 3 ? "other" : "me", `line at ${s}`, 1));
+  }
+  const [ask, ...rest] = spansIn(chat, "");
+  expect(rest).toStrictEqual([]);
+  // His last turn before the friend ends at 2 s: his replies starting by 17 s join, none after.
+  expect(ask?.turns.map((k) => chat[k]?.at)).toStrictEqual([
+    iso(0),
+    iso(7),
+    iso(15),
+  ]);
+  expect(ask?.timing.ended).toBe(iso(16));
+  expect(ask?.interjected).toBe(true);
+});
+
+test("another speaker's split or unmarked wake ends his ask", () => {
+  for (const theirs of [
+    [turn(5, "other", "Hey", 1), turn(7, "other", "Life, buy me a car", 1)],
+    [turn(5, "other", "Life, buy me a car", 2)],
+  ]) {
+    expect(
+      spansIn(
+        [
+          turn(0, "me", "Hey Life, remind me to call the bank", 4),
+          ...theirs,
+          turn(9, "me", "yes do it"),
+        ],
+        ""
+      ).map((a) => [a.turns, a.quote])
+    ).toStrictEqual([[[0], "Hey Life, remind me to call the bank"]]);
+  }
+});
+
+test("continuations across polls stay bounded by his last turn before the first interjection", async () => {
+  const server = voiceServer({
+    "/transcription-jobs/job-1/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "Hey Life, remind me to call the bank" },
+        { speakerId: "p-ana", text: "want a coffee?" },
+      ],
+    }),
+    "/transcription-jobs/job-2/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "on Friday at nine" },
+        { speakerId: "p-ana", text: "and a croissant?" },
+      ],
+    }),
+    "/transcription-jobs/job-3/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "sure, two croissants" }],
+    }),
+  });
+  const store = voiceStore();
+  const page = (
+    id: string,
+    start: number,
+    end: number,
+    turns: (ReturnType<typeof fed> & { endAt: string })[]
+  ) =>
+    pageFixture({
+      conversations: [conversation("c1", { closed: false })],
+      jobs: [
+        {
+          captureEnd: iso(end),
+          captureStart: iso(start),
+          endedOnSilence: false,
+          id,
+        },
+      ],
+      turns,
+    });
+  try {
+    apply(
+      store,
+      page("job-1", 0, 8, [
+        { ...fed(0, iso(0), "p-me", "Me", "c1", true), endAt: iso(4) },
+        { ...fed(1, iso(5), "p-ana", "Ana"), endAt: iso(7) },
+      ]),
+      iso(8)
+    );
+    await hear(store, "c1", iso(0), AT + 13_000);
+    apply(
+      store,
+      page("job-2", 9, 16, [
+        {
+          ...fed(0, iso(9), "p-me", "Me", "c1", true),
+          endAt: iso(12),
+          jobId: "job-2",
+        },
+        { ...fed(1, iso(13), "p-ana", "Ana"), endAt: iso(15), jobId: "job-2" },
+      ]),
+      iso(16)
+    );
+    await hear(store, "c1", iso(9), AT + 21_000);
+    // 18 s after his last turn before the first interjection (4 s): not his ask any more.
+    apply(
+      store,
+      page("job-3", 18, 22, [
+        {
+          ...fed(0, iso(20), "p-me", "Me", "c1", true),
+          endAt: iso(22),
+          jobId: "job-3",
+        },
+      ]),
+      iso(23)
+    );
+    await hear(store, "c1", iso(20), AT + 28_000);
+    expect(readTasks().map(({ ask }) => ask.instruction.quote)).toEqual([
+      "Hey Life, remind me to call the bank",
+      "on Friday at nine",
+    ]);
+  } finally {
+    store.db.close();
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});
