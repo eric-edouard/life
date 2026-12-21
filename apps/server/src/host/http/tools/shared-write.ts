@@ -1,6 +1,10 @@
 import type { z } from "zod";
 
+import { OWNER_ASKER } from "../../../core/life-names";
 import { notDone } from "../../../core/refused";
+import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
+import type { SubmittedRequestForOwner } from "../../../memory/owner-requests/submitted-request-events";
+import { askDeepLinkOf } from "../../../memory/refs/refs";
 import type { MainSessionAct } from "../../../wire/main-session-wire";
 import type { Caller } from "../../connector/tool-call";
 import type { ChatMarksBy } from "../../messaging/chat-marks";
@@ -34,6 +38,12 @@ export interface WriteCaller extends Caller {
   hisWords: (said: string | undefined, mode?: "act" | "quote") => string;
   isSpoken: (said: string) => boolean;
   needsTapConfirm: boolean;
+  ownsFaceIdRequest: (
+    d: Pick<SubmittedRequestForOwner, "agent" | "asker">
+  ) => boolean;
+  submitFaceIdRequest: (
+    ask: Record<string, unknown>
+  ) => Promise<{ deepLink?: string; id: string }>;
   submitRequestForOwner: (
     ask: Card,
     isRecentMailAcknowledged?: boolean
@@ -101,7 +111,11 @@ export type AgentToolRole = "main" | "reader" | "worker";
  * is not active (`read_agent_turn_context`).
  */
 export interface TurnRules {
-  isActOf?: (args: { keep?: unknown; withdraw?: unknown }) => boolean;
+  isActOf?: (args: {
+    keep?: unknown;
+    ref?: unknown;
+    withdraw?: unknown;
+  }) => boolean;
   waitsForNews?: true;
   waitsForQuestion?: true;
   whileInactive?: true;
@@ -125,6 +139,10 @@ export const REPORTS_RESULT: TurnRules = {
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
   isActOf: (args) => !(args.withdraw || args.keep),
+};
+/** Asks a Face ID check, an act on his words unless resuming an existing `ref` (`request_owner_face_id`). */
+export const REQUESTS_FACE_ID: TurnRules = {
+  isActOf: (args) => args.ref === undefined,
 };
 /** The agent's packet: read even while inactive (`read_agent_turn_context`). */
 export const READS_PACKET: TurnRules = {
@@ -181,6 +199,18 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   acted: () => undefined,
   // No agent service here to read its name from: its id.
   agentNameOf: (agent) => agent ?? "A new agent",
+  ownsFaceIdRequest: (d) =>
+    d.asker === (call.agent ?? OWNER_ASKER) && d.agent === undefined,
+  submitFaceIdRequest: async (ask) => {
+    const { id } = await submitOwnerRequest(
+      call.agent ?? OWNER_ASKER,
+      ask,
+      undefined,
+      undefined,
+      { verifiesOwner: true }
+    );
+    return { deepLink: askDeepLinkOf(id), id };
+  },
   submitRequestForOwner: (ask, isRecentMailAcknowledged) =>
     submitRequestAtConnector(call, ask, isRecentMailAcknowledged),
   askedVia: { via: "connector", why: "asked in a chat" },

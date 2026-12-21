@@ -49,6 +49,7 @@ import {
   Ask,
   draftPartsRefusalOf,
   Keep,
+  VERIFIES_OWNER_ONLY_REFUSAL,
   Withdrawal,
 } from "./request-submission";
 import type { SignInTask } from "./sign-in-refusals";
@@ -218,6 +219,8 @@ interface Held {
   typed: true;
   /** The main session's card it sends at once on his ask (`sendOnHisAsk`): delivered silently in the same append, never pushed mid-send. */
   silent: true;
+  /** Internal to `request_owner_face_id`: permits a `verifiesOwner` option and delivers it immediately so it pushes right away. */
+  verifiesOwner: true;
 }
 
 /** Whose a card is (the agent service's claim): handed the subject Life will store, the matter it files the card under, the card's id, the asker's own card a merge withdraws and the card's write, which it runs at once inside its own writes (whose card it is, its matter's sources' stamp), or refuses by throwing. */
@@ -261,6 +264,17 @@ const askedDraftRefusalOf = (
  * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
  * `context`, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
  */
+/** Whether raw `request.options` carries a `verifiesOwner` field (checked even when another field fails schema parse). */
+const hasRawVerifiesOwner = (request: Record<string, unknown>): boolean =>
+  Array.isArray(request.options) &&
+  request.options.some(
+    (o: unknown) =>
+      typeof o === "object" &&
+      o !== null &&
+      Object.hasOwn(o, "verifiesOwner") &&
+      Reflect.get(o, "verifiesOwner") !== undefined
+  );
+
 function parseAsk(
   request: Record<string, unknown>,
   now: Date,
@@ -268,7 +282,8 @@ function parseAsk(
     typed,
     seenUpTo,
     alsoRefuses,
-  }: Pick<Partial<Held>, "typed" | "seenUpTo" | "alsoRefuses">
+    verifiesOwner,
+  }: Pick<Partial<Held>, "typed" | "seenUpTo" | "alsoRefuses" | "verifiesOwner">
 ): z.infer<typeof Ask> {
   const parsed = Ask.safeParse(request);
   if (parsed.success) {
@@ -284,6 +299,9 @@ function parseAsk(
           ...timeAndQuestionProblemsOf(request, now),
           ...optionProblemsOf(request),
         ]),
+    !verifiesOwner &&
+      hasRawVerifiesOwner(request) &&
+      VERIFIES_OWNER_ONLY_REFUSAL,
     typeof request.context === "string" && request.context.trim() !== ""
       ? undefined
       : BLANK_CONTEXT,
@@ -369,9 +387,15 @@ async function submitRequestForOwner(
     seenUpTo,
     silent,
     typed,
+    verifiesOwner,
   }: Partial<Held> = {}
 ) {
-  const ask = parseAsk(request, now, { alsoRefuses, typed, seenUpTo });
+  const ask = parseAsk(request, now, {
+    alsoRefuses,
+    seenUpTo,
+    typed,
+    verifiesOwner,
+  });
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
@@ -487,7 +511,12 @@ async function submitRequestForOwner(
         ...revisionDeliveryOf(revised, id, now),
         // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
         // So is the main session's card it sends at once on his ask (`silent`): he is in the conversation.
-        ...(typed || silent ? [silentDeliveryOf(id, at)] : []),
+        // A Face ID check (`verifiesOwner`) delivers immediately (not silent) so it pushes while the caller waits in-turn.
+        ...(typed || silent
+          ? [silentDeliveryOf(id, at)]
+          : verifiesOwner
+            ? [faceIdDeliveryOf(id, at)]
+            : []),
       ]);
     claim(subject, matter?.id, id, claims, write);
     logAsked(ask, asker, id, draft !== undefined, [
@@ -524,6 +553,16 @@ const silentDeliveryOf = (id: string, at: string): Delivered => ({
   kind: "delivered",
   schemaVersion: OWNER_REQUESTS_VERSION,
   silent: true,
+  verdict: "deliver",
+});
+
+/** Immediate (pushed) delivery of a Face ID check `id` at its ask (`at`), so an agent waiting in-turn is never held by the gate. */
+const faceIdDeliveryOf = (id: string, at: string): Delivered => ({
+  at,
+  id,
+  kind: "delivered",
+  rules: ["face id"],
+  schemaVersion: OWNER_REQUESTS_VERSION,
   verdict: "deliver",
 });
 

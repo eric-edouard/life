@@ -311,6 +311,9 @@ function revisedOf(
       `he already answered ${id} before your revision came; tell him his change wasn't made.`
     );
   }
+  if (d?.options.some((o) => o.verifiesOwner === true) === true) {
+    throw notDone(`${id} is a Face ID check and cannot be revised.`);
+  }
   if (!(d && isOwn && d.state === "open" && d.revision)) {
     throw notDone(
       `${id} is no open card of yours he asked to change; read it again.`

@@ -743,10 +743,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:215c77f208418aa7"],
+    "after": ["sha256:4be13d2a8ad37e7c"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21"
   },
   {
     "after": [

@@ -19,10 +19,15 @@ import {
 } from "../../owner-requests/answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
+import { requestOwnerFaceId } from "../../owner-requests/face-id-check";
 import { readPendingOwnerRequests } from "../../owner-requests/inbox";
 import { readLifeConversation } from "../../owner-requests/life-thread";
 import { connectorTool, IfNot } from "../mcp-tool";
-import { SUBMITS_OWNER_REQUEST, sharedWrite } from "./shared-write";
+import {
+  REQUESTS_FACE_ID,
+  SUBMITS_OWNER_REQUEST,
+  sharedWrite,
+} from "./shared-write";
 import { TypedPart } from "./submit-request-for-owner";
 
 // The connector's owner requests and Life conversation: what waits on his word (`read_pending_owner_requests`), his thread with Life (`read_life_conversation`), a card asked
@@ -87,6 +92,45 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
     ].join(" "),
   ],
   turnRules: SUBMITS_OWNER_REQUEST,
+});
+
+/**
+ * Generic Face ID check: sends one fixed confirmation card (`verifiesOwner`) to his paired iPhone and waits up to
+ * ~50 s in a lock-free read loop, returning only `verified` as proof.
+ */
+export const REQUEST_OWNER_FACE_ID = sharedWrite({
+  access: "reversible",
+  allowedAgentRoles: ["main", "reader", "worker"],
+  input: z
+    .object({
+      ref: z
+        .string()
+        .regex(/^dec_[0-9a-f]{12}$/)
+        .optional()
+        .describe(
+          "A pending Face ID check's `ref` from an earlier call: keep waiting on that same card."
+        ),
+      why: z
+        .string()
+        .trim()
+        .min(1)
+        .max(400)
+        .optional()
+        .describe(
+          "Short reason shown on the card explaining what is being confirmed (required when starting a new check)."
+        ),
+    })
+    .strict(),
+  name: "request_owner_face_id",
+  run: (args, caller) => requestOwnerFaceId(args, caller),
+  says: [
+    "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone: pass `why` (what is being confirmed), or `ref` to keep waiting. Off by default: use only when he asked; ending or changing that instruction is itself personal. Waits ~50 s; only `verified` is proof.",
+    [
+      "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired iPhone and waits ~50 s per call. Returns `status`: `verified` (confirmed with Face ID on his iPhone; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without Face ID; not proof), `withdrawn`, `expired`, `unavailable` (no paired iPhone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`.",
+    ].join(" "),
+  ],
+  turnRules: REQUESTS_FACE_ID,
 });
 
 export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
@@ -216,6 +260,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         if (
           (edit && revise) ||
           a.options.length > 0 ||
+          a.ownerVerified ||
           a.note ||
           a.person ||
           a.name ||

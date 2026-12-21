@@ -812,6 +812,12 @@ async function answer(
       );
     },
     freshen: freshenChannel,
+    isOwnerVerified:
+      via === "connector" &&
+      call.isHisPhone === true &&
+      a.ownerVerified === true
+        ? true
+        : undefined,
     look: lookForDone,
     startAgent,
   }).finally(() => endCardSendInFlight(ref, answerId));

@@ -44,6 +44,11 @@
     "agentTool": "58d2216fd766e04e",
     "connector": "defbab0da31fcf53"
   },
+  "request_owner_face_id": {
+    "agentTool": "4cfa9590b3050abe",
+    "connector": "158e52304cd432c4",
+    "worker": "4cfa9590b3050abe"
+  },
   "revoke_paired_app": {
     "agentTool": "ded92441265970e4",
     "connector": "718c7d3092860c8c"

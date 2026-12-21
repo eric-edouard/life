@@ -80,13 +80,14 @@ function actProblemOf(
   );
 }
 
-/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words). */
+/** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from his paired iPhone after Face ID, `isOwnerVerified`, with no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   options: string[],
   picked: SubmittedRequestForOwner["options"],
   note: string | undefined,
-  isSignedIn: boolean
+  isSignedIn: boolean,
+  isOwnerVerified = false
 ): string | false => {
   const unknown = options.filter((o) => !d.options.some((x) => x.id === o));
   if (unknown.length > 0) {
@@ -94,6 +95,14 @@ const pickProblemOf = (
   }
   if (picked.some((o) => o.signsIn) !== isSignedIn) {
     return "its sign-in goes through his card's own sign-in form only.";
+  }
+  if (picked.some((o) => o.verifiesOwner)) {
+    if (!isOwnerVerified) {
+      return "Confirm on your iPhone.";
+    }
+    if (note !== undefined) {
+      return "a Face ID confirmation takes no words.";
+    }
   }
   return (
     note !== undefined &&
@@ -111,6 +120,7 @@ function answerProblemOf(
     canAdd,
     canEnd,
     canLook,
+    isOwnerVerified = false,
     isSignedIn = false,
     now,
     via,
@@ -118,6 +128,8 @@ function answerProblemOf(
     canAdd: boolean;
     canEnd: boolean;
     canLook: boolean;
+    /** His paired iPhone app confirmed Face ID or device passcode (`isHisPhone` and `ownerVerified: true`). */
+    isOwnerVerified?: boolean;
     /** His card's own sign-in form signed in on the site (`signInByHisWord`): its `signsIn` option is his answer. */
     isSignedIn?: boolean;
     now: Date;
@@ -127,7 +139,14 @@ function answerProblemOf(
   const picked = d.options.filter((o) => options.includes(o.id));
   const acts = picked.map((o) => actOfOption(d, o));
   const wordless = note ? undefined : picked.find((o) => o.takes);
-  const early = pickProblemOf(d, options, picked, note, isSignedIn);
+  const early = pickProblemOf(
+    d,
+    options,
+    picked,
+    note,
+    isSignedIn,
+    isOwnerVerified
+  );
   return (
     (early !== false && early) ||
     (options.length === 0 &&
@@ -333,6 +352,7 @@ export async function answerSubmittedRequest(
     deliver = sendDraft,
     end,
     freshen,
+    isOwnerVerified,
     look,
     now = clock(),
     onStep,
@@ -345,6 +365,8 @@ export async function answerSubmittedRequest(
     deliver?: typeof sendDraft;
     end?: EndByHisWord;
     freshen?: Freshen;
+    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+    isOwnerVerified?: true;
     look?: LookForDone;
     now?: Date;
     onStep?: OnStep;
@@ -379,6 +401,7 @@ export async function answerSubmittedRequest(
       canAdd: Boolean(add),
       canEnd: Boolean(end),
       canLook: Boolean(look),
+      isOwnerVerified: isOwnerVerified === true,
       isSignedIn: isSignedIn === true,
       now,
       via,

@@ -79,6 +79,7 @@ test("tools/list gives the connector's tools in their families' order, then the 
     "read_events_since_cursor",
     "mint_pairing_code",
     "submit_request_for_owner",
+    "request_owner_face_id",
     "change_registered_agent",
     "correct_memory",
     "delete_from_memory",
@@ -105,6 +106,7 @@ const PHONE_KEYS: Record<string, string[]> = {
   answer_request_for_owner: [
     "ref",
     "options",
+    "ownerVerified",
     "note",
     "person",
     "name",

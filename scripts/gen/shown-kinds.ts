@@ -135,6 +135,7 @@ export const drawnAs: Record<string, RegExp> = {
   // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
   "option flag: looks": /\.looks\b|AnswerOutcome\.of\(/,
   "option flag: signsIn": /\$0\.signsIn\b/,
+  "option flag: verifiesOwner": /\.verifiesOwner\b/,
   "option flag: runs": /\$0\.runs\b|changed\?\.ran|AnswerOutcome\.of\(/,
   // His three marks, drawn by the rating row; the mapping from its marks is `RatingMark.of`.
   "rating mark: bad": /\bRatingMark\.of\b/,

@@ -132,6 +132,9 @@ export async function editDraftByHand(
     ) {
       throw cardMoved(STALE_WORDS);
     }
+    if (read.options.some((o) => o.verifiesOwner)) {
+      throw notDone("a Face ID check cannot be edited by hand.");
+    }
     const { draft } = read;
     if (!draft) {
       throw notDone(

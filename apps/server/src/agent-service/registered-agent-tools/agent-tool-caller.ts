@@ -5,7 +5,7 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { shortNameOf } from "../../agent-service-reads/move-read";
-import { OWNER_ASKER } from "../../core/life-names";
+import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import type { Caller } from "../../host/connector/tool-call";
 import type { WriteCaller } from "../../host/http/tools/shared-write";
@@ -84,6 +84,34 @@ export function agentToolCallerOf(
     agentNameOf: (agent) => {
       const named = agent ? agentOf(agentService.db, agent) : null;
       return named ? shortNameOf(named) : "A new agent";
+    },
+    ownsFaceIdRequest: (d) =>
+      word === "his"
+        ? d.asker === OWNER_ASKER && d.agent === undefined
+        : d.asker === AGENT_SERVICE_ID && d.agent === s.agent_id,
+    submitFaceIdRequest: async (ask) => {
+      if (word !== "his") {
+        const { id } = await submitAgentRequest(
+          agentService,
+          s,
+          ask,
+          undefined,
+          { verifiesOwner: true }
+        );
+        return { id };
+      }
+      const { id } = await submitOwnerRequest(
+        OWNER_ASKER,
+        ask,
+        undefined,
+        undefined,
+        { verifiesOwner: true }
+      );
+      acted({
+        kind: "requestForOwner",
+        requestForOwner: id,
+      });
+      return { id };
     },
     submitRequestForOwner: requestSubmitterOf({
       addedTo: (asked, settled): Record<string, unknown> => {

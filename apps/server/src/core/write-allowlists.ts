@@ -65,6 +65,7 @@ export const CONNECTOR_WRITES = [
   "open_mac_setup_step",
   "apply_owner_instruction",
   "reconnect_messaging_network",
+  "request_owner_face_id",
   "submit_request_for_owner",
   "revoke_paired_app",
   "save_owner_words_to_memory",

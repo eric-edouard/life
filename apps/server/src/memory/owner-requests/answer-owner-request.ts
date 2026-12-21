@@ -76,6 +76,8 @@ export interface OwnerAnswer {
   note?: string;
   /** The option ids he picked: one for a guess of Life's; a request takes several, or none with `note`. */
   options: string[];
+  /** His iPhone app only: true after Face ID or passcode passed on a `verifiesOwner` option. */
+  ownerVerified?: true;
   /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
   person?: string;
   /** His Later or Not yet return time (ISO, in the future, strictly before any known future deadline). */
@@ -842,6 +844,7 @@ export async function answerRequestForOwner(
     endEnding,
     endYourMove,
     freshen,
+    isOwnerVerified,
     isSignedIn,
     look,
     onStep,
@@ -852,6 +855,8 @@ export async function answerRequestForOwner(
     answerKey?: string;
     end?: EndByHisWord;
     freshen?: Freshen;
+    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+    isOwnerVerified?: true;
     /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
     isSignedIn?: true;
     look?: LookForDone;
@@ -895,6 +900,7 @@ export async function answerRequestForOwner(
         answerKey,
         end,
         freshen,
+        ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
         ...(isSignedIn === true ? { isSignedIn } : {}),
         look,
         onStep,

@@ -46,7 +46,8 @@ export function sendNowProblemOf(
     only.adds ||
     only.ends ||
     only.looks ||
-    only.signsIn
+    only.signsIn ||
+    only.verifiesOwner
   ) {
     return {
       why: "only a card whose one outgoing option just sends its draft is sent at once.",

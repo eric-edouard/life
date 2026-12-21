@@ -539,5 +539,56 @@
     "question": "Do it?",
     "ref": "dec_000000000008",
     "title": "Changed"
+  },
+  {
+    "about": [],
+    "agent": null,
+    "asker": "owner",
+    "at": "2026-11-18T10:00:00.000Z",
+    "cardVersion": "0000000000000009",
+    "clips": [],
+    "context": "Share your passport number\n\nAsked from Ask Life.",
+    "deadline": "2026-11-18T10:00:00.000Z",
+    "draft": null,
+    "group": "agent question",
+    "isPlan": false,
+    "kind": "agent question",
+    "likelyPeople": [],
+    "links": [],
+    "onMatters": [],
+    "onSilence": null,
+    "ask": "Confirm with Face ID",
+    "changed": null,
+    "doneSeen": null,
+    "doneSeenBy": "tap",
+    "edits": null,
+    "gathered": null,
+    "needs": [],
+    "notSent": null,
+    "options": [
+      {
+        "id": "confirm",
+        "label": "It's me",
+        "verifiesOwner": true,
+        "takes": null
+      },
+      {
+        "icon": "no",
+        "id": "decline",
+        "label": "Not me",
+        "plainNo": true,
+        "takes": null
+      }
+    ],
+    "plan": null,
+    "recommended": "confirm",
+    "replaces": null,
+    "revised": null,
+    "revision": null,
+    "openingPart": "now",
+    "pushId": "push-dec_000000000009",
+    "question": "Confirm it's you?",
+    "ref": "dec_000000000009",
+    "title": "Confirm it's you"
   }
 ]

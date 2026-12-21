@@ -72,6 +72,12 @@ export const OwnerAnswerFields = {
     ),
   note: z.string().min(1).max(4000).optional(),
   options: z.array(z.string()).default([]),
+  ownerVerified: z
+    .literal(true)
+    .optional()
+    .describe(
+      "His iPhone app only: set after Face ID or passcode succeeded on a `verifiesOwner` option"
+    ),
   person: z
     .string()
     .min(1)
@@ -171,6 +177,7 @@ export function cardVersionOf(
         ...(o.outgoing ? { outgoing: true } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
         ...(o.takesOver === true ? { takesOver: true } : {}),
+        ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
       })),
       ref: d.ref,
       subject: d.subject,

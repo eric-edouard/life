@@ -156,8 +156,12 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
       'the icons send, add_to_calendar, done and agent are Life\'s: it draws them on the options it acts on (fetch("ask/options"))',
     options.some((o) => o.ends && o.icon && !DROP_ICONS.includes(o.icon)) &&
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',
-    options.some((o) => o.icon && (o.outgoing || o.adds || o.looks)) &&
-      'an `outgoing`, `adds` or `looks` option has no `icon`: Life draws its own (fetch("ask/options"))',
+    options.some(
+      (o) =>
+        o.icon !== undefined &&
+        (o.outgoing ?? o.adds ?? o.looks ?? o.verifiesOwner) === true
+    ) &&
+      'an `outgoing`, `adds`, `looks` or `verifiesOwner` option has no `icon`: Life draws its own (fetch("ask/options"))',
   ].filter((p): p is string => typeof p === "string" && p !== "");
 }
 
@@ -175,6 +179,7 @@ export function requestSubmissionProblemsOf(
     eventProblemOf(ask),
     signInReadyProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),
+    verifiesOwnerProblemOf(ask, silence),
     planProblemOf(ask),
     ...timeAndQuestionProblemsOf(ask, now),
     multiSelectProblemOf(ask),
@@ -249,9 +254,7 @@ function multiSelectProblemOf(ask: z.infer<typeof Ask>) {
     (ask.options.some((o) => o.id === ask.recommended && isPlainNoOf(o)) ||
       ask.draft !== undefined ||
       ask.plan !== undefined ||
-      ask.options.some(
-        (o) => o.outgoing || o.ends || o.looks || o.adds || o.signsIn || o.takes
-      )) &&
+      ask.options.some((o) => markCountOf(o) > 0)) &&
     'a `multiSelect` card has no `draft`, no `plan` and no option mark, and its `recommended` is never its plain no: ask those on a card of their own (fetch("ask/options"))'
   );
 }
@@ -286,10 +289,36 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   );
 }
 
-/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `signsIn`, `takes`). */
+/** How many action marks an option carries (`adds`, `ends`, `looks`, `outgoing`, `signsIn`, `takes`, `verifiesOwner`). */
 const markCountOf = (o: z.infer<typeof Option>) =>
-  [o.adds, o.ends, o.looks, o.outgoing, o.signsIn, o.takes].filter(Boolean)
-    .length;
+  [
+    o.adds,
+    o.ends,
+    o.looks,
+    o.outgoing,
+    o.signsIn,
+    o.takes,
+    o.verifiesOwner,
+  ].filter(Boolean).length;
+
+/** What breaks the rules of a `verifiesOwner` option: at most one, never on silence, no other mark, no draft. */
+function verifiesOwnerProblemOf(
+  ask: z.infer<typeof Ask>,
+  silence: z.infer<typeof Option> | undefined
+) {
+  const marked = ask.options.filter((o) => o.verifiesOwner);
+  if (marked.length === 0) {
+    return false;
+  }
+  return (
+    (marked.length > 1 && "at most one `verifiesOwner` option") ||
+    (silence?.verifiesOwner &&
+      "`onSilence` never takes a `verifiesOwner` option: silence never confirms his identity") ||
+    (marked.some((o) => markCountOf(o) > 1) &&
+      "a `verifiesOwner` option has no other mark") ||
+    (ask.draft !== undefined && "a `verifiesOwner` card has no `draft`")
+  );
+}
 
 /** Shared rule for a 1:1 option mark (`adds`/`signsIn`) paired with one need (`event`/`signin`). */
 function optionNeedProblemOf(

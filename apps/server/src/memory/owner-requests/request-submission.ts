@@ -43,6 +43,8 @@ export const Option = z
     signsIn: z.literal(true).optional(),
     /** What his pick of it carries besides it: his words (`note`). */
     takes: z.literal("note").optional(),
+    /** Internal to `request_owner_face_id`'s card: answered only by his paired iPhone app after Face ID or passcode (`ownerVerified: true`). Refused on `submit_request_for_owner`; never taken on silence. */
+    verifiesOwner: z.literal(true).optional(),
   })
   .strict();
 /** One plan step: what is done, by whom, its muted second line (`when`), and its end icon: a source (`SourceName`, as a draft's `channel`) or a kind. */
@@ -97,6 +99,10 @@ export const TYPED_ONLY_REFUSAL =
 /** Why his typed card is not answered but from his phone's Life app (the connector's other clients, the CLI). */
 export const TYPED_ANSWER_REFUSAL =
   "Not answered: a card typed on his phone is answered only there.";
+
+/** Why `verifiesOwner` is refused on `submit_request_for_owner` (both doors): only `request_owner_face_id` asks it. */
+export const VERIFIES_OWNER_ONLY_REFUSAL =
+  "`verifiesOwner` is internal to `request_owner_face_id`: call `request_owner_face_id` instead";
 
 /** How long a typed card waits for his Send: `OwnerRequestSubmission`'s shortest deadline, and a remainder card's least (`sendOnAnswer`). */
 export const TYPED_DEADLINE_MS = HOUR;

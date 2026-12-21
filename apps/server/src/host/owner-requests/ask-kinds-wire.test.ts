@@ -256,6 +256,29 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       toChat("158@s.whatsapp.net")
     )
   ).id;
+  // A Face ID check card: internal `verifiesOwner` mark, answered only from his paired iPhone after Face ID.
+  const faceId = (
+    await submitOwnerRequest(
+      "owner",
+      {
+        ask: "Confirm with Face ID",
+        context: "Share your passport number\n\nAsked from Ask Life.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        onSilence: null,
+        options: [
+          { id: "confirm", label: "It's me", verifiesOwner: true },
+          { icon: "no", id: "decline", label: "Not me" },
+        ],
+        push: "now",
+        question: "Confirm it's you?",
+        recommended: "confirm",
+        title: "Confirm it's you",
+      },
+      undefined,
+      read,
+      { verifiesOwner: true }
+    )
+  ).id;
   // Every card but the one his change replaced.
   const open = agentQuestionsNow().filter((d) => d.id !== changed);
   expect(open.map((d) => d.id)).toEqual([
@@ -263,6 +286,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     handled,
     redoing,
     revised,
+    faceId,
   ]);
   // Each as the inbox holds it (the shape `read_life_conversation` gives an open ask's `card`).
   expectWire(

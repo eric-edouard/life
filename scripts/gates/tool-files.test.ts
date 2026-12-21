@@ -25,6 +25,7 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "answer_request_for_owner",
     "read_pending_owner_requests",
     "read_life_conversation",
+    "request_owner_face_id",
     "submit_request_for_owner",
   ],
   "design-tools.ts": ["change_design", "read_design_catalog"],

@@ -182,7 +182,9 @@ export async function submitAgentRequest(
   s: AssignmentRow,
   { keep, withdraw, why, ...ask }: z.infer<typeof OwnerRequestSubmission>,
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
-  isRecentMailAcknowledged?: boolean
+  isRecentMailAcknowledged?: boolean,
+  /** Internal to `request_owner_face_id`: permits the `verifiesOwner` option mark. */
+  options?: { verifiesOwner?: true }
 ) {
   const { db } = agentService;
   const id = s.agent_id;
@@ -226,11 +228,17 @@ export async function submitAgentRequest(
     : await readOwnerRequestHome(db, s, ask.subject);
   const link = agentOf(db, id)?.link;
   // His Drop or take-over, whoever asked (`isDroppedOf`, `isTakenOverOf`); his silence and a withdrawal are the agent's to
-  // judge from its context, never a refusal.
+  // judge from its context, never a refusal. A Face ID check never blocks or is blocked by prior matter drops.
   const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
-      agentQuestionsNow().filter((d) => isDroppedOf(d) || isTakenOverOf(d)),
+      options?.verifiesOwner
+        ? []
+        : agentQuestionsNow().filter(
+            (d) =>
+              !d.options.some((o) => o.verifiesOwner) &&
+              (isDroppedOf(d) || isTakenOverOf(d))
+          ),
       { matter, chat }
     );
     if (typeof problem === "string") {
@@ -304,6 +312,7 @@ export async function submitAgentRequest(
       checkAgent,
       prefer: matter,
       seen,
+      ...(options?.verifiesOwner ? { verifiesOwner: true as const } : {}),
     }
   );
 }

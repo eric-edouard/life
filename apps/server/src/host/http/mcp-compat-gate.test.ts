@@ -383,6 +383,8 @@ const V0_14_0_HOST_CONTRACT: Record<
  * Any NEW argument added to any `LifeAPI.swift` call fails the gate unless accepted by `v0.14.0` or explicitly recorded here.
  */
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
+  "answer_request_for_owner.ownerVerified":
+    "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
   "read_registered_agents.cursor":
     "v0.14.0 accepted only { ifNot }; cursor/limit paging added in #4075 (host >= 0.14.1).",
   "read_registered_agents.limit":

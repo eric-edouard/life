@@ -5993,10 +5993,10 @@
       "count": 1
     },
     "typescript/prefer-nullish-coalescing": {
-      "count": 17
+      "count": 11
     },
     "typescript/strict-boolean-expressions": {
-      "count": 23
+      "count": 22
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-quotes.test.ts": {
