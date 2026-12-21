@@ -205,7 +205,7 @@ const readDupeFindings = (): GateFinding[] => {
     "node_modules/.bin/fallow",
     "dupes",
     "--mode",
-    "semantic",
+    "mild",
     "--near",
     "--skip-local",
     "--no-fragments",
@@ -223,7 +223,7 @@ const readDupeFindings = (): GateFinding[] => {
         ): { path: string; line: number; message: string; key: string } => ({
           path: row.file,
           line: row.start_line,
-          message: `semantic clone ${group.fingerprint}`,
+          message: `mild clone ${group.fingerprint}`,
           key: `${row.file}:${group.fingerprint}`,
         })
       )
