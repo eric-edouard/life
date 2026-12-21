@@ -125,21 +125,27 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
     // If an older entry's remote APNs `end` kills the activity while newer speech is still active, recover at once.
     #expect(outside.activityEnded(id: id, now: t0.addingTimeInterval(2)) == [.start(listening)])
     #expect(outside.mode == .starting)
-    // A second remote `end` for the same ask never ping-pongs into a restart loop.
+    // A second remote `end` for the same ask never ping-pongs into a restart loop — even on changed meter or words.
     _ = outside.adopted(now: t0.addingTimeInterval(2.5))
     #expect(outside.activityEnded(id: id, now: t0.addingTimeInterval(2.6)) == [])
     #expect(outside.mode == .idle)
-    // A newer state change for the active continuation resumes cleanly.
-    var listening2 = listening
-    listening2.words = "and check the hotel tomorrow"
-    #expect(outside.follow(listening2, now: t0.addingTimeInterval(2.7)) == [.endAll(except: nil), .start(listening2)])
+    var louder = listening
+    louder.level = 0.9
+    louder.words = "and check the hotel tomorrow"
+    #expect(outside.follow(louder, now: t0.addingTimeInterval(2.7)) == [])
+    #expect(outside.mode == .idle)
+    // A genuinely new ask starts fresh cleanly.
+    let freshId = UUID()
+    var fresh = ask(id: freshId, .listening)
+    fresh.isContinuation = true
+    #expect(outside.follow(fresh, now: t0.addingTimeInterval(3)) == [.endAll(except: freshId), .start(fresh)])
     #expect(outside.mode == .starting)
     // If the app is in background and Activity.request is refused, local notification carries the active speech.
-    #expect(outside.refused() == [.notify(listening2, isFirst: true)])
+    #expect(outside.refused() == [.notify(fresh, isFirst: true)])
     #expect(outside.mode == .notification)
     // Once a newer continuation entry answers and its join window closes, it ends cleanly.
-    _ = outside.adopted(now: t0.addingTimeInterval(3))
-    let answered2 = ask(id: id, .answered(entry: 2, firstLine: "Hotel booked."))
+    _ = outside.adopted(now: t0.addingTimeInterval(3.5))
+    let answered2 = ask(id: freshId, .answered(entry: 2, firstLine: "Hotel booked."))
     #expect(
         outside.follow(answered2, now: t0.addingTimeInterval(4))
             == [.update(answered2), .expireAt(answered2.joinsUntil)])
@@ -149,9 +155,9 @@ private func ask(id: UUID = UUID(), _ phase: HeyLifeState.Phase, level: Double? 
         ])
     #expect(outside.mode == .idle)
     // Remote end for an already-final ask stays idle and starts nothing.
-    #expect(outside.activityEnded(id: id, now: answered2.joinsUntil.addingTimeInterval(1)) == [])
+    #expect(outside.activityEnded(id: freshId, now: answered2.joinsUntil.addingTimeInterval(1)) == [])
     // Speaking again within a reopened window restarts cleanly from idle.
-    var listening3 = ask(id: id, .listening)
+    var listening3 = ask(id: freshId, .listening)
     listening3.isContinuation = true
     #expect(outside.follow(listening3, now: t0.addingTimeInterval(6)) == [.endAll(except: nil), .start(listening3)])
     #expect(outside.mode == .starting)

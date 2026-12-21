@@ -474,15 +474,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let isBeforeCut = activeCut.flatMap { ended in pageEnd.map { $0 <= ended } } ?? false
         if !isBeforeCut {
             let isTranscribing = life.thread.heyLife.shown?.phase == .transcribing
-            // A page straddling `activeCut` carries old speech from before the cut; only frames past the cut may re-arm.
-            // While `.transcribing`, require at least 2 loud frames (~200ms) so a brief pop never flips back to listening.
+            // Only frames starting strictly at or after `activeCut` may re-arm, so pre-cut speech never leaks into
+            // the post-cut threshold. While `.transcribing`, require >= 2 loud post-cut frames (~200ms) and suppress
+            // missing-timestamp peaks from flipping back to listening.
             let liveLevel: Double
             if let activeCut, let start, !frames.isEmpty, start < activeCut || isTranscribing {
                 let pastCut = frames.enumerated().compactMap { index, value -> Double? in
-                    let frameEnd = min(
-                        start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame),
-                        pageEnd ?? start.addingTimeInterval(Double(index + 1) * HeyLifeSpeechEnd.frame))
-                    return frameEnd > activeCut ? value : nil
+                    let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
+                    return frameStart >= activeCut ? value : nil
                 }
                 let peak = pastCut.max() ?? 0
                 if isTranscribing && pastCut.count(where: { $0 >= HeyLifeState.speechLevel }) < 2 {
@@ -490,6 +489,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 } else {
                     liveLevel = peak
                 }
+            } else if isTranscribing {
+                liveLevel = min(level, HeyLifeState.speechLevel - 0.01)
             } else {
                 liveLevel = level
             }

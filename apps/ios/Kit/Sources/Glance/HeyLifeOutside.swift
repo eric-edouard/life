@@ -112,8 +112,13 @@ public struct HeyLifeOutside: Equatable, Sendable {
     /// in the background).
     public mutating func activityEnded(id: UUID, now: Date) -> [Command] {
         guard mode == .activity, followed == id, dismissed != id else { return [] }
-        guard revived != id, let current = sent, !current.isFinal, current.isContinuation == true else {
+        guard let current = sent, !current.isFinal else {
             (mode, endsAt) = (.idle, nil)
+            return []
+        }
+        guard revived != id, current.isContinuation == true else {
+            // Stop retrying after one revive (or on a non-continuation) so meter/preview updates cannot restart a loop.
+            (mode, endsAt, dismissed) = (.idle, nil, id)
             return []
         }
         revived = id

@@ -294,6 +294,7 @@ private func entry(
     let transcribingWithWords = HeyLifePresentation(
         HeyLifeState(wakes: [wake(0)], phase: .transcribing, joinsUntil: t0, words: "Can you hear me"))
     #expect(transcribingWithWords.title == "Waiting to confirm…")
+    #expect(transcribingWithWords.word == "Waiting")
     #expect(transcribingWithWords.words == "Can you hear me")
     #expect(shown(.answering(entry: 1, step: "Reading mail")) == ("Life is answering", "Reading mail", .answering, nil))
     #expect(
