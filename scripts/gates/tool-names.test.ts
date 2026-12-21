@@ -305,7 +305,9 @@ test("phone option ids have server-written fixtures and action steps have server
     ...stringsInDefinition("memory/owner-requests/draft-send-parts.ts", [
       "STEP",
     ]),
-    ...stringsInDefinition("host/owner-requests/answer-result.ts", ["planOf"]),
+    ...stringsInDefinition("host/owner-requests/answer-result-view.ts", [
+      "planOf",
+    ]),
     ...stringsInDefinition("host/agents/change-registered-agent.ts", [
       "START_STAGES",
     ]),
