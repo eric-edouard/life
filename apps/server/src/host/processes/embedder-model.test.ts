@@ -19,6 +19,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { setSettings } from "../../core/settings";
 import { embedQuery } from "../../memory/search/vectors";
 import { syncEmbedderModel } from "../watcher/watch-jobs";
+import { parseValidContentRange } from "./embedder-download";
 import type { EmbedderModelSpec } from "./embedder-model";
 import {
   cancelEmbedderModelDownload,
@@ -27,7 +28,6 @@ import {
   embedderPartPath,
   ensureEmbedderModel,
   isEmbedderModelDisabled,
-  parseValidContentRange,
   readEmbedderModelStatus,
   retryEmbedderModelDownload,
   verifyCachedEmbedderModel,
