@@ -275,6 +275,17 @@ const formatUtcBuildNumber = (date: Date): string => {
   return `${isoText.slice(0, 10).replaceAll("-", "")}.${isoText.slice(11, 16).replace(":", "")}`;
 };
 
+/**
+ * Apple drops a build number's leading zero ("20261221.0641" comes back as "20261221.641"); put it back so Apple's
+ * numbers compare equal to the ones Life pinned.
+ */
+const pinnedBuildNumberOf = (appleNumber: string): string => {
+  const match = /^(\d{8})\.(\d{1,4})$/u.exec(appleNumber);
+  return match === null
+    ? appleNumber
+    : `${match[1]}.${(match[2] ?? "").padStart(4, "0")}`;
+};
+
 const pickPinnedBuildNumber = (
   now: Date,
   usedBuildNumbers: ReadonlySet<string>
@@ -414,7 +425,7 @@ const listAscBuilds = async (
     id: entry.id,
     processingState: (entry.attributes.processingState ?? "").toUpperCase(),
     uploadedDate: entry.attributes.uploadedDate,
-    version: entry.attributes.version,
+    version: pinnedBuildNumberOf(entry.attributes.version),
   }));
 };
 
@@ -506,7 +517,8 @@ const reconcileBuildOnAsc = async (
   const upload = uploads.data.find(
     (entry) =>
       entry.attributes.cfBundleVersion === undefined ||
-      entry.attributes.cfBundleVersion === target.buildNumber
+      pinnedBuildNumberOf(entry.attributes.cfBundleVersion) ===
+        target.buildNumber
   );
   if (upload === undefined) {
     return {
@@ -591,6 +603,7 @@ export {
   listAscBuilds,
   PILOTS_GROUP_NAME,
   pickPinnedBuildNumber,
+  pinnedBuildNumberOf,
   readIosProjectConfig,
   readTestFlightState,
   isBuildInGroup,

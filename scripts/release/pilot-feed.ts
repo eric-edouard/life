@@ -6,7 +6,11 @@ import { execOk } from "@life/server/src/core/proc";
 import { z } from "zod";
 
 import type { AscRunner } from "./testflight-state";
-import { defaultAscRunner, readIosProjectConfig } from "./testflight-state";
+import {
+  defaultAscRunner,
+  pinnedBuildNumberOf,
+  readIosProjectConfig,
+} from "./testflight-state";
 
 const ref = "refs/heads/pilot-ios";
 const file = "pilot-ios.json";
@@ -21,7 +25,11 @@ const build = item.extend({
     expired: z.boolean().optional(),
     expirationDate: z.iso.datetime({ offset: true }),
     processingState: z.string(),
-    version: z.string().regex(/^\d{8}\.([01]\d|2[0-3])[0-5]\d$/u),
+    // Apple drops the leading zero of a build made before 10:00 UTC.
+    version: z
+      .string()
+      .transform(pinnedBuildNumberOf)
+      .pipe(z.string().regex(/^\d{8}\.([01]\d|2[0-3])[0-5]\d$/u)),
   }),
 });
 const detail = z.object({

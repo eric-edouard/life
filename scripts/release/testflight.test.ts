@@ -9,6 +9,7 @@ import { testWorkspace } from "../shared/test-workspace";
 import {
   pickPinnedBuildNumber,
   readTestFlightState,
+  pinnedBuildNumberOf,
   reconcileBuildOnAsc,
   writeTestFlightState,
 } from "./testflight-state";
@@ -225,6 +226,43 @@ describe("private TestFlight symbols and receipt safety", () => {
     });
     expect(blocked.code === 0).toBe(!isClean);
     expect(blocked.events.length === 0).toBe(isClean);
+  });
+
+  it("finds a pinned build Apple reports without its leading zero", async () => {
+    const reconciled = await reconcileBuildOnAsc(
+      (args) => {
+        if (args[0] === "builds" && args[1] === "list") {
+          return Promise.resolve(
+            JSON.stringify({
+              data: [
+                {
+                  attributes: {
+                    processingState: "VALID",
+                    version: "20261221.641",
+                  },
+                  id: "build-641",
+                },
+              ],
+            })
+          );
+        }
+        if (args[0] === "testflight" && args[2] === "links") {
+          return Promise.resolve(
+            JSON.stringify({ data: [{ id: "build-641" }] })
+          );
+        }
+        return Promise.reject(new Error(`unexpected ${args.join(" ")}`));
+      },
+      { appId: "app-1", buildNumber: "20261221.0641", groupId: "grp-pilots" }
+    );
+    expect(reconciled).toStrictEqual({
+      buildId: "build-641",
+      outcome: "confirmed",
+    });
+    expect(pinnedBuildNumberOf("20261221.641")).toBe("20261221.0641");
+    expect(pinnedBuildNumberOf("20261221.5")).toBe("20261221.0005");
+    expect(pinnedBuildNumberOf("20261221.1805")).toBe("20261221.1805");
+    expect(pinnedBuildNumberOf("1.2.3")).toBe("1.2.3");
   });
 
   it("bumps pinned build numbers past existing ASC builds and reconciles ASC states accurately", async () => {

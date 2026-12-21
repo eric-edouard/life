@@ -8,7 +8,8 @@ import { readExternalPilot, syncPilotFeed } from "./pilot-feed";
 
 const now = Date.parse("2026-01-03T00:00:00Z");
 const first = { build: "20260101.1234", expires: "2026-03-01T10:00:00Z" };
-const newer = { ...first, build: "20260102.1334" };
+// Apple reports a build made before 10:00 UTC without its leading zero ("20260102.934").
+const newer = { ...first, build: "20260102.0934" };
 
 const list = (data: unknown[]) => Promise.resolve(JSON.stringify({ data }));
 
@@ -45,7 +46,7 @@ function apple(active: string[], partial = false) {
           attributes: {
             version: [
               "20260101.1234",
-              "20260102.1334",
+              "20260102.934",
               "20260102.1545",
               "20260102.1600",
             ][index],
