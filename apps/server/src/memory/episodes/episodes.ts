@@ -578,5 +578,5 @@ export async function episodesStep(evidence: Evidence) {
   if (evidence.failed.length === 0) {
     await publishUnits(evidence);
   }
-  return episodes(evidence);
+  return await episodes(evidence);
 }

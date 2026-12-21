@@ -353,7 +353,7 @@ const META = {
 };
 /** A call as a 2026-07-28 client makes it: the version header and the per-request envelope. */
 const modern = async (method: string, params: object = {}) =>
-  rpc(
+  await rpc(
     await token(),
     method,
     { ...params, _meta: META },

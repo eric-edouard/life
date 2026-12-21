@@ -219,7 +219,7 @@ export function excerptSampler(
       return done(jobId);
     }
     // Read again before each call to the speech service: a range that came, or the watermark that moved, since.
-    return embedAndKeep(
+    return await embedAndKeep(
       jobId,
       conversationId,
       wanted,

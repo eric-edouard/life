@@ -82,7 +82,7 @@ const phoneIkmOf = async (
       IKM_BITS
     )
   );
-  return derive(
+  return await derive(
     phone.auth,
     shared,
     concat(text.encode("WebPush: info\0"), phone.publicRaw, serverPublic),

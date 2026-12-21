@@ -173,7 +173,7 @@ const readRecordedSteps = async (marker: string): Promise<string[][]> => {
   const files = (await readdir(marker)).filter((name) =>
     name.startsWith("step-")
   );
-  return Promise.all(
+  return await Promise.all(
     files.map(async (name): Promise<string[]> => {
       const fields = (await readFile(join(marker, name), "utf8")).split("\t");
       if (fields.length !== STEP_FIELDS) {

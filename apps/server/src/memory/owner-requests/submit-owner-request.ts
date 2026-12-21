@@ -459,7 +459,7 @@ async function submitRequestForOwner(
   // The contest, the claim and the write in one turn across processes, the cards read again in it: a card it
   // withdraws, merges or replaces that changed since the first read (his edit, his answer, a send) refuses it, and
   // the agent reads again. The agent service's own writes (`claim`) run inside this turn, never the other way.
-  return inOwnerRequestsTurn(() => {
+  return await inOwnerRequestsTurn(() => {
     const cardsNow = readCards();
     // Its own card into the same chat that changed since its read (his hand edit stays on it) is read again first,
     // never a contest's "already asks": its asker answers the card he changed, not a stale one.

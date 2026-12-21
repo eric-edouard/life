@@ -420,7 +420,7 @@ test("live query pauses background indexing before the next passage batch", asyn
         await releaseQuery.promise;
         order.push("query:end");
       }
-      return fake.embed(texts, as);
+      return await fake.embed(texts, as);
     },
   });
   conversation(app, ["first conversation about coffee"]);

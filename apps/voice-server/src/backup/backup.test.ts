@@ -74,7 +74,7 @@ const put = (
   });
 const pack = (size = 1000) => crypto.getRandomValues(new Uint8Array(size));
 const held = async (app: App) =>
-  (await app.request(`/backup/${SOURCE}`, { headers: auth })).json();
+  await (await app.request(`/backup/${SOURCE}`, { headers: auth })).json();
 
 function completedJob(
   seconds = 60,

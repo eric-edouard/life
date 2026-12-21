@@ -230,7 +230,7 @@ export async function person(
   extraSituationRefs: (ref: string) => readonly string[] = () => []
 ): Promise<string | Record<string, unknown>> {
   if (!name) {
-    return peopleList(await readPeople(), await open(), o.query);
+    return await peopleList(await readPeople(), await open(), o.query);
   }
   // Pages go by whole local days: a day is never cut between two answers.
   const before = o.before?.slice(0, 10);
@@ -254,7 +254,7 @@ export async function person(
   const partRef = personRefOf(known, id);
   if (part === "latest") {
     return partRef
-      ? readLatest(partRef, before, folks)
+      ? await readLatest(partRef, before, folks)
       : asData(['(no part "latest" for someone only heard)']);
   }
   if (part === "reach") {
@@ -291,7 +291,7 @@ export async function person(
         extraSituationRefs
       )
     : undefined;
-  return withStore((store) => {
+  return await withStore((store) => {
     // A name on no page nor directory entry: the voice server's speakers it is part of.
     const voices = speakers(store);
     const heard = known

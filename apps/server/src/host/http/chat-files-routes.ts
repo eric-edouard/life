@@ -326,7 +326,7 @@ async function readServedChatFileForm(
     return made ? { path: made, type: "image/jpeg" } : undefined;
   }
   if (form === "playable") {
-    return preparePlayableFile(deps, named, f, path);
+    return await preparePlayableFile(deps, named, f, path);
   }
   const made =
     form === "lottie"

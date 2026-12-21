@@ -100,7 +100,7 @@ describe("read_day connector budget pagination", (): void => {
         if (!found || found.split(":").length < OFFSET_PARTS) {
           return [...collected, text];
         }
-        return fetchPage(found, [...collected, text]);
+        return await fetchPage(found, [...collected, text]);
       };
       const pageTexts = await fetchPage(undefined, []);
       expect(pageTexts.length).toBeGreaterThan(1);

@@ -69,7 +69,8 @@ export const WINDOWS_HOST: HostPlatform = {
     const page = readFileSync(SETUP_PAGE_FILE, "utf-8").trim();
     await openInBrowser(setupPageUrlOf(page, step.page));
   },
-  pairAddress: async (read) => ((await hasPhoneLink()) ? read() : undefined),
+  pairAddress: async (read) =>
+    (await hasPhoneLink()) ? await read() : undefined,
   power: WINDOWS_POWER,
   readBackupPassword: () => Promise.resolve(undefined),
   readClipboard: () => Promise.resolve(""),

@@ -225,7 +225,7 @@ async function sendInTurn(
     since = sinceOf(d);
     ownIds = ownIdsOf(readCards(), d, since);
   } catch (e) {
-    return notSentIfStanding(d, (e as Error).message);
+    return await notSentIfStanding(d, (e as Error).message);
   }
   const begun = await inOwnerRequestsTurn(() => {
     const stored = standingOf(d);
@@ -257,7 +257,7 @@ async function sendInTurn(
     throw e;
   });
   if ("why" in begun) {
-    return notSentIfStanding(d, begun.why);
+    return await notSentIfStanding(d, begun.why);
   }
   if ("ended" in begun) {
     return begun.ended;
@@ -348,7 +348,7 @@ export async function sendOnAnswer(d: AnsweredSend, options: SendOptions) {
       const end = running.get(key);
       if (end !== undefined && clock().getTime() > end) {
         isLate = true;
-        return notSentIfStanding(d, TURN_NEVER_CAME);
+        return await notSentIfStanding(d, TURN_NEVER_CAME);
       }
       options.onStep?.("queued");
     }

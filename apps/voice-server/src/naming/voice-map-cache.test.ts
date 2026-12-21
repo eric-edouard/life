@@ -199,7 +199,9 @@ test("concurrent phone and map reads run on independent workers and omit split c
   const tooMany = 129;
   const badRequest = 400;
   const filtered = async (jobs: string): Promise<Response> =>
-    server.request(`/naming-queue?jobs=${jobs}`, { headers: phoneHeaders });
+    await server.request(`/naming-queue?jobs=${jobs}`, {
+      headers: phoneHeaders,
+    });
   expect(await (await filtered(jobId)).json()).toStrictEqual(items);
   expect(await (await filtered(randomUUID())).json()).toStrictEqual([]);
   expect(

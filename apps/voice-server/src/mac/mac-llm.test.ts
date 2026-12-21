@@ -263,7 +263,7 @@ test("without the Mac a run waits; the Mac waking drains it", async () => {
 
 test("switches: AI off, a run waits with the Mac there and runs once AI is back on; transcription back on nudges the phone", async () => {
   const put = async (body: Record<string, boolean>) =>
-    (
+    await (
       await app.request("/switches", {
         body: JSON.stringify(body),
         headers: auth,

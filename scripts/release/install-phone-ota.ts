@@ -289,7 +289,7 @@ async function waitHealthy(
     return true;
   }
   await Bun.sleep(100);
-  return waitHealthy(check, attempts - 1);
+  return await waitHealthy(check, attempts - 1);
 }
 
 /**
@@ -419,7 +419,7 @@ async function ensureLocalOtaServer(opts: {
         // bootout returns before the old server is gone; bootstrapping at once fails ("Bootstrap failed: 5").
         await stopJob(opts.launchLabel);
         await execOk(["launchctl", "bootstrap", launchdDomain(), launchPlist]);
-        return waitHealthy(isHealthy, 20);
+        return await waitHealthy(isHealthy, 20);
       },
       stop: () => stopJob(opts.launchLabel),
     }

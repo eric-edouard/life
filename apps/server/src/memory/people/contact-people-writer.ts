@@ -49,7 +49,7 @@ function seenHandles() {
  */
 async function googleCards(): Promise<Contact[]> {
   return enabledSources().some((s) => s.googleAccount)
-    ? readGoogleDirectory(await readGoogleAccounts())
+    ? await readGoogleDirectory(await readGoogleAccounts())
     : [];
 }
 

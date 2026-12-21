@@ -285,7 +285,7 @@ async function snapshotAndQualify(
   } else if (!parsed) {
     missed.push("restic backup: missing snapshot summary");
   }
-  return parsed ? tagCompleteSnapshot(parsed, run, missed) : undefined;
+  return parsed ? await tagCompleteSnapshot(parsed, run, missed) : undefined;
 }
 /** Whether `entry` is a restic snapshot JSON record rewritten from `originalId`. */
 const hasOriginalSnapshotId = (

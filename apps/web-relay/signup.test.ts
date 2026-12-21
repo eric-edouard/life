@@ -64,7 +64,7 @@ function deskWith(txt?: Txt, onNewName?: (name: NewName) => void) {
       clientDataHashOf(Buffer.from(challenge, "base64"), macId, accountUri)
     );
     root = made.rootPem;
-    return desk.answer(
+    return await desk.answer(
       {
         accountUri,
         attestation: made.attestation.toString("base64"),

@@ -356,7 +356,7 @@ const announceTo = async (
   if (last === undefined) {
     return 0;
   }
-  return pushAll({
+  return await pushAll({
     body: announcementOf(latest, last),
     tag: "build",
     title: "New Life build",

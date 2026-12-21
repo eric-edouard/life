@@ -112,7 +112,7 @@ export function readVoicesScoped(
         log("run.error", { ...errorOf(e), step: "voice.guesses" });
         return queue;
       });
-    return withConversations(guessed).catch((e: unknown) => {
+    return await withConversations(guessed).catch((e: unknown) => {
       log("run.error", { ...errorOf(e), step: "voice.conversations" });
       return guessed;
     });

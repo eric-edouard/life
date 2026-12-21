@@ -156,7 +156,7 @@ export async function spokenLines(
       ),
     open
   );
-  return turnLines(
+  return await turnLines(
     turns,
     voice.map((u) => u.key),
     resolve,

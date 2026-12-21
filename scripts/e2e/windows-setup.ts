@@ -245,7 +245,7 @@ const appOf = async (page: Page): Promise<{ phonePaired?: boolean }> =>
         headers: { authorization: `Bearer ${sessionStorage.getItem("key")}` },
         signal: AbortSignal.timeout(15_000),
       });
-      return reply.json();
+      return await reply.json();
     })
   );
 
@@ -420,7 +420,7 @@ try {
       },
       method: "POST",
     });
-    return reply.text();
+    return await reply.text();
   });
   if (!/exit: 0\s*$/u.test(planted)) {
     throw new Error(`planting the Gmail source failed: ${planted}`);

@@ -461,7 +461,7 @@ export async function resolveDraft(
     : asked;
   const block = await s.send.block();
   if (block) {
-    return readStoredDraftCopy(draft, s, s.send, block, now);
+    return await readStoredDraftCopy(draft, s, s.send, block, now);
   }
   const { chat, name, quoted, recent, since } = await readWhere(
     draft,

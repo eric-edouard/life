@@ -49,7 +49,7 @@ async function workAfter(history: number, change: () => void) {
   appendUnits([{ u: target }], 1);
   await reindex();
   change();
-  return countReads(() => reindex());
+  return await countReads(() => reindex());
 }
 
 const wrongOnTarget = () =>

@@ -235,7 +235,7 @@ const feedWhen = async (
     throw new Error(`the feed never showed it: ${JSON.stringify(seen)}`);
   }
   await Bun.sleep(10);
-  return feedWhen(ok, tries - 1);
+  return await feedWhen(ok, tries - 1);
 };
 const closed = async (ws: WebSocket) => {
   ws.close();

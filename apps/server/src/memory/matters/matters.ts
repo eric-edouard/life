@@ -232,7 +232,7 @@ export const readThreadBook = async (
           peopleReadsOf(people)
         )
       );
-  return readBookFor(stored, people, today, ledger);
+  return await readBookFor(stored, people, today, ledger);
 };
 
 export const isMatterRecordsCurrent = ({ stamp }: { stamp?: string }) =>

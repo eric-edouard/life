@@ -34,7 +34,7 @@ const workerToolResponse = async (
       method: "POST",
     })
   );
-  return call.text();
+  return await call.text();
 };
 
 const postToSession =

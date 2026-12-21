@@ -162,7 +162,7 @@ export async function readPlacesVisited(
   }
   const now = clock().toISOString();
   const byId = voiceNames(await loadTruth());
-  return withStore(
+  return await withStore(
     (store) =>
       asData([
         `Stays (${stays.length}${stays.length === MAX ? ", the newest; narrow the dates for more" : ""}; newest first; \`fetch <id>\` for a recorded conversation):`,

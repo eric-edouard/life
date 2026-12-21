@@ -115,7 +115,7 @@ const runPriorityAndFailureScenario = async (
   await finishJob(first, FAIL_CODE);
   await awaitReadyAndFinish(urgent);
   await awaitReadyAndFinish(second);
-  return readHistory(statePath);
+  return await readHistory(statePath);
 };
 
 const runLandDrainScenario = async (
@@ -137,7 +137,7 @@ const runLandDrainScenario = async (
   track(afterLand);
   await readUntil(afterLand.stderr, "guard=mem/swap/release/land");
   await finishJob(land);
-  return awaitReadyAndFinish(afterLand);
+  return await awaitReadyAndFinish(afterLand);
 };
 
 const runLegacyRolloutScenario = async (
@@ -149,7 +149,7 @@ const runLegacyRolloutScenario = async (
   track(legacy2, queued);
   await readUntil(queued.stderr, "slots=1, slot=check.lock.2, holder=");
   await finishJob(legacy2);
-  return awaitReadyAndFinish(queued);
+  return await awaitReadyAndFinish(queued);
 };
 
 const startRaceHolder = async (

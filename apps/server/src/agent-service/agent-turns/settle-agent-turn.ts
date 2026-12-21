@@ -181,7 +181,7 @@ export function watchTurnRun(
   run.ended
     .then(async (end) => {
       await begun;
-      return settleAgentTurn(agentService, turn, end);
+      return await settleAgentTurn(agentService, turn, end);
     })
     .catch((error: unknown) =>
       log("agent-service.runtime", {

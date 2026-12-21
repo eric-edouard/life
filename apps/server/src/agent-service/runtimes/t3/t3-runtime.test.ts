@@ -1326,7 +1326,7 @@ test("Send can launch while the presence check still waits for T3", async () => 
         client.config = config;
         started.resolve();
         await release.promise;
-        return config();
+        return await config();
       };
       return client;
     },

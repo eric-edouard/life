@@ -84,7 +84,7 @@ const send = async (method: string, path: string, body?: unknown) => {
     method,
   });
   expect(res.status).toBe(200);
-  return res.json();
+  return await res.json();
 };
 
 const T = Date.parse("2026-10-14T10:00:00Z");

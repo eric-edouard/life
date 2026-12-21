@@ -179,7 +179,7 @@ export function gmailSend({
           : `gog couldn't read ${from}'s Gmail: ${r.stderr.trim().slice(-200)}`,
       };
     }
-    return rfc ? resolveReplyId(from, rfc, onMessage, r.stdout) : {};
+    return rfc ? await resolveReplyId(from, rfc, onMessage, r.stdout) : {};
   };
   return {
     block: () => Promise.resolve(undefined),

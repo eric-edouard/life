@@ -402,7 +402,7 @@ const resumePromotionIfPublished = async (
   }
   return run === undefined
     ? undefined
-    : handleUnpublishedRun(io, { activeMarker, run, version });
+    : await handleUnpublishedRun(io, { activeMarker, run, version });
 };
 
 const scrubReleaseText = async (
@@ -741,7 +741,7 @@ const completeRelease = async (
       io.common,
       pending.version
     );
-    return finishRelease(io, pending, message, pauseStatus);
+    return await finishRelease(io, pending, message, pauseStatus);
   }
 
   await createAndVerifyLocalTag(io, pending, message, io.readPublished());
@@ -750,7 +750,7 @@ const completeRelease = async (
     pending.version
   );
   await pushAndReconcile(io, pending, pauseStatus);
-  return finishRelease(io, pending, message, pauseStatus);
+  return await finishRelease(io, pending, message, pauseStatus);
 };
 
 const launcherCommandOf = (): string =>

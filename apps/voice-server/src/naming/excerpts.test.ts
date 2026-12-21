@@ -439,7 +439,7 @@ test("two pending ticks never overlap a drain", async () => {
         reads += 1;
         entered.resolve();
         await release.promise;
-        return audio.get(key);
+        return await audio.get(key);
       },
     }
   );
@@ -491,7 +491,7 @@ test("voice-a-polish-backpressure: a live identity call holds one slot while ano
       get: async (key) => {
         entered.resolve();
         await release.promise;
-        return audio.get(key);
+        return await audio.get(key);
       },
     }
   );
@@ -523,7 +523,7 @@ test("a wake can take the interactive speaker slot while a background sample wai
           entered.resolve();
           await release.promise;
         }
-        return audio.get(key);
+        return await audio.get(key);
       },
     }
   );

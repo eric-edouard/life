@@ -358,7 +358,7 @@ export async function importFolder(
     throw new Error(NOT_AN_EXPORT);
   }
   if (source.imported) {
-    return importJudged(path, guard);
+    return await importJudged(path, guard);
   }
   const ctx = await exportContextNow();
   const engine = readBackfillEngine();

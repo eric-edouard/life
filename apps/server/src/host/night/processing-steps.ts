@@ -219,7 +219,9 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       "The window's days whose units changed (their unit hashes), each day's units only.",
     run: async (ctx, opts = {}) => {
       const evidence = await evidenceIn(ctx, opts);
-      return opts.publishUnits ? episodesStep(evidence) : episodes(evidence);
+      return opts.publishUnits
+        ? await episodesStep(evidence)
+        : await episodes(evidence);
     },
   }),
   defineStep({
@@ -229,7 +231,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     perNight:
       "The unread units of the episodes the night changed (`Extracted.lines` per lane), never the whole ledger.",
     run: async (ctx, opts = {}) =>
-      extract(await evidenceIn(ctx, opts), {
+      await extract(await evidenceIn(ctx, opts), {
         endStepsOnRecords,
         mattersSince: (from) => readMattersSince(from),
       }),
@@ -296,7 +298,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       "Each project underway's matters and its stored digest: one row per project, redone only when what it was shown changed.",
     run: async (ctx) => {
       const people = await peopleIn(ctx);
-      return projectSituations<MatterView>(people, {
+      return await projectSituations<MatterView>(people, {
         book: async (today) =>
           liveMatterBook(
             ctx.records ?? (await readMatterRecords(people)),
@@ -417,7 +419,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
     run: async (ctx, opts = {}) => {
       if (ctx.exchangeReadWork !== undefined) {
         return ctx.exchangeReadWork
-          ? exchangeReads(ctx.exchangeReadWork)
+          ? await exchangeReads(ctx.exchangeReadWork)
           : { failed: 0 };
       }
       const pending = await exchangeReadWorkIn(
@@ -428,7 +430,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
         return { failed: 1 };
       }
       return opts.force
-        ? exchangeReads(pending)
+        ? await exchangeReads(pending)
         : {
             calls: pending.length,
             exchanges: pending.reduce((n, p) => n + p.call.starts.length, 0),
@@ -453,7 +455,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       }
       const limit =
         opts.limit ?? (opts.from ? Number.POSITIVE_INFINITY : NIGHT_CALLS);
-      return conversationSummaries(
+      return await conversationSummaries(
         found,
         limit,
         undefined,
@@ -533,7 +535,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       "The closed days of the window, each rewritten only when its evidence changed.",
     run: async (ctx) =>
       ctx.closedDays && ctx.closedDays.length > 0
-        ? dayRecords(ctx.closedDays, {
+        ? await dayRecords(ctx.closedDays, {
             people: await peopleIn(ctx),
             records: ctx.records,
           })

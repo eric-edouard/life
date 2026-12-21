@@ -461,7 +461,7 @@ async function answer(
   const known = questionOf(ref);
   const repeated = repeatOf(known, ref, a, answerKey);
   if (repeated) {
-    return repeated;
+    return await repeated;
   }
   // One press is its key when his app gives one (a fresh press on a card that came back is a new answer), else what it says.
   const tapKey = `${ref}|${answerKey ?? saidOf(a)}`;
@@ -574,7 +574,7 @@ async function answer(
     ) {
       clearComputerHandoff(ref);
     }
-    return ownerRequestResult(ref, answerKey);
+    return await ownerRequestResult(ref, answerKey);
   }
   const result = buildLifeAnswerResult(
     ref,
@@ -700,7 +700,10 @@ export const reviseDraftWithVersion = async (
   const known = questionOf(ref);
   const closures =
     known === undefined ? undefined : await readVersionClosures(known);
-  return askRevision(ref, words, clock(), { closures, named: cardVersion });
+  return await askRevision(ref, words, clock(), {
+    closures,
+    named: cardVersion,
+  });
 };
 
 /**

@@ -691,7 +691,7 @@ test("fold reads asked together run one at a time: one whole read, and the next 
     ...deps,
     people: async () => {
       await gate;
-      return deps.people();
+      return await deps.people();
     },
   });
   const first = fold();

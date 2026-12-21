@@ -42,7 +42,7 @@ const worker = Bun.serve({
     }
     await req.arrayBuffer();
     uploads++;
-    return answer();
+    return await answer();
   },
 });
 afterAll(() => worker.stop(true));

@@ -463,7 +463,9 @@ test("handed over: old parts' pages and bought audio are never bought again", as
     .returning()
     .all();
   const blocks = async () =>
-    (await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })).json();
+    await (
+      await app.request(`/sources/${SOURCE}/blocks`, { headers: auth })
+    ).json();
   expect((await blocks()).handedOver).toBe(false);
   // As the cutover left it: the old part holds its pages and the source is handed over.
   env.db

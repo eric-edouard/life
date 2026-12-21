@@ -246,7 +246,7 @@ test("owner-requests-lock-submit-vs-edit-early: his edit landing while the redra
       async () => {
         await other.step("edited");
         lines = readFileSync(OWNER_REQUESTS, "utf8");
-        return readChat();
+        return await readChat();
       }
     )
   );

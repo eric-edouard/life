@@ -210,7 +210,9 @@ test.skipIf(!browser)(
               canSignIn: true,
             },
           ];
-          return route.fulfill({ body: `${JSON.stringify(rows)}\nexit: 0` });
+          return await route.fulfill({
+            body: `${JSON.stringify(rows)}\nexit: 0`,
+          });
         }
         if (args[0] === "pair") {
           pairs++;

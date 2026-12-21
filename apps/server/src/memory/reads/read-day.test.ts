@@ -412,7 +412,7 @@ describe("read_day oversized section pagination", (): void => {
         if (!next) {
           return [...collected, page];
         }
-        return fetchMore(next, [...collected, page], hop + 1);
+        return await fetchMore(next, [...collected, page], hop + 1);
       };
       const collectedPages = await fetchMore(nextCursor, [page1], 0);
       const combined = collectedPages.join("\n");

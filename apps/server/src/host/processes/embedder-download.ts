@@ -325,7 +325,7 @@ export async function attemptDownloadOnce(
         "server returned 416 even after resetting partial download"
       );
     }
-    return attemptDownloadOnce(
+    return await attemptDownloadOnce(
       partPath,
       modelsDir,
       file,

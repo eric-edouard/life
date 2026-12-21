@@ -222,7 +222,7 @@ export const apnsPusher = (
         throw error;
       }
       await pause(RETRY_DELAYS_MS[attempt] ?? FIRST_RETRY_DELAY_MS);
-      return sendWithRetry(to, req, tried, attempt + 1);
+      return await sendWithRetry(to, req, tried, attempt + 1);
     }
   };
   return async (pushToken: string, push: Push): Promise<PushResponse> => {
@@ -261,7 +261,7 @@ export const apnsPusher = (
     // A token of the other host (an Ad Hoc OTA build's is production, an Xcode build's sandbox; 5 Dec 2026): try it there.
     // Its answer stands: still bad there drops the token (forgotten here too); a passing outage keeps it.
     accepted.forget(pushToken);
-    return send(tryFirst === "production" ? "sandbox" : "production");
+    return await send(tryFirst === "production" ? "sandbox" : "production");
   };
 };
 

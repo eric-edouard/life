@@ -189,7 +189,7 @@ export function messagesAutomation({
       r
     );
     onHanded?.();
-    return until(
+    return await until(
       () => mineSince(chat, from, TAPBACK(verb === "react" ? 2 : 3), target),
       () =>
         r.unsure("Messages didn't show it in the chat in time: read the chat")
@@ -209,7 +209,7 @@ export function messagesAutomation({
       text: true,
     });
     onHanded?.();
-    return until(
+    return await until(
       () => mineSince(chat, from, "m.thread_originator_guid = ?3", target),
       () =>
         r.unsure("Messages didn't show it in the chat in time: read the chat")

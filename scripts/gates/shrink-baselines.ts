@@ -61,7 +61,7 @@ const patchForGate = async (gate: string): Promise<string> => {
     return `${mainPatch}${policyPatch}`;
   }
   if (gate === "dupes") {
-    return diffBaselinePatch(
+    return await diffBaselinePatch(
       TS_BASELINES.dupes,
       findingCountsOf(readDupeFindings())
     );

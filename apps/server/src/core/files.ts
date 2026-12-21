@@ -18,7 +18,7 @@ import { dirname, join } from "node:path";
 export async function stageBeside(path: string) {
   const parent = dirname(path);
   await mkdir(parent, { recursive: true });
-  return mkdtempDisposable(join(parent, ".importing-"));
+  return await mkdtempDisposable(join(parent, ".importing-"));
 }
 
 /** Publishes through a sibling temp, removed on failure; copies use a unique name. */

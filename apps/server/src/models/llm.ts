@@ -230,7 +230,7 @@ export async function askOnce(
   retried = false
 ): Promise<unknown> {
   if ("kind" in opts) {
-    return timedLocalModel("describer", 1, () => askLocalPhoto(opts));
+    return await timedLocalModel("describer", 1, () => askLocalPhoto(opts));
   }
   const { dir, llm, reads } = opts;
   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {
@@ -290,7 +290,7 @@ export async function askOnce(
       e.name === "timed_out" &&
       !retried
     ) {
-      return askOnce(opts, true);
+      return await askOnce(opts, true);
     }
     throw fromModel(e);
   }

@@ -224,7 +224,7 @@ async function partyNamed(
       `Life knows no one called "${name}"; add them to his directory first.`
     );
   }
-  return x.addDirectoryEntry(kind, name, relation ? { relation } : {});
+  return await x.addDirectoryEntry(kind, name, relation ? { relation } : {});
 }
 
 const correct = (said: object[], a: OwnerAnswer) =>
@@ -608,7 +608,7 @@ const WRITERS: {
   "at organization": {
     "not-at-organization": async (c, a) => {
       const { organization, person } = await atOrganizationNow(c);
-      return correct(
+      return await correct(
         [{ kind: "not-at-organization", organization, person }],
         a
       );
@@ -625,7 +625,7 @@ const WRITERS: {
   },
   "contacts card": {
     "same-person": async (c, a, x) =>
-      correct(
+      await correct(
         [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],
         a
       ),
@@ -695,7 +695,7 @@ const WRITERS: {
     // His "I don't care": this guess is never asked again, and Life keeps it; another going by the same name still is.
     "not-relevant": dismissedOf,
     "same-person": async (c, a, x) =>
-      correct(
+      await correct(
         [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],
         a
       ),
@@ -718,7 +718,7 @@ const WRITERS: {
         x,
         a.note
       );
-      return correct(
+      return await correct(
         c.about.map((n) => ({
           kind: "this-is",
           nameOrHandle: n,
@@ -729,7 +729,7 @@ const WRITERS: {
     },
     "this-is": async (c, a, x) => {
       const person = await namedIn(a, x);
-      return correct(
+      return await correct(
         c.about.map((n) => ({ kind: "this-is", nameOrHandle: n, person })),
         a
       );
@@ -947,7 +947,7 @@ export async function answerRequestForOwner(
   };
   // A voice is read and answered in its turn: each reads the voice server's queue after the answer before it landed.
   const { done, typed, voice } = await (check.group === "voice"
-    ? voiceTurn(async () => answer(await readVoice(check)))
+    ? voiceTurn(async () => await answer(await readVoice(check)))
     : answer());
   if (done.length === 0) {
     throw notDone(`${ref} names no one to correct.`);

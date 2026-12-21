@@ -820,7 +820,7 @@ const deliverQueuedAttempt = async (
     return { outcome: "idle" };
   }
   if (attempt.status === "uploading" || attempt.status === "uncertain") {
-    return reconcileActiveAttempt(io, state, attempt);
+    return await reconcileActiveAttempt(io, state, attempt);
   }
   if (attempt.status !== "queued") {
     return {
@@ -876,7 +876,7 @@ const deliverQueuedAttempt = async (
       (entry.status === "uncertain" || entry.status === "uploading")
   );
   if (interrupted !== undefined) {
-    return reconcileActiveAttempt(io, state, {
+    return await reconcileActiveAttempt(io, state, {
       ...attempt,
       appId: interrupted.appId,
       groupId: interrupted.groupId,
@@ -958,7 +958,7 @@ const deliverQueuedAttempt = async (
       };
       currentState = { ...currentState, attempt: uncertainAttempt };
       await writeTestFlightState(stateDir, currentState);
-      return reconcileActiveAttempt(io, currentState, uncertainAttempt);
+      return await reconcileActiveAttempt(io, currentState, uncertainAttempt);
     }
     const failed = await recordFailedAttempt(io, currentState, attempt, msg);
     return { error: failed.error, outcome: "failed", version: attempt.version };
@@ -975,7 +975,7 @@ const deliverQueuedAttempt = async (
   }
 
   // Never infer success from upload exit code alone: confirm VALID + Pilots membership against ASC.
-  return reconcileActiveAttempt(io, currentState, uploaded.attempt);
+  return await reconcileActiveAttempt(io, currentState, uploaded.attempt);
 };
 
 /** Executes one worker pass: reconciles uncertain uploads, retries unsent failure alerts, or delivers a queued build. */
@@ -1008,9 +1008,9 @@ const runTestFlightDelivery = async (
     };
   }
   if (attempt.status === "uploading" || attempt.status === "uncertain") {
-    return reconcileActiveAttempt(io, state, attempt);
+    return await reconcileActiveAttempt(io, state, attempt);
   }
-  return deliverQueuedAttempt(io, state, attempt);
+  return await deliverQueuedAttempt(io, state, attempt);
 };
 
 const needsTestFlightWorker = async (

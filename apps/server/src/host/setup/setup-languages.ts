@@ -127,7 +127,7 @@ export async function setupLanguages(
       by: "tap",
     });
   if (windows) {
-    return publishWindowsChoice(
+    return await publishWindowsChoice(
       startVoice,
       () => save(mode, said),
       () => save(previous, `${said} (reverted)`)

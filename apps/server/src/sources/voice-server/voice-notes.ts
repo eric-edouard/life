@@ -50,7 +50,7 @@ export const ffmpegInto = (
  */
 export async function toOggOpus(path: string, mime: string) {
   if (OGG.has(mime)) {
-    return Bun.file(path).bytes();
+    return await Bun.file(path).bytes();
   }
   const out = `${path}.ogg`;
   const made = await ffmpegInto(
@@ -63,7 +63,7 @@ export async function toOggOpus(path: string, mime: string) {
     log("file.read", { cmd: "ffmpeg", error: made.stderr.trim().slice(-200) });
     return NO_AUDIO.test(made.stderr) ? null : undefined;
   }
-  return Bun.file(out).bytes();
+  return await Bun.file(out).bytes();
 }
 
 /**

@@ -66,7 +66,7 @@ const TOOL_TIMEOUT = 300_000;
 async function filesOf(dir: string) {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
   const files = entries.filter((e) => e.isFile());
-  return Promise.all(
+  return await Promise.all(
     files.map(async (e) => {
       const file = join(e.parentPath, e.name);
       return { path: relative(dir, file), sha256: await sha256Of(file) };

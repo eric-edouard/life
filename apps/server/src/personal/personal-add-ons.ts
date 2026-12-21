@@ -74,7 +74,7 @@ const historiesStep = {
     Awaited<ReturnType<typeof histories>> | { failed: number; months?: number }
   > => {
     if (ctx.historyWork !== undefined) {
-      return ctx.historyWork ? histories(ctx.historyWork) : { failed: 0 };
+      return ctx.historyWork ? await histories(ctx.historyWork) : { failed: 0 };
     }
     const pending = await readHistoryWork(await deps.people(), {
       estimate: !opts.force,
@@ -88,7 +88,7 @@ const historiesStep = {
     if (!opts.force) {
       return { ...pending.counts, failed: 0 };
     }
-    return histories(pending);
+    return await histories(pending);
   },
 } as const;
 

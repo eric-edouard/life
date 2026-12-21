@@ -264,7 +264,7 @@ async function post<T>(
   } catch (error) {
     return { error: "identity_unavailable", message: String(error) };
   }
-  return parseSpeechServiceAnswer(res, schema);
+  return await parseSpeechServiceAnswer(res, schema);
 }
 
 // What the service's response means.

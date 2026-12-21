@@ -106,7 +106,7 @@ export async function phoneTestSimulator(run = execOk): Promise<string> {
       "No iPhone 18 Pro simulator to identify the test device type"
     );
   }
-  return createSimulator(PHONE_TEST_NAME, type, run);
+  return await createSimulator(PHONE_TEST_NAME, type, run);
 }
 
 /**

@@ -189,7 +189,7 @@ describe("ota-server and the build being made", (): void => {
   it("status.json names the served page and the build being made, while its job lives", async (): Promise<void> => {
     const { dir, req } = await setupHandlerFixture();
     const read = async (): Promise<PageStatus> =>
-      (await req("/status.json")).json();
+      await (await req("/status.json")).json();
     expect(await read()).not.toHaveProperty("making");
     const step = {
       startedAt: new Date().toISOString(),

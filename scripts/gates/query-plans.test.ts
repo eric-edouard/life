@@ -205,7 +205,7 @@ test("memory-query-plans-real-calls: the index's readers, search, reindex's dirt
     const units = [target.id];
     const range = { from: "2032-02-01", to: "2032-03-31" };
     const named = async (name: string, run: () => unknown) =>
-      explainedOf(async () => {
+      await explainedOf(async () => {
         await run();
       }, name);
     const queries = [

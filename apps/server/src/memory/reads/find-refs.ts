@@ -247,16 +247,16 @@ export async function findRef(
       // refusalOf found its page.
       return hit({ kind: "ask", page: readAskPage(ref.id) as string });
     case "person":
-      return findPerson(ref.read.subject, reads);
+      return await findPerson(ref.read.subject, reads);
     case "matter":
     case "observation":
       return ref.kind === "matter" && ref.thread
-        ? findThread(ref.thread.matter, reads)
-        : findMatterOrObservation(ref.id, ref.kind, reads);
+        ? await findThread(ref.thread.matter, reads)
+        : await findMatterOrObservation(ref.id, ref.kind, reads);
     case "unit":
-      return findUnit(ref.id);
+      return await findUnit(ref.id);
     case "episode":
-      return findEpisode(ref.id);
+      return await findEpisode(ref.id);
     case "message":
       return readMessageById(ref);
     case "appointment":
@@ -268,9 +268,9 @@ export async function findRef(
     case "file":
       return findFile(ref.file);
     case "turn":
-      return findTurn(ref.id, ref, open);
+      return await findTurn(ref.id, ref, open);
     case "conversation":
-      return findConversation(ref.id, open);
+      return await findConversation(ref.id, open);
     default:
       return ref satisfies never;
   }

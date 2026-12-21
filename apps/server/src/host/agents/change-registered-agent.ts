@@ -326,6 +326,6 @@ export async function changeRegisteredAgent(
     };
   }
   return isStart
-    ? waitForStart(line, change, call, limitMs)
-    : waitForChange(line, change, limitMs);
+    ? await waitForStart(line, change, call, limitMs)
+    : await waitForChange(line, change, limitMs);
 }

@@ -1193,7 +1193,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       return answer;
     },
-    refreshChoices: async () => refreshAgentChoices((await up()).client),
+    refreshChoices: async () => await refreshAgentChoices((await up()).client),
     runtime,
     ownerPairingCredential: async () => {
       const r = await up();

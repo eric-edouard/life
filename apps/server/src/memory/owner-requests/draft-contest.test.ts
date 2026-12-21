@@ -303,7 +303,7 @@ test("a card waiting on one he asked to change waits on its revision: its holder
   const waiting = await ask(ASKER);
   const revise = async (id: string, at: Date, over = {}) => {
     await askRevision(id, "Warmer", at);
-    return ask(HOLDER, later(at.getTime() - NOW.getTime() + MIN), {
+    return await ask(HOLDER, later(at.getTime() - NOW.getTime() + MIN), {
       changed: ["edit:words"],
       revises: id,
       ...over,

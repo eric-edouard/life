@@ -506,7 +506,7 @@ export function matrixSend(
       const sent = sendEvent(bridge, room, d, named, txn, w, (e) =>
         onHanded?.(ids([e]))
       );
-      return sent.then(ids, (e: unknown) => {
+      return await sent.then(ids, (e: unknown) => {
         const err = thrownErrorOf(e) as Error & { sentIds?: string[] };
         throw Object.assign(err, err.sentIds && { sentIds: ids(err.sentIds) });
       });

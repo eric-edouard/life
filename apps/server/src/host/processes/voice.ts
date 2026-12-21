@@ -560,7 +560,10 @@ async function prepareVoiceStart(
   at = voicePathsHere(),
   o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
 ): Promise<Partial<Record<VoiceChild, string>>> {
-  return startVoiceChildren(await readVoiceInputs(at, mintVoiceSecrets()), o);
+  return await startVoiceChildren(
+    await readVoiceInputs(at, mintVoiceSecrets()),
+    o
+  );
 }
 
 /** Every child from what `readVoiceInputs` read: `inputs.windows` is the system, and the one place it is decided. */

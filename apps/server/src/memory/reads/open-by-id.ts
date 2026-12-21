@@ -62,11 +62,11 @@ export async function openById(
   }
   const own = ownReadOf(ref, readPerson);
   if (own !== undefined) {
-    return own;
+    return await own;
   }
   // A conversation, unit or turn is looked up and shown by its own reader (`readFetch`, over `findUnit` and `findTurn`).
   if (isRecording) {
-    return readFetch(id, from, limit, undefined, within);
+    return await readFetch(id, from, limit, undefined, within);
   }
   const page = ref.kind === "ask" ? toolPages.get(id.slice(4)) : undefined;
   if (page) {
@@ -78,7 +78,7 @@ export async function openById(
       ref.kind === "ask" ? noAskPageOf(id, [...toolPages.keys()]) : found.why;
     return asData([`(${why})`]);
   }
-  return shownOf(found, () => readFetch(id, from, limit), reads);
+  return await shownOf(found, () => readFetch(id, from, limit), reads);
 }
 
 /** A ref its own reader opens with no lookup: a person's read part, a matter's thread. */

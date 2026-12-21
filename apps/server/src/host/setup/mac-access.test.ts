@@ -88,7 +88,7 @@ const ask = (over = {}) =>
 const untilAsked = async (tries = 1000): Promise<void> => {
   if (tries > 0 && Bun.file(ASKED).size === 0) {
     await Bun.sleep(20);
-    return untilAsked(tries - 1);
+    return await untilAsked(tries - 1);
   }
 };
 

@@ -345,7 +345,7 @@ describe("inbox recovery", () => {
     const wait = Promise.withResolvers<void>();
     const people = spyOn(who, "readPeople").mockImplementationOnce(async () => {
       await wait.promise;
-      return real();
+      return await real();
     });
     const icons = spyOn(iconPicks, "readIconPicks");
     const file = join(OWNER_DATA_DIR, "memory", "closeness.jsonl");

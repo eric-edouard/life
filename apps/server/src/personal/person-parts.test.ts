@@ -150,7 +150,7 @@ async function reachable(
     expect(reads || text.split("\n").at(-1)).toBe(reads || "(nothing older)");
     return [...reads.matchAll(NEXT)].map((m) => m[1] as string);
   });
-  return reachable(next, seen);
+  return await reachable(next, seen);
 }
 
 test("every part fits its size, ends with next reads that parse and open, and the whole is reached from `now` alone", async () => {

@@ -47,7 +47,9 @@ function silero() {
         ),
       };
     }
-    return InferenceSession.create(await Bun.file(resolveModelPath()).bytes());
+    return await InferenceSession.create(
+      await Bun.file(resolveModelPath()).bytes()
+    );
   })().catch((error: unknown) => {
     session = undefined;
     throw error;

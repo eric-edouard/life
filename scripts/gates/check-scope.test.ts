@@ -693,11 +693,12 @@ const checkImports = async (file: string, seen: Set<string>): Promise<void> => {
       .filter(
         ({ path: name }) => name.startsWith(".") || name.startsWith("@life/")
       )
-      .map(async ({ path: name }) =>
-        checkImports(
-          relative(LIFE_CODE_DIR, await Bun.resolve(name, dirname(path))),
-          seen
-        )
+      .map(
+        async ({ path: name }) =>
+          await checkImports(
+            relative(LIFE_CODE_DIR, await Bun.resolve(name, dirname(path))),
+            seen
+          )
       )
   );
 };

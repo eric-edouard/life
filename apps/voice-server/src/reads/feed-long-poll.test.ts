@@ -16,7 +16,7 @@ test("a long poll answers as soon as something is written, and empty at its time
   });
   const app = createApp(s);
   const get = async (query: string) =>
-    (
+    await (
       await app.request(`/changes?${query}`, {
         headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
       })

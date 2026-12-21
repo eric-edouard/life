@@ -282,7 +282,7 @@ test("restore-project-exclusive: project files survive races and SQLite attachme
   const real = hash.sha256Of;
   const spy = spyOn(hash, "sha256Of").mockImplementationOnce(async (p) => {
     await writeFile(at, "concurrent");
-    return real(p);
+    return await real(p);
   });
   try {
     await expect(restore(dir, to)).rejects.toThrow("holds another file");
@@ -664,7 +664,7 @@ describe("restore staging", () => {
       if (path.startsWith(join(dirname(to.data), ".importing-"))) {
         await writeFile(path, "changed");
       }
-      return real(path);
+      return await real(path);
     });
     try {
       await expect(restore(dir, to)).rejects.toThrow("Staged copy of data/");

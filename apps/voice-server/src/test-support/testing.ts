@@ -272,7 +272,7 @@ export function fakeMai() {
         path: new URL(req.url).pathname,
       };
       fake.calls.push(call);
-      return fake.respond(call);
+      return await fake.respond(call);
     },
     port: 0,
   });

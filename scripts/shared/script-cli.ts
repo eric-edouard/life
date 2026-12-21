@@ -150,7 +150,7 @@ const firstScriptLine = async (
           if (done) {
             throw new Error("child exited before readiness");
           }
-          return read(text);
+          return await read(text);
         };
         return read("");
       })(),

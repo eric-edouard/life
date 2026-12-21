@@ -180,7 +180,7 @@ export async function readFetch(
   const isCut = Boolean(within.at || within.until);
   const turn = parseTurnRef(id);
   if (turn) {
-    return fetchTurn(id, turn, from, limit, open, within);
+    return await fetchTurn(id, turn, from, limit, open, within);
   }
   const fromTurn = from ?? 0;
   // An imported conversation is no recording: it refuses a span.
@@ -272,7 +272,7 @@ async function fetchTurn(
   const at = await findTurn(id, turn, open);
   const lead = within.at || within.until ? Number.POSITIVE_INFINITY : LEAD;
   return at.found
-    ? readFetch(
+    ? await readFetch(
         at.place.conversation,
         from ?? Math.max(0, at.place.offset - lead),
         limit,

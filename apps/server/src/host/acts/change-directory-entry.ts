@@ -614,7 +614,7 @@ export async function addOrganizationPersonByHisWord(
   if (o?.people.some((m) => m.id === member)) {
     refuse(`${member} is already at ${id}.`);
   }
-  return changeDirectoryEntry({
+  return await changeDirectoryEntry({
     action: "edit",
     id,
     kind: "organization",

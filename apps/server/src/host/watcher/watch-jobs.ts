@@ -75,7 +75,7 @@ export async function syncMeasurements(
   const voiceMissing = deps.voiceMissing ?? voiceServerMissing;
   const hasUploaded =
     deps.hasUploaded ?? (async () => (await bg?.hasRemoteData()) ?? false);
-  const sync = deps.sync ?? (async () => bg?.sync());
+  const sync = deps.sync ?? (async () => await bg?.sync());
   if (!hasPhysical) {
     if (hasCopy() || voiceMissing()) {
       return;

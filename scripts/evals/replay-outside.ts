@@ -144,7 +144,7 @@ export async function throughPass<T>(
       }
       if (!isModel) {
         // A call cut off mid-way (a stopped turn, a connector restarting) answers 502, never fails the wake.
-        return fetch(to.mcpUrl, {
+        return await fetch(to.mcpUrl, {
           body: req.body,
           headers,
           method: req.method,
@@ -157,7 +157,7 @@ export async function throughPass<T>(
               to.at
             )
           : undefined;
-      return fetch(`${openRouter}${path.replace(V1, "")}`, {
+      return await fetch(`${openRouter}${path.replace(V1, "")}`, {
         body,
         headers,
         method: req.method,

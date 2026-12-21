@@ -191,7 +191,7 @@ const workOf = async (
     s.where,
     s.open
   );
-  return namingWorkOf(found, s, { chats, ...o });
+  return await namingWorkOf(found, s, { chats, ...o });
 };
 const run = async (s: Scene, reply: (i: NamingInput) => unknown) => {
   asked = [];
@@ -836,7 +836,7 @@ test("a card's voice heard as not talking with him is still read, from its own r
   expect((await workOf(t)).counts.calls).toBe(0);
   const later = new Date("2027-02-01T10:00:00.000Z");
   const cards = async () =>
-    namingWorkOf(
+    await namingWorkOf(
       { parts: await readVoiceCardParts(later, people, t.where, t.open) },
       t
     );

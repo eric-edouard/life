@@ -115,7 +115,7 @@ test("the phone's history is stored once, a visit takes its departure, and a rea
     })
   );
   const post = async (body: object) =>
-    (
+    await (
       await app.request("/location-history", {
         body: JSON.stringify(body),
         headers: auth,

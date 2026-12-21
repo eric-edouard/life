@@ -35,7 +35,7 @@ test("a processing run shows a file he deleted as a tag, never its description",
   const day = localDate(new Date(now).toISOString());
   const window = { from: day, to: day };
   const run = async () =>
-    gather(
+    await gather(
       window,
       { resolve: () => null, truth: await loadTruth() },
       { files: false }

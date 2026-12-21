@@ -520,7 +520,7 @@ export function autoAddTodoItem(
     if (await backend().shared(change.list)) {
       throw new Error("Not done: the list is shared: that needs his words.");
     }
-    return changeTodoItem({
+    return await changeTodoItem({
       change,
       instruction: { at: o.at, quote: o.quote, ref: o.id },
       via: "connector",

@@ -39,7 +39,7 @@ const page = async (after = 0, limit = 1000) => {
     headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
   });
   expect(res.status).toBe(200);
-  return res.json();
+  return await res.json();
 };
 
 test("identical values keep their cursor; changed rows move after it; pages follow seq", async () => {

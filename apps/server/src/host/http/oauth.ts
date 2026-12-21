@@ -509,7 +509,7 @@ export function createIssuer(
       ) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return tokens(c.client, c.agent);
+      return await tokens(c.client, c.agent);
     }
     if (f.grant_type === "refresh_token") {
       const key = hash(f.refresh_token ?? "");
@@ -542,7 +542,7 @@ export function createIssuer(
       if (!matched) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
-      return tokens(matched.client, matched.agent);
+      return await tokens(matched.client, matched.agent);
     }
     return Response.json({ error: "unsupported_grant_type" }, { status: 400 });
   }
@@ -600,7 +600,9 @@ export function createIssuer(
   const jwks = async (
     ...args: Parameters<ReturnType<typeof createLocalJWKSet>>
   ) =>
-    createLocalJWKSet({ keys: [publicJwk((await signingKey()).pub)] })(...args);
+    await createLocalJWKSet({ keys: [publicJwk((await signingKey()).pub)] })(
+      ...args
+    );
 
   return { app, issuer, jwks, owner: SUB };
 }

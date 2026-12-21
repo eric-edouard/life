@@ -17,7 +17,7 @@ export async function isSignedBy(
     false,
     ["verify"]
   );
-  return crypto.subtle.verify(
+  return await crypto.subtle.verify(
     "Ed25519",
     key,
     bytesForCrypto(Buffer.from(signature, "base64")),

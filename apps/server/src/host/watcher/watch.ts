@@ -222,20 +222,18 @@ const startVoiceNaming = supervisedJob({
     voice: () => Promise<RecentVoice | undefined>
   ) => {
     const v = await voice();
-    return (
-      v &&
+    return await (v &&
       nameVoicesOnArrival(v, people, examined, {
         shownClipsForQueue: shownClipsForQueueOf,
         shownClipsOf,
-      })
-    );
+      }));
   },
 }).start;
 const startIconPicks = supervisedJob({
   every: TODAY_EVERY,
   name: "watch.icons",
   run: async (people: Awaited<ReturnType<typeof readPeople>>) =>
-    pickIconsOnArrival(askItemsOf(await readOpenRequests()), {
+    await pickIconsOnArrival(askItemsOf(await readOpenRequests()), {
       readOpen: async () =>
         (await readMatterBook(people, dayNow())).filter(isOpenMatter),
       stamp: matterBookStampOf([ICON_PICKS]),

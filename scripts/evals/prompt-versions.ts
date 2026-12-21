@@ -517,10 +517,10 @@ const readAgentStageSystem = async (
       : readMainBrief();
   }
   if (stage === "first-turn" || stage === "spending-stop") {
-    return readAssignmentMessage(stage);
+    return await readAssignmentMessage(stage);
   }
   return SESSION_STAGES.has(stage)
-    ? readSessionMessage(stage, item)
+    ? await readSessionMessage(stage, item)
     : undefined;
 };
 

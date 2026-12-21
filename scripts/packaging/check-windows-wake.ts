@@ -77,7 +77,7 @@ async function checkWindowsWake(exePath: string) {
     };
     const url = `${base}/owner-voice/wake-seeds`;
     const status = async (): Promise<unknown> =>
-      (await fetch(url, { headers })).json();
+      await (await fetch(url, { headers })).json();
     for (let n = 0; n < 100; n++) {
       if (child.exitCode !== null) {
         throw new Error("voice server stopped");

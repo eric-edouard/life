@@ -37,23 +37,24 @@ beforeEach(async () => {
   listed = spyOn(
     await import("../../memory/owner-requests/owner-request-model"),
     "readRequestsForOwner"
-  ).mockImplementation(async () =>
-    Promise.all(
-      agentQuestionsNow()
-        .filter((d) => d.state === "open")
-        .map(
-          async (d) =>
-            ({
-              about: [],
-              cardVersion: await versionNow(d.id),
-              deadline: d.deadline,
-              group: "agent question",
-              matter: null,
-              pushId: "",
-              ref: d.id,
-            }) as unknown as InboxRequestForOwner
-        )
-    )
+  ).mockImplementation(
+    async () =>
+      await Promise.all(
+        agentQuestionsNow()
+          .filter((d) => d.state === "open")
+          .map(
+            async (d) =>
+              ({
+                about: [],
+                cardVersion: await versionNow(d.id),
+                deadline: d.deadline,
+                group: "agent question",
+                matter: null,
+                pushId: "",
+                ref: d.id,
+              }) as unknown as InboxRequestForOwner
+          )
+      )
   );
 });
 afterEach(() => {

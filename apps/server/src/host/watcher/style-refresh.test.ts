@@ -173,7 +173,7 @@ test("styles-written-only-under-lock: a want is made only under the lock, once, 
   const first = make;
   make = async (w) => {
     await want("g2");
-    return first(w);
+    return await first(w);
   };
   await Promise.all([pass(), pass()]);
   expect(made).toEqual([ref("g1")]);

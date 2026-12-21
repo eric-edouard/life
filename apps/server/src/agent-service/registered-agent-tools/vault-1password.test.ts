@@ -1306,12 +1306,14 @@ describe("POST /sign-in/1password end-to-end, validation, lock and generation re
       "form",
       "https://accounts.example.com/login"
     );
-    await withMatters(VIEWS, async () =>
-      signInByHisWord({
-        cardVersion: await versionOf(idForm),
-        password: PASSWORD,
-        ref: idForm,
-      })
+    await withMatters(
+      VIEWS,
+      async () =>
+        await signInByHisWord({
+          cardVersion: await versionOf(idForm),
+          password: PASSWORD,
+          ref: idForm,
+        })
     );
     const op4 = makeFakeOp();
     const app4 = admittedApp(op4.runner);

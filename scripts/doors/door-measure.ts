@@ -705,7 +705,7 @@ const runDoorMeasure = async (
 ): Promise<DoorMeasurementRecord | undefined> => {
   const now = opts.now ?? ((): number => performance.now());
   const sleep =
-    opts.sleep ?? (async (ms: number): Promise<void> => Bun.sleep(ms));
+    opts.sleep ?? (async (ms: number): Promise<void> => await Bun.sleep(ms));
   const timeouts: MeasureTimeouts = { ...DEFAULT_TIMEOUTS, ...opts.timeouts };
   const commonDir =
     opts.commonDir ??

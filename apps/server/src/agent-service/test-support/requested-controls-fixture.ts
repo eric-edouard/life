@@ -138,7 +138,7 @@ export const point = async (
 };
 
 export const moveToSecond = async (t: Fixture, agent: string): Promise<void> =>
-  point(t, agent, SECOND_MATTER.id, "obs_00000000a079");
+  await point(t, agent, SECOND_MATTER.id, "obs_00000000a079");
 
 export const registeredAfterActivation = async (): Promise<{
   t: Fixture;

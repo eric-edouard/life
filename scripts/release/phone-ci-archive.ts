@@ -135,7 +135,7 @@ const verifyExportedEntitlements = async (
   ipa: string,
   declared: Map<string, string>
 ): Promise<void> =>
-  withScratchDir("life-ipa-", async (dir) => {
+  await withScratchDir("life-ipa-", async (dir) => {
     await execOk(["/usr/bin/ditto", "-x", "-k", ipa, dir]);
     const app = join(dir, "Payload/Life.app");
     await execOk(["/usr/bin/codesign", "--verify", "--deep", "--strict", app]);

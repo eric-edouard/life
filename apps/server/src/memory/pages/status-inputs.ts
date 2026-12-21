@@ -17,12 +17,13 @@ export const hasFrozen = () =>
 /** Every page file on disk, parsed. */
 export async function readParsedPages() {
   const texts = await Promise.all(
-    PAGE_KINDS.map(async (kind) =>
-      Promise.all(
-        (await filesIn(join(PAGES, kind), ".md")).map((n) =>
-          Bun.file(join(PAGES, kind, n)).text()
+    PAGE_KINDS.map(
+      async (kind) =>
+        await Promise.all(
+          (await filesIn(join(PAGES, kind), ".md")).map((n) =>
+            Bun.file(join(PAGES, kind, n)).text()
+          )
         )
-      )
     )
   );
   return texts.flat().flatMap((t) => parsePage(t) ?? []);
@@ -51,7 +52,7 @@ export async function readReaderStatusInputs(
   read?: Promise<Observation[]>,
   pages?: Parsed[]
 ) {
-  return forReaders(
+  return await forReaders(
     await readObservationStatusInputs(corrections, read),
     pages
   );

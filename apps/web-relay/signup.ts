@@ -223,7 +223,7 @@ export function signupDesk(deps: SignupDeps) {
       store.setAccount(macId, accountUri);
       return addressOf(held.name);
     }
-    return allocate(macId, accountUri, name, false);
+    return await allocate(macId, accountUri, name, false);
   }
 
   async function aliasFor(

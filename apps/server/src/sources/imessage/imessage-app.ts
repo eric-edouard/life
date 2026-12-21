@@ -148,7 +148,7 @@ export function messagesApp({
       );
     }
     await Bun.sleep(pollMs);
-    return confirmed(guid, from, what, end);
+    return await confirmed(guid, from, what, end);
   };
   /** Tells Messages to send `what` into chat `guid`, and waits to see it. */
   const tell = async (
@@ -180,7 +180,7 @@ export function messagesApp({
       );
     }
     onHanded?.();
-    return confirmed(
+    return await confirmed(
       guid,
       from,
       file ? { name: what.name } : what,
@@ -308,7 +308,7 @@ export function messagesApp({
           ),
         ];
       }
-      return tellParts(guid, d, once);
+      return await tellParts(guid, d, once);
     },
     takes,
     typing: async (chat, on) => {

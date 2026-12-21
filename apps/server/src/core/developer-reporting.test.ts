@@ -269,7 +269,7 @@ const readSender = async (
       ["process.env.LIFE_REPLAY_CLOCK", '""'],
     ]),
   });
-  return import(join(dir, "developer-reporting.js"));
+  return await import(join(dir, "developer-reporting.js"));
 };
 
 const reportAcrossRevocation = async (dir: string): Promise<void> => {

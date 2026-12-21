@@ -136,10 +136,14 @@ const readOutbox = async (dir: string): Promise<string> => {
 };
 
 const calls = async (home: string): Promise<string> =>
-  readOutbox(join(home, ".local/share/agent-config/tracking/outbox/life"));
+  await readOutbox(
+    join(home, ".local/share/agent-config/tracking/outbox/life")
+  );
 
 const v2Calls = async (home: string): Promise<string> =>
-  readOutbox(join(home, ".local/share/agent-config/tracking/outbox-v2/life"));
+  await readOutbox(
+    join(home, ".local/share/agent-config/tracking/outbox-v2/life")
+  );
 
 const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
   const root = await realpath(

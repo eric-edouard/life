@@ -204,7 +204,7 @@ export async function submitAgentRequest(
         `Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).`
       );
     }
-    return submitOwnerRequest(AGENT_SERVICE_ID, {
+    return await submitOwnerRequest(AGENT_SERVICE_ID, {
       agent: card.agent,
       why,
       withdraw,
@@ -218,7 +218,7 @@ export async function submitAgentRequest(
         `Not done: ${keep} is not waiting on a request from assignment ${s.id}.`
       );
     }
-    return submitOwnerRequest(AGENT_SERVICE_ID, { agent: id, keep, why });
+    return await submitOwnerRequest(AGENT_SERVICE_ID, { agent: id, keep, why });
   }
   // The cards as this ask first finds them, before its awaits: his edit landing meanwhile refuses a redraft that would withdraw it.
   const seen = cardsSeenNow();
@@ -294,7 +294,7 @@ export async function submitAgentRequest(
       write({ assignment: home.id });
     })();
   };
-  return submitOwnerRequest(
+  return await submitOwnerRequest(
     AGENT_SERVICE_ID,
     {
       ...ask,

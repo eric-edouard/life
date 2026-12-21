@@ -10,7 +10,7 @@ const ENDPOINT =
   /\/(?:v\d+\/)?(?:chat\/completions|responses)(?:[/?#]|$)|\/v\d+\/messages(?:[/?#]|$)/u;
 
 const code = async (): Promise<(readonly [string, string])[]> =>
-  Promise.all(
+  await Promise.all(
     repoFiles(LIFE_CODE_DIR, ["apps/server/src"], [".ts"])
       .filter((file) => !TEST_FILE.test(file))
       .map(async (file): Promise<readonly [string, string]> => [

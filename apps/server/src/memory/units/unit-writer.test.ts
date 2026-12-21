@@ -212,7 +212,7 @@ test("retired Git evidence stays stored, readable for episodes, never treated as
   };
   const window = { from: date, to: date };
   const read = async () =>
-    gather(
+    await gather(
       window,
       { resolve: () => null, truth: await loadTruth() },
       { files: false }

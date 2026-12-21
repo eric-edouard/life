@@ -141,7 +141,7 @@ export function diskAudioStore(dir: string): AudioStore {
     },
     get: async (key) => {
       const file = Bun.file(path(key));
-      return (await file.exists()) ? file.bytes() : null;
+      return (await file.exists()) ? await file.bytes() : null;
     },
     matches: async (key, sha, isInventory): Promise<boolean> => {
       const file = path(key);
@@ -151,7 +151,7 @@ export function diskAudioStore(dir: string): AudioStore {
       if (!isInventory) {
         return (await sha256Of(file)) === sha;
       }
-      return isVerifiedInventoryFile(verified, file, sha);
+      return await isVerifiedInventoryFile(verified, file, sha);
     },
     put: async (key, bytes, verifiedSha) => {
       const to = path(key);

@@ -118,7 +118,7 @@ async function regularFilesOf(dir: string): Promise<string[]> {
 
 async function manifestOf(dir: string, skip: string[] = []) {
   const paths = (await regularFilesOf(dir)).filter((p) => !skip.includes(p));
-  return Promise.all(
+  return await Promise.all(
     paths.map(async (path) => ({
       path,
       sha256: await sha256Of(join(dir, ...path.split("/"))),

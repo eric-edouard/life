@@ -177,7 +177,7 @@ export async function lookAtMac(
  */
 export const lookForDone: LookForDone = async (d) => {
   if (doneSeenByOf(d) === "access") {
-    return lookAtMac(d);
+    return await lookAtMac(d);
   }
   // Every open payment card is read with it, so another card's own payment is never put to him as a `maybe` here.
   const open = agentQuestionsNow().filter(

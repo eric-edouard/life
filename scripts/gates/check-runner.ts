@@ -270,7 +270,7 @@ const runSlowIfSiblingsPassed = async (
     abort.addKill(step.kill);
     return step.result;
   });
-  return state.slowChecks;
+  return await state.slowChecks;
 };
 
 const readTestReport = async (

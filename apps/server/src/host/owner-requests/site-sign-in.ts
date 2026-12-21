@@ -210,7 +210,7 @@ const readSettledPage = async (
   if (isDone || clock().getTime() >= until || b.isClosed()) {
     return state;
   }
-  return readSettledPage(b, until, answered, key);
+  return await readSettledPage(b, until, answered, key);
 };
 
 /** A script that empties and selects the focused element when it is field `which` on `origin`'s top frame, and says whether it was. */

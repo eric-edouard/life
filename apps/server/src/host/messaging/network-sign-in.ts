@@ -517,7 +517,7 @@ export async function signInToNetwork(
   }
   const step = loginStepKey(a.loginId, a.stepId);
   if (a.type === "display_and_wait") {
-    return heldWait(n, step, report, answerOf, signal);
+    return await heldWait(n, step, report, answerOf, signal);
   }
   const next = await linkedOf(
     n,

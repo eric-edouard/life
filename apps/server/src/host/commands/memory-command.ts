@@ -172,7 +172,7 @@ function addProcessingStepCommand(
         );
         return 0;
       }
-      return runLockedStep(
+      return await runLockedStep(
         () =>
           entry.run(stepContext(), {
             again: opts.again,

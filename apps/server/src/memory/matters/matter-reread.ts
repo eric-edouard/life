@@ -167,7 +167,7 @@ async function readSourceNow({
   ref,
 }: Pick<RawRef, "at" | "ref">): Promise<FreshRead | undefined> {
   if (ObservationId.safeParse(ref).success) {
-    return readObservationNow(ref);
+    return await readObservationNow(ref);
   }
   if (EpisodeId.safeParse(ref).success) {
     const ep = (await episodesAround(at)).find((e) => e.id === ref);

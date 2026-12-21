@@ -140,7 +140,7 @@ export function areaHold(a: Area, projects: Truth["projects"]) {
 
 async function readText(path: string) {
   const file = Bun.file(path);
-  return (await file.exists()) ? file.text() : null;
+  return (await file.exists()) ? await file.text() : null;
 }
 
 const exists = (path: string) => Bun.file(path).exists();

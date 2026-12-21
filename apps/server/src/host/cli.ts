@@ -490,7 +490,7 @@ export function buildProgram(
         return 2;
       }
       if (opts.dry) {
-        return dryImportFolder(dir, source);
+        return await dryImportFolder(dir, source);
       }
       if (!isSetUp()) {
         console.error(
@@ -501,7 +501,7 @@ export function buildProgram(
       if (!isMemoryImport(source)) {
         return (await keepExport(dir, source)).isRefused ? 2 : 0;
       }
-      return runLockedStep(() => importData(dir, source));
+      return await runLockedStep(() => importData(dir, source));
     },
     { options: ["--dry"] }
   );

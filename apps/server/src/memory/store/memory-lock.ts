@@ -67,7 +67,7 @@ const RETAKE = { everyMs: 5000, waitMs: 10 * 60_000 };
 export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
   const mine = hold.getStore();
   if (!mine?.owner) {
-    return run();
+    return await run();
   }
   releasePath(LOCK, mine.owner);
   mine.owner = null;
