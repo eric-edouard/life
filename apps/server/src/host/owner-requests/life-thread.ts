@@ -77,7 +77,7 @@ import type { Correction } from "../../records/correction";
 import { answerIconOf } from "../../wire/answer-icon";
 import { isInterrupted, receiptOfStored } from "../../wire/main-session-wire";
 import { undoOf } from "./answer-undo";
-import { ASK_JOIN_GAP_MS } from "./asks";
+import { GAP_MS } from "./asks";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -633,7 +633,7 @@ export async function readLifeConversation(
     items: items.map(withFiles),
     opening: opening && { ...opening, asks: opening.asks.map(withFiles) },
     ...(promptSuggestion ? { promptSuggestion } : {}),
-    askJoinGapMs: ASK_JOIN_GAP_MS,
+    askJoinGapMs: GAP_MS,
     version,
   };
 }

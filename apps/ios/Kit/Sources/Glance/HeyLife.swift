@@ -116,13 +116,13 @@ public struct HeyLifePresentation: Hashable, Sendable {
         switch end {
         case .pendantDropped: "Your pendant disconnected while you were talking. Life will hear it once it syncs."
         case .liveLost: "Live listening stopped. Life will hear it once your pendant syncs."
-        case .offline: "You're offline. Life will hear this when you're back."
-        case .macNotAnswering: "Your Mac isn't answering. Life will hear this when it's back."
-        case .macAsleep: "Your Mac is asleep. Life will hear this when it wakes."
-        case .uploadFailed: "This phone couldn't send your words. It will try again."
-        case .transcriptionOff: "Transcription is off, so Life can't hear requests."
-        case .wakeRefused: "Hey Life is off on your Mac."
-        case .noNews: "Life hasn't heard back from your Mac about this."
+        case .offline: "You’re offline. Life will hear this when you’re back."
+        case .macNotAnswering: "Your computer isn’t answering. Life will hear this when it’s back."
+        case .macAsleep: "Your computer is asleep. Life will hear this when it wakes."
+        case .uploadFailed: "This phone couldn’t send your words. It will try again."
+        case .transcriptionOff: "Transcription is off, so Life can’t hear requests."
+        case .wakeRefused: "Hey Life is off on your computer."
+        case .noNews: "Life hasn’t heard back from your computer about this."
         }
     }
 

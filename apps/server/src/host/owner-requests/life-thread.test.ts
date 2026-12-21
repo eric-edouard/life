@@ -39,7 +39,7 @@ import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { ask as recordAsk, ASK_JOIN_GAP_MS, readAskForRef } from "./asks";
+import { ask as recordAsk, GAP_MS, readAskForRef } from "./asks";
 import {
   itemStateOf,
   readLifeConversation,
@@ -179,7 +179,7 @@ describe("a spoken ask's wake", () => {
       [2, null],
       [3, null],
     ]);
-    expect(page).toMatchObject({ askJoinGapMs: ASK_JOIN_GAP_MS });
+    expect(page).toMatchObject({ askJoinGapMs: GAP_MS });
     const pushed = await readLifeConversation({ pushId: pushIdOf("thread:1") });
     expect(wakeOf(pushed)).toStrictEqual([[1, "2026-10-19T10:02:00.500Z"]]);
   });

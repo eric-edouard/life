@@ -32,7 +32,7 @@ const askIdOf = (ref: string): string => entryId(ref, "ask", "");
  * (`hear-wake-words.ts`); his phone reads it from the thread (`read_life_conversation`'s `askJoinGapMs`) to say
  * whether more speech still joins.
  */
-export const ASK_JOIN_GAP_MS = 15_000;
+export const GAP_MS = 15_000;
 
 /** The same turn reference is the identity shared by a spoken wake and a press. */
 export const readAskForRef = (ref: string): LedgerEntry | undefined =>
