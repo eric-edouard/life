@@ -169,7 +169,7 @@ targetTemplates:
         INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts and sends them to Life on your computer, so your days show how you slept and moved.
         # Required beside the HealthKit entitlement; Life asks to read only (`toShare: []`).
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Life never writes to Health. It only reads your sleep and workouts.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID before it uses or updates a login you saved on this iPhone.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: Life asks for Face ID to confirm it's you or before it uses or updates a login you saved on this iPhone.
         INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your computer, and to take a photo you send with an ask.
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your computer directly when it is on the same network.

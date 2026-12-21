@@ -84,6 +84,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// A sign-in card's one option: his card's own sign-in form answers it once the site shows him signed in
         /// (`signsIn`, "Sign in"), never his tap alone (`POST /sign-in`).
         public let signsIn: Bool?
+        /// Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID (passcode fallback) before
+        /// answering with `ownerVerified: true`; never a notification one-tap.
+        public let verifiesOwner: Bool?
         public let takes: Takes?
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.
@@ -770,6 +773,13 @@ extension RequestForOwner {
     /// A sign-in card (a `signin` need, or its `signsIn` option): its form signs in, and it takes no words of his.
     public var isSignIn: Bool {
         needs?.contains { $0.kind == .signin } == true || options.contains { $0.signsIn == true }
+    }
+
+    /// Whether `request` picks an option marked `verifiesOwner` (requiring Face ID or passcode before sending).
+    public func verifiesOwner(for request: AnswerRequest) -> Bool {
+        request.options.contains { id in
+            options.contains { $0.id == id && $0.verifiesOwner == true }
+        }
     }
 
     /// Whether `request` is his word that the step or matter is done: one option that `ends`, alone, with no words.

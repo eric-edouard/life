@@ -27,6 +27,8 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public var until: String?
     /// His "Change something…": what to change in the card's draft, its agent redoes it in place.
     public var revise: String?
+    /// Set by this iPhone app only after Face ID or passcode passed on a `verifiesOwner` option.
+    public var ownerVerified: Bool?
 
     /// His hand edit (`answer_request_for_owner`'s `edit`): every bubble he changed, by its index (a one-text draft's is 0).
     public struct Edit: Codable, Sendable, Equatable {
@@ -46,11 +48,12 @@ public struct AnswerRequest: Codable, Sendable, Equatable {
     public init(
         ref: String, options: [String], note: String? = nil, person: String? = nil, name: String? = nil,
         undo: Bool? = nil, rate: RatingMark? = nil, edit: Edit? = nil, until: Date? = nil,
-        cardVersion: String? = nil
+        cardVersion: String? = nil, ownerVerified: Bool? = nil
     ) {
         (self.ref, self.options, self.cardVersion, self.note) = (ref, options, cardVersion, note)
         (self.person, self.name, self.undo, self.rate, self.edit) = (person, name, undo, rate, edit)
         self.until = until?.formatted(.iso8601)
+        self.ownerVerified = ownerVerified
     }
 
     /// His mark on how Life did on the answered card `ref`.

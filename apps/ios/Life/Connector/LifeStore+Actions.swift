@@ -3,6 +3,7 @@ import LifeActions
 import LifeThreadState
 import LifeTransport
 import LifeWire
+import LocalAuthentication
 import UIKit
 import UserNotifications
 import os
@@ -118,8 +119,9 @@ extension LifeStore {
     }
 
     /// A screen's answer, his send tap (`SendTap`): outward actions (sending, signing in, adding to Calendar, running,
-    /// computer checks) are never queued while out of reach; his word about himself queues (SHARED-RULES §5).
-    /// False when nothing was called.
+    /// computer checks, Face ID confirmation) are never queued while out of reach; his word about himself queues (SHARED-RULES §5).
+    /// On a `verifiesOwner` option, runs Face ID (with passcode fallback) before sending `ownerVerified: true`; cancel or
+    /// failure sends nothing and returns false.
     @discardableResult
     func answerTapped(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil)
         async
@@ -127,9 +129,25 @@ extension LifeStore {
     {
         let delivery = SendTap.delivery(for: request, on: requestForOwner)
         if delivery == .sendNow, isOutOfReach { return false }
-        let request = request.retried(after: state(of: .answer(ref: request.ref)))
+        var request = request.retried(after: state(of: .answer(ref: request.ref)))
+        if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
+            guard await Self.authenticateDeviceOwner(reason: "Confirm it’s you") else { return false }
+            request.ownerVerified = true
+        }
         await answer(request, for: target, delivery: delivery)
         return true
+    }
+
+    /// Runs Face ID (with device passcode fallback) off the main thread; returns false on cancel or failure.
+    @concurrent nonisolated private static func authenticateDeviceOwner(reason: String) async -> Bool {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return false }
+        do {
+            return try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        } catch {
+            return false
+        }
     }
 
     /// Cancels a queued answer taken while out of reach so the card returns to its choices (SHARED-RULES §5).

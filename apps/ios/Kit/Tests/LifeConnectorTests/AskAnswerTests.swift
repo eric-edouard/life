@@ -196,3 +196,34 @@ private func signInCard() throws -> RequestForOwner {
             == VaultOnePassword.Status(
                 connected: true, opFound: true, opSupported: true, opVersion: "2.30.0", vaultName: "Life Vault"))
 }
+
+/// A Face ID check (`verifiesOwner`) is never a notification one-tap, is never queued offline, and its verified answer
+/// encodes `ownerVerified: true` (omitted when nil).
+@Test func aFaceIdOptionIsNotOneTapAndEncodesOwnerVerified() throws {
+    let json =
+        #"{"ref":"dec_faceid000001","cardVersion":"0000000000000000","group":"agent question","title":"Confirm it's you","question":"Confirm it's you?","asker":"owner","recommended":"confirm","options":[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me","icon":"no"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    let card = try decoded(RequestForOwner.self, json)
+    let confirm = try #require(card.options.first { $0.id == "confirm" })
+    let decline = try #require(card.options.first { $0.id == "decline" })
+    #expect(confirm.verifiesOwner == true)
+    #expect(!OwnerRequestNotification.isOneTap(confirm, of: card))
+    #expect(OwnerRequestNotification.isOneTap(decline, of: card))
+    let actionIDs = OwnerRequestNotification.actions(card).map(\.identifier)
+    #expect(!actionIDs.contains("option:confirm"))
+    #expect(OwnerRequestNotification.answer("option:confirm", typed: nil, to: card) == nil)
+    #expect(SendTap.isOutwardAction(confirm, on: card))
+    #expect(SendTap.outOfReachReason(for: confirm, on: card) == "Confirming needs your computer.")
+
+    let confirmReq = try #require(card.answer(confirm))
+    #expect(card.verifiesOwner(for: confirmReq))
+    #expect(SendTap.delivery(for: confirmReq, on: card) == .sendNow)
+    let declineReq = try #require(card.answer(decline))
+    #expect(!card.verifiesOwner(for: declineReq))
+
+    let unverified = try JSONSerialization.jsonObject(with: JSONEncoder().encode(confirmReq)) as? [String: Any]
+    #expect(unverified?["ownerVerified"] == nil)
+    var verifiedReq = confirmReq
+    verifiedReq.ownerVerified = true
+    let verified = try JSONSerialization.jsonObject(with: JSONEncoder().encode(verifiedReq)) as? [String: Any]
+    #expect(verified?["ownerVerified"] as? Bool == true)
+}

@@ -214,6 +214,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             && requestForOwner.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
             // A sign-in's Sign in is its form in the app: only the site, signed in, answers it.
             && option.signsIn != true
+            // A Face ID check runs in the app via LocalAuthentication: never a notification one-tap.
+            && option.verifiesOwner != true
             && (option.looks != true || requestForOwner.doneSeenBy == .access)
             && !requestForOwner.isHandOver(option) && !requestForOwner.createsOrganizationBySheet(option)
     }
