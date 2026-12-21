@@ -173,7 +173,18 @@ test("setup runs these commands and no others", () => {
     ["computer"],
     ["settings", "set", "backfillFrom", '"2025-01-01"', "--setup"],
     ["settings", "set", "sources", '["voice"]', "--setup"],
-    ["init", "--name", "Sam", "--engine", "claude", "--language", "English"],
+    [
+      "init",
+      "--name",
+      "Sam",
+      "--engine",
+      "claude",
+      "--language",
+      "English",
+      "--never-sleep",
+      "true",
+    ],
+    ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "false"],
     [
       "init",
       "--name",
@@ -247,6 +258,8 @@ test("setup runs these commands and no others", () => {
     ["export", "C:\\tmp"],
     ["config", "set"],
     ["init", "--name", "Sam", "--engine", "claude", "--unknown", "value"],
+    ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "yes"],
+    ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "1"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);
   }

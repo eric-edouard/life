@@ -60,6 +60,7 @@ export const S = {
   folders: [],
   hasBackup: false,
   ints: [],
+  keepsAwake: true,
   key: "",
   langs: {},
   link: "",
@@ -223,6 +224,8 @@ export function aiCommand() {
     S.ai,
     "--language",
     memoryLanguage(),
+    "--never-sleep",
+    S.keepsAwake === false ? "false" : "true",
     ...(email ? ["--email", email] : []),
     ...(cleaned && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];

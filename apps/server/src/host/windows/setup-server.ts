@@ -139,6 +139,7 @@ const INIT_FLAGS = new Set([
   "--engine",
   "--language",
   "--name",
+  "--never-sleep",
   "--phone",
 ]);
 /** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the agent service on the other. */
@@ -173,13 +174,15 @@ function isInit(rest: readonly string[]): boolean {
     (_, i) => [rest[i * 2] ?? "", rest[i * 2 + 1] ?? ""]
   );
   const engine = pairs.filter(([flag]) => flag === "--engine");
+  const neverSleep = pairs.filter(([flag]) => flag === "--never-sleep");
   return (
     pairs.every(
       ([flag, value]) =>
         INIT_FLAGS.has(flag) && !!value && !value.startsWith("--")
     ) &&
     pairs.some(([flag]) => flag === "--name") &&
-    engine.every(([, value]) => ENGINES.includes(value))
+    engine.every(([, value]) => ENGINES.includes(value)) &&
+    neverSleep.every(([, value]) => value === "true" || value === "false")
   );
 }
 

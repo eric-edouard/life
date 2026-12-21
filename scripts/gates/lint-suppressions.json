@@ -4222,9 +4222,6 @@
     }
   },
   "apps/server/src/host/settings/settings-gate.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 3
-    },
     "typescript/strict-boolean-expressions": {
       "count": 7
     }

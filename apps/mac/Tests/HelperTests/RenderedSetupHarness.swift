@@ -171,4 +171,13 @@ internal enum RenderedSetupHarness {
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()
     }
+
+    internal static func savePNG(of view: NSView, to url: URL) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let data = try #require(rep.representation(using: .png, properties: [:]))
+        try data.write(to: url)
+    }
 }

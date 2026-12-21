@@ -661,6 +661,66 @@ internal struct SetupRenderedUITests {
         let afterGrant: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(afterGrant.contains("Is this you?"))
     }
+
+    @Test("rendered-you-step-always-on-disclosure-and-login-item-approval")
+    internal func renderedYouStepShowsAlwaysOnSwitchCollapsedContactDetailsAndInlineLoginItemApproval() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.you.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let info: Info = try RenderedSetupHarness.makeInfo(started: false, paired: false, fullDiskAccess: true)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+        var openedLoginItems = 0
+        supervisor.onOpenLoginItems = { openedLoginItems += 1 }
+        let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { _, _ in (0, "{}", "") }
+        let setup: Setup = .init(supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { false } })
+        defer { setup.pause() }
+        await setup.refresh()
+        setup.begin()
+        #expect(setup.step == .you)
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await RenderedSetupHarness.pump(hosting)
+
+        let initialText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(initialText.contains("Is this you?"))
+        #expect(initialText.contains("Add email or phone (optional)"))
+        #expect(initialText.contains("Keep this Mac always on"))
+        #expect(initialText.contains("10% battery"))
+        #expect(!initialText.contains("Open Login Items"))
+        #expect(!initialText.contains("—"))
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D3_DIR"] {
+            setup.name = "Sam Rivera"
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-you-default.png"))
+        }
+
+        // When macOS requires Login Item approval, YouStep surfaces the inline repair button.
+        supervisor.loginItemNeedsApproval = true
+        await RenderedSetupHarness.pump(hosting)
+        let approvalText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(approvalText.contains("Allow Life to open at login"))
+        let openLoginItems: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Open Login Items", in: hosting))
+        #expect(openLoginItems.accessibilityPerformPress?() == true)
+        #expect(openedLoginItems == 1)
+        if let captureDir = ProcessInfo.processInfo.environment["LIFE_CAPTURE_D3_DIR"] {
+            try? await Task.sleep(for: .milliseconds(700))
+            await RenderedSetupHarness.pump(hosting)
+            try RenderedSetupHarness.savePNG(
+                of: hosting, to: URL(filePath: captureDir).appending(path: "mac-you-login-item.png"))
+        }
+    }
 }
 
 private struct RenderedAddressGateway: WebAddressGateway {

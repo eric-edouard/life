@@ -158,7 +158,8 @@ extension Dictation {
             var last: Double = 0.0
             while !Task.isCancelled, let level: Float = opened?.level() {
                 last = Self.bar(level, after: last)
-                levels = Array((levels + [last]).suffix(Self.samplesKept))
+                levels.append(last)
+                if levels.count > Self.samplesKept { levels.removeFirst(levels.count - Self.samplesKept) }
                 sampledAt = .now
                 do { try await Task.sleep(for: Self.sampleEvery) } catch { return }
             }

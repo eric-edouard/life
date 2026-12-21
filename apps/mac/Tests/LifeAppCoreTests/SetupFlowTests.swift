@@ -156,8 +156,8 @@ struct SetupReplayGateway: WebAddressGateway {
         defer { replay.supervisor.stop() }
         await replay.supervisor.refresh()
         await setup.address.read()
-        // Started: "you" is answered. Not answered yet: the AI (not working), far (no pick), never sleep, the copy (none).
-        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .power, .backup, .address, .pair])
+        // Started: "you" is answered; "power" is outside first-run (chosen on YouStep). Not answered yet: AI, far, backup.
+        #expect(setup.live == [.computer, .ai, .langs, .sources, .messaging, .far, .backup, .address, .pair])
         #expect(setup.step == .computer && !setup.canGoBack)
         setup.advance()
         #expect(setup.step == .ai && setup.canGoBack)
@@ -304,9 +304,6 @@ func farKeepsCapturedNextStep() async throws {
             } catch { Issue.record("invalid made-up integration fixture") }
         }
         await flow.read(from: "2026-01-01")
-        #expect(flow.step == .power)
-        #expect(replay.defaults.string(forKey: Setup.keptStep) == "power")
-        flow.advance()
         #expect(flow.step == .backup)
         #expect(replay.defaults.string(forKey: Setup.keptStep) == "backup")
         flow.advance()
@@ -422,8 +419,6 @@ func replayEverySetupPage() async throws {
     setup.advance()
     #expect(setup.step == .far)
     await setup.submitFar()
-    #expect(setup.step == .power)
-    await setup.submitPower()
     #expect(setup.step == .backup)
     replay.info = try answer(started: true, paired: false, wanted: [])
     await setup.refresh()
@@ -439,6 +434,63 @@ func replayEverySetupPage() async throws {
     await setup.refresh()
     try await eventually { replay.closed == 1 }
     #expect(replay.closed == 1 && replay.defaults.string(forKey: Setup.keptStep) == nil)
+    // PowerStep remains reachable from Settings / phone Mac steps after dropping from first-run order.
+    setup.jump(to: .power)
+    #expect(setup.step == .power)
+    await setup.submitPower()
+    #expect(replay.ran.contains(["settings", "set", "host.neverSleep", "true", "--setup"]))
+}
+
+@MainActor
+@Test(
+    "D3: always-on choice passes --never-sleep to init, prompts grant once when ON, falls back when declined, skips prompt when OFF"
+)
+func alwaysOnPowerFlowOnInit() async throws {
+    // 1. Default ON + admin password grant accepted.
+    let accepted = try Replay(started: false)
+    accepted.replies["settings never-sleep grant"] = (0, "{\"granted\":true}", "")
+    let setupAccepted = accepted.setup(step: .ai)
+    defer { accepted.supervisor.stop(); setupAccepted.pause() }
+    await setupAccepted.refresh()
+    setupAccepted.name = "Sample Owner"
+    #expect(setupAccepted.keepsAwake == true)
+    await setupAccepted.pick(.claude)
+    let initAccepted = try #require(accepted.ran.first { $0.first == "init" })
+    let idxAccepted = try #require(initAccepted.firstIndex(of: "--never-sleep"))
+    #expect(initAccepted[idxAccepted + 1] == "true")
+    #expect(accepted.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
+    #expect(setupAccepted.keepsAwake == true)
+    #expect(setupAccepted.neverSleepNote == nil)
+    #expect(setupAccepted.aiAnswer == "Continue")
+
+    // 2. Default ON + admin password grant declined: falls back cleanly without blocking AI sign-in.
+    let declined = try Replay(started: false)
+    declined.replies["settings never-sleep grant"] = (0, "{\"granted\":false}", "")
+    let setupDeclined = declined.setup(step: .ai)
+    defer { declined.supervisor.stop(); setupDeclined.pause() }
+    await setupDeclined.refresh()
+    setupDeclined.name = "Sample Owner"
+    await setupDeclined.pick(.claude)
+    #expect(declined.ran.filter { $0 == ["settings", "never-sleep", "grant"] }.count == 1)
+    #expect(declined.ran.contains(["settings", "set", "host.neverSleep", "false", "--setup"]))
+    #expect(setupDeclined.keepsAwake == false)
+    #expect(setupDeclined.neverSleepNote != nil)
+    #expect(setupDeclined.aiAnswer == "Continue")
+
+    // 3. Switched OFF on YouStep: passes --never-sleep false and triggers ZERO admin password prompt.
+    let off = try Replay(started: false)
+    let setupOff = off.setup(step: .ai)
+    defer { off.supervisor.stop(); setupOff.pause() }
+    await setupOff.refresh()
+    setupOff.name = "Sample Owner"
+    setupOff.keepsAwake = false
+    await setupOff.pick(.claude)
+    let initOff = try #require(off.ran.first { $0.first == "init" })
+    let idxOff = try #require(initOff.firstIndex(of: "--never-sleep"))
+    #expect(initOff[idxOff + 1] == "false")
+    #expect(off.ran.contains(["settings", "never-sleep", "grant"]) == false)
+    #expect(setupOff.neverSleepNote == nil)
+    #expect(setupOff.aiAnswer == "Continue")
 }
 
 @MainActor @Test("secondary backup read failures clear readiness and folders while settings still apply")

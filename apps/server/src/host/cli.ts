@@ -511,6 +511,7 @@ export function buildProgram(
     .option("--name <name>")
     .option("--engine <engine>")
     .option("--language <language>")
+    .option("--never-sleep <bool>")
     .option("--email <email>", "", collect, [])
     .option("--phone <phone>", "", collect, [])
     .action(
@@ -521,12 +522,24 @@ export function buildProgram(
           engine?: string;
           language?: string;
           name?: string;
+          neverSleep?: string;
           phone: string[];
         }) => {
           const choice = ENGINE_CHOICES.find((c) => c === v.engine);
-          if (!(typeof v.name === "string" && v.name.length > 0 && choice)) {
+          const validNeverSleep =
+            v.neverSleep === undefined ||
+            v.neverSleep === "true" ||
+            v.neverSleep === "false";
+          if (
+            !(
+              typeof v.name === "string" &&
+              v.name.length > 0 &&
+              choice &&
+              validNeverSleep
+            )
+          ) {
             console.error(
-              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--email a]… [--phone +33…]…`
+              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")} [--language English] [--never-sleep true|false] [--email a]… [--phone +33…]…`
             );
             return 2;
           }
@@ -540,9 +553,11 @@ export function buildProgram(
             }
             return normalized;
           });
+          const neverSleep =
+            v.neverSleep === undefined ? undefined : v.neverSleep === "true";
           await init({ email: v.email, name: v.name, phone: phones });
           await changeBySetup(
-            initialChangesOf(choice, before, v.language),
+            initialChangesOf(choice, before, v.language, neverSleep),
             choice
           );
           console.log("Life: data ready");

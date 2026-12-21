@@ -30,6 +30,8 @@ import {
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
 import { hostPlatform } from "../platform/host-platform";
+import * as neverSleep from "../platform/never-sleep";
+import * as unlockMac from "../platform/unlock-mac";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";
@@ -1022,5 +1024,44 @@ test("phone agent settings show active account limit, backup choice and expiry c
     expect(afterDefault?.caption).toContain("Backup: Claude · Opus.");
   } finally {
     choices.mockRestore();
+  }
+});
+
+test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and invalidates on changeSetting", async () => {
+  const probe = spyOn(neverSleep, "readHostPower").mockResolvedValue({
+    battery: 100,
+    isHeld: false,
+    isOnBattery: false,
+    state: "off",
+  });
+  const unlockProbe = spyOn(unlockMac, "readUnlock").mockResolvedValue({
+    hasRule: false,
+    isInstalled: false,
+    isLocked: false,
+    trustedCode: undefined,
+  });
+  const noSteps = () => Promise.resolve(new Map<string, MacStepStatus>());
+  try {
+    await readSettingsView({ section: "host" }, noSteps);
+    await readSettingsView({ section: "host" }, noSteps);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(unlockProbe).toHaveBeenCalledTimes(2);
+
+    await changeSetting(
+      [{ key: "preferences.askWithinDays", value: 5 }],
+      "set ask days",
+      "typed"
+    );
+    await readSettingsView({ section: "host" }, noSteps);
+    expect(probe).toHaveBeenCalledTimes(2);
+    expect(unlockProbe).toHaveBeenCalledTimes(3);
+  } finally {
+    await changeSetting(
+      [{ key: "preferences.askWithinDays", value: null }],
+      "reset ask days",
+      "typed"
+    );
+    probe.mockRestore();
+    unlockProbe.mockRestore();
   }
 });

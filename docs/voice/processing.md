@@ -36,6 +36,16 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    `HeyLifeSpeechEnd`) ends one at the first whole page reaching it, with no heard-through wait. Then timeline facts (`FactsBuilder`,
    [`docs/voice/timeline.md`](timeline.md)), with `heardThrough` and `sentThrough`: where the first kept second not sent
    starts, or heard-through when none waits. The server closes blocks on it.
+   His end of speech is seeded once per wake from `HeyLifeLiveWords.retainedChunks(since: wake.start)` (levels and
+   Smart Turn PCM from the same deduplicated tail, including the triggering page). On the first cut, speech from
+   `wake.start` counts toward the plain 2 s quiet, while Smart Turn v3.2 (Kit's `SmartTurn`, run by `SmartTurnRunner`,
+   loaded once at launch, CPU only, on the last 8 s at most of his turn) cuts early at 1 s of quiet (`quickQuiet`,
+   p of 0.7 or more, `HeyLifeSpeechEnd.complete`) only once he has spoken `spoken` (0.5 s) after `wake.end`;
+   otherwise, or with the model missing or failing, it falls back to the plain 2 s rule. His next words re-arm the ask
+   from the last cut. Once per wake the phone logs `hey_life.turn_end` (`HeyLifeTurnRecord`,
+   `bun run events hey_life.turn_end`): which rule ended it, p, the quiet, latency, every answer, and whether he spoke
+   again within 15 s; numbers only. `scripts/voice/score-smart-turn.py` scores past wakes the same way on the Mac, at
+   several thresholds and quiets, from a backup copy, read-only.
 
    The server accepts a wake mark only while the owner's `heyLife` switch is on (Life's setting
    `voice.heyLife`, off by default); off, it answers `accepted: false` and nothing changes. A device

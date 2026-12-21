@@ -223,7 +223,6 @@ struct ThreadView: View {
 
     var body: some View {
         let timeline = thread.timeline(calendar: calendar)
-        let anchorID = prependAnchorID ?? timeline.lines.first?.turnID
         return ScrollView {
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if thread.hasEarlier {
@@ -236,16 +235,13 @@ struct ThreadView: View {
                 ForEach(timeline.lines, id: \.turnID) { item in
                     line(item, of: timeline)
                         .id(item.turnID)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            item.turnID == anchorID ? proxy.frame(in: .named("threadStack")).minY : 0
-                        } action: { previousY, currentY in
-                            guard item.turnID == prependAnchorID, !isAtBottom else { return }
-                            let delta = currentY - previousY
-                            guard delta > 0.5 else { return }
-                            let targetY = max(0, scrollOffset.top + delta)
-                            scrollOffset.top = targetY
-                            position.scrollTo(y: targetY)
-                        }
+                        .modifier(
+                            PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
+                                let targetY = max(0, scrollOffset.top + delta)
+                                scrollOffset.top = targetY
+                                position.scrollTo(y: targetY)
+                            }
+                        )
                 }
                 Notices()
             }
@@ -333,6 +329,25 @@ struct ThreadView: View {
             }
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
             thread.scroll.clear(token)
+        }
+    }
+}
+
+private struct PrependAnchorTracker: ViewModifier {
+    let isAnchor: Bool
+    let onShift: (CGFloat) -> Void
+
+    func body(content: Content) -> some View {
+        // Keep the observer inside a background so toggling `isAnchor` never resets the row's SwiftUI identity.
+        content.background {
+            if isAnchor {
+                Color.clear.onGeometryChange(for: CGFloat.self) { proxy in
+                    proxy.frame(in: .named("threadStack")).minY
+                } action: { previousY, currentY in
+                    let delta = currentY - previousY
+                    if delta > 0.5 { onShift(delta) }
+                }
+            }
         }
     }
 }

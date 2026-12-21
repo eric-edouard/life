@@ -44,8 +44,7 @@ struct DictationPreview: View {
         .onChange(of: words, initial: true) { _, current in
             // Stop clears the partial just before the editor returns. Keep the last reading until then.
             guard !current.isEmpty else { return }
-            let next = HeardWords(previous: heard, current: current)
-            Motion.animate { heard = next }
+            heard = HeardWords(previous: heard, current: current)
         }
     }
 

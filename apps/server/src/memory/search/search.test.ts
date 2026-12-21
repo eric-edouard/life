@@ -745,3 +745,28 @@ test("search-unranged-sees-corrected-episode-text: an unranged search catches th
     rmSync(INDEX, { force: true });
   }
 });
+
+test("search reports per-phase timings via onPhases", async () => {
+  await reindex();
+  const seen: Record<string, number | undefined>[] = [];
+  await search(
+    "lighthouse",
+    {},
+    () => [],
+    (phases) => {
+      seen.push({ ...phases });
+    }
+  );
+  expect(seen).toHaveLength(1);
+  for (const key of [
+    "embedMs",
+    "formatMs",
+    "indexMs",
+    "passagesMs",
+    "syncMs",
+    "vectorMs",
+    "voiceMs",
+  ]) {
+    expect(typeof seen[0]?.[key]).toBe("number");
+  }
+});

@@ -11,8 +11,10 @@ import ServerAPI
 import Synchronization
 import Timeline
 
-/// One live page's loudness: its level, when it ended, where it starts on the Pendant's clock and its frames' levels.
-typealias LiveLevel = @Sendable (_ level: Double, _ at: Date, _ start: Date?, _ frames: [Double]) -> Void
+/// One live page's loudness: its level, when it ended, where it starts on the Pendant's clock, its frames' levels and
+/// its 16 kHz audio (`SmartTurnRunner`).
+typealias LiveLevel =
+    @Sendable (_ level: Double, _ at: Date, _ start: Date?, _ frames: [Double], _ pcm: [Int16]) -> Void
 
 nonisolated private struct GateState: Sendable {
     var isEnabled = false
@@ -428,7 +430,7 @@ private actor ShadowWorker {
             onLevel(
                 HeyLifeSpeechEnd.level(of: pcm), page.receivedAt,
                 isClocked ? Date(timeIntervalSince1970: Double(page.deviceTimeMillis) / 1000) : nil,
-                HeyLifeSpeechEnd.levels(of: pcm, sampleRate: Int(PendantAudio.sampleRate)))
+                HeyLifeSpeechEnd.levels(of: pcm, sampleRate: Int(PendantAudio.sampleRate)), pcm)
         }
         let score: Float
         do {

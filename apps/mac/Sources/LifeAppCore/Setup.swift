@@ -87,6 +87,8 @@ public final class Setup {
     public internal(set) var neverSleepAnswered: Bool?
     public var keepsAwake = true
     public internal(set) var grantingNeverSleep = false
+    /// Non-blocking note shown when the one-time macOS password prompt for Always on was declined after `init`.
+    public internal(set) var neverSleepNote: String?
     /// Unlock from iPhone: his phone's switch, and whether its admin prompt is up.
     public internal(set) var unlockWanted = false
     public internal(set) var changingUnlock = false
@@ -287,6 +289,9 @@ public final class Setup {
         hasBackup = ready
         configuredEngine = read.engine
         sources = read.sources ?? []
+        if let answered = read.host?.neverSleep, neverSleepAnswered == nil {
+            keepsAwake = answered
+        }
         neverSleepAnswered = read.host?.neverSleep
         unlockWanted = read.host?.unlockFromPhone == true
         if refreshVoice && becameReady {
@@ -416,11 +421,10 @@ public final class Setup {
         case .you: return supervisor.info?.started == true
         case .ai: return supervisor.info?.started == true && ai == nil && aiIntegration?.state == .working
         case .far: return aiIntegration?.howFarBack?.picked != nil
-        case .power: return neverSleepAnswered != nil
         case .backup: return hasBackup && backupKey == nil
         case .address: return address.shown == nil
         // Only ever opened from outside (a Mac step, the menu): never a step of the first setup.
-        case .agents, .unlock: return true
+        case .power, .agents, .unlock: return true
         case .computer, .langs, .sources, .messaging, .pair: return false
         }
     }

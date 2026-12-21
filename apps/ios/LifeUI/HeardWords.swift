@@ -61,8 +61,7 @@ public struct LiveWords: View {
         .contentTransition(.identity)
         .onChange(of: words, initial: true) { _, current in
             guard !current.isEmpty else { return }
-            let next = HeardWords(previous: heard, current: current)
-            Motion.animate { heard = next }
+            heard = HeardWords(previous: heard, current: current)
         }
     }
 }
@@ -79,20 +78,26 @@ struct RevealInk: TextRenderer {
     let elapsed: TimeInterval
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        let runs = layout.flatMap(\.self)
-        let count = runs.reduce(0) { $0 + ($1[NewSpeech.self] == nil ? 0 : $1.count) }
+        var count = 0
+        for line in layout {
+            for run in line where run[NewSpeech.self] != nil {
+                count += run.count
+            }
+        }
         let delay = min(Self.glyphDelay, Self.sweep / Double(max(1, count - 1)))
         var glyph = 0
-        for run in runs {
-            guard run[NewSpeech.self] != nil else {
-                context.draw(run)
-                continue
-            }
-            for slice in run {
-                var ink = context
-                ink.opacity *= min(1, max(0, (elapsed - Double(glyph) * delay) / Self.fade))
-                ink.draw(slice)
-                glyph += 1
+        for line in layout {
+            for run in line {
+                guard run[NewSpeech.self] != nil else {
+                    context.draw(run)
+                    continue
+                }
+                for slice in run {
+                    var ink = context
+                    ink.opacity *= min(1, max(0, (elapsed - Double(glyph) * delay) / Self.fade))
+                    ink.draw(slice)
+                    glyph += 1
+                }
             }
         }
     }
@@ -100,7 +105,7 @@ struct RevealInk: TextRenderer {
 
 /// Stop requesting frames once even the end of a long phrase has appeared.
 private struct RevealFrames: TimelineSchedule {
-    private static let interval: TimeInterval = 1.0 / 60
+    private static let interval: TimeInterval = 1.0 / 120
     let start: Date
 
     func entries(from date: Date, mode _: TimelineScheduleMode) -> AnyIterator<Date> {

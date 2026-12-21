@@ -576,12 +576,15 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     if (ref !== null && active.has(ref)) {
       throw new SessionLive(`session ${ref} runs a turn`);
     }
+    // Abort any trailing post-turn prompt-suggestion wait immediately so unload overlaps readiness and selection.
+    if (ref !== null) {
+      suggestionAborts.get(ref)?.();
+    }
     const r = await up();
     await syncLiveSettings(r);
     const projectId = projectIdOf(agent.folder);
     const modelSelection = await selectionForTurn(r.client, agent, projectId);
     if (ref !== null) {
-      suggestionAborts.get(ref)?.();
       await unloading.get(ref);
     }
     if (signal?.aborted === true) {
