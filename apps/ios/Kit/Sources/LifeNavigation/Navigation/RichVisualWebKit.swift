@@ -168,7 +168,8 @@
               -webkit-text-size-adjust: 100%;
               overflow-x: hidden;
             }
-            #life-visual-root { width: 100%; overflow-x: hidden; }
+            #life-visual-root { width: 100%; max-width: 100%; overflow-x: hidden; }
+            svg, img, canvas, video { max-width: 100%; height: auto; }
             h1, h2, h3 { font-family: var(--sans); margin: 0; font-weight: 600; letter-spacing: -0.01em; }
             p { margin: 0; }
             a { color: var(--ai); text-decoration: none; -webkit-tap-highlight-color: transparent; }

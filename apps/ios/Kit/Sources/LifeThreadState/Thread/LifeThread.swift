@@ -1183,12 +1183,13 @@ public final class LifeThread {
             guard !text.isEmpty else { return }
             let startsRun: Bool = answer.isPastStep && answer.words.last?.isEmpty == false
             if answer.words.isEmpty || startsRun { answer.words.append("") }
-            (answer.isPastStep, answer.step, answer.isVisualLoading) = (false, nil, false)
+            (answer.isPastStep, answer.step) = (false, nil)
             answer.words[answer.words.count - 1] += text
         case .blockLoading(let type):
             if type == "visual" { answer.isVisualLoading = true }
         case .block:
-            answer.isVisualLoading = false
+            // Keep `isVisualLoading` up until the settled `AnswerView` swaps in so trailing streamed words
+            // never leave a blank gap where the visual is about to appear.
             answer.words.append("")
         case .reaction(let emoji): update(id) { $0.lifeReaction = emoji }
         // One check per card: a replayed line keeps the row where it is.

@@ -50,7 +50,8 @@ private enum RichVisualHeightCache {
 }
 
 /// In-memory `NSCache` of rendered visual snapshots (auto-evicts under memory pressure, zero disk writes).
-/// Kept permanently behind the `WKWebView` so `LazyVStack` remounts and GPU tile drops never blink black.
+/// Keyed by `(digest, widthBucket, isDark)` so folding/unfolding (e.g. iPhone Duo) never reuses a wide snapshot
+/// in a narrow column, and shown only while WebKit is painting/reloading so interactive visuals never ghost.
 @MainActor
 private enum RichVisualSnapshotCache {
     private static let cache: NSCache<NSString, UIImage> = {
@@ -59,16 +60,20 @@ private enum RichVisualSnapshotCache {
         return store
     }()
 
-    static func key(digest: String, isDark: Bool) -> NSString {
-        "\(digest):\(isDark ? "d" : "l")" as NSString
+    static func widthBucket(for width: CGFloat) -> Int {
+        Int((max(width, 1) / 16).rounded()) * 16
     }
 
-    static func image(digest: String, isDark: Bool) -> UIImage? {
-        cache.object(forKey: key(digest: digest, isDark: isDark))
+    static func key(digest: String, width: CGFloat, isDark: Bool) -> NSString {
+        "\(digest):\(widthBucket(for: width)):\(isDark ? "d" : "l")" as NSString
     }
 
-    static func store(_ image: UIImage, digest: String, isDark: Bool) {
-        cache.setObject(image, forKey: key(digest: digest, isDark: isDark))
+    static func image(digest: String, width: CGFloat, isDark: Bool) -> UIImage? {
+        cache.object(forKey: key(digest: digest, width: width, isDark: isDark))
+    }
+
+    static func store(_ image: UIImage, digest: String, width: CGFloat, isDark: Bool) {
+        cache.setObject(image, forKey: key(digest: digest, width: width, isDark: isDark))
     }
 }
 
@@ -165,7 +170,7 @@ struct RichVisualView: View {
     }
 
     private var cachedSnapshot: UIImage? {
-        RichVisualSnapshotCache.image(digest: digest, isDark: colorScheme == .dark)
+        RichVisualSnapshotCache.image(digest: digest, width: containerWidth, isDark: colorScheme == .dark)
     }
 
     private var textScale: Double {
@@ -187,16 +192,24 @@ struct RichVisualView: View {
                 MarkdownView(text: visual.fallback, isAnswer: true)
             } else {
                 ZStack(alignment: .topLeading) {
-                    // Always keep the cached snapshot behind the WebView so remounts or GPU tile drops never blink black.
-                    if let snapshot = cachedSnapshot {
-                        Image(uiImage: snapshot)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(maxWidth: .infinity, minHeight: effectiveHeight, maxHeight: effectiveHeight)
-                            .clipped()
-                    } else if !lifecycle.hasPainted {
-                        VisualLoadingCanvas()
-                            .frame(height: effectiveHeight)
+                    // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a
+                    // live painted visual, which would ghost interactive updates). Wrapped in `Color.clear.overlay`
+                    // so the snapshot's intrinsic aspect-filled width can never push `LazyVStack` wide on fold/unfold.
+                    if !lifecycle.hasPainted {
+                        if let snapshot = cachedSnapshot {
+                            Color.clear
+                                .frame(minWidth: 0, maxWidth: .infinity)
+                                .frame(height: effectiveHeight)
+                                .overlay {
+                                    Image(uiImage: snapshot)
+                                        .resizable()
+                                        .scaledToFill()
+                                }
+                                .clipped()
+                        } else {
+                            VisualLoadingCanvas()
+                                .frame(height: effectiveHeight)
+                        }
                     }
 
                     if let ruleList {
@@ -206,6 +219,8 @@ struct RichVisualView: View {
                             ruleList: ruleList,
                             isDark: colorScheme == .dark,
                             textScale: textScale,
+                            containerWidth: containerWidth,
+                            effectiveHeight: effectiveHeight,
                             reloadGeneration: lifecycle.reloadGeneration,
                             allowsScroll: effectiveHeight >= RichVisualWebKit.maxHeight,
                             onHeight: { height in
@@ -237,13 +252,14 @@ struct RichVisualView: View {
                                 lifecycle.markFailed()
                             }
                         )
-                        .frame(maxWidth: .infinity)
+                        .frame(minWidth: 0, maxWidth: .infinity)
                         .frame(height: effectiveHeight)
                         .opacity(lifecycle.hasPainted ? 1 : 0)
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .frame(height: effectiveHeight)
+                .clipped()
             }
         }
         .onGeometryChange(for: CGFloat.self) {
@@ -299,6 +315,7 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         var loadedGeneration = -1
         var lastIsDark: Bool?
         var lastTextScale: Double?
+        var lastWidthBucket: Int?
         var digest: String
         var allowedRefs: Set<String>
         var onHeight: (CGFloat) -> Void
@@ -350,8 +367,9 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
                 else { return }
                 let config = WKSnapshotConfiguration()
                 config.afterScreenUpdates = true
+                let width = webView.bounds.width
                 if let image = try? await webView.takeSnapshot(configuration: config) {
-                    RichVisualSnapshotCache.store(image, digest: keyDigest, isDark: isDark)
+                    RichVisualSnapshotCache.store(image, digest: keyDigest, width: width, isDark: isDark)
                 }
             }
         }
@@ -416,6 +434,8 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
     let ruleList: WKContentRuleList
     let isDark: Bool
     let textScale: Double
+    let containerWidth: CGFloat
+    let effectiveHeight: CGFloat
     let reloadGeneration: Int
     let allowsScroll: Bool
     let onHeight: (CGFloat) -> Void
@@ -468,6 +488,11 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         return webView
     }
 
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WKWebView, context _: Context) -> CGSize? {
+        let width = proposal.width ?? max(containerWidth, 1)
+        return CGSize(width: max(width, 1), height: effectiveHeight)
+    }
+
     func updateUIView(_ uiView: WKWebView, context: Context) {
         context.coordinator.digest = digest
         context.coordinator.allowedRefs = Set(visual.refs)
@@ -477,11 +502,13 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
         context.coordinator.onTerminate = onTerminate
         context.coordinator.onFailure = onFailure
         uiView.scrollView.isScrollEnabled = allowsScroll
+        let widthBucket = RichVisualSnapshotCache.widthBucket(for: containerWidth)
         if context.coordinator.loadedHTML != visual.html || context.coordinator.loadedGeneration != reloadGeneration {
             context.coordinator.loadedHTML = visual.html
             context.coordinator.loadedGeneration = reloadGeneration
             context.coordinator.lastIsDark = isDark
             context.coordinator.lastTextScale = textScale
+            context.coordinator.lastWidthBucket = widthBucket
             let document = RichVisualWebKit.wrappedHTML(
                 fragment: visual.html,
                 isDark: isDark,
@@ -494,6 +521,10 @@ private struct RichVisualWebViewRepresentable: UIViewRepresentable {
             context.coordinator.lastTextScale = textScale
             let script = RichVisualWebKit.themeUpdateScript(isDark: isDark, textScale: textScale)
             uiView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+            context.coordinator.scheduleSnapshot(isDark: isDark)
+        } else if context.coordinator.lastWidthBucket != widthBucket {
+            context.coordinator.lastWidthBucket = widthBucket
+            uiView.scrollView.setContentOffset(.zero, animated: false)
             context.coordinator.scheduleSnapshot(isDark: isDark)
         }
     }
