@@ -573,7 +573,10 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
   expect(whatsappRoomOf("155@s.whatsapp.net", bridges)).toBeUndefined();
   mkdirSync(join(bridges, "whatsapp"), { recursive: true });
   const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
-  db.run("create table portal (id text not null, mxid text)");
+  db.exec(`create table portal (id text not null, mxid text);
+    create table user_login (id text, user_mxid text);
+    insert into user_login values ('1234','@owner:life.local');
+    create table user_portal (portal_id text, portal_receiver text, login_id text,user_mxid text);`);
   db.run(
     "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
   );
@@ -581,6 +584,8 @@ test("a chat's room in the WhatsApp bridge: by its id, a phone's through the bri
     "insert into portal values ('900@lid', '!kit:life.local'), ('120@g.us', '!group:life.local'), ('901@lid', null)"
   );
   db.run("insert into whatsmeow_lid_map values ('900', '155'), ('901', '156')");
+  db.exec(`alter table portal add column receiver text default '1234';
+    insert into user_portal select id,receiver,'1234','@owner:life.local' from portal;`);
   db.close();
   expect(whatsappRoomOf("155@s.whatsapp.net", bridges)).toBe("!kit:life.local");
   expect(whatsappRoomOf("900@lid", bridges)).toBe("!kit:life.local");
@@ -600,7 +605,10 @@ test("a message id of Life's is the bridge's one message of that chat ending in 
   const bridges = join(BRIDGES, "..", `wa-${crypto.randomUUID()}`);
   mkdirSync(join(bridges, "whatsapp"), { recursive: true });
   const db = new Database(join(bridges, "whatsapp", "whatsapp.db"));
-  db.run("create table portal (id text not null, mxid text)");
+  db.exec(`create table portal (id text not null, mxid text);
+    create table user_login (id text, user_mxid text);
+    insert into user_login values ('1234','@owner:life.local');
+    create table user_portal (portal_id text, portal_receiver text, login_id text,user_mxid text);`);
   db.run(
     "create table whatsmeow_lid_map (lid text primary key, pn text unique not null)"
   );
@@ -617,6 +625,9 @@ test("a message id of Life's is the bridge's one message of that chat ending in 
     ('900@lid:900@lid:DUP3', '900@lid', '$dup1'),
     ('900@lid:1234@s.whatsapp.net:DUP3', '900@lid', '$dup2'),
     ('901@lid:901@lid:AAA1', '901@lid', '$other')`);
+  db.exec(`alter table portal add column receiver text default '1234';
+    insert into user_portal select id,receiver,'1234','@owner:life.local' from portal;`);
+  db.run("alter table message add column room_receiver text default '1234'");
   db.close();
   const kit = "155@s.whatsapp.net";
   expect(whatsappEventOf(kit, `whatsapp:${kit}/AAA1`, bridges)).toBe("$one");
