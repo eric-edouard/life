@@ -2269,4 +2269,87 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       heyLife.mockRestore();
     }
   });
+
+  test("combined batch span holding both root wake and fast-verified continuation skips the already-sent continuation turn", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wakeStart = new Date(Date.now() - 25_000).toISOString();
+      const wakeEnd = new Date(Date.now() - 23_000).toISOString();
+      const contStart = new Date(Date.now() - 19_000).toISOString();
+      const contEnd = new Date(Date.now() - 17_000).toISOString();
+
+      // Root wake lands via fast verify.
+      const p1 = askLife(
+        d.s.agentService,
+        {
+          key: "fast-root-combined",
+          wakeStart,
+          words: "Hey Life check my",
+          wroteAt: wakeEnd,
+        },
+        () => {}
+      );
+      await settle();
+
+      // Continuation also lands via fast verify with its own [contStart, contEnd] bounds.
+      const p2 = askLife(
+        d.s.agentService,
+        {
+          key: "fast-cont-combined",
+          speechStart: contStart,
+          wakeStart: contStart,
+          words: "calendar please",
+          wroteAt: contEnd,
+        },
+        () => {}
+      );
+      const ref = await d.toldMain(1);
+      d.s.fake.hear(ref, { kind: "words", text: "Checked." });
+      d.s.fake.exit(ref, true);
+      await Promise.all([p1, p2]);
+
+      const beforeCount = d.s.agentService.db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is null"
+        )
+        .get()?.c;
+      expect(beforeCount).toBe(2);
+
+      // One combined batch span arrives containing both the root turn and the already-sent continuation turn.
+      n += 1;
+      ask(
+        {
+          at: wakeStart,
+          quote: "Hey Life check my calendar please",
+          ref: `batch-combined-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-combined",
+          trigger: "wake",
+          turns: [0, 1],
+          turnsSaid: [
+            { at: wakeStart, quote: "Hey Life check my" },
+            { at: contStart, quote: "calendar please" },
+          ],
+          wakeStart,
+        },
+        "watch",
+        "combined span"
+      );
+      await d.receive();
+      const afterCount = d.s.agentService.db
+        .query<{ c: number }, []>(
+          "select count(*) as c from thread_entry where deleted_at is null"
+        )
+        .get()?.c;
+      expect(afterCount).toBe(beforeCount);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
 });

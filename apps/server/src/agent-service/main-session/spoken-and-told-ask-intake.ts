@@ -122,7 +122,7 @@ const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
   if (held.isCancelled) {
     return { entryId: held.id, why: "cancelled by owner" as const };
   }
-  return laterWordsOf(a, held.sentAt) !== undefined
+  return laterWordsOf(db, a, held.sentAt) !== undefined
     ? undefined
     : { entryId: held.id, why: "sent by tap" as const };
 };
@@ -130,9 +130,14 @@ const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
 /**
  * The turns of spoken ask `a` he said after his tap or speech-end send went (`sentAt`, ms), when the send holds it and
  * one span held both (both recordings heard together): what he said after it is words of their own, asked as a
- * continuation, never dropped with the words the send already took.
+ * continuation, never dropped with the words the send already took — unless a later verified send or cancellation
+ * already covers that turn (`tappedEntryHolding`).
  */
-const laterWordsOf = (a: LedgerEntry, sentAt: number) => {
+const laterWordsOf = (
+  db: AgentService["db"],
+  a: LedgerEntry,
+  sentAt: number
+) => {
   const said = Array.isArray(a.after.turnsSaid) ? a.after.turnsSaid : [];
   const later = said.flatMap((t: unknown) =>
     typeof t === "object" &&
@@ -142,7 +147,8 @@ const laterWordsOf = (a: LedgerEntry, sentAt: number) => {
     typeof t.at === "string" &&
     typeof t.quote === "string" &&
     Date.parse(t.at) > sentAt &&
-    t.quote !== ""
+    t.quote !== "" &&
+    tappedEntryHolding(db, { saidAt: t.at }) === undefined
       ? [{ at: t.at, quote: t.quote }]
       : []
   );
@@ -153,7 +159,9 @@ const laterWordsOf = (a: LedgerEntry, sentAt: number) => {
 /** The later turns of ask `a` a send holds (`laterWordsOf`), or undefined when no send holds it. */
 const heldLaterWordsOf = (db: AgentService["db"], a: LedgerEntry) => {
   const held = sentByTapOf(db, a);
-  return held && !held.isCancelled ? laterWordsOf(a, held.sentAt) : undefined;
+  return held && !held.isCancelled
+    ? laterWordsOf(db, a, held.sentAt)
+    : undefined;
 };
 
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted, or dropped. */
