@@ -823,7 +823,7 @@ the chat page; nothing of them reaches units (`sources/tests/memory-reads-unchan
   description, image}`. Read per field by `stream`, never by rowid; no unique key, every write deduped
   (`insertDetails`, `sources/archive/archived.ts`).
 
-The independent WhatsApp cursors in `LIFE_STATE_DIR` are `archive-whatsapp-bridge.json` (login, first link, adopted baseline, cutover, stream and pending mappings) and `archive-whatsapp-history.json` (explicit Desktop request, progress, frozen upper key and account). A prepared `.next` cursor is published only on a matching committed slice. `archive-whatsapp-bridge-issue.json` holds a blocking account or identity issue until resolved.
+The independent WhatsApp cursors in `LIFE_STATE_DIR` are `archive-whatsapp-bridge.json` (login, first link, adopted baseline, cutover, stream and pending mappings) and `archive-whatsapp-history.json` (explicit Desktop request, progress, frozen upper key and account). A prepared `.next` cursor is published only on a matching committed slice. `archive-whatsapp-bridge-issue.json` holds a blocking account or identity issue until resolved. An unverified adoption candidate there can only be used to request the two Desktop matches. It never authorizes capture or sends.
 
 ## The matter index (not in memory/)
 

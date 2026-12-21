@@ -1,15 +1,18 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 
+import { SECOND } from "../../core/clock";
 import { hasFullDiskAccessFor, isFileAbsent } from "../../core/file-access";
 import { readJson, writeJson } from "../../core/files";
 import { openNativeStore } from "../../core/sqlite";
+import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
 import { BRIDGES, withBridgeDb } from "../matrix/matrix-homeserver";
 import { loginIdsOf } from "../matrix/matrix-login";
 import { toAppleS } from "../shared/normalize";
 import {
   outgoingWhatsappMessages,
+  pendingWhatsappAdoption,
   WHATSAPP_CAPTURE_SHAPE,
 } from "./whatsapp-bridge-copy";
 import { copyWhatsappHistorySlice, WHATSAPP_COPY_SHAPE } from "./whatsapp-copy";
@@ -17,6 +20,7 @@ import {
   readWhatsappLidPhones,
   WHATSAPP,
   whatsappChatKeyOf,
+  whatsappChatKeysOf,
 } from "./whatsapp-lids";
 
 interface Link {
@@ -43,7 +47,9 @@ const requestPath = (dir: string) =>
   archiveCheckpointPath("whatsapp-history", dir);
 
 function activeLink(dir: string, bridges: string) {
-  const link = readJson<Link>(archiveCheckpointPath("whatsapp-bridge", dir));
+  const link =
+    readJson<Link>(archiveCheckpointPath("whatsapp-bridge", dir)) ??
+    pendingWhatsappAdoption(dir);
   if (
     !link ||
     link.login.length === 0 ||
@@ -105,7 +111,6 @@ function matchesOwner(
       const matches = new Map<string, Outgoing>();
       for (const row of outgoingWhatsappMessages(bridge, login)) {
         matches.set(row.id, row);
-        if (matches.size === 200) break;
       }
       return matches;
     },
@@ -128,6 +133,57 @@ function matchesOwner(
       whatsappChatKeyOf(row.chat, phones) ===
         whatsappChatKeyOf(sentRow.chat, phones)
     );
+  });
+}
+
+/** Desktop can span a gap between the last archived message and the first bridge message.
+ * Only after matching the bridge, prove a second outgoing direct message against the existing archive. */
+function verifyAdoption(
+  db: Database,
+  link: Link,
+  dir: string,
+  bridges: string,
+  source: string,
+  phones: Map<string, string>
+) {
+  const candidate = pendingWhatsappAdoption(dir);
+  if (!candidate) {
+    const saved = readJson<Link>(archiveCheckpointPath("whatsapp-bridge", dir));
+    return saved?.login === link.login && saved.linkedAt === link.linkedAt;
+  }
+  if (candidate.login !== link.login || candidate.linkedAt !== link.linkedAt)
+    return false;
+  return withWhatsappArchive(dir, (archive) => {
+    const { last } = archive.nativeSpan();
+    if (last === undefined || archive.lastBridgeRow() !== candidate.baseline)
+      return false;
+    const sent = db
+      .query<{ chat: string; id: string; at: number }, [number]>(`
+      select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZMESSAGEDATE as at
+      from ZWAMESSAGE m join ZWACHATSESSION s on s.Z_PK=m.ZCHATSESSION
+      where m.ZISFROMME=1 and m.ZMESSAGEDATE<=? and m.ZSTANZAID<>'' and m.ZSTANZAID not like '%:%'
+        and (s.ZCONTACTJID like '%@s.whatsapp.net' or s.ZCONTACTJID like '%@lid')
+      order by m.Z_PK desc limit 200`)
+      .all(toAppleS(Date.parse(last) + SECOND));
+    for (const row of sent) {
+      const chat = whatsappChatKeyOf(row.chat, phones);
+      if (
+        !/^\d+@(s\.whatsapp\.net|lid)$/.test(chat) ||
+        chat === `${link.login}@s.whatsapp.net`
+      )
+        continue;
+      for (const key of whatsappChatKeysOf(chat, bridges, source)) {
+        const match = archive.bridgeVersion(key, row.id);
+        if (
+          match?.fromMe === 1 &&
+          Math.abs(toAppleS(Date.parse(match.at)) - row.at) < 1
+        ) {
+          writeJson(archiveCheckpointPath("whatsapp-bridge", dir), candidate);
+          return true;
+        }
+      }
+    }
+    return false;
   });
 }
 
@@ -160,7 +216,10 @@ export function copyRequestedWhatsappHistory(
     try {
       const phones = readWhatsappLidPhones(bridges, source);
       const copied = whatsapp.transaction(() => {
-        if (!matchesOwner(whatsapp, link.login, bridges, phones))
+        if (
+          !matchesOwner(whatsapp, link.login, bridges, phones) ||
+          !verifyAdoption(whatsapp, link, dir, bridges, source, phones)
+        )
           return undefined;
         return copyWhatsappHistorySlice(
           { dir, source, whatsapp, phones, slice },

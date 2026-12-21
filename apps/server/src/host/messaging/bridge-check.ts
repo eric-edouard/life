@@ -33,7 +33,10 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
       needsSignIn: true,
       ok: false,
       signedIn: false,
-      text: "no bridge",
+      text:
+        n.name === "whatsapp"
+          ? "Link WhatsApp in Messaging on your Mac."
+          : "no bridge",
     };
   }
   if (!matrixService.isBridgeLinked(n.name) && (await needsAppKeys(n))) {

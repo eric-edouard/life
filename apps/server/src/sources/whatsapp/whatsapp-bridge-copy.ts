@@ -130,11 +130,28 @@ const preparedSlice = z.object({
 });
 const issuePath = (dir: string) =>
   archiveCheckpointPath("whatsapp-bridge-issue", dir);
+interface CaptureIssue {
+  reason: string;
+  candidate?: Checkpoint;
+}
 export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
-  readJson<string>(issuePath(dir));
-function blocked(dir: string, reason: string) {
-  if (readWhatsappCaptureIssue(dir) !== reason)
-    writeJson(issuePath(dir), reason);
+  readJson<CaptureIssue>(issuePath(dir))?.reason;
+
+/** An unverified login is offered only to the explicit Desktop proof. Never use it to authorize capture or sends. */
+export function pendingWhatsappAdoption(dir: string) {
+  if (isThere(archiveCheckpointPath("whatsapp-bridge", dir))) return undefined;
+  return readJson<CaptureIssue>(issuePath(dir))?.candidate;
+}
+
+function blocked(dir: string, reason: string, candidate?: Checkpoint) {
+  const prior = readJson<CaptureIssue>(issuePath(dir));
+  if (
+    prior?.reason !== reason ||
+    prior.candidate?.login !== candidate?.login ||
+    prior.candidate?.linkedAt !== candidate?.linkedAt ||
+    prior.candidate?.baseline !== candidate?.baseline
+  )
+    writeJson(issuePath(dir), { reason, candidate });
   return EMPTY;
 }
 
@@ -161,25 +178,30 @@ function held(a: WhatsappArchive, keys: string[], id: string) {
   return undefined;
 }
 /** Only sent direct messages with a verified portal, author and real stanza can establish archive ownership. */
-export function* outgoingWhatsappMessages(db: Database, login: string) {
+export function* outgoingWhatsappMessages(
+  db: Database,
+  login: string,
+  through = Number.MAX_SAFE_INTEGER
+) {
   if (whatsappLogin(db) !== login) return;
   const owner = whatsappAliases(db, `${login}@s.whatsapp.net`);
   const rows = db
     .query<
       Mapping & Portal & { waid: string },
-      [string, string, string, string]
+      [string, string, string, string, number]
     >(
       `select p.id,p.receiver,p.name,m.id as waid,m.sender_id as sender,m.timestamp/1000000 as ms
  from message m join portal p on p.id=m.room_id and p.receiver=m.room_receiver
  join user_portal u on u.portal_id=p.id and u.portal_receiver=p.receiver
  where u.login_id=? and u.user_mxid=? and p.receiver=u.login_id and p.mxid<>'' and m.mxid like '$%' and m.sender_id in (?,?)
- order by m.rowid desc`
+ and m.timestamp/1000000 <= ? order by m.rowid desc limit 200`
     )
     .iterate(
       login,
       OWNER,
       login,
-      owner[1] !== undefined ? `lid-${owner[1].split("@")[0]}` : login
+      owner[1] !== undefined ? `lid-${owner[1].split("@")[0]}` : login,
+      through
     );
   for (const row of rows) {
     if (!PERSON.test(row.id) || owner.includes(row.id)) continue;
@@ -189,8 +211,12 @@ export function* outgoingWhatsappMessages(db: Database, login: string) {
   }
 }
 
-function proven(db: Database, a: WhatsappArchive, login: string) {
-  for (const row of outgoingWhatsappMessages(db, login)) {
+function proven(db: Database, a: WhatsappArchive, login: string, last: string) {
+  for (const row of outgoingWhatsappMessages(
+    db,
+    login,
+    Date.parse(last) + SECOND
+  )) {
     const match = held(a, whatsappAliases(db, row.chat), row.id);
     if (match?.fromMe === 1 && Math.abs(Date.parse(match.at) - row.ms) < SECOND)
       return true;
@@ -337,21 +363,32 @@ export function copyWhatsappBridge(
                   linkedAt > now + MIN
                 )
                   return blocked(dir, "WhatsApp link time is unavailable.");
-                const adopted = Boolean(a.nativeSpan().first);
-                if (adopted && !proven(db, a, login))
-                  return blocked(
-                    dir,
-                    "Waiting for a sent WhatsApp message matching this archive. Check the linked account."
-                  );
+                const { last } = a.nativeSpan();
                 state = {
                   login,
                   linkedAt,
                   baseline: a.lastBridgeRow(),
-                  ...(adopted ? { cutover: now } : {}),
+                  ...(last !== undefined ? { cutover: now } : {}),
                   after: 0,
                   pending: [],
                   skipped: 0,
                 };
+                // Keep arrivals during the proof wait, even if a later history sync supplies the match.
+                const prior = pendingWhatsappAdoption(dir);
+                if (
+                  prior?.login === login &&
+                  prior.linkedAt === linkedAt &&
+                  prior.baseline === state.baseline &&
+                  prior.cutover !== undefined &&
+                  state.cutover !== undefined
+                )
+                  state.cutover = prior.cutover;
+                if (last !== undefined && !proven(db, a, login, last))
+                  return blocked(
+                    dir,
+                    "Life couldn’t match a sent message to your saved chats. On your Mac, open How far back and import older WhatsApp chats to verify the account.",
+                    state
+                  );
                 writeJson(path, state);
               }
               if (isThere(issuePath(dir))) rmSync(issuePath(dir));
@@ -413,12 +450,14 @@ function copySlice({
   path: string;
   state: Checkpoint;
 }): Copied {
-  const events = hs
-    .query<MatrixEvent, [number]>(
-      `${EVENTS} and e.stream_ordering>? order by e.stream_ordering limit 500`
-    )
-    .all(state.after);
-  if (!events.length && !state.pending.length) return EMPTY;
+  // Advance over unrelated traffic once, without skipping a concurrent commit or an unfinished page.
+  const top =
+    hs
+      .query<{ n: number | null }, []>(
+        "select max(stream_ordering) n from events"
+      )
+      .get()?.n ?? state.after;
+  if (top <= state.after && !state.pending.length) return EMPTY;
   const config = z
     .object({
       username_template: z.string().optional(),
@@ -431,6 +470,25 @@ function copySlice({
   );
   const prefix = `@${start}`;
   const suffix = `${end ?? ""}:${SERVER}`;
+  // Only page through this login's rooms. Keep WhatsApp ghosts even while a new portal is being written.
+  const rooms = db
+    .query<{ room: string }, [string, string]>(
+      `select p.mxid room ${WHATSAPP_PORTALS}`
+    )
+    .all(state.login, OWNER);
+  const events = hs
+    .query<MatrixEvent, [number, number, string, string]>(
+      `${EVENTS} and e.stream_ordering>? and e.stream_ordering<=? and
+      (e.room_id in (select value from json_each(?)) or e.sender glob ?)
+      order by e.stream_ordering limit 500`
+    )
+    .all(
+      state.after,
+      top,
+      JSON.stringify(rooms.map((r) => r.room)),
+      `${prefix}*${suffix}`
+    );
+
   const owner = `${state.login}@s.whatsapp.net`;
   const mine = whatsappAliases(db, owner);
 
@@ -658,7 +716,10 @@ function copySlice({
   }
   for (const e of events) attempt(e, now);
   state.pending = [...pending];
-  state.after = events.at(-1)?.stream ?? state.after;
+  state.after =
+    events.length < 500
+      ? Math.max(top, state.after)
+      : (events.at(-1)?.stream ?? state.after);
   index.save();
   const first = versions[0];
   if (first) {

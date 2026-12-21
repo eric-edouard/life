@@ -151,7 +151,7 @@ interface Portal {
 }
 
 /** Only an owner's single login and unambiguous rooms can decorate the archive. */
-export const readWhatsappPortals = keptOver(
+const keptWhatsappPortals = keptOver(
   (bridges: string) => readStoreStamp(bridgeDbFile("whatsapp", bridges)),
   (bridges: string) => {
     const phones = readWhatsappLidPhones(bridges);
@@ -173,8 +173,7 @@ export const readWhatsappPortals = keptOver(
       ) ?? [];
     // Whatsmeow keys settings by device JID and stores mute times in seconds.
     const login = rows[0]?.login;
-    if (login === undefined || !matchesWhatsappArchive(login, bridges))
-      return [];
+    if (login === undefined) return [];
     const settings = withBridgeDb(
       "whatsapp",
       (db) => {
@@ -232,6 +231,13 @@ export const readWhatsappPortals = keptOver(
     );
   }
 );
+
+// A proof can change without another bridge write. Never cache authorization with the room list.
+export function readWhatsappPortals(bridges: string) {
+  const portals = keptWhatsappPortals(bridges);
+  const first = portals[0];
+  return first && matchesWhatsappArchive(first.login, bridges) ? portals : [];
+}
 
 export const whatsappGhostJidOf = (id: string) =>
   /^lid-\d+$/.test(id)

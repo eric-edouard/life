@@ -651,6 +651,7 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
   try {
     addedSpy.mockReturnValue(false);
     expect(await readBridgeCheck(wa)).toMatchObject({
+      text: "Link WhatsApp in Messaging on your Mac.",
       needsSignIn: true,
       signedIn: false,
     });

@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -10,9 +11,11 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { whatsappFixture } from "../../test-data/store-fixtures";
 import { openWhatsapp } from "../archive/archive-store";
 import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
 import { mediaOf, OWNER } from "../matrix/matrix-homeserver";
+import { toAppleS } from "../shared/normalize";
 import {
   whatsappEventOf,
   whatsappRoomOf,
@@ -23,6 +26,10 @@ import {
   readWhatsappCaptureIssue,
   whatsappCheckpoint,
 } from "./whatsapp-bridge-copy";
+import {
+  whatsappHistory,
+  copyRequestedWhatsappHistory,
+} from "./whatsapp-history";
 
 const NOW = 1_800_000_000_000;
 const PEER = "@whatsapp_lid-22:life.local";
@@ -232,7 +239,7 @@ test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-u
   f.db.run("update message set timestamp=?*1000000 where mxid='$s'", [
     NOW - 5000,
   ]);
-  expect(f.copy()).toBe(1);
+  expect(f.copy(NOW + 1000)).toBe(1);
   expect(readWhatsappCaptureIssue(f.dir)).toBeUndefined();
   expect(f.state()).toMatchObject({ baseline: 2, cutover: NOW });
   f.db.run("update user_login set id='9'");
@@ -403,4 +410,79 @@ test("capture reads one bounded fresh slice per tick", () => {
   expect(f.state().after).toBe(500);
   expect(f.copy()).toBe(1);
   expect(f.copy()).toBe(0);
+});
+
+test("an explicit Desktop import verifies disjoint history only with both independent outgoing matches", () => {
+  const f = fixture();
+  const desktop = whatsappFixture();
+  const at = new Date(NOW - 120000).toISOString();
+  f.archive.run(
+    "insert into messages values ('old',?,null,null,null,1,?,0,'before','','seen')",
+    [PN, at]
+  );
+  f.event("$recent", text("after"), SELF);
+  f.map("$recent", "recent", true, NOW - 500);
+  expect(f.copy()).toBe(0);
+  expect(readWhatsappCaptureIssue(f.dir)).toContain("How far back");
+  expect(existsSync(f.path)).toBe(false);
+  expect(whatsappRoomOf(PN, f.root)).toBeUndefined();
+  desktop.wa.run("insert into ZWACHATSESSION values (2,'22@lid','Test')");
+  desktop.add(1, "recent", 0, "after");
+  desktop.add(2, "old", 0, "before");
+  desktop.add(3, "gap", 0, "missed");
+  desktop.wa.run(
+    "update ZWAMESSAGE set ZCHATSESSION=2,ZISFROMME=1,ZMESSAGEDATE=? where Z_PK=1",
+    [toAppleS(NOW - 500)]
+  );
+  desktop.wa.run(
+    "update ZWAMESSAGE set ZCHATSESSION=2,ZMESSAGEDATE=? where Z_PK=2",
+    [toAppleS(NOW - 120000)]
+  );
+  desktop.wa.run("update ZWAMESSAGE set ZMESSAGEDATE=? where Z_PK=3", [
+    toAppleS(NOW - 90000),
+  ]);
+  const run = () => {
+    expect(whatsappHistory("start", f.dir, f.root).phase).toBe("copying");
+    copyRequestedWhatsappHistory(f.dir, f.root, desktop.source);
+    return whatsappHistory("status", f.dir, f.root).phase;
+  };
+  // The current account matches, but the only older message was received.
+  expect(run()).toBe("unverified");
+  expect(existsSync(f.path)).toBe(false);
+  expect(f.rows()).toHaveLength(1);
+  desktop.wa.run("update ZWAMESSAGE set ZISFROMME=1 where Z_PK=2");
+  desktop.wa.run("update ZWAMESSAGE set ZISFROMME=0 where Z_PK=1");
+  expect(run()).toBe("unverified");
+  expect(existsSync(f.path)).toBe(false);
+  desktop.wa.run("update ZWAMESSAGE set ZISFROMME=1 where Z_PK=1");
+  expect(run()).toBe("done");
+  expect(f.state().baseline).toBe(1);
+  f.event("$new", text("live"));
+  f.map("$new", "new");
+  expect(f.copy()).toBe(2);
+  expect(readWhatsappCaptureIssue(f.dir)).toBeUndefined();
+  expect(f.rows().map((r) => r.id)).toEqual(["old", "gap", "recent", "new"]);
+  expect(
+    incomingArchived("whatsapp", "id", 1, f.dir).rows.map((r) => r.id)
+  ).toEqual(["whatsapp:22@lid/new"]);
+  expect(whatsappRoomOf(PN, f.root)).toBe("!dm");
+  desktop.wa.close();
+});
+
+test("other networks' backlogs and owner echoes stay out of WhatsApp pages and retries", () => {
+  const f = fixture();
+  f.hs.transaction(() => {
+    for (let i = 0; i < 550; i++)
+      f.event(`$other${i}`, text("other"), OWNER, "!other");
+  })();
+  f.event("$dm", text("now"));
+  f.map("$dm", "NOW");
+  expect(f.copy()).toBe(1);
+  expect(f.state()).toMatchObject({ pending: [], skipped: 0, after: 551 });
+  f.event("$before", text("race"), PEER, "!new");
+  expect(f.copy()).toBe(0);
+  expect(f.state().pending).toHaveLength(1);
+  f.db.run("update portal set mxid='!new' where id='22@lid'");
+  f.map("$before", "RACE");
+  expect(f.copy()).toBe(1);
 });
