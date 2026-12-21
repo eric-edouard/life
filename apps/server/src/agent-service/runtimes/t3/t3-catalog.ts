@@ -126,17 +126,7 @@ export function signedOutProvidersAt(now: number) {
     : [];
 }
 
-/**
- * Why instance `instanceId` runs no agent of Life's, in T3's own words where it has them; undefined when it may. An
- * instance may when it is ready, signed in and running the send guard as tool hooks on every call with the agent's own
- * instructions per thread and none of the user's own hooks or plugins (`hostHooks`), on the settings Life wrote (T3
- * runs on its defaults when it rejects the file). A driver short of any runs no agent of Life's, whatever it is. Pure.
- */
-export function t3RefusalOf(
-  config: T3Config,
-  instanceId: string
-): string | { signIn: string } | undefined {
-  const { settings } = config;
+function settingsRefusalOf(settings: T3Config["settings"]): string | undefined {
   if ((settings?.toolHooks ?? []).length === 0) {
     return "T3 runs without the send guard's tool hooks (it didn't take Life's settings)";
   }
@@ -148,6 +138,37 @@ export function t3RefusalOf(
   }
   if (!settings.hostedWebSearchOffThreads?.includes(READS_THREAD)) {
     return "T3 leaves Codex's web search on read-only turns (it didn't take Life's settings)";
+  }
+  return undefined;
+}
+
+function missingHostHooksOf(p: T3CatalogInstance): string[] {
+  const missing: string[] = [];
+  if (p.hostHooks?.toolHooks !== true) {
+    missing.push("the send guard's tool hooks");
+  }
+  if (p.hostHooks?.hostInstructions !== true) {
+    missing.push("host instructions");
+  }
+  if (p.hostHooks?.personalConfigOff !== true) {
+    missing.push("keeping his own hooks and plugins out");
+  }
+  return missing;
+}
+
+/**
+ * Why instance `instanceId` runs no agent of Life's, in T3's own words where it has them; undefined when it may. An
+ * instance may when it is ready, signed in and running the send guard as tool hooks on every call with the agent's own
+ * instructions per thread and none of the user's own hooks or plugins (`hostHooks`), on the settings Life wrote (T3
+ * runs on its defaults when it rejects the file). A driver short of any runs no agent of Life's, whatever it is. Pure.
+ */
+export function t3RefusalOf(
+  config: T3Config,
+  instanceId: string
+): string | { signIn: string } | undefined {
+  const settingsRefusal = settingsRefusalOf(config.settings);
+  if (settingsRefusal !== undefined) {
+    return settingsRefusal;
   }
   const p = config.providers.find((each) => each.instanceId === instanceId);
   if (p === undefined) {
@@ -170,13 +191,7 @@ export function t3RefusalOf(
   if (p.auth.status !== "authenticated") {
     return `it isn't signed in (${p.auth.status})`;
   }
-  const missing = [
-    p.hostHooks?.toolHooks === true ? [] : ["the send guard's tool hooks"],
-    p.hostHooks?.hostInstructions === true ? [] : ["host instructions"],
-    p.hostHooks?.personalConfigOff === true
-      ? []
-      : ["keeping his own hooks and plugins out"],
-  ].flat();
+  const missing = missingHostHooksOf(p);
   return missing.length === 0
     ? undefined
     : `its ${p.driver} driver lacks ${missing.join(", ")}`;
@@ -281,6 +296,71 @@ function optionRefusalOf(
     : `has no ${o.id} ${String(o.value)}`;
 }
 
+function assertSetupProviderSelection(
+  config: T3Config,
+  instance: T3Catalog[number],
+  s: {
+    instanceId: string;
+    setupProvider: "codex" | "claudeAgent" | "none";
+    model?: string | null;
+  }
+): void {
+  if (s.setupProvider === "none") {
+    throw new SelectionRefused(
+      "DeepSeek covers memory only. Choose an account in Settings › Agents."
+    );
+  }
+  if (s.instanceId !== s.setupProvider) {
+    throw new SelectionRefused(
+      `This session is on a different account. Check ${accountMenu} or choose a model in Settings › Agents.`
+    );
+  }
+  const refusal = setupRefusalOf(config, s.instanceId, s.setupProvider);
+  if (refusal !== undefined) {
+    throw new SelectionRefused(refusal);
+  }
+  if (
+    (s.model === undefined || s.model === null) &&
+    instance.models.filter((m) => m.isDefault).length !== 1
+  ) {
+    throw new SelectionRefused(
+      "No single default model is available. Pick a model in Settings › Agents."
+    );
+  }
+}
+
+function resolveCatalogModel(
+  instance: T3Catalog[number],
+  name: string,
+  named: string | null
+): T3Catalog[number]["models"][number] {
+  const model =
+    named === null
+      ? (instance.models.find((m) => m.isDefault) ?? instance.models[0])
+      : instance.models.find((m) => m.slug === named);
+  if (model === undefined) {
+    throw new SelectionRefused(
+      named === null
+        ? `${name} offers no model`
+        : `${name} no longer offers ${named}: pick another model in Settings › Agents`
+    );
+  }
+  return model;
+}
+
+function assertSelectionOptions(
+  name: string,
+  model: T3Catalog[number]["models"][number],
+  options: readonly SelectionOption[] | undefined
+): void {
+  for (const o of options ?? []) {
+    const why = optionRefusalOf(o, model.options);
+    if (why !== undefined) {
+      throw new SelectionRefused(`${name} · ${model.name} ${why}`);
+    }
+  }
+}
+
 /**
  * Selection `s` checked against T3's catalog now, its model the instance's default when it names none; refused
  * (`SelectionRefused`, the reason in words) when T3 lists no such ready instance, model or option. Never another
@@ -307,48 +387,15 @@ export async function requireT3Selection(
     );
   }
   if (s.setupProvider) {
-    if (s.setupProvider === "none") {
-      throw new SelectionRefused(
-        "DeepSeek covers memory only. Choose an account in Settings › Agents."
-      );
-    }
-    if (s.instanceId !== s.setupProvider) {
-      throw new SelectionRefused(
-        `This session is on a different account. Check ${accountMenu} or choose a model in Settings › Agents.`
-      );
-    }
-    const refusal = setupRefusalOf(config, s.instanceId, s.setupProvider);
-    if (refusal !== undefined) {
-      throw new SelectionRefused(refusal);
-    }
-    if (
-      (s.model === undefined || s.model === null) &&
-      instance.models.filter((m) => m.isDefault).length !== 1
-    ) {
-      throw new SelectionRefused(
-        "No single default model is available. Pick a model in Settings › Agents."
-      );
-    }
+    assertSetupProviderSelection(config, instance, {
+      instanceId: s.instanceId,
+      model: s.model,
+      setupProvider: s.setupProvider,
+    });
   }
   const name = instance.displayName ?? instance.instanceId;
-  const named = s.model ?? null;
-  const model =
-    named === null
-      ? (instance.models.find((m) => m.isDefault) ?? instance.models[0])
-      : instance.models.find((m) => m.slug === named);
-  if (model === undefined) {
-    throw new SelectionRefused(
-      named === null
-        ? `${name} offers no model`
-        : `${name} no longer offers ${named}: pick another model in Settings › Agents`
-    );
-  }
-  for (const o of s.options ?? []) {
-    const why = optionRefusalOf(o, model.options);
-    if (why !== undefined) {
-      throw new SelectionRefused(`${name} · ${model.name} ${why}`);
-    }
-  }
+  const model = resolveCatalogModel(instance, name, s.model ?? null);
+  assertSelectionOptions(name, model, s.options);
   return {
     instanceId: instance.instanceId,
     model: model.slug,

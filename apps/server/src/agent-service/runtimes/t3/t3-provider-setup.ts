@@ -141,6 +141,86 @@ const InstallState = z
 type InstallState = z.infer<typeof InstallState>;
 const INSTALLING = new Set(["downloading", "extracting", "verifying"]);
 
+type ProviderRecord = z.infer<typeof Provider>;
+
+function providerNoteOf(
+  p: ProviderRecord,
+  install: InstallState | undefined
+): string | undefined {
+  const installMessage =
+    install?.phase === "idle" ? undefined : install?.message;
+  return (
+    p.unavailableReason ?? p.updateState?.message ?? installMessage ?? p.message
+  );
+}
+
+function canInstallProvider(
+  p: ProviderRecord,
+  install: InstallState | undefined
+): boolean {
+  const isInstalling = INSTALLING.has(install?.phase ?? "");
+  return (
+    p.enabled &&
+    p.installed === false &&
+    p.setup?.canInstall === true &&
+    !isInstalling
+  );
+}
+
+// `isProviderSettingsUpdateCandidate`: never to a version T3 marks broken or unsupported, nor twice at once.
+function canUpdateProvider(p: ProviderRecord): boolean {
+  const isUpdating =
+    p.updateState?.status === "queued" || p.updateState?.status === "running";
+  const latest = p.compatibilityAdvisory?.latestVersionStatus;
+  return (
+    p.enabled &&
+    latest !== "broken" &&
+    latest !== "unsupported" &&
+    p.versionAdvisory?.status === "behind_latest" &&
+    p.versionAdvisory.canUpdate === true &&
+    !isUpdating
+  );
+}
+
+function providerRowOf(
+  p: ProviderRecord,
+  install: InstallState | undefined
+): ProviderRow {
+  const signedIn = p.auth.status === "authenticated";
+  const note = providerNoteOf(p, install);
+  const account = p.auth.email ?? p.auth.label;
+  const row: ProviderRow = {
+    // Offered beside an account in use: on and signed in.
+    canAddAccount: p.enabled && signedIn && p.setup?.canAddAccount === true,
+    // T3's app's own rules for its buttons (`ProviderInstanceCard` at the pin).
+    canInstall: canInstallProvider(p, install),
+    // T3's `defaultInstanceIdForDriver`: the built-in instance's id is its driver's, and T3's app deletes no other.
+    canRemove: p.instanceId !== p.driver,
+    canSignIn:
+      p.enabled &&
+      !signedIn &&
+      p.installed !== false &&
+      p.setup?.canAuthenticate === true,
+    canSignOut:
+      p.enabled &&
+      signedIn &&
+      (p.auth.canLogout ?? p.setup?.canAuthenticate) === true,
+    canUpdate: canUpdateProvider(p),
+    enabled: p.enabled,
+    instanceId: p.instanceId,
+    label: p.displayName ?? p.instanceId,
+    ready: p.status === "ready",
+    signedIn,
+  };
+  if (account !== undefined) {
+    row.account = account;
+  }
+  if (note !== undefined) {
+    row.note = note;
+  }
+  return row;
+}
+
 /**
  * T3's provider instances as the setup pages show them, in T3's order, with each install T3 runs (`installs`, by
  * instance). Pure.
@@ -149,61 +229,9 @@ export function providerRowsOf(
   config: unknown,
   installs: Record<string, InstallState> = {}
 ): ProviderRow[] {
-  return Config.parse(config).providers.map((p) => {
-    const signedIn = p.auth.status === "authenticated";
-    const install = installs[p.instanceId];
-    const isInstalling = INSTALLING.has(install?.phase ?? "");
-    const isUpdating =
-      p.updateState?.status === "queued" || p.updateState?.status === "running";
-    const latest = p.compatibilityAdvisory?.latestVersionStatus;
-    const note =
-      p.unavailableReason ??
-      p.updateState?.message ??
-      (install?.phase === "idle" ? undefined : install?.message) ??
-      p.message;
-    const account = p.auth.email ?? p.auth.label;
-    const row: ProviderRow = {
-      // Offered beside an account in use: on and signed in.
-      canAddAccount: p.enabled && signedIn && p.setup?.canAddAccount === true,
-      // T3's app's own rules for its buttons (`ProviderInstanceCard` at the pin).
-      canInstall:
-        p.enabled &&
-        p.installed === false &&
-        p.setup?.canInstall === true &&
-        !isInstalling,
-      // T3's `defaultInstanceIdForDriver`: the built-in instance's id is its driver's, and T3's app deletes no other.
-      canRemove: p.instanceId !== p.driver,
-      canSignIn:
-        p.enabled &&
-        !signedIn &&
-        p.installed !== false &&
-        p.setup?.canAuthenticate === true,
-      canSignOut:
-        p.enabled &&
-        signedIn &&
-        (p.auth.canLogout ?? p.setup?.canAuthenticate) === true,
-      // `isProviderSettingsUpdateCandidate`: never to a version T3 marks broken or unsupported, nor twice at once.
-      canUpdate:
-        p.enabled &&
-        latest !== "broken" &&
-        latest !== "unsupported" &&
-        p.versionAdvisory?.status === "behind_latest" &&
-        p.versionAdvisory.canUpdate === true &&
-        !isUpdating,
-      enabled: p.enabled,
-      instanceId: p.instanceId,
-      label: p.displayName ?? p.instanceId,
-      ready: p.status === "ready",
-      signedIn,
-    };
-    if (account !== undefined) {
-      row.account = account;
-    }
-    if (note !== undefined) {
-      row.note = note;
-    }
-    return row;
-  });
+  return Config.parse(config).providers.map((p) =>
+    providerRowOf(p, installs[p.instanceId])
+  );
 }
 
 const Interaction = z
@@ -254,25 +282,38 @@ export interface SignInStep {
 
 const WEB = /^https?:\/\//iu;
 
+type InteractionRecord = z.infer<typeof Interaction>;
+
+function interactionStepFieldsOf(
+  i: InteractionRecord | undefined
+): Omit<SignInStep, "flowId" | "message" | "phase" | "url"> {
+  if (i === undefined) {
+    return {};
+  }
+  return {
+    ...(i.type === "credentials" && i.fields ? { fields: i.fields } : {}),
+    interactionId: i.id,
+    ...(i.type === "browser" && i.acceptsCallback === true
+      ? { pasteBack: i.callbackKind ?? "url" }
+      : {}),
+    ...(i.type === "terminal" ? { terminal: true as const } : {}),
+    ...(i.type === "deviceCode" && i.userCode !== undefined
+      ? { userCode: i.userCode }
+      : {}),
+  };
+}
+
 /** T3's sign-in state as a step. Pure. */
 export function signInStepOf(state: unknown): SignInStep {
   const s = AuthState.parse(state);
   const i = s.interaction ?? undefined;
   const url = i?.url ?? s.authorizationUrl ?? undefined;
   return {
-    ...(i?.type === "credentials" && i.fields ? { fields: i.fields } : {}),
+    ...interactionStepFieldsOf(i),
     ...(s.flowId === null ? {} : { flowId: s.flowId }),
-    ...(i === undefined ? {} : { interactionId: i.id }),
     ...(s.message === null ? {} : { message: s.message }),
-    ...(i?.type === "browser" && i.acceptsCallback === true
-      ? { pasteBack: i.callbackKind ?? "url" }
-      : {}),
     phase: s.phase,
-    ...(i?.type === "terminal" ? { terminal: true as const } : {}),
     ...(url !== undefined && WEB.test(url) ? { url } : {}),
-    ...(i?.type === "deviceCode" && i.userCode !== undefined
-      ? { userCode: i.userCode }
-      : {}),
   };
 }
 
