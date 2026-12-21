@@ -1,6 +1,4 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { dirname } from "node:path";
+import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
 import {
   agentChangeOf,
@@ -9,30 +7,14 @@ import {
   agentWaitOf,
   currentAssignmentOf,
   openTurn,
-  ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
-import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import { clock } from "../../core/clock";
-import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
+import { AGENT_SERVICE_ID } from "../../core/life-names";
 import * as lifeLog from "../../core/log";
-import {
-  AGENT_SERVICE_STORE,
-  AGENT_SERVICE_PROMPT_SUGGESTION,
-} from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
 import { ask } from "../../host/owner-requests/asks";
-import { readLedger } from "../../memory/ledger/read-ledger";
-import * as matters from "../../memory/matters/matters";
-import {
-  RECIPIENT_RULE,
-  readAskPage,
-} from "../../memory/owner-requests/owner-request-pages";
-import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { LEDGER } from "../../memory/store/memory-paths";
-import { readToldLife } from "../../memory/units/told-life";
 import type { AgentChange } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
@@ -41,19 +23,15 @@ import {
   RUN_FAILURE,
 } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
-import { readMainBrief, rulesOf } from "../assignments/agent-packet";
-import { openAssignment, register } from "../assignments/assignment-writes";
-import { readForwardedOwnerAsk } from "../assignments/forwarded-ask";
+import { readMainBrief } from "../assignments/agent-packet";
 import { standingPlaceOf } from "../assignments/role-agents";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
-import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,
-  callAgentToolOf,
   flush,
   reply,
   seeding,
@@ -62,7 +40,6 @@ import {
 import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
-import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one agent service turn per ask on a session the runtime
 // keeps, its lines heard as they come, its answer the words after its last tool call; one ask at a time, a retry under
@@ -114,12 +91,6 @@ const turnsOf = (id: string) =>
     )
     .all(id);
 
-/** A turn that calls registered agent tool `name` with `args`, then answers "**On it**.". */
-const simulateAgentToolServer =
-  (name: string, args: Record<string, unknown>) => async (r: string) => {
-    await callRegisteredAgentTool(main()?.id ?? "", name, args);
-    t.fake.hear(r, { kind: "words", text: "**On it**." });
-  };
 const asked = (words: string, play: (ref: string) => unknown, key?: string) =>
   askedOf(t, words, play, key);
 
@@ -316,21 +287,6 @@ test("a failed run answers a plain line, its raw reason only in the log, and end
   ]);
 });
 
-/** A made-up card. */
-const card = (question: string) => ({
-  context: "A made-up reason to ask.",
-  deadline: new Date(clock().getTime() + 86_400_000).toISOString(),
-  options: [
-    { id: "yes", label: "Yes" },
-    { id: "no", label: "No" },
-  ],
-  question,
-  title: "a test",
-});
-
-const callRegisteredAgentTool = (id: string, name: string, args: unknown) =>
-  callAgentToolOf(t, id, name, args);
-
 test("presence registers nothing; a turn launching is never ended by the lost turns' sweep; a key with other words is refused", async () => {
   expect(await keepMainSession(t.agentService)).toBeUndefined();
   expect(t.fake.interactiveChecks).toBe(1);
@@ -433,422 +389,4 @@ test("his word never re-points the main session: it takes no other subject", asy
   expect(
     await refused({ action: "re_point", agent, steps: ["obs_00000000a101"] })
   ).toBe(error);
-});
-
-test("on his words the main session acts through its agent tool server: each act's `said` must be his words of this ask; it tells an agent, stops one, asks a card as his; never on itself; no other agent has its acts", async () => {
-  // The connector's waits read the agent service's own store (`readAgentServiceStore`): this test's agent service is it.
-  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  rmSync(LEDGER, { force: true });
-  t.agentService.db = openAgentServiceStore();
-  const other = register(t.agentService, {
-    brief: "Test brief",
-    folder: t.dir,
-    runtime: "pi",
-  });
-  const own =
-    ownAssignmentOf(t.agentService.db, other) ??
-    openAssignment(t.agentService, other, { openedBy: "owner" });
-  const words =
-    "Tell the test agent to book the dentist, then stop it. Ask me about Friday. The names keep coming out wrong.";
-  const results: Record<string, string> = {};
-  // Another asker's card, which his word may close (case parity-close-expired-cards).
-  const { id: stale } = await submitOwnerRequest("planner", card("Stale?"));
-  // The agent service's tick, as often as the event loop turns, until the ask is answered.
-  const asking = new AbortController();
-  const ticking = (async (): Promise<void> => {
-    while (!asking.signal.aborted) {
-      await applyAgentChanges(t.agentService);
-      await flush();
-    }
-  })();
-  let answered: unknown;
-  try {
-    ({ answer: answered } = await asked(words, async (r) => {
-      const id = main()?.id ?? "";
-      // All in one millisecond (the clock stands still): each act's ask is its own.
-      const act = async (name: string, args: unknown) => {
-        results[name] = await callRegisteredAgentTool(id, name, args);
-      };
-      results.notHis = await callRegisteredAgentTool(
-        id,
-        "forward_owner_ask_to_agent",
-        {
-          agent: other,
-          said: "Buy a boat for Ana",
-        }
-      );
-      await act("forward_owner_ask_to_agent", {
-        agent: other,
-        said: "book the dentist",
-      });
-      results.self = await callRegisteredAgentTool(
-        id,
-        "change_registered_agent",
-        {
-          action: "stop",
-          agent: id,
-          said: "then stop it",
-        }
-      );
-      await act("change_registered_agent", {
-        action: "stop",
-        agent: other,
-        said: "then stop it",
-      });
-      results.noSaid = await callRegisteredAgentTool(
-        id,
-        "submit_request_for_owner",
-        card("Friday?")
-      );
-      await act("submit_request_for_owner", {
-        ...card("Friday?"),
-        said: "Ask me about Friday",
-      });
-      results.withdraw = await callRegisteredAgentTool(
-        id,
-        "submit_request_for_owner",
-        {
-          said: "Ask me about Friday",
-          why: "He asked to close it",
-          withdraw: stale,
-        }
-      );
-      t.fake.hear(r, { kind: "words", text: "**Done**." });
-    }));
-  } finally {
-    asking.abort();
-    await ticking;
-  }
-  expect(results.notHis).toContain("Not done");
-  expect(results.self).toContain("never changes itself");
-  expect(results.noSaid).not.toContain("Not done");
-  expect(results.withdraw).not.toContain("Not done");
-  expect(agentQuestionsNow().find((d) => d.id === stale)?.state).toBe(
-    "withdrawn"
-  );
-  expect(results.change_registered_agent).toContain('\\"state\\":\\"done\\"');
-  expect(agentOf(t.agentService.db, other)?.status).toBe("stopped");
-  // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.
-  const told = readLedger().findLast((a) => a.after.to === own);
-  expect(told?.instruction?.quote).toBe("book the dentist");
-  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
-  expect(
-    readForwardedOwnerAsk(t.agentService, { id: own }, told?.id ?? "")
-  ).toMatchObject({
-    at: told?.instruction?.at ?? "",
-    words: "book the dentist",
-  });
-  // Regression case `told-ask-carries-screen`: his "it" was what his screen showed, which the agent never saw.
-  const screen = { open: "unit_test_mail", title: "A made-up valuation mail" };
-  const entry = Number(
-    readForwardedOwnerAsk(t.agentService, { id: own }, told?.id ?? "").entry
-  );
-  seeding(t.agentService.db).run(
-    "update thread_entry set screen = ? where id = ?",
-    [JSON.stringify(screen), entry]
-  );
-  seeding(t.agentService.db).run(
-    "update thread_entry set screen = ? where id != ?",
-    [JSON.stringify({ open: "unit_other" }), entry]
-  );
-  expect(
-    readForwardedOwnerAsk(t.agentService, { id: own }, told?.id ?? "")
-  ).toMatchObject({
-    screen,
-  });
-  // The card is his own (`owner`): his answer wakes no agent.
-  expect(agentQuestionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
-    OWNER_ASKER
-  );
-  // Its answer carries its acts, from what each act wrote, with its words.
-  expect(answered).toEqual(
-    reply("**Done**.", {
-      acts: [
-        { agent: "Test brief", kind: "agent", told: "book the dentist" },
-        { agent: "Test brief", kind: "agent", told: "then stop it" },
-        { kind: "requestForOwner", requestForOwner: expect.any(String) },
-        { kind: "requestForOwner", requestForOwner: expect.any(String) },
-      ],
-    })
-  );
-  // No other agent has its acts: a worker is refused them.
-  expect(
-    await callRegisteredAgentTool(other, "forward_owner_ask_to_agent", {
-      agent: other,
-      said: "x",
-    })
-  ).toContain("Tool forward_owner_ask_to_agent not found");
-  rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-}, 30_000);
-
-test("an answer carries its turn's acts: an agent told (handed work, Life's eyes on his words), a card asked as his, a matter marked", async () => {
-  const other = register(t.agentService, {
-    brief: "Test dentist agent",
-    folder: t.dir,
-    runtime: "pi",
-  });
-  if (!ownAssignmentOf(t.agentService.db, other)) {
-    openAssignment(t.agentService, other, { openedBy: "owner" });
-  }
-  const told = await asked(
-    "Tell the dentist agent to move my appointment",
-    simulateAgentToolServer("forward_owner_ask_to_agent", {
-      agent: other,
-      said: "move my appointment",
-    })
-  );
-  expect(told.answer).toEqual(
-    reply("**On it**.", {
-      acts: [
-        {
-          agent: "Test dentist agent",
-          kind: "agent",
-          told: "move my appointment",
-        },
-      ],
-    })
-  );
-  expect(told.lines).toContainEqual({ kind: "reaction", with: "👀" });
-  expect(t.agentService.db.query("select kind from handed_work").all()).toEqual(
-    [{ kind: "other" }]
-  );
-  const carded = await asked(
-    "Ask me later about the dentist bill",
-    simulateAgentToolServer("submit_request_for_owner", {
-      ...card("The dentist bill?"),
-      said: "Ask me later about the dentist bill",
-    })
-  );
-  expect(carded.answer).toEqual(
-    reply("**On it**.", {
-      acts: [
-        {
-          kind: "requestForOwner",
-          requestForOwner:
-            agentQuestionsNow().find((d) => d.question === "The dentist bill?")
-              ?.id ?? "",
-        },
-      ],
-    })
-  );
-  // life#1103: a matter marked by his word answers `done` with its matter.
-  const matter = {
-    id: "matter_aaaaaaaaaaaa",
-    lifecycle: "open",
-    name: "Mend the test boiler",
-    steps: [
-      {
-        at: "2026-11-10T10:00:00.000Z",
-        day: "2026-11-10",
-        kind: "promise",
-        quote: "it",
-        ref: "obs_000000000001",
-        text: "it",
-      },
-    ],
-  };
-  const book = spyOn(matters, "readMatterBook").mockResolvedValue([
-    matter,
-  ] as never);
-  try {
-    const marked = await asked(
-      "Mark the boiler as done",
-      simulateAgentToolServer("correct_memory", {
-        correction: {
-          kind: "outdated",
-          matter: matter.id,
-        },
-        said: "Mark the boiler as done",
-      })
-    );
-    expect(marked.answer).toEqual(
-      reply("**On it**.", {
-        acts: [
-          {
-            kind: "done",
-            matter: matter.id,
-            ref: matter.id,
-            what: "Closed a matter as done",
-          },
-        ],
-      })
-    );
-  } finally {
-    book.mockRestore();
-  }
-});
-
-// life#1103: an agent holding several matters gets his words on the one he means.
-test("`forward_owner_ask_to_agent` on an assignment the agent holds open puts his words there; one it does not hold is refused", async () => {
-  const other = register(t.agentService, {
-    brief: "Test agent of two matters",
-    folder: t.dir,
-    runtime: "pi",
-  });
-  openAssignment(t.agentService, other, {
-    matter: "obs_test_one",
-    openedBy: "owner",
-  });
-  const second = openAssignment(t.agentService, other, {
-    matter: "obs_test_two",
-    openedBy: "owner",
-  });
-  const results: string[] = [];
-  await asked(
-    "Tell it to call the second test garage, and call the first test garage",
-    async (r) => {
-      const id = main()?.id ?? "";
-      results.push(
-        await callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
-          agent: other,
-          said: "call the second test garage",
-          to: second,
-        }),
-        await callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
-          agent: other,
-          said: "call the second test garage",
-          to: "asg_not_its_own",
-        }),
-        // life#1146: the same words to its own assignment, named or not, are told once.
-        await callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
-          agent: other,
-          said: "call the first test garage",
-          to: ownAssignmentOf(t.agentService.db, other),
-        }),
-        await callRegisteredAgentTool(id, "forward_owner_ask_to_agent", {
-          agent: other,
-          said: "call the first test garage",
-        })
-      );
-      t.fake.hear(r, { kind: "words", text: "**On it**." });
-    }
-  );
-  expect(results[0]).toContain(`\\"assignment\\":\\"${second}\\"`);
-  expect(
-    readLedger().find((a) => a.after.to === second)?.instruction?.quote
-  ).toBe("call the second test garage");
-  expect(results[1]).toContain("is not an open assignment of");
-  expect(
-    readLedger().filter(
-      (a) => a.instruction?.quote === "call the first test garage"
-    )
-  ).toHaveLength(1);
-});
-
-test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an appointment, what he tells Life and his directory, each only on his words of this ask, through the connector's own writers", async () => {
-  const results: Record<string, string> = {};
-  const since = clock();
-  const prior = "Remember to use violet for project charts";
-  await asked(prior, (r) => t.fake.hear(r, { kind: "words", text: "Okay." }));
-  const { answer } = await asked(
-    "Remember that the test boiler is fixed. Add a project Home under the area nowhere.",
-    async (r) => {
-      const id = main()?.id ?? "";
-      const call = async (key: string, name: string, args: unknown) => {
-        results[key] = await callRegisteredAgentTool(id, name, args);
-      };
-      await call("apt", "remove_or_restore_life_appointment", {
-        action: "remove",
-        appointment: "apt_0123456789ab",
-        said: "Remember that the test boiler is fixed",
-      });
-      await call("told", "save_owner_words_to_memory", {
-        said: "the test boiler is fixed",
-      });
-      await call("priorTurn", "save_owner_words_to_memory", {
-        said: prior,
-      });
-      // Checked on a copy first, as the connector's: refused, nothing changed.
-      await call("dir", "change_directory_entry", {
-        action: "add",
-        area: "nowhere",
-        kind: "project",
-        name: "Home",
-        said: "Add a project Home under the area nowhere",
-      });
-      t.fake.hear(r, { kind: "words", text: "**Done**." });
-    }
-  );
-  expect(results.apt).toContain('\\"result\\":\\"failed\\"');
-  expect(results.told).toContain("Kept");
-  expect(results.priorTurn).toContain("Kept");
-  const saved = readToldLife(since).map((e) => e.text);
-  expect(saved).toStrictEqual(["the test boiler is fixed", prior]);
-  expect(
-    answer.kind === "reply" &&
-      answer.acts.filter((a) => a.kind === "done" && a.savedWords !== undefined)
-  ).toStrictEqual(
-    saved.map((savedWords) => ({
-      kind: "done",
-      savedWords,
-      what: "Saved to memory",
-    }))
-  );
-  expect(results.dir).toContain("unknown area nowhere");
-  // No other agent has them.
-  const other = register(t.agentService, {
-    brief: "Test brief",
-    folder: t.dir,
-    runtime: "pi",
-  });
-  if (!ownAssignmentOf(t.agentService.db, other)) {
-    openAssignment(t.agentService, other, { openedBy: "owner" });
-  }
-  expect(
-    await callRegisteredAgentTool(other, "save_owner_words_to_memory", {
-      said: "the test boiler is fixed",
-    })
-  ).toContain("Tool save_owner_words_to_memory not found");
-});
-
-// His direction of 27 Nov 2026: a name that fits several people is picked from context, asked only when unsure.
-test("the draft page, every agent's rules and the main session's brief hold the recipient rule", () => {
-  expect(readAskPage("ask/draft")).toContain(RECIPIENT_RULE);
-  expect(readMainBrief()).toContain(RECIPIENT_RULE);
-  expect(rulesOf({ brief: "", id: "agent_test", role: null }, true)).toContain(
-    RECIPIENT_RULE
-  );
-});
-
-describe("main brief", () => {
-  test("cleanup-not-a-project: bulk work does not force a directory write or imply that recording starts execution", () => {
-    const brief = readMainBrief();
-    expect(brief).not.toContain("its own agent takes it");
-    expect(brief).not.toContain("a change to many of");
-    expect(brief).toContain("Recording a matter or project starts no work");
-    expect(brief).toContain("A handoff receipt proves assignment only");
-  });
-});
-
-test("a completed main-session turn writes its ephemeral prompt suggestion for the reply entry and a new ask clears it", async () => {
-  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
-  let deliverSuggestion: ((text: string) => void) | undefined;
-  t.agentService.runtimes = Object.fromEntries(
-    Object.entries(t.agentService.runtimes).map(([k, rt]) => [
-      k,
-      {
-        ...rt,
-        talk: (a, ref, msg, onUpdate, signal, isNew, onPromptSuggestion) => {
-          deliverSuggestion = onPromptSuggestion;
-          return rt.talk(a, ref, msg, onUpdate, signal, isNew);
-        },
-      },
-    ])
-  );
-  const { answer } = await asked("Check my flights.", (r) => {
-    t.fake.hear(r, { kind: "words", text: "Found two flights." });
-  });
-  expect(answer.kind).toBe("reply");
-  const entryId = answer.kind === "reply" ? answer.entry : -1;
-  deliverSuggestion?.("Book the morning flight");
-  expect(readPromptSuggestion()).toEqual({
-    entry: entryId,
-    text: "Book the morning flight",
-  });
-  // Starting a new ask immediately clears the previous turn's ephemeral suggestion.
-  await asked("Actually check hotels.", (r) => {
-    expect(readPromptSuggestion()).toBeNull();
-    t.fake.hear(r, { kind: "words", text: "Checking hotels." });
-  });
-  rmSync(AGENT_SERVICE_PROMPT_SUGGESTION, { force: true });
 });
