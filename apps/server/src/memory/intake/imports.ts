@@ -358,7 +358,9 @@ export async function keepExport(
 export async function importFolder(
   path: string,
   source: Exportable | undefined = exportSourceOf(path),
-  guard: SpendGuard = spareQuota
+  guard: SpendGuard = async (engine) => {
+    await spareQuota(engine);
+  }
 ) {
   if (!source) {
     throw new Error(NOT_AN_EXPORT);

@@ -447,6 +447,7 @@ test("case-8-weekly-unknown-and-expired-reset: weekly limit, unknown reset, and 
     used: 88,
   });
   await quota("codex");
+  expect(unreadReset).toHaveBeenCalled();
   const unknownMemoryReset = readAIAccountsOverview({
     catalog: baseCatalog(),
     now: NOW,

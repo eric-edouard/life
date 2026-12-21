@@ -191,8 +191,9 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 - **Subscription reserve.** Above `subscriptionReservePercent` (75 by default), imports, history, evaluations,
   benchmarks and optional enrichment wait on the subscription doing that work. Direct requests, local capture
   and core nightly work remain eligible. The monthly budget still applies. Unknown usage permits progress.
-  Subscription history processes one model call per eligible half-hourly tick. It releases the lock and resumes
-  from the saved evidence, without counting a yield as a retry. Metered history keeps its usual concurrency.
+  Subscription history releases the lock after each model call. With a fresh reading at or below reserve,
+  another unit can start in the same 20-minute turn after rechecking the budget and allowance. With unknown usage
+  it yields after one call until the next eligible half-hourly tick. A yield never counts as a retry. Metered history keeps its usual concurrency.
   Manual imports serialize subscription calls and keep completed batches if interrupted. Run the import again to resume.
   Embedded T3 supplies expiring, model-specific reserve decisions. A fresh high reading defers only unclaimed
   routine sweeps. Explicit deadlines, events, retries and starts stay eligible. T3 alone handles exhaustion and backups.
@@ -331,7 +332,8 @@ late with harm), or spoken asks above about one a day for a month.
   `morph/fp8`. Speed preferences can choose other zero-retention hosts for the same model. A retry stays
   on the same provider. A refusal, missing key or exhausted credit leaves a visible failure. The separate
   allmodels engine uses its own key and explicit host list. At first read, Life backs up settings with old
-  OpenRouter model pins and converts those pins under the settings lock.
+  OpenRouter model pins and converts those pins under the settings lock. Before starting embedded T3, the
+  launcher likewise backs up and converts a conflicting backup model under its launch lock.
 - Every call logs its tokens, what it read (`reads`: units by source, `readsOf`) and, through a router, what each router
   it tried took (`spentByRouter`: dollars, tokens, and whether every try sent its cost; one that didn't is not reported, its
   dollars a floor) on its `model.run` line, with its run.

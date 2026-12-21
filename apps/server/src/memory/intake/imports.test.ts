@@ -279,7 +279,7 @@ test("an import with no engine of its own runs on his engine, never on none", as
   const before = settings().backfillEngine;
   const schedule = await import("../runs/schedule");
   const models = await import("../../models/llm");
-  const quota = spyOn(schedule, "spareQuota").mockResolvedValue();
+  const quota = spyOn(schedule, "spareQuota").mockResolvedValue(undefined);
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     conversations: [{ id: "c1", keep: true, why: "About family." }],
   });
@@ -368,7 +368,7 @@ test("imports route quota and calls to the historical engine and keep import-kee
   const localDay = spyOn(zones, "localDate").mockImplementation(
     (at) => zones.wall(at, "Pacific/Kiritimati").day
   );
-  const quota = spyOn(schedule, "spareQuota").mockResolvedValue();
+  const quota = spyOn(schedule, "spareQuota").mockResolvedValue(undefined);
   const ask = spyOn(models, "askOnce")
     .mockRejectedValueOnce(new Error("Codex unavailable"))
     .mockResolvedValue({
@@ -462,7 +462,7 @@ test("a newer export lands beside the older and only what changed is asked, read
   const before = settings().backfillEngine;
   const schedule = await import("../runs/schedule");
   const models = await import("../../models/llm");
-  const quota = spyOn(schedule, "spareQuota").mockResolvedValue();
+  const quota = spyOn(schedule, "spareQuota").mockResolvedValue(undefined);
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
   const ask = spyOn(textCalls, "askOnce").mockImplementation(async (opts) => ({

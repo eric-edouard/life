@@ -11,7 +11,9 @@ export const importData = async (
   dir: string,
   source: Parameters<typeof importFolder>[1]
 ) => {
-  const result = await importFolder(dir, source, spendGuard);
+  const result = await importFolder(dir, source, async (engine) => {
+    await spendGuard(engine);
+  });
   if (result.failed > 0 || ("unjudged" in result && result.unjudged > 0)) {
     return result;
   }

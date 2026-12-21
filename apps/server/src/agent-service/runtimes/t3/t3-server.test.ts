@@ -6,11 +6,14 @@ import {
   openSync,
   readFileSync,
   rmSync,
+  readdirSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 
 import { held, takeOwned } from "../../../core/lock";
+import { PI_FLASH } from "../../../core/model-selection";
 import type { T3Launch, T3ServerDeps } from "./t3-server";
 import {
   bootstrapTokenOf,
@@ -25,6 +28,7 @@ import {
   t3LaunchOf,
   t3SettingsOf,
 } from "./t3-server";
+import { writeT3Settings } from "./t3-settings";
 
 const files = embeddedT3FilesOf("/Applications/Life.app/Contents/Resources/t3");
 const secrets = {
@@ -671,4 +675,40 @@ describe("the settings Life holds", () => {
     expect(kept.autoUpdateProviders).toBe(false);
     expect(kept.textGenerationModel).toBe("made-up");
   });
+});
+
+test("embedded startup converts the OpenRouter backup once, preserving its account, options and recovery copy", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-backup-"));
+  const file = join(dir, "settings.json");
+  const backup = {
+    instanceId: "pi",
+    model: "openrouter/other",
+    options: [{ id: "thinking", value: "low" }],
+  };
+  const original = {
+    fallbackModelSelection: backup,
+    providerInstances: { pi: { driver: "pi" } },
+  };
+  try {
+    writeFileSync(file, JSON.stringify(original));
+    writeT3Settings(file);
+    writeT3Settings(file);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      ...original,
+      fallbackModelSelection: { ...backup, model: PI_FLASH },
+    });
+    const copies = readdirSync(dir).filter((name) =>
+      name.startsWith("settings.json.before-flash-")
+    );
+    expect(copies).toHaveLength(1);
+    expect(JSON.parse(readFileSync(join(dir, copies[0]!), "utf8"))).toEqual(
+      original
+    );
+    const own = { instanceId: "codex", model: "custom" };
+    expect(
+      t3SettingsOf({ fallbackModelSelection: own }).fallbackModelSelection
+    ).toEqual(own);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

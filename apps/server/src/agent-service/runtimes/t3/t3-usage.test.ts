@@ -150,3 +150,27 @@ test("a new thread launches and accounts for tokens on the chosen backup", async
   expect(new Set(billed)).toEqual(new Set(["claudeAgent:sonnet"]));
   await rt.stop(run.ref);
 });
+
+test("an incompatible OpenRouter backup cannot hide other T3 accounts or authorize a switch", async () => {
+  const other = { instanceId: "pi", model: "openrouter/other" };
+  const accounts = [
+    { instanceId: "codex", limit },
+    {
+      instanceId: "claudeAgent",
+      reserves: [
+        {
+          model: "sonnet",
+          over: true,
+          observedAt: "2032-01-03T00:00:00Z",
+          expiresAt: "2032-01-03T00:05:00Z",
+        },
+      ],
+    },
+  ];
+  for (const selection of [null, other]) {
+    const result = await readT3Usage({
+      rpc: async () => ({ accounts, limit, backup: other, selection }),
+    });
+    expect(result).toEqual({ accounts, limit, backup: null, selection: null });
+  }
+});

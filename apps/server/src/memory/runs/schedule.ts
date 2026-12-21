@@ -130,6 +130,10 @@ export async function spareQuota(engine?: Engine) {
   if (reserved(q)) {
     throw new Error(quotaLine(q, clock().getTime(), workload));
   }
+  // An absent or already reset window permits one unit but cannot establish continuing headroom.
+  return q && (!q.resetsAt || Date.parse(q.resetsAt) > clock().getTime())
+    ? q
+    : undefined;
 }
 
 /** launchd's tick: a window opens at `earliest` and a run is expected by `latest`, if the Mac is awake and the lock is free. */

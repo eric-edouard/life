@@ -277,7 +277,7 @@ export async function spendGuard(engine?: Engine, today = dayNow()) {
       `this month's amount is spent: $${spent.toFixed(2)} of $${month.monthly}`
     );
   }
-  await spareQuota(engine);
+  return await spareQuota(engine);
 }
 
 /** A day's billed dollars, every provider's. */

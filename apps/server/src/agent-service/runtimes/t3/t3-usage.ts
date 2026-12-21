@@ -6,11 +6,13 @@ import {
 } from "../../../agent-service-reads/agent-choices";
 import { ModelSelection } from "../../../core/model-selection";
 
+// Reject an unusable choice independently. It cannot authorize a switch or erase unrelated limits.
+const Choice = ModelSelection.nullable().catch(null);
 const Decision = z.object({
   accounts: z.array(AccountUsage),
-  backup: ModelSelection.nullable(),
+  backup: Choice,
   limit: UsageWindow.optional(),
-  selection: ModelSelection.nullable(),
+  selection: Choice,
 });
 
 /** T3 alone decides whether a limit applies and whether to use its configured backup.

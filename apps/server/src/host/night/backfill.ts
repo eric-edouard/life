@@ -160,8 +160,8 @@ type ZoneReport = Awaited<ReturnType<typeof prepareHistoricalZones>>;
  * `prepareZones`). Each is one step of the memory, never a second way to run it.
  */
 export interface BackfillSteps {
-  /** Whether a week may start now: under the quota's reserve and the month's amount (`spendGuard`). */
-  canStart: (now: Date, engine: Engine) => Promise<boolean>;
+  /** A missing subscription reading permits only the first unit of a turn. */
+  canStart: (now: Date, engine: Engine) => Promise<boolean | "unknown">;
   /** The week's units, no model (`collectHistorical`), on the zones prepared once for the whole range; its deferred days have none. */
   collect: (
     window: Window,
@@ -180,7 +180,7 @@ export interface BackfillSteps {
   /** The chat voice notes of the week heard (`hearChatVoiceNotes`), before its messages are cut into units. */
   hear: (window: Window) => Promise<unknown>;
   /** The conversation summaries from a day on, a night's share of them: `true` once none is left (phase B). */
-  summaries: (from: string, engine: Engine) => Promise<boolean>;
+  summaries: (from: string, engine: Engine) => Promise<boolean | "failed">;
   /** The zones of the whole range, derived once before its first week. */
   zones: (window: Window) => Promise<ZoneReport>;
 }
@@ -188,8 +188,8 @@ export interface BackfillSteps {
 const STEPS: BackfillSteps = {
   canStart: async (now, engine) => {
     try {
-      await spendGuard(engine, localDate(now.toISOString()));
-      return true;
+      const reading = await spendGuard(engine, localDate(now.toISOString()));
+      return historyLimitOf(engine) && !reading ? "unknown" : true;
     } catch {
       return false;
     }
@@ -214,11 +214,10 @@ const STEPS: BackfillSteps = {
     processingStepOf("hear-voice-notes").run(stepContext(), { window }),
   summaries: async (from, engine) => {
     const limit = historyLimitOf(engine) ?? NIGHT_CALLS;
-    const { calls } = await processingStepOf("conversation-summaries").run(
-      stepContext({ engine }),
-      { engine, force: true, from, limit }
-    );
-    return calls < limit;
+    const { calls, failed } = await processingStepOf(
+      "conversation-summaries"
+    ).run(stepContext({ engine }), { engine, force: true, from, limit });
+    return failed ? "failed" : calls < limit;
   },
   zones: (window) => prepareHistoricalZones(window),
 };
@@ -288,7 +287,7 @@ export function withoutDays(evidence: Evidence, days: readonly string[]) {
 
 const historyEngine = () => llmFor("main", readBackfillEngine()).engine;
 
-/** False yields the week without marking it done or spending a failure attempt. */
+/** A saved call can resume under a fresh guard. A changed login yields until the next turn. */
 async function readWeek(
   week: Window,
   zones: ZoneReport | undefined,
@@ -317,7 +316,7 @@ async function readWeek(
     if (result.failed > 0) {
       throw new Error(`the ${name} of ${week.from} failed`);
     }
-    if (limit && result.calls) return false;
+    if (limit && result.calls) return "more" as const;
   }
   return true;
 }
@@ -362,14 +361,12 @@ const hasRunWeek = async (
   state: BackfillState,
   zones: ZoneReport | undefined,
   steps: BackfillSteps,
-  engine: Engine
-): Promise<boolean> => {
-  const began: number = clock().getTime();
+  engine: Engine,
+  began: number
+): Promise<boolean | "more"> => {
   try {
     const done = await locked(() => readWeek(week, zones, steps, engine));
-    if (!done) {
-      return false;
-    }
+    if (done !== true) return done ?? false;
   } catch (error) {
     recordWeekFailure(state, week.from, error);
     throw error;
@@ -390,7 +387,7 @@ async function backfillRange(
   weeks: Window[],
   state: BackfillState,
   zones: ZoneReport | undefined,
-  mayStart: (engine: Engine) => Promise<boolean>,
+  mayStart: (engine: Engine) => Promise<boolean | "unknown">,
   steps: BackfillSteps
 ) {
   const pending: Window[] = newestMonthFirst(weeks).filter(
@@ -399,11 +396,13 @@ async function backfillRange(
   );
   for (const week of pending) {
     const engine = historyEngine();
-    if (!(await mayStart(engine))) {
-      return false;
-    }
-    if (!(await hasRunWeek(week, state, zones, steps, engine))) {
-      return false;
+    const began = clock().getTime();
+    for (;;) {
+      const admission = await mayStart(engine);
+      if (!admission) return false;
+      const result = await hasRunWeek(week, state, zones, steps, engine, began);
+      if (result === true) break;
+      if (!result || admission === "unknown") return false;
     }
   }
   return true;
@@ -416,22 +415,27 @@ async function backfillLater(
   weeks: Window[],
   state: BackfillState,
   from: string,
-  mayStart: (engine: Engine) => Promise<boolean>,
+  mayStart: (engine: Engine) => Promise<boolean | "unknown">,
   steps: BackfillSteps
 ) {
   if (weeks.length === 0 || state.phaseB === "done") {
     return;
   }
   const engine = historyEngine();
-  if (!(await mayStart(engine))) {
-    return;
+  // Keep the existing per-turn share. Metered summaries process the whole share in one batch.
+  const batches = historyLimitOf(engine) ? NIGHT_CALLS : 1;
+  for (let index = 0; index < batches; index++) {
+    const admission = await mayStart(engine);
+    if (!admission) return;
+    const complete = await locked(() => steps.summaries(from, engine));
+    if (complete === null || complete === "failed") return;
+    if (complete) {
+      state.phaseB = "done";
+      writeJson(STATE, state);
+      return;
+    }
+    if (admission === "unknown") return;
   }
-  // One subscription summary or a metered night's share.
-  if ((await locked(() => steps.summaries(from, engine))) !== true) {
-    return;
-  }
-  state.phaseB = "done";
-  writeJson(STATE, state);
 }
 
 /**
@@ -472,10 +476,20 @@ async function runBackfill(now: Date, steps: BackfillSteps = STEPS) {
   }
   writeJson(STATE, state);
   const turnStartedAt = clock().getTime();
-  const mayStart = async (engine: Engine) =>
-    clock().getTime() - turnStartedAt < TURN_MS &&
-    (await steps.canStart(now, engine)) &&
-    historyEngine() === engine;
+  let admitted = false;
+  const mayStart = async (engine: Engine) => {
+    const inTime = () => clock().getTime() - turnStartedAt < TURN_MS;
+    if (!inTime() || historyEngine() !== engine) return false;
+    const admission = await steps.canStart(now, engine);
+    if (
+      !inTime() ||
+      historyEngine() !== engine ||
+      (admitted && admission === "unknown")
+    )
+      return false;
+    admitted = admission === true;
+    return admission;
+  };
   try {
     // Another run holds memory, or the turn is spent: this week and the rest wait for the next tick.
     if (await backfillRange(weeks, state, zones, mayStart, steps)) {

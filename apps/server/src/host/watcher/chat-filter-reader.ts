@@ -100,7 +100,9 @@ async function askModel(
 const depsNow = (): ChatFilterDeps => ({
   ask: askModel,
   fold: chatFoldReader(),
-  guard: () => spendGuard(),
+  guard: async () => {
+    await spendGuard();
+  },
   messaging: messagingNow,
   now: clock,
 });

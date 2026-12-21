@@ -177,7 +177,7 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
   const heard: string[] = [];
   const summarized: string[] = [];
   const steps: BackfillSteps = {
-    canStart: () => Promise.resolve(true),
+    canStart: () => Promise.resolve("unknown" as const),
     collect: () => Promise.resolve({ deferred: [], failed: 0 }),
     episodes: () => Promise.resolve({ failed: 0 }),
     evidence: () =>
@@ -495,6 +495,98 @@ it("a changed history selection cannot spend on the previous admission", async (
     expect(run.heard).toEqual([]);
     expect(readBackfillState()?.failed).toBeUndefined();
     expect(isLocked()).toBe(false);
+  } finally {
+    setSettings({ backfillEngine: null });
+  }
+});
+
+it("fresh headroom drains 60 saved units in one turn, with the lock free and a new check before each", async () => {
+  setSettings({ backfillEngine: "codex", backfillFrom: FROM });
+  writeJson(STATE, done(...WEEKS.slice(1)));
+  const started = clock().getTime();
+  let count = 0,
+    checks = 0;
+  const unit = () => {
+    count++;
+    setSystemTime(new Date(started + count * 10000));
+  };
+  const { steps } = madeUp({
+    canStart: async () => {
+      expect(isLocked()).toBe(false);
+      checks++;
+      return true;
+    },
+    episodes: async (_, limit) => {
+      expect(limit).toBe(1);
+      if (count >= 20) return { calls: 0, failed: 0 };
+      unit();
+      return { calls: 1, failed: 0 };
+    },
+    extract: async (_, limit) => {
+      expect(limit).toBe(1);
+      if (count >= 40) return { calls: 0, failed: 0 };
+      unit();
+      return { calls: 1, failed: 0 };
+    },
+    summaries: async () => {
+      if (count === 60) return true;
+      unit();
+      return false;
+    },
+  });
+  try {
+    await backfill(NOW, steps);
+    expect(count).toBe(60);
+    expect(checks).toBe(62);
+    expect(readBackfillState()?.weeks[FROM]).toBe(400);
+    expect(clock().getTime() - started).toBeLessThan(11 * MIN);
+    expect(readBackfillState()?.phaseB).toBe("done");
+  } finally {
+    setSystemTime();
+    setSettings({ backfillEngine: null });
+  }
+});
+
+it("a lost reading or reserve hold stops the next unit until another turn, without marking a week failed", async () => {
+  setSettings({ backfillEngine: "claude", backfillFrom: FROM });
+  try {
+    for (const next of [false, "unknown"] as const) {
+      writeJson(STATE, done(...WEEKS.slice(1)));
+      let units = 0,
+        checks = 0;
+      const { steps } = madeUp({
+        canStart: async () => (++checks === 1 ? true : next),
+        episodes: async () => {
+          units++;
+          return { calls: 1, failed: 0 };
+        },
+      });
+      await backfill(NOW, steps);
+      expect(units).toBe(1);
+      expect(checks).toBe(2);
+      expect(readBackfillState()?.failed).toBeUndefined();
+      expect(isLocked()).toBe(false);
+    }
+  } finally {
+    setSettings({ backfillEngine: null });
+  }
+});
+
+it("a failed summary stays due without repeatedly spending the rest of the turn", async () => {
+  setSettings({ backfillEngine: "codex", backfillFrom: FROM });
+  writeJson(STATE, done(...WEEKS));
+  let calls = 0;
+  const { steps } = madeUp({
+    canStart: async () => true,
+    summaries: async () => {
+      calls++;
+      return "failed" as const;
+    },
+  });
+  try {
+    await backfill(NOW, steps);
+    expect(calls).toBe(1);
+    expect(readBackfillState()?.phaseB).toBeUndefined();
   } finally {
     setSettings({ backfillEngine: null });
   }
