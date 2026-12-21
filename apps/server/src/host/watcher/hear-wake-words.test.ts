@@ -714,3 +714,66 @@ test("wake previews preserve every word, including quotation, corrections and fu
     expect(wakePartsOf(words)).toBeUndefined();
   }
 });
+
+test("hey-life-auto-send: two recordings written down before one hearing make one span that keeps each turn's start and words, so a send that took only the first can leave the rest asked", async (): Promise<void> => {
+  const server = voiceServer({
+    "/transcription-jobs/job-a/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "Hey Life, add test oat milk" }],
+    }),
+    "/transcription-jobs/job-b/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "and test bread" }],
+    }),
+  });
+  const store = voiceStore();
+  // His speech ended at 4 s (his phone sent its words then); he spoke on at 7 s. Both jobs are in before the hearing.
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1", { closed: false })],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:05.000Z",
+          captureStart: "2026-10-19T10:00:00.000Z",
+          endedOnSilence: false,
+          id: "job-a",
+        },
+        {
+          captureEnd: "2026-10-19T10:00:10.000Z",
+          captureStart: "2026-10-19T10:00:07.000Z",
+          endedOnSilence: true,
+          id: "job-b",
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:04.000Z",
+          jobId: "job-a",
+        },
+        {
+          ...fed(0, "2026-10-19T10:00:07.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:10.000Z",
+          jobId: "job-b",
+        },
+      ],
+    }),
+    "2026-10-19T10:00:20.000Z"
+  );
+  try {
+    await hear(
+      store,
+      "c1",
+      "2026-10-19T10:00:00.000Z",
+      Date.parse("2026-10-19T10:00:20Z")
+    );
+    const asks = readTasks();
+    expect(asks).toHaveLength(1);
+    expect(asks[0]?.ask.after.turnsSaid).toStrictEqual([
+      { at: "2026-10-19T10:00:00.000Z", quote: "Hey Life, add test oat milk" },
+      { at: "2026-10-19T10:00:07.000Z", quote: "and test bread" },
+    ]);
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});

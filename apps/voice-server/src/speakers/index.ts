@@ -2,6 +2,7 @@
 export {
   centroid,
   NO_PROFILES,
+  ownerTurnOf,
   profilesWithout,
   rankPeople,
   soundsLikeOf,

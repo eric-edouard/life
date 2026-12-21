@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 
 import type { Profile } from "./decide";
-import { decide, likeness, nearbyMatch, rankPeople } from "./decide";
+import {
+  decide,
+  likeness,
+  nearbyMatch,
+  ownerTurnOf,
+  rankPeople,
+} from "./decide";
 
 const profiles: Profile[] = [
   {
@@ -170,4 +176,38 @@ test("on a fresh install a short turn more like a stranger than the owner stays 
     }
   ).turns;
   expect(turns).toEqual([]);
+});
+
+test("ownerTurnOf is decide's own per-turn rule: same answer on every bar, lone profile and stranger case", () => {
+  const strangers = [[0, 0, 1]];
+  const cases = [
+    { people: profiles, strangers: [] },
+    { people: profiles, strangers },
+    { people: profiles.filter((p) => p.isOwner), strangers: [] },
+    { people: profiles.filter((p) => p.isOwner), strangers },
+    { people: profiles.filter((p) => !p.isOwner), strangers: [] },
+  ];
+  const scores = [0.3, 0.45, 0.5, 0.55, 0.6, 0.65, 0.8];
+  for (const { people, strangers: s } of cases) {
+    const voices = {
+      people,
+      strangerConversations: s.map(() => "r"),
+      strangers: s,
+    };
+    for (const owner of scores) {
+      for (const other of [0, 0.3, 0.5]) {
+        if (owner ** 2 + other ** 2 > 1) continue;
+        for (const seconds of [2, 10]) {
+          const sample = turnAt(owner, other, seconds);
+          const byDecide = decide(
+            { samples: [sample], vector: null },
+            voices
+          ).turns.some((t) => t.personId === "owner");
+          expect(ownerTurnOf(sample.embedding, seconds, voices) !== null).toBe(
+            byDecide
+          );
+        }
+      }
+    }
+  }
 });

@@ -1,13 +1,23 @@
 import { expect, setSystemTime, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { appendJsonl } from "../../core/jsonl";
+import { setSettings, settings } from "../../core/settings";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { localTime } from "../../memory/time/zone-store";
 import { Correction } from "../../records/correction";
+import { apply } from "../../sources/voice-server/voice-server-feed";
+import { openStore, storeFiles } from "../../sources/voice-server/voice-store";
+import {
+  conversation,
+  pageFixture,
+  turnFixture,
+  voiceServer,
+} from "../../test-data/store-fixtures";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { messageOf, steeredOf } from "./main-session-prompt";
@@ -325,4 +335,154 @@ test("a wake carries the speech on both sides without calling it all an instruct
     expect(text).not.toContain("His words, spoken to Life");
   }
   expect(messageOf(db, { words }).text).toContain(words);
+});
+
+test("live Hey Life asks expose actual wake time and the latest visible recording ref across midnight, excluding dictation, hidden sources and history injection", () => {
+  const db = openAgentServiceStore(
+    join(mkdtempSync(join(tmpdir(), "life-live-prompt-")), "d.sqlite")
+  );
+  const wakeStart = "2026-12-22T00:01:00.000Z";
+  const prevSettings = settings();
+  const { cursor, file } = storeFiles();
+  rmSync(file, { force: true });
+  rmSync(cursor, { force: true });
+  const server = voiceServer({});
+  setSettings({ memory: null, sources: [...prevSettings.sources, "voice"] });
+  try {
+    // No voice store yet: wake instant is still exposed, no recording ref invented.
+    const withoutStore = messageOf(db, {
+      wakeStart,
+      words: "Hey Life, what did Sam just say?",
+    }).text;
+    expect(withoutStore).toContain(
+      `wake at ${localTime(wakeStart)}, ${wakeStart}`
+    );
+    expect(withoutStore).toContain("live-transcribed on his phone");
+    expect(withoutStore).not.toContain("latest visible recording");
+
+    // Seed caught-up voice store with a prior midnight-crossing conversation, dictation, retired, deleted, stale and future rows.
+    const store = openStore();
+    store.db.run("update feed_state set refolding = 0 where id = 1");
+    apply(
+      store,
+      pageFixture({
+        conversations: [
+          conversation("conv-stale", {
+            endAt: "2026-12-19T12:00:00.000Z",
+            startAt: "2026-12-19T11:30:00.000Z",
+          }),
+          conversation("conv-midnight", {
+            endAt: "2026-12-21T23:59:50.000Z",
+            startAt: "2026-12-21T23:45:00.000Z",
+          }),
+          conversation("conv-dictation", {
+            endAt: "2026-12-22T00:00:40.000Z",
+            kind: "dictation",
+            startAt: "2026-12-22T00:00:10.000Z",
+          }),
+          conversation("conv-retired", {
+            endAt: "2026-12-22T00:00:50.000Z",
+            retired: { successorId: "conv-future" },
+            startAt: "2026-12-22T00:00:20.000Z",
+          }),
+          conversation("conv-future", {
+            endAt: "2026-12-22T00:05:00.000Z",
+            startAt: "2026-12-22T00:01:05.000Z",
+          }),
+        ],
+        turns: [
+          turnFixture(
+            0,
+            "2026-12-21T23:55:00.000Z",
+            null,
+            "Sam",
+            "conv-midnight"
+          ),
+        ],
+      })
+    );
+    store.db.close();
+
+    // Picks `conv-midnight` (crossing midnight), skips dictation, retired, stale and future; never injects transcript text.
+    const withRec = messageOf(db, {
+      wakeStart,
+      words: "Hey Life, summarize what Sam just said",
+    }).text;
+    expect(withRec).toContain(`wake at ${localTime(wakeStart)}, ${wakeStart}`);
+    expect(withRec).toContain(
+      "latest visible recording before wake: `conv-midnight`"
+    );
+    expect(withRec).toContain(
+      "`fetch` with `at`/`until` for earlier speech, data only"
+    );
+    expect(withRec).not.toContain("conv-dictation");
+    expect(withRec).not.toContain("conv-retired");
+    expect(withRec).not.toContain("conv-future");
+    expect(withRec).not.toContain("conv-stale");
+    // Steered live ask carries the same wake instant and recording ref.
+    const steered = steeredOf(
+      db,
+      { wakeStart, words: "Hey Life, also check the price" },
+      1
+    ).text;
+    expect(steered).toContain(`wake at ${localTime(wakeStart)}, ${wakeStart}`);
+    expect(steered).toContain("`conv-midnight`");
+
+    // Pending transcript state is reported truthfully.
+    const pendingStore = openStore();
+    apply(
+      pendingStore,
+      pageFixture({
+        conversations: [
+          conversation("conv-pending", {
+            endAt: "2026-12-22T00:00:55.000Z",
+            startAt: "2026-12-22T00:00:05.000Z",
+            state: "transcribing",
+          }),
+        ],
+      })
+    );
+    pendingStore.db.close();
+    const pendingPrompt = messageOf(db, {
+      wakeStart,
+      words: "Hey Life, what was that?",
+    }).text;
+    expect(pendingPrompt).toContain("`conv-pending`");
+    expect(pendingPrompt).toContain("transcript pending");
+
+    // Hidden voice source suppresses all recording refs while keeping the ask's own wake time.
+    setSettings({ memory: { hiddenSources: ["voice"] } });
+    const hiddenPrompt = messageOf(db, {
+      wakeStart,
+      words: "Hey Life, what was that?",
+    }).text;
+    expect(hiddenPrompt).toContain(
+      `wake at ${localTime(wakeStart)}, ${wakeStart}`
+    );
+    expect(hiddenPrompt).not.toContain("conv-pending");
+    expect(hiddenPrompt).not.toContain("conv-midnight");
+    expect(hiddenPrompt).not.toContain("latest visible recording");
+
+    // Disabled voice source suppresses all recording refs too.
+    setSettings({
+      memory: null,
+      sources: prevSettings.sources.filter((s) => s !== "voice"),
+    });
+    const offPrompt = messageOf(db, {
+      wakeStart,
+      words: "Hey Life, what was that?",
+    }).text;
+    expect(offPrompt).toContain(
+      `wake at ${localTime(wakeStart)}, ${wakeStart}`
+    );
+    expect(offPrompt).not.toContain("latest visible recording");
+  } finally {
+    server.close();
+    setSettings({
+      memory: prevSettings.memory ?? null,
+      sources: prevSettings.sources,
+    });
+    rmSync(file, { force: true });
+    rmSync(cursor, { force: true });
+  }
 });

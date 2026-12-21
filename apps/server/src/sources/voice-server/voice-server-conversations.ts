@@ -1,8 +1,115 @@
+import { DAY } from "../../core/clock";
 import type { Store } from "./voice-store";
 import type { VoiceTurn, VoiceTurnRow } from "./voice-turns";
 import { LIVE, nameOf, voiceTurnOf } from "./voice-turns";
 
 // The live conversations Life lists by who spoke or when, each with what its label needs (`conversationLabel`).
+
+export interface LiveConversationRef {
+  endedAt: string;
+  id: string;
+  startedAt: string;
+  state: string;
+}
+
+/** Whether conversation `id` is present in the store and live (not dictation, silence or retired), plus its state. */
+export const conversationMetaOf = (
+  store: Store,
+  id: string
+): { id: string; isLive: boolean; state: string } | null => {
+  const row = store.db
+    .query<
+      { id: string; kind: string; state: string; successor: string | null },
+      [string]
+    >("select id, kind, successor, state from conversations where id = ?")
+    .get(id);
+  if (!row) {
+    return null;
+  }
+  return {
+    id: row.id,
+    isLive:
+      row.successor === null &&
+      (row.kind === "conversation" || row.kind === "imported"),
+    state: row.state,
+  };
+};
+
+/**
+ * The most recent live conversation (`LIVE`: never dictation, silence or retired) that started at or before `at` and
+ * ended within `maxAgeMs` before `at` (default 24 h: covers same-day and midnight-crossing speech before nightly
+ * units exist). Compares instants numerically (`Date.parse`) so offsets and midnight edges stay exact.
+ */
+export function latestLiveConversationBefore(
+  store: Store,
+  at: string,
+  {
+    isExcluded,
+    maxAgeMs = DAY,
+  }: { isExcluded?: (id: string) => boolean; maxAgeMs?: number } = {}
+): LiveConversationRef | undefined {
+  const atMs = Date.parse(at);
+  if (!Number.isFinite(atMs)) {
+    return undefined;
+  }
+  const floorMs = atMs - maxAgeMs;
+  const rows = store.db
+    .query<{ end_at: string; id: string; start_at: string; state: string }, []>(
+      `select c.id, c.start_at, c.end_at, c.state from conversations c where ${LIVE}`
+    )
+    .all();
+  let best:
+    | {
+        endMs: number;
+        endedAt: string;
+        id: string;
+        startMs: number;
+        startedAt: string;
+        state: string;
+      }
+    | undefined;
+  for (const r of rows) {
+    if (isExcluded?.(r.id) === true) {
+      continue;
+    }
+    const startMs = Date.parse(r.start_at);
+    const endMs = Date.parse(r.end_at);
+    if (
+      !(
+        Number.isFinite(startMs) &&
+        Number.isFinite(endMs) &&
+        startMs <= atMs &&
+        endMs >= floorMs
+      )
+    ) {
+      continue;
+    }
+    if (
+      best === undefined ||
+      endMs > best.endMs ||
+      (endMs === best.endMs &&
+        (startMs > best.startMs ||
+          (startMs === best.startMs && r.id > best.id)))
+    ) {
+      best = {
+        endMs,
+        endedAt: r.end_at,
+        id: r.id,
+        startMs,
+        startedAt: r.start_at,
+        state: r.state,
+      };
+    }
+  }
+  return (
+    best && {
+      endedAt: best.endedAt,
+      id: best.id,
+      startedAt: best.startedAt,
+      state: best.state,
+    }
+  );
+}
 
 /**
  * The live conversations (`c`) matching `rest` (a `where` tail and `order by`), each with the names of the people other

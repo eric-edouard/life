@@ -2,6 +2,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { wakeAnchoredTextOf } from "@life/server/src/core/wake-words";
 
 import type { MacSocket } from "../mac/index";
+import { hearVerifiedHeyLife, NOT_VERIFIED } from "../naming/index";
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
 import { quietIn, switches } from "../store/index";
@@ -102,6 +103,23 @@ async function heyLifePreviewHeld(
 
 const DictationWords = z.object({ text: z.string() }).openapi("DictationWords");
 
+const HEY_LIFE_VERIFIED_DESCRIPTION =
+  "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg " +
+  "Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (his dictation to the Mac, Hey " +
+  "Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn " +
+  "holding words in the submitted audio (including any preamble) is embedded on the Mac (the Mac's dictation checked " +
+  "again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by " +
+  "name onward when words follow it and every turn holding words is a clean sample of his voice; else `text` is null " +
+  "with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never " +
+  "words. Device token only.";
+
+const HeyLifeVerifiedWords = z
+  .object({
+    text: z.string().nullable(),
+    why: z.enum(NOT_VERIFIED).optional(),
+  })
+  .openapi("HeyLifeVerifiedWords");
+
 type DictationResponses = typeof shortOggRefusals & {
   200: ReturnType<typeof json<typeof DictationWords>>;
   502: ReturnType<typeof json<typeof ApiError>>;
@@ -167,6 +185,14 @@ export function dictationRoutes({
   worker,
 }: Pick<Services, "config" | "db" | "mac" | "worker">) {
   const field = fieldDictation({ config, db, worker });
+  const heyLifeQuery = z
+    .object({ from: OffsetInstant, to: OffsetInstant })
+    .refine(
+      (q) =>
+        Date.parse(q.from) <= Date.parse(q.to) &&
+        Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
+      { message: "from must be before to, at most 10 minutes" }
+    );
   const composer = composerDictation({ config, db });
   const composerRemote = composerRemoteDictation({ config, db, worker });
   const routes = router();
@@ -179,14 +205,7 @@ export function dictationRoutes({
       path: "/dictation/hey-life",
       request: {
         body: ShortOggBody,
-        query: z
-          .object({ from: OffsetInstant, to: OffsetInstant })
-          .refine(
-            (q) =>
-              Date.parse(q.from) <= Date.parse(q.to) &&
-              Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS,
-            { message: "from must be before to, at most 10 minutes" }
-          ),
+        query: heyLifeQuery,
       },
       responses: {
         ...REMOTE_DICTATION_RESPONSES,
@@ -215,6 +234,63 @@ export function dictationRoutes({
         );
       }
       return c.json(said, STATUS[said.error], NOT_KEPT);
+    }
+  );
+  routes.openapi(
+    createRoute({
+      description: HEY_LIFE_VERIFIED_DESCRIPTION,
+      method: "post",
+      middleware: [shortOggLimit] as const,
+      path: "/dictation/hey-life/verified",
+      request: { body: ShortOggBody, query: heyLifeQuery },
+      responses: {
+        200: json(HeyLifeVerifiedWords, "His words, or null and why not"),
+        ...shortOggRefusals,
+        503: json(
+          ApiError,
+          "Not now, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), " +
+            "`transcription_off`, or `identity_busy`"
+        ),
+      },
+    }),
+    async (c) => {
+      const { from, to } = c.req.valid("query");
+      const span: [number, number] = [Date.parse(from), Date.parse(to)];
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      const seconds = shortOggSecondsOf(bytes);
+      if (seconds === null) {
+        return c.json(invalidShortOgg, STATUS.invalid_audio, NOT_KEPT);
+      }
+      const held = await heyLifePreviewHeld(db, mac, span, seconds);
+      if (held) {
+        return c.json(held, STATUS[held.error], NOT_KEPT);
+      }
+      const said = await hearVerifiedHeyLife(
+        { config, db },
+        bytes,
+        span,
+        c.req.raw.signal
+      );
+      if ("text" in said) {
+        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
+      }
+      if ("why" in said) {
+        return c.json({ text: null, why: said.why }, HTTP_OK, NOT_KEPT);
+      }
+      return said.error === "invalid_audio"
+        ? c.json(
+            { error: "invalid_audio" as const, message: said.message },
+            STATUS.invalid_audio,
+            NOT_KEPT
+          )
+        : c.json(
+            {
+              error: "identity_busy" as const,
+              message: "local speech service unavailable",
+            },
+            STATUS.identity_busy,
+            NOT_KEPT
+          );
     }
   );
   const endpoints = [

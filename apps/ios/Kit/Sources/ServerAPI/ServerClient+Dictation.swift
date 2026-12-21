@@ -50,6 +50,27 @@ extension ServerClient {
         return try decode(Words.self, try await send(request, body: ogg)).text
     }
 
+    /// A "Hey Life" ask's words verified as his: `text` only when the wake phrase opens them and every turn is his
+    /// voice at the spoken path's own bar; else nil and `why` (`no_wake`, `not_his`, `no_clean_sample`, …). Only these
+    /// words may go by themselves at his speech end.
+    public struct HeyLifeVerified: Decodable, Equatable, Sendable {
+        public var text: String?
+        public var why: String?
+    }
+
+    /// Asks the paired computer to verify the pendant's Ogg Opus from `from` to `to` (`POST /dictation/hey-life/verified`).
+    /// A 503 (`held`, `transcription_off`, `identity_busy`) throws: nothing goes by itself.
+    public func heyLifeVerifiedWords(_ ogg: Data, from: Date, to: Date) async throws -> HeyLifeVerified {
+        var request = try request("dictation/hey-life/verified", method: "POST")
+        request.url?.append(queryItems: [
+            URLQueryItem(name: "from", value: from.formatted(.wire)),
+            URLQueryItem(name: "to", value: to.formatted(.wire)),
+        ])
+        request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 30
+        return try decode(HeyLifeVerified.self, try await send(request, body: ogg))
+    }
+
     /// Its request. The server may wait 60 s for a transcription slot, then hear up to 10 minutes of audio: the phone waits
     /// longer than that, so a queued answer isn't lost to its own timeout.
     func dictationRequest(_ target: DictationTarget, isPreview: Bool = false) throws -> URLRequest {

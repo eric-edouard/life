@@ -252,6 +252,32 @@ export const movedVoice = (
   };
 };
 
+/**
+ * Whether one clean turn's voice (`embedding`, `seconds` long) is the owner's: nearest his profile at `ownerTurn`, or,
+ * under `shortTurnSeconds`, at `ownerShortTurn` and `margin` ahead of the next person (no lead needed when his is the
+ * only profile of this model), and not `strangerLead` more like the strangers. The one rule for "his turn": recognition
+ * (`decide`) and the verified Hey Life words (`wake/verified-words.ts`) both ask it. Null when not his.
+ */
+export function ownerTurnOf(
+  embedding: Vector,
+  seconds: number,
+  voices: Profiles
+) {
+  const profiles = voices.people;
+  // An install that knows no voice but the owner's (for this model). The lone-profile lead (`rankPeople`) guards other
+  // people's thin profiles; against it his short turns would need 0.6, not their measured 0.5.
+  const isOwnerAlone = profiles.length === 1 && profiles[0]?.isOwner === true;
+  const t = nearest(embedding, profiles);
+  return t?.isOwner &&
+    (t.score >= RECOGNITION.ownerTurn ||
+      (seconds < RECOGNITION.shortTurnSeconds &&
+        t.score >= RECOGNITION.ownerShortTurn &&
+        (isOwnerAlone || t.margin >= RECOGNITION.margin))) &&
+    !isMoreLikeStrangers(voices.strangers, embedding, t.score)
+    ? { personId: t.personId, score: t.score }
+    : null;
+}
+
 // One speaker of a transcript: who its voice is (null when below the threshold or not ahead
 // enough), and the turns that are someone else's: the owner's, or each one's among `candidates`.
 // `samples` are its clean turns of one embedding model, `vector` their voice (null with too little
@@ -273,7 +299,6 @@ function decisionOf(
   candidates?: Candidates | null
 ) {
   const profiles = voices.people;
-  const owner = profiles.find((p) => p.isOwner)?.personId;
   const named = vector && !candidates ? nameOf(vector, voices) : null;
   const heard = named ?? shortNameOf(samples, vector, voices, candidates);
   const personId = heard?.personId ?? null;
@@ -285,37 +310,32 @@ function decisionOf(
   const closed =
     !candidates?.unknown && among.length === candidates?.people.length;
   const least = closed ? RECOGNITION.closedSetTurn : 1;
-  // An install that knows no voice but the owner's (for this model). The lone-profile lead (`rankPeople`) guards other
-  // people's thin profiles; against it his short turns would need 0.6, not their measured 0.5.
-  const isOwnerAlone = profiles.length === 1 && profiles[0]?.isOwner === true;
-  const takes = (
-    t: NonNullable<ReturnType<typeof nearest>>,
-    seconds: number
-  ) =>
-    candidates
-      ? t.margin >= RECOGNITION.margin &&
-        t.score >=
-          Math.min(
-            least,
-            t.isOwner ? RECOGNITION.ownerTurn : RECOGNITION.matchThreshold
-          )
-      : t.personId === owner &&
-        (t.score >= RECOGNITION.ownerTurn ||
-          (seconds < RECOGNITION.shortTurnSeconds &&
-            t.score >= RECOGNITION.ownerShortTurn &&
-            (isOwnerAlone || t.margin >= RECOGNITION.margin)));
-  const turns =
-    candidates || owner
-      ? samples.flatMap((s) => {
-          const t = nearest(s.embedding, among);
-          return t &&
-            takes(t, s.durationSeconds) &&
-            (candidates ||
-              !isMoreLikeStrangers(voices.strangers, s.embedding, t.score))
-            ? [{ personId: t.personId, score: t.score, turnIndex: s.turnIndex }]
-            : [];
-        })
-      : [];
+  const takes = (t: NonNullable<ReturnType<typeof nearest>>) =>
+    t.margin >= RECOGNITION.margin &&
+    t.score >=
+      Math.min(
+        least,
+        t.isOwner ? RECOGNITION.ownerTurn : RECOGNITION.matchThreshold
+      );
+  const turns = candidates
+    ? samples.flatMap((s) => {
+        const t = nearest(s.embedding, among);
+        return t && takes(t)
+          ? [{ personId: t.personId, score: t.score, turnIndex: s.turnIndex }]
+          : [];
+      })
+    : samples.flatMap((s) => {
+        const his = ownerTurnOf(s.embedding, s.durationSeconds, voices);
+        return his
+          ? [
+              {
+                personId: his.personId,
+                score: his.score,
+                turnIndex: s.turnIndex,
+              },
+            ]
+          : [];
+      });
   return {
     isStranger: named?.isStranger ?? false,
     margin: heard?.best?.margin ?? null,

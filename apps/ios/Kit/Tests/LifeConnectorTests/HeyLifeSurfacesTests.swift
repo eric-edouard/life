@@ -436,3 +436,66 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(shown.title == "Waiting for a connection")
     #expect(shown.glyph != .answering)
 }
+
+// hey-life-verified: at his speech end, the words the paired computer verified as his go as his ask, written at that
+// end; never the bubble's live words.
+@MainActor @Test func atHisSpeechEndTheVerifiedWordsGoAsHisAskOnceWrittenWhereHisSpeechEnded() async throws {
+    let life = FakeLife()
+    life.asked = { _ in #"{"kind":"reply","entry":9,"text":"Added.","refs":[],"acts":[]}"# }
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(6) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    thread.heardWords("Add test oat milk", ask: ask)
+    let end = t0.addingTimeInterval(3)
+    let verified = "Hey Life, add test oat milk"
+    // Still listening (he spoke on, re-armed): nothing goes, the next end sends it all.
+    #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
+    thread.speechEnded(wakeStart: t0)
+    // Another ask's end, or no words, sends nothing.
+    #expect(thread.sendHeyLifeWords(verified, ask: UUID(), speechEnd: end) == nil)
+    #expect(thread.sendHeyLifeWords("  ", ask: ask, speechEnd: end) == nil)
+    #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) != nil)
+    #expect(thread.heyLife.shown?.sent == verified)
+    try await until { life.askedRequests.withLock { !$0.isEmpty } }
+    let request = try #require(life.askedRequests.withLock { $0.last })
+    // The route's words, not the live preview's.
+    #expect(request.words == verified)
+    #expect(request.wakeStart == MainSessionRequest.instant(t0))
+    // Written where his speech ended, never when it went: what he says after it is his own words (a continuation).
+    #expect(request.wroteAt == end.formatted(.iso8601))
+    // Sent once: neither his tap nor a second end sends it again, and no sound re-arms it.
+    #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) == nil)
+    #expect(thread.sendHeyLifeWords(verified, ask: ask, speechEnd: end) == nil)
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(5))
+    #expect(thread.heyLife.shown?.phase == .transcribing)
+    #expect(life.askedRequests.withLock { $0.count } == 1)
+}
+
+@MainActor @Test func heKeepsSpeakingWhileItsVerifiedAndNothingGoes() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life, cache: nil, now: { t0.addingTimeInterval(4) })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    thread.heardWords("Add test oat milk", ask: ask)
+    thread.speechEnded(wakeStart: t0)
+    // While the verdict is on its way he speaks on: the ask listens again, and the verdict's words never go.
+    thread.heardLevel(0.9, at: t0.addingTimeInterval(4))
+    #expect(thread.heyLife.shown?.phase == .listening)
+    #expect(
+        thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: t0.addingTimeInterval(3)) == nil)
+    #expect(thread.entries.isEmpty)
+    #expect(thread.heyLife.shown?.sent == nil)
+}
+
+@MainActor @Test func withNoLiveWordsHisSpeechEndSendsNothingAndThePendantsAskStaysHisAsk() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life, cache: nil, now: { t0 })
+    thread.noteSpokenWake(start: t0, end: t0.addingTimeInterval(1))
+    let ask = try #require(thread.heyLife.shown?.id)
+    thread.speechEnded(wakeStart: t0)
+    #expect(
+        thread.sendHeyLifeWords("Hey Life, add test oat milk", ask: ask, speechEnd: t0.addingTimeInterval(3)) == nil)
+    #expect(thread.entries.isEmpty)
+    #expect(thread.heyLife.shown?.sent == nil)
+    #expect(thread.heyLife.shown?.phase == .transcribing)
+}

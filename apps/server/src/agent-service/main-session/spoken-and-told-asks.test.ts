@@ -1713,6 +1713,65 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     }
   });
 
+  test("hey-life-auto-send: words his phone sent at his speech end run once, and what he says after a pause comes as a continuation", async () => {
+    // His speech ended 3 s ago (the ask's `wroteAt`); his phone sent its live words once the last hearing was in.
+    const t = await tapped(10_000, 3000);
+    try {
+      expect(t.s.fake.said[0]?.message).toContain(
+        "what he says after them comes as words of their own"
+      );
+      // The pendant's ask of the same wake (up to his speech end) opens nothing: the words already ran.
+      const spoken = pendantAsk("add test oat milk", 10_000, t.wakeStart);
+      // He paused, then spoke on 1 s ago, before Life even had the sent words: his words of their own.
+      const more = pendantAsk("and test bread", 1000, null, {
+        trigger: "continuation",
+      });
+      await t.receive();
+      await t.toldMain(2);
+      expect(t.entryOf(spoken)).toBeNull();
+      expect(t.entryOf(more)?.id).toBeNumber();
+    } finally {
+      t.restore();
+    }
+  });
+
+  test("hey-life-auto-send: one span heard across his speech end asks only the turns he said after the send, as a continuation", async () => {
+    // Both recordings were written down before one hearing: a single span from the wake to his later words.
+    const t = await tapped(10_000, 3000);
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    try {
+      const across = pendantAsk(
+        "add test oat milk and test bread",
+        10_000,
+        t.wakeStart,
+        {
+          turnsSaid: [
+            { at: ago(10_000), quote: "hey Life, add test oat milk" },
+            { at: ago(1000), quote: "and test bread" },
+          ],
+          turns: [0, 1],
+        }
+      );
+      // A span all said before the send stays dropped.
+      const before = pendantAsk("add test oat milk please", 9000, t.wakeStart, {
+        turnsSaid: [
+          { at: ago(9000), quote: "hey Life, add test oat milk" },
+          { at: ago(5000), quote: "please" },
+        ],
+        turns: [0, 1],
+      });
+      await t.receive();
+      await t.toldMain(2);
+      expect(t.entryOf(across)?.id).toBeNumber();
+      expect(t.entryOf(before)).toBeNull();
+      const prompt = t.s.fake.said[1]?.message ?? "";
+      expect(prompt).toContain("and test bread");
+      expect(prompt).not.toContain("add test oat milk");
+    } finally {
+      t.restore();
+    }
+  });
+
   test("talk just before the tapped wake (its first turn starts earlier) still belongs to the tap", async () => {
     const t = await tapped();
     try {

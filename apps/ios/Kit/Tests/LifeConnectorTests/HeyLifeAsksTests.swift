@@ -332,7 +332,7 @@ private func entry(
     let ask = try #require(asks.shown?.id)
     asks.heard(words: "Add test oat milk", ask: ask)
     asks.speechEnded(wakeStart: t0)
-    asks.sent(ask: ask)
+    asks.sent(ask: ask, words: "Add test oat milk")
     let tapped = try #require(asks.shown)
     // His tap means the ask is done: loud audio 3 s later, inside Life's join gap, re-arms nothing.
     asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
@@ -359,7 +359,7 @@ private func entry(
     asks.heard(level: 0.8, at: t0.addingTimeInterval(2), joinGap: 15)
     let before = try #require(asks.shown)
     #expect(before.canSend)
-    asks.sent(ask: ask)
+    asks.sent(ask: ask, words: "Add test oat milk")
     let sent = try #require(asks.shown)
     #expect(sent.sent == "Add test oat milk")
     #expect(!sent.canSend)
@@ -378,7 +378,7 @@ private func entry(
     #expect(asks.shown?.sent == "Add test oat milk")
     #expect(HeyLifePresentation(try #require(asks.shown)).title == "Life is answering")
     // A second tap sends nothing more.
-    asks.sent(ask: ask)
+    asks.sent(ask: ask, words: "Add test oat milk")
     #expect(asks.shown?.sent == "Add test oat milk")
     // Life's entry for the tapped words carries the wake's start: it moves the ask on like a spoken one.
     asks.received([try entry(9, at: 3, wakeStart: 0, answer: "Added.")])

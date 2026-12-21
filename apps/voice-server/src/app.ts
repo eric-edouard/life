@@ -76,6 +76,7 @@ export const DEVICE = [
   "POST /dictation/composer",
   "POST /dictation/composer/remote",
   "POST /dictation/hey-life",
+  "POST /dictation/hey-life/verified",
   "POST /dictation/transcript",
   "POST /events",
   "POST /health/heartbeat",
@@ -167,6 +168,7 @@ const UNSEARCHED = new Set([
   "/dictation/composer",
   "/dictation/composer/remote",
   "/dictation/hey-life",
+  "/dictation/hey-life/verified",
   "/dictation/transcript",
   // It sweeps itself when AI comes back on.
   "/switches",

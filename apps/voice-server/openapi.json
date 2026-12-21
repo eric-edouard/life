@@ -1574,6 +1574,29 @@
         },
         "required": ["text"]
       },
+      "HeyLifeVerifiedWords": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": ["string", "null"]
+          },
+          "why": {
+            "type": "string",
+            "enum": [
+              "no_speech_service",
+              "no_speech",
+              "no_wake",
+              "words_outside_turns",
+              "no_clean_sample",
+              "language",
+              "no_profile",
+              "not_his",
+              "held"
+            ]
+          }
+        },
+        "required": ["text"]
+      },
       "IngestState": {
         "type": "object",
         "properties": {
@@ -5422,6 +5445,85 @@
           },
           "503": {
             "description": "No words this time, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), `transcription_off`, or `identity_busy` (no local speech service)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/dictation/hey-life/verified": {
+      "post": {
+        "description": "A \"Hey Life\" ask's words verified as his, for his phone to send by itself at his speech end: the pendant's Ogg Opus from `from` (the wake, with any opening tail) to `to`, held like the preview (his dictation to the Mac, Hey Life or transcription off). The Mac's local speech service hears its speaker turns and words, never MAI; every turn holding words in the submitted audio (including any preamble) is embedded on the Mac (the Mac's dictation checked again first) and judged by the spoken path's owner rule. `text` returns only from the single anchored Life wake by name onward when words follow it and every turn holding words is a clean sample of his voice; else `text` is null with `why`, and the pendant's ask stays his ask. Nothing is kept: the server logs a reason, counts and times, never words. Device token only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/ogg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "His words, or null and why not",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeyLifeVerifiedWords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not Ogg Opus, or longer than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 16 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not now, nothing kept: `held` (it may be dictation to the Mac, or its audio runs past from..to), `transcription_off`, or `identity_busy`",
             "content": {
               "application/json": {
                 "schema": {

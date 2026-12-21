@@ -6,7 +6,7 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import { openStore, withStore } from "../../sources/voice-server/voice-store";
-import { turnPlace } from "../../sources/voice-server/voice-turns";
+import { LIVE, turnPlace } from "../../sources/voice-server/voice-turns";
 import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
@@ -326,7 +326,9 @@ async function findConversation(id: string, open = openStore) {
   return (await withStore(
     (store) =>
       store.db
-        .query("select 1 from turns where conversation_id = ? limit 1")
+        .query(
+          `select 1 from conversations c join turns t on t.conversation_id = c.id where ${LIVE} and c.id = ? limit 1`
+        )
         .get(id),
     open
   ))

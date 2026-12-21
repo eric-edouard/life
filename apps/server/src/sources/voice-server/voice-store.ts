@@ -131,6 +131,22 @@ export async function withStore<T>(
   }
 }
 
+/** A synchronous read of a caught-up voice projection, with readiness and rows in one snapshot, closing the handle. */
+export function readCaughtUpStore<T>(
+  read: (store: Store) => T,
+  open = readStore
+): T {
+  const store = open();
+  try {
+    return store.db.transaction(() => {
+      requireCaughtUp(store);
+      return read(store);
+    })();
+  } finally {
+    store.db.close();
+  }
+}
+
 /** A synchronous read of a caught-up voice projection, with readiness and rows in one snapshot. */
 export const withCaughtUpStore = <T>(
   read: (store: Store) => T,

@@ -115,10 +115,39 @@ const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
   if (isAfterSilentMarkedWakeEnd(a)) {
     return { why: "ended silently" as const };
   }
-  const entryId = sentByTapOf(db, a);
-  return entryId === undefined
+  const held = sentByTapOf(db, a);
+  return held === undefined || laterWordsOf(a, held.sentAt) !== undefined
     ? undefined
-    : { entryId, why: "sent by tap" as const };
+    : { entryId: held.id, why: "sent by tap" as const };
+};
+
+/**
+ * The turns of spoken ask `a` he said after his tap or speech-end send went (`sentAt`, ms), when the send holds it and
+ * one span held both (both recordings heard together): what he said after it is words of their own, asked as a
+ * continuation, never dropped with the words the send already took.
+ */
+const laterWordsOf = (a: LedgerEntry, sentAt: number) => {
+  const said = Array.isArray(a.after.turnsSaid) ? a.after.turnsSaid : [];
+  const later = said.flatMap((t: unknown) =>
+    typeof t === "object" &&
+    t !== null &&
+    "at" in t &&
+    "quote" in t &&
+    typeof t.at === "string" &&
+    typeof t.quote === "string" &&
+    Date.parse(t.at) > sentAt &&
+    t.quote !== ""
+      ? [{ at: t.at, quote: t.quote }]
+      : []
+  );
+  const first = later[0];
+  return first && { at: first.at, words: later.map((t) => t.quote).join(" ") };
+};
+
+/** The later turns of ask `a` a send holds (`laterWordsOf`), or undefined when no send holds it. */
+const heldLaterWordsOf = (db: AgentService["db"], a: LedgerEntry) => {
+  const held = sentByTapOf(db, a);
+  return held && laterWordsOf(a, held.sentAt);
 };
 
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted, or dropped. */
@@ -155,8 +184,9 @@ const isAfterSilentMarkedWakeEnd = (a: LedgerEntry): boolean => {
  * A spoken ask (or a marked wake's end) said while a wake he sent by his tap in the bubble stood: from that wake's
  * start to his tap (`tappedEntryHolding`), whichever wake of his ask it came from, with a matched wake mark or none,
  * said at its matched wake's start (talk just before "Hey Life" starts its first turn earlier; `saidAtOf`).
- * The entry his tap made is its answer, so it opens none: words he said after the tap in the same span are not asked
- * (the tap was his "this is my ask"; the recording keeps them in his memory). A press is his own act and always runs.
+ * The entry his tap (or his phone's send at his speech end) made is its answer, so it opens none; words he said after
+ * that send are asked on their own, as a continuation, whether the hearing put them in a span of their own or in the
+ * same span (`laterWordsOf`). A press is his own act and always runs.
  */
 const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
   a.after.trigger === "press"
@@ -330,12 +360,16 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   }
   // Not waited for: a turn of minutes never holds the tick.
   // Record only grounded tool steps so notification/thread reads show real progress, never fake activity.
+  // Held by a send that took its first turns: only what he said after it, as a continuation.
+  const later = heldLaterWordsOf(db, a);
   const answered = askLife(
     agentService,
     {
       key: a.id,
-      spoken: spokenOf(a),
-      words: a.instruction?.quote ?? "",
+      spoken: later
+        ? { ...spokenOf(a), at: localTime(later.at), trigger: "continuation" }
+        : spokenOf(a),
+      words: later?.words ?? a.instruction?.quote ?? "",
     },
     (line) => recordSpokenStepProgress(db, a.id, line)
   );

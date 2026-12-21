@@ -124,11 +124,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[index].words = words
     }
 
-    /// His tap sent the ask `ask`'s live words as they stand (`HeyLifeState.canSend`): they stop changing, and every
-    /// surface says "Life is answering" until its entry, read by its wake start, moves it on.
-    public mutating func sent(ask: UUID) {
+    /// The ask `ask` went as `words` (his tap's live words as they stand, or the words the paired computer verified as
+    /// his; `HeyLifeState.canSend`): they show and stop changing, and every surface says "Life is answering" until its
+    /// entry, read by its wake start, moves it on.
+    public mutating func sent(ask: UUID, words: String) {
         guard let index = asks.firstIndex(where: { $0.id == ask }), asks[index].canSend else { return }
-        asks[index].sent = asks[index].words
+        asks[index].sent = words
+        asks[index].words = words
         asks[index].level = nil
     }
 

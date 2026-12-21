@@ -67,8 +67,9 @@ const tapSentAtOf = (e: { askedAt: string; sentAt: string | null }) =>
   Math.min(Date.parse(e.sentAt ?? e.askedAt), Date.parse(e.askedAt));
 
 /**
- * The entry his tap sent from the "Hey Life" bubble that holds pendant speech `said` (its first turn's instant and
- * matched wake's start, `saidAtOf`), if any: its own wake, else its span. A deleted one counts: what he deleted never
+ * The entry his tap (or his phone at his speech end) sent from the "Hey Life" bubble that holds pendant speech `said`
+ * (its first turn's instant and matched wake's start, `saidAtOf`), if any, and when it went (ms): its own wake, else
+ * its span. A deleted one counts: what he deleted never
  * runs again from the pendant. Only taps of the last `WAKE_ASK_WITHIN_MS` are read.
  */
 export function tappedEntryHolding(
@@ -79,7 +80,7 @@ export function tappedEntryHolding(
   if (!Number.isFinite(saidAt)) {
     return undefined;
   }
-  return tappedWakeEntriesSinceOf(
+  const held = tappedWakeEntriesSinceOf(
     db,
     storedAt(saidAt - WAKE_ASK_WITHIN_MS)
   ).find(
@@ -87,7 +88,8 @@ export function tappedEntryHolding(
       (said.wakeStart !== undefined &&
         isSameWake(Date.parse(said.wakeStart), Date.parse(e.wakeStart))) ||
       isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
-  )?.id;
+  );
+  return held && { id: held.id, sentAt: tapSentAtOf(held) };
 }
 
 /**

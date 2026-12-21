@@ -175,8 +175,9 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   main session, or a registered worker quoting the words he gave its assignment, never a paired agent app or an agent's shell, recorded in `owner-changes.jsonl` and undoable; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
 - `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
-  that matter's worker; with `wakeStart`, a "Hey Life" wake's live words his tap sent from its bubble, verbatim, asked once per wake, his phone only: the pendant's asks of
-  what he said from that wake to his tap then open no entry)
+  that matter's worker; with `wakeStart`, a "Hey Life" wake's words his phone sent, verbatim: the live words by his tap in its bubble, or by itself at his
+  speech end only the words the paired computer verified as his (`POST /dictation/hey-life/verified`, the owner's rulings of 21 Dec 2026), asked once per wake, his phone only: the pendant's asks of
+  what he said from that wake to that send then open no entry, and what he said after it is asked on its own)
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
   then the write on its digest; an instruction by its `ins_…`)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his

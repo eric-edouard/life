@@ -603,6 +603,17 @@ export const hear = async (
     }
     return true;
   };
+  // Each turn's start and words, when a span holds more than one: his tap or speech-end send may have taken only
+  // the first of them (the intake asks the turns said after it, `laterWordsOf`).
+  const turnsSaidOf = (indexes: number[]) =>
+    indexes.length < 2
+      ? {}
+      : {
+          turnsSaid: indexes.flatMap((i) => {
+            const t = turns[i];
+            return t ? [{ at: t.at, quote: t.text.trim() }] : [];
+          }),
+        };
   const continuations = [
     ...(leadingContinuation ? [leadingContinuation] : []),
     ...tailContinuations,
@@ -618,6 +629,7 @@ export const hear = async (
         ...(cont.interjected && { interjected: true }),
         trigger: "continuation",
         turns: cont.turns,
+        ...turnsSaidOf(cont.turns),
       },
       "watch",
       "continued its wake",
@@ -634,6 +646,7 @@ export const hear = async (
         conversation,
         ...(a.interjected && { interjected: true }),
         turns: a.turns,
+        ...turnsSaidOf(a.turns),
         ...markOfTurns(turns, a.turns),
       },
       "watch",

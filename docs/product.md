@@ -145,7 +145,12 @@ While his words show and Life has no entry yet, a quiet Send pill sits in his bu
 his tap sends the words he sees, verbatim, as his ask now, without waiting for his pause and the pendant's
 transcription. The bubble gives way to his question at once, and the Lock Screen and the toast say "Life is answering"
 with those words. Life asks it once per wake: the pendant's later ask of that wake opens nothing, and words he says
-after the tap are not asked (they stay in his memory). A new "Hey Life" is a new ask.
+after the tap reach Life as his continuation, which steers the answer under way. A new "Hey Life" is a new ask.
+He needn't tap (his rulings of 21 Dec 2026: hands-free yes, ship live): once his speech ends (2 s of quiet), the paired
+computer checks everything since the wake, waited up to 4 s, and the words go by themselves as Send would send them,
+but only when "Hey Life" opens them and every part is his voice. A bystander's "Hey Life", another voice in it, a part
+too short to tell, or no answer in time sends nothing, and the pendant's ask stays his ask, as before. Speaking on
+before it goes puts the ask back to Listening, and the next end checks it all again.
 
 ### iPhone updates
 

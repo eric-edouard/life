@@ -5,6 +5,7 @@ import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import { conversationMetaOf } from "../../sources/voice-server/voice-server-conversations";
 import type { openStore } from "../../sources/voice-server/voice-store";
 import {
   readStore,
@@ -229,7 +230,12 @@ export async function readFetch(
     ]);
   }
   if (read.total === 0) {
-    return asData([head, "(nothing found)"]);
+    return asData([
+      head,
+      "pending" in read && read.pending === true
+        ? "(transcript pending: this recording is still being transcribed)"
+        : "(nothing found)",
+    ]);
   }
   if (isVoice && !span && within.spokenEvidence) {
     try {
@@ -316,31 +322,51 @@ async function spokenPage(
   }
   const names = voiceNames(people.truth);
   const key = unit?.key ?? id;
-  const turns =
+  const deletions = deletionsNow();
+  if (!unit && isGone(key, deletions)) {
+    return { lines: [], pending: false, total: 0 };
+  }
+  const read =
     span && isEmptySpan(span)
-      ? []
+      ? { pending: false, turns: [] as ReturnType<typeof turnsBetween> }
       : await withCaughtUpStore((store) => {
-          if (span) {
-            return turnsOnUnitDay(
-              turnsOverlapping(
-                store,
-                key,
-                span.at ?? "",
-                span.until ?? "9999",
-                names
-              ),
-              unit
-            );
+          const meta = unit ? null : conversationMetaOf(store, key);
+          if (meta !== null && !meta.isLive) {
+            return {
+              pending: false,
+              turns: [] as ReturnType<typeof turnsBetween>,
+            };
           }
-          return turnsOnUnitDay(
-            turnsBetween(store, key, unit?.start, unit?.end, names),
-            unit
-          );
-        }, open).catch(() => []);
+          const turns = span
+            ? turnsOnUnitDay(
+                turnsOverlapping(
+                  store,
+                  key,
+                  span.at ?? "",
+                  span.until ?? "9999",
+                  names
+                ),
+                unit
+              )
+            : turnsOnUnitDay(
+                turnsBetween(store, key, unit?.start, unit?.end, names),
+                unit
+              );
+          const pending =
+            turns.length === 0 &&
+            meta !== null &&
+            meta.isLive &&
+            (meta.state === "uploaded" || meta.state === "transcribing");
+          return { pending, turns };
+        }, open).catch(() => ({
+          pending: false,
+          turns: [] as ReturnType<typeof turnsBetween>,
+        }));
+  const { pending, turns } = read;
   const shown = turns.slice(from, from + limit);
   const said = await transcripts(shown, { withTiming: span !== null });
   if (span) {
-    clipTurns(shown, said, span, deletionsNow());
+    clipTurns(shown, said, span, deletions);
   }
   // A voice guess is shown here, in the display alone: the lines extraction and the episodes read never carry it.
   // Each line keeps its turn's place, so a page on starts after the last turn shown, not the last line.
@@ -353,7 +379,7 @@ async function spokenPage(
   ).map((l) => ({ ...l, n: place.get(l.ref) }));
   return !span && shown.length > 0 && lines.length === 0
     ? null
-    : { lines, total: turns.length };
+    : { lines, pending, total: turns.length };
 }
 
 const readSafeTitleBefore = (

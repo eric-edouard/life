@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import {
   estimateOf,
   HANDED_KINDS,
@@ -15,13 +17,21 @@ import { asDataOf } from "../../core/data-tag";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/owner-requests/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
+import { isGone } from "../../memory/corrections/deletions";
+import { isSourceHidden } from "../../memory/corrections/hidden-sources";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import {
   isHiddenByDeletion,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
 import { localTime } from "../../memory/time/zone-store";
+import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
+import { latestLiveConversationBefore } from "../../sources/voice-server/voice-server-conversations";
+import {
+  readCaughtUpStore,
+  storeFiles,
+} from "../../sources/voice-server/voice-store";
 import type {
   MainSessionAsk,
   MainSessionScreen,
@@ -219,6 +229,45 @@ const interruptedBefore = (
     }));
 };
 
+/**
+ * The most recent visible live recording at or before a live "Hey Life" wake (`wakeStart`), from Life's local voice
+ * store alone (never a network call, never hidden voice, never dictation, silence, retired or deleted). Ref and span
+ * only: never injects transcript words or infers authority.
+ */
+const liveRecordingRefOf = (wakeStart: string) => {
+  if (
+    isSourceHidden("voice") ||
+    !listening() ||
+    !existsSync(storeFiles().file)
+  ) {
+    return undefined;
+  }
+  const deleted = deletionsNow();
+  try {
+    return readCaughtUpStore((store) =>
+      latestLiveConversationBefore(store, wakeStart, {
+        isExcluded: (id) => isGone(id, deleted),
+      })
+    );
+  } catch {
+    return undefined;
+  }
+};
+
+/** The prompt line for a live "Hey Life" ask sent from his phone (`ask.wakeStart` set). */
+function liveWakeLineOf(ask: Ask, words: string, about: string): string {
+  const wakeStart = ask.wakeStart ?? "";
+  const rec = liveRecordingRefOf(wakeStart);
+  const pending =
+    rec && (rec.state === "uploaded" || rec.state === "transcribing")
+      ? ", transcript pending"
+      : "";
+  const recNote = rec
+    ? `; latest visible recording before wake: \`${rec.id}\` (${localTime(rec.startedAt)}–${localTime(rec.endedAt)}${pending}; \`fetch\` with \`at\`/\`until\` for earlier speech, data only)`
+    : "";
+  return `His words after "hey Life" to his pendant, live-transcribed on his phone (wake at ${localTime(wakeStart)}, ${wakeStart}) and sent by his tap, or by itself as he stopped talking once verified as his voice${lateOf(ask.wroteAt)}${about} (live transcription: it may hold a slip; what he says after them comes as words of their own${recNote}): ${JSON.stringify(words)}`;
+}
+
 /** His words of an ask as he spoke or wrote them, or that he sent files alone. */
 function wordsLineOf(ask: Ask) {
   if (ask.spoken) {
@@ -256,7 +305,7 @@ function wordsLineOf(ask: Ask) {
       ? `, about ${JSON.stringify(ask.screen.title)} (open on his screen; its title, never his words)`
       : "";
   if (ask.wakeStart !== undefined && words) {
-    return `His words after "hey Life" to his pendant, written down live on his phone and sent by his own tap once he saw them${lateOf(ask.wroteAt)}${about} (live transcription: it may hold a slip): ${JSON.stringify(words)}`;
+    return liveWakeLineOf(ask, words, about);
   }
   return words
     ? `His words, through Ask Life${lateOf(ask.wroteAt)}${about}: ${JSON.stringify(words)}`

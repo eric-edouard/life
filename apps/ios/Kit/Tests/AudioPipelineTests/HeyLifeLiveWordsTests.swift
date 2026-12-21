@@ -12,6 +12,73 @@ private func packets(count: Int, marker: UInt8 = 0xFE) -> [Data] {
     Array(repeating: Data([0xF8, 0xFF, marker]), count: count)
 }
 
+/// What the paired computer was asked to verify: each stretch's bytes and bounds.
+private final class Verdicts: Sendable {
+    struct Request: Equatable { var bytes: Int, from: Date, to: Date }
+    let asked = Mutex<[Request]>([])
+    let text: String?
+    init(_ text: String?) { self.text = text }
+    var verify: HeyLifeLiveWords.Verify {
+        { [self] ogg, from, to in
+            asked.withLock { $0.append(.init(bytes: ogg.count, from: from, to: to)) }
+            return text
+        }
+    }
+}
+
+/// A controllable gate so tests can hold an in-flight verification without relying on wall-clock sleeps.
+private final class VerifyGate: Sendable {
+    private struct State {
+        var started = false
+        var startWaiter: CheckedContinuation<Void, Never>?
+        var releaseValue: String??
+        var releaseWaiter: CheckedContinuation<String?, Never>?
+    }
+
+    private let state = Mutex<State>(State())
+
+    func waitUntilStarted() async {
+        await withCheckedContinuation { continuation in
+            let alreadyStarted: Bool = state.withLock { state in
+                if state.started { return true }
+                state.startWaiter = continuation
+                return false
+            }
+            if alreadyStarted { continuation.resume() }
+        }
+    }
+
+    func finish(with text: String?) {
+        let waiter: CheckedContinuation<String?, Never>? = state.withLock { state in
+            state.releaseValue = .some(text)
+            let current = state.releaseWaiter
+            state.releaseWaiter = nil
+            return current
+        }
+        waiter?.resume(returning: text)
+    }
+
+    var verify: HeyLifeLiveWords.Verify {
+        { [self] _, _, _ in
+            let startWaiter: CheckedContinuation<Void, Never>? = state.withLock { state in
+                state.started = true
+                let waiter = state.startWaiter
+                state.startWaiter = nil
+                return waiter
+            }
+            startWaiter?.resume()
+            return await withCheckedContinuation { continuation in
+                let immediate: String?? = state.withLock { state in
+                    if let ready = state.releaseValue { return ready }
+                    state.releaseWaiter = continuation
+                    return nil
+                }
+                if let immediate { continuation.resume(returning: immediate) }
+            }
+        }
+    }
+}
+
 private final class Hearings: Sendable {
     struct Hearing: Equatable { var bytes: Int, from: Date, to: Date }
     let heard = Mutex<[Hearing]>([])
@@ -334,4 +401,151 @@ private func page(
     #expect(heard.from == wakeAt.addingTimeInterval(1) && heard.to == wakeAt.addingTimeInterval(10))
     live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
     await live.settled()
+}
+
+// hey-life-verified: at his speech end, one precise retained snapshot with conservative Mac bounds goes once to the
+// paired computer's verdict, waited for at most its bound; only its words come back.
+@Test func atHisSpeechEndEverythingKeptIsVerifiedOnceAndOnlyTheVerdictsWordsComeBack() async throws {
+    // A slow beat: no preview hearing runs meanwhile.
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 100)
+    page(live, at: 2, pageIndex: 101)
+    let verdicts = Verdicts(" Hey Life, book a table for two ")
+    let text = await live.verifiedWords(ask: ask, within: .seconds(30), verify: verdicts.verify)
+    #expect(text == "Hey Life, book a table for two")
+    let request = try #require(verdicts.asked.withLock { $0.first })
+    #expect(verdicts.asked.withLock { $0.count } == 1)
+    #expect(request.from == wakeAt && request.to == wakeAt.addingTimeInterval(2))
+    // The preview's words are never what comes back, and it no longer listens: later pages bring no hearing.
+    #expect(hearings.words.withLock { $0.isEmpty })
+    page(live, at: 3, pageIndex: 102)
+    try await Task.sleep(for: .milliseconds(40))
+    #expect(hearings.count == 0)
+}
+
+@Test func initialShortQuestionInTriggeringPageReachesVerifierWithExactTrimmedBounds() async throws {
+    // Preview never resolves: the seeded triggering page alone must reach verification with conservative bounds.
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    hearings.answer.withLock { $0 = .held }
+    let ask = UUID()
+    // Triggering page spans [wakeAt - 1.20 s, wakeAt + 0.44 s] (82 packets), received at wakeAt + 0.64 s.
+    let triggerStart = wakeAt.addingTimeInterval(-1.20)
+    let triggerReceived = wakeAt.addingTimeInterval(0.64)
+    live.observe(
+        packets: packets(count: 82),
+        deviceTimeMillis: Int64((triggerStart.timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: triggerReceived,
+        pageIndex: 110)
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
+    let retained = try #require(live.retainedAudio(for: ask))
+    let expectedOgg = try DictationRecording.oggOpus(pendantPackets: retained.packets)
+    let verdicts = Verdicts("Hey Life, check my flights")
+    let verified = await live.verifiedWords(ask: ask, within: .seconds(10), verify: verdicts.verify)
+    #expect(verified == "Hey Life, check my flights")
+    let request = try #require(verdicts.asked.withLock { $0.first })
+    #expect(verdicts.asked.withLock { $0.count } == 1)
+    #expect(request.bytes == expectedOgg.count)
+    #expect(request.from == wakeAt.addingTimeInterval(-0.50))
+    #expect(request.to == triggerReceived)
+    // Retained audio and chunks stay available after verification.
+    #expect(live.retainedAudio(for: ask) == retained)
+    #expect(live.retainedChunks(since: wakeAt.addingTimeInterval(-0.50)).first?.packets.count == 47)
+}
+
+@Test func notHisOrNoVerdictWithinItsBoundBringsNoWords() async throws {
+    let live = HeyLifeLiveWords(every: .seconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 120)
+    #expect(await live.verifiedWords(ask: ask, within: .seconds(30)) { _, _, _ in nil } == nil)
+    let late = UUID()
+    live.follow(listening: late, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 2, pageIndex: 121)
+    let clock = ContinuousClock()
+    var text: String? = "unset"
+    // The paired computer never answers in time: the bound, never the 30 s verdict, even while it is still busy.
+    let took = await clock.measure {
+        text = await live.verifiedWords(ask: late, within: .milliseconds(100)) { _, _, _ in
+            do { try await Task.sleep(for: .seconds(30)) } catch {}
+            return "Too late"
+        }
+    }
+    #expect(took < .seconds(10))
+    #expect(text == nil)
+}
+
+@Test func lateVerdictAfterResetDisableOrResumedSpeechIsDropped() async throws {
+    // 1. Reset during an in-flight verification drops the late verdict immediately.
+    let live = HeyLifeLiveWords(every: .seconds(60))
+    let hearings = Hearings()
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 130)
+    let resetGate = VerifyGate()
+    let resetTask = Task { await live.verifiedWords(ask: ask, within: .seconds(10), verify: resetGate.verify) }
+    await resetGate.waitUntilStarted()
+    live.reset()
+    resetGate.finish(with: "Hey Life, late after reset")
+    #expect(await resetTask.value == nil)
+
+    // 2. Disabling (even if re-enabled before the network call completes) drops the late verdict.
+    let disabledAsk = UUID()
+    live.follow(listening: disabledAsk, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 2, pageIndex: 131)
+    let disableGate = VerifyGate()
+    let disableTask = Task {
+        await live.verifiedWords(ask: disabledAsk, within: .seconds(10), verify: disableGate.verify)
+    }
+    await disableGate.waitUntilStarted()
+    live.setEnabled(false)
+    live.setEnabled(true)
+    disableGate.finish(with: "Hey Life, late after disable")
+    #expect(await disableTask.value == nil)
+
+    // 3. Resumed speech (re-arming the same ask) drops the earlier speech end's late verdict, while a newer speech end
+    // verifies cleanly with the combined audio.
+    let resumedAsk = UUID()
+    live.follow(listening: resumedAsk, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 1, pageIndex: 132)
+    let resumedGate = VerifyGate()
+    let firstVerify = Task {
+        await live.verifiedWords(ask: resumedAsk, within: .seconds(10), verify: resumedGate.verify)
+    }
+    await resumedGate.waitUntilStarted()
+    // User speaks again and re-arms the same ask.
+    page(live, at: 2, pageIndex: 133)
+    live.follow(listening: resumedAsk, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    resumedGate.finish(with: "Hey Life, stale first half")
+    #expect(await firstVerify.value == nil)
+    // Next speech end verifies the combined packets cleanly.
+    let verdicts = Verdicts("Hey Life, full resumed question")
+    let secondVerify = await live.verifiedWords(ask: resumedAsk, within: .seconds(10), verify: verdicts.verify)
+    #expect(secondVerify == "Hey Life, full resumed question")
+    let request = try #require(verdicts.asked.withLock { $0.first })
+    #expect(request.from == wakeAt && request.to == wakeAt.addingTimeInterval(2))
+}
+
+@Test func withNothingKeptNothingIsVerified() async throws {
+    let live = HeyLifeLiveWords(every: .milliseconds(10))
+    let hearings = Hearings()
+    let ask = UUID()
+    let verdicts = Verdicts("Hey Life, anything")
+    let verify = verdicts.verify
+    // No ask followed, another ask's end, and an ask the speech service stopped: nothing to verify.
+    #expect(await live.verifiedWords(ask: ask, within: .seconds(30), verify: verify) == nil)
+    hearings.answer.withLock { $0 = .stop }
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    #expect(await live.verifiedWords(ask: UUID(), within: .seconds(30), verify: verify) == nil)
+    page(live, at: 1, pageIndex: 140)
+    await hearings.reach(1)
+    await live.settled()
+    page(live, at: 2, pageIndex: 141)
+    #expect(await live.verifiedWords(ask: ask, within: .seconds(30), verify: verify) == nil)
+    #expect(verdicts.asked.withLock { $0.isEmpty })
 }

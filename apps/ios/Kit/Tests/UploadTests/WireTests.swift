@@ -73,3 +73,11 @@ private final class Reports: Sendable {
     #expect(held.blocks.map(\.ranges) == [[200...210, 213...220]])
     #expect(held.handedOver)
 }
+
+/// The verified "Hey Life" words route's two answers: his words, and none with why.
+@Test func heyLifeVerifiedAnswersDecode() throws {
+    struct Both: Decodable { var verified, refused: ServerClient.HeyLifeVerified }
+    let both = try client.decode(Both.self, try wireFile("hey-life-verified"))
+    #expect(both.verified == .init(text: "Hey Life book a table", why: nil))
+    #expect(both.refused == .init(text: nil, why: "not_his"))
+}

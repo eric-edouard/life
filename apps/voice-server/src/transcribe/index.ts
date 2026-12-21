@@ -1,5 +1,9 @@
 // Public transcribe surface; other zones import only this entry. Workers use their narrow leaves.
-export type { IdentityConfig, MaiTransport } from "./config";
+export type {
+  IdentityConfig,
+  MaiTransport,
+  TranscriptionConfig,
+} from "./config";
 export {
   composerDictation,
   composerRemoteDictation,
@@ -8,10 +12,15 @@ export {
 } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";
 export { safeJson, textOf } from "./mai";
+export { routeIn } from "./route-turns";
 export {
+  effectiveTranscriber,
   type Embedding,
   embedRanges,
+  type Heard,
   speechServiceSet,
+  transcribeBlock,
+  type Unanswered,
 } from "./speech-service";
 export {
   captureMillis,

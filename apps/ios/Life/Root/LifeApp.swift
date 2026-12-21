@@ -10,6 +10,7 @@ import OwnerSettings
 import AudioPipeline
 import ServerAPI
 import SwiftUI
+import Synchronization
 import TipKit
 import UIKit
 
@@ -339,6 +340,49 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard let end = speechEnd?.end.heard(start: start, levels: frames) else { return }
         life.thread.speechEnded(wakeStart: wake.start)
         sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
+        Task { await sendVerifiedWords(ask: ask.id, speechEnd: end) }
+    }
+
+    /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his
+    /// ask: a verdict (turns, then one embedding per turn) takes well under it.
+    private static let verdictWait: Duration = .seconds(4)
+
+    /// His speech ended (the owner's rulings of 21 Dec 2026: hands-free yes, ship live): everything heard since the wake
+    /// goes once to the paired computer, which gives his words only when the wake phrase opens them and every turn
+    /// is his voice (`POST /dictation/hey-life/verified`). Those words go as his ask, as Send would send them
+    /// (`LifeThread.sendHeyLifeWords(_:ask:speechEnd:)`). Not his, no verdict in time, he spoke on meanwhile, or he
+    /// tapped: nothing goes, and the pendant's ask stays his ask.
+    private func sendVerifiedWords(ask: UUID, speechEnd: Date) async {
+        let why = VerdictWhy()
+        let verify: HeyLifeLiveWords.Verify = { [sync] ogg, from, to in
+            guard let client = sync.client else {
+                why.set("unpaired")
+                return nil
+            }
+            do {
+                let verdict = try await client.heyLifeVerifiedWords(ogg, from: from, to: to)
+                why.set(verdict.why)
+                return verdict.text
+            } catch ServerClient.ClientError.server(_, let code?, _) {
+                why.set(code)
+                return nil
+            } catch {
+                why.set("request_failed")
+                return nil
+            }
+        }
+        let words = await capture.heyLifeLiveWords.verifiedWords(ask: ask, within: Self.verdictWait, verify: verify)
+        // Seconds and a reason only, never the words: live tuning of the verified send.
+        let since = String(format: "%.1f", Date.now.timeIntervalSince(speechEnd))
+        guard let words else {
+            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": why.value ?? "no_verdict"])
+            return
+        }
+        guard life.thread.sendHeyLifeWords(words, ask: ask, speechEnd: speechEnd) != nil else {
+            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "not_waiting"])
+            return
+        }
+        appEvent("hey_life.auto_sent", ["sinceSpeechEndS": since])
     }
 
     /// One hearing of a "Hey Life" ask's live words by the paired computer: `held` (it may be his dictation to the
@@ -476,4 +520,11 @@ extension View {
             .environment(app.playback).environment(app.appleHealth).environment(app.onboarding)
             .environment(\.facePictures, (app.life.parties.pictures).images)
     }
+}
+
+/// Why the paired computer gave no words for a verified send: a reason code only, never words (`hey_life.auto_send_skipped`).
+private final class VerdictWhy: Sendable {
+    private let why = Mutex<String?>(nil)
+    var value: String? { why.withLock { $0 } }
+    func set(_ value: String?) { why.withLock { $0 = value } }
 }
