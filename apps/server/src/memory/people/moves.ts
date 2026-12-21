@@ -22,10 +22,6 @@ const MentionsMove = z.object({
   ...cited,
 });
 type Listed = z.infer<typeof MentionsMove>;
-/** Whose words: the owner's (`me`) or the other person's (`them`). */
-export type Side = "me" | "them";
-/** A move as code checks it: its words found on their line, who wrote it and when from the message. */
-export type Move = Listed & { at: string; by: Side };
 /** One exchange of a checked reply: its moves. */
 export type CheckedExchange = ReturnType<
   typeof checkedMoves
