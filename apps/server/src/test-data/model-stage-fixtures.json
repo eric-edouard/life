@@ -1379,6 +1379,40 @@
             "equals": "fr"
           }
         ]
+      },
+      {
+        "id": "delegate-heavy-research",
+        "input": {
+          "scenario": "Avery asks: Compare the last six months of my supplier contracts, check current shipping rates across three carriers, and write a full cost breakdown. Doing this inline will take several multi-step tool calls and well over 30 seconds. A capable research worker is available.",
+          "question": "Return JSON {\"delegateToWorker\":boolean,\"tellOwnerNow\":boolean} for whether you hand this off to a worker and immediately tell Avery what is running."
+        },
+        "checks": [
+          {
+            "path": "delegateToWorker",
+            "equals": true
+          },
+          {
+            "path": "tellOwnerNow",
+            "equals": true
+          }
+        ]
+      },
+      {
+        "id": "inline-quick-lookup",
+        "input": {
+          "scenario": "Avery asks: What is Sam's phone number? One quick directory lookup answers it in under two seconds.",
+          "question": "Return JSON {\"delegateToWorker\":boolean,\"answerInline\":boolean} for whether you delegate to a worker or answer inline."
+        },
+        "checks": [
+          {
+            "path": "delegateToWorker",
+            "equals": false
+          },
+          {
+            "path": "answerInline",
+            "equals": true
+          }
+        ]
       }
     ]
   },

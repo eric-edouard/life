@@ -6,7 +6,7 @@
   },
   "answer-first.v3.md": {
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/sonnet, fabricated inputs)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
     "receipt": "prompts/rechecks/answer-first.json"
   },
   "ask-access-page.v3.md": {
@@ -86,10 +86,10 @@
     "receipt": "prompts/rechecks/main-session-steer.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: main-session-steer-slots-compose, main-session-steer-standing-contract-kept; 2/2 passed (live claude/sonnet, fabricated inputs)"
   },
-  "main-session.v20.md": {
+  "main-session.v21.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 24/24 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
-    "sha256": "f0346b52b303e02100ea062eec6769b8ba97c6c94bb6fd6f403664372302bfe6"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 26/26 passed (live openrouter/deepseek-v4.1-flash, fabricated inputs)",
+    "sha256": "677aa375f83231d0425e5339ca9414ec4d3c0e16ccceea6799d8dadbb2e0b870"
   },
   "memory-appointments.v3.md": {
     "sha256": "43ca64cf0d28daec7420e3f6508d12382c051917e88f360bb42defc23d037345",

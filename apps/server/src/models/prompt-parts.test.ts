@@ -77,7 +77,7 @@ const BRIEFS = new Set([
   "move-lines.v1",
   "main-session-carried.v2",
   "main-session-steer.v2",
-  "main-session.v20",
+  "main-session.v21",
   "setup-interview.v3",
   "send-guard-t3-refusal.v1",
   "spending-stop.v2",
@@ -323,7 +323,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v20", [], {
+  const brief = briefText("main-session.v21", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
@@ -334,4 +334,20 @@ it("an agent service brief starts with who {{owner}} is and names him, filled", 
     "Test is the person whose memory this is: `me` in lines, `person:me` in refs. You are Life's main session, Test's own assistant"
   );
   expect(brief).not.toContain("{{");
+});
+
+it("main-session.v21 states the inline-vs-worker latency tradeoff while keeping authority and Matter contracts", () => {
+  const brief = briefText("main-session.v21", [], {
+    answerFirst: "",
+    blockGuide: "",
+    designHelper: "",
+    developerContact: "",
+    recipientRule: "",
+  });
+  expect(brief).toContain("quick 1–2 tool lookups are faster done inline");
+  expect(brief).toContain("waiting more than 15–20 seconds");
+  expect(brief).toContain("Agents bar");
+  expect(brief).toContain("`sendNow`");
+  expect(brief).toContain("`forward_owner_ask_to_agent`");
+  expect(brief).toContain("Always-on pendant wakes");
 });
