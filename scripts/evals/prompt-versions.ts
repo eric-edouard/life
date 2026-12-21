@@ -9,10 +9,12 @@ import { askOnce, llmFor } from "@life/server/src/models/llm";
 import { missingFirstRouteKeyOf } from "@life/server/src/models/runtime-auth";
 import { z } from "zod";
 
-import context from "../../apps/server/src/test-data/agent-prompt-context.json" with { type: "json" };
-import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with { type: "json" };
 import { parseScriptArgs } from "../shared/script-cli";
-import { readSessionMessage, SESSION_STAGES } from "./session-messages";
+import { readStageSystem, STAGES } from "./stage-systems";
+import type { StageCase, StageFixture } from "./stage-systems";
+
+export { readStageSystem, STAGES } from "./stage-systems";
+export type { StageCase, StageFixture } from "./stage-systems";
 
 /** A prompt file's frozen record in `prompts/versions.json`: its text's digest and the cases re-run when it was made
  * (or `none: <why>`). */
@@ -26,28 +28,6 @@ export interface PromptVersion {
  * The script that runs a stage's cases, by stage (a prompt file's name without its version), so a new version of a stage
  * with cases cannot drop them: its re-check must name what they gave, never `none`.
  */
-export interface StageCase {
-  checks?: { path: string; equals?: unknown; includes?: string }[];
-  id: string;
-  input?: unknown;
-  ownLife?: boolean;
-  preview?: {
-    ask: string;
-    context: string;
-    question: string;
-    title: string;
-    yes: string;
-  };
-}
-export interface StageFixture {
-  cases: StageCase[];
-  composition: boolean;
-  frozen: Record<string, string>;
-  previousText?: string;
-  suite: string;
-}
-/** The one stage, suite and case inventory, shared by replay and live evaluation. */
-export const STAGES = stageData as Record<string, StageFixture>;
 export const SUITES = Object.fromEntries(
   Object.entries(STAGES).map(([stage, fixture]) => [stage, fixture.suite])
 );
@@ -466,147 +446,58 @@ export async function renderedSystemProblemsOf(
   );
   return changed.flat();
 }
-const SLOT = /\{\{(\w+)\}\}/g;
-const readAssignmentMessage = async (
-  stage: "first-turn" | "spending-stop"
-): Promise<string> => {
-  if (stage === "first-turn") {
-    const { firstTurnOf } =
-      await import("@life/server/src/agent-service/assignments/first-turns");
-    return firstTurnOf({
-      ...context.assignment,
-      opened_by: "owner",
-    });
-  }
-
-  const { spendingStopMessageOf } =
-    await import("@life/server/src/agent-service/owner-requests/spending-stop");
-  const { usd, stop, step } = context.spending;
-  return spendingStopMessageOf(usd, stop, step).line;
-};
-const readAgentStageSystem = async (
-  stage: string,
-  item: StageCase
-): Promise<string | undefined> => {
-  if (stage === "send-guard-t3-refusal") {
-    const { sendRefusalOf } =
-      await import("@life/server/src/agent-service/runtimes/send-guard");
-    const { readOwnerName } =
-      await import("@life/server/src/models/prompt-parts");
-    return (
-      sendRefusalOf(
-        { tool_input: {}, tool_name: "mcp__t3-code__t3_thread_launch" },
-        { ownAddresses: [], owner: readOwnerName() }
-      ) ?? ""
-    );
-  }
-  if (stage === "spending-stop-waiting") {
-    const { spendingStopWaitingMessage } =
-      await import("@life/server/src/agent-service/owner-requests/spending-stop");
-    return spendingStopWaitingMessage();
-  }
-  if (
-    stage === "agent-service-brief" ||
-    stage === "answer-first" ||
-    stage === "main-session"
-  ) {
-    const { readMainBrief, rulesOf } =
-      await import("@life/server/src/agent-service/assignments/agent-packet");
-    return stage === "agent-service-brief"
-      ? rulesOf(context.worker, item.ownLife ?? false)
-      : readMainBrief();
-  }
-  if (stage === "first-turn" || stage === "spending-stop") {
-    return await readAssignmentMessage(stage);
-  }
-  return SESSION_STAGES.has(stage)
-    ? await readSessionMessage(stage, item)
-    : undefined;
-};
-
-/** Render changed fragments through their real consumers; no model gets executable tools. */
-export async function readStageSystem(
-  stage: string,
-  file: string,
-  item: StageCase
-) {
-  const { briefText, promptText } =
-    await import("@life/server/src/models/prompt-parts");
-  const agentText = await readAgentStageSystem(stage, item);
-  if (agentText !== undefined) {
-    return agentText;
-  }
-  if (
-    stage === "owner-request-rules" ||
-    stage === "ask-pages" ||
-    stage.startsWith("ask-")
-  ) {
-    const { readAskPage } =
-      await import("@life/server/src/memory/owner-requests/owner-request-pages");
-    if (stage === "owner-request-rules") {
-      return readAskPage("ask/owner_request") ?? "";
-    }
-    if (stage === "ask-pages") {
-      return [readAskPage("ask/draft"), readAskPage("ask/options")].join(
-        "\n\n"
-      );
-    }
-    return readAskPage(`ask/${stage.slice(4, -5).replaceAll("-", "")}`) ?? "";
-  }
-  if (stage === "owner-request-self-check") {
-    const { requestShownOf } =
-      await import("@life/server/src/memory/owner-requests/owner-request-preview");
-    const { OWNER_REQUEST_SELF_CHECK } =
-      await import("@life/server/src/memory/owner-requests/owner-request-pages");
-    const { readOwnerName } =
-      await import("@life/server/src/models/prompt-parts");
-    const { Ask } =
-      await import("@life/server/src/memory/owner-requests/request-submission");
-    if (!item.preview) {
-      throw new Error(`Missing preview for ${item.id}`);
-    }
-    const { yes, ...preview } = item.preview;
-    return [
-      requestShownOf(
-        Ask.parse({
-          ...preview,
-          deadline: "2027-01-01T12:00:00Z",
-          onSilence: null,
-          options: [
-            { id: "yes", label: yes },
-            { id: "no", label: "No" },
-          ],
-          recommended: "yes",
-        }),
-        undefined
-      ),
-      OWNER_REQUEST_SELF_CHECK.replaceAll("{{owner}}", readOwnerName()),
-    ].join("\n");
-  }
-  if (stage.startsWith("event-")) {
-    // Evaluate the event brief, without eventTypes' unrelated live-account discovery.
-    return briefText(file.replace(MD_END, ""));
-  }
-  if (!STAGES[stage]?.composition) {
-    return promptText(file.replace(MD_END, ""));
-  }
-  // Unchanged standing texts replay their slots; changed ones require a production consumer above.
-  if (stage !== "connector-instructions" && !STAGES[stage]?.frozen[file]) {
-    throw new Error(`no production composition for ${stage}`);
-  }
-  const fills = Object.fromEntries(
-    [...readCode(`prompts/${file}`).matchAll(SLOT)]
-      .filter((match) => match[1] !== "owner")
-      .map((match) => [match[1], `fabricated-${match[1]}`])
-  );
-  return briefText(file.replace(MD_END, ""), [], fills);
-}
-
 type ReplayTransport = (
   input: unknown,
   system: string,
   id: string
 ) => Promise<unknown>;
+
+async function buildCaseLog(
+  run: string,
+  file: string,
+  llm: { engine: string; model: string },
+  isReplay: boolean
+) {
+  const { logDays, logEvents } = await import("@life/server/src/core/log");
+  const prompt = file.replace(MD_END, "");
+  if (isReplay) {
+    return {
+      engine: llm.engine,
+      input: 0,
+      model: llm.model,
+      ok: true as const,
+      output: 0,
+      prompt,
+      run,
+    };
+  }
+  const days = await logDays();
+  const logs = days
+    .flatMap((day) => logEvents(day, "model.run"))
+    .filter((event) => event.run === run);
+  const [line] = logs;
+  if (logs.length !== 1 || line?.ok !== true) {
+    throw new Error("no unique successful live call");
+  }
+  if (line.engine !== llm.engine || line.model !== llm.model) {
+    throw new Error("live engine/model does not match");
+  }
+  const tokens = line.tokens as { input?: number; output?: number } | undefined;
+  return {
+    engine: llm.engine,
+    ...(typeof line.router === "string" && {
+      host: typeof line.host === "string" ? line.host : "",
+      router: line.router,
+    }),
+    input: tokens?.input ?? 0,
+    model: llm.model,
+    ok: true as const,
+    output: tokens?.output ?? 0,
+    prompt,
+    run,
+  };
+}
+
 async function evaluateCase(
   stage: string,
   file: string,
@@ -617,7 +508,6 @@ async function evaluateCase(
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const { readsOf } = await import("@life/server/src/memory/runs/run");
   const { spendGuard } = await import("@life/server/src/host/status/spending");
-  const { logDays, logEvents } = await import("@life/server/src/core/log");
   const llm = llmFor("main");
   if (!transport) {
     await spendGuard(llm.engine);
@@ -637,33 +527,7 @@ async function evaluateCase(
         system,
         timeoutMs: 120_000,
       });
-  const days = transport ? [] : await logDays();
-  const logs = days
-    .flatMap((day) => logEvents(day, "model.run"))
-    .filter((event) => event.run === run);
-  if (!transport && (logs.length !== 1 || logs[0]?.ok !== true)) {
-    throw new Error("no unique successful live call");
-  }
-  const [line] = logs;
-  const tokens = line?.tokens as
-    | { input?: number; output?: number }
-    | undefined;
-  if (!transport && (line?.engine !== llm.engine || line.model !== llm.model)) {
-    throw new Error("live engine/model does not match");
-  }
-  const log = {
-    engine: llm.engine,
-    ...(typeof line?.router === "string" && {
-      host: typeof line.host === "string" ? line.host : "",
-      router: line.router,
-    }),
-    input: tokens?.input ?? 0,
-    model: llm.model,
-    ok: true as const,
-    output: tokens?.output ?? 0,
-    prompt: file.replace(MD_END, ""),
-    run,
-  };
+  const log = await buildCaseLog(run, file, llm, transport !== undefined);
   const call = {
     id: item.id,
     input: item.input,

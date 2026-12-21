@@ -1,0 +1,190 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+
+import context from "../../apps/server/src/test-data/agent-prompt-context.json" with { type: "json" };
+import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with { type: "json" };
+import { readSessionMessage, SESSION_STAGES } from "./session-messages";
+
+export interface StageCase {
+  checks?: { path: string; equals?: unknown; includes?: string }[];
+  id: string;
+  input?: unknown;
+  ownLife?: boolean;
+  preview?: {
+    ask: string;
+    context: string;
+    question: string;
+    title: string;
+    yes: string;
+  };
+}
+
+export interface StageFixture {
+  cases: StageCase[];
+  composition: boolean;
+  frozen: Record<string, string>;
+  previousText?: string;
+  suite: string;
+}
+
+/** The one stage, suite and case inventory, shared by replay and live evaluation. */
+export const STAGES = stageData as Record<string, StageFixture>;
+
+const MD_END = /\.md$/;
+const SLOT = /\{\{(\w+)\}\}/g;
+
+const readAssignmentMessage = async (
+  stage: "first-turn" | "spending-stop"
+): Promise<string> => {
+  if (stage === "first-turn") {
+    const { firstTurnOf } =
+      await import("@life/server/src/agent-service/assignments/first-turns");
+    return firstTurnOf({
+      ...context.assignment,
+      opened_by: "owner",
+    });
+  }
+
+  const { spendingStopMessageOf } =
+    await import("@life/server/src/agent-service/owner-requests/spending-stop");
+  const { usd, stop, step } = context.spending;
+  return spendingStopMessageOf(usd, stop, step).line;
+};
+
+const readAgentStageSystem = async (
+  stage: string,
+  item: StageCase
+): Promise<string | undefined> => {
+  if (stage === "send-guard-t3-refusal") {
+    const { sendRefusalOf } =
+      await import("@life/server/src/agent-service/runtimes/send-guard");
+    const { readOwnerName } =
+      await import("@life/server/src/models/prompt-parts");
+    return (
+      sendRefusalOf(
+        { tool_input: {}, tool_name: "mcp__t3-code__t3_thread_launch" },
+        { ownAddresses: [], owner: readOwnerName() }
+      ) ?? ""
+    );
+  }
+  if (stage === "spending-stop-waiting") {
+    const { spendingStopWaitingMessage } =
+      await import("@life/server/src/agent-service/owner-requests/spending-stop");
+    return spendingStopWaitingMessage();
+  }
+  if (
+    stage === "agent-service-brief" ||
+    stage === "answer-first" ||
+    stage === "main-session"
+  ) {
+    const { readMainBrief, rulesOf } =
+      await import("@life/server/src/agent-service/assignments/agent-packet");
+    return stage === "agent-service-brief"
+      ? rulesOf(context.worker, item.ownLife ?? false)
+      : readMainBrief();
+  }
+  if (stage === "first-turn" || stage === "spending-stop") {
+    return await readAssignmentMessage(stage);
+  }
+  return SESSION_STAGES.has(stage)
+    ? await readSessionMessage(stage, item)
+    : undefined;
+};
+
+const readOwnerRequestAskSystem = async (stage: string): Promise<string> => {
+  const { readAskPage } =
+    await import("@life/server/src/memory/owner-requests/owner-request-pages");
+  if (stage === "owner-request-rules") {
+    return readAskPage("ask/owner_request") ?? "";
+  }
+  if (stage === "ask-pages") {
+    return [readAskPage("ask/draft"), readAskPage("ask/options")].join("\n\n");
+  }
+  return readAskPage(`ask/${stage.slice(4, -5).replaceAll("-", "")}`) ?? "";
+};
+
+const readOwnerRequestSelfCheckSystem = async (
+  item: StageCase
+): Promise<string> => {
+  const { requestShownOf } =
+    await import("@life/server/src/memory/owner-requests/owner-request-preview");
+  const { OWNER_REQUEST_SELF_CHECK } =
+    await import("@life/server/src/memory/owner-requests/owner-request-pages");
+  const { readOwnerName } =
+    await import("@life/server/src/models/prompt-parts");
+  const { Ask } =
+    await import("@life/server/src/memory/owner-requests/request-submission");
+  if (!item.preview) {
+    throw new Error(`Missing preview for ${item.id}`);
+  }
+  const { yes, ...preview } = item.preview;
+  return [
+    requestShownOf(
+      Ask.parse({
+        ...preview,
+        deadline: "2027-01-01T12:00:00Z",
+        onSilence: null,
+        options: [
+          { id: "yes", label: yes },
+          { id: "no", label: "No" },
+        ],
+        recommended: "yes",
+      }),
+      undefined
+    ),
+    OWNER_REQUEST_SELF_CHECK.replaceAll("{{owner}}", readOwnerName()),
+  ].join("\n");
+};
+
+/** Render changed fragments through their real consumers; no model gets executable tools. */
+export async function readStageSystem(
+  stage: string,
+  file: string,
+  item: StageCase
+) {
+  const { briefText, promptText } =
+    await import("@life/server/src/models/prompt-parts");
+  const agentText = await readAgentStageSystem(stage, item);
+  if (agentText !== undefined) {
+    return agentText;
+  }
+  if (
+    stage === "owner-request-rules" ||
+    stage === "ask-pages" ||
+    stage.startsWith("ask-")
+  ) {
+    return await readOwnerRequestAskSystem(stage);
+  }
+  if (stage === "owner-request-self-check") {
+    return await readOwnerRequestSelfCheckSystem(item);
+  }
+  if (stage.startsWith("event-")) {
+    // Evaluate the event brief, without eventTypes' unrelated live-account discovery.
+    return briefText(file.replace(MD_END, ""));
+  }
+  const stageFixture = STAGES[stage];
+  if (stageFixture?.composition !== true) {
+    return promptText(file.replace(MD_END, ""));
+  }
+  // Unchanged standing texts replay their slots; changed ones require a production consumer above.
+  if (
+    stage !== "connector-instructions" &&
+    stageFixture.frozen[file] === undefined
+  ) {
+    throw new Error(`no production composition for ${stage}`);
+  }
+  const promptSource = readFileSync(
+    join(LIFE_CODE_DIR, "prompts", file),
+    "utf-8"
+  );
+  const fills: Record<string, string> = {};
+  for (const match of promptSource.matchAll(SLOT)) {
+    const slot = match[1];
+    if (slot !== undefined && slot !== "owner") {
+      fills[slot] = `fabricated-${slot}`;
+    }
+  }
+  return briefText(file.replace(MD_END, ""), [], fills);
+}
