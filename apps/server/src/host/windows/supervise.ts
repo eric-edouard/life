@@ -24,6 +24,7 @@ import {
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
 import { integrationsNow } from "../integrations/integrations";
+import { liftNeverSleep } from "../platform/never-sleep";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
@@ -843,7 +844,8 @@ export async function superviseCommand(): Promise<number> {
   const clicking = readClicks(tray.stdout, {
     onClick: (click) => {
       if (click === "quit") {
-        quit();
+        // Never sleep's guard stops with Life: Life's own hold goes once its children have stopped (never refused).
+        quit(() => liftNeverSleep().then(() => undefined, failedAt("quit")));
       } else {
         page.open(trayStepOf(click));
       }

@@ -128,20 +128,21 @@ test("sleep-now: never sleep is lifted first; a refused lift sleeps nothing and 
 });
 
 test("sleep-now-stays-asleep: after Sleep now no tick holds again until his own input", async () => {
-  const host = fakeHost(at({ isHeld: true }));
+  // Idle 120 s when he taps Sleep now.
+  const host = fakeHost(at({ idleSeconds: 120, isHeld: true }));
   await sleepHostNow(host.power);
-  // A dark wake: nobody touched it since (idle longer than the time since Sleep now).
-  host.power.read = () => Promise.resolve(at({ idleSeconds: 3600 }));
-  await reconcileNeverSleep(host.power);
+  // Dark wakes: idle time counts on, however long the Mac slept by the wall clock.
+  for (const idle of [120, 136, 149]) {
+    host.power.read = () => Promise.resolve(at({ idleSeconds: idle }));
+    await reconcileNeverSleep(host.power);
+  }
   expect(host.acts).toEqual(["lift", "sleep"]);
-  // He opens it and types: held again.
-  host.power.read = () => Promise.resolve(at({ idleSeconds: 0 }));
+  // He opens it and types: idle resets, held again.
+  host.power.read = () => Promise.resolve(at({ idleSeconds: 2 }));
   await reconcileNeverSleep(host.power);
   expect(host.acts).toEqual(["lift", "sleep", "hold"]);
-  expect(isLeftAsleepOf(undefined, 3600, Date.now())).toBe(false);
-  expect(isLeftAsleepOf(new Date().toISOString(), null, Date.now())).toBe(
-    false
-  );
+  expect(isLeftAsleepOf(undefined, 3600)).toBe(false);
+  expect(isLeftAsleepOf(120, null)).toBe(false);
 });
 
 test("never-sleep-quit: his Quit lifts Life's own hold and leaves his own", async () => {

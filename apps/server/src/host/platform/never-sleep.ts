@@ -1,10 +1,9 @@
 // Never sleep (`host.neverSleep`): the host stays awake with its lid closed so the phone always reaches Life. The watcher
-// owns it (a KeepAlive job, so a crash restarts the guard): each minute it matches the OS to the setting, and lifts it on a
-// low battery or a hot machine. Each platform's `power` does the OS part (`power-mac.ts`, `windows/power-windows.ts`).
+// owns it (Life's supervised child, restarted on a crash; it stops with Life, so his Quit lifts Life's own hold first):
+// each minute it matches the OS to the setting, and lifts it on a low battery or a hot machine. Each platform's `power` does the OS part (`power-mac.ts`, `windows/power-windows.ts`).
 
 import { join } from "node:path";
 
-import { iso, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
@@ -45,25 +44,28 @@ export const isNeverSleepWanted = () => settings().host?.neverSleep !== false;
 
 /**
  * Life's own record: whether the hold in place is Life's (Life lifts only its own; a hold he set by hand stays his), and
- * when he last put the host to sleep (`sleptAt`: no hold again until his own input after it, so a dark wake stays asleep).
+ * how long he had been idle when he put the host to sleep (`idleAtSleep`): no hold again until his own input after it,
+ * so a dark wake stays asleep.
  */
 interface Kept {
   held: boolean;
-  sleptAt?: string;
+  idleAtSleep?: number;
 }
 const KEPT_FILE = () => join(LIFE_STATE_DIR, "never-sleep.json");
 const readKept = (): Kept => readJson<Kept>(KEPT_FILE()) ?? { held: false };
 const keep = (kept: Kept) => writeJson(KEPT_FILE(), kept);
 
-/** Whether he put it to sleep and hasn't touched it since (pure): no input known counts as touched. */
+/**
+ * Whether he put it to sleep and hasn't touched it since (pure). Idle time only grows until his input resets it, on the
+ * same clock asleep or awake, so it is compared with itself, never with the wall clock; no reading counts as touched.
+ */
 export const isLeftAsleepOf = (
-  sleptAt: string | undefined,
-  idleSeconds: number | null,
-  nowMs: number
+  idleAtSleep: number | undefined,
+  idleSeconds: number | null
 ) =>
-  sleptAt !== undefined &&
+  idleAtSleep !== undefined &&
   idleSeconds !== null &&
-  idleSeconds * 1000 > nowMs - Date.parse(sleptAt);
+  idleSeconds >= idleAtSleep;
 
 /** One watcher tick: the OS made to match `neverSleepOf`. Returns the state it settled on. */
 export async function reconcileNeverSleep(
@@ -75,7 +77,7 @@ export async function reconcileNeverSleep(
     return state;
   }
   const kept = readKept();
-  if (isLeftAsleepOf(kept.sleptAt, now.idleSeconds, realTime())) {
+  if (isLeftAsleepOf(kept.idleAtSleep, now.idleSeconds)) {
     return state;
   }
   if (state === "on") {
@@ -121,6 +123,9 @@ export async function sleepHostNow(power: HostPower = hostPlatform.power) {
       "Life couldn't lift never sleep, so the computer can't sleep now."
     );
   }
-  keep({ held: false, sleptAt: iso(realTime()) });
+  keep({
+    held: false,
+    ...(now.idleSeconds === null ? {} : { idleAtSleep: now.idleSeconds }),
+  });
   await power.sleepNow();
 }

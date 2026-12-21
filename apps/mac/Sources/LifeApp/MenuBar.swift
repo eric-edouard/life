@@ -236,11 +236,12 @@ struct MenuBar: View {
                 .buttonStyle(.plain)
                 .menuRow()
             Button("Quit Life") {
-                // Never sleep's guard (the watcher) stops with Life: Life's own hold goes first, so a closed Mac in a bag
-                // never stays awake unwatched. An update's restart holds it again at once.
+                // Never sleep's guard (the watcher) stops with Life, so Life's own hold goes too: a closed Mac in a bag
+                // never stays awake unwatched. Lifted after the watcher stops, so no tick holds it again; an update's
+                // restart holds it again at once.
+                supervisor.stop()
                 Task {
                     _ = await Helper.run(["settings", "never-sleep", "lift"])
-                    supervisor.stop()
                     NSApp.terminate(nil)
                 }
             }
