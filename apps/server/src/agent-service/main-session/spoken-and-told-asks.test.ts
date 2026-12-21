@@ -2147,4 +2147,47 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       heyLife.mockRestore();
     }
   });
+
+  test("offline wake cancel retried later with original wroteAt never swallows a second distinct wake", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+    try {
+      const wake1 = new Date(Date.now() - 120_000).toISOString();
+      const cancelAt1 = new Date(Date.now() - 118_000).toISOString();
+      const wake2 = new Date(Date.now() - 30_000).toISOString();
+
+      // Wake 1 was cancelled offline at cancelAt1 and only delivered now (2 min later) carrying wroteAt = cancelAt1.
+      await cancelMainSessionWake(d.s.agentService, wake1, cancelAt1);
+
+      // A second distinct wake 90 s later (before reconnect) must still run cleanly.
+      n += 1;
+      ask(
+        {
+          at: wake2,
+          quote: "Hey Life what time is it",
+          ref: `second-wake-${n}`,
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "high",
+          conversation: "conv-second-wake",
+          turns: [0],
+          wakeStart: wake2,
+        },
+        "watch",
+        "heard its wake"
+      );
+      await d.receive();
+      const visible = d.s.agentService.db
+        .query<{ words: string }, []>(
+          "select words from thread_entry where deleted_at is null"
+        )
+        .all();
+      expect(visible.map((r) => r.words)).toEqual(["Hey Life what time is it"]);
+    } finally {
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
 });

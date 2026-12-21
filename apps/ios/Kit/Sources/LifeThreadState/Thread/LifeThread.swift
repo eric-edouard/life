@@ -237,8 +237,9 @@ public final class LifeThread {
     private var epoch = 0
     private var currentPairing: (Int, Int) { (generation.current, epoch) }
     private var stopped: Set<UUID> = []
-    /// Active wake starts cancelled locally while offline/unreachable, retried on reconnect until acknowledged.
-    private var pendingWakeCancels: Set<Date> = []
+    /// Active wakes cancelled locally while offline/unreachable (`wakeStart -> original cancel time`), retried on
+    /// reconnect with the original cancellation timestamp so retries never widen the cancelled span.
+    private var pendingWakeCancels: [Date: Date] = [:]
     /// Entries with a call under way: one call each, so a repeat never sends the same ask twice.
     private var flying: Set<UUID> = []
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
@@ -889,7 +890,9 @@ public final class LifeThread {
     public func cancelHeyLife(ask id: UUID) {
         onCancelHeyLife?()
         guard let wakeStart = heyLife.cancel(ask: id) else { return }
-        pendingWakeCancels.insert(wakeStart)
+        if pendingWakeCancels[wakeStart] == nil {
+            pendingWakeCancels[wakeStart] = now()
+        }
         Task { [weak self] in
             await self?.flushWakeCancels()
         }
@@ -897,12 +900,12 @@ public final class LifeThread {
 
     private func flushWakeCancels() async {
         let pairing = currentPairing
-        for wakeStart in Array(pendingWakeCancels) {
+        for (wakeStart, cancelledAt) in Array(pendingWakeCancels) {
             guard pairing == currentPairing else { return }
             do {
-                _ = try await api.askLife(.cancelWake(wakeStart), answerKey: nil) { _ in }
+                _ = try await api.askLife(.cancelWake(wakeStart, at: cancelledAt), answerKey: nil) { _ in }
                 if pairing == currentPairing {
-                    pendingWakeCancels.remove(wakeStart)
+                    pendingWakeCancels.removeValue(forKey: wakeStart)
                 }
             } catch {
                 // Keep queued in `pendingWakeCancels` so `sendWaiting` retries on reconnect.
