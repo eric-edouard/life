@@ -1,12 +1,11 @@
 // Public release orchestration: gathers public changes since the last published release, hands them to the private
 // agent launcher (role "changelog"), and on callback scrubs, verifies, tags and pushes vX.Y.0 for release-tags approval.
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
-import { z } from "zod";
 
 import { maskCredentials } from "../gates/scrub-check";
 import {
@@ -14,6 +13,25 @@ import {
   parseScriptArgs,
   withScratchDir,
 } from "../shared/script-cli";
+import type {
+  PauseStatus,
+  PendingRelease,
+  ReleasePauseMarker,
+} from "./release-cut-state";
+import {
+  assertReleaseReady,
+  clearAwaitingTestFlight,
+  clearReleasePause,
+  pausePromotionForRelease,
+  pendingPathOf,
+  promotionPausedPathOf,
+  readPending,
+  readReleasePauseMarker,
+  releaseDirOf,
+  releasePauseMarkerPathOf,
+  writePending,
+  writeReleasePauseMarker,
+} from "./release-cut-state";
 import type {
   ReadPrTitles,
   ReleaseRangeInfo,
@@ -39,45 +57,8 @@ import {
 } from "./testflight-delivery";
 import { claimTestFlight } from "./testflight-state";
 
-const JSON_INDENT = 2;
 const INLINE_CHANGES_LIMIT = 40_000;
-const RELEASE_DIR_NAME = "life-release";
-const PENDING_FILE = "pending.json";
-const PROMOTION_PAUSED_FILE = "life-promotion-paused";
-const RELEASE_PAUSE_MARKER = "paused-promotion";
-const PROMOTION_STATE_FILE = "life-promotion.json";
-
-const PendingReleaseSchema = z.strictObject({
-  awaitingTestFlight: z.boolean().optional(),
-  changesFile: z.string().min(1),
-  commit: z.string().min(1),
-  completedAt: z.string().min(1).optional(),
-  header: z.string().min(1),
-  launchedAt: z.string().min(1),
-  previous: z.string().min(1).optional(),
-  pushUncertain: z.boolean().optional(),
-  thread: z.string().min(1).optional(),
-  tokenHash: z.string().min(1).optional(),
-  version: z.string().min(1),
-});
 const RERUN_GRACE_MS = 1_800_000;
-const ReleasePauseMarkerSchema = z.object({
-  notifiedAttempt: z.number().optional(),
-  version: z.string().min(1),
-});
-const PromotionPhaseSchema = z.object({
-  phase: z.enum([
-    "idle",
-    "approval",
-    "hosted",
-    "local",
-    "repairing",
-    "escalated",
-  ]),
-});
-
-type PendingRelease = z.infer<typeof PendingReleaseSchema>;
-type PauseStatus = "already-paused" | "paused";
 
 interface ReleaseIo {
   common: string;
@@ -135,69 +116,6 @@ interface ResumeResult {
   version: string;
 }
 
-const releaseDirOf = (common: string): string => join(common, RELEASE_DIR_NAME);
-const pendingPathOf = (common: string): string =>
-  join(releaseDirOf(common), PENDING_FILE);
-const promotionPausedPathOf = (common: string): string =>
-  join(common, PROMOTION_PAUSED_FILE);
-const releasePauseMarkerPathOf = (common: string): string =>
-  join(releaseDirOf(common), RELEASE_PAUSE_MARKER);
-
-const assertReleaseReady = async (io: ReleaseIo): Promise<void> => {
-  const { cwd, common } = io;
-  if (gitOut(cwd, ["status", "--porcelain"]) !== "") {
-    throw new Error("Release requires a clean working tree");
-  }
-
-  if (
-    await Bun.file(join(common, "life-publication-production.json")).exists()
-  ) {
-    throw new Error("Production write needs reconciliation before release");
-  }
-  const file = Bun.file(join(common, PROMOTION_STATE_FILE));
-  if (
-    (await file.exists()) &&
-    !PromotionPhaseSchema.safeParse(await file.json()).success
-  ) {
-    throw new Error("a promotion is running, try again after it lands");
-  }
-};
-
-const readPending = async (
-  common: string
-): Promise<PendingRelease | undefined> => {
-  const file = Bun.file(pendingPathOf(common));
-  if (!(await file.exists())) {
-    return undefined;
-  }
-  const parsed = PendingReleaseSchema.safeParse(await file.json());
-  if (!parsed.success) {
-    throw new Error("Pending release state is corrupted");
-  }
-  return parsed.data;
-};
-
-const writePending = async (
-  common: string,
-  state: PendingRelease
-): Promise<void> => {
-  await mkdir(releaseDirOf(common), { recursive: true });
-  const path = pendingPathOf(common);
-  await writeFile(
-    `${path}.tmp`,
-    `${JSON.stringify(state, undefined, JSON_INDENT)}\n`
-  );
-  await rename(`${path}.tmp`, path);
-};
-
-const clearAwaitingTestFlight = async (
-  common: string,
-  pending: PendingRelease
-): Promise<void> => {
-  const { awaitingTestFlight: _cleared, ...rest } = pending;
-  await writePending(common, rest);
-};
-
 const triggerPublishedTestFlight = async (
   io: Pick<ReleaseIo, "common" | "mail" | "onPublished">,
   pending: PendingRelease,
@@ -223,53 +141,6 @@ const triggerPublishedTestFlight = async (
     );
   }
   await clearAwaitingTestFlight(io.common, pending);
-};
-
-const readReleasePauseMarker = async (
-  common: string
-): Promise<z.infer<typeof ReleasePauseMarkerSchema> | undefined> => {
-  const file = Bun.file(releasePauseMarkerPathOf(common));
-  if (!(await file.exists())) {
-    return undefined;
-  }
-  try {
-    const parsed = ReleasePauseMarkerSchema.safeParse(
-      JSON.parse(await file.text())
-    );
-    return parsed.success ? parsed.data : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-const writeReleasePauseMarker = async (
-  common: string,
-  marker: z.infer<typeof ReleasePauseMarkerSchema>
-): Promise<void> => {
-  const path = releasePauseMarkerPathOf(common);
-  await writeFile(`${path}.tmp`, JSON.stringify(marker));
-  await rename(`${path}.tmp`, path);
-};
-
-const clearReleasePause = async (common: string): Promise<void> => {
-  await rm(promotionPausedPathOf(common), { force: true });
-  await rm(releasePauseMarkerPathOf(common), { force: true });
-};
-
-/** Pauses promotion before pushing a tag, without claiming an owner-set pause. */
-const pausePromotionForRelease = async (
-  common: string,
-  version: string
-): Promise<PauseStatus> => {
-  const pausedPath = promotionPausedPathOf(common);
-  const existingMarker = await readReleasePauseMarker(common);
-  if (await Bun.file(pausedPath).exists()) {
-    return existingMarker?.version === version ? "paused" : "already-paused";
-  }
-  await mkdir(releaseDirOf(common), { recursive: true });
-  await writeFile(pausedPath, "");
-  await writeReleasePauseMarker(common, { version });
-  return "paused";
 };
 
 const assertNoOutstandingRelease = async (
@@ -298,7 +169,7 @@ const assertNoOutstandingRelease = async (
 const handleUnpublishedRun = async (
   io: Pick<ReleaseIo, "common" | "mail" | "now">,
   args: {
-    activeMarker: z.infer<typeof ReleasePauseMarkerSchema> | undefined;
+    activeMarker: ReleasePauseMarker | undefined;
     run: ReleaseWorkflowRun;
     version: string;
   }
@@ -337,7 +208,7 @@ const readPublicationWatch = async (
   common: string
 ): Promise<
   | {
-      activeMarker: z.infer<typeof ReleasePauseMarkerSchema> | undefined;
+      activeMarker: ReleasePauseMarker | undefined;
       awaitingTf: PendingRelease | undefined;
       version: string;
     }
