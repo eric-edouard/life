@@ -186,24 +186,28 @@ function parseNum(v: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/**
- * Evaluates recent wake-word performance against the active model's frozen baseline using
- * confirmed on-device coverage windows and settled, speaker-resolved Pendant transcripts.
- */
-export function assessWakeDrift(
-  db: Db,
-  config: WakeModelConfig
-): WakeDriftAssessment {
-  const now = clock();
-  const activeSha = activeWakeModelSha(config);
-  const threshold = effectiveWakeThreshold(config);
-  const baseline = readWakeManifestBaseline(config);
+interface SettledTurn {
+  endMs: number;
+  isAnyWake: boolean;
+  isExplicitWake: boolean;
+  isOwner: boolean;
+  isUnnamed: boolean;
+  jobId: string;
+  startMs: number;
+}
 
-  const empty = (
-    status: WakeDriftStatus["status"],
-    reason: string,
-    phoneModelSha: string | null = null
-  ): WakeDriftAssessment => ({
+type SettledJob = ReturnType<typeof settledCompletedJobs>[number];
+
+function emptyAssessmentOf(
+  activeSha: string | null,
+  threshold: number,
+  baseline: WakeModelBaseline,
+  now: Date,
+  status: WakeDriftStatus["status"],
+  reason: string,
+  phoneModelSha: string | null = null
+): WakeDriftAssessment {
+  return {
     examples: { fn: [], fp: [], tp: [] },
     status: {
       activeModelSha: activeSha,
@@ -226,18 +230,18 @@ export function assessWakeDrift(
         uncovered: 0,
       },
     },
-  });
+  };
+}
 
-  if (activeSha === null || activeSha === "") {
-    return empty(
-      "no_model",
-      "No active wake-word model is installed on this host."
-    );
-  }
+function isMatchingThreshold(thr: number | null, threshold: number): boolean {
+  return thr === null || Math.abs(thr - threshold) <= THRESHOLD_TOLERANCE;
+}
 
-  // Pull recent detector telemetry events (newest first, capped to keep scans bounded).
-  const telemetry = wakeShadowEvents(db, 2000);
-
+function collectTelemetryEvidence(
+  telemetry: ReturnType<typeof wakeShadowEvents>,
+  activeSha: string,
+  threshold: number
+) {
   let phoneModelSha: string | null = null;
   let telemetryMinMs = Number.POSITIVE_INFINITY;
   let telemetryMaxMs = Number.NEGATIVE_INFINITY;
@@ -255,42 +259,49 @@ export function assessWakeDrift(
     if (sha !== activeSha) {
       continue;
     }
-    if (row.name === "hey_life.shadow.health") {
-      const dropped = parseNum(f.dropped) ?? 0;
-      const startMs = parseNum(f.start_ms);
-      const endMs = parseNum(f.end_ms);
-      const thr = parseNum(f.threshold);
-      if (thr !== null && Math.abs(thr - threshold) > THRESHOLD_TOLERANCE) {
-        continue;
+    const startMs = parseNum(f.start_ms);
+    const endMs = parseNum(f.end_ms);
+    const thr = parseNum(f.threshold);
+    if (!isMatchingThreshold(thr, threshold)) {
+      continue;
+    }
+    if (
+      row.name === "hey_life.shadow.health" &&
+      startMs !== null &&
+      endMs !== null &&
+      endMs > startMs
+    ) {
+      telemetryMinMs = Math.min(telemetryMinMs, startMs);
+      telemetryMaxMs = Math.max(telemetryMaxMs, endMs);
+      if ((parseNum(f.dropped) ?? 0) === 0) {
+        rawCoverage.push({ endMs, startMs });
       }
-      if (startMs !== null && endMs !== null && endMs > startMs) {
-        telemetryMinMs = Math.min(telemetryMinMs, startMs);
-        telemetryMaxMs = Math.max(telemetryMaxMs, endMs);
-        if (dropped === 0) {
-          rawCoverage.push({ endMs, startMs });
-        }
-      }
-    } else if (row.name === "hey_life.shadow.candidate") {
-      const startMs = parseNum(f.start_ms);
-      const endMs = parseNum(f.end_ms);
-      const score = parseNum(f.score) ?? 0;
-      const thr = parseNum(f.threshold);
-      if (thr !== null && Math.abs(thr - threshold) > THRESHOLD_TOLERANCE) {
-        continue;
-      }
-      if (startMs !== null && endMs !== null && endMs >= startMs) {
-        rawCandidates.push({
-          endMs,
-          score,
-          sha,
-          startMs,
-          threshold: thr ?? threshold,
-        });
-      }
+    } else if (
+      row.name === "hey_life.shadow.candidate" &&
+      startMs !== null &&
+      endMs !== null &&
+      endMs >= startMs
+    ) {
+      rawCandidates.push({
+        endMs,
+        score: parseNum(f.score) ?? 0,
+        sha,
+        startMs,
+        threshold: thr ?? threshold,
+      });
     }
   }
 
-  // Keep only the most recent WINDOW_HOURS of zero-drop coverage.
+  return {
+    phoneModelSha,
+    rawCandidates,
+    rawCoverage,
+    telemetryMaxMs,
+    telemetryMinMs,
+  };
+}
+
+function recentCoverageWindowOf(rawCoverage: CoverageInterval[]) {
   const allCoverage = mergeIntervals(rawCoverage);
   const windowCoverage: CoverageInterval[] = [];
   let coveredMs = 0;
@@ -315,52 +326,17 @@ export function assessWakeDrift(
     }
   }
   windowCoverage.reverse();
+  return { coveredMs, windowCoverage };
+}
 
-  const firstCoverage = windowCoverage[0];
-  const lastCoverage = windowCoverage.at(-1);
-  if (!(firstCoverage && lastCoverage)) {
-    return empty(
-      "collecting",
-      "Waiting for zero-drop coverage telemetry from the active model.",
-      phoneModelSha
-    );
-  }
-
-  const windowStartMs = firstCoverage.startMs;
-  const windowEndMs = lastCoverage.endMs;
-  const queryStartMs = Math.min(windowStartMs, telemetryMinMs);
-  const queryEndMs = Math.max(windowEndMs, telemetryMaxMs);
-  const settledCutoff = new Date(now.getTime() - SETTLE_MS);
-
-  // Load settled completed jobs overlapping the telemetry/coverage span.
-  const settledJobs = settledCompletedJobs(
-    db,
-    settledCutoff,
-    new Date(queryStartMs - MATCH_TOLERANCE_MS),
-    new Date(queryEndMs + MATCH_TOLERANCE_MS)
-  );
-
-  const jobById = new Map(settledJobs.map((j) => [j.id, j]));
-  const jobIds = settledJobs.map((j) => j.id);
-
+function readSettledTurns(
+  db: Db,
+  jobIds: string[],
+  quiet: ReturnType<typeof quietIn>
+): SettledTurn[] {
   const ownerPersonId = feedOwner(db)?.id ?? null;
   const jobTurns = jobIds.length > 0 ? turnsOfJobs(db, jobIds) : [];
-
   const byJob = assignmentsByJob(db, jobIds);
-  const quiet = quietIn(db, [
-    queryStartMs - MATCH_TOLERANCE_MS,
-    queryEndMs + MATCH_TOLERANCE_MS,
-  ]);
-
-  interface SettledTurn {
-    endMs: number;
-    isAnyWake: boolean;
-    isExplicitWake: boolean;
-    isOwner: boolean;
-    isUnnamed: boolean;
-    jobId: string;
-    startMs: number;
-  }
 
   const settledTurns: SettledTurn[] = [];
   for (const t of jobTurns) {
@@ -371,48 +347,24 @@ export function assessWakeDrift(
       continue;
     }
     const person = personOf(speaker);
-    const isOwner = ownerPersonId !== null && person?.id === ownerPersonId;
-    const isUnnamed = person === null;
     settledTurns.push({
       endMs: t.endAt.getTime(),
       isAnyWake: ANY_WAKE_RE.test(text),
       isExplicitWake: EXPLICIT_WAKE_RE.test(text),
-      isOwner,
-      isUnnamed,
+      isOwner: ownerPersonId !== null && person?.id === ownerPersonId,
+      isUnnamed: person === null,
       jobId: t.jobId,
       startMs: t.startAt.getTime(),
     });
   }
+  return settledTurns;
+}
 
-  // Filter candidates to those inside our coverage window and older than SETTLE_MS.
-  const candidates = rawCandidates
-    .filter(
-      (c) =>
-        c.endMs <= settledCutoff.getTime() &&
-        c.startMs >= windowStartMs - MATCH_TOLERANCE_MS &&
-        c.endMs <= windowEndMs + MATCH_TOLERANCE_MS &&
-        (isCovered(windowCoverage, c.startMs) ||
-          isCovered(windowCoverage, c.endMs))
-    )
-    .sort((a, b) => a.startMs - b.startMs);
-
-  // Build owner greeting events (newest WINDOW_POSITIVES covered ones).
-  const ownerGreetings = settledTurns
-    .filter((t) => t.isOwner && t.isAnyWake)
-    .sort((a, b) => a.startMs - b.startMs);
-
-  const coveredOwnerGreetings: SettledTurn[] = [];
-  let uncovered = 0;
-  for (const g of ownerGreetings) {
-    if (isCovered(windowCoverage, g.startMs)) {
-      coveredOwnerGreetings.push(g);
-    } else if (g.isExplicitWake) {
-      uncovered += 1;
-    }
-  }
-  const recentOwnerGreetings = coveredOwnerGreetings.slice(-WINDOW_POSITIVES);
-
-  // Greedy 1-to-1 matching by smallest timestamp distance within MATCH_TOLERANCE_MS.
+function matchGreetingsAndCandidates(
+  recentOwnerGreetings: SettledTurn[],
+  candidates: CandidateEvidence[],
+  jobById: Map<string, SettledJob>
+) {
   const pairs: { cIdx: number; dist: number; g: SettledTurn; gIdx: number }[] =
     [];
   for (const [gIdx, g] of recentOwnerGreetings.entries()) {
@@ -434,10 +386,6 @@ export function assessWakeDrift(
   const matchedGreeting = new Set<number>();
   const matchedCandidate = new Set<number>();
   const tpExamples: ClassifiedExample[] = [];
-  const fnExamples: ClassifiedExample[] = [];
-  const fpExamples: ClassifiedExample[] = [];
-  let ambiguous = 0;
-
   for (const p of pairs) {
     if (matchedGreeting.has(p.gIdx) || matchedCandidate.has(p.cIdx)) {
       continue;
@@ -456,6 +404,8 @@ export function assessWakeDrift(
     });
   }
 
+  const fnExamples: ClassifiedExample[] = [];
+  let ambiguous = 0;
   // Unmatched covered owner greetings -> FN only when explicit "Hey Life".
   for (const [gIdx, g] of recentOwnerGreetings.entries()) {
     if (matchedGreeting.has(gIdx)) {
@@ -476,9 +426,20 @@ export function assessWakeDrift(
     });
   }
 
-  // Helper: check if any quiet range overlaps [startMs, endMs].
+  return { ambiguous, fnExamples, matchedCandidate, tpExamples };
+}
+
+function classifyFalseAlarms(
+  candidates: CandidateEvidence[],
+  matchedCandidate: Set<number>,
+  settledJobs: SettledJob[],
+  settledTurns: SettledTurn[],
+  quiet: ReturnType<typeof quietIn>
+) {
   const overlapsQuiet = (startMs: number, endMs: number) =>
     quiet.some(([qStart, qEnd]) => qStart < endMs && qEnd > startMs);
+  const fpExamples: ClassifiedExample[] = [];
+  let ambiguous = 0;
 
   // Unmatched candidates -> FP only when covered by a settled job, not quiet, and no unnamed/wake turn nearby.
   for (const [cIdx, c] of candidates.entries()) {
@@ -492,26 +453,17 @@ export function assessWakeDrift(
         j.captureStart.getTime() <= c.endMs &&
         j.captureEnd.getTime() >= c.startMs
     );
-    if (!coveringJob) {
-      ambiguous += 1;
-      continue;
-    }
-    if (
-      overlapsQuiet(
-        c.startMs - MATCH_TOLERANCE_MS,
-        c.endMs + MATCH_TOLERANCE_MS
-      )
-    ) {
-      ambiguous += 1;
-      continue;
-    }
-    const nearbyTurns = settledTurns.filter(
+    const isQuiet = overlapsQuiet(
+      c.startMs - MATCH_TOLERANCE_MS,
+      c.endMs + MATCH_TOLERANCE_MS
+    );
+    const hasAmbiguity = settledTurns.some(
       (t) =>
         t.endMs >= c.startMs - MATCH_TOLERANCE_MS &&
-        t.startMs <= c.endMs + MATCH_TOLERANCE_MS
+        t.startMs <= c.endMs + MATCH_TOLERANCE_MS &&
+        (t.isUnnamed || t.isAnyWake)
     );
-    const hasAmbiguity = nearbyTurns.some((t) => t.isUnnamed || t.isAnyWake);
-    if (hasAmbiguity) {
+    if (!coveringJob || isQuiet || hasAmbiguity) {
       ambiguous += 1;
       continue;
     }
@@ -525,9 +477,186 @@ export function assessWakeDrift(
     });
   }
 
-  const tp = tpExamples.length;
-  const fn = fnExamples.length;
-  const fp = fpExamples.length;
+  return { ambiguous, fpExamples };
+}
+
+function driftVerdictOf(metrics: {
+  baseline: WakeModelBaseline;
+  coveredHours: number;
+  faLowerBound: number | null;
+  faPerHour: number | null;
+  fn: number;
+  fp: number;
+  positives: number;
+  recall: number | null;
+  recallUpperBound: number | null;
+  tp: number;
+}): { reason: string; status: WakeDriftStatus["status"] } {
+  const {
+    baseline,
+    coveredHours,
+    faLowerBound,
+    faPerHour,
+    fn,
+    fp,
+    positives,
+    recall,
+    recallUpperBound,
+    tp,
+  } = metrics;
+  const recallDrifted =
+    positives >= MIN_POSITIVES &&
+    fn >= MIN_FN_FOR_DRIFT &&
+    recallUpperBound !== null &&
+    recallUpperBound < baseline.recall - 0.05;
+  const faDrifted =
+    coveredHours >= MIN_COVERED_HOURS &&
+    fp >= MIN_FP_FOR_DRIFT &&
+    faLowerBound !== null &&
+    faLowerBound > baseline.faPerHour * 1.5;
+
+  if (recallDrifted && faDrifted) {
+    return {
+      reason: `Recall (${recall}) and false alarms (${faPerHour}/h) both drifted past baseline.`,
+      status: "drifted",
+    };
+  }
+  if (recallDrifted) {
+    return {
+      reason: `Recall (${tp}/${positives}, 90% UB ${recallUpperBound.toFixed(2)}) drifted below baseline (${baseline.recall}).`,
+      status: "drifted",
+    };
+  }
+  if (faDrifted) {
+    return {
+      reason: `False alarms (${fp} in ${coveredHours}h, 90% LB ${faLowerBound.toFixed(2)}/h) drifted above baseline (${baseline.faPerHour}/h).`,
+      status: "drifted",
+    };
+  }
+  if (positives < MIN_POSITIVES && coveredHours < MIN_COVERED_HOURS) {
+    return {
+      reason: `Collecting evidence (${positives}/${MIN_POSITIVES} covered greetings, ${coveredHours}/${MIN_COVERED_HOURS}h covered).`,
+      status: "collecting",
+    };
+  }
+  return {
+    reason: `Within baseline (${tp}/${positives} recall, ${fp} FAs in ${coveredHours}h).`,
+    status: "healthy",
+  };
+}
+
+/**
+ * Evaluates recent wake-word performance against the active model's frozen baseline using
+ * confirmed on-device coverage windows and settled, speaker-resolved Pendant transcripts.
+ */
+export function assessWakeDrift(
+  db: Db,
+  config: WakeModelConfig
+): WakeDriftAssessment {
+  const now = clock();
+  const activeSha = activeWakeModelSha(config);
+  const threshold = effectiveWakeThreshold(config);
+  const baseline = readWakeManifestBaseline(config);
+
+  if (activeSha === null || activeSha === "") {
+    return emptyAssessmentOf(
+      activeSha,
+      threshold,
+      baseline,
+      now,
+      "no_model",
+      "No active wake-word model is installed on this host."
+    );
+  }
+
+  const {
+    phoneModelSha,
+    rawCandidates,
+    rawCoverage,
+    telemetryMaxMs,
+    telemetryMinMs,
+  } = collectTelemetryEvidence(
+    wakeShadowEvents(db, 2000),
+    activeSha,
+    threshold
+  );
+  const { coveredMs, windowCoverage } = recentCoverageWindowOf(rawCoverage);
+
+  const firstCoverage = windowCoverage[0];
+  const lastCoverage = windowCoverage.at(-1);
+  if (!(firstCoverage && lastCoverage)) {
+    return emptyAssessmentOf(
+      activeSha,
+      threshold,
+      baseline,
+      now,
+      "collecting",
+      "Waiting for zero-drop coverage telemetry from the active model.",
+      phoneModelSha
+    );
+  }
+
+  const windowStartMs = firstCoverage.startMs;
+  const windowEndMs = lastCoverage.endMs;
+  const queryStartMs = Math.min(windowStartMs, telemetryMinMs);
+  const queryEndMs = Math.max(windowEndMs, telemetryMaxMs);
+  const settledCutoff = new Date(now.getTime() - SETTLE_MS);
+
+  const settledJobs = settledCompletedJobs(
+    db,
+    settledCutoff,
+    new Date(queryStartMs - MATCH_TOLERANCE_MS),
+    new Date(queryEndMs + MATCH_TOLERANCE_MS)
+  );
+  const jobById = new Map(settledJobs.map((j) => [j.id, j]));
+  const quiet = quietIn(db, [
+    queryStartMs - MATCH_TOLERANCE_MS,
+    queryEndMs + MATCH_TOLERANCE_MS,
+  ]);
+  const settledTurns = readSettledTurns(
+    db,
+    settledJobs.map((j) => j.id),
+    quiet
+  );
+
+  const candidates = rawCandidates
+    .filter(
+      (c) =>
+        c.endMs <= settledCutoff.getTime() &&
+        c.startMs >= windowStartMs - MATCH_TOLERANCE_MS &&
+        c.endMs <= windowEndMs + MATCH_TOLERANCE_MS &&
+        (isCovered(windowCoverage, c.startMs) ||
+          isCovered(windowCoverage, c.endMs))
+    )
+    .sort((a, b) => a.startMs - b.startMs);
+
+  const ownerGreetings = settledTurns
+    .filter((t) => t.isOwner && t.isAnyWake)
+    .sort((a, b) => a.startMs - b.startMs);
+  const coveredOwnerGreetings = ownerGreetings.filter((g) =>
+    isCovered(windowCoverage, g.startMs)
+  );
+  const uncovered = ownerGreetings.filter(
+    (g) => !isCovered(windowCoverage, g.startMs) && g.isExplicitWake
+  ).length;
+  const recentOwnerGreetings = coveredOwnerGreetings.slice(-WINDOW_POSITIVES);
+
+  const matched = matchGreetingsAndCandidates(
+    recentOwnerGreetings,
+    candidates,
+    jobById
+  );
+  const falseAlarms = classifyFalseAlarms(
+    candidates,
+    matched.matchedCandidate,
+    settledJobs,
+    settledTurns,
+    quiet
+  );
+
+  const tp = matched.tpExamples.length;
+  const fn = matched.fnExamples.length;
+  const fp = falseAlarms.fpExamples.length;
   const positives = tp + fn;
   const coveredHours = Math.round((coveredMs / 3_600_000) * 100) / 100;
   const recall =
@@ -536,40 +665,25 @@ export function assessWakeDrift(
   const faPerHour =
     coveredHours > 0 ? Math.round((fp / coveredHours) * 100) / 100 : null;
   const faLowerBound = poissonLower90(fp, coveredHours);
-
-  const recallDrifted =
-    positives >= MIN_POSITIVES &&
-    fn >= MIN_FN_FOR_DRIFT &&
-    recallUpperBound !== null &&
-    recallUpperBound < baseline.recall - 0.05;
-
-  const faDrifted =
-    coveredHours >= MIN_COVERED_HOURS &&
-    fp >= MIN_FP_FOR_DRIFT &&
-    faLowerBound !== null &&
-    faLowerBound > baseline.faPerHour * 1.5;
-
-  let status: WakeDriftStatus["status"];
-  let reason: string;
-  if (recallDrifted && faDrifted) {
-    status = "drifted";
-    reason = `Recall (${recall}) and false alarms (${faPerHour}/h) both drifted past baseline.`;
-  } else if (recallDrifted) {
-    status = "drifted";
-    reason = `Recall (${tp}/${positives}, 90% UB ${recallUpperBound.toFixed(2)}) drifted below baseline (${baseline.recall}).`;
-  } else if (faDrifted) {
-    status = "drifted";
-    reason = `False alarms (${fp} in ${coveredHours}h, 90% LB ${faLowerBound.toFixed(2)}/h) drifted above baseline (${baseline.faPerHour}/h).`;
-  } else if (positives < MIN_POSITIVES && coveredHours < MIN_COVERED_HOURS) {
-    status = "collecting";
-    reason = `Collecting evidence (${positives}/${MIN_POSITIVES} covered greetings, ${coveredHours}/${MIN_COVERED_HOURS}h covered).`;
-  } else {
-    status = "healthy";
-    reason = `Within baseline (${tp}/${positives} recall, ${fp} FAs in ${coveredHours}h).`;
-  }
+  const { reason, status } = driftVerdictOf({
+    baseline,
+    coveredHours,
+    faLowerBound,
+    faPerHour,
+    fn,
+    fp,
+    positives,
+    recall,
+    recallUpperBound,
+    tp,
+  });
 
   return {
-    examples: { fn: fnExamples, fp: fpExamples, tp: tpExamples },
+    examples: {
+      fn: matched.fnExamples,
+      fp: falseAlarms.fpExamples,
+      tp: matched.tpExamples,
+    },
     status: {
       activeModelSha: activeSha,
       baseline,
@@ -579,7 +693,7 @@ export function assessWakeDrift(
       threshold,
       updatedAt: now.toISOString(),
       window: {
-        ambiguous,
+        ambiguous: matched.ambiguous + falseAlarms.ambiguous,
         coveredHours,
         faLowerBound:
           faLowerBound === null ? null : Math.round(faLowerBound * 100) / 100,
