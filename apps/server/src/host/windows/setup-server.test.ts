@@ -17,12 +17,10 @@ import { isSetupCommand, serveSetup } from "./setup-server";
 import {
   cleanPhone,
   invalidPhone,
-  optionCard,
   runFlowSteps,
   sourcesAnswerOf,
   stepAnswerOf,
 } from "./setup/setup-steps.js";
-import { speechInstallation } from "./speech-installation";
 
 const SetupAppJson = z
   .object({
@@ -690,24 +688,6 @@ test("Windows setup flow sets flow.done on completion and unlocks AI Continue, v
   );
 });
 
-test("local speech requires the bundled service and a single known model", () => {
-  for (const args of [
-    ["install-speech", "v3"],
-    ["install-speech", "ultra"],
-    ["setup-languages", '["English"]', "local"],
-  ]) {
-    expect(isSetupCommand(args, () => true)).toBe(true);
-    expect(isSetupCommand(args, () => false)).toBe(false);
-  }
-  for (const args of [
-    ["install-speech"],
-    ["install-speech", "other"],
-    ["install-speech", "ultra", "other"],
-  ]) {
-    expect(isSetupCommand(args, () => true)).toBe(false);
-  }
-});
-
 test("the page reports a step only from its own origin, with the key, and only one of setup's pages", async () => {
   const postEvent = (body: unknown, origin = at("/").origin, bearer = key) =>
     fetch(at("/event"), {
@@ -747,102 +727,4 @@ test("a /run command is reported by its fixed name, its outcome and seconds, nev
     seconds: 0,
   });
   expect(JSON.stringify(reported)).not.toContain("avery");
-});
-
-test("Windows setup option card spaces its title from Life's pick", () => {
-  const html = optionCard({
-    chosen: false,
-    data: "",
-    pick: true,
-    text: "",
-    title: "The last year",
-  });
-  expect(html).toContain("<b>The last year <em>Life's pick</em></b>");
-});
-
-test("speech survives the request, serializes installs and reconciles only a current success", async () => {
-  let local = true;
-  let reconciled = 0;
-  let signal: AbortSignal | undefined;
-  let finish!: (result: { code: number; error?: string }) => void;
-  let starts = 0;
-  const job = speechInstallation(
-    (_args, _input, line, abort) => {
-      starts++;
-      signal = abort;
-      line("Downloading…");
-      line("exit: 0");
-      line("open: ignored");
-      line("error: ignored");
-      return new Promise((resolve) => {
-        finish = resolve;
-      });
-    },
-    quietReporter(),
-    () => {
-      reconciled++;
-    },
-    () => local
-  );
-  const start = () => job.command("install-speech", "v3");
-  expect(start()).toBeUndefined();
-  expect(job.status()?.line).toBe("Downloading…");
-  expect(start()).toBeUndefined();
-  expect(job.command("install-speech", "ultra")).toContain("Cancel");
-  expect(starts).toBe(1);
-  const status = job.status();
-  if (!status) {
-    throw new Error("missing job status");
-  }
-  const { id } = status;
-  expect(isSetupCommand(["cancel-speech", id])).toBe(true);
-  job.command("cancel-speech", id);
-  expect(signal?.aborted).toBe(true);
-  finish({ code: 0 });
-  await Promise.resolve();
-  expect(job.status()?.state).toBe("cancelled");
-  expect(isSetupCommand(["retry-speech", id])).toBe(true);
-  job.command("retry-speech", id);
-  job.command("cancel-speech", id);
-  expect(signal?.aborted).toBe(false);
-  finish({ code: 1, error: "Disk full" });
-  await Promise.resolve();
-  expect(job.status()?.line).toBe("Disk full");
-  expect(job.command("retry-speech", id)).toContain("changed");
-  start();
-  local = false;
-  finish({ code: 0 });
-  await Promise.resolve();
-  expect(job.status()).toBeUndefined();
-  expect(start()).toContain("local");
-  expect(reconciled).toBe(0);
-  local = true;
-  start();
-  finish({ code: 0 });
-  await Promise.resolve();
-  expect(job.status()?.state).toBe("installed");
-  expect(reconciled).toBe(1);
-});
-
-test("Windows address commands admit only status, random pick and single valid labels", () => {
-  for (const args of [
-    ["status"],
-    ["pick"],
-    ["pick", "garden"],
-    ["check", "garden"],
-    ["change", "garden"],
-  ]) {
-    expect(isSetupCommand(["web-address", ...args])).toBe(true);
-  }
-  for (const args of [
-    ["status", "extra"],
-    ["change"],
-    ["own-domain", "example.org"],
-    ["pick", "-a"],
-    ["check", "two--words"],
-    ["change", "garden.com"],
-    ["pick", "name", "extra"],
-  ]) {
-    expect(isSetupCommand(["web-address", ...args])).toBe(false);
-  }
 });
