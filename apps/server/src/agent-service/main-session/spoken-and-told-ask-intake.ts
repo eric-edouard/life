@@ -45,7 +45,6 @@ import {
   askEntryOf,
   endEntryWith,
   openEntry,
-  saidAtOf,
   tappedEntryHolding,
 } from "./thread-entries";
 import {
@@ -152,15 +151,12 @@ const isOvertakenEnd = (a: LedgerEntry) =>
 const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
   a.after.trigger === "press"
     ? undefined
-    : tappedEntryHolding(
-        db,
-        saidAtOf({
-          saidAt: a.instruction?.at ?? a.at,
-          ...(typeof a.after.wakeStart === "string" && {
-            wakeStart: a.after.wakeStart,
-          }),
-        })
-      );
+    : tappedEntryHolding(db, {
+        saidAt: a.instruction?.at ?? a.at,
+        ...(typeof a.after.wakeStart === "string" && {
+          wakeStart: a.after.wakeStart,
+        }),
+      });
 
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
 const spokenOf = (a: LedgerEntry) => {
@@ -375,8 +371,9 @@ export async function receiveSpokenAndForwardedOwnerAsks(
           ? droppedOf(db, a)
           : undefined;
       if (dropped) {
-        // Told once, as the tick drops it: spoken health owes it no entry.
+        // Told once, as the tick drops it: spoken health owes it no entry. Dropped is settled.
         log("spoken.dropped", { askId: a.id, ...dropped });
+        return false;
       }
       return !isSettled(db, a);
     }

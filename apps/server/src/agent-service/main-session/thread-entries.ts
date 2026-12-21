@@ -53,15 +53,27 @@ const storedAt = (ms: number) => new Date(ms).toISOString();
 const isInTappedSpan = (saidAt: number, start: number, sentAt: number) =>
   start - WAKE_TOLERANCE_MS <= saidAt && saidAt <= sentAt;
 
+/**
+ * Whether two wake starts (ms) are the same "Hey Life": both stamped by his phone, so this needs no clock of Life's
+ * to agree with it, and it holds before the span is read.
+ */
+const isSameWake = (a: number, b: number) =>
+  Math.abs(a - b) <= WAKE_TOLERANCE_MS;
+
 /** When his tap went: when he tapped (`wake_sent_at`), never after Life got it. */
 const tapSentAtOf = (e: { askedAt: string; sentAt: string | null }) =>
   Math.min(Date.parse(e.sentAt ?? e.askedAt), Date.parse(e.askedAt));
 
 /**
- * The entry his tap sent from the "Hey Life" bubble whose span holds speech said at `saidAt` (ms), if any. A deleted
- * one counts: what he deleted never runs again from the pendant. Only taps of the last `WAKE_ASK_WITHIN_MS` are read.
+ * The entry his tap sent from the "Hey Life" bubble that holds pendant speech `said` (its first turn's instant and
+ * matched wake's start, `saidAtOf`), if any: its own wake, else its span. A deleted one counts: what he deleted never
+ * runs again from the pendant. Only taps of the last `WAKE_ASK_WITHIN_MS` are read.
  */
-export function tappedEntryHolding(db: AgentService["db"], saidAt: number) {
+export function tappedEntryHolding(
+  db: AgentService["db"],
+  said: { saidAt: string; wakeStart?: string }
+) {
+  const saidAt = saidAtOf(said);
   if (!Number.isFinite(saidAt)) {
     return undefined;
   }
@@ -73,15 +85,18 @@ export function tappedEntryHolding(db: AgentService["db"], saidAt: number) {
       "select id, wake_start as wakeStart, wake_sent_at as sentAt, asked_at as askedAt from thread_entry where wake_start is not null and asked_at >= ?"
     )
     .all(storedAt(saidAt - WAKE_ASK_WITHIN_MS))
-    .find((e) =>
-      isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
+    .find(
+      (e) =>
+        (said.wakeStart !== undefined &&
+          isSameWake(Date.parse(said.wakeStart), Date.parse(e.wakeStart))) ||
+        isInTappedSpan(saidAt, Date.parse(e.wakeStart), tapSentAtOf(e))
     )?.id;
 }
 
 /**
  * The entry that already holds his tap on the wake that started at `wakeStart`, tapped at `sentAt` (ISO): an earlier
- * tap on that wake (deleted included), or a pendant ask (never a press) said in that tap's span, whatever wake it
- * matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake.
+ * tap on that wake (deleted included), or a pendant ask (never a press) of that same wake, or said in that tap's span
+ * whatever wake it matched or none, asked within `WAKE_ASK_WITHIN_MS` of the wake.
  */
 export function wakeEntryOf(
   db: AgentService["db"],
@@ -118,7 +133,9 @@ export function wakeEntryOf(
     return (
       a !== undefined &&
       !a.isPress &&
-      isInTappedSpan(saidAtOf(a), start, tappedAt)
+      ((a.wakeStart !== undefined &&
+        isSameWake(Date.parse(a.wakeStart), start)) ||
+        isInTappedSpan(saidAtOf(a), start, tappedAt))
     );
   })?.id;
 }

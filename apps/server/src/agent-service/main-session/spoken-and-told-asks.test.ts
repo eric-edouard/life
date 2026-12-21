@@ -1573,6 +1573,25 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     }
   });
 
+  test("the pendant's ask of the tapped wake holds by its wake alone, even with Life's clock 10 s behind his phone's", async () => {
+    // His phone stamped the wake 2 s and the tap 10 s ahead of Life's clock: the span (wake to the tap, never after
+    // Life got it) closes before the wake starts, so only the same wake can hold it.
+    const t = await tapped(-2000, -10_000);
+    try {
+      const later = pendantAsk(
+        "add test oat milk and bread",
+        -3000,
+        t.wakeStart
+      );
+      await t.receive();
+      await settle();
+      expect(t.entryOf(later)).toBeNull();
+      expect(t.s.fake.said).toHaveLength(1);
+    } finally {
+      t.restore();
+    }
+  });
+
   test("an ask of a second wake in the same phone ask, and one with no wake mark, said before the tap, open nothing", async () => {
     const t = await tapped();
     try {

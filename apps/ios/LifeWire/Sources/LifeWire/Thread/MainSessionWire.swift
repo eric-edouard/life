@@ -130,6 +130,8 @@ public enum MainSessionAct: Equatable, Sendable {
 public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
     case agentServiceOff = "agent_service_off", agentServiceUnreachable = "agent_service_unreachable"
     case interrupted, blocked, unknown
+    /// His tap on a "Hey Life" bubble's Send for a wake Life already has an entry for (an earlier tap, or the spoken ask).
+    case wakeAlreadyAsked = "wake_already_asked"
 }
 
 /// The call's end: Life's thread entry and Markdown, or why it failed.
