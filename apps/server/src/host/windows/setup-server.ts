@@ -45,7 +45,6 @@ import { importWhatsappUpload } from "./whatsapp-import";
 import type { whatsappLive } from "./whatsapp-live";
 
 import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
-import setupComponentsCss from "./setup/setup-components.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
@@ -78,10 +77,6 @@ const STATIC: Record<string, { file: string; type: string }> = {
   "/setup-agents.js": {
     file: setupAgentsJs,
     type: "text/javascript; charset=utf-8",
-  },
-  "/setup-components.css": {
-    file: setupComponentsCss,
-    type: "text/css; charset=utf-8",
   },
   "/setup-whatsapp.js": {
     file: setupWhatsappJs,

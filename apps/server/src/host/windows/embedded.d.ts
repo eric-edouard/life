@@ -16,11 +16,6 @@ declare module "*/setup.css" {
   export default path;
 }
 
-declare module "*/setup-components.css" {
-  const path: string;
-  export default path;
-}
-
 declare module "*/tokens.css" {
   const path: string;
   export default path;
