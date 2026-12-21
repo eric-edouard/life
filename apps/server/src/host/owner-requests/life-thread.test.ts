@@ -39,7 +39,6 @@ import { shownCardOf } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { RUN_FAILURE } from "../../wire/main-session-wire";
 import { ask as recordAsk, GAP_MS, readAskForRef } from "./asks";
 import {
   itemStateOf,
@@ -341,6 +340,7 @@ it("a correction to an entry's event zone refreshes the thread version", async (
 });
 
 it("the phone can continue a failed diagnostic ask from history", async () => {
+  const { RUN_FAILURE } = await import("../../wire/main-session-wire");
   entry("Check recording settings", []);
   db.run("update thread_entry set answer = null, error = ?", [
     RUN_FAILURE.stream,

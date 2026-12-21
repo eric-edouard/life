@@ -3,6 +3,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import Glance
 import Synchronization
 import Testing
 import Wire
@@ -246,14 +247,16 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
 @MainActor @Test func anInterruptedAskIsContinuedAndNeverSentAgain() async throws {
     let life = FakeLife()
     let thread = LifeThread(api: life)
-    life.asked = { _ in #"{"kind":"error","entry":4,"what":"I couldn't finish that.","code":"interrupted"}"# }
+    life.asked = { _ in #"{"kind":"error","entry":4,"what":"Interrupted","code":"interrupted"}"# }
     let cut = try #require(thread.ask("Compare the two offers", screen: MainSessionScreen()))
     try await until { thread.entries.first?.phase == .failed }
     let first = try #require(life.askedRequests.withLock { $0.first })
     #expect(thread.entries.first?.isInterrupted == true)
     let failed =
         #"{"id":4,"at":"2026-03-01T10:00:00Z","words":"Compare the two offers","error":"Interrupted","canContinue":true,"handed":[{"kind":"research","running":false}],"refs":[],"reactions":[]}"#
-    thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(failed.utf8))])
+    let ended = try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(failed.utf8))
+    thread.adopt([ended])
+    #expect(HeyLifeAsks.phase(of: ended) == .entryEnded(entry: 4, line: "Interrupted", canContinue: true))
     #expect(thread.entries.first?.handed?.first?.presentation == .assigned)
     thread.askAgain(cut, screen: MainSessionScreen())
     #expect(thread.entries.map(\.phase) == [.failed])
