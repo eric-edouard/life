@@ -50,7 +50,7 @@ import {
   withMatters,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { readAgentTurnContext } from "./agent-packet";
+import { readAgentTurnContext, rulesOf } from "./agent-packet";
 import { openAssignment, register } from "./assignment-writes";
 
 // An agent on a matter is handed its projects' context. Made-up people, chats, projects and matters.
@@ -532,4 +532,12 @@ describe("content as data", () => {
       `his words ${words} are not outside every data block`,
     ]);
   });
+});
+
+test("only workers name the work above the composer", () => {
+  for (const role of [null, "main"] as const) {
+    expect(
+      rulesOf({ brief: "", id: "fixture", role }, true).includes("<subject>")
+    ).toBe(role === null);
+  }
 });

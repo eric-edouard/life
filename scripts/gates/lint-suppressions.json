@@ -384,9 +384,6 @@
     }
   },
   "apps/server/src/agent-service/assignments/agent-packet.ts": {
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },

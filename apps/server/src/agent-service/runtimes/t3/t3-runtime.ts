@@ -79,7 +79,7 @@ export interface T3RuntimeDeps extends T3TurnDeps {
   clearSessionFiles: () => void;
   clientOf: (endpoint: T3Endpoint) => T3Client;
   /** Keeps agent `agentId`'s open turn's task list as its run last wrote it (`recordTurnPlan`), for the phone's overview. */
-  keepTurnPlan: (agentId: string, steps: PlanStep[]) => void;
+  keepTurnPlan: (agentId: string, steps: PlanStep[] | string) => void;
   /** What the server runs for Life (its tool bridges and the guard's hooks), prepared once per server start. */
   prepare: () => Promise<T3LifeSettings>;
   /** Interval in ms to sync changed Life settings to a running idle T3 server (default 5 s). */
@@ -689,16 +689,32 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
   };
 
-  /** A worker turn's listener: keeps its task list, never failing the turn when the store can't take it. */
-  const planKeeperOf = (agentId: string) => (u: Update) => {
-    if (u.kind !== "plan") {
-      return;
-    }
-    try {
-      deps.keepTurnPlan(agentId, u.steps);
-    } catch (error) {
-      observed("turnPlan")(error);
-    }
+  /** Only the first assistant text can label this run. Keep at most a tag's worth across stream chunks. */
+  const planKeeperOf = (agentId: string) => {
+    let opening: string | undefined = "";
+    return (u: Update) => {
+      try {
+        if (u.kind === "plan") {
+          deps.keepTurnPlan(agentId, u.steps);
+        } else if (u.kind === "words" && opening !== undefined) {
+          opening = (opening + u.text.slice(0, 128)).slice(0, 128);
+          if (opening.length < 128 && !opening.includes("</subject>")) return;
+          const subject = /^\s*<subject>([^<>\p{Cc}]+)<\/subject>/u
+            .exec(opening)?.[1]
+            ?.trim();
+          opening = undefined;
+          if (
+            subject !== undefined &&
+            subject !== "" &&
+            Array.from(subject).length <= 20
+          ) {
+            deps.keepTurnPlan(agentId, subject);
+          }
+        }
+      } catch (error) {
+        observed("turnPlan")(error);
+      }
+    };
   };
 
   const byInstance = new Map<string, Runtime>();
@@ -761,7 +777,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       },
       refusal: checkRefusal,
       cancel: (ref) => stopRun(ref),
-      // A worker's turn is a talk no one follows live but for its task list: a new thread for its first, its own thread
+      // A worker's turn is a talk no one follows live but for its subject and task list: a new thread for its first, its own thread
       // after.
       send: (agent, ref, message) =>
         talk(agent, ref, message, planKeeperOf(agent.id)),

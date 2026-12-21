@@ -1,7 +1,7 @@
 {
   "const:GAP_MS": "const:ASK_JOIN_GAP_MS",
   "const:DESK_AGENT": "const:AGENT_SERVICE_ID",
-  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v17.md",
+  "prompt:prompts/desk-brief.v3.md": "prompt:prompts/agent-service-brief.v18.md",
   "prompt:prompts/first-turn.v2.md": "prompt:prompts/first-turn.v8.md",
   "prompt:prompts/main-session.v2.md": "prompt:prompts/main-session.v20.md",
   "prompt:prompts/setup-interview.v1.md": "prompt:prompts/setup-interview.v3.md",

@@ -383,7 +383,7 @@ export const recoverableAgentTurns = (
     )
     .all(JSON.stringify(cutCauses));
 
-/** A turn's task list as its run last wrote it (`recordTurnPlan`): steps done, of how many, the one it runs now; none before its first. */
+/** A turn's task list as its run last wrote it (`recordTurnPlan`): steps done, of how many, the one it runs now; before a plan, its opening subject with zero steps. */
 export const turnPlanOf = (db: Database, turnId: number) =>
   hasTable(db, "turn_plan")
     ? (db

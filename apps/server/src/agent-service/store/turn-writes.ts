@@ -307,27 +307,34 @@ export const markTurnStoppedSpending = (db: Database, turnId: number) =>
 export const recordTurnPlan = (
   db: Database,
   agentId: string,
-  steps: readonly PlanStep[],
+  steps: readonly PlanStep[] | string,
   at: string
 ) =>
-  runWrite(
-    db,
-    "insert or replace into turn_plan (turn_id, done, total, running, at) select id, ?, ?, ?, ? from turn where agent_id = ? and ended_at is null",
-    [
-      steps.filter((s) => s.status === "completed").length,
-      steps.length,
-      steps.find((s) => s.status === "running")?.text.slice(0, 160) ?? null,
-      at,
-      agentId,
-    ]
-  );
+  typeof steps === "string"
+    ? // A display subject carries no progress. Never displace a plan, even when its update came first.
+      runWrite(
+        db,
+        "insert or ignore into turn_plan (turn_id, done, total, running, at) select id, 0, 0, ?, ? from turn where agent_id = ? and ended_at is null",
+        [steps, at, agentId]
+      )
+    : runWrite(
+        db,
+        "insert or replace into turn_plan (turn_id, done, total, running, at) select id, ?, ?, ?, ? from turn where agent_id = ? and ended_at is null",
+        [
+          steps.filter((s) => s.status === "completed").length,
+          steps.length,
+          steps.find((s) => s.status === "running")?.text.slice(0, 160) ?? null,
+          at,
+          agentId,
+        ]
+      );
 
 /** `recordTurnPlan` on the agent service's own store, opened and closed for this one write. It never waits on a busy
  * store (`busy_timeout = 0`): a plan is optional, and the worker's event stream must not stall behind another writer;
  * a busy store throws at once and the next plan update writes again. */
 export const recordTurnPlanInStore = (
   agentId: string,
-  steps: readonly PlanStep[]
+  steps: readonly PlanStep[] | string
 ) => {
   withAgentServiceStore((db) => recordTurnPlanAtOnce(db, agentId, steps));
 };
@@ -336,7 +343,7 @@ export const recordTurnPlanInStore = (
 export const recordTurnPlanAtOnce = (
   db: Database,
   agentId: string,
-  steps: readonly PlanStep[]
+  steps: readonly PlanStep[] | string
 ) => {
   db.run("pragma busy_timeout = 0");
   recordTurnPlan(db, agentId, steps, clock().toISOString());

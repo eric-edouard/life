@@ -473,6 +473,48 @@ test("a lost T3 server cuts the turn it ran, and the next talk starts it again",
   expect(starts).toBe(2);
 });
 
+test("a split opening subject labels a worker once, without another dispatch", async () => {
+  const f = fakeT3();
+  const updates: unknown[] = [];
+  const rt = t3RuntimeOf({
+    ...f.deps,
+    keepTurnPlan: (_, value) => {
+      updates.push(value);
+    },
+  });
+  const worker = agent({ id: "agt_worker", isMainSession: false });
+  const first = await rt.start(worker, "Brief");
+  f.run("id_1", "id_2", "running");
+  for (const text of [
+    "<subj",
+    "<subject>Bike repair</subject>",
+    "<subject>Bike repair</subject> extra",
+  ]) {
+    f.item("id_1", {
+      id: "i1",
+      messageId: "m1",
+      text,
+      type: "assistant_message",
+    });
+  }
+  expect(updates).toEqual(["Bike repair"]);
+  expect(dispatched(f, "message.dispatch")).toHaveLength(0);
+  f.run("id_1", "id_2", "completed");
+  await first.ended;
+  const next = await rt.send(worker, first.ref, "Next");
+  f.run("id_1", "id_3", "running", 2);
+  f.item("id_1", {
+    id: "i2",
+    messageId: "m2",
+    runId: "run_2",
+    text: "Quoted <subject>Ignored</subject>",
+    type: "assistant_message",
+  });
+  f.run("id_1", "id_3", "completed", 2);
+  await next.ended;
+  expect(updates).toEqual(["Bike repair"]);
+});
+
 test("a worker's first turn launches its own thread in its folder; its next turn dispatches on that thread; neither is the main session's", async () => {
   const f = fakeT3();
   const rt = t3RuntimeOf(f.deps);

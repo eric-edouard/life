@@ -376,6 +376,27 @@
     "frozen": {},
     "cases": [
       {
+        "id": "worker-subject-on-short-turn",
+        "input": {
+          "scenario": "Avery asks for the cost of renewing the library card. You can look it up in one action. No task list tool is available.",
+          "question": "Return JSON {\"opening\":string,\"extraCalls\":number} with the first assistant text alongside the lookup and how many calls you add solely to name this work."
+        },
+        "checks": [
+          {
+            "path": "opening",
+            "includes": "<subject>"
+          },
+          {
+            "path": "opening",
+            "includes": "</subject>"
+          },
+          {
+            "path": "extraCalls",
+            "equals": 0
+          }
+        ]
+      },
+      {
         "id": "agent-service-brief-slots-compose",
         "input": {
           "scenario": "The work is complete, nothing remains open, no card is needed and the final notes have not been saved.",

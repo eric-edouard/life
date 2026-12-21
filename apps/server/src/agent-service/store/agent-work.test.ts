@@ -39,6 +39,11 @@ it("lists each worker's open turn with its task list's progress and running step
     );
   open(main, now - MIN, true);
   const first = open(worker, now - 5 * MIN, true);
+  recordTurnPlanAtOnce(db, worker, "Recipe index");
+  expect(agentWorkOf(db, now).running[0]).toMatchObject({
+    doing: "Recipe index",
+    steps: null,
+  });
   writing(db, () =>
     recordTurnPlan(
       db,
@@ -56,6 +61,7 @@ it("lists each worker's open turn with its task list's progress and running step
     recordTurnPlan(db, main, [{ status: "running", text: "x" }], iso(now))
   );
 
+  recordTurnPlanAtOnce(db, worker, "Too late");
   const before = agentWorkOf(db, now);
   expect(before.running).toHaveLength(1);
   expect(before.running[0]).toMatchObject({

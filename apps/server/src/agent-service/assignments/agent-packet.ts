@@ -49,14 +49,14 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v17.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v18.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`).
  */
 function contractOf(id: string, isOwn: boolean) {
   return briefText(
-    "agent-service-brief.v17",
-    [isOwn ? "ownLife" : "otherLife"],
+    "agent-service-brief.v18",
+    [isOwn ? "ownLife" : "otherLife", "workerSubject"],
     {
       id,
       lifeVoice: lifeVoice(),
@@ -177,7 +177,7 @@ const endingOf = ({ ending }: PacketStep) => {
 function matterLinesOf(m: PacketMatter) {
   const next = m.nextStep;
   const people = Object.entries(m.people ?? {}).flatMap(([role, list]) =>
-    (list ?? []).map(
+    list.map(
       (p) =>
         `- ${ROLE_LABELS[role as keyof typeof ROLE_LABELS]}: ${partyLineOf(p)}`
     )

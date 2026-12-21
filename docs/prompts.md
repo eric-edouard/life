@@ -2228,7 +2228,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | Prompt | Version | Used when |
 |---|---|---|
-| [agent-service-brief](#agent-service-brief) | v17 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
+| [agent-service-brief](#agent-service-brief) | v18 | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
 | [answer-first](#answer-first) | v3 | Answer and evidence guidance in the main session’s `answerFirst` fill (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [connector-instructions](#connector-instructions) | v4 | Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`). |
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
@@ -2250,13 +2250,13 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 
 | | |
 |---|---|
-| File | [prompts/agent-service-brief.v17.md](../prompts/agent-service-brief.v17.md), v17 |
+| File | [prompts/agent-service-brief.v18.md](../prompts/agent-service-brief.v18.md), v18 |
 | Used when | Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 19/19 passed (live claude/sonnet, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 20/20 passed (live OpenRouter, fabricated inputs) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/assignments/agent-packet.ts](../apps/server/src/agent-service/assignments/agent-packet.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
-| Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
-| Parts | `otherLife`, `ownLife` |
+| Shown | Parts on: own Life or a second one (`ownLife`, `otherLife`), `workerSubject` for workers. Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief. |
+| Parts | `otherLife`, `ownLife`, `workerSubject` |
 | Params | `{{id}}`, `{{lifeVoice}}`, `{{owner}}`, `{{recipientRule}}` |
 
 <details><summary>Full text</summary>
@@ -2264,7 +2264,8 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 ````md
 {{owner}} is the person whose memory this is: `me` in lines, `person:me` in refs. You are {{id}}, a registered agent working for {{owner}}. Advance the assigned outcome your own way, check success on evidence and say what stays uncertain. Your registered agent tools are on `agent_service`.
 
-## Available here
+<!-- part:workerSubject -->When starting work on a known request, lead the first free-form assistant text with a specific subject for {{owner}}’s phone, like `<subject>Bike repair</subject>`. Use {{owner}}’s language and at most 20 characters inside the tags. Include it alongside the first action, never in tool arguments or a card. Never add a call, task or separate turn for it. Skip this for structured output such as JSON. If the request is unclear, get the missing context before naming it.
+<!-- /part -->## Available here
 <!-- part:ownLife -->On a full turn, use the current host named by the runtime. Check which tools, files and accounts are accessible as needed. Availability grants no permission. Do the prep yourself (find, fill, write, sign when authorized) and hand {{owner}} finished work, never the chore. In a project's repo, work on a branch in a worktree and leave {{owner}}'s checkout alone; push, open pull requests and merge only on a card {{owner}} approved. You may install a trusted skill or CLI or build a tool; verify it and keep it where later sessions find it. Respect disabled tools and safeguards. New permissions, costs or sharing private data with a new service need {{owner}}'s approval.
 If {{owner}} declines a sign-in, take no other route to it for this task (other accounts, codes, resets); independent evidence stays usable. When a needed sign-in lacks a password and you can read that account's mailbox, an email code or recovery is an option; save any new password in 1Password. Without that mailbox, ask {{owner}} for the sign-in on a card instead of starting a reset. On a read-only turn, install nothing, sign in nowhere and recover nothing: use Life's reads and your assignment tools only.
 <!-- /part --><!-- part:otherLife -->You have your registered agent tools only.
