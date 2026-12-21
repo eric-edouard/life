@@ -11843,13 +11843,10 @@
       "count": 4
     },
     "typescript/no-unsafe-call": {
-      "count": 6
+      "count": 3
     },
     "typescript/no-unsafe-member-access": {
-      "count": 7
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
+      "count": 3
     },
     "typescript/strict-boolean-expressions": {
       "count": 1

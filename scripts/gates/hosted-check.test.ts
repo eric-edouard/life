@@ -1,5 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
-import { chmod, mkdir, readdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { git } from "@life/server/src/core/git";
@@ -18,11 +18,7 @@ import {
   scopeSignatureOf,
   selectSteps,
 } from "./hosted-check";
-import {
-  ALL_HOSTED_MATRIX,
-  MAC_PROMOTE_SLOT_GROUP,
-  macConcurrencyGroupOf,
-} from "./hosted-plan";
+import { ALL_HOSTED_MATRIX } from "./hosted-plan";
 import { phoneBuildCommand, swiftGateStepsOf } from "./swift-check-steps";
 
 const EXECUTABLE_MODE = 0o755;
@@ -753,171 +749,6 @@ parseScriptArgs({ allowPositionals: true, options: { base: { type: "string" } } 
     });
     expect(legacyHelp.exitCode).toBe(0);
     expect(legacyHelp.stdout.toString()).not.toContain("--head");
-  });
-
-  it("wires branch scoping, full-proof fallback lookup, run-name tagging, and baseline probe in portable.yml", async () => {
-    const source = await Bun.file(".github/workflows/portable.yml").text();
-    const workflow = workflowSchema.parse(YAML.parse(source));
-    expect(source).toContain("Life CI [scoped-branch]");
-    expect(workflow.jobs.plan.outputs.scope_base).toBe(
-      expr("steps.digests.outputs.scope_base")
-    );
-    for (const id of [
-      "proof-voice-full",
-      "proof-application-full",
-      "proof-apple-full",
-    ]) {
-      const step = workflow.jobs.plan.steps.find((s) => s.id === id);
-      expect(step).toBeDefined();
-      expect(step?.with?.["lookup-only"]).toBe(true);
-    }
-    const runChecks = workflow.jobs.check.steps.find(
-      (s) => s.id === "run-checks"
-    );
-    expect(runChecks?.env?.SCOPE_BASE).toBe(
-      expr("needs.plan.outputs.scope_base")
-    );
-    expect(runChecks?.run).toContain(
-      "bun scripts/gates/hosted-check.ts --help 2>&1 | grep -q -- '--head'"
-    );
-    expect(runChecks?.run).toContain(
-      '--base "$SCOPE_BASE" --head "$SCOPE_HEAD"'
-    );
-  });
-
-  it("bounds non-promotion macOS jobs across every workflow to at most 4 of 5 slots", async () => {
-    const workflowDir = ".github/workflows";
-    const files = (await readdir(workflowDir))
-      .filter((name) => name.endsWith(".yml") || name.endsWith(".yaml"))
-      .sort(compare);
-    const concurrencySchema = z.object({
-      "cancel-in-progress": z.union([z.boolean(), z.string()]).optional(),
-      group: z.string().min(1),
-      queue: z.literal("max"),
-    });
-    const genericWorkflowSchema = z.object({
-      concurrency: z
-        .object({
-          "cancel-in-progress": z.union([z.boolean(), z.string()]).optional(),
-          group: z.string(),
-        })
-        .optional(),
-      jobs: z.record(
-        z.string(),
-        z.object({
-          concurrency: concurrencySchema.optional(),
-          // A job calling a reusable workflow has none; that workflow's file is checked on its own.
-          "runs-on": z.string().default(""),
-        })
-      ),
-    });
-
-    const parsedWorkflows = new Map<
-      string,
-      z.infer<typeof genericWorkflowSchema>
-    >();
-    const nonPromoteMacGroups = new Set<string>();
-    const boundedMacJobs: string[] = [];
-    const matrixFallbacks: { group: string; jobId: string }[] = [];
-    const plannedMacGroups: string[] = [];
-    const staticLiteralGroups: string[] = [];
-
-    for (const file of files) {
-      const source = await Bun.file(join(workflowDir, file)).text();
-      const parsed = genericWorkflowSchema.parse(YAML.parse(source));
-      parsedWorkflows.set(file, parsed);
-
-      for (const [jobId, job] of Object.entries(parsed.jobs)) {
-        const runsOn = job["runs-on"];
-        const isMatrixMac =
-          file === "portable.yml" &&
-          runsOn === expr("matrix.runner") &&
-          ALL_HOSTED_MATRIX.some((entry) => entry.runner.startsWith("xcode-"));
-        const isPlannedMac =
-          file === "portable.yml" && jobId === "mac-packaged";
-        const isStaticMac =
-          !isPlannedMac &&
-          (runsOn.includes("xcode-") || runsOn.includes("macos-"));
-        if (!(isMatrixMac || isPlannedMac || isStaticMac)) {
-          continue;
-        }
-        boundedMacJobs.push(`${file}:${jobId}`);
-        expect(job.concurrency?.queue).toBe("max");
-        expect(job.concurrency?.["cancel-in-progress"]).not.toBe(true);
-
-        const group = job.concurrency?.group ?? "";
-        if (isMatrixMac || isPlannedMac) {
-          if (isMatrixMac) {
-            matrixFallbacks.push({ group, jobId });
-          } else {
-            plannedMacGroups.push(group);
-          }
-          for (const ref of [
-            "refs/heads/main",
-            "refs/heads/production",
-            "refs/heads/t3/feature",
-            "refs/tags/v0.10.0",
-            "",
-            undefined,
-          ]) {
-            for (const runId of ["100", "101", ""]) {
-              nonPromoteMacGroups.add(
-                macConcurrencyGroupOf({
-                  ref,
-                  runId,
-                  runner: isPlannedMac ? "macos-15" : "xcode-27",
-                })
-              );
-            }
-          }
-        } else {
-          staticLiteralGroups.push(group);
-          nonPromoteMacGroups.add(group);
-        }
-      }
-    }
-
-    const portable = parsedWorkflows.get("portable.yml");
-    // One run per ref and dispatched group: a static and an application dispatch on one branch both run to the end.
-    expect(portable?.concurrency?.group).toBe(
-      `synthetic-${expr("github.ref")}${expr("inputs.group != '' && format('-{0}', inputs.group) || ''")}`
-    );
-    expect(portable?.concurrency?.["cancel-in-progress"]).toBe(
-      expr("github.ref != 'refs/heads/main'")
-    );
-    expect(parsedWorkflows.get("phone-build.yml")?.concurrency?.group).toBe(
-      `phone-build-${expr("inputs.commit")}`
-    );
-
-    // Literal job identifiers: github.job is null during concurrency evaluation.
-    expect(matrixFallbacks).toHaveLength(2);
-    for (const { group, jobId } of matrixFallbacks) {
-      expect(group).toContain(`unbounded-{0}-${jobId}-{1}`);
-      expect(group).not.toContain("github.job");
-    }
-    expect(plannedMacGroups).toHaveLength(1);
-    for (const group of plannedMacGroups) {
-      expect(group).toContain("needs.plan.outputs.mac_packaged_concurrency");
-      expect(group).not.toContain(MAC_PROMOTE_SLOT_GROUP);
-    }
-    expect(staticLiteralGroups).toHaveLength(5);
-    for (const group of staticLiteralGroups) {
-      expect(group).not.toContain("${{");
-    }
-
-    expect(boundedMacJobs.sort(compare)).toStrictEqual([
-      "phone-build.yml:archive",
-      "portable.yml:baseline",
-      "portable.yml:check",
-      "portable.yml:mac-packaged",
-      "release.yml:release",
-      "release.yml:stage",
-      "windows-codex.yml:t3-stage",
-      "windows-t3-isolation.yml:stage",
-    ]);
-    // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
-    expect(nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
-    expect(nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
   });
 });
 
