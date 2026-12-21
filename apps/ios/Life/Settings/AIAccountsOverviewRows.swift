@@ -33,7 +33,7 @@ struct AIAccountsOverviewRows: View {
             RowValue(text: overview.memory.provider)
         }
         if section == "agents" {
-            NavigationLink(value: SettingsPath.section("ai")) { row }
+            SettingsLink(value: SettingsPath.section("ai")) { row }
                 .buttonStyle(.groupedRow())
         } else {
             row
@@ -50,7 +50,7 @@ struct AIAccountsOverviewRows: View {
             }
         }
         if section == "ai" {
-            NavigationLink(value: SettingsPath.section("agents")) { row }
+            SettingsLink(value: SettingsPath.section("agents")) { row }
                 .buttonStyle(.groupedRow())
         } else {
             row
@@ -62,7 +62,7 @@ struct AIAccountsOverviewRows: View {
             RowValue(text: overview.agents.effective)
         }
         if section == "ai" {
-            NavigationLink(value: SettingsPath.section("agents")) { row }
+            SettingsLink(value: SettingsPath.section("agents")) { row }
                 .buttonStyle(.groupedRow())
         } else {
             row

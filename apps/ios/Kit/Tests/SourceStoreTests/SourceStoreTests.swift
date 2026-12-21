@@ -64,15 +64,19 @@ private func fileSize(_ url: URL) throws -> Int {
     #expect(try await store.page(key(5))?.payload == page(5).payload)
 }
 
-@Test func conflictingReplayIsKeptAsEvidenceAndBlocksAck() async throws {
+@Test func conflictingReplayIsKeptAsEvidenceWithoutBlockingAck() async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }
 
-    #expect(try await store.persist(page(1, payload: "after a reset")) == .conflict)
-    #expect(try await store.persist(page(1, payload: "after a reset")) == .conflict)
+    let replay = page(1, payload: "after a reset")
+    #expect(try await store.persist(replay) == .duplicate)
+    #expect(try await store.persist(replay) == .duplicate)
     #expect(try await store.page(key(1))?.payload == page(1).payload)
-    #expect(try await store.incidents().map(\.kind) == [.replayConflict])
-    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 0)
+    let incidents = try await store.incidents()
+    #expect(incidents.map(\.kind) == [.replayConflict])
+    #expect(incidents.map(\.resolution) == [.storedCopy])
+    #expect(incidents.map(\.evidence) == [replay.payload])
+    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 2)
 }
 
 @Test func crashBetweenPackWriteAndReceiptLeavesARecoverableTail() async throws {
@@ -167,46 +171,19 @@ private func fileSize(_ url: URL) throws -> Int {
     #expect(try await reopened.failedJobCount() == 1, "one try per launch")
 }
 
-/// The integrity alert's authority: a conflicting page waits on the owner until his choice, whatever ACK did.
-@Test func aPageWaitsOnTheOwnerUntilHeResolvesIt() async throws {
+/// Only actionable encrypted-audio pages wait on the owner; replay conflicts auto-settle in the background.
+@Test func encryptedPageWaitsOnOwnerWhileReplayConflictDoesNot() async throws {
     let store = try SourceStore(directory: temporaryDirectory())
     for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }
     #expect(try await store.hasPagesWaitingOnOwner() == false)
-    #expect(try await store.persist(page(1, payload: "replay")) == .conflict)
-    #expect(try await store.hasPagesWaitingOnOwner())
-    try await store.resolveIncident(try #require(try await store.incidents().first).id, keeping: .storedCopy)
+    #expect(try await store.persist(page(1, payload: "replay")) == .duplicate)
     #expect(try await store.hasPagesWaitingOnOwner() == false)
-}
 
-@Test func ownerKeepingTheStoredCopyUnblocksAck() async throws {
-    let store = try SourceStore(directory: temporaryDirectory())
-    for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }
-    let replay = page(1, payload: "replay")
-    #expect(try await store.persist(replay) == .conflict)
-    let incident = try #require(try await store.incidents().first)
-
-    try await store.resolveIncident(incident.id, keeping: .storedCopy)
-    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 2)
-    #expect(try await store.persist(replay) == .duplicate, "a resolved replay is known, not a new conflict")
-    #expect(try await store.page(key(1))?.payload == page(1).payload)
-    #expect(try await store.incidents().map(\.evidence) == [replay.payload], "the other copy is kept")
-}
-
-@Test func ownerKeepingTheReplayKeepsTheStoredCopyAsEvidence() async throws {
-    let store = try SourceStore(directory: temporaryDirectory())
-    for index: UInt64 in 0...2 { _ = try await store.persist(page(index)) }
-    var replay = page(1, payload: "replay")
-    replay.deviceTimeMillis += 7
-    #expect(try await store.persist(replay) == .indexReused)
-    let incident = try #require(try await store.incidents().first)
-
-    try await store.resolveIncident(incident.id, keeping: .replayCopy)
-    let kept = try #require(try await store.page(key(1)))
-    #expect(kept.payload == replay.payload && kept.deviceTimeMillis == replay.deviceTimeMillis)
-    #expect(try await store.incidents().map(\.evidence) == [page(1).payload])
-    #expect(try await store.ackableIndex(deviceID: device, startingAt: 0) == 2)
-    #expect(try await store.persist(replay) == .duplicate)
-    #expect(try await store.persist(page(1)) == .duplicate)
+    _ = try await store.recordHeld(key(3), reason: .encrypted, evidence: Data("enc".utf8))
+    #expect(try await store.hasPagesWaitingOnOwner() == true)
+    let encrypted = try #require(try await store.incidents().first { $0.kind == .encryptedAudio })
+    try await store.resolveIncident(encrypted.id, keeping: .gap)
+    #expect(try await store.hasPagesWaitingOnOwner() == false)
 }
 
 @Test(arguments: [HeldReason.encrypted, .undecodable(detail: "truncated")])

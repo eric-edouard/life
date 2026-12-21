@@ -31,6 +31,7 @@ struct PendantScreen: View {
     var firmwareBusy = false
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.pageZoom) private var pageZoom
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     /// The recovery button tapped last, and what came of it (`RowState.tap`).
     @State private var recovering: Recovery?
@@ -87,28 +88,31 @@ struct PendantScreen: View {
             .scrollEdgeEffectStyle(.soft, for: .vertical)
             .refreshable { await actions.refresh() }
             .safeAreaBar(edge: .bottom) { if reading.state == .noPendant { pairButton } }
-            .background(Palette.sheet)
+            .background(Palette.bg)
             .toolbar {
                 if reading.state != .noPendant {
                     ToolbarItem(placement: .topBarLeading) { more }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        door?.open(.settings(nil))
+                        door?.open(.settings(nil), zoomFrom: "toolbar.settings")
                     } label: {
-                        Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
+                        Glyph(.settings, size: 24)
+                            .foregroundStyle(Palette.fg)
+                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                            .contentShape(.circle)
                     }
+                    .buttonStyle(.plain)
+                    .glassEffect(.bar.interactive(), in: .circle)
+                    .pageZoomSource("toolbar.settings")
                     .accessibilityLabel(GlanceCopy.settings)
                     .accessibilityIdentifier("pendant.settings")
                 }
+                .sharedBackgroundVisibility(.hidden)
                 .prefersVerticalRail()
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                CloseItem { dismiss() }
             }
         }
-        .sheetStack()
-        .background(Palette.sheet)
-        .presentationBackground(Palette.sheet)
+        .background(Palette.bg.ignoresSafeArea())
         .accessibilityIdentifier("pendant.sheet")
     }
 

@@ -645,7 +645,24 @@ final class CaptureStore {
 
     private func refreshIncidents() async {
         guard let sourceStore else { return }
-        let open = ((try? await sourceStore.incidents()) ?? []).filter { $0.resolution == nil }
+        let rawOpen = ((try? await sourceStore.incidents()) ?? []).filter { $0.resolution == nil }
+        // Auto-settle non-actionable flash artifacts in the background so they never nag the owner or block ACK.
+        var autoResolved = false
+        for incident in rawOpen {
+            switch incident.kind {
+            case .replayConflict:
+                try? await sourceStore.resolveIncident(incident.id, keeping: .storedCopy)
+                autoResolved = true
+            case .unreadablePage, .undecodablePage:
+                try? await sourceStore.resolveIncident(incident.id, keeping: .gap)
+                autoResolved = true
+            case .encryptedAudio, .checksumMismatch:
+                break
+            }
+        }
+        if autoResolved { await refreshPagesWaitingOnOwner() }
+        // Only surface actionable incidents (encrypted audio) in the Pendant UI.
+        let open = rawOpen.filter { $0.kind == .encryptedAudio }
         var times: [Int64: Date] = [:]
         for incident in open { times[incident.id] = await audioTime(near: incident.key, in: sourceStore) }
         incidentAudioTimes = times

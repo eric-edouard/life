@@ -13,7 +13,7 @@ struct YourAgents: View {
             if let agents {
                 VStack(spacing: Metrics.Spacing.zero) {
                     ForEach(Array(agents.enumerated()), id: \.element.id) { index, agent in
-                        NavigationLink(value: SettingsPath.agent(agent.id)) {
+                        SettingsLink(value: SettingsPath.agent(agent.id)) {
                             Row(title: agent.name ?? agent.title, detail: AgentPage.status(agent), isInList: true) {
                                 RowValue()
                             }

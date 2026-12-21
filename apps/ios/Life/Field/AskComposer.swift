@@ -61,6 +61,10 @@ struct AskComposer<Plus: View>: View {
     @State private var arrivingWords: HeardWords?
     @State private var arrivalTask: Task<Void, Never>?
 
+    private var bannerAnimationKey: String {
+        "\(run.dictation.problem != nil):\(pendantNotice?.id.uuidString ?? "")"
+    }
+
     var body: some View {
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
@@ -68,14 +72,12 @@ struct AskComposer<Plus: View>: View {
                 ComposerErrorCard {
                     run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }
                 }
-                .transition(Motion.fadeInOnly)
-                .motion(Motion.standard, value: dictation.problem != nil)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             } else if let pendantNotice {
                 ComposerErrorCard {
                     PendantNoticeLine(notice: pendantNotice)
                 }
-                .transition(Motion.fadeInOnly)
-                .motion(Motion.standard, value: pendantNotice.id)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
             ComposerLayout(stackProgress: isStacked ? 1 : 0) {
@@ -84,7 +86,7 @@ struct AskComposer<Plus: View>: View {
                     .opacity(isPendantActive ? 0 : 1)
                     .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
-                ZStack(alignment: .topLeading) {
+                ZStack(alignment: isStacked ? .topLeading : .leading) {
                     TextField(
                         "", text: $text, selection: $run.selection,
                         prompt: offeredSuggestion == nil && !isPendantActive
@@ -207,6 +209,8 @@ struct AskComposer<Plus: View>: View {
             .motion(Motion.standard, value: isPendantActive)
             .motion(Motion.keyboard, value: isStacked)
         }
+        .clipped()
+        .motion(Motion.standard, value: bannerAnimationKey)
         .modifier(
             Dictating(
                 run: run, text: $text, listens: false, focused: focused, resetKey: resetKey,
@@ -399,19 +403,26 @@ private struct PromptSuggestionPlaceholder: View {
 
     var body: some View {
         let ink = Palette.fg.opacity(opacity)
-        let pill = Self.hintPill(
-            text: "Space to use",
-            color: UIColor(Palette.fg).resolvedColor(
-                with: UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
-            ).withAlphaComponent(opacity),
-            scale: displayScale
-        )
-        let pillText =
-            pill.cgImage.map {
-                Text(Image(decorative: $0, scale: max(displayScale, 1)))
-                    .baselineOffset(-((pill.size.height - UIFont.preferredFont(forTextStyle: .body).capHeight) / 2))
-            } ?? Text("")
-        Text("\(Text(suggestion).foregroundStyle(ink))\u{2002}\(pillText)")
+        // Unfocused, show plain text without the inline pill so line metrics stay pixel-centered with + and mic
+        // (Space can't be pressed until focused anyway).
+        let label: Text = {
+            guard isStacked else { return Text(suggestion).foregroundStyle(ink) }
+            let pill = Self.hintPill(
+                text: "Space to use",
+                color: UIColor(Palette.fg).resolvedColor(
+                    with: UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+                ).withAlphaComponent(opacity),
+                scale: displayScale
+            )
+            let pillText =
+                pill.cgImage.map {
+                    Text(Image(decorative: $0, scale: max(displayScale, 1)))
+                        .baselineOffset(
+                            -((pill.size.height - UIFont.preferredFont(forTextStyle: .body).capHeight) / 2))
+                } ?? Text("")
+            return Text("\(Text(suggestion).foregroundStyle(ink))\u{2002}\(pillText)")
+        }()
+        label
             .accessibleLineLimit(
                 isStacked ? Self.stackedLines : 1,
                 accessibility: isStacked ? Self.stackedLines : Self.accessibilityLines

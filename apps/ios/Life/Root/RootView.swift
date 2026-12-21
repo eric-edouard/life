@@ -122,8 +122,6 @@ struct RootView: View {
                 }
                 // The field focused and no software keyboard came (a hardware keyboard, dictation): hidden all the same.
                 .task(id: isAsking) { await observeHardwareKeyboard() }
-                // On the tab view, so both tabs' pages take them: a page zooms out of its row in either tab.
-                .environment(\.pageZoom, pageZoom)
                 // Every toast, over both tabs and every page pushed on them, floating at the top over whatever is there
                 // (the owner's rulings, 17 Dec 2026). Life out of reach is the first to post one.
                 .overlay(alignment: .top) { ToastHost() }
@@ -166,6 +164,7 @@ struct RootView: View {
         }
         .environment(\.designCatalog, life.designCatalog)
         .environment(life.toasts)
+        .environment(\.pageZoom, pageZoom)
         .outsideThreadDoor(door)
         // Around the door, so its sheets and covers read it too: their Close is the system's on that rail.
         .environment(\.hasTrailingSideBar, sideBar == .trailing)
@@ -409,9 +408,9 @@ struct RootView: View {
         VStack(spacing: Metrics.Spacing.zero) {
             scrollToBottomButton(under: page)
             agentWorkPill(under: page)
-            // A file or artifact preview fills its page: nothing to ask there.
+            // A file, artifact, Pendant, or Settings screen fills its page: nothing to ask there.
             switch page {
-            case .file?, .artifact?: EmptyView()
+            case .file?, .artifact?, .pendant?, .settings?, .settingsPage?: EmptyView()
             default: askField
             }
             CompactTabsSlot()
@@ -452,7 +451,7 @@ struct RootView: View {
     @ViewBuilder private func agentWorkPill(under page: OutsideThread?) -> some View {
         let isShownHere: Bool =
             switch page {
-            case .file?, .artifact?, .agentWork?: false
+            case .file?, .artifact?, .agentWork?, .pendant?, .settings?, .settingsPage?: false
             default: door.selectedTab == .life && !isAsking
             }
         Group {
@@ -745,10 +744,12 @@ struct RootView: View {
                     settingsButton(isFloating: true)
                         .glassEffect(.bar.interactive(), in: .circle)
                         .glassEffectID("settings", in: navGlass)
+                        .pageZoomSource("toolbar.settings")
                 }
                 pendantButton(isFloating: true)
                     .glassEffect(.bar.interactive(), in: .circle)
                     .glassEffectID("primary-nav", in: navGlass)
+                    .pageZoomSource(hasOnlyPhone ? "toolbar.settings" : "toolbar.pendant")
             }
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.vertical, Metrics.Spacing.xs)
@@ -758,7 +759,7 @@ struct RootView: View {
     /// Settings, its own entry beside the Pendant.
     private func settingsButton(isFloating: Bool = false) -> some View {
         Button {
-            door.open(.settings(nil))
+            door.open(.settings(nil), zoomFrom: "toolbar.settings")
         } label: {
             Glyph(.settings, size: 24).foregroundStyle(Palette.fg).floatingTapTarget(isFloating)
         }
@@ -770,7 +771,10 @@ struct RootView: View {
     /// The Pendant; with no pendant, Settings in its place.
     private func pendantButton(isFloating: Bool = false) -> some View {
         Button {
-            door.open(hasOnlyPhone ? .settings(nil) : .pendant)
+            door.open(
+                hasOnlyPhone ? .settings(nil) : .pendant,
+                zoomFrom: hasOnlyPhone ? "toolbar.settings" : "toolbar.pendant"
+            )
         } label: {
             Group {
                 if hasOnlyPhone { Glyph(.settings, size: 24).foregroundStyle(Palette.fg) } else { pendantMark }
@@ -786,12 +790,24 @@ struct RootView: View {
                     : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
-    /// The iPhone Duo's vertical system rail, on the thread: Pendant above Settings, separate glass pills.
+    /// The iPhone Duo's vertical system rail, on the thread: Pendant above Settings, separate `Glass.bar` pills.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { pendantButton() }.prefersVerticalRail()
+        ToolbarItem(placement: .topBarTrailing) {
+            pendantButton(isFloating: true)
+                .glassEffect(.bar.interactive(), in: .circle)
+        }
+        .sharedBackgroundVisibility(.hidden)
+        .matchedTransitionSource(id: hasOnlyPhone ? "toolbar.settings" : "toolbar.pendant", in: pageZoom)
+        .prefersVerticalRail()
         if !hasOnlyPhone {
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) { settingsButton() }.prefersVerticalRail()
+            ToolbarItem(placement: .topBarTrailing) {
+                settingsButton(isFloating: true)
+                    .glassEffect(.bar.interactive(), in: .circle)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            .matchedTransitionSource(id: "toolbar.settings", in: pageZoom)
+            .prefersVerticalRail()
         }
     }
 

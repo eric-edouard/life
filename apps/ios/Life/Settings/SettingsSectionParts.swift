@@ -63,7 +63,7 @@ struct SettingsSectionParts: View {
                 }
                 .buttonStyle(.groupedRow())
                 #if DEBUG
-                    NavigationLink(value: SettingsPath.captureDump) {
+                    SettingsLink(value: SettingsPath.captureDump) {
                         Row(title: "Capture dump", icon: "waveform.path", isInList: true) { RowValue() }
                     }
                     .buttonStyle(.groupedRow())
@@ -77,7 +77,7 @@ struct SettingsSectionParts: View {
 
     /// One row pushing its page.
     private func opening(title: String, detail: String? = nil, _ page: () -> SettingsPath) -> some View {
-        NavigationLink(value: page()) {
+        SettingsLink(value: page()) {
             Row(title: title, detail: detail, isInList: true) { RowValue() }
         }
         .buttonStyle(.groupedRow())

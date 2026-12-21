@@ -1,15 +1,13 @@
 import LifeNavigation
 import LifeUI
 import SwiftUI
+import UIKit
 
-/// Life's compact tabs (owner, 9 and 18 Dec 2026, ChatGPT's): wherever the system has no vertical bar on the side (an
-/// iPhone, the Duo open upright) the three tabs (Life, Inbox, Messaging) are small icon-only buttons centred under the
-/// field, no pill behind them; the chosen one sits in a clear glass capsule that slides to another on a tap (a
-/// cross-fade under Reduce Motion). The tab itself changes at once; only the capsule travels, so a tap never waits on
-/// it. No labels (each keeps its accessibility label and the large content viewer); Inbox's waiting count and
-/// Messaging's unread count on their icons. Tapping the chosen one again goes back to its tab's root, as the system's
-/// bar does. One bar for every tab, drawn once
-/// over the tab view (`CompactTabs`); each tab keeps its room under its field (`CompactTabsSlot`).
+/// Life's compact tabs (owner, 9, 18, and 21 Dec 2026): wherever the system has no vertical bar on the side (a standard
+/// iPhone, or the Duo open upright), the three tabs (Life, Inbox, Messaging) sit in a compact Liquid Glass capsule
+/// backed by a trackless `UISegmentedControl` (adapted from MIT-licensed `union-tab-view`), giving native iOS Liquid
+/// Glass lensing, drag-to-scrub across tabs, and spring physics in a sleeker footprint. Tapping the chosen tab again
+/// closes its overlays, as the system's bar does.
 struct CompactTabBar: View {
     @Binding var selection: AppTab
     let unreadChats: Int
@@ -17,62 +15,64 @@ struct CompactTabBar: View {
     var waitingCount = 0
     /// The chosen tab tapped again: its pages close.
     var reselected: () -> Void = {}
-    @Namespace private var pill
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The room it takes at the bottom: what `CompactTabsSlot` keeps under each tab's field.
-    static let height = Metrics.tapTarget + Metrics.Spacing.xs
+    static let height = Self.itemHeight + Metrics.Spacing.xs * 2 + Metrics.Spacing.xs
+
+    private static let tabs: [AppTab] = [.life, .inbox, .messaging]
+    private static let pill: CGFloat = Metrics.CompactTab.pill
+    private static let icon: CGFloat = Metrics.CompactTab.icon
+    private static let itemHeight: CGFloat = 40
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.zero) {
-            item(.life, title: GlanceCopy.life, image: "tab.life")
-                .accessibilityIdentifier(AID.lifeTab)
-            let inbox = selection == .inbox ? "tab.inbox" : "tab.inbox.outline"
-            item(.inbox, title: GlanceCopy.inbox, image: inbox)
-                .accessibilityValue(waitingCount > 0 ? "\(waitingCount) waiting" : "")
-                .accessibilityIdentifier(AID.inboxTab)
-            let messaging = selection == .messaging ? "tab.messaging" : "tab.messaging.outline"
-            item(.messaging, title: GlanceCopy.messaging, image: messaging)
-                .accessibilityValue(unreadChats > 0 ? "\(unreadChats) unread" : "")
-                .accessibilityIdentifier(AID.messagingTab)
+            item(.life, title: GlanceCopy.life, image: "tab.life", accessibilityID: AID.lifeTab)
+            item(
+                .inbox, title: GlanceCopy.inbox, image: selection == .inbox ? "tab.inbox" : "tab.inbox.outline",
+                accessibilityValue: waitingCount > 0 ? "\(waitingCount) waiting" : "",
+                accessibilityID: AID.inboxTab)
+            item(
+                .messaging, title: GlanceCopy.messaging,
+                image: selection == .messaging ? "tab.messaging" : "tab.messaging.outline",
+                accessibilityValue: unreadChats > 0 ? "\(unreadChats) unread" : "",
+                accessibilityID: AID.messagingTab)
         }
-        // One capsule, never inserted or removed, behind the icons: it follows the chosen tab's frame on its own
-        // spring, so a tap slides it across. Under Reduce Motion each tab has its own.
         .background {
-            if !reduceMotion {
-                Self.choice.matchedGeometryEffect(id: selection, in: pill, isSource: false)
-                    .animation(Motion.tabSlide, value: selection)
+            GeometryReader { geometry in
+                CompactTabSegment(
+                    size: geometry.size,
+                    tabs: Self.tabs,
+                    selection: $selection,
+                    reselected: reselected
+                )
             }
         }
+        .padding(Metrics.Spacing.xs)
+        .glassEffect(.bar.interactive(), in: .capsule)
         .padding(.bottom, Metrics.Spacing.xs)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    /// What marks the chosen tab: the field's own clear glass (`Glass.bar`, not interactive: the button over it takes
-    /// the touch), so the capsule and the field read alike.
-    private static var choice: some View {
-        Capsule().fill(.clear).glassEffect(.bar, in: .capsule).padding(Metrics.Spacing.tight)
-    }
-
-    private func item(_ tab: AppTab, title: String, image: String) -> some View {
+    private func item(
+        _ tab: AppTab, title: String, image: String, accessibilityValue: String = "", accessibilityID: String
+    ) -> some View {
         let isOn = selection == tab
-        return Button {
-            if isOn { reselected() } else { selection = tab }
-        } label: {
-            Image(image).renderingMode(.template)
-                .resizable().scaledToFit()
-                .frame(width: Self.icon, height: Self.icon)
-                .foregroundStyle(isOn ? Palette.fg : Palette.muted)
-                .overlay(alignment: .topTrailing) { badge(of: tab) }
-                .frame(width: Self.pill, height: Metrics.tapTarget)
-                .background { if reduceMotion, isOn { Self.choice.appears(Motion.fade) } }
-                .contentShape(.capsule)
-                .matchedGeometryEffect(id: tab, in: pill)
-        }
-        .buttonStyle(.plain)
-        .accessibilityShowsLargeContentViewer { Label(title, image: image) }
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
+        return Image(image).renderingMode(.template)
+            .resizable().scaledToFit()
+            .frame(width: Self.icon, height: Self.icon)
+            .foregroundStyle(isOn ? Palette.fg : Palette.muted)
+            .overlay(alignment: .topTrailing) { badge(of: tab) }
+            .frame(width: Self.pill, height: Self.itemHeight)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityShowsLargeContentViewer { Label(title, image: image) }
+            .accessibilityLabel(title)
+            .accessibilityValue(accessibilityValue)
+            .accessibilityIdentifier(accessibilityID)
+            .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
+            .accessibilityAction {
+                if isOn { reselected() } else { selection = tab }
+            }
     }
 
     @ViewBuilder private func badge(of tab: AppTab) -> some View {
@@ -88,24 +88,94 @@ struct CompactTabBar: View {
                 .appears(.scale.combined(with: .opacity))
         }
     }
+}
 
-    /// One tab's width in the pill, ChatGPT's proportions: wider than tall.
-    private static let pill: CGFloat = Metrics.CompactTab.pill
-    private static let icon: CGFloat = Metrics.CompactTab.icon
+/// Hides `UISegmentedControl`'s default track so only the native Liquid Glass selection lens renders inside the
+/// capsule, while preserving tap, drag-scrub, and reselect-active-tab behavior.
+private final class TracklessSegmentedControl: UISegmentedControl {
+    var onReselect: (() -> Void)?
+    private var indexAtTouchDown: Int = UISegmentedControl.noSegment
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let indicator = subviews.last
+        for subview in subviews where subview is UIImageView && subview !== indicator {
+            subview.alpha = 0
+        }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        indexAtTouchDown = selectedSegmentIndex
+        super.touchesBegan(touches, with: event)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        let previous = indexAtTouchDown
+        super.touchesEnded(touches, with: event)
+        if let touch = touches.first, bounds.contains(touch.location(in: self)),
+            previous != UISegmentedControl.noSegment, selectedSegmentIndex == previous
+        {
+            onReselect?()
+        }
+    }
+}
+
+@MainActor
+private struct CompactTabSegment: UIViewRepresentable {
+    let size: CGSize
+    let tabs: [AppTab]
+    @Binding var selection: AppTab
+    let reselected: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    func makeUIView(context: Context) -> TracklessSegmentedControl {
+        let control = TracklessSegmentedControl(items: tabs.map { _ in "" })
+        control.selectedSegmentIndex = tabs.firstIndex(of: selection) ?? 0
+        control.selectedSegmentTintColor = UIColor(Palette.fg.opacity(0.14))
+        control.backgroundColor = .clear
+        control.isAccessibilityElement = false
+        control.accessibilityElementsHidden = true
+        control.onReselect = { [weak coordinator = context.coordinator] in
+            coordinator?.parent.reselected()
+        }
+        control.addTarget(
+            context.coordinator,
+            action: #selector(Coordinator.tabSelected(_:)),
+            for: .valueChanged
+        )
+        return control
+    }
+
+    func updateUIView(_ uiView: TracklessSegmentedControl, context: Context) {
+        context.coordinator.parent = self
+        let index = tabs.firstIndex(of: selection) ?? 0
+        if uiView.selectedSegmentIndex != index {
+            uiView.selectedSegmentIndex = index
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: TracklessSegmentedControl, context: Context) -> CGSize? {
+        size
+    }
+
+    final class Coordinator: NSObject {
+        var parent: CompactTabSegment
+
+        init(parent: CompactTabSegment) { self.parent = parent }
+
+        @MainActor @objc func tabSelected(_ control: UISegmentedControl) {
+            let index = control.selectedSegmentIndex
+            guard parent.tabs.indices.contains(index) else { return }
+            parent.selection = parent.tabs[index]
+        }
+    }
 }
 
 extension EnvironmentValues {
     /// Whether Life's compact tabs show now (`TabbedPages.tabsShown` is `.compact`), set once on the tab view.
     @Entry var areCompactTabsShown = false
 }
-
-/// The compact tabs, drawn once over the tab view at its bottom (one bar: its pill slides between tabs), in the room each
-/// tab keeps for them (`CompactTabsSlot`). Never moved by the keyboard: they leave by fading in place, never moving
-/// through the field, as the keyboard lifts it, and come back as it lowers it.
-
-/// The compact tabs' room, last in each tab's own bottom bar (under Life's field; alone on Messaging's pages), since a
-/// tab view passes no bar of its own down to its tabs' content: the tabs themselves are drawn once over the tab view
-/// (`CompactTabs`). Gone while `areCompactTabsShown` is off, on the keyboard's spring, so the field takes the room.
 
 #if DEBUG
     #Preview("Compact tabs") {

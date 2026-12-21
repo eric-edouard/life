@@ -500,6 +500,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                 liveLevel = level
             }
             life.thread.heardLevel(liveLevel, at: at)
+            if isTranscribing, life.thread.heyLife.shown?.phase == .listening {
+                // User resumed speaking before verification finished: cancel the stale cut so it never sends mid-sentence.
+                verifyingTask?.cancel()
+                verifyingTask = nil
+            }
         }
         if let start { heardLive(start: start, frames: frames, pcm: pcm) }
     }
@@ -607,6 +612,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let since = String(format: "%.1f", Date.now.timeIntervalSince(speechEnd))
         guard let verified else {
             appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": why.value ?? "no_verdict"])
+            return
+        }
+        guard !Task.isCancelled,
+            let current = life.thread.heyLife.shown,
+            current.id == ask,
+            current.phase == .transcribing
+        else {
+            appEvent("hey_life.auto_send_skipped", ["sinceSpeechEndS": since, "why": "resumed_speaking"])
             return
         }
         guard

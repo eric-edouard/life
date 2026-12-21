@@ -40,7 +40,7 @@ struct MessagingSignIns: View {
 
     private func reconnectRow(source: String, integration: Integration) -> some View {
         let label = integration.name
-        return NavigationLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
+        return SettingsLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
             Row(
                 title: "Sign in to \(label)", detail: "On this phone",
                 isInList: true
@@ -124,7 +124,7 @@ struct MessagingSettings: View {
     }
 
     private func filterRow(_ title: String, value: String?, id: String?) -> some View {
-        NavigationLink(value: SettingsPath.chatFilter(id: id)) {
+        SettingsLink(value: SettingsPath.chatFilter(id: id)) {
             HStack(spacing: Metrics.Spacing.m) {
                 Text(title).font(.rowTitle).foregroundStyle(Palette.fg).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -17,6 +17,8 @@ import UniformTypeIdentifiers
 enum OutsideThread {
     /// Settings, opened at its root (`nil`), on one of the phone's pages, or on a setting's section.
     case settings(SettingsPlace?)
+    /// A sub-page pushed inside a pushed Settings screen (`SettingsScreen(isPushed: true)`).
+    case settingsPage(SettingsPath)
     /// Teaching Life the owner's voice from clips of recent missed requests (`OwnerVoiceClipsSheet`).
     case ownerVoiceClips(OwnerVoiceClipsPresentation)
     /// Over Settings: what one setting is (its "i").
@@ -97,16 +99,18 @@ extension OutsideThread: TabbedPage {
     /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
     var isPushed: Bool {
         switch self {
-        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork: true
+        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
+            .settings(nil), .settingsPage:
+            true
         default: false
         }
     }
 
-    /// Every page but a file or artifact preview, which only shows the preview over the page below it, so opening one
-    /// keeps the field's words, attachments and draft edit.
+    /// Every page but a file, artifact, Pendant, or Settings screen, which keeps the field's words, attachments and
+    /// draft edit untouched below it.
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact: false
+        case .file, .artifact, .pendant, .settings, .settingsPage: false
         default: true
         }
     }
@@ -252,6 +256,9 @@ struct OverlayPage: View {
             case .chatPage(let presentation): ChatPage(presentation: presentation)
             case .draftLanding(let presentation): DraftLandingPage(presentation: presentation)
             case .agentWork: AgentWorkPage()
+            case .pendant: PendantView()
+            case .settings(let initial): SettingsScreen(initial: initial, isPushed: true)
+            case .settingsPage(let page): SettingsSubpageView(page: page)
             default: EmptyView()
             }
         }
@@ -265,6 +272,7 @@ struct OverlayPage: View {
 private struct ModalLevel: ViewModifier {
     let level: Int
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.pageZoom) private var zoom
 
     private var top: OutsideThreadDoor.Shown? {
         let list = door.modals
@@ -282,7 +290,7 @@ private struct ModalLevel: ViewModifier {
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .pendant, .camera: return top
+        case .camera: return top
         default: return nil
         }
     }
@@ -290,7 +298,7 @@ private struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .pendant, .camera, .confirm, .filesPicker: return nil
+        case .camera, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -318,7 +326,12 @@ private struct ModalLevel: ViewModifier {
                     .id(shown.id)
                     .modifier(Self(level: level + 1))
                 } else {
-                    AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                    let page = AnyView(sheetPage(shown.what).modifier(Self(level: level + 1)))
+                    if let id = shown.zoomFrom, let zoom {
+                        page.navigationTransition(.zoom(sourceID: id, in: zoom))
+                    } else {
+                        page
+                    }
                 }
             }
             .alert(confirmation?.title ?? "", isPresented: isShown(confirmation != nil), presenting: confirmation) {
@@ -344,7 +357,6 @@ private struct ModalLevel: ViewModifier {
             OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
                 .sheetStack()
         case .settingInfo(let info): SettingInfoSheet(info: info)
-        case .pendant: PendantView()
         case .pendantPair: PairPendantSheet().sheetStack()
         case .pendantLightGuide: LightGuide().sheetStack()
         case .pendantReplace:
@@ -370,8 +382,8 @@ private struct ModalLevel: ViewModifier {
             MessageVersionsSheet(message: message).fittedSheet()
         case .forward(let presentation):
             ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .confirm,
-            .filesPicker, .photos:
+        case .ask, .matter, .profile, .file, .artifact, .archivedChats, .chatPage, .draftLanding, .agentWork, .pendant,
+            .settingsPage, .confirm, .filesPicker, .photos:
             EmptyView()
         case .gallery: CatalogView { door.closeModal(from: level) }
         }

@@ -140,20 +140,23 @@ public actor SourceStore: PageSink {
             return .stored
         }
         guard receipt.time == page.deviceTimeMillis, receipt.sha256 == digest else {
-            // A copy the owner already resolved is known evidence, not a new conflict.
-            let resolved = try db.query(
+            // Owner ruling (21 Dec 2026): never nag the owner or stall Pendant ACK on a flash-page replay conflict.
+            // Keep the first saved copy in `receipts`, stash the replay bytes as already-resolved evidence, and move on.
+            let existing = try db.query(
                 """
-                SELECT resolved_at IS NOT NULL FROM incidents
+                SELECT id FROM incidents
                 WHERE device_id = ?1 AND page_index = ?2 AND kind = 'replayConflict' AND evidence = ?3
                 """, key + [.blob(page.payload)]
-            ) { $0.int(0) != 0 }
-            if resolved.isEmpty {
+            ) { $0.int(0) }
+            if existing.isEmpty {
                 let detail =
                     "stored device time \(receipt.time), replay device time \(page.deviceTimeMillis), session \(page.session)"
-                try recordIncident(.replayConflict, key, detail: detail, evidence: page.payload, copyOf: page)
-            }
-            guard resolved.contains(true) else {
-                return receipt.time == page.deviceTimeMillis ? .conflict : .indexReused
+                try recordIncident(
+                    .replayConflict, key, detail: detail, evidence: page.payload, copyOf: page,
+                    resolution: .storedCopy)
+                if receipt.time != page.deviceTimeMillis {
+                    return .indexReused
+                }
             }
             guard try verifies(receipt) else {
                 try recordIncident(.checksumMismatch, key, detail: "pack \(receipt.pack) offset \(receipt.offset)")
@@ -475,12 +478,12 @@ public actor SourceStore: PageSink {
         }
     }
 
-    /// Whether a conflicting or held page waits for the owner's choice: the integrity alert's authority.
+    /// Whether an actionable incident waits for the owner's attention (encrypted audio requiring a Pendant restart).
     public func hasPagesWaitingOnOwner() throws -> Bool {
         try !db.query(
             """
             SELECT 1 FROM incidents WHERE resolved_at IS NULL
-            AND kind IN ('replayConflict', 'encryptedAudio', 'undecodablePage') LIMIT 1
+            AND kind = 'encryptedAudio' LIMIT 1
             """
         ) { _ in true }.isEmpty
     }

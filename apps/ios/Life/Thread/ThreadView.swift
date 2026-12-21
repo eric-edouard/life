@@ -249,7 +249,7 @@ struct ThreadView: View {
 
     private var activeMinHeight: CGFloat {
         guard viewportHeight > 0 else { return 0 }
-        return max(0, viewportHeight - catalog.number("thread.gutter") * 2)
+        return max(0, viewportHeight - catalog.number("thread.gutter"))
     }
 
     private func latestSendingTurnID(in timeline: ThreadTimeline) -> UUID? {
@@ -325,8 +325,8 @@ struct ThreadView: View {
         .defaultScrollAnchor(pinnedLastID == nil && thread.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
-            let visibleHeight = max(
-                0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+            // `containerSize` is already inset by `contentInsets` (safe area + top/bottom bars).
+            let visibleHeight = max(0, geometry.containerSize.height)
             let distanceFromBottom =
                 geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
             let atBottom = distanceFromBottom <= Metrics.tapTarget
@@ -365,7 +365,7 @@ struct ThreadView: View {
             thread.keepsBottomOnGrowth = true
             Task { @MainActor in
                 await Task.yield()
-                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+                Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .top) }
             }
         }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in

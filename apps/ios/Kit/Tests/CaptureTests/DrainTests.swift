@@ -273,7 +273,7 @@ import Timeline
         #expect(await harness.acks == (await harness.acks).sorted())
     }
 
-    @Test func replayConflictStopsTheAck() async throws {
+    @Test func replayConflictAutoResolvesAndDoesNotStopTheAck() async throws {
         let harness = Harness(.acknowledge, ackBatchSize: 1)
         await harness.fake.record(pages: 10)
         // A receipt for 105 from before, with the same device time but other bytes.
@@ -282,10 +282,9 @@ import Timeline
             Int64(time)
         }
         await harness.run {
-            #expect(await eventually { await harness.status().incidents.contains(.integrityConflict(index: 105)) })
-            #expect(await eventually { await harness.status().sync == .failed(.incomplete(missingFrom: 105)) })
+            #expect(await eventually { await harness.status().sync.isCaughtUp })
         }
-        #expect(await harness.acks.last == 104)
+        #expect(await harness.acks.last == 109)
     }
 
     // Regression (19 Dec 2026): a held page stopped every ACK until the owner answered its card, so an ignored card
@@ -348,8 +347,8 @@ import Timeline
         }
         let base = await harness.sink.base
         #expect(
-            try await harness.sink.ackableIndex(deviceID: Harness.deviceID, startingAt: base + 100) == base + 104,
-            "the store alone would allow 100…104")
+            try await harness.sink.ackableIndex(deviceID: Harness.deviceID, startingAt: base + 100) == base + 119,
+            "the store alone would allow 100…119")
         #expect(await harness.acks.isEmpty, "nothing from 100 was settled by this drain")
         #expect(await harness.fake.flash.count == 20)
     }

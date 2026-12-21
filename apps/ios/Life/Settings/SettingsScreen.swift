@@ -9,8 +9,88 @@ import SwiftUI
 /// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
 /// page draws its settings by control kind (`SettingRow`); then Preferences and the pages this phone holds
 /// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
+extension EnvironmentValues {
+    /// True when `SettingsScreen` is pushed onto the main `NavigationStack` rather than inside a modal sheet.
+    @Entry var isPushedSettings = false
+}
+
+/// Pushes a `SettingsPath` onto `OutsideThreadDoor` when Settings is pushed on a tab's `NavigationStack`, or uses a
+/// standard `NavigationLink` inside a modal Settings sheet.
+struct SettingsLink<Label: View>: View {
+    let value: SettingsPath
+    @ViewBuilder let label: () -> Label
+    @Environment(\.isPushedSettings) private var isPushed
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        if isPushed {
+            Button {
+                door.open(.settingsPage(value))
+            } label: {
+                label()
+            }
+        } else {
+            NavigationLink(value: value, label: label)
+        }
+    }
+}
+
+/// One pushed Settings sub-page rendered on a tab's `NavigationStack`.
+struct SettingsSubpageView: View {
+    let page: SettingsPath
+    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.dismiss) private var dismiss
+
+    private var pushedPath: Binding<[SettingsPath]> {
+        Binding(
+            get: { [] },
+            set: { next in
+                for item in next { door.open(.settingsPage(item)) }
+            }
+        )
+    }
+
+    var body: some View {
+        Group {
+            #if DEBUG
+                if case .captureDump = page {
+                    CaptureDump()
+                } else {
+                    subpage
+                }
+            #else
+                subpage
+            #endif
+        }
+        .background(Palette.bg.ignoresSafeArea())
+        .environment(\.isPushedSettings, true)
+    }
+
+    @ViewBuilder private var subpage: some View {
+        switch page {
+        case .section(let id): SettingsSectionPage(id: id, path: pushedPath)
+        case .value(let key): SettingValuePage(key: key)
+        case .phone(let phonePage): phonePage.view { door.open(.settingsPage(.phone($0))) }
+        case .instructions: InstructionsPage(path: pushedPath)
+        case .instruction(let scope):
+            SettingsScroll {
+                PreferenceEditor(line: nil, fixed: scope) { dismiss() }
+            }.navigationTitle(GlanceCopy.instructions)
+        case .history: InstructionsHistoryPage()
+        case .vault: VaultPage()
+        case .ownerVoice: OwnerVoicePage()
+        case .textAndSpacing: TextAndSpacingPage()
+        case .profile, .agent, .reconnectNetwork, .chatFilter: settingsDetailPage(page)
+        #if DEBUG
+            case .captureDump: EmptyView()
+        #endif
+        }
+    }
+}
+
 struct SettingsScreen: View {
     var initial: SettingsPlace?
+    var isPushed = false
     @Environment(\.dismiss) private var dismiss
     @Environment(LifeStore.self) private var life
     @Environment(OnboardingStore.self) private var onboarding
@@ -38,32 +118,43 @@ struct SettingsScreen: View {
         }
     }
 
-    private var settings: some View {
-        PageRouter(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
+    @ViewBuilder private var settings: some View {
+        if isPushed {
             root
                 .navigationTitle(GlanceCopy.settings)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar { CloseItem { dismiss() } }
                 .searchable(text: $search, prompt: "Search settings")
-                .navigationDestination(for: SettingsPath.self) { page in
-                    #if DEBUG
-                        if case .captureDump = page {
-                            CaptureDump()
-                        } else {
+                .background(Palette.bg.ignoresSafeArea())
+                .environment(\.isPushedSettings, true)
+                .notesOpening(.settings)
+                .task { await life.refreshSettings() }
+        } else {
+            PageRouter(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
+                root
+                    .navigationTitle(GlanceCopy.settings)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { CloseItem { dismiss() } }
+                    .searchable(text: $search, prompt: "Search settings")
+                    .navigationDestination(for: SettingsPath.self) { page in
+                        #if DEBUG
+                            if case .captureDump = page {
+                                CaptureDump()
+                            } else {
+                                settingsPage(page)
+                            }
+                        #else
                             settingsPage(page)
-                        }
-                    #else
-                        settingsPage(page)
-                    #endif
-                }
-        }
-        .background(Palette.sheet)
-        .presentationBackground(Palette.sheet)
-        .notesOpening(.settings)
-        .onAppear { openInitial() }
-        .task {
-            await life.refreshSettings()
-            openInitial()
+                        #endif
+                    }
+            }
+            .background(Palette.sheet)
+            .presentationBackground(Palette.sheet)
+            .notesOpening(.settings)
+            .onAppear { openInitial() }
+            .task {
+                await life.refreshSettings()
+                openInitial()
+            }
         }
     }
 
@@ -247,7 +338,7 @@ struct SettingsScreen: View {
     ) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
             ForEach(Array(items.enumerated()), id: \.element) { index, item in
-                NavigationLink(value: open(item)) { row(item) }
+                SettingsLink(value: open(item)) { row(item) }
                     .buttonStyle(.groupedRow())
                     .identified(identify(item))
             }

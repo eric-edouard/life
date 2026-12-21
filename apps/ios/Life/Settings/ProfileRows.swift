@@ -11,7 +11,7 @@ struct ProfileRows: View {
         VStack(spacing: Metrics.Spacing.zero) {
             let parts = ProfilePart.allCases
             ForEach(Array(parts.enumerated()), id: \.element) { index, part in
-                NavigationLink(value: SettingsPath.profile(part)) {
+                SettingsLink(value: SettingsPath.profile(part)) {
                     Row(title: part.title, detail: part.summary(profile), isInList: true) { RowValue() }
                 }
                 .buttonStyle(.groupedRow())

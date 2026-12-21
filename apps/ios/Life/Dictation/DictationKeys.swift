@@ -28,22 +28,51 @@ struct DictationKeys: View {
 
     var body: some View {
         let gap: CGFloat = isCard ? Metrics.Spacing.xs : Metrics.Spacing.s
-        GlassEffectContainer(spacing: gap) {
-            HStack(spacing: gap) {
-                DictationMic(dictation: dictation, press: $press, start: start, isCard: isCard)
-                if let stop, dictation.phase == .rest {
-                    StopKey(stop: stop)
-                } else if let send, !isCard || showsSend {
-                    // Off while a run's words are written: they land first.
-                    SendKey(
-                        dictation: dictation,
-                        isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                        send: send, isCard: isCard
-                    )
-                    .transition(.opacity)
+        if isCard {
+            let slot = Metrics.Dictation.cardDiscMin
+            let hasStop = stop != nil && dictation.phase == .rest
+            let showsTrailing = hasStop || (send != nil && showsSend)
+            ZStack(alignment: .trailing) {
+                DictationMic(dictation: dictation, press: $press, start: start, isCard: true)
+                    .frame(width: slot, height: Metrics.tapTarget)
+                    .offset(x: showsTrailing ? -(slot + gap) : 0)
+                    .motion(Motion.keyboard, value: showsTrailing)
+                Group {
+                    if let stop, dictation.phase == .rest {
+                        StopKey(stop: stop, isCard: true)
+                    } else if let send {
+                        // Off while a run's words are written: they land first.
+                        SendKey(
+                            dictation: dictation,
+                            isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
+                            send: send, isCard: true
+                        )
+                    }
+                }
+                .offset(x: showsTrailing ? 0 : slot)
+                .opacity(showsTrailing ? 1 : 0)
+                .allowsHitTesting(showsTrailing)
+                .accessibilityHidden(!showsTrailing)
+                .motion(Motion.keyboard, value: showsTrailing)
+                .frame(width: slot, height: Metrics.tapTarget)
+                .clipped()
+            }
+            .frame(width: showsTrailing ? slot * 2 + gap : slot, height: Metrics.tapTarget, alignment: .trailing)
+        } else {
+            GlassEffectContainer(spacing: gap) {
+                HStack(spacing: gap) {
+                    DictationMic(dictation: dictation, press: $press, start: start, isCard: false)
+                    if let stop, dictation.phase == .rest {
+                        StopKey(stop: stop, isCard: false)
+                    } else if let send {
+                        SendKey(
+                            dictation: dictation,
+                            isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
+                            send: send, isCard: false
+                        )
+                    }
                 }
             }
-            .motion(Motion.keyboard, value: showsSend)
         }
     }
 
@@ -60,6 +89,7 @@ struct DictationKeys: View {
 /// Stop, while Life works: one solid `fg` disc with a square in it, in the place of the keys.
 private struct StopKey: View {
     let stop: () -> Void
+    var isCard = false
 
     var body: some View {
         Button(action: stop) {
@@ -67,7 +97,7 @@ private struct StopKey: View {
                 width: Metrics.ratingMark, height: Metrics.ratingMark
             )
             .background(Palette.fg, in: .circle)
-            .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+            .frame(width: isCard ? Metrics.Dictation.cardDiscMin : Metrics.tapTarget, height: Metrics.tapTarget)
             .contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityLabel(GlanceCopy.stop)

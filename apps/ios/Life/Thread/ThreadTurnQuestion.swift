@@ -93,7 +93,8 @@ struct ThreadTurnQuestion: View {
         .padding(
             .vertical,
             hasBackground
-                ? catalog.number("owner.verticalPadding") + (isMultiline ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                ? catalog.number("owner.verticalPadding")
+                    + (isMultiline ? Metrics.Spacing.optical : Metrics.Spacing.zero)
                 : Metrics.Spacing.zero
         )
         .card(background)
