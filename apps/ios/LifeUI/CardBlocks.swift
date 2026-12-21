@@ -10,7 +10,11 @@ import UIKit
 /// Lays views out left to right, starting a new line when the next one doesn't fit (words, chips).
 public struct FlowLayout: Layout {
     public var spacing: CGFloat = 0
-    public init(spacing: CGFloat = 0) { self.spacing = spacing }
+    public var rowSpacing: CGFloat?
+    public init(spacing: CGFloat = 0, rowSpacing: CGFloat? = nil) {
+        self.spacing = spacing
+        self.rowSpacing = rowSpacing
+    }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         let frames = frames(width: proposal.width ?? .infinity, subviews: subviews)
@@ -35,7 +39,7 @@ public struct FlowLayout: Layout {
             if size.width > width { size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
             if x > 0, x + size.width > width {
                 x = 0
-                y += lineHeight + spacing
+                y += lineHeight + (rowSpacing ?? spacing)
                 lineHeight = 0
             }
             frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))

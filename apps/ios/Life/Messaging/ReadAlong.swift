@@ -14,6 +14,14 @@ struct ReadAlong: View {
     var isVoiceCard = false
     /// Start playback automatically when this clip appears (used by the owner voice clip sheet).
     var autoplays = false
+    /// Show the playback speed pill (`1×`); short confirmation clips omit it.
+    var showsSpeed = true
+    /// Optional transcript typography override; defaults to `.threadBody` (voice card) or `.body15`.
+    var transcriptFont: TypeStep?
+    /// Vertical spacing between wrapped word rows in `ReadAlongWords`.
+    var wordRowSpacing: CGFloat = 0
+    /// Ink for upcoming (unspoken) words; callers can lift contrast on dark surfaces while keeping the lit highlight.
+    var unlitStyle: AnyShapeStyle = AnyShapeStyle(Palette.muted)
     /// Optional action to cycle to another clip of the same voice.
     var anotherMoment: (() -> Void)?
     /// Reads a chat note's bytes (`MessagingStore.readChatFile(token:form: .playable)`); a clip needs none.
@@ -55,9 +63,13 @@ struct ReadAlong: View {
                 }
 
                 ReadAlongWords(
-                    source: source, isCurrent: isCurrent, isDimmedBeforePlay: isDimmedBeforePlay
+                    source: source,
+                    isCurrent: isCurrent,
+                    isDimmedBeforePlay: isDimmedBeforePlay,
+                    unlit: unlitStyle,
+                    rowSpacing: wordRowSpacing
                 ) { begin(at: $0) }
-                .font(isVoiceCard ? .threadBody : .body15)
+                .font(transcriptFont ?? (isVoiceCard ? .threadBody : .body15))
                 .padding(.top, isVoiceCard ? Metrics.Spacing.optical : Metrics.Spacing.s)
 
                 if isVoiceCard, isCurrent {
@@ -73,9 +85,9 @@ struct ReadAlong: View {
                         .accessibilityHidden(true)
                 }
 
-                if isVoiceCard, source.audio != nil || anotherMoment != nil {
+                if isVoiceCard, (showsSpeed && source.audio != nil) || anotherMoment != nil {
                     HStack(spacing: Metrics.Spacing.m) {
-                        if source.audio != nil {
+                        if showsSpeed, source.audio != nil {
                             SpeedPill(speed: $speed) { if isCurrent { playback.setRate(Float($0)) } }
                         }
                         if let anotherMoment {

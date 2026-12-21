@@ -236,20 +236,23 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         return "Clip \(index + 1) of \(clips.count)"
     }
 
-    /// True when fewer than 3 clips were confirmed during this session, or when the final server count is unavailable.
-    public var isStillLearning: Bool {
-        guard totalExemplars != nil else { return true }
-        return confirmedCount < OwnerVoiceStatus.readyExemplars
+    /// One source of truth for end screens: true only when the server-verified exemplar total meets the ready threshold.
+    public var isReady: Bool {
+        guard let totalExemplars else { return false }
+        return totalExemplars >= OwnerVoiceStatus.readyExemplars
     }
+
+    /// True whenever the verified total is still below 3 (or unavailable).
+    public var isStillLearning: Bool { !isReady }
 
     public var endHeadline: String {
-        guard let totalExemplars else { return "Life saved your answers." }
-        let noun = totalExemplars == 1 ? "sample" : "samples"
-        return "Life now has \(totalExemplars) \(noun) of your voice."
+        isReady ? "Life knows your voice better." : "Life is still learning your voice."
     }
 
-    public var endDetail: String? {
-        isStillLearning ? "Life is still learning your voice. Confirm a request when it asks." : nil
+    public var endDetail: String {
+        isReady
+            ? "Try saying “Hey Life” and asking a question."
+            : "When Life asks if a recording is yours, let it know."
     }
 
     @discardableResult

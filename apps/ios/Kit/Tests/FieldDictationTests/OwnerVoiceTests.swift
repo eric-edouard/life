@@ -244,7 +244,7 @@ import Testing
     #expect(session.currentClip == clips[4])
 
     // Clip 4 (same conversation as clip 0): "Me" -> enters `.finishing` so sheet re-reads GET /owner-voice.
-    // Server groups both clips into one conversation exemplar (2 total, not provisional 3).
+    // Server groups both clips into one conversation exemplar (2 total -> still learning, no counts shown).
     let fifth = session.beginConfirm()
     #expect(fifth == clips[4])
     session.finishConfirm(OwnerVoiceConfirmation(state: .added))
@@ -253,26 +253,28 @@ import Testing
     session.applyFinalStatus(OwnerVoiceStatus(state: .ready, exemplars: 2))
     #expect(session.phase == .finished)
     #expect(session.totalExemplars == 2)
-    #expect(session.endHeadline == "Life now has 2 samples of your voice.")
+    #expect(!session.isReady)
     #expect(session.isStillLearning)
-    #expect(session.endDetail == "Life is still learning your voice. Confirm a request when it asks.")
+    #expect(session.endHeadline == "Life is still learning your voice.")
+    #expect(session.endDetail == "When Life asks if a recording is yours, let it know.")
 
-    // Session with 3 confirmed clips applies server's authoritative exemplar count and hides still-learning line.
-    var readySession = OwnerVoiceClipSession(clips: Array(clips.prefix(3)), initialExemplars: 1)
-    for _ in 0..<3 {
-        let clip = readySession.beginConfirm()
-        #expect(clip != nil)
-        readySession.finishConfirm(OwnerVoiceConfirmation(state: .added))
-    }
-    #expect(readySession.phase == .finishing)
-    readySession.applyFinalStatus(OwnerVoiceStatus(state: .ready, exemplars: 4))
-    #expect(readySession.phase == .finished)
-    #expect(readySession.totalExemplars == 4)
-    #expect(readySession.endHeadline == "Life now has 4 samples of your voice.")
-    #expect(!readySession.isStillLearning)
-    #expect(readySession.endDetail == nil)
+    // One source of truth: ready vs still-learning both come from the verified total, not this run's confirmations.
+    // Starting at 2 and confirming 1 clip reaches verified total 3 -> Ready.
+    var oneConfirmToReady = OwnerVoiceClipSession(clips: Array(clips.prefix(1)), initialExemplars: 2)
+    let onlyClip = oneConfirmToReady.beginConfirm()
+    #expect(onlyClip == clips[0])
+    oneConfirmToReady.finishConfirm(OwnerVoiceConfirmation(state: .added))
+    #expect(oneConfirmToReady.confirmedCount == 1)
+    #expect(oneConfirmToReady.phase == .finishing)
+    oneConfirmToReady.applyFinalStatus(OwnerVoiceStatus(state: .ready, exemplars: 3))
+    #expect(oneConfirmToReady.phase == .finished)
+    #expect(oneConfirmToReady.totalExemplars == 3)
+    #expect(oneConfirmToReady.isReady)
+    #expect(!oneConfirmToReady.isStillLearning)
+    #expect(oneConfirmToReady.endHeadline == "Life knows your voice better.")
+    #expect(oneConfirmToReady.endDetail == "Try saying “Hey Life” and asking a question.")
 
-    // If final GET /owner-voice fails (nil) or omits exemplars, never show or publish a provisional total.
+    // If final GET /owner-voice fails (nil) or omits exemplars, never show a count or claim anything was saved.
     var offlineEnd = OwnerVoiceClipSession(clips: Array(clips.prefix(3)), initialExemplars: 1)
     for _ in 0..<3 {
         let clip = offlineEnd.beginConfirm()
@@ -284,11 +286,13 @@ import Testing
     offlineEnd.applyFinalStatus(nil)
     #expect(offlineEnd.phase == .finished)
     #expect(offlineEnd.totalExemplars == nil)
-    #expect(offlineEnd.endHeadline == "Life saved your answers.")
+    #expect(!offlineEnd.isReady)
     #expect(offlineEnd.isStillLearning)
-    #expect(offlineEnd.endDetail == "Life is still learning your voice. Confirm a request when it asks.")
+    #expect(offlineEnd.endHeadline == "Life is still learning your voice.")
+    #expect(offlineEnd.endDetail == "When Life asks if a recording is yours, let it know.")
 
-    // Request failure during confirm skips silently without counting; 0 confirmations goes straight to `.finished`.
+    // Request failure during confirm skips silently without counting; 0 confirmations goes straight to `.finished`
+    // and never implies anything was saved.
     var failedConfirm = OwnerVoiceClipSession(clips: Array(clips.prefix(2)), initialExemplars: 1)
     let failedClip = failedConfirm.beginConfirm()
     #expect(failedClip == clips[0])
@@ -298,7 +302,10 @@ import Testing
     failedConfirm.markNotMe()
     #expect(failedConfirm.phase == .finished)
     #expect(failedConfirm.totalExemplars == 1)
-    #expect(failedConfirm.endHeadline == "Life now has 1 sample of your voice.")
+    #expect(!failedConfirm.isReady)
+    #expect(failedConfirm.isStillLearning)
+    #expect(failedConfirm.endHeadline == "Life is still learning your voice.")
+    #expect(failedConfirm.endDetail == "When Life asks if a recording is yours, let it know.")
 }
 
 @Test func wakeSeedRequiresASeparateBoundedSaveOnThePairedComputer() throws {

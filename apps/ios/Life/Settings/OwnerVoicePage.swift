@@ -206,6 +206,7 @@ private struct OwnerVoiceSetup: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scene
+    @Environment(\.colorScheme) private var colorScheme
     @State private var client: ServerClient?
     @State private var capture: DictationCapture?
     @State private var work: Task<Void, Never>?
@@ -440,19 +441,23 @@ private struct OwnerVoiceSetup: View {
         .motion(Motion.standard, value: heard)
     }
 
+    private var thinSecondaryInk: Color {
+        colorScheme == .dark ? Palette.fg.opacity(0.76) : Palette.muted
+    }
+
     @ViewBuilder private var thinReadySection: some View {
-        let count = voiceStatus?.exemplars ?? 0
-        let noun = count == 1 ? "sample" : "samples"
         let hasEnoughClips = candidates.count >= OwnerVoiceCandidate.minimumToOffer
         VStack(spacing: Metrics.Spacing.xl) {
             VStack(spacing: Metrics.Spacing.m) {
-                Glyph(.wave).foregroundStyle(Palette.ai)
                 Text("Teach Life your voice")
                     .font(.onboardingTitle)
                     .accessibilityIdentifier("ownerVoice.thinTitle")
-                Text("Life has \(count) \(noun) of your voice. Add more so it recognizes your requests.")
-                    .font(.onboardingLead)
-                    .foregroundStyle(Palette.muted)
+                Text(
+                    "Life sometimes misses your requests. Help it recognize you by confirming which recordings are yours."
+                )
+                .font(.onboardingLead)
+                .foregroundStyle(thinSecondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, Metrics.Spacing.s)
 
@@ -460,46 +465,45 @@ private struct OwnerVoiceSetup: View {
                 if checkingCandidates {
                     HStack(spacing: Metrics.Spacing.s) {
                         Spinner(size: .small)
-                        Text("Checking recent requests…").font(.line).foregroundStyle(Palette.muted)
+                        Text("Checking recent requests…").font(.line).foregroundStyle(thinSecondaryInk)
                     }
                 }
                 if hasEnoughClips {
-                    Button("Listen to your recent requests") {
+                    Button("Review recordings") {
                         openClipsSheet()
                     }
                     .buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("ownerVoice.listenRequests")
                 }
                 if hasKnownPendant {
-                    Button("Add a sample from your pendant") {
+                    Button("Record with pendant") {
                         startAddingPendantSample()
                     }
                     .buttonStyle(.pill(hasEnoughClips ? .quiet : .filled))
                     .accessibilityIdentifier("ownerVoice.addPendantSample")
                 }
                 if !checkingCandidates && !hasEnoughClips && !hasKnownPendant {
-                    Text("Life is still learning your voice. Confirm a request when it asks.")
-                        .font(.line).foregroundStyle(Palette.muted)
+                    Text("When Life asks if a recording is yours, let it know.")
+                        .font(.line).foregroundStyle(thinSecondaryInk)
                 }
             }
 
             if hasKnownPendant {
                 VStack(spacing: Metrics.Spacing.m) {
                     if feedbackEnabled {
-                        Text("Instant feedback is on")
-                            .font(.heading)
-                            .foregroundStyle(Palette.muted)
+                        Text("Your iPhone shows when Life hears “Hey Life”.")
+                            .font(.line)
+                            .foregroundStyle(thinSecondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
                         notificationCard
-                        liveWakeCard
                         practice
                     } else {
-                        if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
+                        if let note { Text(note).font(.line).foregroundStyle(thinSecondaryInk) }
                         Button("Enable instant feedback") {
                             startEnableFeedback()
                         }.buttonStyle(.pill(.quiet))
                     }
                 }
-                .padding(.top, Metrics.Spacing.s)
             } else {
                 practice
             }

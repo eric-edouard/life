@@ -54,6 +54,8 @@ public struct TypeStep: Equatable {
     public static let onboardingLead = TypeStep(size: 17, weight: 450, style: .body, lineSpacing: 5)
     /// An unfolded header, words he or someone said.
     public static let header = TypeStep(size: 19, weight: 650, style: .title3)
+    /// Spoken clip transcript (`--text-header` at reading weight, comfortable line spacing).
+    public static let clipTranscript = TypeStep(size: 19, weight: 450, style: .title3, lineSpacing: 6)
     /// A row's title, a name, a heading in Life's Markdown.
     public static let rowTitle = TypeStep(size: 16, weight: 600, style: .body)
     /// The figure or quoted words inside a row's clause: the title's size at body weight.

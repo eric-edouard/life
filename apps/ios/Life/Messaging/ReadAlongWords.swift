@@ -9,6 +9,7 @@ struct ReadAlongWords: View {
     var isDimmedBeforePlay = true
     var lit: AnyShapeStyle = AnyShapeStyle(Palette.fg)
     var unlit: AnyShapeStyle = AnyShapeStyle(Palette.muted)
+    var rowSpacing: CGFloat = 0
     let seek: (Double) -> Void
 
     @Environment(PlaybackStore.self) private var playback
@@ -22,7 +23,7 @@ struct ReadAlongWords: View {
             let isLit = { (index: Int) in
                 isCurrent ? (spoken.map { index <= $0 } ?? false) : !isDimmedBeforePlay
             }
-            FlowLayout {
+            FlowLayout(rowSpacing: rowSpacing) {
                 ForEach(Array(ranges.enumerated()), id: \.offset) { index, range in
                     Text((text as NSString).substring(with: range) + (index < ranges.count - 1 ? " " : ""))
                         .lineLimit(1)

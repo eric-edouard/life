@@ -22,9 +22,24 @@ struct OwnerVoiceClipsSheet: View {
     private let autoplays: Bool
 
     @Environment(PlaybackStore.self) private var playback
+    @Environment(\.colorScheme) private var colorScheme
     @State private var session: OwnerVoiceClipSession
     @State private var confirmTask: Task<Void, Never>?
     @State private var hasReportedFinish = false
+
+    /// Lifted dark-mode contrast for secondary text and Skip; keeps Palette.muted in light mode.
+    private var secondaryInk: Color {
+        colorScheme == .dark ? Palette.fg.opacity(0.76) : Palette.muted
+    }
+
+    /// Lifted dark-mode contrast for upcoming (unspoken) words while keeping the spoken-word `Palette.fg` highlight clear.
+    private var upcomingWordInk: AnyShapeStyle {
+        AnyShapeStyle(colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted)
+    }
+
+    private var showsCloseHeader: Bool {
+        session.phase == .clip || session.phase == .confirming
+    }
 
     init(
         presentation: OwnerVoiceClipsPresentation,
@@ -45,9 +60,10 @@ struct OwnerVoiceClipsSheet: View {
         ScrollView {
             stage
                 .padding(.horizontal, Metrics.gutter)
-                .padding(.vertical, Metrics.Spacing.l)
+                .padding(.top, showsCloseHeader ? Metrics.Spacing.s : Metrics.Spacing.l)
+                .padding(.bottom, Metrics.Spacing.l)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .containerRelativeFrame(.vertical, alignment: .center)
+                .modifier(CenteredStageModifier(isCentered: !showsCloseHeader))
         }
         .scrollBounceBehavior(.basedOnSize)
         .sheetBars {
@@ -73,13 +89,19 @@ struct OwnerVoiceClipsSheet: View {
         }
     }
 
-    private var topBar: some View {
-        SheetHeader(
-            title: session.phase == .clip || session.phase == .confirming ? session.progressLabel : nil,
-            color: Palette.muted,
-            font: .metaStrong
-        ) {
-            finishAndClose()
+    @ViewBuilder private var topBar: some View {
+        if showsCloseHeader {
+            SheetHeader(
+                title: session.progressLabel,
+                color: secondaryInk,
+                font: .metaStrong
+            ) {
+                finishAndClose()
+            }
+        } else {
+            Color.clear
+                .frame(height: 0)
+                .toolbar(.hidden, for: .navigationBar)
         }
     }
 
@@ -96,7 +118,7 @@ struct OwnerVoiceClipsSheet: View {
                 Spinner()
                 Text("Updating your voice samples…")
                     .font(.line)
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(secondaryInk)
             }
             .frame(maxWidth: .infinity)
         case .finished:
@@ -106,7 +128,7 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     private func clipStage(_ clip: OwnerVoiceCandidate, source: ReadAlongSource) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 Text("Is this you?")
                     .font(.profileName)
@@ -116,7 +138,7 @@ struct OwnerVoiceClipsSheet: View {
                 if !heard.isEmpty {
                     Text(heard)
                         .font(.line)
-                        .foregroundStyle(Palette.muted)
+                        .foregroundStyle(secondaryInk)
                         .accessibilityIdentifier("ownerVoice.clips.meta")
                 }
             }
@@ -125,7 +147,11 @@ struct OwnerVoiceClipsSheet: View {
                 source: source,
                 isDimmedBeforePlay: false,
                 isVoiceCard: true,
-                autoplays: autoplays
+                autoplays: autoplays,
+                showsSpeed: false,
+                transcriptFont: .clipTranscript,
+                wordRowSpacing: 6,
+                unlitStyle: upcomingWordInk
             )
             .id(clip.id)
             .padding(Metrics.Spacing.l)
@@ -136,23 +162,20 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     private var endStage: some View {
-        let isReady = (session.totalExemplars ?? 0) >= OwnerVoiceStatus.readyExemplars
-        return VStack(spacing: Metrics.Spacing.l) {
-            Glyph(isReady ? .tick : .wave)
-                .foregroundStyle(isReady ? Palette.ok : Palette.ai)
+        VStack(spacing: Metrics.Spacing.l) {
+            Glyph(session.isReady ? .tick : .wave)
+                .foregroundStyle(session.isReady ? Palette.ok : Palette.ai)
                 .accessibilityHidden(true)
             Text(session.endHeadline)
                 .font(.onboardingTitle)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("ownerVoice.clips.endHeadline")
-            if let detail = session.endDetail {
-                Text(detail)
-                    .font(.onboardingLead)
-                    .foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("ownerVoice.clips.endDetail")
-            }
+            Text(session.endDetail)
+                .font(.onboardingLead)
+                .foregroundStyle(secondaryInk)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ownerVoice.clips.endDetail")
         }
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
@@ -178,7 +201,7 @@ struct OwnerVoiceClipsSheet: View {
                     Motion.animate(Motion.standard) { session.skip() }
                 }
                 .font(.lineStrong)
-                .foregroundStyle(Palette.muted)
+                .foregroundStyle(secondaryInk)
                 .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
                 .contentShape(.rect)
                 .disabled(isConfirming)
@@ -247,5 +270,18 @@ struct OwnerVoiceClipsSheet: View {
         parser.dateFormat = "yyyy-MM-dd"
         guard let date = parser.date(from: trimmed) else { return trimmed }
         return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+}
+
+/// Centers the end and finishing stages vertically while letting active clips sit near the top of the sheet.
+private struct CenteredStageModifier: ViewModifier {
+    let isCentered: Bool
+
+    func body(content: Content) -> some View {
+        if isCentered {
+            content.containerRelativeFrame(.vertical, alignment: .center)
+        } else {
+            content
+        }
     }
 }
