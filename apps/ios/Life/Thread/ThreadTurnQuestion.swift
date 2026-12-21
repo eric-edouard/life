@@ -63,9 +63,12 @@ struct ThreadTurnQuestion: View {
         // A long press lifts the bubble with the system's menu.
         .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
         .contextMenu {
-            Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
-            if let fillAsk {
-                Button("Edit and ask again") { fillAsk(words) }
+            // A live Hey Life bubble has no entry yet: its words are still coming, nothing to copy or ask again.
+            if heyLife == nil {
+                Button(GlanceCopy.copy) { UIPasteboard.general.string = words }
+                if let fillAsk {
+                    Button("Edit and ask again") { fillAsk(words) }
+                }
             }
         }
     }

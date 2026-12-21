@@ -145,6 +145,15 @@ public struct HeyLifeWords: View {
 
     public init(shown: HeyLifePresentation) { self.shown = shown }
 
+    /// The words' last two lines' worth: a long ask's older words cut at a word, so the head truncation
+    /// (which cuts by line) can't leave his first lines showing.
+    static func tail(_ words: String, keeping limit: Int = 90) -> String {
+        guard words.count > limit else { return words }
+        let cut = words.suffix(limit)
+        let start = cut.firstIndex(of: " ").map { cut.index(after: $0) } ?? cut.startIndex
+        return "…" + cut[start...]
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
             Text(shown.title)
@@ -154,7 +163,7 @@ public struct HeyLifeWords: View {
                 .contentTransition(.opacity)
             if let words = shown.words {
                 // His newest words: the last two lines, older ones cut at the head.
-                Text(words)
+                Text(Self.tail(words))
                     .font(.threadCaption)
                     .foregroundStyle(Palette.fg)
                     .lineLimit(2)

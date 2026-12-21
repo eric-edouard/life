@@ -29,7 +29,7 @@ private final class Hearings: Sendable {
 
     /// Waits (briefly) until at least `n` hearings ran.
     func reach(_ n: Int) async {
-        for _ in 0..<200 where count < n { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<1000 where count < n { try? await Task.sleep(for: .milliseconds(5)) }
     }
 }
 
@@ -110,7 +110,8 @@ private func page(_ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval
     let live = HeyLifeLiveWords(every: .milliseconds(10))
     let hearings = Hearings()
     hearings.answer.withLock { $0 = .held }
-    live.follow(listening: UUID(), since: wakeAt, hear: hearings.hear, words: hearings.said)
+    let ask = UUID()
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
     page(live, at: 1)
     await hearings.reach(1)
     page(live, at: 2)
@@ -122,6 +123,9 @@ private func page(_ words: HeyLifeLiveWords, at: TimeInterval, lag: TimeInterval
     #expect(hearings.count == 3)
     // Stopped: more frames, and even listening again, bring no more hearings.
     page(live, at: 4)
+    live.follow(listening: nil, since: nil, hear: hearings.hear, words: hearings.said)
+    live.follow(listening: ask, since: wakeAt, hear: hearings.hear, words: hearings.said)
+    page(live, at: 5)
     try await Task.sleep(for: .milliseconds(40))
     #expect(hearings.count == 3)
 }

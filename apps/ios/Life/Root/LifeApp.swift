@@ -324,7 +324,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         guard let client = sync.client else { return .held }
         do {
             return .words(try await client.heyLifeWords(ogg, from: from, to: to))
-        } catch ServerClient.ClientError.server(status: 503, let code?, _) where code != "held" {
+        } catch ServerClient.ClientError.server(status: 503, let code, _) where code == "held" {
+            return .held
+        } catch ServerClient.ClientError.server {
+            // `transcription_off`, `identity_busy`, or a refusal (404, 413…): asking again won't help this ask.
             return .stop
         } catch {
             return .held

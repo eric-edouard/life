@@ -131,6 +131,7 @@ private struct SpokenListeningToast: ViewModifier {
         if var ask = life.thread.heyLifeBubble {
             guard ask.isToasted(endToasted: life.thread.heyLifeEndToasted) else { return .heyLifeEndSaid }
             ask.level = nil
+            ask.words = nil
             return .heyLife(HeyLifePresentation(ask), id: ask.id)
         }
         if let id = life.thread.activityID,
