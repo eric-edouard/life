@@ -10,13 +10,13 @@ import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { PairedPhone } from "./pair-fixture";
 import { pairPhone, proveCode, readGateway } from "./pair-fixture";
 
-// Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data (plan
-// 2026-12-19-windows-device-free, M3): every step in order, "Set up Claude later", cloud speech, Google's no-client
-// state, the closing screen. Each step is screenshotted at 1280×800 and 2560×1440 once it settles, and fails on what
-// the pilot met on real PCs: an element stuck at opacity 0, anything clipped sideways, "How far back" without its
-// choices, a long step with no progress line. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
-// (the installed supervisor writes `setup.url`). With `--pair` (M4) the pairing step pairs a loopback phone
-// (`pair-fixture.ts`) instead of "pair later": see `pairStep`. Never run against a real person's Life.
+// Windows setup's page, driven in Chromium on a disposable Windows runner with synthetic data: the 5-step first-run
+// flow (Welcome -> You -> AI -> Pair -> You're connected / Almost ready) plus deferred progressive steps opened from
+// the closing screen's persistent chips (Sources -> inline How far back, Voice & languages, Backup, Web address).
+// Each step is screenshotted at 1280×800 and 2560×1440 once it settles, fails on layout/opacity/clipping defects, and
+// emits structured onboarding timing metrics. Usage: `bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir>`
+// (the installed supervisor writes `setup.url`). With `--pair` the pairing step pairs a loopback phone
+// (`pair-fixture.ts`) instead of "Skip, pair later": see `pairStep`. Never run against a real person's Life.
 
 const USAGE =
   "Usage on a disposable runner: bun scripts/e2e/windows-setup.ts <setup.url> <screenshots dir> [--pair]";
@@ -251,12 +251,33 @@ const appOf = async (page: Page): Promise<{ phonePaired?: boolean }> =>
 
 /** The closing screen must not show: a failed pairing leaves the page waiting. */
 const expectStillWaiting = async (page: Page, where: string) => {
-  if (await page.locator("h2.q", { hasText: "Life is set up" }).isVisible()) {
+  if (
+    (await page.locator("h2.q", { hasText: "You’re connected" }).isVisible()) ||
+    (await page.locator("h2.q", { hasText: "Life is set up" }).isVisible())
+  ) {
     failures.push(`${where}: the closing screen showed with no phone paired`);
   }
   if ((await appOf(page)).phonePaired !== false) {
     failures.push(`${where}: /app says a phone is paired`);
   }
+};
+
+interface WindowsSetupMetrics {
+  backgroundWorkRunning: boolean;
+  launchToFirstActionMs: number;
+  launchToPairMs: number | null;
+  pairToFirstAnswerMs: number | null;
+  userInterventions: number;
+  windowSwitches: number;
+}
+
+const metrics: WindowsSetupMetrics = {
+  backgroundWorkRunning: false,
+  launchToFirstActionMs: 0,
+  launchToPairMs: null,
+  pairToFirstAnswerMs: null,
+  userInterventions: 0,
+  windowSwitches: 0,
 };
 
 /**
@@ -265,10 +286,10 @@ const expectStillWaiting = async (page: Page, where: string) => {
  * code pairs the loopback phone through the sign-in, `phonePaired` flips and the closing screen shows; then one read
  * and one `search` (the compiled search worker, #2693) over `/mcp`.
  */
-const pairStep = async (page: Page): Promise<void> => {
-  const first = await mintCode(page, "8-pair-code");
+const pairStep = async (page: Page, launchAt: number): Promise<void> => {
+  const first = await mintCode(page, "4-pair-code");
   const mintedAt = clock().getTime();
-  await settle(page, "8-pair-code");
+  await settle(page, "4-pair-code");
   const gateway = await gatewayOf(first);
   process.stdout.write(
     `gateway ${gateway.pid}: ${gateway.addresses.length} direct addresses\n`
@@ -300,7 +321,7 @@ const pairStep = async (page: Page): Promise<void> => {
   await page
     .locator(".late", { hasText: "Not paired yet" })
     .waitFor({ state: "visible", timeout: PAIR_LATE_MS });
-  await settle(page, "8-pair-not-paired");
+  await settle(page, "4-pair-not-paired");
 
   // The first code, expired: the page takes it down, and the gateway (back by now) refuses it.
   await page.locator("#qr").waitFor({
@@ -313,14 +334,17 @@ const pairStep = async (page: Page): Promise<void> => {
   }
   await expectStillWaiting(page, "an expired code");
 
-  const link = await mintCode(page, "8-pair-new-code");
+  const link = await mintCode(page, "4-pair-new-code");
   const phone: PairedPhone = await pairPhone(link, back.addresses);
+  const pairedAt = clock().getTime();
+  metrics.launchToPairMs = Math.max(0, pairedAt - launchAt);
   try {
-    await heading(page, "Life is set up");
+    await heading(page, "You’re connected");
     if ((await appOf(page)).phonePaired !== true) {
       failures.push("paired: /app does not say phonePaired");
     }
     const status = await phone.call("read_life_status");
+    metrics.pairToFirstAnswerMs = Math.max(0, clock().getTime() - pairedAt);
     const found = await phone.call("search", { query: "dinner" });
     // Cross-version shipped iPhone TestFlight MCP compatibility reads on the live packaged host.
     const agents = await phone.call("read_registered_agents", { limit: 100 });
@@ -328,6 +352,7 @@ const pairStep = async (page: Page): Promise<void> => {
       limit: 100,
     });
     const instructions = await phone.call("read_instructions", { limit: 100 });
+    metrics.backgroundWorkRunning = true;
     process.stdout.write(
       `paired over loopback; read_life_status ${status.length} chars; agents ${agents.length}; people ${people.length}; instructions ${instructions.length}; search: ${found.slice(0, 120).replaceAll("\n", " ")}\n`
     );
@@ -347,28 +372,39 @@ tab.on("pageerror", (error) => {
   failures.push(`page error: ${error.stack ?? error.message}`);
 });
 try {
+  const launchAt = clock().getTime();
   await tab.goto(address);
 
+  // 1. Welcome
   await heading(tab, "Welcome to Life");
   await tab
     .locator(".kv b", { hasNotText: "Reading this PC" })
     .waitFor({ timeout: STEP_MS });
+  metrics.launchToFirstActionMs = Math.max(0, clock().getTime() - launchAt);
   await settle(tab, "1-computer");
   await answer(tab, "Start");
+  metrics.userInterventions += 1;
 
+  // 2. You (name + optional email behind disclosure + disclosed default-ON always-on switch)
   await heading(tab, "Is this you?");
   await tab.fill("#name", "Avery Sample");
+  const moreOpts = tab.locator("details.more-opts summary");
+  if (await moreOpts.isVisible()) {
+    await moreOpts.click();
+  }
   await tab.fill("#email", "avery@example.com");
+  const alwaysOn = tab.locator("[data-never-sleep]");
+  await alwaysOn.waitFor({ state: "visible", timeout: STEP_MS });
   await settle(tab, "2-you");
   await answer(tab, "That’s me");
+  metrics.userInterventions += 1;
 
-  // Claude: Life starts on it, then its install and sign-in lines run, each with a spinner and a clock.
+  // 3. How Life thinks: Claude starts, runs with spinner + clock, cancels cleanly -> "Set up Claude later".
   await heading(tab, "Which AI should Life use for memory?");
   await settle(tab, "3-ai");
   await tab.click('[data-ai="claude"]');
   await expectProgressLine(tab, "3-ai");
   await settle(tab, "3-ai-running");
-  // Cancelled while it runs, or failed by itself, the step offers "Set up Claude later".
   await tab.waitForFunction(
     () =>
       document.querySelector('[data-cancel="ai"]') !== null ||
@@ -388,27 +424,39 @@ try {
   await later.waitFor({ state: "visible", timeout: STEP_MS });
   await settle(tab, "3-ai-later");
   await later.click();
+  metrics.userInterventions += 1;
 
-  // Cloud speech: no model to download. Without an OpenRouter key its answer is "Skip for now".
-  await heading(tab, "Which languages are spoken around you?");
-  // This build has local speech (`LIFE_WINDOWS_LOCAL_SPEECH=1`), so the choice is there.
-  await tab.click('[data-speech="mai"]');
-  await tab
-    .locator('[data-speech="mai"][aria-pressed="true"]')
-    .waitFor({ timeout: STEP_MS });
-  await settle(tab, "4-langs");
-  await tab.click("[data-skip]");
+  // 4. Connect your phone (first-run goes directly from AI to Pair).
+  await heading(tab, "Now your iPhone");
+  await settle(tab, "4-pair");
+  if (isPairing === true) {
+    await pairStep(tab, launchAt);
+  } else {
+    // Without `--pair`, "Pair later" is available immediately and ends on "Almost ready".
+    const pairLater = tab.locator("[data-pair-later]").first();
+    await pairLater.waitFor({ state: "visible", timeout: STEP_MS });
+    await settle(tab, "4-pair-later");
+    await pairLater.click();
+  }
+  metrics.userInterventions += 1;
 
-  // Google with no client in this build: its row says so. "How far back"
-  // gets its choices from a planted Gmail source (setup's own `settings set sources`): Google on, no account signed in.
+  // 5. Closing screen ("You're connected" when paired, "Almost ready" when pair-later).
+  const closingHeading =
+    isPairing === true ? "You’re connected" : "Almost ready";
+  await heading(tab, closingHeading);
+  await settle(tab, "5-done");
+
+  // 6. Deferred progressive setup: open each optional flow from the closing screen's persistent chips.
+  // 6a. Sources (Google no-client state + planted Gmail source -> inline How far back).
+  await tab.locator('[data-open-step="sources"]').first().click();
   await heading(tab, "What should Life read?");
-  await settle(tab, "5-sources");
+  await settle(tab, "6-sources");
   await tab.click('[data-src="google"]');
   await answer(tab, "Connect 1");
   await tab
     .locator(".irow .why", { hasText: "no Google client" })
     .waitFor({ state: "visible", timeout: STEP_MS });
-  await settle(tab, "5-sources-google");
+  await settle(tab, "6-sources-google");
   const planted = await tab.evaluate(async (): Promise<string> => {
     const reply = await fetch("/run", {
       body: JSON.stringify({
@@ -436,43 +484,37 @@ try {
     undefined,
     { timeout: STEP_MS }
   );
-  await settle(tab, "6-far");
+  await settle(tab, "7-far");
   await answer(tab, /^Read /u);
+  await heading(tab, closingHeading);
 
+  // 6b. Voice & languages (cloud speech pick + skip back to closing screen).
+  await tab.locator('[data-open-step="langs"]').first().click();
+  await heading(tab, "Which languages are spoken around you?");
+  await tab.click('[data-speech="mai"]');
+  await tab
+    .locator('[data-speech="mai"][aria-pressed="true"]')
+    .waitFor({ timeout: STEP_MS });
+  await settle(tab, "8-langs");
+  await tab.click("[data-skip]");
+  await heading(tab, closingHeading);
+
+  // 6c. Encrypted backup (discoverable and cleanly skippable back to closing screen).
+  await tab.locator('[data-open-step="backup"]').first().click();
   await heading(tab, "Where should Life keep a copy?");
-  await settle(tab, "7-backup");
+  await settle(tab, "9-backup");
   await answer(tab, "Skip for now");
+  await heading(tab, closingHeading);
 
-  await heading(tab, "Your web address");
+  // 6d. Custom web address (Settings-only, reachable via Web address chip).
   await tab
-    .getByRole("button", { name: "Keep random address" })
-    .waitFor({ timeout: STEP_MS });
-  await settle(tab, "7-address");
-  // Stay offline. Save a local choice before proof, then return and switch back to random.
-  await tab.locator("#web-name").fill("garden-path");
-  await tab.getByRole("button", { name: "Save for pairing" }).click();
-  await heading(tab, "Now your iPhone");
-  await tab.locator("#back").click();
+    .locator('[data-web="open"], [data-open-step="address"]')
+    .first()
+    .click();
   await heading(tab, "Your web address");
-  await tab
-    .getByText("garden-path.hostedbyme.app", { exact: true })
-    .waitFor({ timeout: STEP_MS });
-  await tab.getByRole("button", { name: "Use a random name" }).click();
-
-  await heading(tab, "Now your iPhone");
-  await settle(tab, "8-pair");
-  if (isPairing === true) {
-    await pairStep(tab);
-  } else {
-    // Without `--pair`, "pair later" ends setup on the closing screen.
-    const pairLater = tab.locator("[data-pair-later]");
-    await pairLater.waitFor({ state: "visible", timeout: PAIR_LATE_MS });
-    await settle(tab, "8-pair-late");
-    await pairLater.click();
-  }
-
-  await heading(tab, "Life is set up");
-  await settle(tab, "9-done");
+  await settle(tab, "10-address");
+  await answer(tab, /^(Keep random address|Continue)$/u);
+  await heading(tab, closingHeading);
 } catch (error) {
   await tab
     .screenshot({ fullPage: true, path: join(shots, "failed.png") })
@@ -487,5 +529,5 @@ if (failures.length > 0) {
   throw new Error(`Windows setup page:\n  ${failures.join("\n  ")}`);
 }
 process.stdout.write(
-  "Windows setup page: every step drawn, settled and screenshotted\n"
+  `Windows setup page: every step drawn, settled and screenshotted\nmetrics=${JSON.stringify(metrics)}\n`
 );

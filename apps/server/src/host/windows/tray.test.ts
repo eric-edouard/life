@@ -319,9 +319,25 @@ test("tray.ps1 stays ASCII-safe, nonblocking, guards hidden-launch ShowWindow vi
     "SetForegroundWindow",
     "$menu.add_Opened(",
     '"update-prompt-hidden"',
+    "$notify.add_BalloonTipClicked(",
+    "$notify.add_BalloonTipClosed(",
+    "function ShowHandoffBalloon(",
+    "$notify.ShowBalloonTip(",
+    "$script:notifiedHandoffs",
+    "$script:activeBalloonHandoffId",
+    '"handoff-notified "',
+    '"handoff-balloon-clicked "',
+    'Click ("handoff:" + $hid)',
   ]) {
     expect(script).toContain(token);
   }
+  // Handoff balloon notifications live strictly inside tray.ps1; core/platform.ts must never be widened for report notifications.
+  const platform = readFileSync(
+    join(import.meta.dir, "../../core/platform.ts"),
+    "utf-8"
+  );
+  expect(platform).not.toContain("ShowBalloonTip");
+  expect(platform).not.toContain("handoff");
 });
 
 test("check-windows-update.ps1 preserves full real-UI consent proof and captures tray window and log diagnostics on failure", () => {

@@ -469,6 +469,19 @@ public final class Setup {
         SetupStep.live(firstRun: catalog.map(SetupStep.firstRun) ?? [], explicit: explicit, isKnown: isKnown)
     }
 
+    /// Progress dots shown in the footer: first-run steps during initial setup, the deferred source chain
+    /// (`sources -> messaging -> far`) inside deferred source setup, and empty on standalone outside pages.
+    public var progressSteps: [SetupStep] {
+        if inSourceFlow, step == .sources || step == .messaging || step == .far {
+            return isKnown(.far) ? [.sources, .messaging] : [.sources, .messaging, .far]
+        }
+        let firstRun = catalog.map(SetupStep.firstRun) ?? []
+        if explicit != nil, !firstRun.contains(step) {
+            return []
+        }
+        return live
+    }
+
     /// The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step, or once
     /// its answer is known, the next first-run step still unanswered.
     public var step: SetupStep {
@@ -494,7 +507,7 @@ public final class Setup {
     public func jump(to step: SetupStep?) {
         closingState = nil
         explicit = step
-        inSourceFlow = step == .sources || (inSourceFlow && (step == .messaging || step == .far))
+        inSourceFlow = step == .sources
         if let step { keep(step) }
     }
 

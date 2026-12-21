@@ -350,7 +350,13 @@ test("genuine onboarding suite runs zero-fake init, loopback pairing, /mcp reads
   expect(report.dataRepoHasZeroRemotes).toBe(true);
   expect(report.mcpReadsVerified).toBe(5);
   expect(report.pairedAndPersisted).toBe(true);
+  expect(report.unpairedRestartVerified).toBe(true);
   expect(report.staleLockFiles).toStrictEqual([]);
+  expect(report.metrics.launchToFirstActionMs).toBeGreaterThanOrEqual(0);
+  expect(report.metrics.launchToPairMs).toBeGreaterThanOrEqual(0);
+  expect(report.metrics.pairToFirstAnswerMs).toBeGreaterThanOrEqual(0);
+  expect(report.metrics.backgroundWorkRunning).toBe(true);
+  expect(typeof report.capableMacLocalVoiceSeeded).toBe("boolean");
 }, 90_000);
 
 test("synthetic provider onboarding drives checkout Life CLI through Claude + Google cancel/retry/no-repeat-consent", async () => {

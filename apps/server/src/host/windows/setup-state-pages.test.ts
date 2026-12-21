@@ -8,6 +8,7 @@ import {
   LANGS,
   live,
   notePhoneOnPairStep,
+  progressSteps,
   S,
 } from "./setup/setup-state.js";
 import {
@@ -382,4 +383,21 @@ test("Windows shows public visibility and a separate confirmation for changing a
   expect(ui.address()).toContain("Change address once");
   S.web = { address: "https://garden.hostedbyme.app", canChange: false };
   expect(ui.address()).not.toContain("Check availability");
+});
+
+test("D7 Windows progressSteps tracks deferred sources -> far flow and hides dots on standalone outside pages", () => {
+  S.app = { phonePaired: true, started: true };
+  S.ints = [{ id: "ai", state: "working" }];
+  S.current = "sources";
+  S.explicitStep = "sources";
+  expect(progressSteps()).toEqual(["sources", "far"]);
+  S.current = "far";
+  S.explicitStep = "far";
+  expect(progressSteps()).toEqual(["sources", "far"]);
+  for (const standalone of ["backup", "langs", "address", "agents"]) {
+    S.current = standalone;
+    S.explicitStep = standalone;
+    expect(progressSteps()).toEqual([]);
+  }
+  S.explicitStep = "";
 });

@@ -206,6 +206,22 @@ export function stepNow() {
 /** The step's place among the ones he still has to answer. */
 export const stepAt = () => live().indexOf(stepNow());
 
+/** Progress dots shown in the footer: first-run steps during initial setup, `sources -> far` during deferred source
+ * connection, and empty on standalone outside pages (backup, langs, address, agents). */
+export function progressSteps() {
+  const current = stepNow();
+  if (
+    !FIRST_RUN_STEPS.includes("sources") &&
+    (current === "sources" || current === "far")
+  ) {
+    return isKnown("far") ? ["sources"] : ["sources", "far"];
+  }
+  if (S.explicitStep !== "" && !FIRST_RUN_STEPS.includes(current)) {
+    return [];
+  }
+  return live();
+}
+
 /** The sources setup offers (`isHiddenInSetup` is the server's), Google first; macOS ones are never served here (`appHere`). */
 export function sources() {
   const all = S.ints.filter((x) => x.group === "sources" && !x.isHiddenInSetup);

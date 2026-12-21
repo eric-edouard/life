@@ -131,6 +131,17 @@ $menu.add_Opened({
 })
 $notify.ContextMenuStrip = $menu
 $notify.add_MouseClick({ $notify.ContextMenuStrip.Show([System.Windows.Forms.Cursor]::Position) })
+$notify.add_BalloonTipClicked({
+  if ($script:activeBalloonHandoffId) {
+    $hid = $script:activeBalloonHandoffId
+    $script:activeBalloonHandoffId = $null
+    Note ("handoff-balloon-clicked " + $hid)
+    Click ("handoff:" + $hid)
+  }
+})
+$notify.add_BalloonTipClosed({
+  $script:activeBalloonHandoffId = $null
+})
 
 function ClearMenu {
   $old = @($menu.Items)
@@ -164,8 +175,29 @@ $script:updateLaterButton = $null
 $script:promptVersion = $null
 $script:promptState = $null
 $script:closingPromptInternally = $false
+$script:notifiedHandoffs = @{}
+$script:activeBalloonHandoffId = $null
 if ($Logs) { try { [void][System.IO.Directory]::CreateDirectory($Logs) } catch { } }
 Note "started"
+
+function TruncateText([string]$text, [int]$maxLen) {
+  if ([string]::IsNullOrEmpty($text) -or $text.Length -le $maxLen) { return $text }
+  return $text.Substring(0, $maxLen - 3) + "..."
+}
+
+# Narrowly scoped actionable notification for computer setup handoffs only: clicking it opens that handoff's setup step.
+function ShowHandoffBalloon([string]$hid, [string]$title, [string]$detail) {
+  if ([string]::IsNullOrEmpty($hid)) { return }
+  $tipTitle = TruncateText ("Life: " + $title) 63
+  $tipBody = if ([string]::IsNullOrWhiteSpace($detail)) {
+    "Click to open Life setup."
+  } else {
+    TruncateText ($detail + " Click to open.") 255
+  }
+  $script:activeBalloonHandoffId = $hid
+  $notify.ShowBalloonTip(8000, $tipTitle, $tipBody, [System.Windows.Forms.ToolTipIcon]::Info)
+  Note ("handoff-notified " + $hid)
+}
 
 function CloseUpdatePromptSilently {
   $f = $script:updateForm
@@ -348,6 +380,7 @@ function RestartLife {
 }
 
 function ShowFrozen {
+  $script:activeBalloonHandoffId = $null
   CloseUpdatePromptSilently
   ClearMenu
   $item = New-Object System.Windows.Forms.ToolStripMenuItem
@@ -370,15 +403,25 @@ function Show($line) {
   $script:wasDeferred = $script:currentUpdate -and (Prop $script:currentUpdate 'deferred')
   $script:currentUpdate = $update
   $acked = @()
+  $activeHandoffIds = @{}
+  $firstNewHandoff = $null
   foreach ($row in $state.rows) {
     $item = New-Object System.Windows.Forms.ToolStripMenuItem
     $item.Text = [char]0x25CF + " " + $row.text
     $item.ForeColor = [System.Drawing.ColorTranslator]::FromHtml($dots[$row.dot])
     $item.Enabled = $true
     if ($row.handoffId) {
-      $item.Tag = [string]$row.handoffId
+      $hid = [string]$row.handoffId
+      $item.Tag = $hid
       $item.add_Click({ param($sender, $e) Click ("handoff:" + $sender.Tag) })
-      $acked += [string]$row.handoffId
+      $acked += $hid
+      $activeHandoffIds[$hid] = $true
+      if (-not $script:notifiedHandoffs.ContainsKey($hid)) {
+        $script:notifiedHandoffs[$hid] = $true
+        if ($null -eq $firstNewHandoff) {
+          $firstNewHandoff = $row
+        }
+      }
     }
     [void]$menu.Items.Add($item)
     if ($row.line) {
@@ -396,6 +439,18 @@ function Show($line) {
       $dismiss.add_Click({ param($sender, $e) Click ("handoff-dismiss:" + $sender.Tag) })
       [void]$menu.Items.Add($dismiss)
     }
+  }
+  foreach ($knownId in @($script:notifiedHandoffs.Keys)) {
+    if (-not $activeHandoffIds.ContainsKey($knownId)) {
+      $script:notifiedHandoffs.Remove($knownId)
+    }
+  }
+  if ($script:activeBalloonHandoffId -and -not $activeHandoffIds.ContainsKey($script:activeBalloonHandoffId)) {
+    $script:activeBalloonHandoffId = $null
+  }
+  if ($null -ne $firstNewHandoff) {
+    $detail = if ($firstNewHandoff.line) { [string]$firstNewHandoff.line } else { "" }
+    ShowHandoffBalloon ([string]$firstNewHandoff.handoffId) ([string]$firstNewHandoff.text) $detail
   }
   if ($acked.Count -gt 0) {
     $ackJson = (@{ ack = $acked } | ConvertTo-Json -Compress)

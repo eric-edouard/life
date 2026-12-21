@@ -1086,21 +1086,28 @@ internal struct SetupRenderedUITests {
         #expect(sourcesText.contains("Google Workspace"))
         try await capture("mac-sources-google.png")
 
-        // 3. Deferred MessagingStep (explicitly opened as Imports -> Older WhatsApp chats…): one-link WhatsApp + WhatsAppHistoryTile.
+        // 3. Standalone MessagingStep (Imports -> Older WhatsApp chats…): one-link WhatsApp + WhatsAppHistoryTile, no stale Back/dots.
         setup.openPage("messaging")
         await RenderedSetupHarness.pump(hosting)
         let messagingText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(messagingText.contains("Any messaging apps?"))
         #expect(messagingText.contains("WhatsApp"))
         #expect(setup.showsWhatsAppHistoryInMessaging)
+        #expect(!setup.canGoBack)
+        #expect(setup.progressSteps.isEmpty)
         try await capture("mac-messaging-whatsapp.png")
 
-        // 4. Inline FarStep with WhatsAppHistoryTile and ranges.
+        // 4. Inline FarStep reached via deferred source flow (`sources -> messaging -> far`) with 3-step progress dots.
+        setup.openFromClosing(.sources)
+        #expect(setup.progressSteps == [.sources, .messaging, .far])
+        setup.advance()
+        #expect(setup.step == .messaging && setup.canGoBack && setup.progressSteps == [.sources, .messaging, .far])
         setup.advance()
         await RenderedSetupHarness.pump(hosting)
         let farText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(farText.contains("How far back should Life read?"))
         #expect(setup.canImportWhatsApp)
+        #expect(setup.canGoBack && setup.progressSteps == [.sources, .messaging, .far])
         try await capture("mac-far-whatsapp.png")
 
         // 5. Deferred LangsStep.

@@ -34,6 +34,7 @@ import {
   notePhoneOnPairStep,
   phoneOriginProblem,
   picked,
+  progressSteps,
   provider,
   S as setupState,
   savedStepOf,
@@ -315,10 +316,30 @@ function enterDrawnStep(step) {
 
 function syncFooter() {
   const dots = document.querySelector("#dots");
-  dots.hidden = S.done;
-  const all = live();
-  const dotsHtml = all
-    .map((_step, i) => `<i class="${i === stepAt() ? "on" : ""}"></i>`)
+  const dotsSteps = S.done ? [] : progressSteps();
+  const currentIdx = Math.max(0, dotsSteps.indexOf(stepNow()));
+  dots.hidden = S.done || dotsSteps.length <= 1;
+  if (!dots.hidden) {
+    dots.setAttribute("role", "progressbar");
+    dots.setAttribute("aria-valuemin", "1");
+    dots.setAttribute("aria-valuemax", String(dotsSteps.length));
+    dots.setAttribute("aria-valuenow", String(currentIdx + 1));
+    dots.setAttribute(
+      "aria-label",
+      `Step ${currentIdx + 1} of ${dotsSteps.length}`
+    );
+  } else {
+    dots.removeAttribute("role");
+    dots.removeAttribute("aria-valuemin");
+    dots.removeAttribute("aria-valuemax");
+    dots.removeAttribute("aria-valuenow");
+    dots.removeAttribute("aria-label");
+  }
+  const dotsHtml = dotsSteps
+    .map(
+      (_step, i) =>
+        `<i aria-hidden="true" class="${i === currentIdx ? "on" : ""}"></i>`
+    )
     .join("");
   if (dots.innerHTML !== dotsHtml) {
     dots.innerHTML = dotsHtml;

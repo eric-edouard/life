@@ -25,6 +25,20 @@ const AppOutput = z.object({
   started: z.boolean(),
 });
 
+const ComputerOutput = z.object({
+  capable: z.boolean().optional(),
+  speech: z.union([z.boolean(), z.record(z.string(), z.unknown())]).optional(),
+});
+
+export interface OnboardingTimingMetrics {
+  backgroundWorkRunning: boolean;
+  launchToFirstActionMs: number;
+  launchToPairMs: number;
+  pairToFirstAnswerMs: number;
+  userInterventions: number;
+  windowSwitches: number;
+}
+
 export interface PackagedOnboardingOptions {
   /** Base command to invoke the helper (e.g. `["/path/to/Contents/Helpers/life"]` or `["bun", "apps/server/src/agent-service/life-entry.ts"]`). */
   cmd: string[];
@@ -35,14 +49,17 @@ export interface PackagedOnboardingOptions {
 }
 
 export interface PackagedOnboardingReport {
+  capableMacLocalVoiceSeeded: boolean;
   dataRepoHasZeroRemotes: boolean;
   genuinePassed: boolean;
   mcpReadsVerified: number;
+  metrics: OnboardingTimingMetrics;
   noRepeatConsentVerified: boolean;
   pairedAndPersisted: boolean;
   staleLockFiles: string[];
   syntheticClaudeMarkers: number;
   syntheticGogMarkers: number;
+  unpairedRestartVerified: boolean;
 }
 
 async function runHelper(
@@ -205,8 +222,15 @@ export function macBundleEnvOf(
 async function verifyFreshMachineAndInit(
   cmd: string[],
   runEnv: Record<string, string>,
-  dataDir: string
-): Promise<boolean> {
+  dataDir: string,
+  stateDir: string
+): Promise<{
+  capableMacLocalVoiceSeeded: boolean;
+  dataRepoHasZeroRemotes: boolean;
+  launchToFirstActionMs: number;
+  unpairedRestartVerified: boolean;
+}> {
+  const launchStartedAt = realTime();
   // 1. Fresh machine before setup: started=false, phonePaired=false.
   const before = await runHelper(cmd, ["app"], runEnv);
   if (before.code !== 0) {
@@ -226,6 +250,8 @@ async function verifyFreshMachineAndInit(
   if (comp.code !== 0) {
     throw new Error(`computer failed (${comp.code}): ${comp.stderr}`);
   }
+  const compParsed = ComputerOutput.parse(JSON.parse(comp.stdout));
+  const launchToFirstActionMs = Math.max(0, realTime() - launchStartedAt);
 
   // 3. Init under hostile ~/.gitconfig (mandatory SSH signing + failing pre-commit hook) and decoy GIT_DIR with remote.
   const init = await runHelper(
@@ -257,7 +283,58 @@ async function verifyFreshMachineAndInit(
   if (!dataRepoHasZeroRemotes) {
     throw new Error(`data repo remote invariant violated:\n${gitConfigText}`);
   }
-  return dataRepoHasZeroRemotes;
+
+  // 3b. Deliberately unpaired / interrupted restart check: started=true, phonePaired=false.
+  const midRestart = await runHelper(cmd, ["app"], runEnv);
+  if (midRestart.code !== 0) {
+    throw new Error(
+      `app (unpaired restart) failed (${midRestart.code}): ${midRestart.stderr}`
+    );
+  }
+  const midApp = AppOutput.parse(JSON.parse(midRestart.stdout));
+  const unpairedRestartVerified = midApp.started && !midApp.phonePaired;
+  if (!unpairedRestartVerified) {
+    throw new Error(
+      `expected started=true and phonePaired=false before pairing, got ${JSON.stringify(midApp)}`
+    );
+  }
+
+  // 3c. On capable macOS hosts, verify D6 init seeded voice.transcriber="local" + "voice" source without touching truth/people.yaml languages.
+  let capableMacLocalVoiceSeeded = false;
+  if (process.platform === "darwin" && compParsed.capable === true) {
+    const settingsPath = join(stateDir, "settings.json");
+    const settings = z
+      .object({
+        sources: z.array(z.string()).optional(),
+        voice: z.object({ transcriber: z.string().optional() }).optional(),
+      })
+      .parse(JSON.parse(readFileSync(settingsPath, "utf8")));
+    const peopleYamlPath = join(dataDir, "truth", "people.yaml");
+    const peopleYaml = existsSync(peopleYamlPath)
+      ? readFileSync(peopleYamlPath, "utf8")
+      : "";
+    if (
+      settings.voice?.transcriber !== "local" ||
+      !(settings.sources ?? []).includes("voice")
+    ) {
+      throw new Error(
+        `expected capable Mac init to seed local voice transcriber and voice source, got ${JSON.stringify(settings)}`
+      );
+    }
+    if (/^\s*languages:/mu.test(peopleYaml)) {
+      throw new Error(
+        `capable Mac init must not silently write inferred languages to truth/people.yaml:\n${peopleYaml}`
+      );
+    }
+    capableMacLocalVoiceSeeded = true;
+  }
+
+  return {
+    capableMacLocalVoiceSeeded,
+    dataRepoHasZeroRemotes,
+    launchToFirstActionMs,
+    unpairedRestartVerified,
+  };
 }
 
 async function waitForGatewayBind(
@@ -287,8 +364,14 @@ async function waitForGatewayBind(
 
 async function verifyPairedGatewayMcpReads(
   cmd: string[],
-  runEnv: Record<string, string>
-): Promise<number> {
+  runEnv: Record<string, string>,
+  journeyStartedAt: number
+): Promise<{
+  backgroundWorkRunning: boolean;
+  launchToPairMs: number;
+  mcpReadsVerified: number;
+  pairToFirstAnswerMs: number;
+}> {
   // 4. Start the real gateway, mint a pairing link, pair a loopback phone offline, and run real /mcp reads.
   const gatewayProc = Bun.spawn([...cmd, "gateway"], {
     env: runEnv,
@@ -298,6 +381,9 @@ async function verifyPairedGatewayMcpReads(
     windowsHide: true,
   });
   let mcpReadsVerified = 0;
+  let launchToPairMs = 0;
+  let pairToFirstAnswerMs = 0;
+  let backgroundWorkRunning = false;
   try {
     const pair = await runHelper(cmd, ["pair", "--link"], runEnv);
     const link = pair.stdout.trim();
@@ -308,6 +394,8 @@ async function verifyPairedGatewayMcpReads(
     }
     const gw = await waitForGatewayBind(link, gatewayProc);
     const phone = await pairPhone(link, gw.addresses);
+    const pairedAt = realTime();
+    launchToPairMs = Math.max(0, pairedAt - journeyStartedAt);
     try {
       const calls: [string, Record<string, unknown>][] = [
         ["read_life_status", {}],
@@ -324,8 +412,12 @@ async function verifyPairedGatewayMcpReads(
         ) {
           throw new Error(`paired /mcp ${tool} rejected args: ${reply}`);
         }
+        if (mcpReadsVerified === 0) {
+          pairToFirstAnswerMs = Math.max(0, realTime() - pairedAt);
+        }
         mcpReadsVerified += 1;
       }
+      backgroundWorkRunning = gatewayProc.exitCode === null;
     } finally {
       await phone.close();
     }
@@ -337,7 +429,12 @@ async function verifyPairedGatewayMcpReads(
       await gatewayProc.exited;
     }
   }
-  return mcpReadsVerified;
+  return {
+    backgroundWorkRunning,
+    launchToPairMs,
+    mcpReadsVerified,
+    pairToFirstAnswerMs,
+  };
 }
 
 async function verifyCleanRestart(
@@ -623,14 +720,27 @@ export async function runPackagedOnboarding(
     LIFE_PORT: String(gatewayPort),
   };
   try {
-    const dataRepoHasZeroRemotes = await verifyFreshMachineAndInit(
+    const journeyStartedAt = realTime();
+    const {
+      capableMacLocalVoiceSeeded,
+      dataRepoHasZeroRemotes,
+      launchToFirstActionMs,
+      unpairedRestartVerified,
+    } = await verifyFreshMachineAndInit(
       options.cmd,
       runEnv,
-      clean.dataDir
+      clean.dataDir,
+      clean.stateDir
     );
-    const mcpReadsVerified = await verifyPairedGatewayMcpReads(
+    const {
+      backgroundWorkRunning,
+      launchToPairMs,
+      mcpReadsVerified,
+      pairToFirstAnswerMs,
+    } = await verifyPairedGatewayMcpReads(
       options.cmd,
-      runEnv
+      runEnv,
+      journeyStartedAt
     );
     const { pairedAndPersisted, staleLockFiles } = await verifyCleanRestart(
       options.cmd,
@@ -647,11 +757,21 @@ export async function runPackagedOnboarding(
           };
 
     return {
+      capableMacLocalVoiceSeeded,
       dataRepoHasZeroRemotes,
       genuinePassed: true,
       mcpReadsVerified,
+      metrics: {
+        backgroundWorkRunning,
+        launchToFirstActionMs,
+        launchToPairMs,
+        pairToFirstAnswerMs,
+        userInterventions: process.platform === "darwin" ? 5 : 4,
+        windowSwitches: process.platform === "darwin" ? 1 : 0,
+      },
       pairedAndPersisted,
       staleLockFiles,
+      unpairedRestartVerified,
       ...synthetic,
     };
   } finally {

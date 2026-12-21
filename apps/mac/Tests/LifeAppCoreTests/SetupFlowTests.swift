@@ -1595,3 +1595,44 @@ internal func d4AICapabilityProof() async throws {
     await setup.readAgents()
     #expect(setup.aiReadiness?.agents == .ready("Codex"))
 }
+
+@MainActor @Test("D7 progress dots track deferred source flow cleanly and hide on standalone outside pages")
+internal func deferredSourceFlowDotsAndStandaloneEntry() async throws {
+    let replay = try Replay(started: true)
+    replay.integrations = [
+        try fixtureIntegration("ai", ["howFarBack": ["choices": []]]),
+        try fixtureIntegration("source:notes", ["state": "working"]),
+    ]
+    await replay.supervisor.refresh()
+    defer { replay.supervisor.stop() }
+    let setup = replay.setup()
+    defer { setup.pause() }
+    await setup.refresh()
+
+    // Deferred source flow (`sources -> messaging -> far`) uses its own 3-step dots.
+    setup.openPage(SetupStep.sources.rawValue)
+    #expect(setup.step == .sources)
+    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    setup.advance()
+    #expect(setup.step == .messaging)
+    #expect(setup.canGoBack)
+    #expect(setup.progressSteps == [.sources, .messaging, .far])
+    setup.advance()
+    #expect(setup.step == .far)
+    #expect(setup.canGoBack)
+    #expect(setup.progressSteps == [.sources, .messaging, .far])
+
+    // Opening messaging directly (e.g. Imports -> Older WhatsApp chats...) clears inSourceFlow, hides Back and dots.
+    setup.openPage(SetupStep.messaging.rawValue)
+    #expect(setup.step == .messaging)
+    #expect(!setup.canGoBack)
+    #expect(setup.progressSteps.isEmpty)
+
+    // Standalone outside pages (backup, langs, address) also show no first-run dots.
+    for standalone in [SetupStep.backup, .langs, .address] {
+        setup.openPage(standalone.rawValue)
+        #expect(setup.step == standalone)
+        #expect(!setup.canGoBack)
+        #expect(setup.progressSteps.isEmpty)
+    }
+}
