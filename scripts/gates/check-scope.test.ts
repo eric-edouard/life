@@ -347,7 +347,7 @@ describe("check-scope 6", () => {
       "utf8"
     );
     const roots = new Set(
-      [...(check.match(TEST_ROOTS_LIST)?.[1] ?? "").matchAll(QUOTED_PATH)].map(
+      [...(TEST_ROOTS_LIST.exec(check)?.[1] ?? "").matchAll(QUOTED_PATH)].map(
         ([, root = ""]: RegExpExecArray): string => root
       )
     );

@@ -19,7 +19,7 @@ const PS_LINE = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(.*)$/;
 /** `ps -axww -o pid=,ppid=,pcpu=,rss=,command=`'s lines: each process's command line. */
 export const parsePs = (out: string): Proc[] =>
   out.split("\n").flatMap((line) => {
-    const m = line.match(PS_LINE);
+    const m = PS_LINE.exec(line);
     return m
       ? [
           {
@@ -219,7 +219,7 @@ const ENV_LINE = /^\s*(\d+)\s+(.*)$/;
 export const parseEnvs = (out: string): Envs =>
   new Map(
     out.split("\n").flatMap((line) => {
-      const m = line.match(ENV_LINE);
+      const m = ENV_LINE.exec(line);
       return m ? [[Number(m[1]), m[2] ?? ""] as const] : [];
     })
   );

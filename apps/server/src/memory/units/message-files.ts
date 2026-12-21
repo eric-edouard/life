@@ -198,7 +198,7 @@ async function pdfPages(src: string, base: string) {
   const name = basename(base);
   return (await readdir(dir))
     .filter((n) => n.startsWith(`${name}-`) && n.endsWith(".jpg"))
-    .toSorted((a, b) => Number(a.match(PAGE)?.[1]) - Number(b.match(PAGE)?.[1]))
+    .toSorted((a, b) => Number(PAGE.exec(a)?.[1]) - Number(PAGE.exec(b)?.[1]))
     .map((n) => join(dir, n));
 }
 

@@ -547,7 +547,7 @@ export function readSystemResourceSamples(now = clock(), dir = LOG_DIR) {
   const back: Record<string, unknown>[] = [];
   for (const file of files) {
     for (const { raw: line } of linesFromEnd(join(dir, file))) {
-      const at = line.match(LINE_TIME)?.[1];
+      const at = LINE_TIME.exec(line)?.[1];
       if (at !== undefined && at < since) {
         break;
       }

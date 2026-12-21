@@ -131,7 +131,7 @@ test("blocks", () => {
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain(`stuck: killed after ${LIMIT / 1000} s`);
   expect(await Bun.file(join(dir.path, "first-ran")).exists()).toBe(true);
-  const worker = output.match(STUCK_WORKER);
+  const worker = STUCK_WORKER.exec(output);
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
 }, 30_000);
@@ -253,7 +253,7 @@ test("spins", () => {
   expect(code).toBe(TIMED_OUT);
   expect(output).toContain("stalled");
   expect(output).toContain("stuck.test.ts");
-  const worker = output.match(STUCK_WORKER);
+  const worker = STUCK_WORKER.exec(output);
   expect(worker).not.toBeNull();
   expect(await untilGone(Number(worker?.[1]))).toBe(true);
 }, 15_000);

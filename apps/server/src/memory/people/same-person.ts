@@ -12,7 +12,7 @@ export const samePersonRefOf = (guess: string, other: string) =>
   `same:${guess}~${other}`;
 /** The guess and the other person a card's ref names; none for another ref. */
 export const samePersonPairOf = (ref: string) => {
-  const [, guess = "", other = ""] = ref.match(REF) ?? [];
+  const [, guess = "", other = ""] = REF.exec(ref) ?? [];
   return { guess, other };
 };
 

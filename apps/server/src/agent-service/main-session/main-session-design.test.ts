@@ -32,7 +32,7 @@ test("Ask Life reads the catalog with the helper and changes it only on his word
   try {
     await askedOf(t, words, async (ref) => {
       const rules = t.fake.said[0]?.rules ?? "";
-      const command = JSON.parse(rules.match(COMMAND)?.[1] ?? "");
+      const command = JSON.parse(COMMAND.exec(rules)?.[1] ?? "");
       expect(command.env.BUN_BE_BUN).toBe("");
       const result = Bun.spawnSync(command.argv, {
         env: {
@@ -84,7 +84,7 @@ test("the installed helper reads the catalog under BUN_BE_BUN", () => {
       { env: { ...process.env, NODE_ENV: "development" } }
     );
     expect(built.exitCode, built.stderr.toString()).toBe(0);
-    const command = JSON.parse(readMainBrief().match(COMMAND)?.[1] ?? "");
+    const command = JSON.parse(COMMAND.exec(readMainBrief())?.[1] ?? "");
     const result = Bun.spawnSync([helper, ...command.argv.slice(-2)], {
       env: {
         ...process.env,

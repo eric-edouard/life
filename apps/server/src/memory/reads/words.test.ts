@@ -201,7 +201,7 @@ test("chats: `from` is read as far back as asked, a cut names the call that read
   expect(all).toContain("message 100");
   expect(all).not.toContain("message 99\n");
   expect(all).not.toContain("(no `from`");
-  const cut = all.match(NEXT)?.[1];
+  const cut = NEXT.exec(all)?.[1];
   expect(cut).toBe(events[100]?.at);
   const older =
     (await readChatsPage({ before: cut, chat, from }, sources)) ?? "";
@@ -223,7 +223,7 @@ test("chats: `from` is read as far back as asked, a cut names the call that read
   expect(first).toContain("message 100");
   const rest =
     (await readChatsPage(
-      { before: first.match(NEXT)?.[1], chat, from },
+      { before: NEXT.exec(first)?.[1], chat, from },
       twin
     )) ?? "";
   expect(rest).toContain("message 98");

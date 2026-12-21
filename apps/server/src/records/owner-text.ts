@@ -17,7 +17,7 @@ export interface OwnerText {
 }
 
 export const parseOwnerText = (text: string): OwnerText => ({
-  about: text.match(ABOUT)?.[1]?.replaceAll("\n", " "),
+  about: ABOUT.exec(text)?.[1]?.replaceAll("\n", " "),
   goals: sectionText(text, "Goals"),
   mayKeep: sectionText(text, "What Life may keep") || undefined,
   text,

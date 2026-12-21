@@ -71,12 +71,12 @@ test("every push notification category is registered in IncidentNotifier and ric
 
   // `project.yml` and `NotificationContent/Info.plist` must agree on the exact set of expandable categories,
   // and must cover every `life.requestForOwner*` category defined in Kit.
-  const projectCats = (project.match(PROJECT_EXT_CATEGORIES)?.[1] ?? "")
+  const projectCats = (PROJECT_EXT_CATEGORIES.exec(project)?.[1] ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
     .sort();
-  const plistBlock = plist.match(PLIST_EXT_BLOCK)?.[1] ?? "";
+  const plistBlock = PLIST_EXT_BLOCK.exec(plist)?.[1] ?? "";
   const plistCats = [...plistBlock.matchAll(PLIST_STRING)]
     .map((m) => m[1] ?? "")
     .sort();

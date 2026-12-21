@@ -180,7 +180,7 @@ async function run(
     timeout: 3 * HOUR,
   });
   if (r.code !== 0) {
-    const why = r.stderr.match(ERROR_LINE)?.[0] ?? r.stderr.trim().slice(-300);
+    const why = ERROR_LINE.exec(r.stderr)?.[0] ?? r.stderr.trim().slice(-300);
     throw new Error(`${why} (${args[0]} ${args[1]} exited ${r.code})`);
   }
   return JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "");

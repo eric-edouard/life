@@ -78,7 +78,7 @@ it("the search worker's compiled and source paths both exist", () => {
     join(src, "host/search/search-in-worker.ts"),
     "utf8"
   );
-  const [, compiled, source] = caller.match(WORKER_PATHS) ?? [];
+  const [, compiled, source] = WORKER_PATHS.exec(caller) ?? [];
   expect(existsSync(join(src, String(compiled)))).toBe(true);
   expect(existsSync(join(src, "host/search", String(source)))).toBe(true);
   for (const builder of ["helper.ts", "windows.ts"]) {

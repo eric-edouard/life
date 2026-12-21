@@ -58,7 +58,7 @@ export const mailIndexFileOf = (root: string) =>
 
 // "imap://<uuid>/%5BGmail%5D/Sent%20Mail" -> { account: uuid, path: ["[Gmail]", "Sent Mail"] }
 export function parseMailboxUrl(url: string) {
-  const m = url.match(MAILBOX_URL);
+  const m = MAILBOX_URL.exec(url);
   return m?.[1] && m[2] !== undefined
     ? { account: m[1], path: m[2].split("/").map(decodeURIComponent) }
     : null;

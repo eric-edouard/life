@@ -25,9 +25,8 @@ describe("hey-life-fast-path regression gate", () => {
 
   test("iPhone wake upload window stays >= 25 s so trailing speech + 2 s pause bypasses 15 s background throttle", () => {
     const src = read("apps/ios/Life/Sync/SyncStore.swift");
-    const match = src.match(
-      /func wakeTriggered[\s\S]*?addingTimeInterval\(([0-9.]+)\)/
-    );
+    const match =
+      /func wakeTriggered[\s\S]*?addingTimeInterval\(([0-9.]+)\)/.exec(src);
     expect(match).not.toBeNull();
     expect(Number(match?.[1])).toBeGreaterThanOrEqual(25);
   });
@@ -36,7 +35,7 @@ describe("hey-life-fast-path regression gate", () => {
     // The route serves the model; the threshold and its preference live with the model files (#4004).
     const route = read("apps/voice-server/src/routes/wake-model.ts");
     const files = read("apps/voice-server/src/wake/wake-model-files.ts");
-    const cap = files.match(/DEFAULT_THRESHOLD\s*=\s*([0-9.]+)/);
+    const cap = /DEFAULT_THRESHOLD\s*=\s*([0-9.]+)/.exec(files);
     expect(cap).not.toBeNull();
     expect(Number(cap?.[1])).toBeLessThanOrEqual(0.95);
     expect(files).toContain("heyLifeThreshold");

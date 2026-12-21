@@ -346,7 +346,7 @@ function givenByHand() {
     env: existsSync(env)
       ? readFileSync(env, "utf8")
           .split("\n")
-          .flatMap((l) => l.match(ENV_KEY)?.[1] ?? [])
+          .flatMap((l) => ENV_KEY.exec(l)?.[1] ?? [])
       : [],
     keychain:
       "every item of the service Life (an older Life kept secrets there; nothing writes one now)",

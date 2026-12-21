@@ -229,7 +229,7 @@ export function pageDiffs(shas: string[]) {
   for (const block of text.split("\x01").slice(1)) {
     const [sha = "", ...rest] = block.split("\n");
     for (const file of rest.join("\n").split(DIFF_FILE).slice(1)) {
-      const path = file.match(A_PATH)?.[1] ?? "";
+      const path = A_PATH.exec(file)?.[1] ?? "";
       const frozen = frozenTitles(pageRef(path));
       const lines = file.split("\n");
       // The section of each line, from the headings in the context; a frozen section's lines are not shown.
@@ -246,7 +246,7 @@ export function pageDiffs(shas: string[]) {
           )
           .map((l) => l.slice(1))
           .filter((l) => l.trim() !== "" && l !== "---" && !FRONT_KEY.test(l));
-      out.set(`${sha}:${file.match(A_PATH)?.[1]}`, {
+      out.set(`${sha}:${A_PATH.exec(file)?.[1]}`, {
         added: body("+"),
         removed: body("-"),
       });

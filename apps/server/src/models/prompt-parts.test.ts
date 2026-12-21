@@ -100,9 +100,9 @@ it("no prompt names the owner by a pronoun or as the owner: {{owner}} is his nam
     .map((f) => f.replace(MD, ""));
   for (const prompt of prompts.filter((p) => !FRAGMENTS.has(p))) {
     const prose = file(prompt).replace(QUOTED, "");
-    expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);
+    expect([prompt, PRONOUN.exec(prose)?.[0]]).toEqual([prompt, undefined]);
     expect([prompt, THE_OWNER.test(prose)]).toEqual([prompt, false]);
-    expect([prompt, prose.match(REFLEXIVE)?.[0]]).toEqual([prompt, undefined]);
+    expect([prompt, REFLEXIVE.exec(prose)?.[0]]).toEqual([prompt, undefined]);
     if (BRIEFS.has(prompt)) {
       continue;
     }

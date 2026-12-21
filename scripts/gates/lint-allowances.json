@@ -134,7 +134,6 @@
     "typescript/prefer-namespace-keyword": "style",
     "typescript/prefer-readonly": "style",
     "typescript/prefer-reduce-type-parameter": "style",
-    "typescript/prefer-regexp-exec": "style",
     "typescript/prefer-return-this-type": "style",
     "typescript/prefer-string-starts-ends-with": "style",
     "typescript/prefer-ts-expect-error": "style",

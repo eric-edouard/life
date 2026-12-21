@@ -131,7 +131,7 @@ export function renderLine(key: Key, l: PageLine) {
 
 /** The observations a page line cites (none for a heading, an owner's line or the frontmatter). */
 export const citesOf = (line: string) =>
-  line.match(CITES)?.[1]?.split(", ") ?? [];
+  CITES.exec(line)?.[1]?.split(", ") ?? [];
 
 /** A line's words without its bullet and cites, to compare lines. */
 export const bare = (line: string) =>
@@ -142,14 +142,14 @@ export function readLine(key: Key, line: string): PageLine {
   const cites = citesOf(line);
   const body = bare(line);
   if (key === "earlier") {
-    const m = body.match(DATED);
+    const m = DATED.exec(body);
     return { cites, date: m?.[1], text: m?.[2] ?? body };
   }
   return { cites, text: body };
 }
 
 export function parsePage(text: string): Parsed | null {
-  const front = text.match(FRONT);
+  const front = FRONT.exec(text);
   const meta = PageMeta.safeParse(front?.[1] ? parse(front[1]) : null);
   if (!(front && meta.success)) {
     return null;
@@ -157,7 +157,7 @@ export function parsePage(text: string): Parsed | null {
   const raw = perSection<string>();
   let key: Key | null = null;
   for (const line of text.slice(front[0].length).split("\n")) {
-    const heading = line.match(HEADING)?.[1];
+    const heading = HEADING.exec(line)?.[1];
     if (heading !== undefined) {
       key = SECTIONS.find((s) => s.title === heading)?.key ?? null;
     } else if (key && line.trim()) {
@@ -713,7 +713,7 @@ export const frozenTitles = (ref: string) =>
   new Set(layoutOf(ref).frozen.map((k) => SECTION[k].title));
 
 /** The section a body line opens, or undefined. */
-export const headingOf = (line: string) => line.match(HEADING)?.[1];
+export const headingOf = (line: string) => HEADING.exec(line)?.[1];
 
 /** A page as readers show it: `bodyOf` without the sections its layout freezes (`layoutOf`); the file keeps them. */
 export function shownBody(text: string) {

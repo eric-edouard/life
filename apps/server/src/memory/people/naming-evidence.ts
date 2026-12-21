@@ -486,7 +486,7 @@ export function checkedVoices(
   }
   const lineWho = new Map<number, string>();
   for (const l of input.lines) {
-    const m = l.match(LINE_HEAD);
+    const m = LINE_HEAD.exec(l);
     if (m?.[1] && m[2]) {
       lineWho.set(Number(m[1]), m[2]);
     }

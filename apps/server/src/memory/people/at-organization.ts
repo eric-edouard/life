@@ -15,7 +15,7 @@ export const atOrganizationRefOf = (
 ) => `at:${p.organization}~${p.person}~${digest("sha1", p.role, 8)}`;
 /** The organization and the person a card's ref names; none for another ref. */
 export const atOrganizationPairOf = (ref: string) => {
-  const [, organization = "", person = ""] = ref.match(REF) ?? [];
+  const [, organization = "", person = ""] = REF.exec(ref) ?? [];
   return { organization, person };
 };
 

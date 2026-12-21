@@ -30,8 +30,8 @@ const evidenceOf = (text: string, file: string): Map<string, Evidence> => {
     }
     result.set(id, {
       note,
-      sources: links(note.match(sources)?.[0] ?? "", file),
-      tests: links(note.match(tests)?.[0] ?? "", file),
+      sources: links(sources.exec(note)?.[0] ?? "", file),
+      tests: links(tests.exec(note)?.[0] ?? "", file),
       targets: links(note, file),
     });
   }

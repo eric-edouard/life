@@ -81,9 +81,9 @@ test("the app's light tokens are tokens.css's", async (): Promise<void> => {
   expect(page.length).toBeGreaterThan(0);
   for (const [, name = "", value = ""] of page) {
     const token = kebab(name);
-    const tokenLight = tokens.match(
-      new RegExp(`--${token}:\\s*(?:light-dark\\()?(#[0-9a-f]{6})`)
-    )?.[1];
+    const tokenLight = new RegExp(
+      `--${token}:\\s*(?:light-dark\\()?(#[0-9a-f]{6})`
+    ).exec(tokens)?.[1];
     expect([token, tokenLight]).toStrictEqual([token, hex(value)]);
   }
 });
@@ -122,14 +122,14 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
   expect(faces.length).toBe(8);
   expect(copies).toStrictEqual(faces);
   for (const name of ["tint", "glass", "wash"]) {
-    const percent = tokens.match(
-      new RegExp(`--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`)
-    )?.[1];
+    const percent = new RegExp(
+      `--${name}:\\s*color-mix\\(in srgb, var\\(--fg\\) (\\d+)%`
+    ).exec(tokens)?.[1];
     const copiesOfToken = name === "wash" ? [swift] : [swift, mac];
     for (const source of copiesOfToken) {
-      const opacity = source.match(
-        new RegExp(`static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`)
-      )?.[1];
+      const opacity = new RegExp(
+        `static let ${name} = fg\\.opacity\\(([0-9.]+)\\)`
+      ).exec(source)?.[1];
       expect([name, Number(opacity)]).toStrictEqual([
         name,
         Number(percent) / 100,
@@ -180,15 +180,15 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
   for (const [step, token] of Object.entries(namedSteps)) {
     const expected = textTokens[token];
     expect(expected, `--text-${token} exists`).toBeDefined();
-    const match = type.match(
-      new RegExp(`static let ${step} = TypeStep\\(\\s*size: ([\\d.]+),`)
-    );
+    const match = new RegExp(
+      `static let ${step} = TypeStep\\(\\s*size: ([\\d.]+),`
+    ).exec(type);
     expect(Number(match?.[1]), `TypeStep.${step} matches --text-${token}`).toBe(
       expected as number
     );
   }
   const metrics = await asset("apps/ios/Shared/Metrics.swift");
-  const gap = tokens.match(THREAD_GAP)?.[1];
+  const gap = THREAD_GAP.exec(tokens)?.[1];
   expect(gap).toBeDefined();
   const basics = JSON.parse(
     await asset(
@@ -196,13 +196,13 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
     )
   );
   expect(basics["thread.speakerGap"].default).toBe(gap);
-  const reading = tokens.match(THREAD_BODY)?.[1];
+  const reading = THREAD_BODY.exec(tokens)?.[1];
   expect(reading).toBeDefined();
   for (const step of ["answer.body", "answer.strong", "owner.message"]) {
     expect(basics[`${step}.size`].default).toBe(reading);
   }
   expect(basics["greeting.size"].default).toBe(
-    tokens.match(THREAD_HEADLINE)?.[1]
+    THREAD_HEADLINE.exec(tokens)?.[1]
   );
   expect(basics["answer.heading2.size"].default).toBe("32");
   expect(basics["answer.heading3.size"].default).toBe("24");
@@ -211,11 +211,11 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
     ["block", "block"],
     ["sheet", "panel"],
   ] as const) {
-    const swiftRadius = metrics.match(
-      new RegExp(`static let ${swiftName}: CGFloat = (\\d+)`)
-    )?.[1];
-    const cssRadius = tokens.match(
-      new RegExp(`--${cssName}-radius:\\s*([\\d.]+)px`)
+    const swiftRadius = new RegExp(
+      `static let ${swiftName}: CGFloat = (\\d+)`
+    ).exec(metrics)?.[1];
+    const cssRadius = new RegExp(`--${cssName}-radius:\\s*([\\d.]+)px`).exec(
+      tokens
     )?.[1];
     expect([swiftName, Number(swiftRadius)]).toStrictEqual([
       swiftName,
@@ -226,7 +226,7 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
 
 test("the email's and the app's radii and the email's font stack are tokens.css's", async (): Promise<void> => {
   const value = (name: string) =>
-    tokens.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1] ?? "";
+    new RegExp(`--${name}:\\s*([^;]+);`).exec(tokens)?.[1] ?? "";
   const px = (name: string) => Number.parseFloat(value(name));
   expect(RADIUS).toStrictEqual({
     control: px("control-radius"),
@@ -236,9 +236,7 @@ test("the email's and the app's radii and the email's font stack are tokens.css'
   expect(stack(SANS)).toStrictEqual(stack(value("sans")));
   const swift = await asset("apps/mac/Sources/LifeApp/Brand.swift");
   const radius = (name: string) =>
-    Number(
-      swift.match(new RegExp(`static let ${name}: CGFloat = (\\d+)`))?.[1]
-    );
+    Number(new RegExp(`static let ${name}: CGFloat = (\\d+)`).exec(swift)?.[1]);
   for (const [swiftName, cssName] of [
     ["control", "control"],
     ["block", "block"],
@@ -260,8 +258,8 @@ test("the app's type steps are tokens.css's", async (): Promise<void> => {
   ];
   expect(steps.length).toBeGreaterThan(0);
   for (const [, name = "", size = ""] of steps) {
-    const css = tokens.match(
-      new RegExp(`--text-${kebab(name)}:\\s*([\\d.]+)px`)
+    const css = new RegExp(`--text-${kebab(name)}:\\s*([\\d.]+)px`).exec(
+      tokens
     )?.[1];
     expect([name, Number(size)]).toStrictEqual([
       name,
@@ -292,7 +290,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
 
 test("the L is one outline: the icons', the tab's, Android's, the wordmark's and the menu bar's are the same", async (): Promise<void> => {
   const outline = async (path: string) =>
-    (await asset(path)).match(L_OUTLINE)?.[1];
+    L_OUTLINE.exec(await asset(path))?.[1];
   const l = await outline("assets/brand/life-l.svg");
   expect(l).toBeTruthy();
   expect([

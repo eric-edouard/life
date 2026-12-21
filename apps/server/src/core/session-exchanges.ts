@@ -147,7 +147,7 @@ function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
   if (r.isError === false) {
     return { outcome: "ok" };
   }
-  const exit = r.text.match(EXIT);
+  const exit = EXIT.exec(r.text);
   const code = exit?.[1];
   const outcome =
     code === undefined ? r.isError === true && "failed" : `exit ${code}`;
@@ -160,7 +160,7 @@ function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
       : [
           ...new Set(
             r.text.split("\n").flatMap((l) => {
-              const m = l.match(FAILING);
+              const m = FAILING.exec(l);
               return m ? [m[1] ?? m[2] ?? ""] : [];
             })
           ),

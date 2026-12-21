@@ -64,7 +64,7 @@ test("phone changes and when he wrote go only with his words, from closed lists,
   const listOf = (name: string) =>
     [
       ...(
-        swift.match(new RegExp(`enum ${name}: String[^}]*`))?.[0] ?? ""
+        new RegExp(`enum ${name}: String[^}]*`).exec(swift)?.[0] ?? ""
       ).matchAll(/[=] "([^"]+)"/g),
     ].map((m) => m[1]);
   expect(listOf("Key")).toEqual([...PHONE_CHANGE_KEYS]);

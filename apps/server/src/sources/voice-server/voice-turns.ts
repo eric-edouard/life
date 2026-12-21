@@ -37,7 +37,7 @@ export const turnRef = (job: string, turn: number, at: string) =>
 const TURN_REF = /^([^:\s]+):(\d+)@\S+$/;
 /** A turn ref's recording and turn, or null for any other id. */
 export const parseTurnRef = (ref: string) => {
-  const [, jobId, turn] = ref.match(TURN_REF) ?? [];
+  const [, jobId, turn] = TURN_REF.exec(ref) ?? [];
   return jobId ? { jobId, turnIndex: Number(turn) } : null;
 };
 

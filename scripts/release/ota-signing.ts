@@ -136,8 +136,8 @@ async function findLocalDistributionSerial(
     "codesigning",
     SIGNING_KEYCHAIN,
   ]);
-  const match = identities.match(
-    new RegExp(`"(${SIGNING_CERT}: [^"]*\\(${teamId}\\))"`)
+  const match = new RegExp(`"(${SIGNING_CERT}: [^"]*\\(${teamId}\\))"`).exec(
+    identities
   );
   if (!match?.[1]) {
     return null;

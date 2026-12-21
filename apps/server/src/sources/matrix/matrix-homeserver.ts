@@ -79,7 +79,7 @@ export const SYNAPSE = join(BRIDGES, "synapse", "homeserver.db");
 const MXC =
   /^mxc:\/\/[^/]+\/([A-Za-z0-9_-]{2})([A-Za-z0-9_-]{2})([A-Za-z0-9_-]+)$/;
 export const mediaOf = (url: string, synapse = SYNAPSE) => {
-  const m = url.match(MXC);
+  const m = MXC.exec(url);
   return m?.[3]
     ? join(
         dirname(synapse),

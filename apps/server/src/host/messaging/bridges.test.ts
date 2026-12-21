@@ -90,7 +90,7 @@ describe("the homeserver's install on a Mac without developer tools", () => {
       join(LIFE_CODE_DIR, "apps/mac/Sources/LifeAppWire/Status.swift")
     ).text();
     const seconds = Number(
-      status.match(SIGN_IN_TIMEOUT)?.groups?.seconds?.replaceAll("_", "")
+      SIGN_IN_TIMEOUT.exec(status)?.groups?.seconds?.replaceAll("_", "")
     );
     expect(seconds * MS_PER_SECOND).toBeGreaterThanOrEqual(
       installLimitMs + AFTER_INSTALL_MS

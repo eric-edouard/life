@@ -64,7 +64,7 @@ export const missingOf = (
           ) &&
           allTracked.every((p) => !p.endsWith(`/${path}`))
       );
-      const script = code.trim().match(BUN_RUN)?.[1];
+      const script = BUN_RUN.exec(code.trim())?.[1];
       return script !== undefined && !(script in scripts)
         ? missing.concat(`bun run ${script}`)
         : missing;

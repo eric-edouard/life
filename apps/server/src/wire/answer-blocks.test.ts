@@ -148,7 +148,7 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
     "utf8"
   );
   const cases = [
-    ...(swift.match(PHONE_PAGE_ENUM)?.[0] ?? "").matchAll(PHONE_PAGE_CASES),
+    ...(PHONE_PAGE_ENUM.exec(swift)?.[0] ?? "").matchAll(PHONE_PAGE_CASES),
   ]
     .flatMap((match) => (match[1] ?? "").split(","))
     .map((name) =>
@@ -158,7 +158,7 @@ test("settings-phone-backup-route: the settings block names settings' keys or hi
     );
   expect(cases.sort()).toEqual([...PHONE_PAGES].sort());
   // The main session's guide names the same pages: a page the phone dropped is never offered.
-  const named = BLOCKS.settings.guide.match(GUIDE_PAGES)?.[1];
+  const named = GUIDE_PAGES.exec(BLOCKS.settings.guide)?.[1];
   expect(named?.split(",").map((p) => p.trim().replaceAll("`", ""))).toEqual([
     ...PHONE_PAGES,
   ]);

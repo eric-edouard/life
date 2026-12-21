@@ -65,7 +65,7 @@ function homeserver(bridgeFile: string, status: number, countsEdits: boolean) {
     if (countsEdits && path.includes("/send/m.room.message/edit-")) {
       db.run("update message set edit_count = edit_count + 1");
     }
-    const redacted = path.match(REDACTED)?.[1];
+    const redacted = REDACTED.exec(path)?.[1];
     if (redacted) {
       db.run("delete from reaction where mxid = ?", [redacted]);
     }

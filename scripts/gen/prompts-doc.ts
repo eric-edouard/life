@@ -37,7 +37,7 @@ interface PromptFile {
 
 export const readPromptFiles = (): PromptFile[] =>
   readdirSync(join(LIFE_CODE_DIR, "prompts")).flatMap((file) => {
-    const m = file.match(FILE);
+    const m = FILE.exec(file);
     return m ? [{ file, name: m[1] as string, version: Number(m[2]) }] : [];
   });
 
@@ -76,7 +76,7 @@ export const readPromptCalls = (): Call[] =>
       .split("\n")
       .flatMap((text, i) =>
         [...(COMMENT.test(text) ? [] : text.matchAll(CALL))].map((m) => {
-          const bound = text.match(BINDS);
+          const bound = BINDS.exec(text);
           return {
             ...(bound ? { bound: (bound[1] ?? bound[2]) as string } : {}),
             file,

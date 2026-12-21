@@ -22,7 +22,7 @@ const { positionals: prefixes, values } = parseScriptArgs({
     since: { default: "10m", type: "string" },
   },
 });
-const match = values.since.match(SPAN);
+const match = SPAN.exec(values.since);
 if (!match) {
   throw new Error("usage: bun run events [--since 10m|2h|1d] [prefix ...]");
 }
@@ -65,7 +65,7 @@ for (const name of [
   macText += (await file.exists()) ? `${await file.text()}\n` : "";
 }
 for (const raw of macText.split("\n")) {
-  const [, at, text] = raw.match(MAC_LINE) ?? [];
+  const [, at, text] = MAC_LINE.exec(raw) ?? [];
   if (at && text && new Date(at) >= since) {
     lines.push({ at: new Date(at), name: "mac", source: "mac", text });
   }

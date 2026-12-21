@@ -64,12 +64,12 @@ const SIGNING_KEYCHAIN = join(
 // The Developer ID certificate the release keychain holds (its name is the owner's, so it is read, never written here).
 const identity =
   process.env.LIFE_SIGN_IDENTITY ??
-  (
+  /"(Developer ID Application: [^"]+)"/u.exec(
     await execOk([
       ...["security", "find-identity", "-v", "-p", "codesigning"],
       SIGNING_KEYCHAIN,
     ])
-  ).match(/"(Developer ID Application: [^"]+)"/u)?.[1] ??
+  )?.[1] ??
   "";
 if (!identity.startsWith("Developer ID Application")) {
   throw new Error("a release needs a Developer ID Application identity");

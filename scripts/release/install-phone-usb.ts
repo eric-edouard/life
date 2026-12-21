@@ -40,7 +40,7 @@ const dotenv = await Bun.file(`${root}/.env`)
   .catch(() => "");
 const device = (name: string) => {
   const udid =
-    process.env[name] ?? dotenv.match(new RegExp(`^${name}=(\\S+)`, "m"))?.[1];
+    process.env[name] ?? new RegExp(`^${name}=(\\S+)`, "m").exec(dotenv)?.[1];
   if (!udid) {
     throw new Error(`set ${name} in ${root}/.env`);
   }

@@ -44,7 +44,7 @@ const EXTENDED = /^([^']*)'[^']*'(.*)$/;
  * (`name*=utf-8''R%C3%A9cap.pdf`, the first part `name*0*=`).
  */
 function param(header: string, name: string) {
-  const single = header.match(new RegExp(`${name}\\s*=\\s*"?([^";]+)"?`, "i"));
+  const single = new RegExp(`${name}\\s*=\\s*"?([^";]+)"?`, "i").exec(header);
   const parts = [
     ...header.matchAll(
       new RegExp(`${name}\\*(\\d*)(\\*?)\\s*=\\s*"?([^";]+)"?`, "gi")
@@ -53,7 +53,7 @@ function param(header: string, name: string) {
   const value = parts.map((m) => m[3]).join("");
   // Percent-encoded when the first part is `name*=` or `name*0*=`: quoted-printable with % for = (it has no bare =).
   const [, index, star] = parts[0] ?? [];
-  const extended = !index || star ? value.match(EXTENDED) : null;
+  const extended = !index || star ? EXTENDED.exec(value) : null;
   if (single || !extended) {
     return single?.[1] ?? (value || undefined);
   }
