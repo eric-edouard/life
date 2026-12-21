@@ -193,8 +193,9 @@ jobs:
     name: Prepare Windows x64 runtime on macOS
     needs: prepare
     if: needs.prepare.outputs.windows == 'true'
+    # Its own slot: on mac-slot-main a release waited behind Life CI (36 min for a 3 min job, 20 Dec 2026).
     concurrency:
-      group: mac-slot-main
+      group: mac-slot-release-stage
       queue: max
     runs-on: macos-15
     timeout-minutes: 45

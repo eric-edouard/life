@@ -25,7 +25,7 @@ import { execOk } from "@life/server/src/core/proc";
 import { buildServer } from "../../apps/voice-server/scripts/build-server";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { MARK_SCALE } from "../gen/life-l";
-import { parseScriptArgs } from "../shared/script-cli";
+import { parseScriptArgs, timedStep } from "../shared/script-cli";
 import {
   bundleBridges,
   bundledNotice,
@@ -486,29 +486,38 @@ const buildIcons = async (): Promise<void> => {
 };
 
 // Every independent part builds, unpacks and signs its own inner binaries concurrently; the outer app signs last.
-await Promise.all([
-  buildMacApp(),
-  buildVoiceQuiet(),
-  buildVoiceServer(),
-  buildLifeHelper(),
-  // llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.
-  bundleLlama(
-    join(helpers, "llama"),
-    join(resources, "llama.cpp-LICENSE"),
-    BUILD_CACHE,
-    sign
-  ),
-  unpackVoiceTools(),
-  copyResources(),
-  bundleEmbeddedT3(),
-  // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
-  bundleGit(tools, BUILD_CACHE, sign),
-  bundleGog(tools, BUILD_CACHE, sign),
-  buildIcons(),
-]);
+// Each part prints its own time (`[<s>s] <name>`); the concurrent ones overlap.
+await timedStep("parallel parts", () =>
+  Promise.all([
+    timedStep("swift app", buildMacApp),
+    timedStep("voice-quiet", buildVoiceQuiet),
+    timedStep("voice server", buildVoiceServer),
+    timedStep("helper", buildLifeHelper),
+    // llama.cpp's server for the describer (photo descriptions), with the libraries it loads from beside it, signed.
+    timedStep("llama", () =>
+      bundleLlama(
+        join(helpers, "llama"),
+        join(resources, "llama.cpp-LICENSE"),
+        BUILD_CACHE,
+        sign
+      )
+    ),
+    timedStep("voice tools", unpackVoiceTools),
+    timedStep("resources", copyResources),
+    timedStep("embedded t3", bundleEmbeddedT3),
+    // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
+    timedStep("git", () => bundleGit(tools, BUILD_CACHE, sign)),
+    timedStep("gog", () => bundleGog(tools, BUILD_CACHE, sign)),
+    timedStep("icons", buildIcons),
+  ])
+);
 
-await bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign);
+await timedStep("bridges", () =>
+  bundleBridges(join(helpers, "bridges"), BUILD_CACHE, sign)
+);
 
-await signWith(appEntitlements, app);
-await run(["codesign", "--verify", "--deep", "--strict", app]);
+await timedStep("sign and verify app", async () => {
+  await signWith(appEntitlements, app);
+  await run(["codesign", "--verify", "--deep", "--strict", app]);
+});
 console.log(`Life.app: ${app} (${identity === "-" ? "ad hoc" : identity})`);

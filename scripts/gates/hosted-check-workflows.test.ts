@@ -231,6 +231,13 @@ describe("hosted workflow wiring and macOS concurrency bounds", () => {
       "windows-t3-isolation.yml:stage",
     ]);
     // Account cap is 5 hosted macOS slots; repository non-promotion cap is <= 4 so slot 5 stays open for promote/*.
+    // The one exception: a release's Windows stage (a few minutes, only while a tag builds) has its own slot so it
+    // never queues behind Life CI. A promotion then waits those minutes at most.
+    const RELEASE_STAGE_GROUP = "mac-slot-release-stage";
+    expect(
+      parsedWorkflows.get("release.yml")?.jobs.stage?.concurrency?.group
+    ).toBe(RELEASE_STAGE_GROUP);
+    audit.nonPromoteMacGroups.delete(RELEASE_STAGE_GROUP);
     expect(audit.nonPromoteMacGroups.size).toBeLessThanOrEqual(4);
     expect(audit.nonPromoteMacGroups.has(MAC_PROMOTE_SLOT_GROUP)).toBe(false);
   });
