@@ -393,6 +393,8 @@ const KNOWN_V0_14_0_TOOL_GAPS: Record<string, string> = {
     "added in #4277 (Settings' Sleep now); an older host answers an unknown tool and the phone shows the failure.",
   read_agent_work:
     "added with the agent work overview; an older host answers an unknown tool and the phone shows no pill.",
+  read_hey_life_readiness:
+    "added in #4349 (owner voice teaching); an older host answers an unknown tool and the phone hides the clip teaching flow.",
 };
 
 const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {

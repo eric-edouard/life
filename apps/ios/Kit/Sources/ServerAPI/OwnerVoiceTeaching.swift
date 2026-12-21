@@ -49,6 +49,7 @@ public struct StaticMissedWakeTurns: MissedWakeTurnsSource {
 /// Loads candidate clips using missed wake turns from the paired Life host.
 /// If the readiness read fails (unsupported older host or malformed payload), returns `[]` without calling
 /// `POST /owner-voice/candidates`. A successful empty read still calls the server so recent "Maybe you" turns qualify.
+@preconcurrency
 public func loadOwnerVoiceCandidates(
     missedWakes: any MissedWakeTurnsSource,
     fetchCandidates: @Sendable ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate]
