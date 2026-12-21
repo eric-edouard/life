@@ -5,6 +5,7 @@ import Network
 import Testing
 #if canImport(AppKit) && canImport(WebKit)
     import AppKit
+    import Synchronization
     import WebKit
 #endif
 
@@ -151,25 +152,28 @@ import Testing
     }
 
     /// Thread-safe counter for TCP/HTTP and UDP packets arriving at local loopback probes.
-    private final class LoopbackPacketCounter: @unchecked Sendable {
-        private let lock = NSLock()
-        private var _tcpConnections = 0
-        private var _udpPackets = 0
+    private final class LoopbackPacketCounter: Sendable {
+        private struct Counts {
+            var tcpConnections = 0
+            var udpPackets = 0
+        }
 
-        var tcpConnections: Int { lock.withLock { _tcpConnections } }
-        var udpPackets: Int { lock.withLock { _udpPackets } }
+        private let counts = Mutex(Counts())
 
-        func recordTCP() { lock.withLock { _tcpConnections += 1 } }
-        func recordUDP() { lock.withLock { _udpPackets += 1 } }
+        var tcpConnections: Int { counts.withLock { $0.tcpConnections } }
+        var udpPackets: Int { counts.withLock { $0.udpPackets } }
+
+        func recordTCP() { counts.withLock { $0.tcpConnections += 1 } }
+        func recordUDP() { counts.withLock { $0.udpPackets += 1 } }
     }
 
-    private final class OnceFlag: @unchecked Sendable {
-        private let lock = NSLock()
-        private var done = false
+    private final class OnceFlag: Sendable {
+        private let done = Mutex(false)
+
         func claim() -> Bool {
-            lock.withLock {
-                guard !done else { return false }
-                done = true
+            done.withLock { isDone in
+                guard !isDone else { return false }
+                isDone = true
                 return true
             }
         }
