@@ -32,23 +32,26 @@ export const READ_SETTINGS = connectorTool({
     return {
       ...rest,
       ...(q.section === "profile" && profile ? { profile } : {}),
-      settings: view.settings.map(({ info: _, ...s }) => {
-        // The whole reads index fits 30 KB. Destination detail stays on the section and key reads.
-        if (
-          q.section === undefined &&
-          (s.key === "todoList" || s.key === "appointmentsCalendar")
-        ) {
-          const { caption: omitted, ...row } = s;
-          return row;
+      // Omit `control` alongside `info` on budgeted reads without `key` so the whole reads index fits 30 KB.
+      settings: view.settings.map(
+        ({ control: _control, info: _info, ...s }) => {
+          // The whole reads index fits 30 KB. Destination detail stays on the section and key reads.
+          if (
+            q.section === undefined &&
+            (s.key === "todoList" || s.key === "appointmentsCalendar")
+          ) {
+            const { caption: omitted, ...row } = s;
+            return row;
+          }
+          return s;
         }
-        return s;
-      }),
+      ),
     };
   },
   says: [
     "His settings as they stand, by section (JSON): each one's key, words, value, default and rules.",
     [
-      "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices)),",
+      "His settings as they stand now (JSON): `sections`, in the screen's order (`id`, `title`); `settings`, each with `key`, `label`, `caption`, `section`, `choices` (each `{label, value}`), `control` (how his screen draws it: `kind` pills, switch, stepper or number with `min` and `max`, text, date, list, multi with `options`, or page with an `editor` tree (object fields, map, list, union or scalar choices); omitted on the reads surface unless `key` is given),",
       "`unit` (a number's word, `word`, shown before it when `isBefore`), `default`, `value`, `isChanged` (it differs from its default), `isUnavailable` (the voice server did not answer; do not draw Off or Reset),",
       '`rules` (`typed`: never on spoken words; `confirm`: only after his "Are you sure?"; `disable`: confirmed when turning off; `leaves`: typed, and confirmed when it widens what leaves the Mac; `developer`) and `info` (`title`, `what`, `effect`, `default`, `note`: what to tell him about it; omitted on the reads surface unless `key` is given).',
       "`macStep` (`{id, status}`): the Mac step that sets it up. Also `macSteps` (each `{id, section, label, caption, status, canOpen}`, status `done`, `needed`, `waiting` or `broken`; opened on his Mac by `open_mac_setup_step`; completed setup-page steps stay reopenable when `canOpen`) with `macStepWords`, the words their rows share, `aiOverview` (with AI or Agents: timestamped summary of Memory, Ask Life's effective account, configured inheritance and any pending/failed switch, Agents, and backup, with no emails),",
