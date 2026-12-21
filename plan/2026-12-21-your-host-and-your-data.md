@@ -44,8 +44,8 @@ Approach (the owner's own `clamshell` tool, already running on his Mac, proves i
 - Setting `host.neverSleep` (default true). The row shows live state ("Awake · on power · lid closed" / "Sleep lifted:
   battery 9%"). Missing sudoers rule → the row shows a `macStep` to grant it once at the Mac.
 - On setting off or Life uninstall: `disablesleep 0`, remove the sudoers file.
-- The owner's `clamshell` tool is removed only after Life's never sleep is verified on his Mac (its sudoers rule and
-  LaunchAgent; reversible by its own `install.sh`).
+- The owner's `clamshell` tool stays (his ruling, 21 Dec 2026): Life lifts only a hold it placed itself, so either keeps
+  the host awake and it sleeps only when both are off. No code for clamshell itself.
 
 Callers: `setting-rows.json` (section rename `mac` → `host`, new rows), `core/settings.ts` schema, settings gate apply
 hook (`host/status/app-answer.ts` pattern used by `openAtLogin`), onboarding setup defaults, iPhone section icon map
@@ -85,11 +85,79 @@ The server already computes per-source `holds` and `backfill` (`read_integration
 nothing. Show each source: state, what it holds, since when. On/off history is cut until he asks: the state word and
 "since 2014" already answer what Life holds (PR #4288 review).
 
-## Part 3: Hide a source from memory (after Part 2)
+## Part 3: Hide a source from memory (D02)
 
-New source-wide scope in `deleteFromMemory` (`{ source }`), same preview-then-digest door, one `deleted` correction
-applied at read, reversible by withdrawing that correction. Raw archive, imports and voice index untouched. Needs its own
-plan section with the memory rules (`.claude/rules/memory.md`) before build.
+His words (21 Dec 2026): "wipe = hide it from memory everywhere, keep the raw archive, reversible".
+
+### What exists (traced 21 Dec)
+
+- `deleteFromMemory` takes ids only (`refs` ≤ 200, `cuts` ≤ 50). Its write re-reads every touched day under the lock
+  (`readDaysAgain`: `gather` + `publishUnits`, models possible) and runs a full `reindex()`. It is never undone. At
+  source scale that would mean years of days re-read, a `deleted` line nothing can withdraw, and a preview no screen could show. **Not this door.**
+- Every derived record already names its source: `Unit.source`, `Observation.source.channel`, `msg:<source>|id`, a
+  matter event's `channel`. The ids are `SOURCE_NAMES` (`core/source-name.ts`).
+- The `sources` setting stops reading. Readers don't filter on it, so a source switched off still shows what it read.
+
+### Shape (third cut, from the second review's "smaller honest shape", 21 Dec)
+
+- **Door:** one setting, `memory.hiddenSources: SourceName[]` (default `[]`).
+  - Rules: `typed` + `confirm`, written by `changeSetting` alone (his "Are you sure?", `owner-changes.jsonl`, Undo).
+  - Listed in `one-way.md` beside `sources` as his data choice.
+  - No connector tool, no correction kind, no `memory/` write.
+- **Capture and builders are untouched.** `sources`, the archive, bridges, Messaging, voice, `gather`, `writeUnits`,
+  episodes, extraction and `heldDaysOf` all run as before. The hidden source keeps spending episode and extraction
+  calls while hidden; that is the price of an exact, instant undo.
+- **Not inside `Deletions`.** `deletedReadOf`, `deletedEventsOf` and `deletionsNow()` never see it, because they are capture's own
+  readers. Writers keep their raw reads.
+- **Per-unit layers, filtered at the read doors only** by a separate `isSourceHidden(source)`
+  (`memory/corrections/hidden-sources.ts`):
+  - a `source` clause on the projected `units`, `unit_lines` and `passages` SQL for memory reads (`read-day`, area
+    pages, `person-units`, `search`, passages, `memory-reads`' voice units);
+  - episodes joined through `episode_units` to `units.source` (a line with any hidden unit is hidden);
+  - observations by `source.channel`;
+  - matters: each step by its source (its channel, its message's source, or its observation, episode or unit), and a
+    matter left with no step (`visibleMatterBookOf`); the matter rows' cache key carries the hidden list (the index and
+    its stamp stay raw, shared with the writers);
+  - voice turns and conversation summaries (recorded conversations alone) with `voice`.
+  - A gate test lists these doors and fails on a new memory reader of `units`, `unit_lines`, `passages`, episodes or
+    `observations` without the filter (writers and raw reads filed with their reason).
+- **Aggregate layers** (situations, personas, styles, histories, pages, matter bodies): builders, writers and digests
+  are raw, so hiding forces no rebuild and no spend, and Show in memory stays exact. Said plainly: they may mention the
+  source for as long as it is hidden.
+- **Agents told:** `read_settings` (`hiddenFromMemory`) and the agent packet state his intent as a fact
+  (`hiddenSourcesLineOf`): "The owner asked that these sources stay out of memory: X. Memory's reads leave them out;
+  Life still reads and archives them, and chat and mail reads still reach the archive." The model judges.
+- **iPhone:** each Your data row gets "Hide from memory" / "Show in memory" behind "Are you sure?". A hidden row reads
+  "Hidden" and still shows what it holds.
+
+### Cost
+
+No model call, no write and no restart, either way. Episodes and extraction keep running for the hidden source.
+
+### Limits, said plainly
+
+- An episode mixing sources is hidden whole.
+- Summaries (situations, pages, personas, histories, matter bodies) may mention the source while it is hidden.
+- Not filtered (no source on them): Life thread entries and the main session's history, quiet lines and native
+  sessions, instructions, the action log, to-do items, calendar events, delivered pushes, closeness, inferred people,
+  titled chats, aliases, pictures.
+- Pending request cards from the source stay in his inbox.
+
+### Tests
+
+- Each door hides and shows, with made-up records.
+- The night after hiding drops nothing. The fixture holds a frozen voice unit, a stored-only import and a skipped source.
+- The digest stays the same while a source is hidden.
+- The gate.
+
+### Built (21 Dec): where the code differed
+
+- Builders stay raw: filtering their prompt while keeping the digest would leave a summary rebuilt while hidden
+  without the source after Show (same digest, no rebuild), so undo would not be exact. The stated limit holds.
+- `readVoiceUnitsForPeople` feeds only the personas builder's digest: left raw.
+- Matters filter at the read doors (`visibleMatterBookOf`), not in the index fold the writers share; the matter rows'
+  cache key holds the hidden list instead of the index stamp, so a toggle never rebuilds the index.
+- Chat reads (`read_chat_history`, titled chats) stay archive reads, like Messaging.
 
 ## Part 4: Unlock from iPhone (U01)
 
@@ -171,7 +239,7 @@ order snapshot (TS); route refusals for every caller class; the start check's re
 - [ ] Never sleep + Sleep now, macOS · H02
 - [ ] Never sleep + Sleep now, Windows · H03
 - [ ] Your host section on the phone, onboarding preselect · H04
-- [ ] Verified on his Mac, clamshell retired · H05
+- [ ] Verified on his Mac, beside his clamshell (kept) · H05
 - [ ] Your data read-only · D01
 - [ ] Hide a source from memory · D02
 - [ ] Unlock from iPhone landed · U01

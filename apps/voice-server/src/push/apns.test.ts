@@ -18,7 +18,7 @@ import {
   apnsRequestOf,
   http2Post,
 } from "@life/push-relay/apns-request";
-import { Push } from "@life/push-relay/push";
+import { Push, RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 
 import { createApp } from "../app";
@@ -80,7 +80,7 @@ const serveRelay = (send: Pusher) =>
         token: string;
       };
       expect(rest).toEqual({});
-      const answer = await send(token, Push.parse(push));
+      const answer = await send(token, RelayPush.parse(push));
       return new Response(answer.body, {
         headers: answer.apnsId?.length ? { "apns-id": answer.apnsId } : {},
         status: answer.status,
@@ -216,7 +216,7 @@ test("APNs' 429 or a failed answer never drops the phone's token", async () => {
 
 test("an install without the app's own key sends through the push relay, and records its answer", async () => {
   // A stand-in for the relay runs here, on a port of its own, keeping what it was asked to send.
-  const forwarded: { push: Push; token: string }[] = [];
+  const forwarded: { push: RelayPush; token: string }[] = [];
   const relay: Pusher = (token, push) => {
     forwarded.push({ push, token });
     return Promise.resolve({ apnsId: "apns-relay-1", body: "", status: 200 });
@@ -695,7 +695,7 @@ describe("background nudge coalescing", (): void => {
     storePushToken(env.db, PUSH_TOKEN);
     let clockMs: number = INITIAL_CLOCK_MS;
     let scheduled: { fn: () => void; ms: number } | undefined;
-    const delivered: Push[] = [];
+    const delivered: RelayPush[] = [];
     const fakePusher: Pusher = (_token, push) => {
       delivered.push(push);
       return Promise.resolve({ body: "", status: HTTP_OK });

@@ -5,13 +5,22 @@ import { sql } from "drizzle-orm";
 import {
   index,
   integer,
+  primaryKey,
   real,
   sqliteTable,
   text,
   unique,
 } from "drizzle-orm/sqlite-core";
 
-import { createdAt, instant, json, newId, updatedAt, uuid } from "./columns";
+import {
+  boolean,
+  createdAt,
+  instant,
+  json,
+  newId,
+  updatedAt,
+  uuid,
+} from "./columns";
 import { macEngines } from "./processing-switches";
 
 // A stretch the owner spent dictating to the Mac (FluidVoice, macOS dictation, an AI app), posted by the
@@ -175,6 +184,57 @@ export const events = sqliteTable(
 export const alertPushToken = sqliteTable("alert_push_token", {
   id: integer("id").primaryKey().default(1),
   pushToken: text("push_token").notNull(),
+  updatedAt,
+});
+
+// The Hey Life Live Activity the Mac drives by push (voice-server `push/hey-life-activity.ts`), one row per ask, keyed
+// by the ask's id (the phone's and the Mac's alike, `activityIdOf`): its first wake, and the latest state composed for
+// it (`latestSeq`), its words kept until its outcome reached every activity of it (`isOver`), then cleared. `sentSeq`
+// is the state every activity shows from its start (listening). Gone a day after its first wake.
+export const heyLifeAsk = sqliteTable("hey_life_ask", {
+  askId: text("ask_id").primaryKey(),
+  isOver: boolean("is_over").notNull().default(false),
+  latest: json("latest"),
+  latestSeq: integer("latest_seq").notNull().default(0),
+  sentSeq: integer("sent_seq").notNull().default(0),
+  updatedAt,
+  wakeEnd: instant("wake_end").notNull(),
+  wakeStart: instant("wake_start").notNull(),
+});
+
+// Each activity of an ask, one per phone showing it: its push token as iOS hands it over, and the last state sent to
+// it. Dropped when Apple refuses the token, or with its ask.
+export const heyLifeActivityToken = sqliteTable(
+  "hey_life_activity_token",
+  {
+    askId: text("ask_id").notNull(),
+    sentSeq: integer("sent_seq").notNull().default(0),
+    token: text("token").notNull(),
+    updatedAt,
+  },
+  (t) => [primaryKey({ columns: [t.askId, t.token] })]
+);
+
+// Each wake the phone marked, by its source, and the ask it belongs to: a wake inside Life's join gap joins the
+// phone's ask, so Life's entry, which names one wake's start, finds that ask's activities.
+export const heyLifeWake = sqliteTable(
+  "hey_life_wake",
+  {
+    askId: text("ask_id").notNull(),
+    sourceId: text("source_id").notNull(),
+    wakeStart: instant("wake_start").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceId, t.wakeStart] }),
+    index("hey_life_wake_ask").on(t.askId),
+    index("hey_life_wake_start").on(t.wakeStart),
+  ]
+);
+
+// Each phone's Live Activity push-to-start token: every one gets a wake's start, like alerts. Replaced when iOS rotates
+// it, dropped when Apple refuses it.
+export const liveActivityStartToken = sqliteTable("live_activity_start_token", {
+  token: text("token").primaryKey(),
   updatedAt,
 });
 

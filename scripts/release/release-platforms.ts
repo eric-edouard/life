@@ -4,76 +4,89 @@ import { appendFileSync, readFileSync } from "node:fs";
 
 import { execSyncResult } from "../shared/script-cli";
 
+const NON_RELEASE_PATTERNS: readonly RegExp[] = [
+  /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u,
+  /(?:\.test\.ts|_test\.go|Tests\.swift)$/u,
+  /^apps\/push-relay\/(?:Dockerfile$|fly\.toml$|image\/|\.dockerignore$|relay\.ts$)/u,
+  /^scripts\/packaging\/(?:check-windows-|enable-windows-recovery-proof\.ps1$)/u,
+  /^scripts\/release\/(?:release-(?:assets|cut|notes|platforms|gh-fixture|main-fixture)|embed-release-notes|sparkle-signature|check-[^/]+)\.(?:ts|py)$/u,
+  /^(?:tools\/(?:promote|release-main|merge-pr|sweep|close-epic)\.sh|scripts\/voice\/test_[^/]+\.py)$/u,
+  /(?:^|\/)(?:Tests|test-support|test-data)\//u,
+  /^(?:apps\/.*\/(?:AGENTS|CLAUDE|README|CONTRIBUTING|SECURITY)\.md|[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u,
+];
+
+const isNonReleasePath = (path: string): boolean => {
+  if (
+    !path ||
+    path === "pilot-ios.json" ||
+    path === "scripts/release/pilot-feed.ts"
+  ) {
+    return true;
+  }
+  if (
+    path.startsWith("docs/") &&
+    !path.startsWith("docs/plans/2026-12-10-rebuild-data-changes/")
+  ) {
+    return true;
+  }
+  return NON_RELEASE_PATTERNS.some((pattern) => pattern.test(path));
+};
+
+const platformTargetsOf = (
+  path: string
+): { ios?: boolean; mac?: boolean; windows?: boolean } | "all" => {
+  if (path.startsWith("apps/ios/LifeWire/")) {
+    return { ios: true, mac: true };
+  }
+  if (
+    /^(?:apps\/ios\/|scripts\/release\/(?:phone-|install-phone|testflight|ota-))/u.test(
+      path
+    )
+  ) {
+    return { ios: true };
+  }
+  if (
+    /^(?:apps\/(?:mac|voice-quiet)\/|scripts\/packaging\/app\.ts$|scripts\/release\/release\.ts$)/u.test(
+      path
+    )
+  ) {
+    return { mac: true };
+  }
+  if (
+    /^(?:apps\/server\/src\/host\/windows\/|scripts\/packaging\/windows)/u.test(
+      path
+    )
+  ) {
+    return { windows: true };
+  }
+  if (
+    /^(?:apps\/(?:server|voice-server|voice-identity|whatsapp-link|push-relay)|prompts|scripts\/(?:packaging|voice)|licenses|docs)\//u.test(
+      path
+    ) ||
+    (path.startsWith("assets/") && !path.startsWith("assets/fonts/"))
+  ) {
+    return { mac: true, windows: true };
+  }
+  return "all";
+};
+
 export function platformsOf(paths: string[]) {
   let mac = false;
   let windows = false;
   let ios = false;
   for (const path of paths) {
-    if (
-      !path ||
-      path === "pilot-ios.json" ||
-      path === "scripts/release/pilot-feed.ts" ||
-      /^(?:plan|openspec|fixtures|\.claude|apps\/(?:android|web-relay|design|ios\/LifeE2E)|scripts\/(?:bench|e2e|doors|gates|evals))\//u.test(
-        path
-      ) ||
-      /(?:\.test\.ts|_test\.go|Tests\.swift)$/u.test(path) ||
-      /^apps\/push-relay\/(?:Dockerfile$|fly\.toml$|image\/|\.dockerignore$|relay\.ts$)/u.test(
-        path
-      ) ||
-      /^scripts\/packaging\/(?:check-windows-|enable-windows-recovery-proof\.ps1$)/u.test(
-        path
-      ) ||
-      /^scripts\/release\/(?:release-(?:assets|cut|notes|platforms|gh-fixture|main-fixture)|embed-release-notes|sparkle-signature|check-[^/]+)\.(?:ts|py)$/u.test(
-        path
-      ) ||
-      /^(?:tools\/(?:promote|release-main|merge-pr|sweep|close-epic)\.sh|scripts\/voice\/test_[^/]+\.py)$/u.test(
-        path
-      ) ||
-      /(?:^|\/)(?:Tests|test-support|test-data)\//u.test(path) ||
-      /^(?:apps\/.*\/(?:AGENTS|CLAUDE|README|CONTRIBUTING|SECURITY)\.md|[^/]+\.md|\.github\/workflows\/[^/]+\.yml)$/u.test(
-        path
-      )
-    )
+    if (isNonReleasePath(path)) {
       continue;
-    if (
-      path.startsWith("docs/") &&
-      !path.startsWith("docs/plans/2026-12-10-rebuild-data-changes/")
-    )
-      continue;
-    if (path.startsWith("apps/ios/LifeWire/")) {
-      mac = true;
-      ios = true;
-    } else if (
-      /^(?:apps\/ios\/|scripts\/release\/(?:phone-|install-phone|testflight|ota-))/u.test(
-        path
-      )
-    ) {
-      ios = true;
-    } else if (
-      /^(?:apps\/(?:mac|voice-quiet)\/|scripts\/packaging\/app\.ts$|scripts\/release\/release\.ts$)/u.test(
-        path
-      )
-    ) {
-      mac = true;
-    } else if (
-      /^(?:apps\/server\/src\/host\/windows\/|scripts\/packaging\/windows)/u.test(
-        path
-      )
-    ) {
-      windows = true;
-    } else if (
-      /^(?:apps\/(?:server|voice-server|voice-identity|whatsapp-link|push-relay)|prompts|scripts\/(?:packaging|voice)|licenses|docs)\//u.test(
-        path
-      ) ||
-      (path.startsWith("assets/") && !path.startsWith("assets/fonts/"))
-    ) {
-      mac = true;
-      windows = true;
-    } else {
-      return { mac: true, windows: true, ios: true };
     }
+    const target = platformTargetsOf(path);
+    if (target === "all") {
+      return { ios: true, mac: true, windows: true };
+    }
+    mac ||= target.mac === true;
+    windows ||= target.windows === true;
+    ios ||= target.ios === true;
   }
-  return { mac, windows, ios };
+  return { ios, mac, windows };
 }
 
 function output(command: string[]) {

@@ -87,6 +87,9 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         /// Internal to `request_owner_face_id`'s card: his iPhone app runs Face ID (passcode fallback) before
         /// answering with `ownerVerified: true`; never a notification one-tap.
         public let verifiesOwner: Bool?
+        /// Internal to `ask_owner_to_unlock_host`'s card, beside `verifiesOwner`: his iPhone app unlocks his computer
+        /// (`LifeStore.unlockHost`, its Face ID-signed grant) before answering with `ownerVerified: true`.
+        public let unlocksHost: Bool?
         public let takes: Takes?
         /// His pick of it, alone and with no words, is his word that the card's step or matter is done: Life writes an
         /// `outdated` correction no code unsays, so the phone holds it for Undo wherever the card is shown.
@@ -779,6 +782,13 @@ extension RequestForOwner {
     public func verifiesOwner(for request: AnswerRequest) -> Bool {
         request.options.contains { id in
             options.contains { $0.id == id && $0.verifiesOwner == true }
+        }
+    }
+
+    /// Whether `request` picks an option marked `unlocksHost` (his computer unlocked from this iPhone before sending).
+    public func unlocksHost(for request: AnswerRequest) -> Bool {
+        request.options.contains { id in
+            options.contains { $0.id == id && $0.unlocksHost == true }
         }
     }
 

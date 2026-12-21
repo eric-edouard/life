@@ -3969,6 +3969,204 @@
         "x-scope": "device"
       }
     },
+    "/notifications/live-activity-token": {
+      "put": {
+        "description": "A Live Activity push token of the app's: with no `askId`, its push-to-start token (one per phone); with one, the token of the activity showing that ask (the id the phone named it by on its wake), which gets the ask's owed state at once. Sent whenever iOS hands the app a new one.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "askId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{16,512}$"
+                  }
+                },
+                "required": ["token"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stored": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["stored"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/notifications/hey-life": {
+      "post": {
+        "description": "Life's state of a Hey Life ask, for its Live Activity on the phone: answering (its step), the answer's first line, or its end, with the words he asked. The one push that carries words (the owner's ruling of 21 Dec 2026). Sent to the activity of the ask holding the wake that started at `wakeStart`, at priority 10, or kept until the phone hands its token over. `stored` is true once nothing more is owed here (sent, kept for the token, or the activity gone); false when Apple couldn't take it now, so Life tries again.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "asked": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "phase": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "listening": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["listening"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "transcribing": {
+                            "type": "object",
+                            "properties": {},
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["transcribing"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "answering": {
+                            "type": "object",
+                            "properties": {
+                              "entry": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0
+                              },
+                              "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            },
+                            "required": ["entry"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["answering"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "answered": {
+                            "type": "object",
+                            "properties": {
+                              "entry": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0
+                              },
+                              "firstLine": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            },
+                            "required": ["entry"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["answered"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "entryEnded": {
+                            "type": "object",
+                            "properties": {
+                              "canContinue": {
+                                "type": "boolean"
+                              },
+                              "entry": {
+                                "type": "integer",
+                                "exclusiveMinimum": 0
+                              },
+                              "line": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              }
+                            },
+                            "required": ["canContinue", "entry", "line"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": ["entryEnded"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "wakeStart": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": ["phase", "wakeStart"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sent, or held for the activity's token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "held": {
+                      "type": "boolean"
+                    },
+                    "stored": {
+                      "type": "boolean"
+                    },
+                    "sent": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["held", "stored", "sent"]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "life"
+      }
+    },
     "/notifications": {
       "post": {
         "description": "A push to the phone that another app of the owner's asks for (Life: each card, the cards that left its inbox, an appointment it added, each voice ask it heard). Ids only, never a word, a name or a count: a `kind` from `apps/push-relay/push.ts` (Life's contract) and its `pushId`, 16 hex, which the phone routes on and rewrites the notification from; `level` is Apple's interruption level (`passive` makes no sound). Words and a badge are refused. Sent once, recorded as an `apns.*` event of kind `notice`; `stored` is true even when no push is sent; `sent` says whether Apple took it.",
@@ -4872,6 +5070,95 @@
     "/dictation/composer/remote": {
       "post": {
         "description": "Life composer (Remote Microsoft MAI via OpenRouter on Azure, zero data retention, data collection denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. Final recording only (no live preview). Device token only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/ogg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Its words; empty when nothing was heard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictationWords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not Ogg Opus, or longer than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 16 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Some of its words are missing: say it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not now, nothing charged: say it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
+    "/dictation/hey-life": {
+      "post": {
+        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (the wake to the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -6574,7 +6861,7 @@
     },
     "/sources/{sourceId}/wakes": {
       "post": {
-        "description": "Hint that a Pendant greeting was heard: `start` when the phrase began, `end` when the phone's detector fired (at most 5 s later). Accelerates a cut only. Never a press or an ask. Not accepted while the `heyLife` switch is off.",
+        "description": "Hint that a Pendant greeting was heard: `start` when the phrase began, `end` when the phone's detector fired (at most 5 s later). Accelerates a cut, and starts the ask's Live Activity by push unless `hasActivity` says the phone shows one already. Never a press or an ask. Not accepted while the `heyLife` switch is off.",
         "parameters": [
           {
             "schema": {
@@ -6595,9 +6882,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "ask": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
                   "end": {
                     "type": "string",
                     "format": "date-time"
+                  },
+                  "hasActivity": {
+                    "type": "boolean"
                   },
                   "start": {
                     "type": "string",

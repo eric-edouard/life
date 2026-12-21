@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -52,10 +52,24 @@ describe("pinned build downloads", () => {
     const file = join(dir, "whole.gguf");
     await download(pin(), file);
     expect(readFileSync(file)).toEqual(body);
-    // An existing file is trusted: no request is made for it.
+    // An existing file that still matches is kept: no request is made for it.
     expect(
       await download({ ...pin(), url: "http://127.0.0.1:1/gone" }, file)
     ).toBe(file);
+  });
+
+  // 21 Dec 2026: a restored build cache was trusted by path, so a planted file would have been signed into a release.
+  test("an existing file that no longer matches is fetched again", async () => {
+    const file = join(dir, "planted.gguf");
+    writeFileSync(file, "planted bytes");
+    await download(pin(), file);
+    expect(readFileSync(file)).toEqual(body);
+    // And with nothing to fetch it from, a planted file is refused and removed, never returned.
+    writeFileSync(file, "planted bytes");
+    await expect(
+      download({ ...pin(), url: "http://127.0.0.1:1/gone" }, file)
+    ).rejects.toThrow();
+    expect(existsSync(file)).toBe(false);
   });
 
   test("a cached download is filed under its pin's sha256", async () => {

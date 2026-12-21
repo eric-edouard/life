@@ -590,6 +590,65 @@ const admissionOf = (o: {
   };
 };
 
+const normalizeRetiringBase = (baseRaw: string, headRaw: string): string => {
+  try {
+    const headList = JSON.parse(headRaw) as RetiringRow[];
+    const baseList = JSON.parse(baseRaw) as RetiringRow[];
+    const headKeys = new Set(
+      headList.map((e: RetiringRow): string =>
+        JSON.stringify([e.issue, e.args])
+      )
+    );
+    const headByPat = new Map(
+      headList.map((e: RetiringRow): [string, RetiringRow] => [
+        `${e.issue}\0${e.args[0]}`,
+        e,
+      ])
+    );
+    return JSON.stringify(
+      baseList.map((e: RetiringRow): RetiringRow => {
+        if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
+          return e;
+        }
+        const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
+        return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
+      })
+    );
+  } catch {
+    return baseRaw;
+  }
+};
+
+const checkRetiringForMerge = (
+  baseOid: string,
+  tree: string,
+  readIssue: (id: string) => { body: string | null; isOpen: boolean }
+) => {
+  const readRetiringSide = (ref: string): string => {
+    const moved = runGitProc(".", [
+      "show",
+      `${ref}:scripts/gates/retiring.json`,
+    ]);
+    return moved.exitCode === 0 ? moved.stdout.toString() : readRetiringAt(ref);
+  };
+  const baseRaw = readRetiringSide(baseOid);
+  const headRaw = readRetiringSide(tree);
+  const normBaseRaw = normalizeRetiringBase(baseRaw, headRaw);
+  const retiring = checkRetiringMerge(
+    (side: "base" | "head"): string =>
+      side === "base" ? normBaseRaw : headRaw,
+    (grepArgs: string[], side: "base" | "head") =>
+      runGitGrep([...grepArgs, ":!scripts/gates/retiring.json"], {
+        ref: side === "base" ? baseOid : tree,
+      }),
+    (id: string): boolean => readIssue(id).isOpen
+  );
+  for (const item of retiring.listed) {
+    process.stdout.write(`listed: ${item}\n`);
+  }
+  return retiring;
+};
+
 const main = (): void => {
   const { checkOnly, ignoreBase, pr } = parseMergeArgs();
   const prFields =
@@ -647,56 +706,7 @@ const main = (): void => {
     });
     errors.push(...admission.problems);
     reviewProof = admission.proof;
-    const readRetiringSide = (ref: string): string => {
-      const moved = runGitProc(".", [
-        "show",
-        `${ref}:scripts/gates/retiring.json`,
-      ]);
-      return moved.exitCode === 0
-        ? moved.stdout.toString()
-        : readRetiringAt(ref);
-    };
-    const baseRaw = readRetiringSide(baseOid);
-    const headRaw = readRetiringSide(tree);
-    let normBaseRaw = baseRaw;
-    try {
-      const headList = JSON.parse(headRaw) as RetiringRow[];
-      const baseList = JSON.parse(baseRaw) as RetiringRow[];
-      const headKeys = new Set(
-        headList.map((e: RetiringRow): string =>
-          JSON.stringify([e.issue, e.args])
-        )
-      );
-      const headByPat = new Map(
-        headList.map((e: RetiringRow): [string, RetiringRow] => [
-          `${e.issue}\0${e.args[0]}`,
-          e,
-        ])
-      );
-      normBaseRaw = JSON.stringify(
-        baseList.map((e: RetiringRow): RetiringRow => {
-          if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
-            return e;
-          }
-          const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
-          return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
-        })
-      );
-    } catch {
-      normBaseRaw = baseRaw;
-    }
-    const retiring = checkRetiringMerge(
-      (side: "base" | "head"): string =>
-        side === "base" ? normBaseRaw : headRaw,
-      (grepArgs: string[], side: "base" | "head") =>
-        runGitGrep([...grepArgs, ":!scripts/gates/retiring.json"], {
-          ref: side === "base" ? baseOid : tree,
-        }),
-      (id: string): boolean => readIssue(id).isOpen
-    );
-    for (const item of retiring.listed) {
-      process.stdout.write(`listed: ${item}\n`);
-    }
+    const retiring = checkRetiringForMerge(baseOid, tree, readIssue);
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
     if (

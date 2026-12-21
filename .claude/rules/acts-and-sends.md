@@ -68,6 +68,8 @@ Models return JSON that zod validates; every quote is checked against its source
   Enclave key makes after Face ID over the Mac's fresh challenge, checked at the lock screen by Life's authorization
   plug-in against the one key his admin prompt trusted (its short code shown on both). Never an agent, the main session,
   a connector tool or another paired app; each unlock one `owner-changes.jsonl` line. Nothing else of the lock screen.
+  An agent, the main session or a connected app may ask him to (`ask_owner_to_unlock_host`, its card's `unlocksHost` option): his tap on Unlock runs that
+  same Face ID-signed unlock from his phone first, and only then answers the card; the ask unlocks nothing itself.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
 
@@ -158,7 +160,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
-- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired iPhone app after Face ID or passcode with `ownerVerified: true`)
+- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired iPhone app after Face ID or passcode with `ownerVerified: true`); `ask_owner_to_unlock_host` (the owner's "go ahead, build it" of 21 Dec 2026: the same machinery, `requestOwnerFaceId` with its own fixed card, "Unlock your computer", whose Unlock option also carries the internal `unlocksHost` mark, refused on `submit_request_for_owner` like `verifiesOwner`; an agent, the main session or a connected app may ask; only his Face ID tap on his phone unlocks: his phone answers it only after its own Face ID-signed unlock, never inline in Ask Life; its result reads the lock screen again once he answered, or says why it couldn't be asked)
 - `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   agent service), `adds` (`addEventByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his

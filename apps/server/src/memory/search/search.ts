@@ -13,8 +13,10 @@ import { turnPlace, turnRef } from "../../sources/voice-server/voice-turns";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isDeleted, isGone } from "../corrections/deletions";
+import { isSourceHidden } from "../corrections/hidden-sources";
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
+import { hiddenIdsIn, withoutIds } from "../index/hidden-source-reads";
 import {
   readEpisodesByIds,
   readEpisodesOverlapping,
@@ -263,6 +265,9 @@ export const shownVoiceHitsOf = <
  * joined it to the conversation's id, a link that opens nothing.
  */
 async function voiceHits(words: string, ranges: InstantRange[]) {
+  if (isSourceHidden("voice")) {
+    return ["(voice: the owner hid it from memory)"];
+  }
   if (!listening()) {
     return ["(no voice source)"];
   }
@@ -403,7 +408,11 @@ export async function search(
   const voice = voiceHits(words, ranges);
   const [{ note, vector }, summaries] = await Promise.all([
     embedQuery(words),
-    currentSummaries(readStore).catch(
+    // Conversation summaries are of recorded conversations alone: they hide with voice.
+    (isSourceHidden("voice")
+      ? Promise.resolve([])
+      : currentSummaries(readStore)
+    ).catch(
       (error: unknown) =>
         `(conversation summaries unavailable: ${error instanceof Error ? error.message : String(error)})`
     ),
@@ -425,7 +434,7 @@ export async function search(
       ? []
       : summaries.filter((h) => daysMeet(o, localDate(h.at)));
   const d = deletionsNow();
-  const candidates = withIndex((db) => {
+  const allCandidates = withIndex((db) => {
     const isUnbounded = !hasDayBound(o);
     if (isUnbounded && vector !== undefined) {
       const cached = readUnboundedIndexHashes(db, d);
@@ -478,9 +487,23 @@ export async function search(
       units: unitCandidates(db, words, o, vector !== undefined, "AND", d),
     };
   });
-  if (typeof candidates === "string") {
-    return candidates;
+  if (typeof allCandidates === "string") {
+    return allCandidates;
   }
+  // What he hid from memory leaves after ranking's inputs are read (their caches stay whole) and before any is ranked.
+  const gone = withIndex((db) => hiddenIdsIn(db));
+  const candidates =
+    typeof gone === "string"
+      ? allCandidates
+      : {
+          episodes: withoutIds(allCandidates.episodes, gone.episodes),
+          observations: withoutIds(
+            allCandidates.observations,
+            gone.observations
+          ),
+          summaries: allCandidates.summaries,
+          units: withoutIds(allCandidates.units, gone.units),
+        };
   const chat = readPassageCandidates(
     words,
     o,

@@ -117,20 +117,25 @@ that safe.
 
 ### A "Hey Life" ask outside Life
 
-While Life is in front, one Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where
-the phone has one): "Life is listening…" (after the owner's "Hey Life request heard" alert; the pendant's live level;
+One Live Activity follows his newest ask on the Lock Screen (and the Dynamic Island where the phone has one), started
+by the phone itself while Life is in front, else by the Mac's push the moment his wake reaches it; the Mac pushes each
+later state to it, so it moves on with Life asleep. "Life is listening…" (after the owner's "Hey Life request heard"
+alert; the pendant's live level while Life is in front;
 "You can keep talking." only while Life would still join his speech, two minutes at most), Transcribing…, Life is
-answering (its latest step), Life answered you (the answer's first line), or ended with the reason in full. One mark
+answering (its latest step, else his words), Life answered you (the answer's first line), or ended with the reason in
+full. One mark
 carries it, changing form: level bars, one writing line, Life's L breathing, a calm tick, or the flag. The whole
 activity is one tap: the answer's entry, the reason's screen (the pendant, transcription), or the thread. A reason
 that only delays the ask (the pendant dropped, offline, the computer not answering or behind, an upload failing)
 keeps it, and Life's entry moves it on once his words get through; an answer stays 5 minutes, a final reason 15, or
 until he swipes it away. With no news it says so (before an entry after 3 minutes, while answering after 10).
-Elsewhere (iOS refuses a start in the background) one notification says the same, replaced in place, gone by itself
-15 minutes after its last change. In the app his own "Hey Life…" bubble says it inside, under his words, until
-Life's entry lands (listening, transcribing, or a reason with its pill; never on Life's side, which shows only Life's
-work), and the toast away from the thread (a reason at reading weight, its action as the bubble's pill) draws the
-same words and mark (`HeyLifePresentation`, `HeyLifeMark`).
+In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
+gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
+it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
+the app his own "Hey Life…" bubble says it inside, under his words, until Life's entry lands (listening, transcribing,
+or a reason with its pill; never on Life's side, which shows only Life's work), and the toast away from the thread (a
+reason at reading weight, its action as the bubble's pill) draws the same words and mark (`HeyLifePresentation`,
+`HeyLifeMark`).
 
 ### iPhone updates
 
@@ -237,6 +242,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
   pushed as above.
+- An unlock ask card ("Unlock your computer", asked by `ask_owner_to_unlock_host` when an agent needs his computer
+  unlocked) draws no new visible element: `Unlock`, `Not now`. `Unlock` (`unlocksHost`) runs Unlock from iPhone (Face
+  ID signs the computer's challenge) and answers the card only once the computer unlocked; a cancel sends nothing, a
+  failure shows its reason under the card and sends nothing. Out of reach it reads "Unlocking needs your computer."
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
@@ -380,7 +389,7 @@ Screen capture in composer (Current screen in the field's +), Pendant light off 
 may keep a faint glow, asked with "Are you sure?" since people nearby can no longer tell it records) and the component
 gallery; a debug build adds the raw capture dump (his picks of 19 Dec 2026).
 
-Settings → Your data opens with "What Life holds": one row per source Life reads or once read (the pendant, each Mac source, each messaging network; never the AI provider), what it holds and since when ("48,000 messages since 2014") or its import line, and Reading, Connecting, Needs you, Needs a fix or Off. Below it: Enabled sources, How far back and the sources' other settings.
+Settings → Your data opens with "What Life holds": one row per source Life reads or once read (the pendant, each Mac source, each messaging network; never the AI provider), what it holds and since when ("48,000 messages since 2014") or its import line, and Reading, Connecting, Needs you, Needs a fix or Off. Each row's menu holds Hide from memory (Show in memory while hidden), behind "Are you sure?": a hidden source reads Hidden and still shows what it holds; Life keeps reading and archiving it, and his days, search, people, facts and matters leave it out until he shows it again (summaries about people and projects may still mention it while it is hidden). The generic setting row is not drawn: one control per source, on its row. Below it: Enabled sources, How far back and the sources' other settings.
 
 Settings → Your Mac ("Your computer" on Windows) opens with "Right now": what never sleep is doing (Always on, Sleeping allowed: low battery or too hot, Sleeps as usual, or Never sleep needs your password on the computer) with the power source and battery, and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Below it: Never sleep (on by default; on a Mac its password step is a Mac step), Keep awake while agents work, Update checks, Open at login, Backup and the Mac's permission steps. With Unlock from iPhone on (off by default, Mac only), "Unlock from iPhone" shows Set up (this iPhone's Face ID key sent), then "Approve on your computer" with the short code the Mac's password prompt shows, then Unlock now, live while the Mac is locked; "Your computer trusts another key" in red when its key isn't this iPhone's, and "Needs a fix on your computer" when half installed. The Mac's own step installs or removes it with one admin prompt. Setup on the Mac asks "Keep your Mac always on?" after "How far back", Always on picked, and asks macOS' password once; Windows skips the page (on, no password).
 

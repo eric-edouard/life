@@ -258,6 +258,8 @@ row while Sparkle offers the update, and installs only when the user accepts. Re
 For a local build only, run
 `LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.
 This signs and notarizes into `dist/`. Only the approved GitHub tag job publishes.
+Both scripts print a `[<seconds>s] <phase>` line per phase (`timedStep`): `release.ts` for the app build, the zip's notarization,
+the DMG and the appcast; `app.ts` for each concurrently built part (their times overlap), the bridges and the final signing.
 
 `scripts/release/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
@@ -350,7 +352,7 @@ Merge gates run locally. The synthetic jobs (promotion batches, main's Swift cac
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 selected Mac builds on public minor tags. The publish job attests the ZIP and DMG and only then
 publishes, so anyone can check that a file was built from that tag by that workflow:
-`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use public minor tags such as `v1.2.0`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags (see [Windows builds](#windows-builds)). The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Every Mac build then proves on the runner that the new app passes Gatekeeper with its ticket stapled, that the latest published release accepts it as its update (the zip's EdDSA signature under that release's own key and the same signer, both required where Sparkle accepts either, so a deliberate key or signer change needs this step changed too; a higher version, so a rehearsal's version must be above the latest release's) and that the previous release still installs, which is the rollback since Sparkle never downgrades (`scripts/release/check-mac-update.ts`). A latest release that stops passing Gatekeeper fails every later run until the step is changed. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and stays reviewer-protected so nothing signs or publishes unattended. His word "release" approves it through `tools/promote.sh release` (see [Each release](#each-release)). Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
+`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use public minor tags such as `v1.2.0`. Prerelease suffixes are rejected. Run it manually from `production` with a numeric `x.y.z` version for a dry run. Its Windows runtime `stage` job has its own macOS slot (`mac-slot-release-stage`) instead of queueing behind Life CI's; a promotion may wait behind it. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags (see [Windows builds](#windows-builds)). The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Every Mac build then proves on the runner that the new app passes Gatekeeper with its ticket stapled, that the latest published release accepts it as its update (the zip's EdDSA signature under that release's own key and the same signer, both required where Sparkle accepts either, so a deliberate key or signer change needs this step changed too; a higher version, so a rehearsal's version must be above the latest release's) and that the previous release still installs, which is the rollback since Sparkle never downgrades (`scripts/release/check-mac-update.ts`). A latest release that stops passing Gatekeeper fails every later run until the step is changed. Run one before the first tag. The `release-manual` environment accepts only branch `production` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and stays reviewer-protected so nothing signs or publishes unattended. His word "release" approves it through `tools/promote.sh release` (see [Each release](#each-release)). Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),
@@ -358,6 +360,25 @@ publishes, so anyone can check that a file was built from that tag by that workf
 
 A release whose voice server contract changed (`apps/voice-server/openapi.json`) must say so: Life reads the
 voice server only through that contract, and an older installed server refuses the new calls.
+
+### The release build cache
+
+A cold Mac build takes about 30 minutes; a warm one about 3. `.github/workflows/release-cache.yml` runs on `main`
+(nightly, by hand, and after each production push) but checks out and builds only `production`'s tip, unsigned and
+with no secret, on the release job's toolchain, from a cold start so the folder never grows. It saves `~/Library/Caches/app.life.build` as
+`release-mac-build-<commit>` and the staged Windows T3 as `release-windows-t3-<commit>`, then keeps only the newest
+of each (the repository's caches sit near GitHub's 10 GB cap). The release restores the build cache of its own commit,
+else the newest earlier one, before its keychain exists; `app.ts` rebuilds any entry whose pin or inputs changed and
+hashes every pinned download again before use (`apps/server/src/core/pinned.ts`). On an exact Windows hit `stage` is
+skipped. Each run's summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026).
+
+Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
+running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
+about to reach, or any newer `release-mac-build-` key at all, which the release's prefix fallback takes whenever its
+own commit has none (and which pushes the real key out of the prune). Downloaded pins are re-hashed, but built intermediates (the T3 build, git, the bridges) and the Windows
+T3, whose record only checks itself, are trusted as restored, then signed. Whoever can push to main can already change
+what a later promotion builds; this widens that to code that was never promoted. To rule a cache out, delete the
+`release-*` keys (`gh cache delete`) before the release: it then builds cold.
 
 ## Phone builds
 

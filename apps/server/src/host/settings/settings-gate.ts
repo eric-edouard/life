@@ -16,6 +16,7 @@ import {
   settings,
   VoiceTranscriber,
 } from "../../core/settings";
+import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import {
   readAreaIds,
   readMeSync,
@@ -737,6 +738,7 @@ export async function readSettingsView(
   const visibleSteps = steps.filter((step) => statuses.has(step.id));
   const includes = (section: string) =>
     q.key === undefined && (q.section ?? section) === section;
+  const hiddenFromMemory = hiddenSourcesLineOf();
   return {
     ...(visibleSteps.length > 0 && {
       macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
@@ -763,6 +765,9 @@ export async function readSettingsView(
       pairedApps: readPairedApps(),
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
+    ...(includes("sources") &&
+      hiddenFromMemory !== undefined && { hiddenFromMemory }),
     // What never sleep is doing now (Your Mac / Your PC's live line).
     ...(includes("host") && (await readHost())),
     sections: SETTING_SECTIONS.filter(

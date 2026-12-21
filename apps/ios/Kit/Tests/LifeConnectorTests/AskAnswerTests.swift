@@ -231,3 +231,22 @@ private func signInCard() throws -> RequestForOwner {
     let verified = try JSONSerialization.jsonObject(with: JSONEncoder().encode(verifiedReq)) as? [String: Any]
     #expect(verified?["ownerVerified"] as? Bool == true)
 }
+
+/// An unlock ask (`unlocksHost`): decoded beside `verifiesOwner`, never a one-tap, never queued, out of reach "Unlocking
+/// needs your computer."; only its Unlock pick unlocks.
+@Test func anUnlockOptionUnlocksFirstAndNeedsTheComputer() throws {
+    let json =
+        #"{"ref":"dec_unlock000001","cardVersion":"0000000000000000","group":"agent question","title":"Unlock your computer","question":"Unlock your computer?","asker":"owner","recommended":"unlock","options":[{"id":"unlock","label":"Unlock","verifiesOwner":true,"unlocksHost":true},{"id":"decline","label":"Not now","icon":"no"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    let card = try decoded(RequestForOwner.self, json)
+    let unlock = try #require(card.options.first { $0.id == "unlock" })
+    let decline = try #require(card.options.first { $0.id == "decline" })
+    #expect(unlock.unlocksHost == true)
+    #expect(decline.unlocksHost == nil)
+    #expect(!OwnerRequestNotification.isOneTap(unlock, of: card))
+    #expect(SendTap.isOutwardAction(unlock, on: card))
+    #expect(SendTap.outOfReachReason(for: unlock, on: card) == "Unlocking needs your computer.")
+    let unlockReq = try #require(card.answer(unlock))
+    #expect(card.unlocksHost(for: unlockReq))
+    #expect(SendTap.delivery(for: unlockReq, on: card) == .sendNow)
+    #expect(!card.unlocksHost(for: try #require(card.answer(decline))))
+}

@@ -365,25 +365,12 @@ final class LifeStore {
         return Set(kept.map(\.pushId))
     }
 
-    /// A thread push while the app is in front, before its banner shows: the extension's kept exchange at once; without
-    /// one (its read failed), Life's read, waited for up to `pushedReadWait` so the banner never shows an answer the
-    /// open thread doesn't. The read is never cancelled by the wait.
+    /// A thread push while the app is in front: returns once the open thread shows it (`PushedExchange.show`).
     func showPushedExchange(pushId: String?) async {
-        if let pushId, adoptNotifiedExchanges().contains(pushId) {
-            Task { await refreshItems() }
-            return
-        }
-        let read = Task { await refreshItems() }
-        let wait = Self.pushedReadWait
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await read.value }
-            group.addTask { try? await Task.sleep(for: wait) }
-            await group.next()
-            group.cancelAll()
+        await PushedExchange.show(pushId: pushId, adoptKept: { adoptNotifiedExchanges() }) { [weak self] in
+            await self?.refreshItems()
         }
     }
-
-    static let pushedReadWait: Duration = .seconds(3)
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.

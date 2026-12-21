@@ -2,7 +2,7 @@
 // the status the owner's sessions read.
 import { createRoute, z } from "@hono/zod-openapi";
 import { PUSH_TOKEN } from "@life/push-relay/apns-request";
-import { Push } from "@life/push-relay/push";
+import { HeyLifePhase, Push } from "@life/push-relay/push";
 import { diagnosticKinds } from "@voice/db/schema";
 
 import {
@@ -19,6 +19,7 @@ import {
   HeartbeatUpload,
   Instant,
   MAX_DIAGNOSTIC_BYTES,
+  OffsetInstant,
   MAX_HEARTBEAT_BYTES,
 } from "../shared/index";
 import {
@@ -95,6 +96,7 @@ export function healthRoutes(
     Services,
     | "db"
     | "excerpts"
+    | "heyLife"
     | "mac"
     | "notice"
     | "restic"
@@ -163,6 +165,87 @@ export function healthRoutes(
           token: tokenPrefix(token),
         });
         return c.json({ stored: true }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "A Live Activity push token of the app's: with no `askId`, its push-to-start token (one per phone); with " +
+          "one, the token of the activity showing that ask (the id the phone named it by on its wake), which gets " +
+          "the ask's owed state at once. Sent whenever iOS hands the app a new one.",
+        method: "put",
+        path: "/notifications/live-activity-token",
+        request: {
+          body: {
+            content: {
+              "application/json": {
+                schema: z
+                  .object({
+                    askId: z.uuid().optional(),
+                    token: z.string().regex(PUSH_TOKEN),
+                  })
+                  .strict(),
+              },
+            },
+            required: true,
+          },
+        },
+        responses: { 200: json(Stored, "Stored") },
+      }),
+      async (c) => {
+        const { askId, token } = c.req.valid("json");
+        await s.heyLife.tokenStored(token, askId);
+        return c.json({ stored: true }, 200);
+      }
+    )
+    .openapi(
+      createRoute({
+        description:
+          "Life's state of a Hey Life ask, for its Live Activity on the phone: answering (its step), the answer's " +
+          "first line, or its end, with the words he asked. The one push that carries words (the owner's ruling of " +
+          "21 Dec 2026). Sent to the activity of the ask holding the wake that started at `wakeStart`, at priority " +
+          "10, or kept until the phone hands its token over. `stored` is true once nothing more is owed here (sent, " +
+          "kept for the token, or the activity gone); false when Apple couldn't take it now, so Life tries again.",
+        method: "post",
+        path: "/notifications/hey-life",
+        request: {
+          body: {
+            content: {
+              "application/json": {
+                schema: z
+                  .object({
+                    asked: z.string().max(4000).optional(),
+                    phase: HeyLifePhase,
+                    wakeStart: OffsetInstant,
+                  })
+                  .strict(),
+              },
+            },
+            required: true,
+          },
+        },
+        responses: {
+          200: json(
+            z.object({
+              held: z.boolean(),
+              stored: z.boolean(),
+              sent: z.boolean(),
+            }),
+            "Sent, or held for the activity's token"
+          ),
+        },
+      }),
+      async (c) => {
+        const { asked, phase, wakeStart } = c.req.valid("json");
+        const answer = await s.heyLife.told(
+          Date.parse(wakeStart),
+          phase,
+          asked
+        );
+        return c.json(
+          { held: answer.held, sent: answer.sent, stored: answer.taken },
+          200
+        );
       }
     )
     .openapi(

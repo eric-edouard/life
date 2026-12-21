@@ -3,7 +3,8 @@ import type { PaymentSlipCandidate } from "../../sources/shared/contract";
 import { amountOf } from "../asks/needs";
 import { enabledSources } from "../units/sources";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { isPaidRequestOf, settledAtOf } from "./submitted-request-state";
+import { isPaidRequestOf } from "./submitted-request-state";
+import { settledAtOf } from "./submitted-request-windows";
 import { readSubmittedRequestById } from "./submitted-requests";
 
 // A payment card's slip (`payment-slip:<dec_id>`, `fetch`): the images in his Photos library that may be its bank's

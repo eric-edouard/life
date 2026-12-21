@@ -43,7 +43,11 @@ import {
   endEntryWith,
   openEntry,
 } from "./thread-entries";
-import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
+import {
+  pushHeyLifeState,
+  sendThreadReceipt,
+  startThreadPushRetries,
+} from "./thread-pushes";
 
 // The agent service's one intake of his asks of the agent service in the ledger, of two kinds (`isSpokenOrForwardedOwnerAsk` takes both), each tick:
 // his spoken asks ("hey Life", `host/watcher/hear.ts`) and the told asks (below). Its stored cursor keeps
@@ -211,6 +215,8 @@ const recordSpokenStepProgress = (
       verb: line.verb,
       what: line.what,
     });
+    // Each step moves the ask's Live Activity on; the outcome's own push makes sure it ends.
+    void pushHeyLifeState(db, entry.id);
   }
 };
 
@@ -269,6 +275,8 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   if (!before && registeredId !== undefined) {
     if (typeof a.after.wakeStart === "string") {
       log("spoken.direct", { askId: a.id, entryId: registeredId });
+      // His marked wake's Live Activity moves to "Life is answering", with the words he asked.
+      void pushHeyLifeState(db, registeredId);
     } else {
       heard = sendThreadReceipt(db, registeredId);
     }

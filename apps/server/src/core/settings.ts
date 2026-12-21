@@ -262,6 +262,15 @@ export const Settings = z
     /** Life's own mail: its sender and the owner's address, the only recipient. Without it nothing is mailed. */
     mail: z.object({ from: z.email(), to: z.email() }).strict().optional(),
     /**
+     * What memory shows. `hiddenSources`: the sources he hid from memory (`isSourceHidden`,
+     * `memory/corrections/hidden-sources.ts`): memory's read doors leave them out; capture, the archive and builders
+     * run as before, so showing one again is instant and exact.
+     */
+    memory: z
+      .object({ hiddenSources: z.array(SourceName).optional() })
+      .strict()
+      .optional(),
+    /**
      * The language his memory is written in (asked at the first run beside his name): every prompt's `{{language}}`
      * (`models/prompt-parts.ts`). Quotes stay as said; topic tags stay English. Absent: English, as before the key.
      */

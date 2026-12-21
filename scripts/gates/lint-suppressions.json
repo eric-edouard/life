@@ -657,11 +657,8 @@
     "typescript/no-unnecessary-condition": {
       "count": 3
     },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 9
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -1174,30 +1171,10 @@
   },
   "apps/server/src/agent-service/runtimes/t3/t3-runtime.test.ts": {
     "promise/catch-or-return": {
-      "count": 4
-    },
-    "typescript/no-unnecessary-condition": {
       "count": 3
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    },
-    "typescript/strict-void-return": {
-      "count": 2
-    }
-  },
-  "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts": {
-    "typescript/no-misused-promises": {
-      "count": 2
-    },
-    "typescript/strict-void-return": {
-      "count": 2
     }
   },
   "apps/server/src/agent-service/runtimes/t3/t3-server.test.ts": {
@@ -1228,14 +1205,8 @@
     }
   },
   "apps/server/src/agent-service/runtimes/t3/t3-tool-hooks.test.ts": {
-    "typescript/no-floating-promises": {
-      "count": 4
-    },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 13
+      "count": 6
     }
   },
   "apps/server/src/agent-service/runtimes/t3/t3-tool-shim.ts": {
@@ -5652,7 +5623,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 21
+      "count": 14
     }
   },
   "apps/server/src/memory/owner-requests/answer-submitted-request.ts": {
@@ -5892,7 +5863,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 5
     }
   },
   "apps/server/src/memory/owner-requests/owner-request-pages.ts": {
@@ -6104,7 +6075,7 @@
   },
   "apps/server/src/memory/owner-requests/submitted-request-state.ts": {
     "typescript/consistent-return": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unnecessary-condition": {
       "count": 1
@@ -6116,7 +6087,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 11
+      "count": 8
     },
     "typescript/switch-exhaustiveness-check": {
       "count": 1
@@ -9536,23 +9507,11 @@
     "typescript/await-thenable": {
       "count": 1
     },
-    "typescript/no-floating-promises": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 3
     },
-    "typescript/no-unsafe-call": {
-      "count": 1
-    },
     "typescript/no-unsafe-member-access": {
-      "count": 7
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
+      "count": 6
     }
   },
   "apps/voice-server/src/cut/cutter.ts": {
@@ -9872,9 +9831,6 @@
     "bun:test/no-conditional-expect": {
       "count": 4
     },
-    "typescript/no-unnecessary-condition": {
-      "count": 1
-    },
     "typescript/no-unsafe-assignment": {
       "count": 2
     },
@@ -9882,10 +9838,7 @@
       "count": 2
     },
     "typescript/no-unsafe-member-access": {
-      "count": 8
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
+      "count": 7
     }
   },
   "apps/voice-server/src/naming/wake-recognition.test.ts": {
@@ -11638,7 +11591,7 @@
   },
   "scripts/gates/baselines.ts": {
     "no-console": {
-      "count": 2
+      "count": 1
     },
     "no-new-func": {
       "count": 1
@@ -11659,13 +11612,13 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 12
+      "count": 10
     },
     "typescript/require-array-sort-compare": {
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 10
     }
   },
   "scripts/gates/behaviour-baseline.test.ts": {

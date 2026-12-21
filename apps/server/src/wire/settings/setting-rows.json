@@ -832,6 +832,109 @@
     ]
   },
   {
+    "key": "memory.hiddenSources",
+    "label": "Hidden from memory",
+    "section": "sources",
+    "rules": ["typed", "confirm"],
+    "info": {
+      "title": "Hidden from memory",
+      "what": "Sources you hid from your memory. Life keeps reading and archiving them, but leaves them out of what your memory shows you and your agents.",
+      "effect": "Hiding a source takes it out of your days, search, people, facts and matters at once. Showing it again brings everything back as it was.",
+      "default": "None, so every source you turned on shows in your memory.",
+      "note": "Life keeps reading a hidden source so showing it again is instant; summaries about people and projects may still mention it while it is hidden."
+    },
+    "unit": {
+      "isBefore": false,
+      "word": "sources"
+    },
+    "choices": [
+      {
+        "label": "Pendant",
+        "value": "voice"
+      },
+      {
+        "label": "LINE",
+        "value": "line"
+      },
+      {
+        "label": "Instagram",
+        "value": "instagram"
+      },
+      {
+        "label": "Messenger",
+        "value": "messenger"
+      },
+      {
+        "label": "LinkedIn",
+        "value": "linkedin"
+      },
+      {
+        "label": "Telegram",
+        "value": "telegram"
+      },
+      {
+        "label": "WhatsApp",
+        "value": "whatsapp"
+      },
+      {
+        "label": "iMessage",
+        "value": "imessage"
+      },
+      {
+        "label": "Phone & FaceTime",
+        "value": "phone"
+      },
+      {
+        "label": "Apple Mail",
+        "value": "mail"
+      },
+      {
+        "label": "Gmail",
+        "value": "gmail"
+      },
+      {
+        "label": "GitHub",
+        "value": "github"
+      },
+      {
+        "label": "Git",
+        "value": "git"
+      },
+      {
+        "label": "Screen Time",
+        "value": "screen"
+      },
+      {
+        "label": "Apple Health",
+        "value": "apple-health"
+      },
+      {
+        "label": "Apple Photos",
+        "value": "photos"
+      },
+      {
+        "label": "Apple Notes",
+        "value": "notes"
+      },
+      {
+        "label": "Claude",
+        "value": "claude"
+      },
+      {
+        "label": "ChatGPT",
+        "value": "chatgpt"
+      },
+      {
+        "label": "Told Life",
+        "value": "told-life"
+      },
+      {
+        "label": "Agent reports",
+        "value": "agent"
+      }
+    ]
+  },
+  {
     "key": "backfillFrom",
     "label": "History start",
     "section": "sources",

@@ -75,6 +75,7 @@ export const DEVICE = [
   "POST /diagnostics",
   "POST /dictation/composer",
   "POST /dictation/composer/remote",
+  "POST /dictation/hey-life",
   "POST /dictation/transcript",
   "POST /events",
   "POST /health/heartbeat",
@@ -91,6 +92,7 @@ export const DEVICE = [
   "PUT /backup/packs/{sourceId}/{name}",
   "PUT /backup/source-db/{sourceId}",
   "PUT /conversations/{id}/title",
+  "PUT /notifications/live-activity-token",
   "PUT /notifications/push-token",
   "PUT /sources/{sourceId}/pages/{firstPage}",
   "PUT /sources/{sourceId}/speech/{firstPage}",
@@ -137,6 +139,7 @@ export const LIFE = [
   "GET /vocabulary",
   "POST /naming-queue/answer",
   "POST /notifications",
+  "POST /notifications/hey-life",
   "PUT /switches",
   "PUT /vocabulary",
 ];
@@ -154,9 +157,12 @@ const UNSEARCHED = new Set([
   "/health/heartbeat",
   "/events",
   "/diagnostics",
+  "/notifications/hey-life",
+  "/notifications/live-activity-token",
   // Nothing of it is kept.
   "/dictation/composer",
   "/dictation/composer/remote",
+  "/dictation/hey-life",
   "/dictation/transcript",
   // It sweeps itself when AI comes back on.
   "/switches",

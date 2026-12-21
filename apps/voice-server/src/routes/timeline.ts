@@ -11,6 +11,7 @@ import {
   record,
   recorded,
   recordPress,
+  reportError,
   saveTimeline,
   settlePendingPresses,
 } from "../store/index";
@@ -57,7 +58,8 @@ export function timelineRoutes({
   rolling,
   states,
   worker,
-}: Pick<Services, "db" | "mac" | "rolling" | "states" | "worker">) {
+  heyLife,
+}: Pick<Services, "db" | "heyLife" | "mac" | "rolling" | "states" | "worker">) {
   // What the request marked dirty (grouping.ts `markDirty`) is regrouped once it committed.
   // In the background after it: the voices read of what is still going on, and waiting reasons.
   const regroup = (sourceIds: string[]) => {
@@ -71,7 +73,8 @@ export function timelineRoutes({
       createRoute({
         description:
           "Hint that a Pendant greeting was heard: `start` when the phrase began, `end` when the phone's detector " +
-          "fired (at most 5 s later). Accelerates a cut only. Never a press or an ask. Not accepted while the " +
+          "fired (at most 5 s later). Accelerates a cut, and starts the ask's Live Activity by push unless " +
+          "`hasActivity` says the phone shows one already. Never a press or an ask. Not accepted while the " +
           "`heyLife` switch is off.",
         method: "post",
         path: "/sources/{sourceId}/wakes",
@@ -80,7 +83,14 @@ export function timelineRoutes({
             content: {
               "application/json": {
                 schema: z
-                  .object({ end: OffsetInstant, start: OffsetInstant })
+                  .object({
+                    // The phone's ask this wake opened or joined (`HeyLifeState.id`): its Live Activity's key.
+                    ask: z.uuid().optional(),
+                    end: OffsetInstant,
+                    // The phone already shows that ask's Live Activity (the app in front): no push-to-start.
+                    hasActivity: z.boolean().optional(),
+                    start: OffsetInstant,
+                  })
                   .refine(
                     ({ end, start }) => {
                       const heard = Date.parse(end) - Date.parse(start);
@@ -103,15 +113,16 @@ export function timelineRoutes({
       }),
       (c) => {
         const { sourceId } = c.req.valid("param");
-        const { end, start } = c.req.valid("json");
-        const accepted = worker.markWake({
-          end: Date.parse(end),
-          sourceId,
-          start: Date.parse(start),
-        });
+        const { ask, end, hasActivity = false, start } = c.req.valid("json");
+        const wake = { end: Date.parse(end), start: Date.parse(start) };
+        const accepted = worker.markWake({ ...wake, sourceId });
         if (accepted) {
           mac.requestProof();
           worker.poke();
+          // Not waited for: the push-to-start goes beside the cut, never ahead of the answer.
+          heyLife
+            .marked(wake, hasActivity, { askId: ask, sourceId })
+            .catch((error: unknown) => reportError(db, "heyLife", error));
         }
         return c.json({ accepted }, 200);
       }

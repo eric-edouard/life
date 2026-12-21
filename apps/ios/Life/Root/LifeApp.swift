@@ -231,22 +231,26 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.heyLifeShadow.setOnWakeCandidate { [weak self, capture, sync] start, end in
             Task { @MainActor in
                 let source = CaptureStore.deviceID
-                sync.wakeTriggered(source: source, start: start, end: end) { [weak self] reason in
+                // The ask first, so its Live Activity starts at once in front and the wake's post says it shows.
+                let life = sync.feed.switches?.heyLife == true ? self?.life : nil
+                if let life, life.isPaired {
+                    life.noteSpokenWake(start: start, end: end)
+                    // Uploads already failing a while: this ask's words won't go either, until they do.
+                    if let since = sync.uploadsFailingSince {
+                        life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
+                    }
+                }
+                let ask = self?.heyLifeOutside.ask(holding: start)
+                sync.wakeTriggered(
+                    source: source, start: start, end: end, ask: ask?.id, hasActivity: ask?.isShowing ?? false
+                ) {
+                    [weak self] reason in
                     self?.life.thread.endSpokenWake(reason, wakeStart: start)
                 }
                 if CaptureStore.pairedKind == .omi {
                     Task { await capture.syncNow() }
                 }
-                if sync.feed.switches?.heyLife == true {
-                    if let life = self?.life, life.isPaired {
-                        life.noteSpokenWake(start: start, end: end)
-                        // Uploads already failing a while: this ask's words won't go either, until they do.
-                        if let since = sync.uploadsFailingSince {
-                            life.thread.uploadsFailing(sentThrough: sync.uploads?.sentThrough, since: since)
-                        }
-                        await life.thread.keepWarm()
-                    }
-                }
+                if let life, life.isPaired { await life.thread.keepWarm() }
             }
         }
         capture.onLiveWordsLost = { [weak self] reason in self?.life.thread.interruptSpokenWake(reason) }
@@ -278,6 +282,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             appleHealth.start { [sync] in sync.client }
         }
         application.registerForRemoteNotifications()
+        // The Mac drives the Hey Life Live Activity by push: it needs the activities' tokens.
+        heyLifeOutside.sendToken = { [sync] hex, askId in await sync.setLiveActivityToken(hex, askId: askId) }
         // Back online, the pendant's run goes at once; Life's reads are made again when the app comes forward.
         Task { [path, sync] in await path.follow { sync.run() } }
         // Handlers must be registered before launch ends. `.main` delivers the task on the main actor.

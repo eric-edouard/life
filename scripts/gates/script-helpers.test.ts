@@ -227,7 +227,8 @@ const workflow = z
         environment: z.string(),
         outputs: z.object({ version: z.string() }),
       }),
-      stage: jobSchema.extend({ if: z.string(), needs: z.string() }),
+      stage: jobSchema.extend({ if: z.string(), needs: z.array(z.string()) }),
+      "t3-lookup": jobSchema.extend({ if: z.string(), needs: z.string() }),
       release: jobSchema.extend({
         "runs-on": z.string(),
         env: z.record(z.string(), z.string()),
@@ -248,8 +249,14 @@ const workflow = z
     }),
   })
   .parse(YAML.parse(releaseWorkflow));
-const { prepare, release, stage, windows, publish }: typeof workflow.jobs =
-  workflow.jobs;
+const {
+  prepare,
+  release,
+  stage,
+  "t3-lookup": t3Lookup,
+  windows,
+  publish,
+}: typeof workflow.jobs = workflow.jobs;
 const version = z
   .object({ id: z.literal("version"), run: z.string() })
   .parse(prepare.steps[0]);
@@ -318,6 +325,56 @@ describe("release prerequisites", () => {
     );
   });
 });
+// Regression case: release-cache-boundary (21 Dec 2026, the owner's "bounded cache" choice): the signed build may start
+// from cached unsigned intermediates only of production's own code, built without secrets, keyed by its commit.
+describe("release-cache-boundary", () => {
+  const warmer = readCode(".github/workflows/release-cache.yml");
+  const parsed = z
+    .object({
+      permissions: z.record(z.string(), z.string()),
+      jobs: z.object({ warm: jobSchema, prune: jobSchema }),
+    })
+    .parse(YAML.parse(warmer));
+  it("builds only production's tip, without secrets or write access, under keys carrying its commit", () => {
+    expect(warmer).not.toContain("secrets.");
+    expect(parsed.permissions).toStrictEqual({ contents: "read" });
+    const checkouts = parsed.jobs.warm.steps.filter((s) =>
+      stepUses(s.uses).startsWith("actions/checkout@")
+    );
+    expect(checkouts.map((s) => s.with)).toStrictEqual([
+      { ref: "production", "persist-credentials": false },
+    ]);
+    const keys = parsed.jobs.warm.steps.find((s) => s.id === "keys")?.run;
+    expect(keys).toContain("sha=$(git rev-parse HEAD)");
+    expect(keys).toContain("release-mac-build-$sha");
+    expect(keys).toContain("release-windows-t3-$sha");
+    const saved = parsed.jobs.warm.steps
+      .filter((s) => stepUses(s.uses).startsWith("actions/cache/save@"))
+      .map((s) => s.with?.key);
+    expect(saved).toStrictEqual([
+      "$" + "{{ steps.keys.outputs.mac }}",
+      "$" + "{{ steps.keys.outputs.windows }}",
+    ]);
+    expect(
+      parsed.jobs.prune.steps.some((s) =>
+        stepUses(s.uses).startsWith("actions/checkout@")
+      )
+    ).toBe(false);
+  });
+  it("the release only restores, before its keychain exists, and saves nothing", () => {
+    expect(releaseWorkflow).not.toContain("actions/cache/save@");
+    expect(releaseWorkflow).not.toMatch(/uses: actions\/cache@/u);
+    const restore = release.steps.findIndex((s) => s.id === "build-cache");
+    const keychain = release.steps.findIndex((s) =>
+      stepRun(s.run).includes("security create-keychain")
+    );
+    expect(restore).toBeGreaterThan(0);
+    expect(restore).toBeLessThan(keychain);
+    expect(release.steps[restore]?.with?.key).toBe(
+      "release-mac-build-$" + "{{ github.sha }}"
+    );
+  });
+});
 describe("release-ref-boundary", () => {
   it("release-ref-boundary: validates once before credentials and shares the output with Windows", () => {
     expect(release.environment).toBe(
@@ -330,8 +387,9 @@ describe("release-ref-boundary", () => {
     expect(prepare.environment).toBe(release.environment);
     expect(windows.environment).toBe(release.environment);
     expect(release.needs).toBe("prepare");
-    expect(stage.needs).toBe("prepare");
-    expect(windows.needs).toStrictEqual(["prepare", "stage"]);
+    expect(t3Lookup.needs).toBe("prepare");
+    expect(stage.needs).toStrictEqual(["prepare", "t3-lookup"]);
+    expect(windows.needs).toStrictEqual(["prepare", "t3-lookup", "stage"]);
     expect(windows.env.LIFE_VERSION).toBe(
       "$" + "{{ needs.prepare.outputs.version }}"
     );
@@ -364,8 +422,11 @@ describe("release-ref-boundary", () => {
     );
     expect(create?.run).toContain("--verify-tag");
     expect(create?.run).toContain("--notes-file dist/approved-notes.md");
-    expect(windows.if).toBe("needs.prepare.outputs.windows == 'true'");
-    expect(stage.if).toBe(windows.if);
+    expect(t3Lookup.if).toBe("needs.prepare.outputs.windows == 'true'");
+    expect(windows.if).toContain(t3Lookup.if);
+    expect(stage.if).toBe(
+      `${t3Lookup.if} && needs.t3-lookup.outputs.hit != 'true'`
+    );
     expect(release.if).toBe("needs.prepare.outputs.mac == 'true'");
   });
   // Regression case: release-one-publish (a Windows failure after the Mac published left `latest` without a feed).
@@ -386,6 +447,7 @@ describe("release-ref-boundary", () => {
     expect(publish.needs).toStrictEqual([
       "prepare",
       "release",
+      "t3-lookup",
       "stage",
       "windows",
     ]);
@@ -393,7 +455,7 @@ describe("release-ref-boundary", () => {
     expect(publish.if).toContain("needs.release.result == 'success'");
     expect(publish.if).toContain("needs.prepare.result == 'success'");
     expect(publish.if).toContain(
-      "needs.prepare.outputs.windows == 'true' && needs.stage.result == 'success' && needs.windows.result == 'success'"
+      "needs.prepare.outputs.windows == 'true' && needs.windows.result == 'success' && (needs.stage.result == 'success' || (needs.stage.result == 'skipped' && needs.t3-lookup.outputs.hit == 'true'))"
     );
     expect(publish.if).toContain(
       "needs.prepare.outputs.windows == 'false' && needs.stage.result == 'skipped' && needs.windows.result == 'skipped'"

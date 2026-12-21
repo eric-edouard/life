@@ -39,6 +39,7 @@ import type { GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
 import { readOpenMatterHolders } from "./matter-folds";
+import { visibleMatterBookOf } from "./matter-hidden-sources";
 import {
   readAutomaticAssignmentCandidates,
   readMatterById,
@@ -245,7 +246,8 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
   }
   const ref = known && `person:${known}`;
   const today = dayNow();
-  const r = await read(people, today);
+  const read0 = await read(people, today);
+  const r = { ...read0, book: visibleMatterBookOf(read0.book) };
   const isIn = isInScope(truth, { area, noProject: q.noProject, project });
   const isInState = IS_IN_STATE[q.state ?? "running"];
   const picked = r.book.filter(
@@ -527,7 +529,9 @@ export async function oneMatter<A, S = undefined>(
   } = {}
 ) {
   const people = given ?? (await readPeople());
-  const find = matterFinderOf(book ?? (await readMatterBook(people, dayNow())));
+  const find = matterFinderOf(
+    visibleMatterBookOf(book ?? (await readMatterBook(people, dayNow())))
+  );
   const v = find(refs, prefer);
   if (!v) {
     return;

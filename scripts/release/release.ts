@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 
-import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
+import {
+  parseScriptArgs,
+  timedStep,
+  withScratchDir,
+} from "../shared/script-cli";
 import { sparklePublicKey } from "./sparkle-signature";
 
 // Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,
@@ -134,56 +138,70 @@ async function notarize(file: string, staple: string) {
 }
 
 // scripts/packaging/app.ts reads the client as a file path, so the build gets one, for its own length and gone after it.
-await withScratchDir("life-google-", async (googleDir) => {
-  const googleFile = join(googleDir, "google-client.json");
-  await writeFile(googleFile, googleClient, { mode: 0o600 });
-  await execOk(["bun", join(ROOT, "scripts", "packaging", "app.ts"), out], {
-    cwd: ROOT,
-    env: { ...env, LIFE_GOOGLE_CLIENT: googleFile },
-    timeout: HOUR,
-  });
-});
+// Each phase prints its time (`[<s>s] <name>`), so a slow release shows where it went.
+await timedStep("app build", () =>
+  withScratchDir("life-google-", async (googleDir) => {
+    const googleFile = join(googleDir, "google-client.json");
+    await writeFile(googleFile, googleClient, { mode: 0o600 });
+    // app.ts's own per-part times, printed once it ends (execOk keeps a child's output).
+    const buildLog = await execOk(
+      ["bun", join(ROOT, "scripts", "packaging", "app.ts"), out],
+      {
+        cwd: ROOT,
+        env: { ...env, LIFE_GOOGLE_CLIENT: googleFile },
+        timeout: HOUR,
+      }
+    );
+    process.stdout.write(buildLog);
+  })
+);
 const app = join(out, "Life.app");
-await rm(zip, { force: true });
-await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
-await notarize(zip, app);
-// The zip again, now holding the stapled app: what an update downloads.
-await rm(zip, { force: true });
-await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
+await timedStep("zip notarize and staple", async () => {
+  await rm(zip, { force: true });
+  await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
+  await notarize(zip, app);
+  // The zip again, now holding the stapled app: what an update downloads.
+  await rm(zip, { force: true });
+  await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
+});
 
-const stage = join(out, "dmg");
-await rm(stage, { force: true, recursive: true });
-await mkdir(stage, { recursive: true });
-await run(["ditto", "--norsrc", app, join(stage, "Life.app")]);
-await symlink("/Applications", join(stage, "Applications"));
-await rm(dmg, { force: true });
-await run([
-  "hdiutil",
-  "create",
-  "-volname",
-  "Life",
-  "-srcfolder",
-  stage,
-  "-format",
-  "ULMO",
-  dmg,
-]);
-await run(["codesign", "--sign", identity, "--timestamp", dmg]);
-await notarize(dmg, dmg);
+await timedStep("dmg create, sign and notarize", async () => {
+  const stage = join(out, "dmg");
+  await rm(stage, { force: true, recursive: true });
+  await mkdir(stage, { recursive: true });
+  await run(["ditto", "--norsrc", app, join(stage, "Life.app")]);
+  await symlink("/Applications", join(stage, "Applications"));
+  await rm(dmg, { force: true });
+  await run([
+    "hdiutil",
+    "create",
+    "-volname",
+    "Life",
+    "-srcfolder",
+    stage,
+    "-format",
+    "ULMO",
+    dmg,
+  ]);
+  await run(["codesign", "--sign", identity, "--timestamp", dmg]);
+  await notarize(dmg, dmg);
+});
 
 // The feed: Sparkle's generate_appcast signs the zip with the key read above and lists it, downloaded from this release.
-await rm(updates, { force: true, recursive: true });
-await mkdir(updates, { recursive: true });
-await run(["ditto", zip, join(updates, `Life-${version}.zip`)]);
-await run(
-  [
-    join(ROOT, "apps", "mac", "Frameworks", "bin", "generate_appcast"),
-    "--download-url-prefix",
-    `https://github.com/${repo}/releases/download/v${version}/`,
-    "--ed-key-file",
-    "-",
-    updates,
-  ],
-  sparklePrivateKey
-);
+await timedStep("appcast", async () => {
+  await rm(updates, { force: true, recursive: true });
+  await mkdir(updates, { recursive: true });
+  await run(["ditto", zip, join(updates, `Life-${version}.zip`)]);
+  await run(
+    [
+      join(ROOT, "apps", "mac", "Frameworks", "bin", "generate_appcast"),
+      "--download-url-prefix",
+      `https://github.com/${repo}/releases/download/v${version}/`,
+      "--ed-key-file",
+      "-",
+      updates,
+    ],
+    sparklePrivateKey
+  );
+});
 console.log(`built, nothing published: ${zip} ${dmg} ${updates}/appcast.xml`);

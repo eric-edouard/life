@@ -4,18 +4,26 @@
 // is new: nothing to compare. A new fallow allowance needs its `exemptions.json` row. Run by the check
 // (`bun scripts/gates/baselines.ts --base <ref>`) with the real date and issue states, and by the merge door.
 
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import { parseScriptArgs } from "../shared/script-cli";
 import type { Exemption } from "./exemptions";
-import { laterDuesOf, overdueOf, parseExemptions } from "./exemptions";
+import {
+  exemptionKey,
+  issueStateReader,
+  laterDuesOf,
+  overdueOf,
+  parseExemptions,
+} from "./exemptions";
 import type { RetiringEntry } from "./retiring";
 import { parseRetiringList, patternOf, runGitGrep } from "./retiring";
+
+export { issueStateReader } from "./exemptions";
 
 /**
  * In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. Not `APPLE_PRIMITIVES`: it lists
@@ -118,12 +126,28 @@ export const UNAUDITED = "round-1-unaudited";
 const isIdentifier = (name: string | symbol) =>
   typeof name === "string" && !(name in globalThis);
 
+/** If a JS comment starts at `pos`, return the index of its final char (or `text.length` if unterminated); else -1. */
+function commentEndOf(text: string, pos: number): number {
+  if (text[pos] !== "/" || text[pos - 1] === "\\") {
+    return -1;
+  }
+  const next = text[pos + 1];
+  if (next === "/") {
+    const nl = text.indexOf("\n", pos);
+    return nl === -1 ? text.length : nl;
+  }
+  if (next === "*") {
+    const close = text.indexOf("*/", pos + 2);
+    return close === -1 ? text.length : close + 1;
+  }
+  return -1;
+}
+
 /** Where the statement starting at `start` ends: its first `;` outside brackets, strings and comments. */
 function literalEndOf(text: string, start: number) {
   let depth = 0;
   let quote = "";
-  let end = start;
-  for (; end < text.length; end += 1) {
+  for (let end = start; end < text.length; end += 1) {
     const c = text[end] ?? "";
     if (quote) {
       if (c === "\\") {
@@ -131,16 +155,14 @@ function literalEndOf(text: string, start: number) {
       } else if (c === quote) {
         quote = "";
       }
-    } else if (c === "/" && text[end + 1] === "/" && text[end - 1] !== "\\") {
-      end = text.indexOf("\n", end);
-      if (end === -1) {
+      continue;
+    }
+    const commentEnd = commentEndOf(text, end);
+    if (commentEnd !== -1) {
+      if (commentEnd >= text.length) {
         return text.length;
       }
-    } else if (c === "/" && text[end + 1] === "*" && text[end - 1] !== "\\") {
-      end = text.indexOf("*/", end + 2) + 1;
-      if (end === 0) {
-        return text.length;
-      }
+      end = commentEnd;
     } else if (c === '"' || c === "'" || c === "`") {
       quote = c;
     } else if ("([{".includes(c)) {
@@ -148,10 +170,10 @@ function literalEndOf(text: string, start: number) {
     } else if (")]}".includes(c)) {
       depth -= 1;
     } else if (c === ";" && depth === 0) {
-      break;
+      return end;
     }
   }
-  return end;
+  return text.length;
 }
 
 /**
@@ -396,8 +418,6 @@ export const withoutNewSwiftRules = (
 
 const retiringKey = (entry: RetiringEntry) =>
   JSON.stringify([entry.issue, entry.args]);
-const exemptionKey = (row: Exemption) =>
-  `${row.gate} ${row.path}${row.match ? ` ${row.match}` : ""}`;
 
 export type Side = "base" | "head";
 /** A file's text on a side, or undefined when that side lacks it. */
@@ -675,42 +695,6 @@ export function datedProblemsOf(
     }
   }
   return { blocking, listed };
-}
-
-/** Each issue's state, read once a day per issue (cached in the git common dir); offline → "unread". */
-export function issueStateReader(
-  cwd = LIFE_CODE_DIR,
-  today = clock().toISOString().slice(0, 10)
-) {
-  const cache = join(
-    gitOut(cwd, ["rev-parse", "--git-common-dir"]).trim(),
-    "life-issue-state.json"
-  );
-  const read = existsSync(cache)
-    ? (JSON.parse(readFileSync(cache, "utf-8")) as {
-        day: string;
-        states: Record<string, string>;
-      })
-    : undefined;
-  const states: Record<string, string> = read?.day === today ? read.states : {};
-  return (issue: number): "open" | "closed" | "unread" => {
-    if (!states[issue]) {
-      const res = execSyncResult(
-        ["gh", "api", `repos/{owner}/{repo}/issues/${issue}`, "--jq", ".state"],
-        { cwd }
-      );
-      const state = res.stdout.trim();
-      if (res.code !== 0 || !(state === "open" || state === "closed")) {
-        console.error(
-          `baselines: issue #${issue} unread (offline?); its state is not checked this run`
-        );
-        return "unread";
-      }
-      states[issue] = state;
-      writeFileSync(cache, JSON.stringify({ day: today, states }));
-    }
-    return states[issue] as "open" | "closed";
-  };
 }
 
 /** Reads `ref`'s files as the base and the working tree (or `head`, a tree or commit) as the head. */

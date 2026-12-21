@@ -20,15 +20,11 @@ import { isClosingMatter } from "../matters/matter-events";
 import { readDismissedMatterIds } from "../matters/matter-index-reads";
 import { waitingIdsOf } from "../matters/matter-list";
 import { isAwaitingHisWord, matterFinderOf } from "../matters/matter-steps";
-import { matterBookStampOf } from "../matters/matters";
 import { guessedOf, plain } from "../pages/doubts";
 import { projectOf } from "../pages/situation-parts";
-import {
-  atOrganizationAsksOf,
-  atOrganizationPairOf,
-} from "../people/at-organization";
+import { atOrganizationAsksOf } from "../people/at-organization";
 import { withNetworkIdentities } from "../people/network-identity";
-import { samePersonAsksOf, samePersonPairOf } from "../people/same-person";
+import { samePersonAsksOf } from "../people/same-person";
 import { requestSubjectOf } from "../people/voice-guesses";
 import type { OpeningPart } from "../reads/opening-part";
 import { inboxOrderOf, openingPartOf } from "../reads/opening-part";
@@ -59,7 +55,6 @@ import {
 } from "./owner-request-context";
 import type { BaseProjection } from "./owner-request-poll-slices";
 import {
-  CHECKS_READ,
   readBaseScoped,
   readContactsScoped,
   readVoicesScoped,
@@ -71,17 +66,16 @@ import {
   saidOfQuote,
   stepQuoteOf,
 } from "./owner-request-sentences";
-import { cardVersionOf, draftVersionOf } from "./owner-request-version";
+import { cardVersionOf } from "./owner-request-version";
+import { activeAskAgainKeyOf, ownerRequestsKeyOf } from "./owner-request-views";
 import { guessQuestionOf, ownerRequestAskOf } from "./person-asks";
 import type {
   HeldRead,
   RequestForOwner,
   RequestForOwnerKind,
-  RequestHoldersById,
   RequestMatterSummary,
 } from "./requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "./requests-for-owner";
-import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { isHiddenByDeletion, isRevisingOf } from "./submitted-request-state";
 import {
   agentQuestionCheckOf,
@@ -89,6 +83,12 @@ import {
 } from "./submitted-request-summary";
 import { isOnMatter, readOpenSubmittedRequests } from "./submitted-requests";
 import { voiceConfirmationsOf } from "./voice-owner-requests";
+
+export {
+  byAsked,
+  requestsOnMatterOf,
+  requestsWithoutMatterByPartyOf,
+} from "./owner-request-views";
 
 // Requests for the owner: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), a request an agent asks, or a
@@ -517,57 +517,6 @@ export const requestsForOwnerOf = (
   return withDraftConfirms(found, c.people);
 };
 
-/** Checks in the order they were asked, the newest last (a matter's thread stacks them so); Life's own guesses, never asked (`at` null), after. */
-export const byAsked = (
-  a: Pick<RequestForOwner, "at">,
-  b: Pick<RequestForOwner, "at">
-) =>
-  Number(a.at === null) - Number(b.at === null) ||
-  (a.at && b.at ? Date.parse(a.at) - Date.parse(b.at) : 0);
-
-/** The requests for the owner about matter `id`: every kind, open matters they ride on and the one holding their subject (an ending is about a matter that reads probably done). */
-export const requestsOnMatterOf = <
-  C extends Pick<RequestForOwner, "matter" | "ridesOn">,
->(
-  list: readonly C[],
-  id: string
-) =>
-  list.filter((c) => c.matter?.id === id || c.ridesOn.matterIds.includes(id));
-
-/** The people and organizations a check is about: who it may be (`likelyPeople`, never a guess's `suggestedPeople`), and the person refs its `ref` and
- * `subject` name (a guessed person's own ref, the pair a same person or an at organization card joins, the person a voice is guessed to be). Pure. */
-type CheckParties = Pick<RequestForOwner, "likelyPeople" | "ref" | "subject">;
-const partiesOf = (c: CheckParties) =>
-  [
-    ...c.likelyPeople.map((p) => p.ref),
-    c.ref,
-    c.subject ?? "",
-    ...Object.values(samePersonPairOf(c.ref)),
-    ...Object.values(atOrganizationPairOf(c.ref)),
-  ].filter((r) => r.startsWith("person:"));
-
-/**
- * The open requests for the owner on no matter (`matter` null; one on a matter reaches its people through the matter's row), by each
- * party they are about now (`partiesOf`, folded by `canon`): a person's or an organization's read lists them, and their
- * row's `needsYou` counts them. Pure.
- */
-export function requestsWithoutMatterByPartyOf<
-  C extends CheckParties & Pick<RequestForOwner, "matter">,
->(list: readonly C[], canon: (ref: string) => string) {
-  const by = new Map<string, C[]>();
-  for (const c of list) {
-    for (const ref of new Set(c.matter ? [] : partiesOf(c).map(canon))) {
-      let bucket = by.get(ref);
-      if (!bucket) {
-        bucket = [];
-        by.set(ref, bucket);
-      }
-      bucket.push(c);
-    }
-  }
-  return by;
-}
-
 /** A check as the inbox lists it: with its `pushId` and its `openingPart`. */
 export type InboxRequestForOwner = RequestForOwner & {
   openingPart: OpeningPart | null;
@@ -598,60 +547,6 @@ const didRefreshInboxViews = (isWriting: boolean, now: number): boolean => {
   }
   return shouldRefresh;
 };
-
-/** Currently-future `askAgainAt` timestamps across open matters, steps, and submitted requests so the inbox cache key rotates once the earliest shown `askAgainAt` passes. */
-const activeAskAgainKeyOf = (
-  storedMatters: readonly BaseProjection["storedMatters"][number][],
-  requestsForOwner: readonly SubmittedRequestForOwner[],
-  now: Date
-) => {
-  const nowMs = now.getTime();
-  const active = new Set<string>();
-  const add = (at: string | null | undefined) => {
-    if (at !== null && at !== undefined && at !== "") {
-      const ms = Date.parse(at);
-      if (Number.isFinite(ms) && ms > nowMs) {
-        active.add(at);
-      }
-    }
-  };
-  for (const m of storedMatters) {
-    add(m.askAgainAt);
-    for (const s of m.steps) {
-      if (s.ending === undefined) {
-        add(s.askAgainAt);
-      }
-    }
-  }
-  for (const d of requestsForOwner) {
-    add(d.askAgainAt);
-  }
-  return [...active].sort((a, b) => a.localeCompare(b)).join(",");
-};
-
-const ownerRequestsKeyOf = (
-  held: HeldRead | null,
-  requestsForOwner: readonly SubmittedRequestForOwner[],
-  holders: RequestHoldersById,
-  fixes: readonly Fix[],
-  contactStores: readonly string[]
-) =>
-  JSON.stringify([
-    // The question too: a PIN Life got for a sign-in changes it under the same ref; budgetMonthly changes fix:budget's cardVersion.
-    fixes.map((f) => [f.ref, f.question, f.budgetMonthly]),
-    // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
-    matterBookStampOf([...CHECKS_READ, ...contactStores]),
-    dayNow(),
-    requestsForOwner.map((d) => [
-      d.id,
-      d.revision?.at ?? "",
-      // The whole draft (every bubble, its files, its reply), and his newest edit of it in place.
-      d.draft ? draftVersionOf(d.draft) : "",
-      d.handEditedAt ?? "",
-      d.askAgainAt ?? "",
-    ]),
-    held && [held.stamp, holders],
-  ]);
 
 /** Matter counts need neither speaker confirmations nor network avatars. Full readers always get both. */
 export async function ownerRequestsAndKeyNow(

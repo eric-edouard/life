@@ -8,6 +8,7 @@ import { isReviewCall, LOG_DIR, logDays, logEvents } from "../../core/log";
 import { ClosenessLevel } from "../../records/closeness-line";
 import { goalProjects } from "../../records/owner-text";
 import { isOpenMatter } from "../matters/matter-events";
+import { visibleMatterBookOf } from "../matters/matter-hidden-sources";
 import type { MatterReading, MatterStepNow } from "../matters/matter-steps";
 import { lastEndedStepOf, matterPeopleOf } from "../matters/matter-steps";
 import type { MatterBookAndRecords, MatterView } from "../matters/matters";
@@ -205,13 +206,15 @@ export async function dueContext(
     clock().getTime(),
     dayStart(daysBefore(date, -1)).getTime()
   );
-  const [{ book, ownerSteps }, replies, shown] = await Promise.all([
+  const [read, replies, shown] = await Promise.all([
     matters
       ? Promise.resolve(matters)
       : readMatterBookAndRecords(people, today),
     repliesOwed(new Date(end), people),
     shownDays(date),
   ]);
+  const book = visibleMatterBookOf(read.book);
+  const ownerSteps = visibleMatterBookOf(read.ownerSteps);
   return {
     ...rankContextOf(people),
     done: doneLinesOf(book, date),

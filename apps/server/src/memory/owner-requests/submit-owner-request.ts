@@ -219,7 +219,7 @@ interface Held {
   typed: true;
   /** The main session's card it sends at once on his ask (`sendOnHisAsk`): delivered silently in the same append, never pushed mid-send. */
   silent: true;
-  /** Internal to `request_owner_face_id`: permits a `verifiesOwner` option and delivers it immediately so it pushes right away. */
+  /** Internal to `request_owner_face_id` and `ask_owner_to_unlock_host`: permits a `verifiesOwner` (and `unlocksHost`) option and delivers it immediately so it pushes right away. */
   verifiesOwner: true;
   /** With `verifiesOwner`, asked while his phone's Ask Life shows it inline: held (no push, not in his thread) until this instant. */
   faceIdHeldUntil: string;
@@ -266,15 +266,16 @@ const askedDraftRefusalOf = (
  * A card's ask, checked whole: every problem found goes back in one refusal (its shape's, the rules beyond it, a blank
  * `context`, `alsoRefuses`'), so the asker fixes them all in one more call, never one per call.
  */
-/** Whether raw `request.options` carries a `verifiesOwner` field (checked even when another field fails schema parse). */
+/** Whether raw `request.options` carries a `verifiesOwner` or `unlocksHost` field (checked even when another field fails schema parse). */
 const hasRawVerifiesOwner = (request: Record<string, unknown>): boolean =>
   Array.isArray(request.options) &&
   request.options.some(
     (o: unknown) =>
       typeof o === "object" &&
       o !== null &&
-      Object.hasOwn(o, "verifiesOwner") &&
-      Reflect.get(o, "verifiesOwner") !== undefined
+      ["verifiesOwner", "unlocksHost"].some(
+        (mark) => Object.hasOwn(o, mark) && Reflect.get(o, mark) !== undefined
+      )
   );
 
 function parseAsk(

@@ -135,6 +135,19 @@ and `histories/` never remove a file.
 - For cuts, word-only matches remain visible unless selected by ID. Only matching quiet lines and matter events are selectable this way.
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
+## Hidden sources: read doors only
+
+His "hide it from memory everywhere, keep the raw archive, reversible" (21 Dec 2026) is one setting,
+`memory.hiddenSources`, changed by `changeSetting` alone; no correction, no `memory/` write. Filtering happens at memory's
+read doors only (`isSourceHidden`, `memory/corrections/hidden-sources.ts`): units, `unit_lines` and passages by their
+`source`, episodes through their units, observations by `source.channel`, matter steps by their source (a matter left
+with no step goes, `visibleMatterBookOf`), voice turns and conversation summaries with `voice`. The matter rows' cache
+key carries the hidden list. Builders, writers and every `inputs` digest are raw, so summaries (situations, pages,
+personas, histories, matter bodies) may mention a hidden source while it stays hidden. Never inside `Deletions`,
+`deletedReadOf`, `deletedEventsOf` or `deletionsNow()` (capture's own readers), never in a writer's read (`writeUnits`,
+`gather`, `publishTodayUnits`, `heldDaysOf`). `scripts/gates/hidden-sources.test.ts` lists the doors and files every
+other reader as raw.
+
 ## The voice server's chapter units stay as stored
 
 Facts, his fact-check answers and corrections cite them (his decision). Never wipe or rebuild them; one

@@ -94,29 +94,39 @@ extension LifeStore {
     }
 
     /// His tap on Unlock now: the locked Mac's challenge, signed after Face ID, handed to its lock screen. Nil when
-    /// the Mac unlocked, else why not.
+    /// the Mac unlocked or he cancelled Face ID, else why not.
     func unlockHost() async -> String? {
-        if let why = whyOutOfReach { return why }
+        if case .failed(let why) = await unlockHostOutcome() { return why }
+        return nil
+    }
+
+    /// How his unlock ended: unlocked, cancelled at Face ID (nothing to say), or failed with why. A card's Unlock
+    /// (`answerTapped`) answers only on `.unlocked`.
+    func unlockHostOutcome() async -> HostUnlockOutcome {
+        if let why = whyOutOfReach { return .failed(why) }
         do {
             let challenge = try await api.readUnlockChallenge()
-            guard let message = HostUnlock.messageOf(challenge) else { return "Your computer sent a challenge Life can’t read." }
+            guard let message = HostUnlock.messageOf(challenge) else {
+                return .failed("Your computer sent a challenge Life can’t read.")
+            }
             let signature: Data
             do {
                 signature = try await Task.detached { try UnlockKey.sign(message) }.value
             } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
-                return nil
+                return .cancelled
             } catch {
                 // Never drops the key: a missed face, a lockout or a call coming in look the same here, and setting up
                 // again needs his Mac. Turning the switch off and on is his way to a new key.
-                return "Face ID didn’t work. Try again, or turn Unlock from iPhone off and on if Face ID changed."
+                return .failed(
+                    "Face ID didn’t work. Try again, or turn Unlock from iPhone off and on if Face ID changed.")
             }
             let done = try await api.unlockHost(.init(signature: HostUnlock.hexOf(signature)))
             await refreshSettings()
-            return done.unlocked ? nil : "Your computer stayed locked."
+            return done.unlocked ? .unlocked : .failed("Your computer stayed locked.")
         } catch let error as LAError where error.code == .userCancel || error.code == .appCancel {
-            return nil
+            return .cancelled
         } catch {
-            return MCPError.of(error).reason
+            return .failed(MCPError.of(error).reason)
         }
     }
 

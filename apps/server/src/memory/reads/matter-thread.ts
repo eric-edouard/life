@@ -10,6 +10,7 @@ import { eventKey } from "../../records/source";
 import { readStoredAppointments } from "../appointments/appointments";
 import type { Party } from "../identity/party";
 import { readEpisodesOverlapping } from "../index/memory-reads";
+import { visibleMatterBookOf } from "../matters/matter-hidden-sources";
 import type { MatterStepNow } from "../matters/matter-steps";
 import { episodeAt, matterOfSteps } from "../matters/matter-steps";
 import { readThreadBook } from "../matters/matters";
@@ -307,7 +308,7 @@ const readMatterThread = async (
 > => {
   const people = await readPeople();
   const found = await readThreadBook(id, people, dayNow());
-  const matter = found && matterOfSteps(found.book, [id]);
+  const matter = found && matterOfSteps(visibleMatterBookOf(found.book), [id]);
   if (!(found && matter)) {
     return asData([`(no matter ${id})`]);
   }

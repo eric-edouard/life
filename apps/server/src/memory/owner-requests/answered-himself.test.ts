@@ -34,8 +34,8 @@ import { readHisMailTo } from "./draft-ask";
 import * as draftSend from "./draft-send";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
-import { settledBetween } from "./submitted-request-state";
 import { agentQuestionVersionOf } from "./submitted-request-summary";
+import { settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,

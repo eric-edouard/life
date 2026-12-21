@@ -16,6 +16,7 @@ import {
 } from "../appointments/arrival-appointments";
 import type { Planned } from "../appointments/planned-appointments";
 import { isArrival, plannedOf } from "../appointments/planned-appointments";
+import { visibleMatterBookOf } from "../matters/matter-hidden-sources";
 import { matterOfSteps } from "../matters/matter-steps";
 import type { readMatterBook } from "../matters/matters";
 import type { People } from "../people/read-people";
@@ -167,7 +168,7 @@ export async function readAppointmentSheet(
   const when = held.published ?? stored ?? fallback;
   const e = sourceMessageOf(arrival, observations, reads);
   const people = await reads.people();
-  const matter = matterOfSteps(await reads.book(), [
+  const matter = matterOfSteps(visibleMatterBookOf(await reads.book()), [
     ...(arrival ? [arrival.unit] : []),
     ...observations,
   ]);

@@ -44,6 +44,8 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public let backfill, holds, why: String?
+    /// The source it reads, Life's name for it (`memory.hiddenSources` names it); nil for the AI and payments.
+    public let source: String?
     public let bridgeLinked, canReconnectFromPhone, isHiddenInSetup, isHomeserverMissing, needsSignIn,
         storeAbsent: Bool?
     public let howFarBack: HowFarBack?

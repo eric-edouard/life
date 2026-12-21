@@ -10,30 +10,25 @@ const RATE = 16_000;
 
 export const CLIP_DURATION_S = 2;
 
-// Only setup takes the entire recording. For a prepared job keep decoder state
-// across packets, but copy just the checked interval, even for long recordings.
-export async function decodeWakeWav(
-  bytes: Uint8Array,
+function isValidWakeOgg(
+  ogg: ReturnType<typeof readOggOpus>,
   clipStartSec?: number
-): Promise<Buffer | null> {
-  const ogg = readOggOpus(bytes);
+): ogg is NonNullable<ReturnType<typeof readOggOpus>> {
   if (
     !ogg ||
     ogg.head[9] !== 1 ||
     ogg.head[18] !== 0 ||
-    !Number.isSafeInteger(ogg.samples) ||
-    (clipStartSec === undefined &&
-      (ogg.samples < 3 * 48_000 || ogg.samples > 20 * 48_000))
+    !Number.isSafeInteger(ogg.samples)
   ) {
-    return null;
+    return false;
   }
-  const skip = Math.round(ogg.preSkip / 3);
-  const total = Math.round(ogg.samples / 3);
-  const start = Math.round((clipStartSec ?? 0) * RATE);
-  const frames = clipStartSec === undefined ? total : CLIP_DURATION_S * RATE;
-  if (!Number.isSafeInteger(start) || start < 0 || start + frames > total) {
-    return null;
-  }
+  return (
+    clipStartSec !== undefined ||
+    (ogg.samples >= 3 * 48_000 && ogg.samples <= 20 * 48_000)
+  );
+}
+
+function buildMonoWavHeader(frames: number): Buffer {
   const wav = Buffer.alloc(44 + frames * 2);
   wav.write("RIFF");
   wav.writeUInt32LE(wav.length - 8, 4);
@@ -47,7 +42,46 @@ export async function decodeWakeWav(
   wav.writeUInt16LE(16, 34);
   wav.write("data", 36);
   wav.writeUInt32LE(frames * 2, 40);
+  return wav;
+}
 
+function copyFrameSamples(
+  wav: Buffer,
+  samples: Float32Array,
+  at: number,
+  start: number,
+  frames: number
+): void {
+  const end = Math.min(samples.length, start + frames - at);
+  for (let i = Math.max(0, start - at); i < end; i++) {
+    wav.writeInt16LE(
+      Math.max(
+        -32_768,
+        Math.min(32_767, Math.round((samples[i] ?? 0) * 32_768))
+      ),
+      44 + (at + i - start) * 2
+    );
+  }
+}
+
+// Only setup takes the entire recording. For a prepared job keep decoder state
+// across packets, but copy just the checked interval, even for long recordings.
+export async function decodeWakeWav(
+  bytes: Uint8Array,
+  clipStartSec?: number
+): Promise<Buffer | null> {
+  const ogg = readOggOpus(bytes);
+  if (!isValidWakeOgg(ogg, clipStartSec)) {
+    return null;
+  }
+  const skip = Math.round(ogg.preSkip / 3);
+  const total = Math.round(ogg.samples / 3);
+  const start = Math.round((clipStartSec ?? 0) * RATE);
+  const frames = clipStartSec === undefined ? total : CLIP_DURATION_S * RATE;
+  if (!Number.isSafeInteger(start) || start < 0 || start + frames > total) {
+    return null;
+  }
+  const wav = buildMonoWavHeader(frames);
   const decoder = new opus.OpusDecoder({ channels: 1, sampleRate: RATE });
   await decoder.ready;
   try {
@@ -73,16 +107,7 @@ export async function decodeWakeWav(
       ) {
         return null;
       }
-      const end = Math.min(samples.length, start + frames - at);
-      for (let i = Math.max(0, start - at); i < end; i++) {
-        wav.writeInt16LE(
-          Math.max(
-            -32_768,
-            Math.min(32_767, Math.round((samples[i] ?? 0) * 32_768))
-          ),
-          44 + (at + i - start) * 2
-        );
-      }
+      copyFrameSamples(wav, samples, at, start, frames);
       at += samples.length;
     }
     return at >= total ? wav : null;

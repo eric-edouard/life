@@ -19,6 +19,8 @@ extension ServerClient {
     private struct WakeBody: Encodable, Sendable {
         let start: Date
         let end: Date
+        let hasActivity: Bool
+        let ask: UUID?
     }
 
     private struct WakeReply: Decodable, Sendable {
@@ -27,10 +29,14 @@ extension ServerClient {
 
     /// Best-effort hint that the on-phone detector heard "Hey Life" (`POST /sources/{sourceId}/wakes`). Accelerates
     /// block closure and transcription priority only; the transcript still confirms the phrase. False when the
-    /// server refused it (its `heyLife` switch is off).
+    /// server refused it (its `heyLife` switch is off). `ask`: the phone's ask this wake opened or joined, its Live
+    /// Activity's key; `hasActivity`: the phone shows that activity already, so the Mac starts none by push.
     @discardableResult
-    public func postWake(source: String, start: Date, end: Date) async throws -> Bool {
-        let data = try await send("sources/\(source)/wakes", method: "POST", WakeBody(start: start, end: end))
+    public func postWake(
+        source: String, start: Date, end: Date, ask: UUID? = nil, hasActivity: Bool = false
+    ) async throws -> Bool {
+        let body = WakeBody(start: start, end: end, hasActivity: hasActivity, ask: ask)
+        let data = try await send("sources/\(source)/wakes", method: "POST", body)
         return try decode(WakeReply.self, data).accepted
     }
 }

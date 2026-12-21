@@ -86,6 +86,7 @@ when no agent default was set. Combined setup uses Claude for agents. OpenRouter
 Life checks the primary T3 instance, subscription type, absence of custom endpoints and a single authenticated account
 of that driver before sending a setup-selected turn. No login material is copied. Choose a specific account and model
 in Settings › Agents › Agents run on, or turn off Run agents there. Changing memory settings alone grants nothing.
+Hiding a source from memory (`memory.hiddenSources`) only leaves it out of memory's reads, for him and his agents alike: Life still reads and archives it, its model calls still see it, and the archive's reads (`search_chat_messages`, Messaging) still reach it, with agents told it is hidden.
 
 On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
 It must quote his current ask or steer. A local timestamp requests one native check within a minute. It grants no
@@ -465,6 +466,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).
+- While a "Hey Life" ask listens (the `heyLife` switch on), the phone sends the pendant's frames since the wake, about once a second, to the paired computer's `POST /dictation/hey-life` for his live words. Only its loopback Parakeet (`POST /dictate`, preview) hears them; never MAI, nothing kept, the words shown only on his phone (never in a push). Held while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for after a fresh proof). A computer with no local speech service (Windows) gives no live words.
 - From the iPhone app, whenever Life may use location: each location fix (one every five minutes at most while the app
   runs, `apps/ios/Life/Pendant/LocationRecorder.swift`) goes to Apple's address lookup (MapKit's reverse geocoding) for
   the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's
@@ -577,6 +579,22 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   characters, the host that answered and its number of requests. Fly, and the relay's hourly limit per
   caller (in memory), see the Mac's IP address. It stops when no phone app is paired, or when the app is removed from
   the phone: Apple then refuses its token, which is dropped.
+- The Hey Life Live Activity, the one exception to ids only (the owner's ruling of 21 Dec 2026: "privacy not an
+  issue, it's literally their phone and they decided to talk to it"): for an ask he spoke after "Hey Life", the voice
+  server pushes its state to that ask's Live Activity on his phone (`heyLife.activity`, `apps/push-relay/push.ts`),
+  in plain text, through Life's push relay (or straight to Apple with the app's own key) and Apple's push service:
+  the words he asked, Life's latest step, the answer's first line or the line saying why it ended, with the ask's
+  instants and entry id. Only on a change of state (listening, transcribing, answering and each step, the outcome),
+  never his words as he speaks, never the pendant's level. The relay forwards them and keeps none, and its log line
+  has the kind and the token's first 8 characters, never a word; Apple sees them as it delivers them. Beside them go
+  the phone's Live Activity tokens: each phone's push-to-start token (the newest ten), kept until Apple refuses it,
+  and each activity's (one per phone showing the ask), kept until Apple refuses it or a day after the ask's first wake.
+  On the Mac, in the voice server's archive, the ask's latest state (with those words) is kept until its outcome
+  has reached every activity, then 15 minutes more for a phone whose activity token comes late, and never past a day
+  after the ask's first wake.
+  Off with the iOS switch for Life's Live Activities (Settings, Life, Live Activities): iOS then starts no activity,
+  so no activity's token reaches the Mac and none of these words leave; only the wordless start push still goes, and
+  iOS drops it.
 - The backup, only when he picked a cloud folder at setup (off otherwise): one restic repository, encrypted on the Mac
   with the password in `LIFE_STATE_DIR/backup.key` (mode 600), written into that folder; his cloud provider holds only
   ciphertext.
@@ -649,7 +667,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   disablesleep 1` and `... 0` without a password, nothing else (`sudoersRuleOf`, `host/platform/power-mac.ts`, checked
   by `visudo` before it is installed root-owned 0440). An agent running as him can therefore hold or lift sleep, no more;
   its `bun life settings never-sleep` and the setting's `typed` rule refuse it Life's own doors. A Mac kept awake with
-  its lid closed in a bag can get hot: Life lifts never sleep at 10% battery or on a thermal warning, and holds it
+  its lid closed in a bag can get hot: Life lifts its own never sleep hold (never another tool's) at 10% battery or on a thermal warning, and holds it
   again only on power or above 20%; a battery level it can't read counts as low. The guard (the watcher) runs only while
   Life does: "Quit Life" lifts Life's own hold first, while an update's restart keeps it and matches it again at once.
   After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
@@ -730,6 +748,14 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   withdrawal and Undo never count. Confirmed in place on his phone's typed Ask Life (`face_id` line), it is the same
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
   his phone starts the check only while its entry is on screen and the app active, and answers only that card.
+- Asks to unlock his computer (`ask_owner_to_unlock_host`, `host/owner-requests/unlock-host-ask.ts`; his "go ahead,
+  build it" and "remote unlock, yes" of 21 Dec 2026): an agent, the main session or a connected app may ask, on the
+  same doors and turn rules as `request_owner_face_id` (never a stranger-started read-only turn); only his Face ID tap
+  on his phone unlocks. It is an ask, never an act: one fixed card whose Unlock option carries `verifiesOwner` and the
+  internal `unlocksHost` mark (refused on `submit_request_for_owner`), never confirmed inline in Ask Life (no hold, no
+  `face_id` line); his phone answers it only after Unlock from iPhone's own Face ID-signed grant, so the unlock still
+  rests on his phone's Secure Enclave key alone. Asked only while Unlock from iPhone is on and installed and the
+  computer doesn't read unlocked; the result reads the lock screen again (`unlocked` only when it reads unlocked).
 - A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),

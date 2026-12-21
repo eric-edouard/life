@@ -11,6 +11,10 @@ import {
   isBeingMade,
   styleForChat,
 } from "../communication-styles/communication-style-read";
+import {
+  isSourceHidden,
+  visibleSourceSqlOf,
+} from "../corrections/hidden-sources";
 import { episodeTitlesOf } from "../episodes/person-episode-titles";
 import {
   readEpisodesWith,
@@ -19,6 +23,7 @@ import {
 import { directoryPartiesOf, OWNER } from "../identity/read-truth";
 import { slugOf } from "../identity/slugs";
 import { nameKey } from "../identity/unit-names";
+import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
 import { requestsWithoutMatterByPartyOf } from "../owner-requests/owner-request-model";
 import { readSituationNow } from "../pages/situation-reads";
 import { levelsWith, pagedNow } from "../people/closeness";
@@ -98,15 +103,16 @@ export function heldLines(
   timeline: Dated[],
   { span, sourcesOnly }: { sourcesOnly?: boolean; span?: string } = {}
 ) {
+  const visible = visibleSourceSqlOf("u.source");
   const units = db
     .query<
       { first: string; last: string; m: string; n: number; source: string },
-      [string]
+      [string, string]
     >(
       `select substr(u.date, 1, 7) as m, u.source, count(*) as n, min(u.date) as first, max(u.date) as last
-       from unit_people p join units u on u.id = p.unit where p.person = ? group by m, u.source`
+       from unit_people p join units u on u.id = p.unit where p.person = ? and ${visible.sql} group by m, u.source`
     )
-    .all(ref);
+    .all(ref, ...visible.args);
   const sources = [...Map.groupBy(units, (u) => u.source)].sort(
     (a, b) => total(b[1]) - total(a[1])
   );
@@ -266,7 +272,7 @@ export async function person(
     file && (await file.exists()) ? { text: await file.text() } : null;
   const mapped = truth.people.find((p) => p.id === id);
   const voicePersonId = mapped?.handles.voice;
-  const episodes = await readEpisodesWith(ref, refOf);
+  const episodes = withoutHiddenEpisodes(await readEpisodesWith(ref, refOf));
   // What each part needs, read before the index opens (nothing awaits while it is).
   const isNow = part === "now" && !!partRef;
   // `now` builds only the parts it offers a preview of (`knows`).
@@ -377,13 +383,15 @@ const knownLinesOf = (
 };
 
 /** The years a unit of theirs is held in. */
-const heldYearsOf = (db: Database, ref: string) =>
-  db
-    .query<{ y: string }, [string]>(
-      "select distinct substr(u.date, 1, 4) as y from unit_people p join units u on u.id = p.unit where p.person = ?"
+const heldYearsOf = (db: Database, ref: string) => {
+  const visible = visibleSourceSqlOf("u.source");
+  return db
+    .query<{ y: string }, [string, string]>(
+      `select distinct substr(u.date, 1, 4) as y from unit_people p join units u on u.id = p.unit where p.person = ? and ${visible.sql}`
     )
-    .all(ref)
+    .all(ref, ...visible.args)
     .map((r) => r.y);
+};
 
 /** What `now` reads of one person before the index opens, as a function of what the index adds (episodes, knows). */
 function nowGathered(
@@ -558,7 +566,11 @@ function timelineOf(
       kind: "episode" as const,
       line: episodeLine(m),
     })),
-    ...conversationsWith(store, voiceIds, byId).map((c) => ({
+    // Recorded conversations are voice's: they hide with it.
+    ...(isSourceHidden("voice")
+      ? []
+      : conversationsWith(store, voiceIds, byId)
+    ).map((c) => ({
       day: localDate(c.start_at),
       kind: "conversation" as const,
       line: `- ${c.id} ${localDate(c.start_at)}: ${conversationLabel(c.start_at, c.names)}`,

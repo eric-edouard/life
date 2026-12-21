@@ -85,9 +85,12 @@ export const unlockRoutes = (): Hono<Admitted> => {
           allowedBy: "his Face ID in his app",
           from: "tap",
           ref: "unlock",
-          what: done.unlocked
-            ? "unlocked the Mac"
-            : "tried to unlock the Mac; it stayed locked",
+          what:
+            "isAlready" in done
+              ? "the Mac was already unlocked"
+              : done.unlocked
+                ? "unlocked the Mac"
+                : "tried to unlock the Mac; it stayed locked",
         });
         return Response.json(done, { headers: HEADERS });
       } catch (error: unknown) {

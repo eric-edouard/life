@@ -96,19 +96,38 @@ test("never-sleep-reconcile: holds when wanted, lifts its own hold on a low batt
   expect(off.acts).toEqual(["hold", "lift"]);
 });
 
-test("never-sleep-not-ours: a hold he set himself is never lifted by Life; one adopted while on is", async () => {
+test("never-sleep-not-ours: a hold he or another tool set is never lifted by Life, on, off, on a low battery or hot", async () => {
   writeSettings(SETTINGS, { ...readSettings(), host: { neverSleep: false } });
   const his = fakeHost(at({ isHeld: true }));
   await reconcileNeverSleep(his.power);
-  expect(his.acts).toEqual([]);
 
-  // Turned on, the hold already there becomes Life's (no second hold), so the failsafe covers it.
+  // Turned on, the hold already there stays his: no second hold, and no failsafe lifts it.
   writeSettings(SETTINGS, { ...readSettings(), host: { neverSleep: true } });
   await reconcileNeverSleep(his.power);
+  his.power.read = () =>
+    Promise.resolve(at({ battery: 8, isHeld: true, isOnBattery: true }));
+  await reconcileNeverSleep(his.power);
+  his.power.read = () => Promise.resolve(at({ isHeld: true, isHot: true }));
+  await reconcileNeverSleep(his.power);
+  writeSettings(SETTINGS, { ...readSettings(), host: { neverSleep: false } });
+  await reconcileNeverSleep(his.power);
   expect(his.acts).toEqual([]);
-  const low = fakeHost(at({ battery: 8, isHeld: true, isOnBattery: true }));
-  await reconcileNeverSleep(low.power);
-  expect(low.acts).toEqual(["lift"]);
+});
+
+test("never-sleep-cleared-elsewhere: Life's hold cleared by another tool is no longer Life's, so its next hold isn't lifted", async () => {
+  const host = fakeHost(at({ battery: 15, isOnBattery: true }));
+  writeSettings(SETTINGS, { ...readSettings(), host: { neverSleep: true } });
+  host.power.read = () => Promise.resolve(at());
+  await reconcileNeverSleep(host.power);
+  // Another tool clears the flag while Life lets it sleep on a low battery, then sets it again.
+  host.power.read = () =>
+    Promise.resolve(at({ battery: 15, isOnBattery: true }));
+  await reconcileNeverSleep(host.power);
+  host.power.read = () =>
+    Promise.resolve(at({ battery: 9, isHeld: true, isOnBattery: true }));
+  await reconcileNeverSleep(host.power);
+  expect(await liftNeverSleep(host.power)).toBe(true);
+  expect(host.acts).toEqual(["hold"]);
 });
 
 test("never-sleep-no-grant: without macOS' admin rule Life holds and lifts nothing", async () => {

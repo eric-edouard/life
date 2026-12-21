@@ -52,9 +52,10 @@ export interface FaceIdCaller {
   ownsFaceIdRequest: (
     d: Pick<SubmittedRequestForOwner, "agent" | "asker">
   ) => boolean;
-  /** `heldUntil`: shown inline in his phone's Ask Life, the card is held unseen until then (`FACE_ID_INLINE_GRACE_MS`). */
+  /** `heldUntil`: shown inline in his phone's Ask Life, the card is held unseen until then (`FACE_ID_INLINE_GRACE_MS`); only a card that `isInline` may be. */
   submitFaceIdRequest: (
-    ask: Record<string, unknown>
+    ask: Record<string, unknown>,
+    kind: { isInline: boolean }
   ) => Promise<{ deepLink?: string; heldUntil?: string; id: string }>;
 }
 
@@ -69,6 +70,15 @@ const doorLineOf = (
     : caller.agent !== undefined && caller.agent !== ""
       ? "Asked by a connected agent."
       : "Asked from a connected app.";
+
+/** One kind of Face ID card: the card it asks (pure) and whether a stored card is one of its kind. */
+export interface VerifiedCard {
+  askOf: (why: string, doorLine: string, now: Date) => Record<string, unknown>;
+  /** Whether his phone's Ask Life may confirm it inline (held, with its `face_id` line): never a card whose answer must do more than Face ID. */
+  isInline: boolean;
+  isOf: (d: SubmittedRequestForOwner) => boolean;
+  noun: string;
+}
 
 /** The one fixed Face ID confirmation card asked by `request_owner_face_id`. Pure. */
 export function faceIdRequestOf(why: string, doorLine: string, now: Date) {
@@ -87,6 +97,16 @@ export function faceIdRequestOf(why: string, doorLine: string, now: Date) {
     title: "Confirm it's you",
   };
 }
+
+/** `request_owner_face_id`'s card: a `verifiesOwner` option that unlocks nothing. */
+export const FACE_ID_CHECK: VerifiedCard = {
+  askOf: faceIdRequestOf,
+  isInline: true,
+  isOf: (d) =>
+    d.options.some((o) => o.verifiesOwner === true) &&
+    !d.options.some((o) => o.unlocksHost === true),
+  noun: "Face ID check",
+};
 
 /**
  * Current outcome of Face ID card `d` at `now`, or undefined while it is still open before its deadline
@@ -200,20 +220,21 @@ export async function waitForFaceId(
 }
 
 /**
- * Runs `request_owner_face_id`: with `ref`, reads and continues waiting on that Face ID check; otherwise submits a new
- * Face ID check card (unless no paired iPhone is connected) and waits up to `waitMs`.
+ * Runs `request_owner_face_id` (or another `VerifiedCard`, `card`): with `ref`, reads and continues waiting on that
+ * card; otherwise submits a new one (unless no paired iPhone is connected) and waits up to `waitMs`.
  */
 export async function requestOwnerFaceId(
   { ref, why }: { ref?: string; why?: string },
   caller: FaceIdCaller,
-  opts: FaceIdWaitOptions = {}
+  opts: FaceIdWaitOptions = {},
+  card: VerifiedCard = FACE_ID_CHECK
 ): Promise<FaceIdResult> {
   const now = opts.now ?? clock;
   const hasPhone = opts.hasPhone ?? hasPairedPhone;
   if (ref !== undefined) {
     const d = readSubmittedRequestById(ref, now());
-    if (d?.options.some((o) => o.verifiesOwner === true) !== true) {
-      throw notDone(`${ref} is no Face ID check.`);
+    if (!d || !card.isOf(d)) {
+      throw notDone(`${ref} is no ${card.noun}.`);
     }
     if (!caller.ownsFaceIdRequest(d)) {
       throw notDone(`${ref} was asked by another agent.`);
@@ -230,14 +251,15 @@ export async function requestOwnerFaceId(
   const reason = why?.trim();
   if (reason === undefined || reason === "") {
     throw notDone(
-      "give `why` (what you are confirming) or `ref` (a pending Face ID check)."
+      `give \`why\` (shown on the card) or \`ref\` (a pending ${card.noun}).`
     );
   }
   if (!hasPhone()) {
     return { status: "unavailable", why: NO_PAIRED_PHONE_WHY };
   }
   const { deepLink, heldUntil, id } = await caller.submitFaceIdRequest(
-    faceIdRequestOf(reason, doorLineOf(caller), now())
+    card.askOf(reason, doorLineOf(caller), now()),
+    { isInline: card.isInline }
   );
   const outcome = await waitForFaceId(id, opts, heldUntil);
   return outcome.status === "pending" && deepLink !== undefined

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import {
+  grantAnswerOf,
   hasOurRuleOf,
   installScriptOf,
   isLockedOf,
@@ -151,4 +152,16 @@ test("unlock-reads: the lock state and our rule from macOS' own words", () => {
   expect(
     hasOurRuleOf("<array><string>use-login-window-ui</string></array>")
   ).toBe(false);
+});
+
+test("unlock-grant-already-unlocked: a grant refused because the screen isn't locked reads as unlocked, so a lost card answer can be retried", () => {
+  expect(grantAnswerOf({ unlocked: true })).toEqual({ unlocked: true });
+  expect(grantAnswerOf({ unlocked: false })).toEqual({ unlocked: false });
+  expect(grantAnswerOf({ refused: "the screen is not locked" })).toEqual({
+    isAlready: true,
+    unlocked: true,
+  });
+  expect(() => grantAnswerOf({ refused: "not a signature" })).toThrow(
+    "not unlocked: not a signature."
+  );
 });

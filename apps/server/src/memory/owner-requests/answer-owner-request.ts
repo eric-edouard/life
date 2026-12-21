@@ -1,22 +1,12 @@
 import { clock } from "../../core/clock";
-import { oneAtATime } from "../../core/lock";
 import { cardMoved, notDone } from "../../core/refused";
-import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { readMonthlyUsd } from "../../core/settings";
 import { isMatterCardRef } from "../../records/correction";
 import { PersonRef } from "../../records/fields";
-import {
-  answerNamingQueue,
-  readNamingQueueNow,
-  readOwnerVoiceId,
-  readVoiceNames,
-} from "../../sources/voice-server/voice-server-speakers";
 import type { ComputerHandoffSummary } from "../asks/computer-handoff";
 import { recordCorrection } from "../corrections/record-corrections";
-import { OWNER } from "../identity/read-truth";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
-import { readMatterById } from "../matters/matter-index-reads";
 import { matterOfSteps } from "../matters/matter-steps";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { readMatterBook } from "../matters/matters";
@@ -27,13 +17,22 @@ import {
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { samePersonPairOf } from "../people/same-person";
-import type { GuessedQueueItem } from "../people/voice-guesses";
+import { dayNow } from "../time/zone-store";
 import {
-  voiceConfirmationRefOf,
-  voiceIdOf,
-  withVoiceGuesses,
-} from "../people/voice-guesses";
-import { dayNow, dayStart, wall, zoneNow } from "../time/zone-store";
+  answerVoice,
+  checkUntilOf,
+  deferInLog,
+  effectiveDeadlineOf,
+  LATER,
+  monthEndOf,
+  NO_LONGER_OPEN,
+  type OwnerAnswer,
+  personIn,
+  readVoice,
+  thisIs,
+  type Voice,
+  voiceTurn,
+} from "./answer-owner-request-helpers";
 import type { EndByHisWord, LookForDone } from "./answer-submitted-request";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import {
@@ -45,7 +44,6 @@ import {
 } from "./defer-owner-request";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import {
-  earliestFutureDeadlineMsOf,
   effectiveAskAgainAtOf,
   laterInstructionOf,
   laterOf,
@@ -61,28 +59,17 @@ import type { Answered } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
 import { readVersionClosures } from "./submitted-request-version-reads";
 
+export {
+  LATER,
+  NO_LONGER_OPEN,
+  type OwnerAnswer,
+} from "./answer-owner-request-helpers";
+
 // His answer to a check (`answer_request_for_owner`, `bun life memory answer-request-for-owner`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the request's id, the fact
 // check's ref, the person, card or name, the matter's steps). A new matter's Start and a request's `ends` option are
 // the answers that act through host: it hands them in (`startAgent`, `end`, `addDirectoryEntry`), since only host reaches the
 // agent service, the to-do list and his directory.
-
-export interface OwnerAnswer {
-  /** The `cardVersion` the client read (required on acting answers including `not-yet` and `edit`; omitted on `later`). */
-  cardVersion?: string;
-  /** A new person's name: a voice's, or someone he adds to his directory (`namedIn`); an organization's, his name for it. */
-  name?: string;
-  /** His words, verbatim; on a new matter's Start, the goal he saw. */
-  note?: string;
-  /** The option ids he picked: one for a guess of Life's; a request takes several, or none with `note`. */
-  options: string[];
-  /** His iPhone app only: true after Face ID or passcode passed on a `verifiesOwner` option. */
-  ownerVerified?: true;
-  /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
-  person?: string;
-  /** His Later or Not yet return time (ISO, in the future, strictly before any known future deadline). */
-  until?: string;
-}
 
 /** Asks the agent service to start an agent on the new matter `c` with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
 export type StartAgent = (
@@ -164,17 +151,6 @@ type Writer = (
   x: WriterExtras
 ) => Promise<unknown[]>;
 
-/** `person`, checked: the options that name someone need it (`person:<id>`; a typed name is read first, `resolveTypedPerson`). */
-function personIn(a: OwnerAnswer) {
-  const ref = PersonRef.safeParse(a.person);
-  if (!ref.success) {
-    throw notDone(
-      "give who it is as `person` (person:<id>, or a name Life knows)."
-    );
-  }
-  return ref.data;
-}
-
 /**
  * A name his app typed as `person`, read as the one person it names, so his answer is never written against a guess: only
  * by his own word, his truth/ or his Contacts, and only a name no two of them share. Gives the answer with that person's
@@ -238,112 +214,6 @@ const correct = (said: object[], a: OwnerAnswer) =>
 const dismissedOf = (c: Pick<RequestForOwner, "ref">, a: OwnerAnswer) =>
   correct([{ kind: "owner-request-dismissed", ref: c.ref }], a);
 
-/** His answer's refusal when the ask he saw is gone (answered, or changed since it was shown), in words his app shows as they are. */
-export const NO_LONGER_OPEN =
-  "Not done: this ask is no longer open; it was answered or changed since it was shown, so nothing was saved.";
-
-/** A voice's queue item, as the voice server gives it now, and the people it was read with. */
-interface Voice {
-  item: GuessedQueueItem;
-  people: People;
-}
-
-/**
- * The voice the voice server still asks him to name for the open check `c`, as the voice server gives it now (never a kept list), and
- * only while it is the card he saw: one he can be asked about, suggesting the same person (its ref, `voiceConfirmationRefOf`).
- */
-async function readVoice(c: Pick<RequestForOwner, "ref">): Promise<Voice> {
-  const people = await readPeople();
-  const queue = await withVoiceGuesses(
-    await readNamingQueueNow(),
-    undefined,
-    undefined,
-    undefined,
-    people
-  ).catch((e: unknown) => {
-    throw notDone(
-      `the voice guesses behind ${c.ref} cannot be read now (${e instanceof Error ? e.message : String(e)}).`
-    );
-  });
-  const item = queue.find(
-    (i) => i.kind !== "several" && voiceConfirmationRefOf(people, i) === c.ref
-  );
-  if (!item) {
-    throw new Error(NO_LONGER_OPEN);
-  }
-  return { item, people };
-}
-
-/**
- * One voice answer at a time in this process (the phone releases held answers at once): its read of the voice server's queue
- * and its answer share a turn. ponytail: a turn waits for the ones before it, each a queue read (34 to 120 ms measured)
- * and one write; a hung voice server holds the rest up to its read limit, past the phone's 15 s idle wait (the answer still
- * lands, the phone shows it failed). Answers from the CLI's own process are not in this chain.
- */
-const voiceTurn = oneAtATime();
-
-/** His answer on a voice, sent to the voice server for every turn of it; nothing is written in memory. */
-async function answerVoice(
-  voice: Voice | undefined,
-  answerOf: (
-    v: Voice
-  ) =>
-    | Parameters<typeof answerNamingQueue>[1]
-    | Promise<Parameters<typeof answerNamingQueue>[1]>
-) {
-  if (!voice) {
-    throw new Error(NO_LONGER_OPEN);
-  }
-  return [
-    await answerNamingQueue(
-      voice.item.voices.map(({ jobId, speakerLabel }) => ({
-        jobId,
-        speakerLabel,
-      })),
-      await answerOf(voice)
-    ),
-  ];
-}
-
-/**
- * Who a voice's answer names: a new person by `name`, him by the voice server's owner id, else the voice server id of Life's `person`
- * (`voiceIdOf`: the card's own, else the one id the voice server gives one of their names), else that person by their name.
- */
-async function thisIs(
-  { item, people }: Voice,
-  c: RequestForOwner,
-  a: OwnerAnswer
-) {
-  if (a.name) {
-    return { kind: "confirm", name: a.name } as const;
-  }
-  if (!a.person) {
-    throw notDone(`give person or name for ${c.ref}.`);
-  }
-  const ref = personIn(a);
-  // Him: the voice server knows him by its owner's id only, never by his directory name (which would make a second him).
-  if (ref === OWNER) {
-    const own = await readOwnerVoiceId();
-    if (!own) {
-      throw notDone("Voice has not heard you yet.");
-    }
-    return { kind: "assign", personId: own } as const;
-  }
-  const aliases =
-    people.truth.people.find((p) => `person:${p.id}` === ref)?.aliases ?? [];
-  const id =
-    voiceIdOf(people, item, ref) ??
-    voiceIdOf(
-      people,
-      item,
-      ref,
-      await readVoiceNames([], [people.nameOf(ref), ...aliases])
-    );
-  return id
-    ? ({ kind: "assign", personId: id } as const)
-    : ({ kind: "confirm", name: people.nameOf(ref) } as const);
-}
-
 /** The new matter a check offers, as it reads now: its steps (what his word is pinned to) and its goal. */
 async function readExistingMatter(c: Pick<RequestForOwner, "ref">) {
   const v = matterOfSteps(await readMatterBook(await readPeople(), dayNow()), [
@@ -364,95 +234,6 @@ async function atOrganizationNow(c: Pick<RequestForOwner, "ref">) {
     throw new Error(NO_LONGER_OPEN);
   }
   return found;
-}
-
-/** His Later, an answer every check takes (Later with no menu: his yes of 25 Nov 2026). */
-export const LATER = "later";
-
-/** The first instant of next month where he is: a fix ask he kept is asked again then, if still due. */
-const monthEndOf = (now = clock()) => {
-  const zone = zoneNow();
-  const [y = 0, m = 0] = wall(now.toISOString(), zone)
-    .day.split("-")
-    .map(Number);
-  const next =
-    m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
-  return dayStart(next, zone).toISOString();
-};
-
-/** Whether an answer option accepts a return time (`until`): `later` on any card, `not-yet` on `your move`, or `false` ("Not yet") on `ending`. */
-const takesUntilOf = (
-  options: readonly string[],
-  group: RequestForOwnerGroup
-) =>
-  options.length === 1 &&
-  (options[0] === LATER ||
-    (group === "your move" && options[0] === "not-yet") ||
-    (group === "ending" && options[0] === "false"));
-
-/** Earliest future deadline for `check` at `now`: includes each open step's `due` on an `ending` card's matter so a matter-wide "Not yet" never outlasts an earlier step deadline. */
-function effectiveDeadlineOf(
-  check: Pick<RequestForOwner, "deadline" | "group" | "matter" | "ref">,
-  now: Date
-): string | null {
-  const candidates: (string | null | undefined)[] = [check.deadline];
-  if (check.group === "ending") {
-    const matterId =
-      check.matter?.id ??
-      (check.ref.startsWith("matter_") ? check.ref : undefined);
-    const m = matterId === undefined ? undefined : readMatterById(matterId);
-    if (m !== undefined && m !== null) {
-      candidates.push(m.deadline);
-      for (const step of m.steps) {
-        if (step.ending === undefined) {
-          candidates.push(step.due);
-        }
-      }
-    }
-  }
-  const earliestMs = earliestFutureDeadlineMsOf(candidates, now.getTime());
-  return earliestMs === undefined ? null : new Date(earliestMs).toISOString();
-}
-
-/** Refuses his own return time unless it is in the future, strictly before any known future deadline, and goes with `later` or `not-yet` alone. */
-const checkUntilOf = (
-  { options, until }: OwnerAnswer,
-  check: Pick<RequestForOwner, "deadline" | "group" | "matter" | "ref">
-) => {
-  if (!until) {
-    return;
-  }
-  if (!takesUntilOf(options, check.group)) {
-    throw notDone("`until` goes with `later` or `not-yet` alone.");
-  }
-  const now = clock();
-  const nowMs = now.getTime();
-  const untilMs = Date.parse(until);
-  if (untilMs <= nowMs) {
-    throw notDone("`until` is not in the future.");
-  }
-  const deadline = effectiveDeadlineOf(check, now);
-  if (deadline !== null && untilMs >= Date.parse(deadline)) {
-    throw notDone("`until` must be before the deadline.");
-  }
-};
-
-function deferInLog(
-  matterId: string | undefined,
-  isDated: boolean,
-  said: string | undefined,
-  untilOf: (deferred: ReturnType<typeof recordMatterControl>) => string
-) {
-  const deferred =
-    matterId && !isDated
-      ? recordMatterControl(matterId, { kind: "defer" }, { said })
-      : undefined;
-  const until = untilOf(deferred);
-  const snoozed =
-    matterId && !deferred?.now
-      ? recordMatterControl(matterId, { kind: "snooze", until }, { said })
-      : undefined;
-  return { until, written: deferred?.now ?? snoozed?.now };
 }
 
 /**
@@ -832,6 +613,66 @@ const readVersionClosuresOfCard = async (ref: string) => {
  * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's "Check Messages again" / `run-check`, his phone's alone) are given only for his own token's `answer_request_for_owner`. Throws when the
  * option is not one of its own.
  */
+type AgentQuestionOptions = {
+  add?: AddEventByHisWord;
+  answerKey?: string;
+  end?: EndByHisWord;
+  freshen?: Freshen;
+  /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
+  isOwnerVerified?: true;
+  /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
+  isSignedIn?: true;
+  look?: LookForDone;
+  onStep?: OnStep;
+};
+
+async function answerAgentQuestion(
+  check: RequestForOwner,
+  a: OwnerAnswer,
+  via: Answered["via"],
+  isActing: boolean,
+  {
+    add,
+    answerKey,
+    end,
+    freshen,
+    isOwnerVerified,
+    isSignedIn,
+    look,
+    onStep,
+  }: AgentQuestionOptions
+) {
+  const { ref } = check;
+  return {
+    answer: a,
+    check,
+    // The entry checks the version his answer names against the card as shown (`card_moved`), before any write.
+    done: await answerSubmittedRequest(ref, a.options, a.note, {
+      add,
+      answerKey,
+      end,
+      freshen,
+      ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
+      ...(isSignedIn === true ? { isSignedIn } : {}),
+      look,
+      onStep,
+      ...(isActing
+        ? {
+            version: {
+              closures: await readVersionClosuresOfCard(ref),
+              named: a.cardVersion,
+              shown: check.cardVersion,
+            },
+          }
+        : {}),
+      via,
+    }),
+    item: undefined,
+    recordedAs: undefined,
+    ref,
+  };
+}
+
 export async function answerRequestForOwner(
   check: RequestForOwner,
   a: OwnerAnswer,
@@ -853,17 +694,7 @@ export async function answerRequestForOwner(
     onStep,
     showMessagesAutomationOnComputer,
     startAgent,
-  }: Omit<WriterExtras, "voice"> & {
-    add?: AddEventByHisWord;
-    answerKey?: string;
-    end?: EndByHisWord;
-    freshen?: Freshen;
-    /** Only from his paired iPhone app after Face ID or passcode passed (`isHisPhone` and `ownerVerified: true`). */
-    isOwnerVerified?: true;
-    /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
-    isSignedIn?: true;
-    look?: LookForDone;
-  } = {}
+  }: Omit<WriterExtras, "voice"> & AgentQuestionOptions = {}
 ) {
   const { ref } = check;
   // Before Later, which keeps his note as a deferral's words: a sign-in card takes none, so no password lands there.
@@ -894,34 +725,16 @@ export async function answerRequestForOwner(
   // Checked after `cardVersion` so an answer tapped after a shown `askAgainAt` passed returns `card_moved` (re-show) instead of a past-time error.
   checkUntilOf(a, check);
   if (check.group === "agent question") {
-    return {
-      answer: a,
-      check,
-      // The entry checks the version his answer names against the card as shown (`card_moved`), before any write.
-      done: await answerSubmittedRequest(ref, a.options, a.note, {
-        add,
-        answerKey,
-        end,
-        freshen,
-        ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
-        ...(isSignedIn === true ? { isSignedIn } : {}),
-        look,
-        onStep,
-        ...(isActing
-          ? {
-              version: {
-                closures: await readVersionClosuresOfCard(ref),
-                named: a.cardVersion,
-                shown: check.cardVersion,
-              },
-            }
-          : {}),
-        via,
-      }),
-      item: undefined,
-      recordedAs: undefined,
-      ref,
-    };
+    return await answerAgentQuestion(check, a, via, isActing, {
+      add,
+      answerKey,
+      end,
+      freshen,
+      isOwnerVerified,
+      isSignedIn,
+      look,
+      onStep,
+    });
   }
   const writers: Partial<Record<string, Writer>> = WRITERS[check.group];
   const [option = "", ...more] = a.options;

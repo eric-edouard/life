@@ -23,10 +23,12 @@ GET /owner-voice and POST /owner-voice: authenticated speaker pin and single-spe
 GET  /health  -> {ok: true}
 
 One worker thread runs the models behind bounded queues; a full queue answers 503 with Retry-After, and
-work not done in WAIT_SECONDS answers 504 (a failure the caller counts, so a block that is always slow
+work not done in WAIT_SECONDS (leaving out the worker's pauses for interactive work) answers 504 (a failure the caller counts, so a block that is always slow
 never causes an automatic cloud upload). A request with `X-Priority: interactive` (the owner
 dictating, waiting at a field) has one waiting place of its own and goes before every other waiting
-request; work under way is never cut, and each priority keeps arrival order. Work whose caller stopped
+request; work under way is never cut, and each priority keeps arrival order. An interactive /transcribe (the block
+covering his greeting, a chat voice note) runs at once on its handler thread, on the same loaded models: the worker's
+background block yields to it between steps, and it yields to /dictate the same way. Work whose caller stopped
 waiting (its wait over, or its connection closed) is dropped before it runs. Audio stays in memory for one request and is never written or logged.
 
 Parakeet has two runtimes, picked by the host with SPEECH_RUNTIME: "onnx" (onnx-asr on CPU, fp32;
@@ -150,9 +152,15 @@ waiting = {"interactive": queue.Queue(maxsize=1), "ordinary": queue.Queue(maxsiz
 waiting_count = threading.Semaphore(0)
 
 # Interactive /dictate gate: while interactive_active > 0, background /transcribe and /embed-ranges yield between
-# stages and 30 s Parakeet slices. Per-model reentrant locks serialize inference and idle unloading across threads.
+# stages and 30 s Parakeet slices. An interactive /transcribe (the block covering his greeting) yields the same way
+# to /dictate alone (dictation_active), so dictation goes first. Per-model reentrant locks serialize inference and
+# idle unloading across threads.
 interactive_cond = threading.Condition()
 interactive_active = 0
+dictation_active = 0
+# Seconds the worker's background work has spent paused for interactive work, in all: WAIT_SECONDS excludes them.
+paused_seconds = 0.0
+paused_since: float | None = None  # when the pause under way began
 parakeet_lock = threading.RLock()
 voxlingua_lock = threading.RLock()
 speaker_lock = threading.RLock()
@@ -168,28 +176,53 @@ _torch_threads_set = False
 
 
 class _InteractiveGate:
+    def __init__(self, dictation: bool):
+        self.dictation = dictation
+
     def __enter__(self):
-        global interactive_active
+        global interactive_active, dictation_active
         with interactive_cond:
             interactive_active += 1
+            dictation_active += self.dictation
         return self
 
     def __exit__(self, *_exc):
-        global interactive_active
+        global interactive_active, dictation_active
         with interactive_cond:
             interactive_active = max(0, interactive_active - 1)
-            if interactive_active == 0:
-                interactive_cond.notify_all()
+            dictation_active = max(0, dictation_active - self.dictation)
+            interactive_cond.notify_all()
 
 
-def interactive_gate():
-    return _InteractiveGate()
+def interactive_gate(dictation: bool = False):
+    return _InteractiveGate(dictation)
 
 
-def wait_for_interactive_clear():
+def wait_for_interactive_clear(dictation_only: bool = False):
+    global paused_seconds, paused_since
     with interactive_cond:
-        while interactive_active > 0:
-            interactive_cond.wait()
+        if (dictation_active if dictation_only else interactive_active) == 0:
+            return
+        if not dictation_only:  # background work, on the worker: its pause is left out of WAIT_SECONDS
+            paused_since = time.monotonic()
+        try:
+            while (dictation_active if dictation_only else interactive_active) > 0:
+                interactive_cond.wait()
+        finally:
+            if not dictation_only:
+                paused_seconds += time.monotonic() - paused_since
+                paused_since = None
+
+
+def paused_total() -> float:
+    """The worker's pauses for interactive work so far, the one under way included."""
+    since = paused_since
+    return paused_seconds + (time.monotonic() - since if since is not None else 0.0)
+
+
+def wait_over(began: float, paused_before: float) -> bool:
+    """WAIT_SECONDS have passed since `began`, leaving out the worker's pauses for interactive work since."""
+    return time.monotonic() - began - (paused_total() - paused_before) >= WAIT_SECONDS
 
 
 def model_path(name: str) -> str:
@@ -540,15 +573,20 @@ def stitch_tokens(
 
 
 def parakeet_tokens_sliced(
-    models: Models, samples, *, yield_to_interactive: bool = False
+    models: Models, samples, *, yield_to_interactive: bool = False, yield_to_dictation: bool = False
 ) -> list[tuple[str, float, float]]:
-    """Decodes `samples` with Parakeet in bounded slices, yielding to interactive dictation between slices."""
+    """Decodes `samples` with Parakeet in bounded slices, yielding to interactive work (or to dictation alone)
+    between slices."""
+
+    def pause():
+        if yield_to_interactive or yield_to_dictation:
+            wait_for_interactive_clear(dictation_only=not yield_to_interactive)
+
     total_samples = len(samples)
     slice_samples = int(PARAKEET_SLICE_SECONDS * SAMPLE_RATE)
     overlap_samples = int(PARAKEET_OVERLAP_SECONDS * SAMPLE_RATE)
     if total_samples <= slice_samples or slice_samples <= overlap_samples:
-        if yield_to_interactive:
-            wait_for_interactive_clear()
+        pause()
         with parakeet_lock:
             tokens = models.parakeet.tokens(samples)
             _touch(models, "parakeet")
@@ -558,8 +596,7 @@ def parakeet_tokens_sliced(
     start = 0
     while start < total_samples:
         end = min(start + slice_samples, total_samples)
-        if yield_to_interactive:
-            wait_for_interactive_clear()
+        pause()
         with parakeet_lock:
             raw = models.parakeet.tokens(samples[start:end])
             _touch(models, "parakeet")
@@ -577,7 +614,7 @@ def parakeet_tokens_sliced(
 
 def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: False) -> dict | None:
     """Fast composer dictation: Parakeet Ultra directly under full priority, plus clip-level language on finals."""
-    with interactive_gate():
+    with interactive_gate(dictation=True):
         if gone():
             return None
         with parakeet_lock:
@@ -608,11 +645,11 @@ def dictate(models: Models, samples, *, preview: bool = False, gone=lambda: Fals
         }
 
 
-def speaker_segments(models, samples, preemptible=True):
+def speaker_segments(models, samples, preemptible=True, yield_to_dictation=False):
     import torch
 
-    if preemptible:
-        wait_for_interactive_clear()
+    if preemptible or yield_to_dictation:
+        wait_for_interactive_clear(dictation_only=not preemptible)
     with nemotron_lock, torch.inference_mode():
         processor = models.processor
         nemotron = models.nemotron
@@ -655,10 +692,11 @@ def owner_voice(models, samples):
 
 
 def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
-    turns = exclusive(speaker_segments(models, samples, preemptible))
+    """Background (`preemptible`) yields to every interactive request between steps; interactive yields to
+    dictation alone."""
+    turns = exclusive(speaker_segments(models, samples, preemptible, yield_to_dictation=not preemptible))
     for turn in turns:
-        if preemptible:
-            wait_for_interactive_clear()
+        wait_for_interactive_clear(dictation_only=not preemptible)
         piece = samples[int(turn["start"] * SAMPLE_RATE) : int(turn["end"] * SAMPLE_RATE)]
         judged = piece.size >= LANGUAGE_MIN_SECONDS * SAMPLE_RATE
         turn["language"], turn["scores"] = language(models, piece) if judged else (None, None)
@@ -666,7 +704,11 @@ def transcribe(models: Models, samples, *, preemptible: bool = True) -> dict:
         "durationSeconds": samples.size / SAMPLE_RATE,
         "models": {name: provenance(name) for name in ("nemotron", "voxlingua", "parakeet")},
         "turns": turns,
-        "words": words_of(parakeet_tokens_sliced(models, samples, yield_to_interactive=preemptible)),
+        "words": words_of(
+            parakeet_tokens_sliced(
+                models, samples, yield_to_interactive=preemptible, yield_to_dictation=not preemptible
+            )
+        ),
     }
 
 
@@ -867,7 +909,8 @@ def check(*, load=None) -> int:
 def enqueue(priority: str, work, future: Future, gone=lambda: False) -> bool:
     """False when that priority's queue is full."""
     try:
-        waiting[priority].put_nowait((work, future, time.monotonic() + WAIT_SECONDS, gone))
+        began, paused_before = time.monotonic(), paused_total()
+        waiting[priority].put_nowait((work, future, lambda: wait_over(began, paused_before), gone))
     except queue.Full:
         return False
     waiting_count.release()
@@ -888,8 +931,8 @@ def next_work():
 def run_next(models: Models):
     """Runs the next waiting request, or drops it when its caller stopped waiting or hung up. Nothing of
     it (its samples, its answer) outlives the call, so the idle worker holds none."""
-    work, future, deadline, gone = next_work()
-    if gone() or time.monotonic() >= deadline:
+    work, future, expired, gone = next_work()
+    if gone() or expired():
         future.cancel()
     elif future.set_running_or_notify_cancel():
         try:
@@ -1015,7 +1058,7 @@ class Handler(BaseHTTPRequestHandler):
         future: Future = Future()
         if not enqueue(priority, work, future, self.caller_gone):
             return self.reply(503, {"error": "busy"}, {"Retry-After": RETRY_AFTER})
-        deadline = time.monotonic() + WAIT_SECONDS
+        began, paused_before = time.monotonic(), paused_total()
         while True:
             try:
                 result = future.result(timeout=CALLER_CHECK_SECONDS)
@@ -1024,7 +1067,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.caller_gone():
                     future.cancel()  # still waiting, it never runs; under way, it finishes unanswered
                     return None
-                if time.monotonic() >= deadline:
+                if wait_over(began, paused_before):
                     future.cancel()
                     return self.reply(504, {"error": "timed out"})
             except CancelledError:  # the worker found it past its wait, or its caller gone

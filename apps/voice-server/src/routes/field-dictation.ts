@@ -1,6 +1,9 @@
 import { createRoute, z } from "@hono/zod-openapi";
 
+import type { MacSocket } from "../mac/index";
 import type { Services } from "../services";
+import { OffsetInstant } from "../shared/index";
+import { quietIn, switches } from "../store/index";
 import type { Said } from "../transcribe/index";
 import {
   composerDictation,
@@ -20,6 +23,8 @@ import {
 
 const NOT_KEPT = { "Cache-Control": "no-store" };
 const STATUS = {
+  held: 503,
+  transcription_off: 503,
   identity_busy: 503,
   invalid_audio: 400,
   transcription_failed: 502,
@@ -47,6 +52,40 @@ const COMPOSER_REMOTE_DESCRIPTION =
   "denied, no redirects). Authorized only when LIFE_REMOTE_DICTATION_GRANTED=1 and OPENROUTER_API_KEY " +
   "are set, independent of Pendant cloud transcription. Shares MAI slots at interactive priority. " +
   "Final recording only (no live preview). Device token only.";
+
+const HEY_LIFE_DESCRIPTION =
+  "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (the wake to the " +
+  "newest frame), heard as a preview by the Mac's local Parakeet, never MAI. The real ask still comes the normal " +
+  "way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the " +
+  "Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 " +
+  "`transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.";
+
+// How long a preview waits for the Mac's fresh proof (`requestProof`): a round trip on a live socket.
+const PROOF_WAIT_MS = 1000;
+const PROOF_POLL_MS = 50;
+
+// Why a preview of the pendant's `from`..`to` may not reach the speech service now, or null: the pipeline's own
+// rule (mac-socket.ts `vouchedThrough`, quiet-ranges.ts `heldBack`), so dictation to the Mac is never heard.
+async function heyLifePreviewHeld(
+  db: Services["db"],
+  mac: Pick<MacSocket, "requestProof" | "vouchedThrough">,
+  from: number,
+  to: number
+): Promise<{ error: "held" | "transcription_off"; message: string } | null> {
+  const { heyLife, transcription } = switches();
+  if (!(heyLife && transcription)) {
+    return { error: "transcription_off", message: "Hey Life is off" };
+  }
+  if (mac.vouchedThrough().getTime() < to && mac.requestProof()) {
+    const until = performance.now() + PROOF_WAIT_MS;
+    while (mac.vouchedThrough().getTime() < to && performance.now() < until) {
+      await Bun.sleep(PROOF_POLL_MS);
+    }
+  }
+  return mac.vouchedThrough().getTime() < to || quietIn(db, [from, to]).length
+    ? { error: "held", message: "may be dictation to the Mac" }
+    : null;
+}
 
 const DictationWords = z.object({ text: z.string() }).openapi("DictationWords");
 
@@ -111,13 +150,46 @@ const mountRemoteComposerRoute = (
 export function dictationRoutes({
   config,
   db,
+  mac,
   worker,
-}: Pick<Services, "config" | "db" | "worker">) {
+}: Pick<Services, "config" | "db" | "mac" | "worker">) {
   const field = fieldDictation({ config, db, worker });
   const composer = composerDictation({ config, db });
   const composerRemote = composerRemoteDictation({ config, db, worker });
   const routes = router();
   mountRemoteComposerRoute(routes, composerRemote);
+  routes.openapi(
+    createRoute({
+      description: HEY_LIFE_DESCRIPTION,
+      method: "post",
+      middleware: [shortOggLimit] as const,
+      path: "/dictation/hey-life",
+      request: {
+        body: ShortOggBody,
+        query: z
+          .object({ from: OffsetInstant, to: OffsetInstant })
+          .refine((q) => Date.parse(q.from) <= Date.parse(q.to), {
+            message: "from is after to",
+          }),
+      },
+      responses: REMOTE_DICTATION_RESPONSES,
+    }),
+    async (c) => {
+      const { from, to } = c.req.valid("query");
+      const said =
+        (await heyLifePreviewHeld(db, mac, Date.parse(from), Date.parse(to))) ??
+        (await handleDictation(
+          composer,
+          new Uint8Array(await c.req.arrayBuffer()),
+          true,
+          c.req.raw.signal
+        ));
+      if ("text" in said) {
+        return c.json({ text: said.text }, HTTP_OK, NOT_KEPT);
+      }
+      return c.json(said, STATUS[said.error], NOT_KEPT);
+    }
+  );
   const endpoints = [
     {
       description: COMPOSER_LOCAL_DESCRIPTION,

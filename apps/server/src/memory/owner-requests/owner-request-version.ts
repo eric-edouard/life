@@ -76,7 +76,7 @@ export const OwnerAnswerFields = {
     .literal(true)
     .optional()
     .describe(
-      "His iPhone app only: set after Face ID or passcode succeeded on a `verifiesOwner` option"
+      "His iPhone app only: set after Face ID or passcode succeeded on a `verifiesOwner` option (on an `unlocksHost` one, after its Face ID-signed unlock)"
     ),
   person: z
     .string()
@@ -177,6 +177,7 @@ export function cardVersionOf(
         ...(o.outgoing ? { outgoing: true } : {}),
         ...(o.signsIn ? { signsIn: true } : {}),
         ...(o.takesOver === true ? { takesOver: true } : {}),
+        ...(o.unlocksHost ? { unlocksHost: true } : {}),
         ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
       })),
       ref: d.ref,

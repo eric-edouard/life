@@ -151,7 +151,10 @@ doc named.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
   it off), updated in the same PR that adds it (`scripts/gates/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
-  users (the relay, push) can't read their data: end-to-end encrypted, ids only.
+  users (the relay, push) can't read their data: end-to-end encrypted, ids only. One narrow exception: the Hey Life
+  Live Activity's state (his ask's words, Life's step, the answer's first line, the reason it ended) goes in plain
+  text through the relay and Apple to his own phone, on each change of state only (the owner's ruling of 21 Dec 2026:
+  "privacy not an issue, it's literally their phone and they decided to talk to it"; `SECURITY.md`).
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life serves no page and signs its own tokens, except Windows' setup page, on 127.0.0.1 behind the local key (the owner's ruling).
 - **He is the center, not one more person:** his page and situation are projections like anyone's; his goals live only

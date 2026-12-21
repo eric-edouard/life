@@ -13,8 +13,13 @@ import { KEEP_AT, SEARCHABLE_AT } from "../../records/unit";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { isDeleted, isGone } from "../corrections/deletions";
+import {
+  isSourceHidden,
+  visibleSourceSqlOf,
+} from "../corrections/hidden-sources";
 import { readBy } from "../episodes/read-episodes";
 import { tiesNow } from "../identity/ties";
+import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
 import { readEpisodesOverlapping } from "../index/memory-reads";
 import { readLedgerNearDay } from "../ledger/ledger-store";
 import type { MatterBookAndRecords } from "../matters/matters";
@@ -372,15 +377,19 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
     spans: args.spans,
     stays: args.stays,
   };
+  const visible = {
+    channel: visibleSourceSqlOf("o.channel"),
+    source: visibleSourceSqlOf("source"),
+  };
   return withIndex((db) => {
     const of = shownEpisode(args.byEpisode, new Set(args.episodes));
     const facts = Map.groupBy(
       db
-        .query<IndexRow & { unit: string }, [string]>(
+        .query<IndexRow & { unit: string }, [string, string]>(
           `select ${COLUMNS} from observations o where o.date = ? and o.importance >= ${KEEP_AT} and ${CURRENT}
-           order by o.importance desc, o.at`
+           and ${visible.channel.sql} order by o.importance desc, o.at`
         )
-        .all(args.date)
+        .all(args.date, ...visible.channel.args)
         .filter((f) => !isDeleted(f, deleted)),
       (f) => of(f.unit)
     );
@@ -396,10 +405,10 @@ const assembleDayParts = (args: AssembleDayPartsArgs): DayParts | string => {
       ];
     };
     const units = db
-      .query<UnitRow, [string]>(
-        "select id, date, source, title, topics, importance from units where date = ? order by source, title"
+      .query<UnitRow, [string, string]>(
+        `select id, date, source, title, topics, importance from units where date = ? and ${visible.source.sql} order by source, title`
       )
-      .all(args.date)
+      .all(args.date, ...visible.source.args)
       .filter((u) => !isGone(u.id, deleted));
     return {
       actions: args.actions,
@@ -439,12 +448,13 @@ export const readDayParts = async (
   const actions = (shared?.ledger ?? readLedgerNearDay(date)).filter(
     (a) => isListed(a) && localDate(a.at) === date
   );
-  const all =
+  const all = withoutHiddenEpisodes(
     shared?.all ??
-    readEpisodesOverlapping(
-      { from: daysBefore(date, 1), to: daysBefore(date, -1) },
-      readCorrections()
-    );
+      readEpisodesOverlapping(
+        { from: daysBefore(date, 1), to: daysBefore(date, -1) },
+        readCorrections()
+      )
+  );
   const spans = readEpisodeSpans(all, date, date);
   const episodes = episodesOnDay(date, spans);
   const [bornList, stays, context, summariesList] = await Promise.all([
@@ -453,7 +463,12 @@ export const readDayParts = async (
       ? readStays({ at: date }).catch(() => null)
       : Promise.resolve([]),
     dueContext(date, people, shared?.matters),
-    shared?.summaries ? Promise.resolve(shared.summaries) : currentSummaries(),
+    // Conversation summaries are of recorded conversations alone: they hide with voice.
+    isSourceHidden("voice")
+      ? Promise.resolve([])
+      : shared?.summaries
+        ? Promise.resolve(shared.summaries)
+        : currentSummaries(),
   ]);
   const born = bornList.map(
     (b) => `- ${b.name} (\`person ${b.id}\`): ${b.text}`

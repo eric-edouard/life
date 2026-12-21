@@ -74,6 +74,7 @@ export const CONNECTOR_WRITES = [
   "apply_owner_instruction",
   "reconnect_messaging_network",
   "request_owner_face_id",
+  "ask_owner_to_unlock_host",
   "submit_request_for_owner",
   "revoke_paired_app",
   "save_owner_words_to_memory",

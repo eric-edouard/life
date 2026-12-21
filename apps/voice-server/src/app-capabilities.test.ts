@@ -27,7 +27,9 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
         .filter((v) => methods.has(v))
         .map((v) => `${v.toUpperCase()} ${path}`)
     )
-    .filter((r) => r !== "POST /notifications");
+    .filter(
+      (r) => r !== "POST /notifications" && r !== "POST /notifications/hey-life"
+    );
   expect(missingRights(DEVICE, protectedRoutes)).toEqual([]);
   const folder = join(import.meta.dir, "../../ios/Kit/Sources/ServerAPI");
   const swift = readdirSync(folder)
@@ -54,6 +56,7 @@ test("voice-reader-route-contract: explicit DEVICE rights cover the real phone a
     )
   ).toEqual(["PUT /notifications/push-token"]);
   expect(DEVICE).not.toContain("POST /notifications");
+  expect(DEVICE).not.toContain("POST /notifications/hey-life");
 });
 
 test("voice-token-hash-boundary: each explicit capability is independently revoked", async () => {

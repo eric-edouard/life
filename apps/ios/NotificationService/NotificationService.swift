@@ -43,6 +43,8 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
         // authorize actions on an old push.
         guard let endpoint = LifeToken(defaults: AppGroup.defaults).load()?.endpoint else {
+            // No pairing readable here (none, or its token unreadable): shown as it came, with no read at all.
+            AppEvents.record("notification.fallback", ["push": kind ?? "card", "ms": "0", "reason": "unpaired"])
             contentHandler(request.content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))
             return
         }
@@ -68,10 +70,18 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         }
         if request.content.categoryIdentifier == ThreadNotification.category || kind?.hasPrefix("thread.") == true {
             Task {
-                let read: ThreadRead? = try? await Self.readWithRetry {
-                    try await Self.api.readLifeConversation(
-                        pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
+                let read: ThreadRead?
+                var failure: String?
+                do {
+                    read = try await Self.readWithRetry {
+                        try await Self.api.readLifeConversation(
+                            pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
+                    }
+                } catch {
+                    read = nil
+                    failure = MCPError.of(error).kind
                 }
+                recordThreadRead(push: kind, isEmpty: read?.entries.isEmpty != false, failure: failure)
                 if let read, !read.entries.isEmpty {
                     ThreadNotificationCache.keep(
                         CachedThreadExchange(
@@ -137,6 +147,23 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
         held.deliver(
             card.map { held.original.written(by: $0, life: life, client: client, badge: badge) }
                 ?? held.original.stamped(life: held.life, client: held.client, badge: badge))
+    }
+
+    /// How a thread push's read went, before it is delivered (iOS may end the extension right after), while iOS's time
+    /// limit has not already delivered it (`finish` records that one, `timedOut`): `notification.written` with its
+    /// seconds, or `notification.fallback` with why (`unread`: the read failed, `kind` from `MCPError`; `empty`: Life
+    /// had no such entry). Ids and counts only, never words; read with `bun run events notification`.
+    private func recordThreadRead(push kind: String?, isEmpty: Bool, failure: String?) {
+        guard let received = lock.withLock({ pending?.received }) else { return }
+        let ms = String(Int((ContinuousClock.now - received) / .milliseconds(1)))
+        let push = kind ?? "thread"
+        guard isEmpty else {
+            AppEvents.record("notification.written", ["push": push, "ms": ms])
+            return
+        }
+        AppEvents.record(
+            "notification.fallback",
+            ["push": push, "ms": ms, "reason": failure == nil ? "empty" : "unread", "kind": failure ?? "none"])
     }
 
     /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.

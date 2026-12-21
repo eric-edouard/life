@@ -340,6 +340,7 @@ test("words heard with low confidence run no turn: they end with a line asking h
 test("a marked wake the hearing ended (not his voice, no request, words not written down) runs no turn: its entry holds no words and ends with its line, pushed once", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+  const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
   try {
     const ids = (
       ["notYou", "voiceUnknown", "noRequest", "wordsFailed"] as const
@@ -378,8 +379,15 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
       "thread.failed",
       "thread.failed",
     ]);
+    // Each one's Live Activity ends with the same line (hey-life-final-pushed).
+    expect(
+      heyLife.mock.calls.map(([state]) =>
+        "entryEnded" in state.phase ? state.phase.entryEnded.line : null
+      )
+    ).toEqual(ids.map(([why]) => MARKED_WAKE_ENDS[why]));
   } finally {
     pushes.mockRestore();
+    heyLife.mockRestore();
   }
 });
 
@@ -982,6 +990,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
   function chain(greeting = "Hey") {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
     const store = voiceStore();
     const at = new Date(Date.now() - 2 * HOUR).toISOString();
     n += 1;
@@ -1009,6 +1018,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     };
     return {
       ...d,
+      heyLife,
       pushes,
       openRecording() {
         const recording = voiceStore();
@@ -1037,6 +1047,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       },
       [Symbol.dispose]() {
         pushes.mockRestore();
+        heyLife.mockRestore();
         server.close();
         store.db.close();
       },
@@ -1299,7 +1310,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
   test("a wake-marked ask skips the duplicate server thread.heard push and delivers the answer directly", async () => {
     using c = chain();
     n += 1;
-    ask(
+    const asked = ask(
       {
         at: new Date().toISOString(),
         quote: "hey Life, do you hear me?",
@@ -1324,5 +1335,64 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       kind: z.literal("thread.answered"),
       pushId: z.string().regex(/^[0-9a-f]{16}$/),
     }).parse(c.pushes.mock.calls[0]?.[0]);
+    // Its Live Activity: "Life is answering" with his words once the entry is in, then the answer's first line.
+    const entry = c.entryOf(asked.id)?.id ?? 0;
+    expect(c.heyLife.mock.calls.map(([state]) => state)).toEqual([
+      {
+        asked: "hey Life, do you hear me?",
+        phase: { answering: { entry } },
+        wakeStart: "2026-10-19T10:00:00.000Z",
+      },
+      {
+        asked: "hey Life, do you hear me?",
+        phase: { answered: { entry, firstLine: "Watered." } },
+        wakeStart: "2026-10-19T10:00:00.000Z",
+      },
+    ]);
+  });
+
+  test("hey-life-final-pushed: a marked wake's Live Activity is owed its final state like the outcome's push, retried until the voice server takes it", async () => {
+    using c = chain();
+    n += 1;
+    ask(
+      {
+        at: new Date().toISOString(),
+        quote: "hey Life, what time is it",
+        ref: `job${n}:0@x`,
+      },
+      {
+        agent: AGENT_SERVICE_ID,
+        confidence: "high",
+        conversation: `conv_${n}`,
+        turns: [0],
+        wakeStart: "2026-10-19T10:00:00.000Z",
+      },
+      "watch",
+      "heard its wake"
+    );
+    c.heyLife.mockResolvedValue(false);
+    await c.run();
+    await c.finish("Ten.");
+    const { db } = c.s.agentService;
+    // The voice server didn't take the final state: the outcome stays owed.
+    expect(readUnsentThreadPushes(db)).toHaveLength(1);
+    c.heyLife.mockClear();
+    c.heyLife.mockResolvedValue(true);
+    const [owed] = readUnsentThreadPushes(db);
+    setSystemTime(new Date(Date.parse(owed?.nextAt ?? "") + 1));
+    try {
+      startThreadPushRetries(db);
+      await settle();
+    } finally {
+      setSystemTime();
+    }
+    expect(
+      c.heyLife.mock.calls.map(([state]) => Object.keys(state.phase))
+    ).toEqual([["answered"]]);
+    expect(readUnsentThreadPushes(db)).toEqual([]);
+    // His alert went the first time: the retry never sends it again.
+    expect(c.pushes.mock.calls.map(([p]) => p.kind)).toEqual([
+      "thread.answered",
+    ]);
   });
 });

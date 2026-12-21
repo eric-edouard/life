@@ -309,7 +309,9 @@ export async function readAgentTurnContext(
   const workingDocument = storedMatter
     ? renderMatterDocument(storedMatter)
     : "";
-  const { earlier, pending, marks } = readPacketRecords(db, s, { turn });
+  const { earlier, hidden, pending, marks } = readPacketRecords(db, s, {
+    turn,
+  });
   return [
     subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
@@ -331,6 +333,7 @@ export async function readAgentTurnContext(
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     ...forwardedWordsOf(agentService, s, queued),
     `## Your pending requests for the owner\n${pending.length ? asDataOf("pending_cards", JSON.stringify(pending.map(({ id, at, question }) => ({ id, asked: at, question })))) : "none"}`,
+    ...hidden,
     ...earlier,
     ...marks,
   ].join("\n\n");

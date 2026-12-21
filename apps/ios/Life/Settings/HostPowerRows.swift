@@ -26,7 +26,9 @@ struct HostPowerRows: View {
 
     /// Whether it stays awake, in a word.
     static func title(_ p: SettingsView.HostPower) -> String {
-        switch p.state {
+        // Held while Life isn't holding: another app keeps it awake, and Life leaves that hold alone.
+        if p.isHeld, p.state != "on" { return "Kept awake by another app" }
+        return switch p.state {
         case "on": "Always on"
         case "battery": "Sleeping allowed: low battery"
         case "heat": "Sleeping allowed: too hot"

@@ -279,6 +279,34 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       { verifiesOwner: true }
     )
   ).id;
+  // An unlock ask (`ask_owner_to_unlock_host`): its Unlock option also `unlocksHost`, answered after his phone unlocked.
+  const unlock = (
+    await submitOwnerRequest(
+      "owner",
+      {
+        ask: "Unlock your computer",
+        context: "Finish the build\n\nAsked by your agent.",
+        deadline: new Date(Date.now() + 2 * DAY).toISOString(),
+        onSilence: null,
+        options: [
+          {
+            id: "unlock",
+            label: "Unlock",
+            unlocksHost: true,
+            verifiesOwner: true,
+          },
+          { icon: "no", id: "decline", label: "Not now" },
+        ],
+        push: "now",
+        question: "Unlock your computer?",
+        recommended: "unlock",
+        title: "Unlock your computer",
+      },
+      undefined,
+      read,
+      { verifiesOwner: true }
+    )
+  ).id;
   // Every card but the one his change replaced.
   const open = agentQuestionsNow().filter((d) => d.id !== changed);
   expect(open.map((d) => d.id)).toEqual([
@@ -287,6 +315,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     redoing,
     revised,
     faceId,
+    unlock,
   ]);
   // Each as the inbox holds it (the shape `read_life_conversation` gives an open ask's `card`).
   expectWire(

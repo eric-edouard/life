@@ -25,8 +25,10 @@ struct SettingsSectionPage: View {
             }
             ForEach(
                 // Read receipts and typing are per network: `MessagingSettings` draws them in each network's card.
+                // Hidden from memory is per source: `YourDataRows` draws it on each source's row.
                 view?.settings(in: id).filter { setting in
                     !ChatSignal.allCases.contains { $0.settingKey == setting.key }
+                        && setting.key != HiddenSources.key
                         && isVisibleSetting(setting, view: view)
                 } ?? []
             ) { setting in

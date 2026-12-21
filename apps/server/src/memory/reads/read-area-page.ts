@@ -1,3 +1,4 @@
+import { visibleSourceSqlOf } from "../corrections/hidden-sources";
 import type { Truth } from "../identity/read-truth";
 import { loadTruth, projectHeaderOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
@@ -55,10 +56,9 @@ export async function area(name: string) {
  */
 export const topicsOf = (tag: string | undefined, who?: string) =>
   withIndex((db) => {
-    const involving = who
-      ? " and u.id in (select unit from unit_people where person = ?)"
-      : "";
-    const args = who ? [`person:${who}`] : [];
+    const visible = visibleSourceSqlOf("u.source");
+    const involving = `${who ? " and u.id in (select unit from unit_people where person = ?)" : ""} and ${visible.sql}`;
+    const args = [...(who ? [`person:${who}`] : []), ...visible.args];
     if (!tag) {
       const rows = db
         .query<{ n: number; topic: string }, string[]>(

@@ -1,22 +1,24 @@
 // The push relay: what an install without the app's own APNs key posts its pushes to (the voice server's `apns.ts`
 // `pushRelayPusher`), so a user's server never holds that key. Its wire is `WIRE.md`. It composes nothing itself:
 // `apns-request.ts` says what each kind says, and here it
-// only checks that a push is ids only, keeps hourly limits per phone and per caller, and signs with the key in its env.
+// only checks that a push is of the `RelayPush` schema (ids only, but for the Hey Life Live Activity's words: the owner's
+// exception of 21 Dec 2026), keeps hourly limits per phone and per caller, and signs with the key in its env.
 //
 // APNs production first; a token production calls bad is tried once on sandbox (`apnsPusher`), so a development
 // build's token works through it too; the host that accepted a token is tried first for it after.
 //
-// What it sees: the phone's push token, the push kind, its ids and its level. It keeps none of them but, in memory only,
+// What it sees: the phone's push token, the push kind, its ids and its level, and for `heyLife.activity` the state's words
+// (the ask, a step, the answer's first line, a reason). It keeps none of them but, in memory only,
 // which APNs host last accepted each token (`apnsPusher`, bounded, gone on restart), and logs only the kind, the token's
-// first 8 characters, the host that answered and its attempts, never the token whole and never an id.
+// first 8 characters, the host that answered and its attempts, never the token whole, never an id and never a word.
 
 import { z } from "zod";
 
 import type { Pusher } from "./apns-request";
 import { apnsPusherFrom, PUSH_TOKEN } from "./apns-request";
-import { Push } from "./push";
+import { RelayPush } from "./push";
 
-/** A push is ids only, so this is generous. */
+/** A push is ids, or a Live Activity state's few lines, so this is generous. */
 const MAX_BODY_BYTES = 4096;
 /** One phone's, and one caller's, pushes an hour: above a night's burst, below a flood. */
 const PER_TOKEN = 300;
@@ -58,7 +60,7 @@ const badRequest = () => responseOf({ reason: "BadRequest" }, 400);
 
 /** What a caller may post: the two keys and nothing else, the push as `push.ts` has it and a token's shape. */
 const Body = z
-  .object({ push: Push, token: z.string().regex(PUSH_TOKEN) })
+  .object({ push: RelayPush, token: z.string().regex(PUSH_TOKEN) })
   .strict();
 
 /** The pusher from the relay's env: the app's own key and its topic (the app's bundle id), thrown at start when one is missing. */
@@ -128,7 +130,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
   /** The push a caller sent, or the answer refusing it: ids only, `{token, push}`, 4 KB at most. */
   const pushIn = async (
     request: Request
-  ): Promise<{ push: Push; token: string } | Response> => {
+  ): Promise<{ push: RelayPush; token: string } | Response> => {
     const text = await request.text();
     if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
       return responseOf({ reason: "PayloadTooLarge" }, 413);
@@ -144,7 +146,7 @@ export function pushRelayOf(env: Env, pusher: Pusher = pusherIn(env)) {
   };
 
   /** Sends it with the app's key, and answers as APNs did, its id and body taken as they came. */
-  const forward = async (push: Push, token: string) => {
+  const forward = async (push: RelayPush, token: string) => {
     // Never the token whole, never an id.
     const about = `${push.kind} ${token.slice(0, 8)}`;
     try {

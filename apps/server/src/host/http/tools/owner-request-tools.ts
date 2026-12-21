@@ -22,6 +22,7 @@ import { ConnectorDraft } from "../../owner-requests/draft-files";
 import { requestOwnerFaceId } from "../../owner-requests/face-id-check";
 import { readPendingOwnerRequests } from "../../owner-requests/inbox";
 import { readLifeConversation } from "../../owner-requests/life-thread";
+import { askOwnerToUnlockHost } from "../../owner-requests/unlock-host-ask";
 import { connectorTool, IfNot } from "../mcp-tool";
 import {
   REQUESTS_FACE_ID,
@@ -129,6 +130,27 @@ export const REQUEST_OWNER_FACE_ID = sharedWrite({
     [
       "Ask the owner to confirm identity with Face ID (passcode fallback) on his paired iPhone. Off by default: call only when he asked for Face ID checks (such as a standing instruction for personal requests), never unasked. Ending, narrowing or replacing such a standing instruction is itself personal: judge whether to confirm with Face ID first.",
       "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline) to his paired iPhone and waits ~50 s per call. Returns `status`: `verified` (confirmed with Face ID on his iPhone; the ONLY proof), `declined` (Not me), `answered_without_face_id` (words without Face ID; not proof), `withdrawn`, `expired`, `unavailable` (no paired iPhone), or `pending` with `ref` (call again with `ref` to keep waiting). If he later undoes a verified answer, a later `ref` check no longer reads `verified`. A `verified` from before this ask proves nothing: ask a new check.",
+    ].join(" "),
+  ],
+  turnRules: REQUESTS_FACE_ID,
+});
+
+/**
+ * Asks him to unlock his computer (his yes of 21 Dec 2026): one fixed card whose `unlocksHost` option his phone answers
+ * only after its own Face ID-signed unlock; an ask, never an act. Its doors mirror `request_owner_face_id`'s.
+ */
+export const ASK_OWNER_TO_UNLOCK_HOST = sharedWrite({
+  access: "reversible",
+  // Never a stranger-started read-only turn: its card skips the gate (`submitOwnerRequest`).
+  allowedAgentRoles: ["main", "worker"],
+  input: REQUEST_OWNER_FACE_ID.input,
+  name: "ask_owner_to_unlock_host",
+  run: (args, caller) => askOwnerToUnlockHost(args, caller),
+  says: [
+    "Ask the owner to unlock his locked computer from his iPhone (Face ID): pass `why` (shown on the card), or `ref` to keep waiting. Only his Face ID tap unlocks. Waits ~50 s; returns `unlocked`, `still_locked`, `declined`, `expired`, `withdrawn`, `pending` (with `ref`) or `unavailable` (with `why`).",
+    [
+      "Ask the owner to unlock his computer when your work needs it unlocked (the screen is locked): an ask of him, never an act; only his Face ID tap on his iPhone unlocks it, through his own Unlock from iPhone.",
+      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to his paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (he unlocked it and the computer reads unlocked now), `still_locked` (he answered with Face ID but the computer still reads locked), `declined` (Not now), `answered_without_face_id` (his words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,

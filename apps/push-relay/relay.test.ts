@@ -3,7 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 
 import type { PushRequest, PushResponse } from "./apns-request";
 import { apnsPusher, PUSH_TOKEN } from "./apns-request";
-import { Push } from "./push";
+import { Push, RelayPush } from "./push";
 import { callerKeyOf, hourlyCounter, pushRelayOf } from "./relay";
 
 const APP_TOPIC = "com.example.app";
@@ -13,7 +13,7 @@ const TOKEN = "ab".repeat(80);
 const IP = "203.0.113.7";
 
 interface Sent {
-  push: Push;
+  push: RelayPush;
   token: string;
 }
 
@@ -280,10 +280,59 @@ test("push-relay-token-flood-keeps-ip-limit: a counter stays bounded, and a floo
 
 test("push-relay-wire-examples-parse: the WIRE.md body example is exactly {token, push}, of their shapes", async () => {
   const text = await Bun.file(`${import.meta.dir}/WIRE.md`).text();
-  const [, json = ""] = JSON_BLOCK.exec(text) ?? [];
-  const { push, token, ...rest } = JSON.parse(json);
-  expect(rest).toEqual({});
-  expect(Push.safeParse(push).success).toBe(true);
-  expect(PUSH_TOKEN.test(token)).toBe(true);
-  expect(Push.safeParse({ ...push, words: "hi" }).success).toBe(false);
+  const blocks = [...text.matchAll(new RegExp(JSON_BLOCK, "g"))];
+  expect(blocks).toHaveLength(2);
+  for (const [, json = ""] of blocks) {
+    const { push, token, ...rest } = JSON.parse(json);
+    expect(rest).toEqual({});
+    expect(RelayPush.safeParse(push).success).toBe(true);
+    expect(PUSH_TOKEN.test(token)).toBe(true);
+    expect(RelayPush.safeParse({ ...push, words: "hi" }).success).toBe(false);
+  }
+});
+
+test("push-relay-ids-only: a Hey Life activity state is forwarded, and one of the wrong shape is refused", async () => {
+  const { fetch, sent } = relayOf();
+  const push = pushTo(fetch);
+  const state = {
+    asked: "What is on tomorrow",
+    id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
+    joinsUntil: 819_000_030,
+    phase: { answering: { entry: 4127, step: "Reading the calendar" } },
+    wakes: [{ end: 819_000_010, start: 819_000_000 }],
+  };
+  const good = {
+    event: "update",
+    kind: "heyLife.activity",
+    staleAt: 1_798_000_000,
+    state,
+  };
+  expect((await push({ push: good, token: TOKEN })).status).toBe(200);
+  expect(sent).toHaveLength(1);
+  const refused = await Promise.all(
+    [
+      { ...good, event: "pause" },
+      { ...good, extra: 1 },
+      { ...good, state: { ...state, asked: "x".repeat(301) } },
+      { ...good, state: { ...state, name: "Kit" } },
+      { ...good, state: { ...state, phase: { thinking: {} } } },
+      // A phone-known end is the phone's alone: the Mac never pushes one.
+      { ...good, state: { ...state, phase: { ended: { _0: "noNews" } } } },
+      { ...good, state: { ...state, wakes: [] } },
+    ].map(async (bad) => (await push({ push: bad, token: TOKEN })).status)
+  );
+  expect(refused).toEqual([400, 400, 400, 400, 400, 400, 400]);
+  expect(sent).toHaveLength(1);
+});
+
+test("a Hey Life activity is the relay's alone: the ids-only push Life sends never carries one", () => {
+  const state = {
+    id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
+    joinsUntil: 819_000_030,
+    phase: { answered: { entry: 4127, firstLine: "Noon." } },
+    wakes: [{ end: 819_000_010, start: 819_000_000 }],
+  };
+  const activity = { event: "end", kind: "heyLife.activity", state };
+  expect(RelayPush.safeParse(activity).success).toBe(true);
+  expect(Push.safeParse(activity).success).toBe(false);
 });

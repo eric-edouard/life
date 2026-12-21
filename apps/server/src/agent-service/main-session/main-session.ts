@@ -1,12 +1,10 @@
 import { rmSync } from "node:fs";
 
-import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
   MAIN_ASK,
   runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
-import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
@@ -15,17 +13,12 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import { writePrivate } from "../../core/secret";
-import { isGoneOf } from "../../host/owner-requests/life-thread";
-import { deletionsNow } from "../../memory/corrections/corrections";
 import type {
-  AskFile,
   MainSessionAnswer,
   MainSessionLine,
 } from "../../wire/main-session-wire";
 import {
   COULD_NOT_FINISH,
-  NO_ANSWER,
-  CUT_BY_RESTART,
   errorAnswerOf,
   hisOwnWordsOf,
 } from "../../wire/main-session-wire";
@@ -67,14 +60,16 @@ import {
   STOPPED,
   settleMainSessionAnswer,
 } from "./main-turn-end";
+import { hearStoredSteer, storedAnswerOf } from "./stored-ask-answers";
 import {
   answerEntry,
-  askEntryOf,
   endEntryWith,
   openEntry,
   react,
   recordTold,
 } from "./thread-entries";
+
+export { storedAnswerOf };
 
 // Ask Life wakes only on the owner's words. Each ask gets a thread entry. New asks steer an opening or running turn.
 // One native session carries the conversation across asks, its runtime compacting it when it must. A missing session, or one
@@ -202,7 +197,7 @@ async function steerIntoTurn(
       };
       // A Stop that came while the steer was on its way stops the turn it went into.
       if (handle.abort.signal.aborted) {
-        await handle.cancelRun?.();
+        await handle.cancelRun();
       }
       // An answer of its own ends it at once; else it ends with the turn it went into.
       return await Promise.race([
@@ -437,8 +432,9 @@ async function answerNow(
     (emoji) => lifeReacts(agentService, entry, emoji, say),
     () => turnTraceId
   );
-  let isDispatched = false;
-  let answerResult: MainSessionAnswer | undefined;
+  const turnState: { answer?: MainSessionAnswer; isDispatched: boolean } = {
+    isDispatched: false,
+  };
   try {
     const result = await runAgentTurn(agentService, {
       agent: a,
@@ -450,7 +446,7 @@ async function answerNow(
         entry,
         mode: "ask",
         onDispatched: () => {
-          isDispatched = true;
+          turnState.isDispatched = true;
           asked();
           const brief = readMainBrief();
           if (a.brief !== brief) {
@@ -463,7 +459,7 @@ async function answerNow(
             heard,
             state,
             entry,
-            isOwnFailure && !isDispatched,
+            isOwnFailure && !turnState.isDispatched,
             handle.abort.signal.aborted
           );
           recordMainTurnSpan(
@@ -474,7 +470,7 @@ async function answerNow(
             turnTraceId,
             settled.answer.kind === "reply"
           );
-          answerResult = settled.answer;
+          turnState.answer = settled.answer;
           const kind =
             settled.answer.kind === "reply"
               ? "thread.answered"
@@ -603,8 +599,8 @@ async function answerNow(
             "Life's main session is busy or closed: send your words again."
           );
     }
-    if (answerResult) {
-      return answerResult;
+    if (turnState.answer) {
+      return turnState.answer;
     }
     log("agent-service.turn", {
       ok: false,
@@ -613,7 +609,7 @@ async function answerNow(
     });
     return errorAnswerOf(
       entry,
-      isDispatched ? COULD_NOT_FINISH : COULD_NOT_START
+      turnState.isDispatched ? COULD_NOT_FINISH : COULD_NOT_START
     );
   } finally {
     if (claimedTurn !== undefined) {
@@ -621,50 +617,6 @@ async function answerNow(
     }
   }
 }
-
-/**
- * An ask stored under key `key` before this process knew it (a retry after a restart): its answer as stored, or why
- * not (other words or files); a stored ask that never ended runs again on its entry. Never rewrites what was answered.
- */
-export function storedAnswerOf(
-  db: AgentService["db"],
-  key: string,
-  ask: Pick<Ask, "files" | "words">
-): MainSessionAnswer | { entry: number; kind?: never } | undefined {
-  const e = askEntryOf(db, key);
-  if (!e) {
-    return undefined;
-  }
-  if (e.deleted_at !== null || isGoneOf(deletionsNow().refs, e)) {
-    return { kind: "error", what: "This ask was deleted." };
-  }
-  if (
-    e.words !== (ask.words ?? "") ||
-    filesKeyOf(askFilesOf(db, e.id)) !== filesKeyOf(ask.files)
-  ) {
-    return { kind: "error", what: "Not done: this key asked other words." };
-  }
-  if (!e.answered_at) {
-    // A non-null `turn_id` means a turn was claimed and never proven unstarted: never auto-replay a possibly dispatched ask.
-    if (e.turn_id !== null) {
-      return errorAnswerOf(e.id, e.error ?? CUT_BY_RESTART);
-    }
-    return { entry: e.id };
-  }
-  return e.answer === null
-    ? errorAnswerOf(e.id, e.error ?? NO_ANSWER)
-    : {
-        acts: [],
-        entry: e.id,
-        kind: "reply",
-        refs: JSON.parse(e.refs) as string[],
-        text: e.answer,
-      };
-}
-
-/** An ask's files as one comparable key: their ids in his order. */
-const filesKeyOf = (files: AskFile[] | undefined) =>
-  (files ?? []).map((f) => f.id).join(" ");
 
 /** Whether this process is asking the main session the ask kept under key `key` (queued, opening, or running). */
 export const isAsking = (agentService: AgentService, key: string) => {
@@ -702,21 +654,32 @@ export async function stopMainSession(
   return undefined;
 }
 
-/** A cold replay has no live prefix. Recover the shared answer before returning a settled steer. */
-const hearStoredSteer = (
-  db: AgentService["db"],
-  key: string | undefined,
-  stored: MainSessionAnswer,
-  hear: (line: MainSessionLine) => void
-): void => {
-  // One answered on its own needs no other entry's reply.
-  if (key === undefined || stored.kind !== "reply" || stored.text) {
-    return;
+const replayKnownAsk = (
+  known: Heard,
+  hear: (l: MainSessionLine) => void,
+  left?: AbortSignal
+): Promise<MainSessionAnswer> => {
+  for (const l of known.lines) {
+    hear(l);
   }
-  const turn = askEntryOf(db, key)?.turn_id;
-  const root = turn && firstThreadEntryOfTurn(db, turn)?.id;
-  if (root && root !== stored.entry) {
-    hear({ entry: stored.entry, kind: "thinking", replyEntry: root });
+  known.hearers.add(hear);
+  left?.addEventListener("abort", () => known.hearers.delete(hear));
+  return known.end;
+};
+
+const rememberHeardAsk = (
+  byKey: Map<string, Heard>,
+  key: string,
+  handle: ActiveAsk,
+  end: Promise<MainSessionAnswer>,
+  hearers: Set<(l: MainSessionLine) => void>,
+  lines: MainSessionLine[]
+): void => {
+  byKey.set(key, Object.assign(handle, { end, hearers, lines }));
+  // Only an ask that ended is forgotten: a running one is never asked twice.
+  const oldest = [...byKey].find(([, h]) => h.phase === "settled")?.[0];
+  if (byKey.size > ASKS_KEPT && oldest) {
+    byKey.delete(oldest);
   }
 };
 
@@ -742,16 +705,18 @@ export function askLife(
   if (stored?.kind === "error" && stored.entry === undefined) {
     return Promise.resolve(stored);
   }
-  if (known && known.entry !== stored?.entry) {
-    return Promise.resolve({ kind: "error", what: "This ask is unavailable." });
-  }
   if (known) {
-    for (const l of known.lines) {
-      hear(l);
+    return known.entry === stored?.entry
+      ? replayKnownAsk(known, hear, left)
+      : Promise.resolve({ kind: "error", what: "This ask is unavailable." });
+  }
+  if (stored?.kind) {
+    // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
+    if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
+      endEntryWith(agentService.db, stored.entry, stored.what, true);
     }
-    known.hearers.add(hear);
-    left?.addEventListener("abort", () => known.hearers.delete(hear));
-    return known.end;
+    hearStoredSteer(agentService.db, key, stored, hear);
+    return Promise.resolve(stored);
   }
   const lines: MainSessionLine[] = [];
   const hearers = new Set([hear]);
@@ -762,21 +727,13 @@ export function askLife(
       h(l);
     }
   };
-  if (stored?.kind) {
-    // A spoken ask ends here, its line his answer: nothing else will end it (`spokenOf` gives `{}` with no conversation).
-    if (ask.spoken !== undefined && stored.kind === "error" && stored.entry) {
-      endEntryWith(agentService.db, stored.entry, stored.what, true);
-    }
-    hearStoredSteer(agentService.db, key, stored, hear);
-    return Promise.resolve(stored);
-  }
   let isAsked = false;
   const entry = stored?.entry ?? openEntry(agentService.db, ask);
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
   const handle: ActiveAsk = {
-    entry,
     abort: new AbortController(),
+    entry,
     phase: "queued",
   };
   const end = answer(agentService, ask, entry, say, handle, () => {
@@ -805,17 +762,7 @@ export function askLife(
       return answered;
     });
   if (key) {
-    const heard: Heard = Object.assign(handle, {
-      end,
-      hearers,
-      lines,
-    });
-    byKey.set(key, heard);
-    // Only an ask that ended is forgotten: a running one is never asked twice.
-    const oldest = [...byKey].find(([, h]) => h.phase === "settled")?.[0];
-    if (byKey.size > ASKS_KEPT && oldest) {
-      byKey.delete(oldest);
-    }
+    rememberHeardAsk(byKey, key, handle, end, hearers, lines);
   }
   return end;
 }

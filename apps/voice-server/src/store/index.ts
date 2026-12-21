@@ -273,6 +273,22 @@ export {
   strangerRows,
 } from "./profiles";
 export {
+  activityCountOf,
+  askIdOfWake,
+  deleteStartToken,
+  dropHeyLifeToken,
+  keepHeyLifeState,
+  listStartTokens,
+  markHeyLifeOver,
+  markHeyLifeSent,
+  markHeyLifeWake,
+  owedTokensOf,
+  pruneHeyLifeAsks,
+  readHeyLifeAsk,
+  storeHeyLifeToken,
+  storeStartToken,
+} from "./hey-life-asks";
+export {
   deletePushToken,
   latestPushToken,
   listPushTokens,

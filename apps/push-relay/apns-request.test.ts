@@ -128,3 +128,68 @@ describe("the host that accepted a token", () => {
     });
   });
 });
+
+test("a Hey Life activity push goes as a Live Activity: its own push type and topic, priority 10, the alert only on start", async () => {
+  const sent: {
+    body: string;
+    headers: Record<string, string>;
+    path: string;
+  }[] = [];
+  const pusher = pusherOn("production", (_origin, request) => {
+    sent.push(request);
+    return Promise.resolve({ body: "", status: 200 });
+  });
+  const state = {
+    id: "0b8f6a52-5d0e-4c1a-9e1f-1c3a2b4d5e6f",
+    joinsUntil: 819_000_030,
+    phase: { listening: {} },
+    wakes: [{ end: 819_000_010, start: 819_000_000 }],
+  };
+  await pusher(TOKEN, {
+    event: "start",
+    kind: "heyLife.activity",
+    staleAt: 1_798_000_000,
+    state,
+  });
+  await pusher(TOKEN, {
+    event: "end",
+    kind: "heyLife.activity",
+    state: {
+      ...state,
+      phase: { answered: { entry: 7, firstLine: "Lunch with Sam at noon." } },
+    },
+  });
+  const [start, end] = sent.map((request) => ({
+    aps: JSON.parse(request.body).aps,
+    headers: request.headers,
+  }));
+  for (const request of [start, end]) {
+    expect(request?.headers["apns-push-type"]).toBe("liveactivity");
+    expect(request?.headers["apns-topic"]).toBe(
+      `${APP_TOPIC}.push-type.liveactivity`
+    );
+    expect(request?.headers["apns-priority"]).toBe("10");
+  }
+  expect(start?.aps).toMatchObject({
+    alert: { body: "Life is listening…", title: "Hey Life request heard" },
+    "attributes-type": "HeyLifeActivityAttributes",
+    "content-state": state,
+    event: "start",
+    "input-push-token": 1,
+    "stale-date": 1_798_000_000,
+  });
+  expect(end?.aps.alert).toBeUndefined();
+  expect(end?.aps.event).toBe("end");
+  expect(end?.aps["dismissal-date"] - end?.aps.timestamp).toBe(300);
+});
+
+test("words are cut on a grapheme, never inside an emoji, within the schema's 300 units", async () => {
+  const { activityWordsOf } = await import("./apns-request");
+  const words = activityWordsOf("👋🏽".repeat(200));
+  expect(words?.length).toBeLessThanOrEqual(300);
+  expect(words?.endsWith("👋🏽…")).toBe(true);
+  expect(activityWordsOf(`${"a ".repeat(140)}${"b".repeat(100)}`)).toBe(
+    `${"a ".repeat(139)}a…`
+  );
+  expect(activityWordsOf("  ")).toBeUndefined();
+});

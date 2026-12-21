@@ -6,6 +6,7 @@ adapt_message_to_chat_language(chat,into,text)
 answer_request_for_owner(cardVersion,edit,name,note,options,ownerVerified,person,rate,ref,revise,undo,until)
 apply_owner_instruction(about,alert,alsoReplaces,effect,home,replaces,restore,said,scope,text,times,until,via)
 ask_life(catalog,continues,files,matter,phoneChanges,react,screen,siri,stop,tap,words,wroteAt)
+ask_owner_to_unlock_host(ref,why)
 change_design(change,said)
 change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)
 change_local_chat_state(archived,chats,filter,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)
@@ -53,6 +54,7 @@ revoke_paired_app(client,confirmed,said)
 save_owner_words_to_memory(asked,said)
 search(from,query,to)
 search_chat_messages(before,chat,limit,q,sources)
+sleep_host(confirmed)
 submit_request_for_owner(acknowledgeRecentMail,ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,push,question,recommended,revises,subject,title,typed,why,withdraw)`.split(
     "\n"
   );

@@ -19,7 +19,7 @@ import { notSentOf } from "./owner-request-after-answer";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { OWNER_REQUESTS } from "./submitted-request-events";
-import { lapsedBetween, settledBetween } from "./submitted-request-state";
+import { lapsedBetween, settledBetween } from "./submitted-request-windows";
 import { agentQuestionsNow } from "./submitted-requests";
 
 const OWNER_REQUEST_ID = /^dec_[0-9a-f]{12}$/;
