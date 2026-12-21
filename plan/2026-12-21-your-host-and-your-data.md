@@ -57,7 +57,8 @@ toggle off/on from the phone and read `pmset -g` `SleepDisabled`; lid closed on 
 
 ## Plan review (Fable 5.2, 21 Dec): PASS WITH FIXES, resolved
 
-- Owner of the stuck-awake state: the server's watcher (a launchd job with KeepAlive; the Windows supervisor on
+- PR review (21 Dec): the watcher stops with Life, so "Quit Life" lifts Life's own hold (`settings never-sleep lift`) and the watcher matches at once on start; Sleep now keeps `sleptAt` and holds again only after his input (`HIDIdleTime`); Windows reads values in any language and never saves a made-up one; `isGranted` reads Life's own rule file.
+- Owner of the stuck-awake state: the server's watcher (Life.app's supervised child, restarted on a crash; the Windows supervisor on
   Windows) applies `host.neverSleep`, so a crash restarts the guard. It reconciles at start and every tick, lifts on
   graceful stop, and lifts when the battery is ≤10% unplugged or `pmset -g therm` reports a warning; battery is the
   real guard, the row's copy names the heat risk. Drag-to-Trash leaves `SleepDisabled 1` and the rule: the docs'

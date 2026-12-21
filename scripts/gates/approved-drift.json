@@ -327,13 +327,13 @@
   },
   {
     "after": [
-      "[\"address\",\"agents\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"sources\"]"
+      "[\"address\",\"agents\",\"ai\",\"backup\",\"langs\",\"messaging\",\"pair\",\"power\",\"sources\"]"
     ],
     "before": [
       "[\"address\",\"ai\",\"backup\",\"langs\",\"messaging\",\"phone\",\"sources\"]"
     ],
     "key": "const:SETUP_PAGES",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2879 renames the pairing page from phone to pair across Mac and Windows. Previously saved steps are interpreted on read. Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup's `power` page asks for never sleep, Always on picked."
   },
   {
     "after": null,
@@ -743,10 +743,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:4be13d2a8ad37e7c"],
+    "after": ["sha256:d9054c46d6b9618c"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); the owner's yes to mint_pairing_code and reconnect_messaging_network, 2026-12-17; the owner's request for request_owner_face_id, 2026-12-21 Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `sleep_host`, his phone's tap alone with its confirm."
   },
   {
     "after": [
@@ -1555,10 +1555,10 @@
     "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   },
   {
-    "after": ["sha256:ab8163a17ffde33a"],
+    "after": ["sha256:40c19511847a2ea6"],
     "before": ["sha256:bfb161a0b209ba4f"],
     "key": "const:OWNER_WRITES",
-    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting."
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026); the one-time instructions convert-v2 is his write too, refused to agents (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3, his yes of 17 Dec 2026). Then the owner's direction of 19 Dec 2026 (T3 owns provider setup; Life's setup pages pass his taps through): setup's Agents page and its helper verb `agent-service providers`, his write, refused to agents; it changes only T3's own state, so Windows setup need not restart services. Then the owner's yes of 20 Dec 2026 to #3960 (Windows setup: WhatsApp, web addresses, tray pairing): `web-address change <name>`, the one-time replacement of the random web address, is his write, refused to agents. The owner's ruling of 20 Dec 2026 reserves setup reporting consent to the person. Registered agents must also be refused `settings setup-report`, which can start or finish reporting. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): `settings never-sleep` (grant, lift, revoke) is his write, refused to agents."
   },
   {
     "after": null,
@@ -2903,11 +2903,11 @@
   },
   {
     "after": [
-      "[\"backfillFrom\",\"connector.origin\",\"reporting.setup\",\"sources\"]"
+      "[\"backfillFrom\",\"connector.origin\",\"host.neverSleep\",\"reporting.setup\",\"sources\"]"
     ],
     "before": ["[\"backfillFrom\",\"connector.origin\",\"sources\"]"],
     "key": "const:SETUP_SETTINGS",
-    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`."
+    "ruling": "The owner's request of 19 Dec 2026 (setup telemetry to PostHog to monitor installs, stalls and diagnostics): Windows setup's first screen carries Share setup progress (`reporting.setup`) with its off switch, written through `settings set --setup`. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): setup writes `host.neverSleep`."
   },
   {
     "after": null,
@@ -2922,10 +2922,10 @@
     "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): Life's spending numbers for agents (the per-work share, the important multiplier, the slowdown past the month, calls past a stop) become his preferences, today's values by default."
   },
   {
-    "after": ["sha256:5ed72024adf577e9"],
+    "after": ["sha256:eac0812d9a608aec"],
     "before": ["sha256:64bb5d8e0f1b017d"],
     "key": "const:SETTING_SECTIONS",
-    "ruling": "The owner's request of 19 Dec 2026 to gather the developer things under one Settings section (#3809): the `developer` section is titled \"Developer tools\"; ids and order unchanged."
+    "ruling": "The owner's request of 19 Dec 2026 to gather the developer things under one Settings section (#3809): the `developer` section is titled \"Developer tools\"; ids and order unchanged. Then the owner's decision of 21 Dec 2026 (Life's host is an always-on server by default; \"we should be able to put to sleep\"): the `mac` section becomes `host`, \"Your Mac\" (\"Your computer\" on Windows)."
   },
   {
     "after": null,

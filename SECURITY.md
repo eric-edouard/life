@@ -650,9 +650,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   by `visudo` before it is installed root-owned 0440). An agent running as him can therefore hold or lift sleep, no more;
   its `bun life settings never-sleep` and the setting's `typed` rule refuse it Life's own doors. A Mac kept awake with
   its lid closed in a bag can get hot: Life lifts never sleep at 10% battery or on a thermal warning, and holds it
-  again only on power or above 20%. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
+  again only on power or above 20%; a battery level it can't read counts as low. The guard (the watcher) runs only while
+  Life does: "Quit Life" lifts Life's own hold first, while an update's restart keeps it and matches it again at once.
+  After Sleep now no tick holds again until his own keyboard or mouse input, so a dark wake stays asleep. Drag-to-Trash leaves the rule and `SleepDisabled`: `bun life settings never-sleep
   revoke` removes both. Windows needs no rule: Life changes only his active plan's lid and sleep values and puts his
-  own back when he turns it off or uninstalls Life.
+  own back when he turns it off or uninstalls Life; a value it can't read holds nothing, so none is ever made up.
 - The connector's `save_owner_words_to_memory` appends his verbatim words to the memory. Only the owner's token may call it (an agent's is
   refused), but a page or message a chat client reads could steer it into calling it. The worst case is a wrong fact in
   the memory, undone by a correction.

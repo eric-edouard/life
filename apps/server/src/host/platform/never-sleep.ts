@@ -4,6 +4,7 @@
 
 import { join } from "node:path";
 
+import { iso, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone } from "../../core/refused";
@@ -62,7 +63,7 @@ export const isLeftAsleepOf = (
 ) =>
   sleptAt !== undefined &&
   idleSeconds !== null &&
-  idleSeconds * 1000 >= nowMs - Date.parse(sleptAt);
+  idleSeconds * 1000 > nowMs - Date.parse(sleptAt);
 
 /** One watcher tick: the OS made to match `neverSleepOf`. Returns the state it settled on. */
 export async function reconcileNeverSleep(
@@ -74,7 +75,7 @@ export async function reconcileNeverSleep(
     return state;
   }
   const kept = readKept();
-  if (isLeftAsleepOf(kept.sleptAt, now.idleSeconds, Date.now())) {
+  if (isLeftAsleepOf(kept.sleptAt, now.idleSeconds, realTime())) {
     return state;
   }
   if (state === "on") {
@@ -120,6 +121,6 @@ export async function sleepHostNow(power: HostPower = hostPlatform.power) {
       "Life couldn't lift never sleep, so the computer can't sleep now."
     );
   }
-  keep({ held: false, sleptAt: new Date().toISOString() });
+  keep({ held: false, sleptAt: iso(realTime()) });
   await power.sleepNow();
 }
