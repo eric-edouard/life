@@ -132,15 +132,24 @@ extension ServerClient {
         return try encode(Body(turns: Array(turns.prefix(OwnerVoiceCandidate.maxRequestTurns))))
     }
 
-    public func confirmOwnerVoice(jobId: String, turnIndex: Int) async throws -> OwnerVoiceConfirmation {
+    public func confirmOwnerVoice(
+        jobId: String, turnIndex: Int, start: Double, end: Double
+    ) async throws -> OwnerVoiceConfirmation {
         try Task.checkCancellation()
+        let data = try await send(
+            ownerVoiceConfirmRequest(),
+            body: try Self.encodeConfirmBody(jobId: jobId, turnIndex: turnIndex, start: start, end: end))
+        return try decode(OwnerVoiceConfirmation.self, data)
+    }
+
+    static func encodeConfirmBody(jobId: String, turnIndex: Int, start: Double, end: Double) throws -> Data {
         struct Body: Encodable, Sendable {
             let jobId: String
             let turnIndex: Int
+            let start: Double
+            let end: Double
         }
-        let data = try await send(
-            ownerVoiceConfirmRequest(), body: try Self.encode(Body(jobId: jobId, turnIndex: turnIndex)))
-        return try decode(OwnerVoiceConfirmation.self, data)
+        return try encode(Body(jobId: jobId, turnIndex: turnIndex, start: start, end: end))
     }
 
     public func readWakeSeeds() async throws -> WakeSeedStatus {

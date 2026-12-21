@@ -18,9 +18,9 @@ private struct ReadinessMissedWakeAdapter: MissedWakeTurnsSource {
 private let sampleCandidatesJSON = #"""
     {
       "candidates": [
-        {"jobId":"00000000-0000-4000-8000-000000000001","turnIndex":0,"start":1.2,"end":5.0,"day":"2026-12-20"},
-        {"jobId":"00000000-0000-4000-8000-000000000002","turnIndex":3,"start":2.0,"end":6.4,"day":"2026-12-19"},
-        {"jobId":"00000000-0000-4000-8000-000000000003","turnIndex":1,"start":0.5,"end":4.1,"day":"2026-12-18"}
+        {"jobId":"00000000-0000-4000-8000-000000000001","turnIndex":0,"start":1.2,"end":5.0,"day":"2026-12-20","words":[{"text":"Hey","start":1.2,"end":1.6},{"text":"Life,","start":1.6,"end":2.0},{"text":"call","start":2.2,"end":2.7},{"text":"Sam","start":2.7,"end":3.3}]},
+        {"jobId":"00000000-0000-4000-8000-000000000002","turnIndex":3,"start":2.0,"end":6.4,"day":"2026-12-19","words":[{"text":"Hey","start":2.0,"end":2.4},{"text":"Life,","start":2.4,"end":2.9},{"text":"what","start":3.0,"end":3.4},{"text":"time","start":3.4,"end":4.0}]},
+        {"jobId":"00000000-0000-4000-8000-000000000003","turnIndex":1,"start":0.5,"end":4.1,"day":"2026-12-18","words":[{"text":"Add","start":0.5,"end":0.9},{"text":"milk","start":0.9,"end":1.4}]}
       ]
     }
     """#

@@ -444,54 +444,65 @@ private struct OwnerVoiceSetup: View {
         let count = voiceStatus?.exemplars ?? 0
         let noun = count == 1 ? "sample" : "samples"
         let hasEnoughClips = candidates.count >= OwnerVoiceCandidate.minimumToOffer
-        Glyph(.wave).foregroundStyle(Palette.ai)
-        Text("Teach Life your voice")
-            .font(.onboardingTitle)
-            .accessibilityIdentifier("ownerVoice.thinTitle")
-        Text("Life has \(count) \(noun) of your voice. Add more so it recognizes your requests.")
-            .font(.onboardingLead)
-            .foregroundStyle(Palette.muted)
-        if checkingCandidates {
-            HStack(spacing: Metrics.Spacing.s) {
-                Spinner(size: .small)
-                Text("Checking recent requests…").font(.line).foregroundStyle(Palette.muted)
+        VStack(spacing: Metrics.Spacing.xl) {
+            VStack(spacing: Metrics.Spacing.m) {
+                Glyph(.wave).foregroundStyle(Palette.ai)
+                Text("Teach Life your voice")
+                    .font(.onboardingTitle)
+                    .accessibilityIdentifier("ownerVoice.thinTitle")
+                Text("Life has \(count) \(noun) of your voice. Add more so it recognizes your requests.")
+                    .font(.onboardingLead)
+                    .foregroundStyle(Palette.muted)
             }
-        }
-        if hasEnoughClips {
-            Button("Listen to your recent requests") {
-                openClipsSheet()
+            .padding(.top, Metrics.Spacing.s)
+
+            VStack(spacing: Metrics.Spacing.s) {
+                if checkingCandidates {
+                    HStack(spacing: Metrics.Spacing.s) {
+                        Spinner(size: .small)
+                        Text("Checking recent requests…").font(.line).foregroundStyle(Palette.muted)
+                    }
+                }
+                if hasEnoughClips {
+                    Button("Listen to your recent requests") {
+                        openClipsSheet()
+                    }
+                    .buttonStyle(.pill(.filled))
+                    .accessibilityIdentifier("ownerVoice.listenRequests")
+                }
+                if hasKnownPendant {
+                    Button("Add a sample from your pendant") {
+                        startAddingPendantSample()
+                    }
+                    .buttonStyle(.pill(hasEnoughClips ? .quiet : .filled))
+                    .accessibilityIdentifier("ownerVoice.addPendantSample")
+                }
+                if !checkingCandidates && !hasEnoughClips && !hasKnownPendant {
+                    Text("Life is still learning your voice. Confirm a request when it asks.")
+                        .font(.line).foregroundStyle(Palette.muted)
+                }
             }
-            .buttonStyle(.pill(.filled))
-            .accessibilityIdentifier("ownerVoice.listenRequests")
-        }
-        if hasKnownPendant {
-            Button("Add a sample from your pendant") {
-                startAddingPendantSample()
-            }
-            .buttonStyle(.pill(hasEnoughClips ? .quiet : .filled))
-            .accessibilityIdentifier("ownerVoice.addPendantSample")
-        }
-        if !checkingCandidates && !hasEnoughClips && !hasKnownPendant {
-            Text("Life is still learning your voice. Confirm a request when it asks.")
-                .font(.line).foregroundStyle(Palette.muted)
-        }
-        if hasKnownPendant {
-            if feedbackEnabled {
-                Text("Instant feedback is on").font(.heading)
-                notificationCard
-                liveWakeCard
-                Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
-                practice
+
+            if hasKnownPendant {
+                VStack(spacing: Metrics.Spacing.m) {
+                    if feedbackEnabled {
+                        Text("Instant feedback is on")
+                            .font(.heading)
+                            .foregroundStyle(Palette.muted)
+                        notificationCard
+                        liveWakeCard
+                        practice
+                    } else {
+                        if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
+                        Button("Enable instant feedback") {
+                            startEnableFeedback()
+                        }.buttonStyle(.pill(.quiet))
+                    }
+                }
+                .padding(.top, Metrics.Spacing.s)
             } else {
-                if let note { Text(note).font(.line).foregroundStyle(Palette.muted) }
-                Button("Enable instant feedback") {
-                    startEnableFeedback()
-                }.buttonStyle(.pill(.quiet))
-                Button("Done") { dismiss() }.buttonStyle(.pill(.quiet))
+                practice
             }
-        } else {
-            Button("Done") { dismiss() }.buttonStyle(.pill(hasEnoughClips ? .quiet : .filled))
-            practice
         }
     }
 
@@ -505,7 +516,8 @@ private struct OwnerVoiceSetup: View {
                     clips: clips,
                     initialExemplars: initial,
                     confirm: { clip in
-                        try await client.confirmOwnerVoice(jobId: clip.jobId, turnIndex: clip.turnIndex)
+                        try await client.confirmOwnerVoice(
+                            jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
                     },
                     readStatus: {
                         try await client.readOwnerVoice()

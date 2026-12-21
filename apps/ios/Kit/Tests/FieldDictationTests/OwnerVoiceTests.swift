@@ -85,10 +85,12 @@ import Testing
     #expect(throws: ServerClient.ClientError.notPaired) { try ServerClient.unpaired.ownerVoiceConfirmRequest() }
 }
 
-@Test func candidatesAndReadinessTurnsDecodingMatchLane1AndLane2Contracts() async throws {
-    // Lane 1 OpenAPI: `{ "candidates": [{ jobId, turnIndex, start, end, day }] }`, capped at 8.
+@Test func candidatesAndReadinessTurnsDecodingFilterWordlessClipsAndMatchContracts() async throws {
+    // Lane 1 clean-clips contract: `{ "candidates": [{ jobId, turnIndex, start, end, day, words: [{ text, start, end }] }] }`, capped at 8.
+    let sampleWords =
+        #"[{"text":"Hey","start":1.0,"end":1.4},{"text":"Life,","start":1.4,"end":1.8},{"text":"remind","start":2.0,"end":2.5},{"text":"me","start":2.5,"end":2.9}]"#
     let items = (0..<10).map { i in
-        #"{"jobId":"00000000-0000-4000-8000-00000000000\#(i)","turnIndex":\#(i),"start":1.0,"end":5.5,"day":"2026-12-20"}"#
+        #"{"jobId":"00000000-0000-4000-8000-00000000000\#(i)","turnIndex":\#(i),"start":1.0,"end":5.5,"day":"2026-12-20","words":\#(sampleWords)}"#
     }.joined(separator: ",")
     let wrapped = try OwnerVoiceCandidatesReply.decode(Data(#"{"candidates":[\#(items)]}"#.utf8))
     #expect(wrapped.count == 8)
@@ -97,6 +99,25 @@ import Testing
     #expect(wrapped[0].start == 1.0)
     #expect(wrapped[0].end == 5.5)
     #expect(wrapped[0].day == "2026-12-20")
+    #expect(wrapped[0].words.count == 4)
+
+    // Words convert into valid TimedWords tuples (`[startMs, endMs, utf16Length]`) covering the whole joined text.
+    let readAlong = try #require(wrapped[0].readAlong)
+    #expect(readAlong.text == "Hey Life, remind me")
+    #expect(readAlong.timedWords == [[0, 400, 3], [400, 800, 6], [1_000, 1_500, 7], [1_500, 1_900, 3]])
+    #expect(readAlong.timedWords.reduce(0) { $0 + Int($1[2]) } == readAlong.text.utf16.count)
+
+    // Without words (missing `words`, empty `words`, or whitespace-only words), clips are dropped: never fall back to a bare play button.
+    let wordlessJSON = #"""
+        {
+          "candidates": [
+            {"jobId":"00000000-0000-4000-8000-000000000001","turnIndex":0,"start":1.0,"end":5.0,"day":"2026-12-20"},
+            {"jobId":"00000000-0000-4000-8000-000000000002","turnIndex":1,"start":1.0,"end":5.0,"day":"2026-12-20","words":[]},
+            {"jobId":"00000000-0000-4000-8000-000000000003","turnIndex":2,"start":1.0,"end":5.0,"day":"2026-12-20","words":[{"text":"  ","start":1.0,"end":2.0}]}
+          ]
+        }
+        """#
+    #expect(try OwnerVoiceCandidatesReply.decode(Data(wordlessJSON.utf8)).isEmpty)
 
     // Older host omitting `candidates` decodes cleanly to empty, hiding the flow.
     let olderEmpty = try OwnerVoiceCandidatesReply.decode(Data("{}".utf8))
@@ -108,6 +129,21 @@ import Testing
     struct DecodedBody: Decodable { let turns: [OwnerVoiceTurnInput] }
     let decodedBody = try JSONDecoder().decode(DecodedBody.self, from: encodedBody)
     #expect(decodedBody.turns.count == 500)
+
+    // Confirm request body passes the trimmed `{ jobId, turnIndex, start, end }` range back.
+    let encodedConfirm = try ServerClient.encodeConfirmBody(
+        jobId: "00000000-0000-4000-8000-000000000001", turnIndex: 2, start: 1.5, end: 5.25)
+    struct DecodedConfirmBody: Decodable {
+        let jobId: String
+        let turnIndex: Int
+        let start: Double
+        let end: Double
+    }
+    let decodedConfirm = try JSONDecoder().decode(DecodedConfirmBody.self, from: encodedConfirm)
+    #expect(decodedConfirm.jobId == "00000000-0000-4000-8000-000000000001")
+    #expect(decodedConfirm.turnIndex == 2)
+    #expect(decodedConfirm.start == 1.5)
+    #expect(decodedConfirm.end == 5.25)
 
     // Lane 2 `read_hey_life_readiness` JSON shape: `{ observedAt, missedWakeTurns, wakes, provider, voiceServerReachable }`.
     let readinessJSON = #"""
@@ -135,43 +171,45 @@ import Testing
     #expect(try await fake.readMissedWakeTurns() == turns)
 }
 
-@Test func confirmDecodingAndRefusalReasonsMatchAllLane1OpenAPIEnumValues() throws {
+@Test func confirmDecodingPreservesStateAndReasonForLogs() throws {
     let added = try JSONDecoder().decode(
         OwnerVoiceConfirmation.self, from: Data(#"{"state":"added","reason":null}"#.utf8))
     #expect(added.state == .added)
     #expect(added.reason == nil)
 
-    let refused = try JSONDecoder().decode(
-        OwnerVoiceConfirmation.self, from: Data(#"{"state":"refused","reason":"too_recent"}"#.utf8))
-    #expect(refused.state == .refused)
-    #expect(refused.plainReason.contains("too recent"))
-
-    // Every reason enum value from lane 1 OpenAPI `OwnerVoiceConfirm` plus lane 2's `someone_else`.
-    let openAPIReasons = [
+    for code in [
         "too_short", "overlap", "media", "quiet", "no_audio",
         "too_recent", "answered", "someone_else", "model_unavailable", "identity_unavailable",
-    ]
-    let fallback = OwnerVoiceConfirmation.plainWords(for: nil)
-    var seen = Set<String>()
-    for code in openAPIReasons {
-        let plain = OwnerVoiceConfirmation.plainWords(for: code)
-        #expect(!plain.isEmpty)
-        #expect(plain != fallback, "Expected dedicated plain wording for \(code)")
-        #expect(seen.insert(plain).inserted, "Expected distinct plain wording for \(code)")
-        #expect(!plain.contains("—"))
-        #expect(!plain.contains("–"))
-        #expect(!plain.contains("%"))
-        #expect(!plain.lowercased().contains("sorry"))
+    ] {
+        let refused = try JSONDecoder().decode(
+            OwnerVoiceConfirmation.self, from: Data(#"{"state":"refused","reason":"\#(code)"}"#.utf8))
+        #expect(refused.state == .refused)
+        #expect(refused.reason == code)
     }
-    #expect(OwnerVoiceConfirmation.plainWords(for: "unrecognized_code") == fallback)
 }
 
-@Test func clipSessionStateMachineHandlesMeNotMeSkipRefusalAndFinalReread() throws {
+@Test func clipSessionSkipsRefusalsSilentlyFiltersWordlessClipsAndRereadsEndState() throws {
+    let words: [OwnerVoiceCandidate.Word] = [
+        .init(text: "Hey", start: 0.0, end: 0.4),
+        .init(text: "Life", start: 0.4, end: 0.9),
+        .init(text: "check", start: 1.0, end: 1.5),
+    ]
     let clips = (0..<5).map { i in
         OwnerVoiceCandidate(
-            jobId: "00000000-0000-4000-8000-00000000000\(i)", turnIndex: i, start: 0, end: 4.0, day: "2026-12-20")
+            jobId: "00000000-0000-4000-8000-00000000000\(i)", turnIndex: i, start: 0, end: 4.0, day: "2026-12-20",
+            words: words)
     }
-    var session = OwnerVoiceClipSession(clips: clips, initialExemplars: 1)
+
+    // Wordless clips passed directly into the session are dropped; never shown.
+    let wordless = OwnerVoiceCandidate(
+        jobId: "00000000-0000-4000-8000-000000000099", turnIndex: 0, start: 0, end: 4.0, day: "2026-12-20", words: [])
+    let emptySession = OwnerVoiceClipSession(clips: [wordless], initialExemplars: 1)
+    #expect(emptySession.clips.isEmpty)
+    #expect(emptySession.currentClip == nil)
+    #expect(emptySession.phase == .finished)
+
+    var session = OwnerVoiceClipSession(clips: clips + [wordless], initialExemplars: 1)
+    #expect(session.clips.count == 5)
     #expect(session.phase == .clip)
     #expect(session.currentClip == clips[0])
     #expect(session.progressLabel == "Clip 1 of 5")
@@ -197,18 +235,11 @@ import Testing
     #expect(session.confirmedCount == 1)
     #expect(session.currentClip == clips[3])
 
-    // Clip 3: "Me" -> server refuses -> stays on refusal until Next.
+    // Clip 3: "Me" -> server refuses (race) -> skips silently to clip 4 without counting or showing an error screen.
     let fourth = session.beginConfirm()
     #expect(fourth == clips[3])
     session.finishConfirm(OwnerVoiceConfirmation(state: .refused, reason: "overlap"))
-    guard case .refused(let reason) = session.phase else {
-        Issue.record("Expected refused phase")
-        return
-    }
-    #expect(reason.contains("More than one voice"))
     #expect(session.confirmedCount == 1)
-    #expect(session.hasMoreClips)
-    session.advanceAfterRefusal()
     #expect(session.phase == .clip)
     #expect(session.currentClip == clips[4])
 
@@ -257,13 +288,17 @@ import Testing
     #expect(offlineEnd.isStillLearning)
     #expect(offlineEnd.endDetail == "Life is still learning your voice. Confirm a request when it asks.")
 
-    // Skipping all clips with 0 confirmations goes straight to `.finished` without `.finishing`.
-    var allSkipped = OwnerVoiceClipSession(clips: Array(clips.prefix(2)), initialExemplars: 1)
-    allSkipped.skip()
-    allSkipped.markNotMe()
-    #expect(allSkipped.phase == .finished)
-    #expect(allSkipped.totalExemplars == 1)
-    #expect(allSkipped.endHeadline == "Life now has 1 sample of your voice.")
+    // Request failure during confirm skips silently without counting; 0 confirmations goes straight to `.finished`.
+    var failedConfirm = OwnerVoiceClipSession(clips: Array(clips.prefix(2)), initialExemplars: 1)
+    let failedClip = failedConfirm.beginConfirm()
+    #expect(failedClip == clips[0])
+    failedConfirm.skipAfterFailure()
+    #expect(failedConfirm.confirmedCount == 0)
+    #expect(failedConfirm.currentClip == clips[1])
+    failedConfirm.markNotMe()
+    #expect(failedConfirm.phase == .finished)
+    #expect(failedConfirm.totalExemplars == 1)
+    #expect(failedConfirm.endHeadline == "Life now has 1 sample of your voice.")
 }
 
 @Test func wakeSeedRequiresASeparateBoundedSaveOnThePairedComputer() throws {

@@ -13,8 +13,9 @@ struct OwnerVoiceClipsPresentation {
     let onFinished: @MainActor (Int?) -> Void
 }
 
-/// Walks through up to 8 clips of recent missed requests so the owner can confirm their own voice.
-/// Reuses `ReadAlong` (the "Who's this?" clip player) with autoplay enabled per clip.
+/// Walks through up to 8 pre-validated clean clips so the owner can confirm their voice.
+/// Reuses `ReadAlong(isVoiceCard: true)` and global `PlaybackStore`, matching the "Who's this?" voice cards.
+/// Refused or failed confirmations skip silently to the next clip; no error states surface in the flow.
 struct OwnerVoiceClipsSheet: View {
     let presentation: OwnerVoiceClipsPresentation
     let close: () -> Void
@@ -41,42 +42,52 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     var body: some View {
-        content
-            .sheetScroll {
-                SheetHeader(title: headerTitle) { finishAndClose() }
-            } buttons: {
-                buttons
-            }
-            .readingWidth()
-            .background(Palette.sheet)
-            .presentationBackground(Palette.sheet)
-            .accessibilityIdentifier("ownerVoice.clipsSheet")
-            .task(id: session.phase == .finishing) {
-                guard session.phase == .finishing else { return }
-                let latest = try? await presentation.readStatus()
-                guard !Task.isCancelled else { return }
-                Motion.animate(Motion.standard) { session.applyFinalStatus(latest) }
-            }
-            .onDisappear {
-                confirmTask?.cancel()
-                confirmTask = nil
-                playback.stop()
-                reportFinishedIfNeeded()
-            }
-    }
-
-    private var headerTitle: String? {
-        switch session.phase {
-        case .finishing, .finished: nil
-        case .clip, .confirming, .refused: "Is this you?"
+        ScrollView {
+            stage
+                .padding(.horizontal, Metrics.gutter)
+                .padding(.vertical, Metrics.Spacing.l)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .containerRelativeFrame(.vertical, alignment: .center)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .sheetBars {
+            topBar
+        } buttons: {
+            buttons
+        }
+        .readingWidth()
+        .background(Palette.sheet)
+        .presentationBackground(Palette.sheet)
+        .accessibilityIdentifier("ownerVoice.clipsSheet")
+        .task(id: session.phase == .finishing) {
+            guard session.phase == .finishing else { return }
+            let latest = try? await presentation.readStatus()
+            guard !Task.isCancelled else { return }
+            Motion.animate(Motion.standard) { session.applyFinalStatus(latest) }
+        }
+        .onDisappear {
+            confirmTask?.cancel()
+            confirmTask = nil
+            playback.stop()
+            reportFinishedIfNeeded()
         }
     }
 
-    @ViewBuilder private var content: some View {
+    private var topBar: some View {
+        SheetHeader(
+            title: session.phase == .clip || session.phase == .confirming ? session.progressLabel : nil,
+            color: Palette.muted,
+            font: .metaStrong
+        ) {
+            finishAndClose()
+        }
+    }
+
+    @ViewBuilder private var stage: some View {
         switch session.phase {
-        case .clip, .confirming, .refused:
-            if let clip = session.currentClip {
-                clipContent(clip)
+        case .clip, .confirming:
+            if let clip = session.currentClip, let source = readAlongSource(for: clip) {
+                clipStage(clip, source: source)
                     .id(clip.id)
                     .appears(Motion.nextStep)
             }
@@ -88,54 +99,43 @@ struct OwnerVoiceClipsSheet: View {
                     .foregroundStyle(Palette.muted)
             }
             .frame(maxWidth: .infinity)
-            .padding(.vertical, Metrics.Spacing.xxl)
         case .finished:
-            endContent
+            endStage
                 .appears(Motion.nextStep)
         }
     }
 
-    private func clipContent(_ clip: OwnerVoiceCandidate) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            Text(metadataLine(for: clip))
-                .font(.line)
-                .foregroundStyle(Palette.muted)
-                .accessibilityIdentifier("ownerVoice.clips.meta")
+    private func clipStage(_ clip: OwnerVoiceCandidate, source: ReadAlongSource) -> some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                Text("Is this you?")
+                    .font(.profileName)
+                    .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                let heard = heardLine(for: clip)
+                if !heard.isEmpty {
+                    Text(heard)
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .accessibilityIdentifier("ownerVoice.clips.meta")
+                }
+            }
 
             ReadAlong(
-                source: readAlongSource(for: clip),
+                source: source,
                 isDimmedBeforePlay: false,
                 isVoiceCard: true,
-                autoplays: autoplays,
-                audioOnlyLabel: durationLabel(for: clip)
+                autoplays: autoplays
             )
             .id(clip.id)
             .padding(Metrics.Spacing.l)
             .frame(maxWidth: .infinity, alignment: .leading)
             .card(Palette.tint)
             .accessibilityIdentifier("ownerVoice.clips.player")
-
-            if case .refused(let reason) = session.phase {
-                HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-                    Glyph(.alert)
-                        .foregroundStyle(Palette.flag)
-                        .accessibilityHidden(true)
-                    Text(reason)
-                        .font(.line)
-                        .foregroundStyle(Palette.fg)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(Metrics.Spacing.l)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .card(Palette.tile)
-                .accessibilityIdentifier("ownerVoice.clips.refusal")
-                .appears(Motion.fade)
-            }
         }
-        .motion(Motion.standard, value: session.phase)
     }
 
-    private var endContent: some View {
+    private var endStage: some View {
         let isReady = (session.totalExemplars ?? 0) >= OwnerVoiceStatus.readyExemplars
         return VStack(spacing: Metrics.Spacing.l) {
             Glyph(isReady ? .tick : .wave)
@@ -156,7 +156,6 @@ struct OwnerVoiceClipsSheet: View {
         }
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
-        .padding(.vertical, Metrics.Spacing.xl)
     }
 
     @ViewBuilder private var buttons: some View {
@@ -167,31 +166,24 @@ struct OwnerVoiceClipsSheet: View {
                 Button("Me") { confirmCurrent() }
                     .buttonStyle(.pill(.filled, size: .large, isBusy: isConfirming))
                     .accessibilityIdentifier("ownerVoice.clips.me")
-                HStack(spacing: Metrics.Spacing.s) {
-                    Button("Not me") {
-                        playback.stop()
-                        Motion.animate(Motion.standard) { session.markNotMe() }
-                    }
-                    .buttonStyle(.pill(.quiet, size: .row))
-                    .disabled(isConfirming)
-                    .accessibilityIdentifier("ownerVoice.clips.notMe")
-
-                    Button("Skip") {
-                        playback.stop()
-                        Motion.animate(Motion.standard) { session.skip() }
-                    }
-                    .buttonStyle(.pill(.quiet, size: .row))
-                    .disabled(isConfirming)
-                    .accessibilityIdentifier("ownerVoice.clips.skip")
+                Button("Not me") {
+                    playback.stop()
+                    Motion.animate(Motion.standard) { session.markNotMe() }
                 }
+                .buttonStyle(.pill(.quiet, size: .large))
+                .disabled(isConfirming)
+                .accessibilityIdentifier("ownerVoice.clips.notMe")
+                Button("Skip") {
+                    playback.stop()
+                    Motion.animate(Motion.standard) { session.skip() }
+                }
+                .font(.lineStrong)
+                .foregroundStyle(Palette.muted)
+                .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
+                .contentShape(.rect)
+                .disabled(isConfirming)
+                .accessibilityIdentifier("ownerVoice.clips.skip")
             }
-        case .refused:
-            Button(session.hasMoreClips ? "Next clip" : "Done") {
-                playback.stop()
-                Motion.animate(Motion.standard) { session.advanceAfterRefusal() }
-            }
-            .buttonStyle(.pill(.filled, size: .large))
-            .accessibilityIdentifier("ownerVoice.clips.next")
         case .finishing:
             EmptyView()
         case .finished:
@@ -214,9 +206,7 @@ struct OwnerVoiceClipsSheet: View {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                Motion.animate(Motion.standard) {
-                    session.failConfirm("Couldn’t confirm this clip right now. Try again in a moment.")
-                }
+                Motion.animate(Motion.standard) { session.skipAfterFailure() }
             }
         }
     }
@@ -235,25 +225,18 @@ struct OwnerVoiceClipsSheet: View {
         presentation.onFinished(session.totalExemplars)
     }
 
-    private func readAlongSource(for clip: OwnerVoiceCandidate) -> ReadAlongSource {
-        ReadAlongSource(
+    private func readAlongSource(for clip: OwnerVoiceCandidate) -> ReadAlongSource? {
+        guard let timed = clip.readAlong else { return nil }
+        return ReadAlongSource(
             audio: clip.jobUUID.map { .clip($0, from: clip.start, to: clip.end) },
-            text: clip.text ?? "",
-            words: clip.words
+            text: timed.text,
+            words: timed.timedWords
         )
     }
 
-    private func durationLabel(for clip: OwnerVoiceCandidate) -> String {
-        let seconds = Int(clip.duration.rounded())
-        return seconds > 0 ? "Listen to clip · \(seconds) s" : "Listen to clip"
-    }
-
-    private func metadataLine(for clip: OwnerVoiceCandidate) -> String {
-        var parts: [String] = []
-        if let progress = session.progressLabel { parts.append(progress) }
-        let formattedDay = Self.formatDay(clip.day)
-        if !formattedDay.isEmpty { parts.append(formattedDay) }
-        return parts.joined(separator: " · ")
+    private func heardLine(for clip: OwnerVoiceCandidate) -> String {
+        let day = Self.formatDay(clip.day)
+        return day.isEmpty ? "" : "Heard \(day)"
     }
 
     private static func formatDay(_ raw: String) -> String {
