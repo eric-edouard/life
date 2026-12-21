@@ -102,6 +102,20 @@ function notStartedOf(
     : undefined;
 }
 
+function registerRoleAgent(
+  agentService: AgentService,
+  role: AgentRole | "worker",
+  brief: string | undefined,
+  runtime: string
+): string {
+  return register(
+    agentService,
+    role === "worker"
+      ? { brief: brief ?? readWorkerBrief(), runtime }
+      : { brief: brief ?? "", role, runtime }
+  );
+}
+
 /**
  * Where work for `role` (or the default worker when `"worker"`) goes now (in the caller's transaction): its agent's
  * own open assignment (no anchors; or a fresh one when `separate` is set on an existing agent), one opened for an
@@ -122,29 +136,28 @@ export function roleAssignmentOf(
     return { why: `the ${role} agent ${a.id} is stopped` };
   }
   const runtime = runtimeOf(role === "worker" ? {} : { role });
-  if (!a && (blocked || isFull(db) || !runtime)) {
+  if (!a) {
+    if (blocked) {
+      return { why: blocked };
+    }
+    if (!runtime) {
+      return { why: NO_AGENT_CHOICE };
+    }
+    if (isFull(db)) {
+      return { why: "the agent service keeps 50 agents active at most" };
+    }
+    const id = registerRoleAgent(agentService, role, brief, runtime);
     return {
-      why:
-        blocked ??
-        (runtime
-          ? "the agent service keeps 50 agents active at most"
-          : NO_AGENT_CHOICE),
+      assignment:
+        ownAssignmentOf(db, id) ??
+        openAssignment(agentService, id, { openedBy: "owner" }),
     };
   }
-  const id =
-    a?.id ??
-    register(
-      agentService,
-      role === "worker"
-        ? { brief: brief ?? readWorkerBrief(), runtime: runtime ?? "" }
-        : { brief: brief ?? "", role, runtime: runtime ?? "" }
-    );
   return {
-    assignment:
-      separate && a
-        ? openAssignment(agentService, id, { openedBy: "owner" })
-        : (ownAssignmentOf(db, id) ??
-          openAssignment(agentService, id, { openedBy: "owner" })),
+    assignment: separate
+      ? openAssignment(agentService, a.id, { openedBy: "owner" })
+      : (ownAssignmentOf(db, a.id) ??
+        openAssignment(agentService, a.id, { openedBy: "owner" })),
   };
 }
 

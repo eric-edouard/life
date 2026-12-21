@@ -328,6 +328,78 @@ const handedEventsOf = (
 ): readonly SelectedEvent[] =>
   context.mode === "wake" ? context.selectedEvents : [];
 
+async function settleOutOfScopeTurn(
+  agentService: AgentService,
+  options: RunAgentTurnOptions,
+  turn: number,
+  held: ReturnType<typeof assignmentOf>,
+  scope: readonly string[],
+  outOfScope: string
+): Promise<RunAgentTurnResult> {
+  const { db } = agentService;
+  log("agent-service.turn", {
+    agent: options.agent.id,
+    assignment: options.assignmentId,
+    what: "scope.refused",
+    why: outOfScope,
+  });
+  if (scope.includes(UNREADABLE_SCOPE)) {
+    rollbackUnstartedTurn(db, turn);
+    return { kind: "refused", reason: "cancelled", why: outOfScope };
+  }
+  const settled = await settleWith(agentService, options.context, turn, {
+    end: { ok: false, why: outOfScope },
+  });
+  if (
+    (options.move === undefined ||
+      options.move === null ||
+      options.move === "") &&
+    held !== null
+  ) {
+    runAgentServiceTransaction(db, () => {
+      deliverHandedWork(db, held.id, {
+        isFailure: true,
+        refs: [],
+        text: `Not done: ${outOfScope}.`,
+      });
+      closeOpenAssignment(db, held.id, {
+        outcome: null,
+        whyNotStarted: outOfScope,
+      });
+    });
+    await clearEndedAssignmentWork(agentService, held);
+  }
+  return settled;
+}
+
+async function handleTurnError(
+  agentService: AgentService,
+  options: RunAgentTurnOptions,
+  turn: number,
+  error: unknown
+): Promise<RunAgentTurnResult> {
+  if (error instanceof SessionLive || error instanceof PrePromptCancelled) {
+    rollbackUnstartedTurn(agentService.db, turn);
+    return {
+      kind: "refused",
+      reason: error instanceof SessionLive ? "session_live" : "cancelled",
+      why: error.message || "cancelled",
+    };
+  }
+  if (options.context.mode === "wake") {
+    log("agent-service.runtime", {
+      agent: options.agent.id,
+      ...errorOf(error),
+      ok: false,
+      what: "wake",
+    });
+  }
+  return await settleWith(agentService, options.context, turn, {
+    end: { ok: false, why: errorOf(error).error },
+    isOwnFailure: true,
+  });
+}
+
 /**
  * Runs one agent turn through the one lifecycle: claim (its context's extras in the same transaction) → dispatch →
  * record a fresh session → watch (a wake) or await (an ask) → settle once. Proven pre-prompt refusals (`SessionLive`,
@@ -392,41 +464,14 @@ export async function runAgentTurn(
     // where that ask came from. A matter unreadable now proves no scope: the claim rolls back and the wake stays due.
     const outOfScope = scopeRefusalOf(scope, options.agent.runtime);
     if (outOfScope !== undefined) {
-      log("agent-service.turn", {
-        agent: options.agent.id,
-        assignment: options.assignmentId,
-        what: "scope.refused",
-        why: outOfScope,
-      });
-    }
-    if (outOfScope !== undefined && scope.includes(UNREADABLE_SCOPE)) {
-      rollbackUnstartedTurn(db, turn);
-      return { kind: "refused", reason: "cancelled", why: outOfScope };
-    }
-    if (outOfScope !== undefined) {
-      const settled = await settleWith(agentService, context, turn, {
-        end: { ok: false, why: outOfScope },
-      });
-      if (
-        (options.move === undefined ||
-          options.move === null ||
-          options.move === "") &&
-        held !== null
-      ) {
-        runAgentServiceTransaction(db, () => {
-          deliverHandedWork(db, held.id, {
-            isFailure: true,
-            refs: [],
-            text: `Not done: ${outOfScope}.`,
-          });
-          closeOpenAssignment(db, held.id, {
-            outcome: null,
-            whyNotStarted: outOfScope,
-          });
-        });
-        await clearEndedAssignmentWork(agentService, held);
-      }
-      return settled;
+      return await settleOutOfScopeTurn(
+        agentService,
+        options,
+        turn,
+        held,
+        scope,
+        outOfScope
+      );
     }
     const events =
       context.mode === "wake"
@@ -442,26 +487,7 @@ export async function runAgentTurn(
       dispatched,
     });
   } catch (error) {
-    if (error instanceof SessionLive || error instanceof PrePromptCancelled) {
-      rollbackUnstartedTurn(db, turn);
-      return {
-        kind: "refused",
-        reason: error instanceof SessionLive ? "session_live" : "cancelled",
-        why: error.message || "cancelled",
-      };
-    }
-    if (context.mode === "wake") {
-      log("agent-service.runtime", {
-        agent: options.agent.id,
-        ...errorOf(error),
-        ok: false,
-        what: "wake",
-      });
-    }
-    return await settleWith(agentService, context, turn, {
-      end: { ok: false, why: errorOf(error).error },
-      isOwnFailure: true,
-    });
+    return await handleTurnError(agentService, options, turn, error);
   } finally {
     options.signal?.removeEventListener("abort", onExternalAbort);
   }
