@@ -25,11 +25,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// The ask every surface shows: the newest.
     public var shown: HeyLifeState? { asks.last }
 
-    /// A wake this phone posted. Inside the newest ask's join gap (Life would join that speech) it extends that ask;
-    /// otherwise it starts a new one.
+    /// A wake this phone posted. Inside the newest ask's join gap (Life would join that speech) it extends that ask,
+    /// unless his tap already sent it (that ask is done); otherwise it starts a new one, with its own bubble.
     public mutating func heard(_ wake: HeyLifeState.Wake, joinGap: TimeInterval) {
         let joinsUntil = wake.end.addingTimeInterval(joinGap)
-        if var last = asks.last, last.isBeforeEntry, wake.start <= last.joinsUntil {
+        if var last = asks.last, last.isBeforeEntry, last.sent == nil, wake.start <= last.joinsUntil {
             if !last.wakes.contains(where: { Self.isSame($0.start, wake.start) }) { last.wakes.append(wake) }
             last.joinsUntil = min(max(last.joinsUntil, joinsUntil), last.listensUntilAtMost)
             last.phase = .listening
@@ -52,6 +52,15 @@ public struct HeyLifeAsks: Equatable, Sendable {
             let next = Self.phase(of: entry)
             if Self.rank(next) >= Self.rank(asks[index].phase) { asks[index].phase = next }
         }
+    }
+
+    /// Life refused his tap on the wake that started at `wakeStart` because entry `entry` already has it (its spoken
+    /// ask, or an earlier tap): the ask follows that entry, as its reads will say, so the Live Activity does too.
+    public mutating func answering(entry: Int, wakeStart: Date) {
+        guard let index = asks.lastIndex(where: { $0.wakes.contains { Self.isSame($0.start, wakeStart) } }),
+            Self.rank(asks[index].phase) < Self.rank(.answering(entry: entry, step: nil))
+        else { return }
+        asks[index].phase = .answering(entry: entry, step: nil)
     }
 
     /// How far along a phase is: before any entry, under way, then the entry's outcome.

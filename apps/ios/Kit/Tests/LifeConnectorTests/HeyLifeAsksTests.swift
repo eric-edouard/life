@@ -340,6 +340,13 @@ private func entry(
     #expect(asks.shown?.phase == .transcribing)
     #expect(asks.shown?.isHearing(at: t0.addingTimeInterval(8)) == false, "no live level or words, no second end")
     #expect(HeyLifePresentation(try #require(asks.shown)).title == "Life is answering")
+    // A new "Hey Life" inside the gap is a new ask with its own Listening bubble, never the tapped one again.
+    asks.heard(wake(9), joinGap: 15)
+    let next = try #require(asks.shown)
+    #expect(next.id != ask)
+    #expect(next.phase == .listening)
+    #expect(next.sent == nil)
+    #expect(asks.asks.first { $0.id == ask } == tapped)
 }
 
 @Test func histapSendsTheLiveWordsHeSeesAndEverySurfaceSaysLifeIsAnsweringAtOnce() throws {

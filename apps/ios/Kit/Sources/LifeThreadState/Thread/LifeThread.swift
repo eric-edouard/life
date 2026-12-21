@@ -1038,9 +1038,11 @@ public final class LifeThread {
             // Already received. The network observer resumes this row with its original key.
             answer.connection = .offline
         case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
-        case .success(.error(_, _?, .wakeAlreadyAsked)) where e.wakeStart != nil:
-            // Life already has this wake (its spoken ask, or an earlier tap): that entry's own row shows it.
+        case .success(.error(_, let number?, .wakeAlreadyAsked)) where e.wakeStart != nil:
+            // Life already has this wake (its spoken ask, or an earlier tap): that entry's own row shows it, and his
+            // ask follows that entry on every surface.
             pending.removeAll { $0.id == id }
+            if let wake = e.wakeStart { heyLife.answering(entry: number, wakeStart: wake) }
         case .success(.error(let what, let number, let code)):
             update(id) { ($0.phase, $0.why, $0.code, $0.entry) = (wasStopped ? .stopped : .failed, what, code, number) }
         case .failure(let failure):

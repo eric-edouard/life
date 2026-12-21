@@ -391,6 +391,8 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(thread.sendHeyLifeWords(screen: MainSessionScreen()) != nil)
     try await until { life.askedRequests.withLock { !$0.isEmpty } }
     try await until { thread.entries.isEmpty }
+    // His ask follows the entry Life already has, so the Live Activity does too.
+    #expect(thread.heyLife.shown?.phase == .answering(entry: 4, step: nil))
 }
 
 @MainActor @Test func anotherErrorNamingAnEntryKeepsTheTappedRowWithItsLine() async throws {
