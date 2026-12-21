@@ -99,7 +99,7 @@ function audioToCut(db: Db, jobId: string) {
     row === undefined ||
     row.objectKey === null ||
     row.objectKey === "" ||
-    (row.cutAt !== null && row.cutAt !== "")
+    row.cutAt !== null
   ) {
     return null;
   }
@@ -147,9 +147,9 @@ export function excerptSampler(
     const ready = await early.get(jobId);
     early.delete(jobId);
     const missing = ranges.filter(
-      (r) => ready === undefined || !ready.has(rangeKey(r))
+      (r) => ready === undefined || ready === null || !ready.has(rangeKey(r))
     );
-    if (ready !== undefined && isHeld()) {
+    if (ready !== undefined && ready !== null && isHeld()) {
       return null;
     }
     const result =
