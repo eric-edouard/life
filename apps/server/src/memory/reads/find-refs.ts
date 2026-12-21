@@ -470,9 +470,13 @@ export function contextProblemOf(context: string, reads: SharedReads) {
   );
 }
 
-/** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), its needs' (a QR's message), and live payment provenance; none when all pass. */
+/** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), its needs' (a QR's message), its `visual.refs`, and live payment provenance; none when all pass. */
 export async function readRequestRefsProblem(
-  ask: PaymentEvidenceCard & { context: string; needs?: RequestNeed[] },
+  ask: PaymentEvidenceCard & {
+    context: string;
+    needs?: RequestNeed[];
+    visual?: { refs?: readonly string[] };
+  },
   reads: SharedReads,
   { typed }: { typed?: true } = {}
 ) {
@@ -483,6 +487,14 @@ export async function readRequestRefsProblem(
       reads,
       (ref) => `the qr need's \`ref\` ${ref}`,
       "a QR's `ref`"
+    )) ??
+    (await readRefsProblem(
+      (ask.visual?.refs ?? []).map((r) =>
+        r.startsWith("life:") ? r.slice(5) : r
+      ),
+      reads,
+      (id) => `the visual's \`refs\` entry life:${id}`,
+      "a visual's `refs` entry"
     )) ??
     (typed ? undefined : readPaymentEvidenceProblem(ask))
   );

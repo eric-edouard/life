@@ -442,3 +442,35 @@ import Testing
         #expect(delegate.links == ["matter_aaaaaaaaaaaa"])
     }
 #endif
+
+@Test internal func lossyVisualDecodesValidMalformedOversizedAndNormalizesRefs() throws {
+    struct Envelope: Decodable {
+        @LifeBlock.LossyVisual var visual: LifeBlock.Visual?
+    }
+
+    let valid = try JSONDecoder().decode(
+        Envelope.self,
+        from: Data(
+            """
+            {"visual":{"html":"<div class='card'>€600</div>","fallback":"€600","refs":["life:matter_aaaaaaaaaaaa","msg:whatsapp|1"]}}
+            """.utf8)
+    )
+    #expect(valid.visual?.html == "<div class='card'>€600</div>")
+    #expect(valid.visual?.fallback == "€600")
+    #expect(valid.visual?.refs == ["matter_aaaaaaaaaaaa", "msg:whatsapp|1"])
+
+    let absent = try JSONDecoder().decode(Envelope.self, from: Data("{}".utf8))
+    #expect(absent.visual == nil)
+
+    let malformed = try JSONDecoder().decode(Envelope.self, from: Data(#"{"visual":123}"#.utf8))
+    #expect(malformed.visual == nil)
+
+    let oversized = try JSONDecoder().decode(
+        Envelope.self,
+        from: Data(
+            """
+            {"visual":{"html":"\(String(repeating: "a", count: 64_001))","fallback":"ok"}}
+            """.utf8)
+    )
+    #expect(oversized.visual == nil)
+}

@@ -51,6 +51,61 @@ public enum LifeBlock: Equatable, Sendable {
             self.title = title
             self.refs = refs
         }
+
+        /// Defensive factory enforcing UTF-8 byte limits and normalizing `life:` refs to bare form.
+        public static func validated(html: String?, fallback: String?, title: String? = nil, refs: [String]? = nil)
+            -> Visual?
+        {
+            guard let rawHTML = html?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawHTML.isEmpty,
+                rawHTML.utf8.count <= maxHTMLBytes,
+                let rawFallback = fallback?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !rawFallback.isEmpty,
+                rawFallback.utf8.count <= maxFallbackBytes
+            else { return nil }
+            if let refs, refs.count > maxRefs { return nil }
+            let normalizedRefs = (refs ?? []).map {
+                $0.hasPrefix("life:") ? String($0.dropFirst(5)) : $0
+            }.filter { !$0.isEmpty }
+            let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return Visual(
+                html: rawHTML,
+                fallback: rawFallback,
+                title: trimmedTitle?.isEmpty == true ? nil : trimmedTitle,
+                refs: normalizedRefs
+            )
+        }
+    }
+
+    /// Defensive `Decodable` wrapper for `Visual?` on wire models (`RequestForOwner`): missing, `null`, malformed,
+    /// or oversized visuals decode cleanly as `nil` instead of failing the enclosing record decode.
+    @propertyWrapper
+    public struct LossyVisual: Decodable, Equatable, Sendable {
+        public var wrappedValue: Visual?
+
+        public init(wrappedValue: Visual? = nil) {
+            self.wrappedValue = wrappedValue
+        }
+
+        private struct WirePayload: Decodable {
+            let html: String?
+            let fallback: String?
+            let title: String?
+            let refs: [String]?
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            guard !container.decodeNil(),
+                let payload = try? container.decode(WirePayload.self)
+            else {
+                wrappedValue = nil
+                return
+            }
+            wrappedValue = Visual.validated(
+                html: payload.html, fallback: payload.fallback, title: payload.title, refs: payload.refs
+            )
+        }
     }
     case document(Document)
     case items([String])
@@ -261,5 +316,12 @@ public enum MapsApp: CaseIterable, Sendable {
     public static func offered(isInstalled: (MapsApp) -> Bool) -> [MapsApp] {
         let installed = allCases.filter(isInstalled)
         return installed.isEmpty ? [.apple] : installed
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// Allows `@LifeBlock.LossyVisual` properties to succeed with `nil` when `"visual"` is absent or malformed.
+    public func decode(_ type: LifeBlock.LossyVisual.Type, forKey key: Key) throws -> LifeBlock.LossyVisual {
+        (try? decodeIfPresent(type, forKey: key)) ?? LifeBlock.LossyVisual(wrappedValue: nil)
     }
 }

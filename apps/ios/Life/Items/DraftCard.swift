@@ -137,7 +137,8 @@ struct DraftCard: View {
             card: card.ref, draft: draft, recipient: card.recipient, context: context, delivery: delivery,
             note: card.note, isHandEdited: card.isHandEdited, isSending: state == .sending,
             isRedrafting: isRedrafting, edit: edit, thumbnails: life.draftThumbnails,
-            openChat: opensChat, section: context == .card && isDuoSplitPane ? .outgoing : .all,
+            openChat: opensChat,
+            section: context == .card && (isDuoSplitPane || card.activeVisual != nil) ? .outgoing : .all,
             isGuessed: card.isGuessed)
     }
 

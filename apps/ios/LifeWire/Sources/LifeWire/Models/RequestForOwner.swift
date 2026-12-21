@@ -561,6 +561,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
 
     /// Active desktop handoff for this card (put in Life's desktop surface on his computer, with acknowledgement state); nil when none.
     public let computerHandoff: ComputerHandoff?
+    /// Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of dense prose; malformed/oversized payloads decode as nil.
+    @LifeBlock.LossyVisual public var visual: LifeBlock.Visual?
 
     /// A card's step handed off from the phone ("Show on my computer") to Life on his computer.
     public struct ComputerHandoff: Decodable, Sendable, Equatable {
@@ -618,6 +620,12 @@ extension RequestForOwner {
     /// Whether he can write its draft's words himself (`answer_request_for_owner` `edit`): any draft with words, its files and
     /// reply kept; never a reaction, which has none.
     public var canHandEdit: Bool { draft.map { !$0.bubbleWords.isEmpty && $0.reaction == nil } ?? false }
+
+    /// The card's active visual, suppressed once the owner hand-edits the draft so a stale visual is never shown.
+    public var activeVisual: LifeBlock.Visual? { isHandEdited ? nil : visual }
+
+    /// Whether any option on this card closes its entire matter (`ends: "matter"`), requiring native evidence to remain visible.
+    public var hasMatterEndingOption: Bool { options.contains { $0.ends == .matter } }
 
     /// The matter whose conversation his words on it go to: an agent's card on a matter (its worker hears them); nil on
     /// Life's own question, which Ask Life answers.

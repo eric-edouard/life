@@ -38,6 +38,7 @@ const PAGE_OF_FIELD: Record<string, string> = {
   gathered: "plan",
   options: "options",
   plan: "plan",
+  visual: "visual",
 };
 
 /** Where to read about the first field `error` refused: its ask page (`fetch("ask/<name>")`), a need's by its kind. */

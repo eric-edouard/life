@@ -189,7 +189,11 @@ struct RichVisualView: View {
     var body: some View {
         Group {
             if !RichVisualWebKit.shouldRenderVisual(allowsVisual: true, failed: lifecycle.failed) {
-                MarkdownView(text: visual.fallback, isAnswer: true)
+                Text(visual.fallback)
+                    .font(.threadBody)
+                    .foregroundStyle(Palette.fg)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
             } else {
                 ZStack(alignment: .topLeading) {
                     // Show the width-matched snapshot only while WebKit is painting/reloading (never underneath a

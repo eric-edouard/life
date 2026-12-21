@@ -4,6 +4,7 @@ import { sliceWellFormedOf } from "../../core/clip-words";
 import { HOUR } from "../../core/clock";
 import { SourceName } from "../../core/source-name";
 import { ContextMarkdown, isoDateTime } from "../../records/fields";
+import { BLOCKS } from "../../wire/answer-blocks";
 import { AnswerIcon } from "../../wire/answer-icon";
 import { MessageDraft, oneLine } from "../asks/draft";
 import { RequestNeed } from "../asks/needs";
@@ -198,6 +199,8 @@ export const Ask = z
     /** A matter's id or a step's (it rides on that matter: listed while the matter is open; an id is stored as its newest step), or `project:<id>` or `area:<id>`; none for a task with neither. */
     subject: z.string().min(1).optional(),
     title: oneLine(80),
+    /** Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of dense prose when a visual makes the decision clearer in 5 seconds. */
+    visual: BLOCKS.visual.body.optional(),
   })
   .strict();
 export const Withdrawal = z

@@ -5,6 +5,7 @@
 import type { z } from "zod";
 
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
+import type { VisualBody } from "../../wire/answer-blocks";
 import type { AnswerIcon, OptionRole } from "../../wire/answer-icon";
 import type { LifeIconKey } from "../../wire/life-icons";
 import type {
@@ -373,6 +374,8 @@ export interface RequestForOwner {
   suggestedPeople?: Party[];
   /** What it is trying to do, in one line. */
   title: string;
+  /** Optional bespoke HTML/CSS/SVG/local-JS visual (`fetch("ask/visual")`) shown in place of dense prose when a visual makes the decision clearer in 5 seconds; null when absent. */
+  visual?: VisualBody | null;
   /** A voice's: the people the voice naming guessed (known today), each with why, code's words (`whyOf`), null for a guess made before it; absent on every other kind. */
   voiceGuesses?: { person: Party; why: string | null }[];
   /** A your move card's: whether it blocks him and whether it is on its matter's page only (`askOfStep`); never on the wire; absent on every other kind. */

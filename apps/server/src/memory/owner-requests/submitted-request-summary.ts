@@ -76,6 +76,7 @@ export const submittedRequestOf = (
   replaces: d.replaces ?? null,
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
+  visual: d.visual ?? null,
 });
 
 /** His ask to change card `d`'s draft as every reader shows it: being redone, or not changed once `REVISION_WAIT` passed. */
