@@ -1,0 +1,125 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { appendJsonl } from "../../core/jsonl";
+import { Correction } from "../../records/correction";
+import type { SourceEvent } from "../../records/source";
+import { writePassages } from "../../test-data/write-passages";
+import { CORRECTIONS } from "../store/memory-paths";
+import { readPassageCandidates } from "./passages";
+
+const pathOf = () =>
+  join(mkdtempSync(join(tmpdir(), "life-passages-")), "passages.sqlite");
+
+const readerOf = (events: SourceEvent[]) => (from: Date, to?: Date) =>
+  events.filter(
+    (e) =>
+      e.at >= from.toISOString() &&
+      (to === undefined || e.at < to.toISOString())
+  );
+
+test("passage_search FTS5 trigram index stays consistent across replacements, matches substrings + short terms, and honors deletions", () => {
+  const path = pathOf();
+  const day1 = "2020-06-14";
+  const day2 = "2020-06-15";
+  const ev = (
+    chat: string,
+    at: string,
+    text: string,
+    id: string
+  ): SourceEvent => ({
+    at,
+    chat,
+    fromMe: false,
+    id,
+    sender: "ana",
+    source: "whatsapp",
+    text,
+  });
+  const initial = [
+    ev("chat-fts", `${day1}T10:00:00Z`, "dinner at 8pm", "m1"),
+    ev("chat-fts2", `${day1}T11:00:00Z`, "lunch meeting", "m2"),
+  ];
+  writePassages(
+    initial,
+    { from: day1, to: day1 },
+    [],
+    { whatsapp: readerOf(initial) },
+    path
+  );
+  // Substring (>=3 chars) + short term (<3 chars) both match through trigram FTS5 + shortTerm instr().
+  expect(readPassageCandidates("nner at", {}, false, path, true).held).toEqual([
+    "whatsapp|m1",
+  ]);
+  // Trigger a real PK conflict without pre-deleting day1's row (write updated m1 on day2 in day2's window)
+  // so ON CONFLICT(id) DO UPDATE + passages_au fires and keeps external-content FTS5 strictly in sync.
+  const updated = [
+    ev("chat-fts", `${day2}T10:00:00Z`, "breakfast at 9am", "m1"),
+  ];
+  writePassages(
+    updated,
+    { from: day2, to: day2 },
+    [],
+    { whatsapp: readerOf(updated) },
+    path
+  );
+  const db = new Database(path);
+  let unitOfM1: string | undefined;
+  try {
+    expect(() =>
+      db.run(
+        "insert into passage_search(passage_search, rank) values('integrity-check', 1)"
+      )
+    ).not.toThrow();
+    expect(
+      db
+        .query<{ rowid: number }, []>(
+          `select rowid from passage_search where passage_search match '"din"'`
+        )
+        .all()
+    ).toEqual([]);
+    unitOfM1 = db
+      .query<{ unit: string }, [string]>(
+        "select unit from passages where id = ?"
+      )
+      .get("whatsapp|m1")?.unit;
+  } finally {
+    db.close();
+  }
+  expect(readPassageCandidates("dinner", {}, false, path, true).held).toEqual(
+    []
+  );
+  expect(readPassageCandidates("fast at", {}, false, path, true).held).toEqual([
+    "whatsapp|m1",
+  ]);
+
+  // Warm unbounded hash cache, then delete whole unit and verify cache invalidates immediately.
+  const beforeDel = readPassageCandidates("breakfast", {}, false, path, true);
+  expect(beforeDel.hashes.map((h) => h.id)).toContain("whatsapp|m1");
+  if (typeof unitOfM1 !== "string") {
+    throw new TypeError("expected whatsapp|m1 unit id");
+  }
+  try {
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: "2026-11-16T12:00:00.000Z",
+        cuts: [],
+        kind: "deleted",
+        oldHashes: [],
+        refs: [unitOfM1],
+        said: "delete unit",
+        schemaVersion: 1,
+        shown: [],
+        withSources: false,
+      },
+    ]);
+    const afterDel = readPassageCandidates("breakfast", {}, false, path, true);
+    expect(afterDel.hashes.map((h) => h.id)).not.toContain("whatsapp|m1");
+    expect(afterDel.held).toEqual([]);
+  } finally {
+    rmSync(CORRECTIONS, { force: true });
+  }
+});
