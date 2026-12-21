@@ -108,6 +108,7 @@ export const reserved = (
   (q?.used ?? 0) > reservePercent() &&
   !(
     q?.resetsAt !== undefined &&
+    q.resetsAt !== null &&
     q.resetsAt !== "" &&
     Date.parse(q.resetsAt) <= now
   );

@@ -4,16 +4,25 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { CodexResolveResult } from "./codex-binary";
 import { loginWithCodex } from "./codex-sign-in";
 
-const fakeResolve = () =>
+const fakeResolve = (): Promise<CodexResolveResult> =>
   Promise.resolve({
     binary: {
-      source: "managed" as const,
+      identity: {
+        ctimeMs: 0,
+        dev: 0,
+        ino: 0,
+        mtimeMs: 0,
+        path: "/stub/codex",
+        sha256: "0".repeat(64),
+        size: 0,
+      },
+      sourcePath: "/stub/codex",
       stagedPath: "/stub/codex",
-      version: "0.0.0-test",
     },
-    ok: true as const,
+    ok: true,
     rejections: [],
   });
 
