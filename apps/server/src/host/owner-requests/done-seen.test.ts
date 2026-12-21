@@ -61,7 +61,11 @@ const OPTIONS = [
 const WA_CHAT = "155@s.whatsapp.net";
 const WA_REF = `msg:whatsapp|whatsapp:${WA_CHAT}/M1`;
 const qrOf = (amount: string): string =>
-  `00020101021229370016A000000677${"01011101130066"}812345678530376454${String(amount.length).padStart(2, "0")}${amount}5802TH`;
+  [
+    "00020101021229370016A000000677",
+    "01011101130066",
+    `812345678530376454${String(amount.length).padStart(2, "0")}${amount}5802TH`,
+  ].join("");
 const QR_SAME: string = qrOf("4500.00");
 const QR_OTHER: string = qrOf("4800.50");
 const removeWhatsappArchive = async (): Promise<void> => {

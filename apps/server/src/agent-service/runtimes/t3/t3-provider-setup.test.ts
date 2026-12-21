@@ -351,7 +351,7 @@ describe("signing in", () => {
           id: "i",
           requiresConsent: false,
           type: "browser",
-          url: `${"java"}script:alert(1)`,
+          url: ["java", "script:alert(1)"].join(""),
         })
       ).url
     ).toBeUndefined();

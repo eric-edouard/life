@@ -607,14 +607,14 @@ test("matter-row-visibility: a row waits on his answer to a card its page shows;
     `${JSON.stringify({ at: clock().toISOString(), kind: "deferred", ref: id, schemaVersion: 1, until: new Date(clock().getTime() + HOUR).toISOString() })}\n`
   );
   expect(ids()).toContain(id);
-  const gone = spyOn(corrections, "deletionsNow").mockReturnValue({
+  const deletedSpy = spyOn(corrections, "deletionsNow").mockReturnValue({
     ...NO_DELETIONS,
     refs: new Set([id]),
   });
   try {
     expect(ids()).not.toContain(id);
   } finally {
-    gone.mockRestore();
+    deletedSpy.mockRestore();
   }
 });
 

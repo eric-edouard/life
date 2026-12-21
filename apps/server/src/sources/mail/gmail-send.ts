@@ -79,7 +79,7 @@ function answerOf(r: Run, from: string) {
   }
   if (r.code === -1 || (r.code !== 0 && AUTH.test(r.stderr))) {
     throw notSent(
-      `${r.code === -1 ? `gog didn't start: ${r.stderr.trim()}` : reauthorize(from)}`
+      r.code === -1 ? `gog didn't start: ${r.stderr.trim()}` : reauthorize(from)
     );
   }
   if (r.code !== 0) {
@@ -208,7 +208,7 @@ export function gmailSend({
     send: async (d, _txn, onHanded) => {
       const found = await lookup(d);
       if (found.problem) {
-        throw notSent(`${found.problem}`);
+        throw notSent(found.problem);
       }
       const from = d.from as string;
       const folder = d.files

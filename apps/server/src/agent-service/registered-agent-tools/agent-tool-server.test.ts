@@ -581,10 +581,10 @@ test("the agent tool server serves the connector's reads beside an agent's tools
       windows.push(seconds);
     },
   };
-  const list = (key = turnKeyOf(id), rpc: object = { method: "tools/list" }) =>
+  const list = (key = turnKeyOf(id), body: object = { method: "tools/list" }) =>
     handle(
       new Request(`http://127.0.0.1/reads/${id}`, {
-        body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
+        body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...body }),
         headers: {
           accept: "application/json, text/event-stream",
           authorization: `Bearer ${key}`,

@@ -140,7 +140,7 @@ export function messagesAutomation({
         throw r.unsure(`Messages didn't answer: read the chat`);
       }
       if (done.code !== 0) {
-        throw r.no(`${done.stderr.trim().slice(-300)}`);
+        throw r.no(done.stderr.trim().slice(-300));
       }
       return done.stdout ?? "";
     } finally {

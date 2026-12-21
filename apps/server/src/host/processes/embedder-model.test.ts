@@ -421,12 +421,12 @@ describe("on-demand embedder download lifecycle (M7)", () => {
       serverEnv: join(support, "server.env"),
       support,
     };
-    const baseInputs = (embedderModelPath?: string): VoiceInputs => ({
+    const baseInputs = (modelPath?: string): VoiceInputs => ({
       at,
       backups: false,
       build: "b1",
       capable: false,
-      embedderModelPath,
+      embedderModelPath: modelPath,
       extra: {},
       publicUrl: "http://127.0.0.1:47613",
       secrets: {},

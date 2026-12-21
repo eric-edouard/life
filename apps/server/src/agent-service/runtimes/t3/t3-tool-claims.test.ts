@@ -75,7 +75,7 @@ afterEach(() => {
   readT3With(undefined);
   rootRun = undefined;
   for (const k of Object.keys(threads)) {
-    delete threads[k];
+    Reflect.deleteProperty(threads, k);
   }
 });
 

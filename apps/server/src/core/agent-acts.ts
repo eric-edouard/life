@@ -76,7 +76,7 @@ export function clearRootSessions(file: string) {
 export function linkRootSession(file: string, child: string, root?: string) {
   const sessions = rootSessionsIn(file);
   if (root === undefined) {
-    delete sessions[child];
+    Reflect.deleteProperty(sessions, child);
   } else {
     sessions[child] = root;
   }
@@ -149,7 +149,7 @@ export function setTurnRecipients(
     return false;
   }
   if (recipients === undefined) {
-    delete sessions[session];
+    Reflect.deleteProperty(sessions, session);
   } else {
     sessions[session] = recipients && [...recipients];
   }

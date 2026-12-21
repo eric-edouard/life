@@ -361,7 +361,7 @@ function patch(body, html, entering) {
   const template = document.createElement("template");
   template.innerHTML = html;
   const next = [...template.content.children];
-  const sources = next.map((el) => el.outerHTML);
+  const nextSources = next.map((el) => el.outerHTML);
   const drawn = drawnSources;
   // The entrance is decoration only: it never plays in a hidden tab, and its class goes after 0.7 s whatever the
   // browser did with the animation, so a throttled or frozen timeline can never leave a step invisible.
@@ -372,15 +372,15 @@ function patch(body, html, entering) {
   }
   if (entering || next.length !== body.children.length) {
     body.replaceChildren(...next);
-    drawnSources = sources;
+    drawnSources = nextSources;
     return;
   }
   for (const [i, el] of next.entries()) {
-    if (drawn[i] !== sources[i]) {
+    if (drawn[i] !== nextSources[i]) {
       body.children[i].replaceWith(el);
     }
   }
-  drawnSources = sources;
+  drawnSources = nextSources;
 }
 
 /** The long step's progress block, filled in place from the latest line: a `(NN%)` line fills the bar to that share,
@@ -1001,9 +1001,9 @@ async function startVoice() {
     return;
   }
   if (local) {
-    const started = await command(["install-speech", model]);
-    if (started.code !== 0) {
-      S.saveWhy = started.error || "Life could not start speech setup.";
+    const install = await command(["install-speech", model]);
+    if (install.code !== 0) {
+      S.saveWhy = install.error || "Life could not start speech setup.";
       draw();
       return;
     }

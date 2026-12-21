@@ -601,15 +601,13 @@ const checkPublishedPath = async (
   dir: string,
   path: string
 ): Promise<void> => {
-  if (hostPlatform() === "win32") {
-    await checkWindowsStage(dir, path);
-  } else {
-    await Promise.all([
-      checkPrivateFolder(root),
-      checkPrivateFolder(dir),
-      checkPrivateExecutable(path),
-    ]);
-  }
+  await (hostPlatform() === "win32"
+    ? checkWindowsStage(dir, path)
+    : Promise.all([
+        checkPrivateFolder(root),
+        checkPrivateFolder(dir),
+        checkPrivateExecutable(path),
+      ]));
 };
 
 export {

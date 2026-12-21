@@ -209,7 +209,7 @@ export function systemOf(o: {
     power: o.batt === null ? null : POWER[String(o.batt.includes("AC Power"))],
     swapMb: swap === null ? null : Math.round(swap),
     thermal:
-      o.therm === null ? null : `${warning ? `warning ${warning}` : "nominal"}`,
+      o.therm === null ? null : warning ? `warning ${warning}` : "nominal",
   };
 }
 

@@ -93,11 +93,11 @@ function withoutReaderSites(found: Record<string, Record<string, number>>) {
     for (const name of names) {
       counts[name] = (counts[name] ?? 0) - 1;
       if (counts[name] === 0) {
-        delete counts[name];
+        Reflect.deleteProperty(counts, name);
       }
     }
     if (Object.keys(counts).length === 0) {
-      delete found[file];
+      Reflect.deleteProperty(found, file);
     } else {
       found[file] = counts;
     }

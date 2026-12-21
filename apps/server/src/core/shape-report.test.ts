@@ -41,13 +41,7 @@ test("a report from a made-up export holds none of its names, phones or words", 
   const report = shapeOf("whatsapp", {
     counts: { lines: 1200, messages: 800 },
     files: [`WhatsApp Chat with ${NAMES.join(" ")}.txt`],
-    keys: [
-      "senderName",
-      ...NAMES.map((n) => `${n}'s name`),
-      `${PHONE}`,
-      MAIL,
-      SAID,
-    ],
+    keys: ["senderName", ...NAMES.map((n) => `${n}'s name`), PHONE, MAIL, SAID],
   });
   const said = JSON.stringify(report.message) + JSON.stringify(report.fields);
   for (const word of [...NAMES, PHONE, "900123", MAIL, ...SAID_WORDS]) {

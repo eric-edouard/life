@@ -277,7 +277,7 @@ it("capture-export-drain-bounded: a pass reads at most a slice of copies, and th
   const dir = tmp("wa-drain-");
   const copies = join(dir, "imports", "whatsapp");
   await mkdir(copies, { recursive: true });
-  const hexes = ["a", "b", "c"].map((n) => `${n.repeat(12)}`);
+  const hexes = ["a", "b", "c"].map((n) => n.repeat(12));
   await Promise.all(
     hexes.map((hex) => writeFile(join(copies, `${hex}.txt`), "not a chat\n"))
   );

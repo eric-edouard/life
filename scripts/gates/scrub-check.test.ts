@@ -72,10 +72,10 @@ it("Resend, Fly, Stripe, Slack, Google and npm key shapes are masked; a near mis
     `re_${x(8)}_${x(24)}`,
     `FlyV1 ${x(48)}`,
     `fo1_${x(32)}`,
-    `sk_${"live"}_${x(24)}`,
-    `rk_${"test"}_${x(24)}`,
-    `xox${"b"}-${x(24)}`,
-    `AI${"za"}${x(35)}`,
+    ["sk", "live", x(24)].join("_"),
+    ["rk", "test", x(24)].join("_"),
+    ["xox", `b-${x(24)}`].join(""),
+    ["AI", "za", x(35)].join(""),
     `npm_${x(36)}`,
   ]) {
     expect(maskCredentials(`k=${key} end`)).toBe("k=[credential] end");

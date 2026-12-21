@@ -260,7 +260,7 @@ export function changedFields(
   const fields = fieldsOf(c);
   for (const k of ["title", "list", "section"] as const) {
     if (fields[k] === before[k]) {
-      delete fields[k];
+      Reflect.deleteProperty(fields, k);
     }
   }
   return fields;

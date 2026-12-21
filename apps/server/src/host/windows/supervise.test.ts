@@ -37,7 +37,7 @@ function fakeChild(pid: number) {
 
 /** A machine with a fake clock: `wait` moves it on and resolves at once, so a restart lands on the next turn. */
 function fakeMachine(answer: SupervisorAnswer) {
-  const clock = { ms: 0 };
+  const fakeClock = { ms: 0 };
   const waited: number[] = [];
   const started: string[][] = [];
   const stopped: number[] = [];
@@ -45,7 +45,7 @@ function fakeMachine(answer: SupervisorAnswer) {
   const machine: SupervisorMachine = {
     app: () => Promise.resolve(answer),
     menu: () => Promise.resolve({ broken: false, rows: [] }),
-    now: () => clock.ms,
+    now: () => fakeClock.ms,
     start: (_name, args) => {
       const child = fakeChild(children.length + 1);
       started.push(args);
@@ -57,11 +57,11 @@ function fakeMachine(answer: SupervisorAnswer) {
     },
     wait: (ms) => {
       waited.push(ms);
-      clock.ms += ms;
+      fakeClock.ms += ms;
       return Promise.resolve();
     },
   };
-  return { children, clock, machine, started, stopped, waited };
+  return { children, clock: fakeClock, machine, started, stopped, waited };
 }
 
 /** The answer `life app` gives, with the parts a test changes. */
@@ -125,16 +125,19 @@ test("a child crashing again and again waits twice as long each time, up to 5 mi
 });
 
 test("a run of 30 s was healthy: the next crash waits the answer's delay again", async () => {
-  const { children, clock, machine, waited } = fakeMachine(
-    answerOf({ supervised: [["gateway"]] })
-  );
+  const {
+    children,
+    clock: fakeClock,
+    machine,
+    waited,
+  } = fakeMachine(answerOf({ supervised: [["gateway"]] }));
   const supervisor = supervisorOf(machine);
   await supervisor.reconcile();
   children.at(-1)?.ended();
   await later();
   children.at(-1)?.ended();
   await later();
-  clock.ms += HEALTHY_RUN_MS;
+  fakeClock.ms += HEALTHY_RUN_MS;
   children.at(-1)?.ended();
   await later();
   expect(waited).toEqual([5000, 10_000, 5000]);

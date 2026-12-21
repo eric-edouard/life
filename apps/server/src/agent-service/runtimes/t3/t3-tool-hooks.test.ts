@@ -873,7 +873,7 @@ const touchOf = (name: string) => `touch '${work}/${name}.marker'`;
  * A made-up personal Claude home, everything in it his own sessions load: his instruction file, a skill, a user-scope
  * MCP server, his hooks, and an installed plugin (its skill, hook and MCP server) from a local marketplace.
  */
-async function hisClaudeHome(home: string, env: Record<string, string>) {
+async function hisClaudeHome(home: string, baseEnv: Record<string, string>) {
   const hook = (name: string) => [
     { hooks: [{ command: touchOf(name), type: "command" }], matcher: ".*" },
   ];
@@ -941,7 +941,7 @@ async function hisClaudeHome(home: string, env: Record<string, string>) {
   ]) {
     const run = Bun.spawn([CLAUDE ?? "claude", ...args], {
       cwd: work,
-      env: { ...env, CLAUDE_CONFIG_DIR: home, HOME: join(dir, "his-home") },
+      env: { ...baseEnv, CLAUDE_CONFIG_DIR: home, HOME: join(dir, "his-home") },
       stderr: "pipe",
       stdout: "pipe",
     });

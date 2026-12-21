@@ -187,7 +187,7 @@ export function finishReplayCursor(
           });
       hasMore = true;
     } else {
-      delete nextReplay[name];
+      Reflect.deleteProperty(nextReplay, name);
       hasMore ||= r.hasLivePending;
     }
   }

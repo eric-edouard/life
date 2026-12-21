@@ -521,13 +521,13 @@ async function readUnitsWithDeletedTurns(units: string[], d: Deletions) {
   if (d.refs.size + d.cuts.size === 0) {
     return [];
   }
-  const indexed = readUnitsFor(units);
-  const found = new Set(indexed.map((u) => u.id));
+  const cachedUnits = readUnitsFor(units);
+  const found = new Set(cachedUnits.map((u) => u.id));
   // shortcut: with no index, `readUnit` scans only the last week's days, so an older voice unit's quote is kept. Upgrade if an index can be missing for long.
   const rest = await Promise.all(
     [...new Set(units)].filter((id) => !found.has(id)).map(readUnit)
   );
-  const voice = [...indexed, ...rest].filter(
+  const voice = [...cachedUnits, ...rest].filter(
     (u): u is Unit => u !== undefined && kindOf(u.source) === "voice"
   );
   if (voice.length === 0) {

@@ -389,9 +389,9 @@ async function installCertificate(extra?: string) {
       certificateTries += 1;
       certificateRetry = setTimeout(() => {
         certificateRetry = undefined;
-        hourly().catch((error: unknown) =>
+        hourly().catch((retryError: unknown) =>
           console.error(
-            `Life: the web address's certificate: ${error instanceof Error ? error.message : String(error)}`
+            `Life: the web address's certificate: ${retryError instanceof Error ? retryError.message : String(retryError)}`
           )
         );
       }, wait);

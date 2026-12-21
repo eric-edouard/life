@@ -486,12 +486,12 @@ test("revise-names-the-card-version: his change on a card edited since he saw it
   if (!asked) {
     throw new Error(`expected open card ${card.id}`);
   }
-  const seen = await readSubmittedRequestVersion(asked);
+  const versionBefore = await readSubmittedRequestVersion(asked);
   // His hand edit elsewhere keeps the ref and moves its version.
   const edited = await call(
     "answer_request_for_owner",
     {
-      cardVersion: seen,
+      cardVersion: versionBefore,
       edit: { bubbles: [{ i: 0, text: "Hi Mai!" }] },
       ref: card.id,
     },
@@ -499,10 +499,10 @@ test("revise-names-the-card-version: his change on a card edited since he saw it
   );
   expect(edited.isError, edited.content[0]?.text).toBe(false);
   const { cardVersion: now } = JSON.parse(edited.content[0]?.text ?? "{}");
-  expect(now).not.toBe(seen);
+  expect(now).not.toBe(versionBefore);
   const stale = await call(
     "answer_request_for_owner",
-    { cardVersion: seen, ref: card.id, revise: "Shorter" },
+    { cardVersion: versionBefore, ref: card.id, revise: "Shorter" },
     PHONE
   );
   expect(stale.isError).toBe(true);

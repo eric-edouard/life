@@ -189,8 +189,11 @@ export const REAL_T3_RUNTIME_DEPS: T3RuntimeDeps = {
     setTurnRecipients(TURN_RECIPIENTS, threadId, recipients),
   prepare: prepareT3Settings,
   spendingStop: inTurnSpendingStop,
-  start: (settings) =>
-    startT3Server(REAL_T3_SERVER_DEPS, { env: agentEnvOf(), settings }),
+  start: (t3Settings) =>
+    startT3Server(REAL_T3_SERVER_DEPS, {
+      env: agentEnvOf(),
+      settings: t3Settings,
+    }),
   usdOf: (instanceId, model, usage) => runningUsdOf(instanceId, model, usage),
 };
 

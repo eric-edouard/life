@@ -413,7 +413,7 @@ export async function answerSubmittedRequest(
       via,
     });
     if (problem) {
-      throw notDone(`${problem}`);
+      throw notDone(problem);
     }
     // His Send of another new message into its chat, answered after this card was asked and not ended `not sent:` (that
     // voids its answer): running, sent or may have gone, it supersedes this card, withdrawn or not yet (`preemptChatAfter`).

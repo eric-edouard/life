@@ -101,8 +101,7 @@ export function spendingOf(spends: Spend[]) {
 function linesIn(names: string[], from: string, to: string) {
   const files = names.filter(
     (n) =>
-      n >= `${daysBefore(from.slice(0, 10), 1)}` &&
-      n.slice(0, 10) <= to.slice(0, 10)
+      n >= daysBefore(from.slice(0, 10), 1) && n.slice(0, 10) <= to.slice(0, 10)
   );
   const runLines = files.flatMap((n) => logEvents<LogEvent>(n, "run."));
   const spent = files.flatMap((n) => [

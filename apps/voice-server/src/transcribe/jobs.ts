@@ -593,11 +593,11 @@ export function jobWorker(
   };
 
   return {
-    markWake(wake: WakeMark) {
+    markWake(next: WakeMark) {
       if (!switches().heyLife || stopped) {
         return false;
       }
-      mark = wake;
+      mark = next;
       return true;
     },
     // What follows every stored transcript (services.ts).

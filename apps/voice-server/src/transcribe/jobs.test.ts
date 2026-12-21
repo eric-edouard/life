@@ -634,15 +634,15 @@ test("wake priority respects held audio, retry deadlines, source and trimmed sil
       })
       .where(eq(transcriptionJobs.id, id))
       .run();
-    const due = (now: number, through: number) =>
+    const claimAt = (now: number, through: number) =>
       claimDueJobs(fixture.db, new Date(now), new Date(through), 1, {
         end: 25,
         sourceId: SOURCE,
         start: 20,
       });
-    expect(due(94, 100)).toEqual([]);
-    expect(due(100, 89)).toEqual([]);
-    const [job] = due(100, 100);
+    expect(claimAt(94, 100)).toEqual([]);
+    expect(claimAt(100, 89)).toEqual([]);
+    const [job] = claimAt(100, 100);
     if (!job) {
       throw new Error("missing eligible job");
     }

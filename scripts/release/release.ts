@@ -32,7 +32,7 @@ async function secret(name: string, ref: string) {
     (await execOk(["op", "read", "-n", `op://Agents/${ref}`]).catch(() => {
       throw new Error(`missing secret ${name}`);
     }));
-  delete process.env[name];
+  Reflect.deleteProperty(process.env, name);
   return value;
 }
 

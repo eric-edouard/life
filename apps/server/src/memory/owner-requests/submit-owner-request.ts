@@ -121,7 +121,7 @@ const logWithdrawn = (by: string, cards: { id: string }[]) => {
 function keepDraft(asker: string, request: object, now: Date) {
   const k = Keep.safeParse(request);
   if (!k.success) {
-    throw notDone(`${z.prettifyError(k.error)}`);
+    throw notDone(z.prettifyError(k.error));
   }
   const { waiting } = waitingOnOf(agentQuestionsNow(now), k.data.keep, {
     agent: k.data.agent,
@@ -146,7 +146,7 @@ function keepDraft(asker: string, request: object, now: Date) {
 function withdrawRequestForOwner(asker: string, request: object, now: Date) {
   const w = Withdrawal.safeParse(request);
   if (!w.success) {
-    throw notDone(`${z.prettifyError(w.error)}`);
+    throw notDone(z.prettifyError(w.error));
   }
   const isHis = asker === OWNER_ASKER;
   // Read, check and withdraw in one turn: an answer or edit landing between them is never withdrawn unseen.

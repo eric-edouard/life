@@ -246,7 +246,7 @@ describe("artifact-render: hostile and denied input classes", () => {
     expect(compiled.documentHtml).not.toContain("onload");
     expect(compiled.documentHtml).not.toContain("foreignObject");
     expect(compiled.documentHtml).not.toContain("<use");
-    expect(compiled.documentHtml).not.toContain(`${"java"}script:`);
+    expect(compiled.documentHtml).not.toContain(["java", "script:"].join(""));
     expect(compiled.documentHtml).not.toContain("vbscript:");
     expect(compiled.documentHtml).not.toContain("tracker.example.test");
     expect(compiled.documentHtml).not.toContain("<iframe");

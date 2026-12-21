@@ -176,7 +176,7 @@ async function readySend(
   }
   const block = await s.send.block();
   if (block) {
-    throw notSent(`${block}`);
+    throw notSent(block);
   }
   const bytes: Uint8Array[] = [];
   for (const f of draft.files ?? []) {

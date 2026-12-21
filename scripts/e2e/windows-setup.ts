@@ -159,22 +159,22 @@ const answer = async (page: Page, label: RegExp | string): Promise<void> => {
 /** A line that runs long shows it runs: a spinner and a clock that counts. A line that failed at once ran no long
  * step: said, and nothing to check. */
 const expectProgressLine = async (page: Page, where: string): Promise<void> => {
-  const clock = page.locator(".steps li.now .clock");
+  const clockEl = page.locator(".steps li.now .clock");
   await page.waitForFunction(
     () =>
       document.querySelector(".steps li.now .clock, .steps li.bad") !== null,
     undefined,
     { timeout: STEP_MS }
   );
-  if (!(await clock.isVisible())) {
+  if (!(await clockEl.isVisible())) {
     process.stdout.write(
       `${where}: the line failed at once, no progress to check\n`
     );
     return;
   }
-  const before = await clock.textContent();
+  const before = await clockEl.textContent();
   await Bun.sleep(CLOCK_MS);
-  const after = await clock.textContent();
+  const after = await clockEl.textContent();
   const spins = await page.locator(".steps li.now .spin").isVisible();
   if (!spins || before === after) {
     failures.push(

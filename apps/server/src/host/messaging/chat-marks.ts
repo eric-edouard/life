@@ -448,7 +448,7 @@ function readThroughAfter(
       const mine = network.get(keyOf(ref))?.mine;
       const at = chats[ref];
       if (mine && at && !isPast(at, mine)) {
-        delete chats[ref];
+        Reflect.deleteProperty(chats, ref);
       }
     }
   }

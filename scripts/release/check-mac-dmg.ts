@@ -146,11 +146,9 @@ async function terminateProcessGroup(
     if (hasLeaderExited() && !isProcessGroupAlive(pid)) {
       return;
     }
-    if (!hasLeaderExited()) {
-      await Promise.race([proc.exited, Bun.sleep(100)]);
-    } else {
-      await Bun.sleep(100);
-    }
+    await (hasLeaderExited()
+      ? Bun.sleep(100)
+      : Promise.race([proc.exited, Bun.sleep(100)]));
   }
   killProcessGroup(pid, "SIGKILL");
   if (!hasLeaderExited()) {

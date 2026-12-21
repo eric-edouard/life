@@ -361,9 +361,9 @@ export function whatsappReader(
             if (mode === "unlink" || !on()) {
               return false;
             }
-            for (const delay of [0, 50, 250]) {
-              if (delay) {
-                await Bun.sleep(delay);
+            for (const attemptDelay of [0, 50, 250]) {
+              if (attemptDelay) {
+                await Bun.sleep(attemptDelay);
               }
               try {
                 if (append(value)) {

@@ -246,10 +246,7 @@ test("the settled days: those a record cites, those from the first episode, and 
   writeFileSync(join(UNITS, "2018-01-10.jsonl"), unitLine("2018-01-10"));
   writeFileSync(
     join(UNITS, "2018-01-12.jsonl"),
-    `${unitLine("2018-01-12")}`.replace(
-      "unit_aaaaaaaaaaaa",
-      "unit_bbbbbbbbbbbb"
-    )
+    unitLine("2018-01-12").replace("unit_aaaaaaaaaaaa", "unit_bbbbbbbbbbbb")
   );
   writeFileSync(cited, '{"unit":"unit_bbbbbbbbbbbb"}\n');
   writeFileSync(episode, "");

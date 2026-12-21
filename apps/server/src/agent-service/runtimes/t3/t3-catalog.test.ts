@@ -355,13 +355,13 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
   };
   const signIn = `On your computer, open Life’s menu and choose ${process.platform === "darwin" ? "AI accounts" : "Agent accounts"}. Sign in to Studio, then ask again.`;
   expect(await refusalOf([account])).toEqual({ signIn });
-  const client = {
+  const accountClient = {
     config: () =>
       Promise.resolve({ settings: lifeSettings, providers: [account] }),
   };
-  expect(await readT3Catalog(client)).toEqual([]);
+  expect(await readT3Catalog(accountClient)).toEqual([]);
   await expect(
-    requireT3Selection(client, { instanceId: account.instanceId })
+    requireT3Selection(accountClient, { instanceId: account.instanceId })
   ).rejects.toThrow(signIn);
   expect(await refusalOf([account], {})).toContain("send guard");
 });

@@ -12,19 +12,19 @@ let hadClient: string | undefined;
 beforeEach(() => {
   had = process.env[VAR];
   hadClient = process.env[CLIENT];
-  delete process.env[VAR];
-  delete process.env[CLIENT];
+  Reflect.deleteProperty(process.env, VAR);
+  Reflect.deleteProperty(process.env, CLIENT);
   rmSync(SECRETS.gogKeyring, { force: true });
 });
 afterEach(() => {
   rmSync(SECRETS.gogKeyring, { force: true });
   if (had === undefined) {
-    delete process.env[VAR];
+    Reflect.deleteProperty(process.env, VAR);
   } else {
     process.env[VAR] = had;
   }
   if (hadClient === undefined) {
-    delete process.env[CLIENT];
+    Reflect.deleteProperty(process.env, CLIENT);
   } else {
     process.env[CLIENT] = hadClient;
   }

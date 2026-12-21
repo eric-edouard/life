@@ -399,7 +399,7 @@ export function matrixSend(
               edits
             );
       if (problem) {
-        throw notSent(`${problem}`);
+        throw notSent(problem);
       }
       const content = { body: text, msgtype: "m.text" };
       // One txn per edit and text: the homeserver answers a repeated txn with the earlier event and sends nothing new.
@@ -480,7 +480,7 @@ export function matrixSend(
       const w = where(d);
       const named = namedBy(d, w);
       if (typeof named === "string") {
-        throw notSent(`${named}`);
+        throw notSent(named);
       }
       let room = roomOf(d.chat);
       if (!room && handleOf?.(d.chat)) {

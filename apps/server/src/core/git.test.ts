@@ -210,7 +210,7 @@ test("commitPaths succeeds under hostile global config, failing hooks, and GIT_D
     // Restore before reading back with ordinary gitOut.
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = value;
       }
@@ -220,7 +220,7 @@ test("commitPaths succeeds under hostile global config, failing hooks, and GIT_D
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) {
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
       } else {
         process.env[key] = value;
       }

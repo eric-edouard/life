@@ -242,13 +242,13 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
   let created = "";
   for (let i = 0; i < 2; i += 1) {
     await tick(t);
-    const on = runningOn(t, worker);
+    const active = runningOn(t, worker);
     const ask = t.agentService.db
       .query<{ event_id: string }, [string]>(
         "select event_id from event where assignment_id = ? and name = 'ask.told'"
       )
-      .get(on)?.event_id;
-    if (on === tapWork) {
+      .get(active)?.event_id;
+    if (active === tapWork) {
       created = await call(t, worker, "create_matter", {
         ask,
         goal: "Buy the parts for the tap",
@@ -257,7 +257,7 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
     }
     expect(
       await call(t, worker, "report_work_result", {
-        text: results[on],
+        text: results[active],
       })
     ).toContain("in the conversation");
     await call(t, worker, "set_assignment_wake_conditions", {

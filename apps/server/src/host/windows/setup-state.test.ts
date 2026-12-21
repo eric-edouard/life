@@ -187,7 +187,7 @@ test("a poll's list read before a tap's change never overwrites the newer list",
     },
     isAgentPollHarness
   );
-  const before = AGENTS.rows;
+  const savedRows = AGENTS.rows;
   try {
     const poll = readAgents(true);
     tap();
@@ -198,7 +198,7 @@ test("a poll's list read before a tap's change never overwrites the newer list",
     await poll;
     expect(AGENTS.rows?.map((r) => r.instanceId)).toEqual(["codex"]);
   } finally {
-    AGENTS.rows = before;
+    AGENTS.rows = savedRows;
   }
 });
 

@@ -174,9 +174,9 @@ test("ai-preserves-configured-agent-service: choosing an engine again keeps paus
     expect(readSettings().engine).toBe("claude");
     expect(readSettings().budget).toEqual({ monthlyUsd: 40 });
     // His agents' choice is his pick from T3's catalog: no engine pick names one.
-    for (const before of [{ agentService: {} }, { agentService }]) {
+    for (const prev of [{ agentService: {} }, { agentService }]) {
       expect(
-        engineChangesOf("both", before).some((c) =>
+        engineChangesOf("both", prev).some((c) =>
           c.key.startsWith("agentService.")
         )
       ).toBe(false);

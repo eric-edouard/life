@@ -365,7 +365,7 @@ test("a failed send is recorded, never retried; the asker hears of an answer tha
 const rejectNotSent =
   (why = "room not joined") =>
   () =>
-    Promise.reject(notSent(`${why}`));
+    Promise.reject(notSent(why));
 
 test("a not-sent outcome voids its answer: the card is open again, only his next answer sends, once; may have gone stays answered", async () => {
   const { id } = await draftCard();

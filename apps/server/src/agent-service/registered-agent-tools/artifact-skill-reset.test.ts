@@ -35,7 +35,7 @@ const makeTempDir = () => {
 
 const restoreEnv = (key: string, prev: string | undefined) => {
   if (prev === undefined) {
-    delete process.env[key];
+    Reflect.deleteProperty(process.env, key);
   } else {
     process.env[key] = prev;
   }

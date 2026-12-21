@@ -207,11 +207,9 @@ describe("delayed Matter card delivery across activation", () => {
         if (isPending) {
           enable();
         }
-        if (kind === "answer") {
-          await answerSubmittedRequest(card, ["skip"]);
-        } else {
-          await askRevision(card, "Move the meeting");
-        }
+        await (kind === "answer"
+          ? answerSubmittedRequest(card, ["skip"])
+          : askRevision(card, "Move the meeting"));
         closeOpenAssignment(db, t.assignment, {
           outcome: "Waiting for a reply",
         });

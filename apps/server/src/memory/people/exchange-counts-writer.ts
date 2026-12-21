@@ -70,7 +70,7 @@ function recountOf(
     if (rows.length > 0) {
       people[ref] = rows;
     } else {
-      delete people[ref];
+      Reflect.deleteProperty(people, ref);
     }
   }
   return people;

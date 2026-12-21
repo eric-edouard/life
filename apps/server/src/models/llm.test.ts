@@ -719,7 +719,7 @@ test("the AI integration's check lists every key its engine takes, each with the
       ["OPENROUTER_API_KEY", was.o],
     ] as const) {
       if (v === undefined) {
-        delete process.env[k];
+        Reflect.deleteProperty(process.env, k);
       } else {
         process.env[k] = v;
       }

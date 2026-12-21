@@ -78,8 +78,8 @@ function sample(pid: number) {
   const cpu = time.split(":").reduce((n, s) => 60 * n + Number(s), 0);
   return { cpu, rss: Number(rss) / 1024 };
 }
-const percentile = (values: number[], p: number) =>
-  values.sort((a, b) => a - b)[Math.ceil(values.length * p) - 1];
+const percentile = (samples: number[], p: number) =>
+  samples.sort((a, b) => a - b)[Math.ceil(samples.length * p) - 1];
 const variants = smoke
   ? ["bundle", "aot"]
   : ["bundle", "aot", "aot", "bundle", "bundle", "aot"];

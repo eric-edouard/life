@@ -256,7 +256,7 @@ describe("Windows voice-server runtime env", (): void => {
     } finally {
       for (const [k, v] of prev) {
         if (v === undefined) {
-          delete process.env[k];
+          Reflect.deleteProperty(process.env, k);
         } else {
           process.env[k] = v;
         }

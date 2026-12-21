@@ -148,7 +148,10 @@ test("pruning drops code, pasted documents, tool notices, agent briefs and repea
     false
   );
   expect(kept("x".repeat(6001))).toBe(false);
-  const doc = `${Array.from({ length: 6 }, (_, i) => `## Part ${i}\n${"word ".repeat(80)}`).join("\n")}`;
+  const doc = Array.from(
+    { length: 6 },
+    (_, i) => `## Part ${i}\n${"word ".repeat(80)}`
+  ).join("\n");
   expect(doc.length).toBeGreaterThan(2000);
   expect(kept(doc)).toBe(false);
   // A long dictated message with no structure stays.

@@ -352,9 +352,9 @@ export function t3ClientOf(
       const watcher = promptWatchers.get(frame.requestId);
       if (watcher) {
         for (const v of frame.values) {
-          const parsed = T3PromptSuggestionSchema.safeParse(v);
-          if (parsed.success) {
-            watcher.hear({ kind: "suggestion", suggestion: parsed.data });
+          const suggestion = T3PromptSuggestionSchema.safeParse(v);
+          if (suggestion.success) {
+            watcher.hear({ kind: "suggestion", suggestion: suggestion.data });
           }
         }
         return;

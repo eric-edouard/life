@@ -213,7 +213,7 @@ export async function sendBubbles(
         await gapBefore(draft.channel ?? "", freshen);
         const block = await path.block();
         if (block) {
-          throw notSent(`${block}`);
+          throw notSent(block);
         }
         await check(ids);
       }
