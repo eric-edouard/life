@@ -20,6 +20,7 @@ import {
   candidatesForLook,
   inReachOf,
   searchMatterIndex,
+  touchOf,
 } from "./matter-candidates";
 import { isClosingMatter } from "./matter-events";
 import type {
@@ -122,24 +123,56 @@ const matterViewOf = (
   watch: m.watch ?? null,
 });
 
+// Keep identity and current evidence in view. A matter read by id restores the whole trail.
+function arrivalViewOf(view: ReturnType<typeof matterViewOf>, since: number) {
+  const newest = Math.max(...view.sources.map((s) => Date.parse(s.at)));
+  const olderSourceRefs: string[] = [];
+  const sources = view.sources.filter((s) => {
+    if (s.ref !== view.primary && Date.parse(s.at) < Math.min(since, newest)) {
+      olderSourceRefs.push(s.ref);
+      return false;
+    }
+    return true;
+  });
+  return {
+    ...Object.fromEntries(
+      Object.entries(view).filter(
+        ([, value]) =>
+          value !== null && !(Array.isArray(value) && value.length === 0)
+      )
+    ),
+    ...(olderSourceRefs.length ? { olderSourceRefs } : {}),
+    sources,
+  };
+}
+
 async function readMatterViews(
   matters: readonly MatterNow[],
   readers: Pick<ObserverReaders, "openSteps">,
-  roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>
+  roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>,
+  items: readonly MatterBatchItem[] = []
 ) {
   if (matters.length === 0) {
     return [];
   }
   const shown = await readers.openSteps();
-  return matters.map((m) =>
-    matterViewOf(
+  const touches = touchOf(items);
+  const since = Math.min(...items.map((item) => Date.parse(item.at)));
+  return matters.map((m) => {
+    const view = matterViewOf(
       m,
       isClosingMatter(m)
         ? stepSummary(m, false)
         : (shown.get(m.id) ?? stepSummary(m, true)),
       roundNotes?.get(m.id)
-    )
-  );
+    );
+    return items.length &&
+      touches(m) !== "ref" &&
+      !isClosingMatter(m) &&
+      !m.feedback
+      ? arrivalViewOf(view, since)
+      : view;
+  });
 }
 
 async function lookUpMatters(
@@ -353,7 +386,12 @@ export async function observeMatter(
       instructions,
       items,
       lookup,
-      matterViews: await readMatterViews(input.matters, readers, roundNotes),
+      matterViews: await readMatterViews(
+        input.matters,
+        readers,
+        roundNotes,
+        items
+      ),
       openIndex,
       projects: await readers.projects([
         ...new Set(input.matters.flatMap((m) => m.projects)),

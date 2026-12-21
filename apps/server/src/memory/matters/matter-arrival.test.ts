@@ -441,7 +441,7 @@ const askItem: MatterBatchItem = {
   ref: "msg:whatsapp|m1",
   text: ASK_TEXT,
 };
-const contractAsk = (): Promise<unknown> =>
+const contractAsk = () =>
   Promise.resolve({
     actions: [
       {
@@ -615,4 +615,49 @@ describe("held-matter-missed-on-arrival", () => {
       ).map((m) => m.id)
     ).toContain("matter_00000000a001");
   });
+});
+
+test("an accepted sibling survives a rejected action and new evidence on retry", async () => {
+  const file = join(tempDir(), "matter-log.jsonl");
+  const { actions } = await contractAsk();
+  const screen = (items: MatterBatchItem[], proposals: unknown[]) =>
+    screenChunk(items, file, (r) => r, {
+      now: NOW,
+      observerAsk: () => Promise.resolve({ actions: proposals }),
+      readers: stubReaders,
+    });
+  expect(
+    await screen([askItem], [...actions, { action: "close" }])
+  ).toMatchObject({
+    applied: 1,
+    isSeen: false,
+  });
+  const next = {
+    ...askItem,
+    ref: "msg:whatsapp|m2",
+    text: "Send the revised contract",
+  };
+  const id = readOpenMatters(NO_DELETIONS, file)[0]!.id;
+  expect(
+    await screen(
+      [askItem, next],
+      [
+        {
+          action: "revise",
+          id,
+          sources: [
+            {
+              at: next.at,
+              channel: next.channel,
+              quote: next.text,
+              ref: next.ref,
+            },
+          ],
+        },
+      ]
+    )
+  ).toMatchObject({ applied: 1, isSeen: true });
+  expect(readOpenMatters(NO_DELETIONS, file)).toMatchObject([
+    { id, sources: [{ ref: next.ref, quote: next.text }] },
+  ]);
 });

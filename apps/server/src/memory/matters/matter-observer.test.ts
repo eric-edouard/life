@@ -612,3 +612,88 @@ test("matter-title-no-answer-word: observer open action with an answer word as t
   expect(res.applied).toStrictEqual([]);
   expect(res.rejected[0]?.reason).toBe("answer_word_title");
 });
+
+test("voice arrivals keep commitments and can recover every older source by Matter id", async () => {
+  const matters = Array.from({ length: 20 }, (_, i) => {
+    const sources = Array.from({ length: 1 + ((i + 4) % 6) }, (_, j) => ({
+      at: `2026-12-01T0${j}:00:00Z`,
+      channel: "whatsapp",
+      quote: `Invoice ${i}, update ${j}. Please check the delivery address and confirm the revised amount before sending the signed order to the warehouse.`,
+      ref: `msg:whatsapp|invoice-${i}-${j}`,
+    }));
+    const primary = sources[0]!;
+    return {
+      ...matterNowFixture({
+        at: AT,
+        feedback: i === 6 ? "not_useful" : undefined,
+        goal: `Pay invoice ${i}`,
+        id: `matter_${String(i).padStart(12, "0")}`,
+        matterKey: `account-${i}`,
+        people: ["person:p-one"],
+        primary,
+        steps: [
+          { kind: "promise", ref: primary.ref, text: "Confirm delivery" },
+        ],
+        title: `Invoice ${i}`,
+      }),
+      deadline: "2026-12-05T12:00:00Z",
+      sources,
+    };
+  });
+  const first = matters[0]!;
+  const target = matters[1]!;
+  const voice = Array.from({ length: 12 }, (_, i) => ({
+    at: "2026-12-02T09:00:00Z",
+    channel: "voice",
+    people: ["person:p-one"],
+    ref: `job:${i}@2026-12-02T09:00:00Z`,
+    text: `Check the invoice and confirm delivery for order ${i}.`,
+    unitId: first.primary.ref,
+  }));
+  const rounds: unknown[] = [];
+  const result = await observeMatter(
+    { items: voice, matters },
+    {
+      ask: (payload, round) => {
+        rounds.push(payload);
+        return Promise.resolve(
+          round === 1
+            ? { need: [{ kind: "matter", query: target.id }] }
+            : { actions: [] }
+        );
+      },
+      instructions: "Check delivery dates.",
+      now: NOW,
+      readers: stubReaders(),
+    }
+  );
+  expect(result.rounds).toBe(2);
+  expect(rounds[0]).toMatchObject({
+    instructions: "Check delivery dates.",
+    items: voice,
+    matters: expect.arrayContaining([
+      expect.objectContaining({ id: first.id, sources: first.sources }),
+      expect.objectContaining({
+        feedback: "not_useful",
+        sources: matters[6]!.sources,
+      }),
+      expect.objectContaining({
+        deadline: target.deadline,
+        id: target.id,
+        olderSourceRefs: target.sources.slice(1, -1).map((s) => s.ref),
+        sources: [target.primary, target.sources.at(-1)],
+        steps: [
+          expect.objectContaining({
+            kind: "promise",
+            text: "Confirm delivery",
+          }),
+        ],
+      }),
+    ]),
+  });
+  expect(rounds[1]).toMatchObject({
+    reads: [{ payload: [{ id: target.id, sources: target.sources }] }],
+    readsRemaining: 11,
+  });
+  expect(result.readInRun.has(target.primary.ref)).toBe(false);
+});
