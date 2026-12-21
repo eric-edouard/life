@@ -1,25 +1,29 @@
 import Foundation
 
 /// Where his speech after a "Hey Life" wake ended, heard from the Pendant's live pages' loudness, frame by frame: the
-/// end of the last loud frame after the wake's end, once `quiet` of quiet follows it. A guess from loudness alone, like
-/// `HeyLifeState.speechLevel`: the phone cuts his ask there (`Uploader.noteCut`), the server closes its block there,
-/// and the ask says "Transcribing" (`HeyLifeAsks.speechEnded`).
+/// end of the last loud frame after the wake's end, once he spoke `spoken` past it and `quiet` of quiet follows. A
+/// guess from loudness alone, like `HeyLifeState.speechLevel`: the phone cuts his ask there (`Uploader.noteCut`), the
+/// server closes its block there, and the ask says "Transcribing" (`HeyLifeAsks.speechEnded`).
 public struct HeyLifeSpeechEnd: Sendable, Equatable {
-    /// How long a quiet after his speech ends it: the 1 s his kept speech is padded with. A fragment's last page must
-    /// reach that padding anyway, so waiting the whole second for the quiet costs nothing over a shorter wait (the page
-    /// that proves it is the one that ends the fragment), and a pause under a second, between words or to think,
-    /// never cuts his ask.
-    public static let quiet: TimeInterval = 1.0
+    /// How long a quiet after his speech ends it: the voice server's own wake pause (`WAKE_PAUSE_MS`), so a thinking
+    /// pause ("remind me to… call the bank") never cuts his ask in two.
+    public static let quiet: TimeInterval = 2.0
+    /// How much loud speech past the wake's end makes an ask: a breath or the greeting's tail alone never ends one.
+    public static let spoken: TimeInterval = 0.5
     /// One loudness frame: 100 ms, short enough for `quiet`, long enough to hold a syllable's energy.
     public static let frame: TimeInterval = 0.1
     /// A page starting this close to the last one's end follows it; past it, a page was dropped and its sound unknown.
     static let joinTolerance: TimeInterval = 0.25
+    /// Frame sums on the clock's large numbers round: a millisecond's slack keeps a whole quiet whole.
+    static let slack: TimeInterval = 0.001
 
     /// His speech counts only after this: the wake's end, the greeting before it.
     public let after: Date
     /// The end of the newest loud frame after `after`; nil until he speaks.
     public private(set) var lastLoud: Date?
-    /// The end of the last page heard.
+    /// How long the loud frames after `after` last, together.
+    public private(set) var loudFor: TimeInterval = 0
+    /// The end of the newest page heard.
     private var heardThrough: Date?
     /// Said once: the end it reported.
     public private(set) var ended: Date?
@@ -27,20 +31,25 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
     public init(after: Date) { self.after = after }
 
     /// One live page, starting at `start` on the capture clock, with each `frame`'s level (0 to 1,
-    /// `level(of:)`). Returns where his speech ended, once only.
+    /// `level(of:)`). Pages may come out of order: nothing moves back. Returns where his speech ended, once only.
     public mutating func heard(start: Date, levels: [Double]) -> Date? {
         guard ended == nil else { return nil }
-        // A page missing before this one: what it held is unknown, so his speech may have gone on through it.
-        if let heardThrough, lastLoud != nil, start.timeIntervalSince(heardThrough) > Self.joinTolerance {
-            lastLoud = max(lastLoud ?? start, start)
-        }
-        for (index, level) in levels.enumerated() {
-            let end = start.addingTimeInterval(Double(index + 1) * Self.frame)
-            if end > after, level >= HeyLifeState.speechLevel { lastLoud = end }
-        }
         let pageEnd = start.addingTimeInterval(Double(levels.count) * Self.frame)
-        heardThrough = max(heardThrough ?? pageEnd, pageEnd)
-        guard let lastLoud, pageEnd.timeIntervalSince(lastLoud) >= Self.quiet else { return nil }
+        // A page missing before this one: what it held is unknown, so his speech may have gone on through it.
+        if let heardThrough, let last = lastLoud, start.timeIntervalSince(heardThrough) > Self.joinTolerance {
+            lastLoud = max(last, start)
+        }
+        for (index, level) in levels.enumerated() where level >= HeyLifeState.speechLevel {
+            let end = start.addingTimeInterval(Double(index + 1) * Self.frame)
+            guard end > after else { continue }
+            loudFor += Self.frame
+            lastLoud = max(lastLoud ?? end, end)
+        }
+        let through = max(heardThrough ?? pageEnd, pageEnd)
+        heardThrough = through
+        guard loudFor >= Self.spoken - Self.frame / 2, let lastLoud,
+            through.timeIntervalSince(lastLoud) >= Self.quiet - Self.slack
+        else { return nil }
         ended = lastLoud
         return lastLoud
     }

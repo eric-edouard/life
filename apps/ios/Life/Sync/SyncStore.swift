@@ -221,7 +221,8 @@ final class SyncStore {
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(10))
         if let uploader = setUp()?.uploader {
             Task {
-                await uploader.noteCut(at: CaptureInstant(end.addingTimeInterval(HeyLifeSpeechEnd.quiet)))
+                // Past the padding his kept speech has: the fragment holds all of it.
+                await uploader.noteCut(at: CaptureInstant(end).advanced(by: SpeechPolicy().paddingMillis))
                 await uploader.hurry(until: .now + .seconds(25))
                 run(preempting: true)
             }
