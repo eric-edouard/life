@@ -12,18 +12,6 @@ public struct OwnerVoiceTurnInput: Sendable, Codable, Equatable {
     }
 }
 
-/// Decodes `missedWakeTurns` from the host's `read_hey_life_readiness` JSON payload.
-/// Missing fields on older hosts decode cleanly to an empty list, hiding the new flow.
-public enum OwnerVoiceReadinessTurns {
-    private struct Payload: Decodable {
-        let missedWakeTurns: [OwnerVoiceTurnInput]?
-    }
-
-    public static func decode(_ data: Data) throws -> [OwnerVoiceTurnInput] {
-        try JSONDecoder.wire.decode(Payload.self, from: data).missedWakeTurns ?? []
-    }
-}
-
 /// Supplies deduplicated 30-day missed wake turns from the paired Life host's `read_hey_life_readiness` tool.
 public protocol MissedWakeTurnsSource: Sendable {
     func readMissedWakeTurns() async throws -> [OwnerVoiceTurnInput]
@@ -183,12 +171,10 @@ public struct OwnerVoiceConfirmation: Sendable, Decodable, Equatable {
 
     public let state: State
     public let reason: String?
-    public let exemplars: Int?
 
-    public init(state: State, reason: String? = nil, exemplars: Int? = nil) {
+    public init(state: State, reason: String? = nil) {
         self.state = state
         self.reason = reason
-        self.exemplars = exemplars
     }
 }
 
@@ -268,7 +254,7 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         if reply.state == .added {
             confirmedCount += 1
             // Never show or publish a provisional per-clip count: clear until `GET /owner-voice` returns the grouped total.
-            totalExemplars = reply.exemplars.map { max(0, $0) }
+            totalExemplars = nil
         }
         advance()
     }

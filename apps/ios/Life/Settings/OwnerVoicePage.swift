@@ -965,12 +965,8 @@ private struct OwnerVoiceSetup: View {
         case .ready:
             if sample != nil { reportStage("profile_saved") }
             checkingPractice = true
-            if status.isThin {
-                checkingCandidates = true
-            } else {
-                candidates = []
-                checkingCandidates = false
-            }
+            candidates = []
+            checkingCandidates = status.isThin
             if enableOnSave {
                 await enableFeedback()
             } else {

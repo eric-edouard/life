@@ -145,30 +145,12 @@ import Testing
     #expect(decodedConfirm.start == 1.5)
     #expect(decodedConfirm.end == 5.25)
 
-    // Lane 2 `read_hey_life_readiness` JSON shape: `{ observedAt, missedWakeTurns, wakes, provider, voiceServerReachable }`.
-    let readinessJSON = #"""
-        {
-          "observedAt": "2026-12-21T12:00:00.000Z",
-          "missedWakeTurns": [
-            {"jobId": "00000000-0000-4000-8000-00000000000a", "turnIndex": 0, "at": "2026-12-20T10:00:00.000Z"},
-            {"jobId": "00000000-0000-4000-8000-00000000000b", "turnIndex": 2, "at": "2026-12-19T14:30:00.000Z"}
-          ],
-          "wakes": {"verified": 4, "refusedForVoice": 3, "windowDays": 7},
-          "provider": {"lastAnswerAt": "2026-12-21T11:55:00.000Z", "lastFailureAt": null},
-          "voiceServerReachable": true
-        }
-        """#
-    let turns = try OwnerVoiceReadinessTurns.decode(Data(readinessJSON.utf8))
-    #expect(
-        turns == [
-            OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-00000000000a", turnIndex: 0),
-            OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-00000000000b", turnIndex: 2),
-        ])
-    // Older host missing `missedWakeTurns` decodes cleanly to empty.
-    #expect(try OwnerVoiceReadinessTurns.decode(Data("{}".utf8)).isEmpty)
-
-    let fake: any MissedWakeTurnsSource = StaticMissedWakeTurns(turns)
-    #expect(try await fake.readMissedWakeTurns() == turns)
+    let sampleTurns = [
+        OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-00000000000a", turnIndex: 0),
+        OwnerVoiceTurnInput(jobId: "00000000-0000-4000-8000-00000000000b", turnIndex: 2),
+    ]
+    let fake: any MissedWakeTurnsSource = StaticMissedWakeTurns(sampleTurns)
+    #expect(try await fake.readMissedWakeTurns() == sampleTurns)
 }
 
 @Test func confirmDecodingPreservesStateAndReasonForLogs() throws {
