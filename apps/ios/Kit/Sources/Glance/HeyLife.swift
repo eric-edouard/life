@@ -348,7 +348,11 @@ public struct HeyLifePresentation: Hashable, Sendable {
             case (nil, .continueAsk(let entry)?), (nil, .openAnswer(let entry)?): "entry/\(entry)"
             case (nil, nil): "thread"
             }
-        return URL(string: "life://open?screen=\(screen)")!
+        var components = URLComponents()
+        components.scheme = "life"
+        components.host = "open"
+        components.queryItems = [URLQueryItem(name: "screen", value: screen)]
+        return components.url ?? URL(filePath: "/")
     }
 
     /// What happened and what follows, in his words: no apology, no dashes.
