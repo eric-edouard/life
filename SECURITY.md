@@ -402,7 +402,10 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   has two separate switches, both on by default (the owner's decision of 19 Dec 2026; the iPhone's onboarding shows
   them once, with a switch, on its last step). Share error reports sends the category of a crash, hang, CPU or
   disk exception, app, server or host failure. Known host errors distinguish setup, account checks, voice service,
-  voice feed, spoken requests and pendant presses. No internal step name leaves. When a phone first reports at least five minutes of unsent speech,
+  voice feed, spoken requests and pendant presses. Ask Life distinguishes failure to start, provider
+  failure, lost reply stream, stopped agent host, an empty reply and other interruptions. A failed
+  wake can report unverified voice, no request or missing transcription. No names, voice scores,
+  request identifiers, raw reasons or internal step names leave. When a phone first reports at least five minutes of unsent speech,
   it also sends a fixed category (upload failing, deferred or waiting). The heartbeat, queue length and audio stay
   out of developer reports. Share feature usage sends an event for an answered phone ask or a
   phone message search, and the iPhone's setup, pairing, voice training and sync steps. His paired phone posts them to its

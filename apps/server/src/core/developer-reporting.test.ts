@@ -90,8 +90,17 @@ describe("developer reporting", (): void => {
     }
   });
 
-  it("speech queue reports use only current diagnostics consent", () => {
+  it("ask, wake and speech queue failures use only current diagnostics consent", () => {
     for (const event of [
+      "ask_start_failed",
+      "ask_provider_failed",
+      "ask_stream_lost",
+      "ask_host_stopped",
+      "ask_no_answer",
+      "ask_interrupted",
+      "wake_voice_unverified",
+      "wake_no_request",
+      "wake_transcript_failed",
       "speech_upload_waiting",
       "speech_upload_deferred",
       "speech_upload_failing",

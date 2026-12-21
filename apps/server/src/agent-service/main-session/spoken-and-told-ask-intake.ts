@@ -3,9 +3,11 @@ import {
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
+import { reportToDeveloper } from "../../core/developer-reporting";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { LIFE_STATE_DIR } from "../../core/paths";
 import { ownerWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { readAskForRef } from "../../host/owner-requests/asks";
@@ -166,6 +168,15 @@ export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
   wordsFailed: "Your words couldn't be written down. Say it again.",
 };
 
+const VOICE_UNVERIFIED =
+  "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.";
+const wakeFailures = new Map([
+  [VOICE_UNVERIFIED, "wake_voice_unverified"],
+  [MARKED_WAKE_ENDS.voiceUnknown, "wake_voice_unverified"],
+  [MARKED_WAKE_ENDS.noRequest, "wake_no_request"],
+  [MARKED_WAKE_ENDS.wordsFailed, "wake_transcript_failed"],
+] as const);
+
 const MARKED_WAKE_LINES = new Map<unknown, string>(
   Object.entries(MARKED_WAKE_ENDS)
 );
@@ -194,7 +205,7 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
     return TOO_OLD;
   }
   if (a.why === "speaker not identified" && a.after.confidence === "low") {
-    return "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.";
+    return VOICE_UNVERIFIED;
   }
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
@@ -251,6 +262,15 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       });
     } else {
       endEntryWith(db, id, why, true);
+      // Privacy: fixed failure only to PostHog EU under Share error reports. No speech or speaker data.
+      const failure = wakeFailures.get(why);
+      if (failure !== undefined) {
+        reportToDeveloper(
+          LIFE_STATE_DIR,
+          failure,
+          Date.parse(a.instruction?.at ?? a.at)
+        );
+      }
     }
     startThreadPushRetries(db, id);
     return;

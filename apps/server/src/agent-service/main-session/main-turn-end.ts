@@ -23,6 +23,16 @@ import { answerEntry, endEntryWith } from "./thread-entries";
 /** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`agent-service.turn`), never to him. */
 export const COULD_NOT_START =
   "Life couldn't start on this: say it again in a moment.";
+// Exact Life outcomes only. Stop, arbitrary refusal text and runtime errors never cross this boundary.
+export const askFailures = new Map([
+  [COULD_NOT_START, "ask_start_failed"],
+  [RUN_FAILURE.provider, "ask_provider_failed"],
+  [RUN_FAILURE.stream, "ask_stream_lost"],
+  [RUN_FAILURE.host, "ask_host_stopped"],
+  [NO_ANSWER, "ask_no_answer"],
+  [COULD_NOT_FINISH, "ask_interrupted"],
+] as const);
+
 /** What he sees on an ask his Stop ended. */
 export const STOPPED = "You stopped this.";
 /** How long a cancelled run has to end before its session is stopped, then how long that has. */

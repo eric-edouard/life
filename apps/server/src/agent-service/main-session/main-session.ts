@@ -8,10 +8,14 @@ import {
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
+import { reportToDeveloper } from "../../core/developer-reporting";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
+import {
+  AGENT_SERVICE_PROMPT_SUGGESTION,
+  LIFE_STATE_DIR,
+} from "../../core/paths";
 import { writePrivate } from "../../core/secret";
 import type {
   MainSessionAnswer,
@@ -54,6 +58,7 @@ import {
   turnsIn,
 } from "./main-session-turn-state";
 import {
+  askFailures,
   COULD_NOT_START,
   endOfMainTurn,
   STOP_WAIT,
@@ -728,6 +733,7 @@ export function askLife(
     }
   };
   let isAsked = false;
+  const received = clock().getTime();
   const entry = stored?.entry ?? openEntry(agentService.db, ask);
   // His phone says where his ask stands, never "thinking" before anything thinks (his word of 4 Dec 2026).
   say({ kind: "status", state: "received" });
@@ -756,6 +762,12 @@ export function askLife(
     })
     .then((answered) => {
       handle.phase = "settled";
+      // Privacy: one category per new failed ask to PostHog EU under Share error reports. Replays return above.
+      const failure =
+        answered.kind === "error" ? askFailures.get(answered.what) : undefined;
+      if (failure !== undefined) {
+        reportToDeveloper(LIFE_STATE_DIR, failure, received);
+      }
       if (key && !isAsked && !handle.abort.signal.aborted) {
         byKey.delete(key);
       }
