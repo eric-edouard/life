@@ -175,7 +175,9 @@ create table if not exists thread_entry (
   acts text not null default '[]',
   -- The "Hey Life" wake (its phone mark's \`start\`) whose live words he sent by his tap in the bubble: the later spoken
   -- ask of that wake is then already sent (\`spoken-and-told-ask-intake.ts\`).
-  wake_start text
+  wake_start text,
+  -- When he tapped that Send (his phone's clock, \`wroteAt\`): with \`wake_start\`, the span his tap sent.
+  wake_sent_at text
 );
 create index if not exists thread_entry_by_wake on thread_entry (wake_start) where wake_start is not null;
 create index if not exists thread_entry_by_asked on thread_entry (asked_at);

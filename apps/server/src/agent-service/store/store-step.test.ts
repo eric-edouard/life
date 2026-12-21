@@ -711,6 +711,7 @@ it("thread-entry-wake-start gives a v20 store's thread entries an empty wake, ke
   const seed = openWritable(path, WAIT_MS, { strict: true });
   seed.run("drop index thread_entry_by_wake");
   seed.run("alter table thread_entry drop column wake_start");
+  seed.run("alter table thread_entry drop column wake_sent_at");
   seed.run(
     "insert into thread_entry (asked_at, words) values ('2026-12-21T10:00:00Z', 'made-up words')"
   );

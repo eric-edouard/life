@@ -215,12 +215,17 @@ export function spokenAsksOf(rows: readonly Pick<ThreadEntryRow, "askKey">[]) {
   const keys = rows.flatMap((e) =>
     e.askKey !== null && SPOKEN_KEY.test(e.askKey) ? [e.askKey] : []
   );
-  const asks = new Map<string, { wakeStart?: string; wake: boolean }>();
+  const asks = new Map<
+    string,
+    { isPress: boolean; saidAt: string; wakeStart?: string; wake: boolean }
+  >();
   // Newest line first: an ask's own line wins over any later reading of it.
   for (const a of keys.length > 0 ? readLedgerAsksByIds(keys) : []) {
     if (asks.has(a.id) || a.via !== "watch") continue;
     const start = a.after.wakeStart;
     asks.set(a.id, {
+      isPress: a.after.trigger === "press",
+      saidAt: a.instruction?.at ?? a.at,
       wake: a.after.confidence === "high" && a.after.trigger === undefined,
       ...(typeof start === "string" ? { wakeStart: start } : {}),
     });

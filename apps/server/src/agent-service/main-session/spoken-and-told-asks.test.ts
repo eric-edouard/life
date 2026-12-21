@@ -1505,14 +1505,19 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
     ).id;
   };
   /** His tap 10 s after a wake: answered at once. Its entry, the wake's start, and the push spies. */
-  const tapped = async () => {
+  const tapped = async (wakeAgoMs = 10_000, tappedAgoMs = 0) => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
-    const wakeStart = new Date(Date.now() - 10_000).toISOString();
+    const wakeStart = new Date(Date.now() - wakeAgoMs).toISOString();
     const answer = askLife(
       d.s.agentService,
-      { key: TAP_KEY, wakeStart, words: "add test oat milk" },
+      {
+        key: TAP_KEY,
+        wakeStart,
+        words: "add test oat milk",
+        wroteAt: new Date(Date.now() - tappedAgoMs).toISOString(),
+      },
       () => undefined
     );
     const ref = await d.toldMain(1);
@@ -1658,6 +1663,72 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
       t.restore();
     }
   });
+
+  test("a tap that reached Life late holds only what he said up to his tap: a new ask in between still runs", async () => {
+    // He tapped offline 50 s ago on a wake 60 s ago; Life got the tap just now.
+    const t = await tapped(60_000, 50_000);
+    try {
+      const between = pendantAsk("water test plants", 30_000, null);
+      const before = pendantAsk("add test oat milk", 55_000, null);
+      await t.receive();
+      await t.toldMain(2);
+      expect(t.entryOf(between)?.id).toBeNumber();
+      expect(t.entryOf(before)).toBeNull();
+    } finally {
+      t.restore();
+    }
+  });
+
+  test("talk just before the tapped wake (its first turn starts earlier) still belongs to the tap", async () => {
+    const t = await tapped();
+    try {
+      const pretalk = pendantAsk("so, add test oat milk", 15_000, t.wakeStart);
+      await t.receive();
+      await settle();
+      expect(t.entryOf(pretalk)).toBeNull();
+      expect(t.s.fake.said).toHaveLength(1);
+    } finally {
+      t.restore();
+    }
+  });
+
+  for (const [what, mark] of [
+    ["with no wake mark", () => null],
+    [
+      "matched to another wake of the same ask",
+      () => new Date(Date.now() - 12_000).toISOString(),
+    ],
+  ] as const) {
+    test(`a tap after a pendant ask of its span landed (${what}) asks nothing again`, async () => {
+      const d = agentServiceOf();
+      const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+      const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
+      try {
+        const wakeStart = new Date(Date.now() - 20_000).toISOString();
+        const spokenId = pendantAsk("water test plants", 12_000, mark());
+        await d.receive();
+        await d.toldMain(1);
+        const answer = await askLife(
+          d.s.agentService,
+          {
+            key: "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+            wakeStart,
+            words: "water test plants",
+            wroteAt: new Date().toISOString(),
+          },
+          () => undefined
+        );
+        expect(answer).toMatchObject({
+          code: "wake_already_asked",
+          entry: d.entryOf(spokenId)?.id,
+        });
+        expect(d.s.fake.said).toHaveLength(1);
+      } finally {
+        pushes.mockRestore();
+        heyLife.mockRestore();
+      }
+    });
+  }
 
   test("a tap after the spoken ask of its wake already landed asks nothing again", async () => {
     const d = agentServiceOf();

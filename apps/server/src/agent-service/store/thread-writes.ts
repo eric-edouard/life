@@ -31,15 +31,23 @@ export function insertThreadEntryWithFiles(
     files?: readonly { id: string; name: string; type: string }[];
     key: string | null;
     screen: string | null;
-    wakeStart?: string;
+    /** His tap on a "Hey Life" bubble's Send: its wake's start, and when he tapped (his phone's clock). */
+    wake?: { sentAt: string; start: string };
     words: string;
   }
 ) {
   const id = Number(
     runWrite(
       db,
-      "insert into thread_entry (ask_key, asked_at, words, screen, wake_start) values (?, ?, ?, ?, ?)",
-      [e.key, e.askedAt, e.words, e.screen, e.wakeStart ?? null]
+      "insert into thread_entry (ask_key, asked_at, words, screen, wake_start, wake_sent_at) values (?, ?, ?, ?, ?, ?)",
+      [
+        e.key,
+        e.askedAt,
+        e.words,
+        e.screen,
+        e.wake?.start ?? null,
+        e.wake?.sentAt ?? null,
+      ]
     ).lastInsertRowid
   );
   for (const [position, f] of (e.files ?? []).entries()) {

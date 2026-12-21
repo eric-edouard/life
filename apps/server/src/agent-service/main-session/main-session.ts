@@ -753,10 +753,14 @@ export function askLife(
   // His tap sends a "Hey Life" wake's live words once: never beside its spoken ask's entry or an earlier tap's.
   const wakeEntry =
     stored === undefined && ask.wakeStart !== undefined
-      ? wakeEntryOf(agentService.db, ask.wakeStart)
+      ? wakeEntryOf(
+          agentService.db,
+          ask.wakeStart,
+          ask.wroteAt ?? clock().toISOString()
+        )
       : undefined;
   if (wakeEntry !== undefined) {
-    log("spoken.direct", { entryId: wakeEntry, what: "wake already asked" });
+    log("spoken.dropped", { entryId: wakeEntry, why: "wake already asked" });
     // Its own code: his phone then drops the tap's row and shows that wake's entry, never on another error.
     return Promise.resolve({
       ...errorAnswerOf(wakeEntry, WAKE_ALREADY_ASKED),

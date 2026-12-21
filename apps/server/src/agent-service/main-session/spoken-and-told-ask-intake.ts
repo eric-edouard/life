@@ -45,6 +45,7 @@ import {
   askEntryOf,
   endEntryWith,
   openEntry,
+  saidAtOf,
   tappedEntryHolding,
 } from "./thread-entries";
 import {
@@ -105,7 +106,21 @@ const payloadOf = (a: LedgerEntry, to: string, place?: string) => ({
   by: { to, why: "told" as const },
 });
 
-/** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted. */
+/**
+ * Why spoken ask `a` opens no entry of its own, when it never will: a real ask overtook its marked wake's end, or his
+ * tap's entry holds it (`entryId`). Pure; the tick tells spoken health once (`spoken.dropped`).
+ */
+const droppedOf = (db: AgentService["db"], a: LedgerEntry) => {
+  if (isOvertakenEnd(a)) {
+    return { why: "overtaken" as const };
+  }
+  const entryId = sentByTapOf(db, a);
+  return entryId === undefined
+    ? undefined
+    : { entryId, why: "sent by tap" as const };
+};
+
+/** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted, or dropped. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
   const to = toldToOf(a);
   if (to) {
@@ -113,7 +128,7 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   }
   const e = askEntryOf(db, a.id);
   if (!e) {
-    return isOvertaken(a) || isSentByTap(db, a);
+    return droppedOf(db, a) !== undefined;
   }
   return Boolean(e.deleted_at || e.answered_at);
 }
@@ -127,31 +142,25 @@ const isOvertakenEnd = (a: LedgerEntry) =>
     (ref) => typeof ref === "string" && readAskForRef(ref) !== undefined
   );
 
-/** `isOvertakenEnd`, told to spoken health once it drops `a` (`spoken.dropped`): no entry is owed for it. */
-const isOvertaken = (a: LedgerEntry) => {
-  const is = isOvertakenEnd(a);
-  if (is) {
-    log("spoken.dropped", { askId: a.id, why: "overtaken" });
-  }
-  return is;
-};
-
 /**
  * A spoken ask (or a marked wake's end) said while a wake he sent by his tap in the bubble stood: from that wake's
- * start to his tap (`tappedEntryHolding`), whichever wake of his ask it came from, with a matched wake mark or none.
+ * start to his tap (`tappedEntryHolding`), whichever wake of his ask it came from, with a matched wake mark or none,
+ * said at its matched wake's start (talk just before "Hey Life" starts its first turn earlier; `saidAtOf`).
  * The entry his tap made is its answer, so it opens none: words he said after the tap in the same span are not asked
  * (the tap was his "this is my ask"; the recording keeps them in his memory). A press is his own act and always runs.
  */
-const isSentByTap = (db: AgentService["db"], a: LedgerEntry) => {
-  if (a.after.trigger === "press") {
-    return false;
-  }
-  const entry = tappedEntryHolding(db, Date.parse(a.instruction?.at ?? a.at));
-  if (entry !== undefined) {
-    log("spoken.dropped", { askId: a.id, entryId: entry, why: "sent by tap" });
-  }
-  return entry !== undefined;
-};
+const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
+  a.after.trigger === "press"
+    ? undefined
+    : tappedEntryHolding(
+        db,
+        saidAtOf({
+          saidAt: a.instruction?.at ?? a.at,
+          ...(typeof a.after.wakeStart === "string" && {
+            wakeStart: a.after.wakeStart,
+          }),
+        })
+      );
 
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger. */
 const spokenOf = (a: LedgerEntry) => {
@@ -360,7 +369,17 @@ export async function receiveSpokenAndForwardedOwnerAsks(
   ];
   // A paused service may see both the initial low-confidence wake and its confirmation together.
   const all = [...new Map(candidates.map((a) => [a.id, a])).values()].filter(
-    (a) => !isSettled(db, a)
+    (a) => {
+      const dropped =
+        toldToOf(a) === undefined && askEntryOf(db, a.id) === null
+          ? droppedOf(db, a)
+          : undefined;
+      if (dropped) {
+        // Told once, as the tick drops it: spoken health owes it no entry.
+        log("spoken.dropped", { askId: a.id, ...dropped });
+      }
+      return !isSettled(db, a);
+    }
   );
   for (const a of all) {
     if (!toldToOf(a)) {

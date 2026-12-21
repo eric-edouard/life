@@ -302,6 +302,7 @@ export const STORE_STEPS: readonly StoreStep[] = [
     // The wake whose live words he sent by his tap (21 Dec 2026): older entries truly have none, nothing converted.
     change: (db) => {
       db.run("alter table thread_entry add column wake_start text");
+      db.run("alter table thread_entry add column wake_sent_at text");
       db.run(
         "create index if not exists thread_entry_by_wake on thread_entry (wake_start) where wake_start is not null"
       );
