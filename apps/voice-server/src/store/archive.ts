@@ -111,7 +111,7 @@ export const METADATA_TABLES = new Set([
 export const isMetadataTable = (name: string) =>
   name.startsWith("sqlite_") || METADATA_TABLES.has(name);
 
-export let cachedOwnerTables: ReadonlySet<string> | undefined;
+let cachedOwnerTables: ReadonlySet<string> | undefined;
 
 export function knownOwnerTables(): ReadonlySet<string> {
   if (!cachedOwnerTables) {
