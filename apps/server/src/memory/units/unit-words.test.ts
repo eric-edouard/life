@@ -193,7 +193,7 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
   ]);
   const t = (turnIndex: number, owner: boolean) => ({
     at: "2026-10-14T10:00:00.000Z",
-    basis: owner ? "owner" : null,
+    basis: owner ? ("owner" as const) : null,
     end: null,
     jobId: "job-1",
     name: null,

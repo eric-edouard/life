@@ -12,9 +12,9 @@ const said = (
 ) => ({
   at: new Date(Date.parse("2026-10-25T10:00:00.000Z") + n * MIN).toISOString(),
   basis: owner
-    ? "owner"
+    ? ("owner" as const)
     : personId !== null || name !== null
-      ? "recognized"
+      ? ("recognized" as const)
       : null,
   end: null,
   jobId: "job-1",

@@ -47,7 +47,11 @@ const UNIT_ID = /^unit_[0-9a-f]{12}$/;
 /** A turn of the conversation below: `n` minutes after 10:00 on 25 Oct (UTC), by `name` or by him. */
 const said = (n: number, name: string | null, owner = false) => ({
   at: new Date(Date.parse("2026-10-25T10:00:00.000Z") + n * MIN).toISOString(),
-  basis: owner ? "owner" : name !== null ? "recognized" : null,
+  basis: owner
+    ? ("owner" as const)
+    : name !== null
+      ? ("recognized" as const)
+      : null,
   end: null,
   jobId: "job-1",
   marks: [] as string[],
