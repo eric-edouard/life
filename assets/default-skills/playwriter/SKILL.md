@@ -36,7 +36,7 @@ Never stop with "I have no browser." If anything is missing (Playwriter CLI, Goo
 
 - In Ask Life (main session), ask directly in chat or on a card.
 - In a background worker, ask on a card (`submit_request_for_owner`).
-- On macOS, when an OS permission toggle is required (such as Accessibility or Automation), ask via Life's `access` card (`submit_request_for_owner` with `{kind: "access", ...}`) or explain the exact OS prompt.
+- On macOS, when an OS permission toggle is required (such as Accessibility or Automation), ask via Life's `access` card (`submit_request_for_owner` with an `access` item in `needs` and `doneSeenBy: "access"`) or explain the exact OS prompt.
 
 Offer the simplest path that fits the task:
 
