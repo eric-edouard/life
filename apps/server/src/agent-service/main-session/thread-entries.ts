@@ -1,5 +1,5 @@
 import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
-import { clock } from "../../core/clock";
+import { clock, HOUR } from "../../core/clock";
 import { REPLY_REACTED } from "../../events/events";
 import { spokenAsksOf } from "../../host/owner-requests/life-thread";
 import type { MainSessionAsk } from "../../wire/main-session-wire";
@@ -33,31 +33,68 @@ export const openEntry = (db: AgentService["db"], ask: MainSessionAsk) =>
     })
   )();
 
-/** The entry his tap sent for the "Hey Life" wake that started at `wakeStart` (its live words), if any. */
-export const tappedWakeEntryOf = (db: AgentService["db"], wakeStart: string) =>
-  db
-    .query<{ id: number }, [string]>(
-      "select id from thread_entry where wake_start = ? and deleted_at is null"
-    )
-    .get(wakeStart)?.id;
+/** How long after a wake its spoken ask may land, at most: the bound of every lookup by a wake's start. */
+const WAKE_ASK_WITHIN_MS = HOUR;
+/** How far before a tapped wake's start a turn of its speech may begin (the wake's own clip jitter). */
+const WAKE_TOLERANCE_MS = 1000;
+
+/** `ms` as Life stores an instant: the index's string bound only; every decision compares numbers. */
+const storedAt = (ms: number) => new Date(ms).toISOString();
 
 /**
- * The entry that already holds the "Hey Life" wake that started at `wakeStart`: the one his tap sent, or the spoken
- * ask the hearing matched to that wake (asked after it), if any.
+ * The entry his tap sent from the "Hey Life" bubble that already holds speech said at `saidAt` (ms): the tap's wake
+ * started at most `WAKE_TOLERANCE_MS` after it and the tap came after it. A deleted one counts: what he deleted never
+ * runs again from the pendant. Only taps of the last `WAKE_ASK_WITHIN_MS` are read.
+ */
+export function tappedEntryHolding(db: AgentService["db"], saidAt: number) {
+  if (!Number.isFinite(saidAt)) {
+    return undefined;
+  }
+  return db
+    .query<{ askedAt: string; id: number; wakeStart: string }, [string]>(
+      "select id, wake_start as wakeStart, asked_at as askedAt from thread_entry where wake_start is not null and asked_at >= ?"
+    )
+    .all(storedAt(saidAt - WAKE_ASK_WITHIN_MS))
+    .find(
+      (e) =>
+        Date.parse(e.wakeStart) - WAKE_TOLERANCE_MS <= saidAt &&
+        saidAt <= Date.parse(e.askedAt)
+    )?.id;
+}
+
+/**
+ * The entry that already holds the "Hey Life" wake that started at `wakeStart`: one his tap sent for it (deleted
+ * included), or the spoken ask the hearing matched to that wake, asked within `WAKE_ASK_WITHIN_MS` of it.
  */
 export function wakeEntryOf(db: AgentService["db"], wakeStart: string) {
-  const tapped = tappedWakeEntryOf(db, wakeStart);
-  if (tapped !== undefined) {
-    return tapped;
-  }
-  const spoken = db
-    .query<{ askKey: string; id: number }, [string]>(
-      "select id, ask_key as askKey from thread_entry where asked_at >= ? and ask_key is not null and deleted_at is null"
+  const start = Date.parse(wakeStart);
+  const near = db
+    .query<
+      { askKey: string | null; id: number; wakeStart: string | null },
+      [string, string]
+    >(
+      "select id, ask_key as askKey, wake_start as wakeStart from thread_entry where asked_at >= ? and asked_at <= ?"
     )
-    .all(wakeStart)
-    .filter((e) => SPOKEN_KEY.test(e.askKey));
+    .all(
+      storedAt(start - WAKE_TOLERANCE_MS),
+      storedAt(start + WAKE_ASK_WITHIN_MS)
+    );
+  const tapped = near.find(
+    (e) => e.wakeStart !== null && Date.parse(e.wakeStart) === start
+  );
+  if (tapped) {
+    return tapped.id;
+  }
+  const spoken = near.flatMap((e) =>
+    e.askKey !== null && SPOKEN_KEY.test(e.askKey)
+      ? [{ askKey: e.askKey, id: e.id }]
+      : []
+  );
   const asks = spokenAsksOf(spoken);
-  return spoken.find((e) => asks.get(e.askKey)?.wakeStart === wakeStart)?.id;
+  return spoken.find((e) => {
+    const matched = asks.get(e.askKey)?.wakeStart;
+    return matched !== undefined && Date.parse(matched) === start;
+  })?.id;
 }
 
 /**

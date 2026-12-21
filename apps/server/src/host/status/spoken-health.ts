@@ -25,9 +25,13 @@ type Timing = ReturnType<typeof askTimingOf>;
 const spokenEventsOf = (events: LogEvent[]) => {
   const wakes = new Map<string, number>();
   const signals = new Map<string, number>();
+  // Asks the intake settled with no entry of their own: his tap's entry holds them, or a real ask overtook the end.
+  const dropped = new Set<string>();
   for (const e of events) {
     if (e.kind === "spoken.wake" && typeof e.askId === "string") {
       wakes.set(e.askId, Date.parse(e.at));
+    } else if (e.kind === "spoken.dropped" && typeof e.askId === "string") {
+      dropped.add(e.askId);
     } else if (
       typeof e.entryId === "number" &&
       ((e.kind === "thread.accepted" && typeof e.stage === "string") ||
@@ -43,7 +47,7 @@ const spokenEventsOf = (events: LogEvent[]) => {
       );
     }
   }
-  return { signals, wakes };
+  return { dropped, signals, wakes };
 };
 
 const addWakeProblems = (
@@ -94,9 +98,9 @@ export function spokenProblemsOf(
   if (now - outage >= TRANSCRIPT) {
     problems.add("recording");
   }
-  const { signals, wakes } = spokenEventsOf(events);
+  const { dropped, signals, wakes } = spokenEventsOf(events);
   for (const [id, at] of wakes) {
-    if (now - at >= DELIVERY) {
+    if (now - at >= DELIVERY && !dropped.has(id)) {
       addWakeProblems(id, entryOf(id), at, now, signals, problems);
     }
   }

@@ -79,3 +79,26 @@ test("a direct refusal belongs to its ask and entry even when events arrive out 
   events.push(direct, { ...direct, at: new Date(-MIN).toISOString() });
   expect(check()).toEqual([]);
 });
+
+test("hey-life-send-tap: a spoken ask his tap already held, or a real ask overtook, owes no entry of its own", () => {
+  const events: LogEvent[] = [
+    wake,
+    { ...wake, askId: "b" },
+    {
+      askId: "a",
+      at,
+      entryId: 7,
+      kind: "spoken.dropped",
+      step: "",
+      why: "sent by tap",
+    },
+    { askId: "b", at, kind: "spoken.dropped", step: "", why: "overtaken" },
+  ];
+  expect(
+    spokenProblemsOf(events, HOUR, () => null, Number.POSITIVE_INFINITY)
+  ).toEqual([]);
+  // Without the drop it is the missing-entry alert.
+  expect(
+    spokenProblemsOf([wake], HOUR, () => null, Number.POSITIVE_INFINITY)
+  ).toEqual(["entry"]);
+});

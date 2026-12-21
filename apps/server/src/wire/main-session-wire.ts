@@ -531,7 +531,10 @@ export const MainSessionAskFields = z
     stop: z.literal(true).optional(),
     tap: z.literal(true).optional(),
     /** The "Hey Life" wake (its phone mark's `start`) whose live words these are, sent by his tap in its bubble. */
-    wakeStart: z.iso.datetime().optional(),
+    wakeStart: z.iso
+      .datetime({ offset: true })
+      .transform((at) => new Date(at).toISOString())
+      .optional(),
     words: z.string().trim().min(1).max(8000).optional(),
     wroteAt: z.iso.datetime().optional(),
   })

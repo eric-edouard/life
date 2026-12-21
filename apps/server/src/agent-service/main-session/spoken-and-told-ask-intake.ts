@@ -45,7 +45,7 @@ import {
   askEntryOf,
   endEntryWith,
   openEntry,
-  tappedWakeEntryOf,
+  tappedEntryHolding,
 } from "./thread-entries";
 import {
   pushHeyLifeState,
@@ -113,7 +113,7 @@ function isSettled(db: AgentService["db"], a: LedgerEntry) {
   }
   const e = askEntryOf(db, a.id);
   if (!e) {
-    return isOvertakenEnd(a) || isSentByTap(db, a);
+    return isOvertaken(a) || isSentByTap(db, a);
   }
   return Boolean(e.deleted_at || e.answered_at);
 }
@@ -127,19 +127,28 @@ const isOvertakenEnd = (a: LedgerEntry) =>
     (ref) => typeof ref === "string" && readAskForRef(ref) !== undefined
   );
 
+/** `isOvertakenEnd`, told to spoken health once it drops `a` (`spoken.dropped`): no entry is owed for it. */
+const isOvertaken = (a: LedgerEntry) => {
+  const is = isOvertakenEnd(a);
+  if (is) {
+    log("spoken.dropped", { askId: a.id, why: "overtaken" });
+  }
+  return is;
+};
+
 /**
- * A spoken ask (or a marked wake's end) of a "Hey Life" wake whose live words he already sent by his tap in the bubble
- * (`wakeStart` on that entry): the entry his tap made is its answer, so it opens none. Words he said after the tap in
- * the same span are not asked again: the tap was his "this is my ask", and the recording keeps them in his memory.
+ * A spoken ask (or a marked wake's end) said while a wake he sent by his tap in the bubble stood: from that wake's
+ * start to his tap (`tappedEntryHolding`), whichever wake of his ask it came from, with a matched wake mark or none.
+ * The entry his tap made is its answer, so it opens none: words he said after the tap in the same span are not asked
+ * (the tap was his "this is my ask"; the recording keeps them in his memory). A press is his own act and always runs.
  */
 const isSentByTap = (db: AgentService["db"], a: LedgerEntry) => {
-  const start = a.after.wakeStart;
-  if (typeof start !== "string") {
+  if (a.after.trigger === "press") {
     return false;
   }
-  const entry = tappedWakeEntryOf(db, start);
+  const entry = tappedEntryHolding(db, Date.parse(a.instruction?.at ?? a.at));
   if (entry !== undefined) {
-    log("spoken.direct", { askId: a.id, entryId: entry, what: "sent by tap" });
+    log("spoken.dropped", { askId: a.id, entryId: entry, why: "sent by tap" });
   }
   return entry !== undefined;
 };

@@ -37,6 +37,7 @@ type LogKind =
   | "agent-service.asks"
   | "spoken.wake"
   | "spoken.direct"
+  | "spoken.dropped"
   | "thread.accepted"
   | "agent-service.change"
   | "agent-service.close_deferred"
