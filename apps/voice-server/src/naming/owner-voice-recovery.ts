@@ -1,5 +1,5 @@
 // Owner-voice recovery: pick clean, playable candidate turns from refused wakes and recent "Maybe you" voices,
-// pre-embed missing candidate clips so offered clips already have an exact-bounds vector, and confirm one turn
+// prepare missing embeddings in memory under a shared deadline without touching SQLite, and confirm one turn
 // through the same validation before writing the owner's per-turn answer and evidence.
 
 import { clock, DAY } from "@life/server/src/core/clock";
@@ -25,7 +25,7 @@ import {
   readProfiles,
   RECOGNITION,
 } from "../speakers/index";
-import type { AudioStore, Sample } from "../store/index";
+import type { AudioStore } from "../store/index";
 import {
   ensureOwnerPerson,
   hasVoiceProfileEvidence,
@@ -44,12 +44,14 @@ import type { QueueCache } from "./naming-cache";
 import {
   checkTxEligibility,
   coversRange,
+  dropPreparedSample,
   embedCleanRange,
   type FreshSample,
   type OwnerVoiceRefusalReason,
   type OwnerVoiceTurnRef,
   type OwnerVoiceWord,
-  rememberSampleBounds,
+  readPreparedSample,
+  rememberPreparedSample,
   resolvedEmbedRange,
   usableSampleFor,
   type ValidatedTurn,
@@ -77,6 +79,7 @@ export type OwnerVoiceConfirmResult =
   | { reason: OwnerVoiceRefusalReason; state: "refused" };
 
 const CANDIDATE_WINDOW_DAYS = 30;
+const CANDIDATES_EMBED_BUDGET_MS = 20_000;
 const MAX_CANDIDATES = 8;
 const MAX_INPUT_TURNS = 500;
 const MAX_MAYBE_YOU_SAMPLES = 200;
@@ -88,36 +91,6 @@ class RefusedTx extends Error {
     super(reason);
     this.reason = reason;
   }
-}
-
-function storePreEmbeddedSample(
-  db: Db,
-  vouched: () => Date,
-  item: ValidatedTurn,
-  fresh: FreshSample
-): Sample | null {
-  return inTransaction(db, (tx) => {
-    const allowed = checkTxEligibility(
-      tx,
-      vouched,
-      item.jobId,
-      item.turnIndex,
-      item.speakerLabel,
-      item.job
-    );
-    if (!allowed.ok) {
-      return null;
-    }
-    const conversationId =
-      holdingConversationForTurn(tx, item.jobId, item.startAt) ?? item.jobId;
-    return replaceTurnSample(tx, {
-      ...fresh,
-      conversationId,
-      jobId: item.jobId,
-      speakerLabel: item.speakerLabel,
-      turnIndex: item.turnIndex,
-    });
-  });
 }
 
 function maybeYouTurns(
@@ -222,7 +195,7 @@ async function prepareCandidate(
   audioCache: CandidateAudioCache,
   item: ValidatedTurn,
   budget: { attempts: number; identityDown: boolean },
-  signal: AbortSignal
+  embedSignal: AbortSignal
 ): Promise<boolean> {
   if (item.hasUsableSample) {
     return coversRange(
@@ -230,7 +203,11 @@ async function prepareCandidate(
       item.clipped
     );
   }
-  if (budget.identityDown || budget.attempts >= MAX_CANDIDATES) {
+  if (
+    embedSignal.aborted ||
+    budget.identityDown ||
+    budget.attempts >= MAX_CANDIDATES
+  ) {
     return false;
   }
   const loaded = await audioCache.load(item.job.objectKey);
@@ -246,7 +223,7 @@ async function prepareCandidate(
     item.job,
     loaded.bytes,
     item.clipped,
-    signal
+    embedSignal
   );
   if (!embedded.ok) {
     if (embedded.serviceDown) {
@@ -254,11 +231,13 @@ async function prepareCandidate(
     }
     return false;
   }
-  const stored = storePreEmbeddedSample(deps.db, vouched, item, embedded.fresh);
-  if (!stored) {
-    return false;
-  }
-  rememberSampleBounds(stored.id, item.clipped);
+  rememberPreparedSample(
+    model,
+    item,
+    item.speakerLabel,
+    item.clipped,
+    embedded.fresh
+  );
   return true;
 }
 
@@ -266,11 +245,18 @@ export interface OwnerVoiceRecoveryDeps {
   audio: AudioStore;
   config: OwnerVoiceIdentityConfig;
   db: Db;
+  embedBudgetMs?: number;
   mac: Pick<MacSocket, "vouchedThrough">;
 }
 
 export async function ownerVoiceCandidates(
-  { audio, config, db, mac }: OwnerVoiceRecoveryDeps,
+  {
+    audio,
+    config,
+    db,
+    embedBudgetMs = CANDIDATES_EMBED_BUDGET_MS,
+    mac,
+  }: OwnerVoiceRecoveryDeps,
   inputTurns: OwnerVoiceTurnRef[],
   signal: AbortSignal
 ): Promise<OwnerVoiceCandidate[]> {
@@ -309,8 +295,10 @@ export async function ownerVoiceCandidates(
   const perConversation = new Map<string, number>();
   const picked: OwnerVoiceCandidate[] = [];
   const budget = { attempts: 0, identityDown: false };
+  const deadlineSignal = AbortSignal.timeout(embedBudgetMs);
+  const embedSignal = AbortSignal.any([signal, deadlineSignal]);
   for (const item of eligible) {
-    if (picked.length >= MAX_CANDIDATES) {
+    if (picked.length >= MAX_CANDIDATES || embedSignal.aborted) {
       break;
     }
     const used = perConversation.get(item.conversationGroup) ?? 0;
@@ -323,7 +311,7 @@ export async function ownerVoiceCandidates(
         audioCache,
         item,
         budget,
-        signal
+        embedSignal
       ))
     ) {
       continue;
@@ -349,9 +337,9 @@ function commitConfirmedTurn(
   validated: ValidatedTurn,
   embedRange: [number, number],
   fresh?: FreshSample
-): { outcome: OwnerVoiceConfirmResult; storedSampleId: string | null } {
+): OwnerVoiceConfirmResult {
   try {
-    return inTransaction(db, (tx) => {
+    return inTransaction(db, (tx): OwnerVoiceConfirmResult => {
       const allowed = checkTxEligibility(
         tx,
         vouched,
@@ -397,17 +385,11 @@ function commitConfirmedTurn(
       if (!hasVoiceProfileEvidence(tx, ownerId, sample.id)) {
         throw new RefusedTx("identity_unavailable");
       }
-      return {
-        outcome: { reason: null, state: "added" } as const,
-        storedSampleId: fresh ? sample.id : null,
-      };
+      return { reason: null, state: "added" };
     });
   } catch (error) {
     if (error instanceof RefusedTx) {
-      return {
-        outcome: { reason: error.reason, state: "refused" },
-        storedSampleId: null,
-      };
+      return { reason: error.reason, state: "refused" };
     }
     throw error;
   }
@@ -439,19 +421,22 @@ export async function confirmOwnerVoiceTurn(
   }
   const validated = check.value;
   const embedRange = resolvedEmbedRange(validated.clipped, ref);
-  const hasUsableSample =
-    usableSampleFor(
-      db,
-      model,
-      ref,
-      validated.speakerLabel,
-      validated.parsed,
-      embedRange
-    ) !== null;
-  if (!hasUsableSample && !isBlockKey(validated.job.objectKey)) {
+  const dbSample = usableSampleFor(
+    db,
+    model,
+    ref,
+    validated.speakerLabel,
+    validated.parsed,
+    embedRange
+  );
+  const prepared = dbSample
+    ? null
+    : readPreparedSample(model, ref, validated.speakerLabel, embedRange);
+  const hasSample = dbSample !== null || prepared !== null;
+  if (!hasSample && !isBlockKey(validated.job.objectKey)) {
     return { reason: "quiet", state: "refused" };
   }
-  if (!hasUsableSample && !switches().transcription) {
+  if (!hasSample && !switches().transcription) {
     return { reason: "identity_unavailable", state: "refused" };
   }
   const ogg = await audio.get(validated.job.objectKey).catch(() => null);
@@ -459,8 +444,8 @@ export async function confirmOwnerVoiceTurn(
     return { reason: "no_audio", state: "refused" };
   }
 
-  let fresh: FreshSample | undefined;
-  if (!hasUsableSample) {
+  let fresh: FreshSample | undefined = prepared ?? undefined;
+  if (!hasSample) {
     const embedded = await embedCleanRange(
       config,
       db,
@@ -477,7 +462,7 @@ export async function confirmOwnerVoiceTurn(
     fresh = embedded.fresh;
   }
 
-  const { outcome, storedSampleId } = commitConfirmedTurn(
+  const outcome = commitConfirmedTurn(
     db,
     vouched,
     model,
@@ -487,9 +472,7 @@ export async function confirmOwnerVoiceTurn(
     fresh
   );
   if (outcome.state === "added") {
-    if (storedSampleId !== null) {
-      rememberSampleBounds(storedSampleId, embedRange);
-    }
+    dropPreparedSample(model, ref, validated.speakerLabel, embedRange);
     queue.invalidateStale?.();
     speakerUpkeep.soon();
   }

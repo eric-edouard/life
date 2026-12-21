@@ -91,24 +91,61 @@ export type EmbedOutcome =
 
 const MIN_TURN_AGE_MS = 2 * MIN;
 const RANGE_TOLERANCE_SECONDS = 0.05;
-const MAX_REMEMBERED_SAMPLES = 512;
+const MAX_PREPARED_SAMPLES = 256;
 
-// Exact [start, end] bounds embedded by recovery, keyed by the inserted voice_samples.id.
-// Only samples recorded here or proven to match `excerpts.ts`'s non-overlapping `sampleRange` are reused.
-const embeddedBounds = new Map<string, [number, number]>();
+// Preparatory embeddings from `POST /owner-voice/candidates`, kept strictly in memory so merely opening the
+// teaching sheet writes nothing to SQLite (`voice_samples` is only persisted on explicit owner confirm).
+const preparedSamples = new Map<string, FreshSample>();
 
-export function rememberSampleBounds(
-  sampleId: string,
+function preparedKey(
+  model: IdentityModel,
+  ref: OwnerVoiceTurnRef,
+  speakerLabel: string,
   range: [number, number]
+): string {
+  const startSample = Math.floor(range[0] * IDENTITY_SAMPLE_RATE);
+  const endSample = Math.floor(
+    Math.min(range[1], range[0] + 30) * IDENTITY_SAMPLE_RATE
+  );
+  return `${model.modelId}@${model.modelRevision}:${ref.jobId}:${ref.turnIndex}:${speakerLabel}:${startSample}:${endSample}`;
+}
+
+export function rememberPreparedSample(
+  model: IdentityModel,
+  ref: OwnerVoiceTurnRef,
+  speakerLabel: string,
+  range: [number, number],
+  fresh: FreshSample
 ) {
-  embeddedBounds.delete(sampleId);
-  embeddedBounds.set(sampleId, range);
-  if (embeddedBounds.size > MAX_REMEMBERED_SAMPLES) {
-    const oldest = embeddedBounds.keys().next().value;
+  const key = preparedKey(model, ref, speakerLabel, range);
+  preparedSamples.delete(key);
+  preparedSamples.set(key, fresh);
+  if (preparedSamples.size > MAX_PREPARED_SAMPLES) {
+    const oldest = preparedSamples.keys().next().value;
     if (oldest !== undefined) {
-      embeddedBounds.delete(oldest);
+      preparedSamples.delete(oldest);
     }
   }
+}
+
+export function readPreparedSample(
+  model: IdentityModel,
+  ref: OwnerVoiceTurnRef,
+  speakerLabel: string,
+  range: [number, number]
+): FreshSample | null {
+  return (
+    preparedSamples.get(preparedKey(model, ref, speakerLabel, range)) ?? null
+  );
+}
+
+export function dropPreparedSample(
+  model: IdentityModel,
+  ref: OwnerVoiceTurnRef,
+  speakerLabel: string,
+  range: [number, number]
+) {
+  preparedSamples.delete(preparedKey(model, ref, speakerLabel, range));
 }
 
 const sameSampleBounds = (a: [number, number], b: [number, number]): boolean =>
@@ -258,11 +295,7 @@ export function usableSampleFor(
   ) {
     return null;
   }
-  const recorded = embeddedBounds.get(existing.id);
-  if (recorded !== undefined) {
-    return sameSampleBounds(recorded, clipped) ? existing : null;
-  }
-  // A pre-existing sample from `excerpts.ts` has no overlap (`sampleRange` is non-null) and exact clip duration.
+  // Only reuse a DB sample from `excerpts.ts` when the turn has no overlap (`sampleRange` is non-null) and exact bounds.
   const serverRange = sampleRange(parsed, ref.turnIndex);
   if (!serverRange) {
     return null;
@@ -305,6 +338,20 @@ export const coversRange = (
   end > start &&
   durationSeconds >= end;
 
+function hasSampleReady(
+  db: Db,
+  model: IdentityModel,
+  ref: OwnerVoiceTurnRef,
+  speakerLabel: string,
+  parsed: ParsedTranscript,
+  clipped: [number, number]
+): boolean {
+  return (
+    usableSampleFor(db, model, ref, speakerLabel, parsed, clipped) !== null ||
+    readPreparedSample(model, ref, speakerLabel, clipped) !== null
+  );
+}
+
 export function validateTurnDb(
   db: Db,
   vouched: () => Date,
@@ -344,15 +391,14 @@ export function validateTurnDb(
   if (job.objectKey === null || job.objectKey === "") {
     return { ok: false, reason: "no_audio" };
   }
-  const hasUsableSample =
-    usableSampleFor(
-      db,
-      model,
-      ref,
-      quality.speakerLabel,
-      quality.parsed,
-      quality.clipped
-    ) !== null;
+  const hasUsableSample = hasSampleReady(
+    db,
+    model,
+    ref,
+    quality.speakerLabel,
+    quality.parsed,
+    quality.clipped
+  );
   if (!hasUsableSample && !isBlockKey(job.objectKey)) {
     return { ok: false, reason: "quiet" };
   }

@@ -258,21 +258,24 @@ minimum in `apps/voice-identity`), runs the full confirm validation (not media, 
 another person, no quiet range or unvouched audio in its block, playable Ogg covering the clip
 range, current model and local speech available, no owner answer yet, and ended at least 2 minutes
 ago), ranks them by recency then length, and pre-embeds any candidate without an exact-bounds cached
-sample sequentially (up to 8, storing only the turn's sample, never evidence, and dropping any clip
-whose embedding fails). It returns at most 2 per conversation and 8 overall, each with its clean
-`[start, end]` seconds in `GET /transcripts/{jobId}/audio` and the transcript `words` inside that
-range for read-along highlighting. If the model or identity service is unavailable, unembedded
-clips are dropped (returning an empty list when the model is unavailable). `POST /owner-voice/confirm`
-(device token, required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at
-least 48,000 samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms,
-else recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`,
-`someone_else`, `quiet`, `no_audio`, `too_recent`, `answered`, `model_unavailable`,
-`identity_unavailable`) for races instead of silently adding nothing. Cached samples are reused only
-when their exact 16 kHz sample bounds match the clean clip; otherwise the server embeds that exact
-clean range locally through `POST /embed-ranges` (a job with no live conversation is its own
-exemplar group), then runs the per-turn owner answer and evidence path inside one transaction and
-schedules speaker upkeep. Only explicit owner confirmation adds evidence; recognized turns never do,
-words stay between the server and the paired phone, and nothing is written on refusal.
+sample sequentially in memory under a shared 20 s deadline (up to 8, writing nothing to SQLite, and
+dropping any clip whose embedding fails or misses the deadline). It returns at most 2 per
+conversation and 8 overall, each with its clean `[start, end]` seconds in
+`GET /transcripts/{jobId}/audio` and the transcript `words` inside that range for read-along
+highlighting. If the model or identity service is unavailable, unembedded clips are dropped
+(returning an empty list when the model is unavailable). `POST /owner-voice/confirm` (device token,
+required `{ jobId, turnIndex, start, end }`) revalidates the same rules (requiring at least 48,000
+samples at 16 kHz), checks the clip range against the server's derivation (within 50 ms, else
+recomputing), and keeps defensive refusal codes (`too_short`, `overlap`, `media`, `someone_else`,
+`quiet`, `no_audio`, `too_recent`, `answered`, `model_unavailable`, `identity_unavailable`) for
+races instead of silently adding nothing. Cached DB samples are reused only when the turn has no
+overlap and exact 16 kHz sample bounds match; preparatory embeddings are reused from the bounded
+in-memory cache on an exact `(model, turn, speaker, 16 kHz bounds)` hit; otherwise the server embeds
+that exact clean range locally through `POST /embed-ranges` (a job with no live conversation is its
+own exemplar group), then persists the sample, per-turn owner answer and evidence inside one
+transaction and schedules speaker upkeep. Only explicit owner confirmation writes to SQLite or adds
+evidence; recognized turns never do, words stay between the server and the paired phone, and nothing
+is written on refusal.
 
 When a block's job completes, the server cuts its clean turns itself (`excerpts.ts`). A clean turn has a
 speaker, at least 1.5 s and no overlap with another speaker. A word stretched over 3 s (the provider sometimes

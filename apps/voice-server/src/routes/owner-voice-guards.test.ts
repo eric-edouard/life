@@ -15,6 +15,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { createApp } from "../app";
+import { ownerVoiceCandidates } from "../naming/index";
 import { services } from "../services";
 import { expireVoiceSamples, openVoiceSamplesIn } from "../store/assignments";
 import type { AudioStore } from "../store/audio-store";
@@ -69,7 +70,10 @@ const defaultEmbedAnswer = (ranges: [number, number][]) =>
 
 let modelAnswer: () => Response = () => Response.json(pin);
 const embedRangesSeen: [number, number][][] = [];
-let embedAnswer: (ranges: [number, number][]) => Response = defaultEmbedAnswer;
+let embedAnswer: (
+  ranges: [number, number][],
+  req: Request
+) => Promise<Response> | Response = defaultEmbedAnswer;
 
 const worker = Bun.serve({
   hostname: "127.0.0.1",
@@ -88,7 +92,7 @@ const worker = Bun.serve({
         .array(z.tuple([z.number(), z.number()]))
         .parse(JSON.parse(req.headers.get("X-Ranges") ?? "[]"));
       embedRangesSeen.push(ranges);
-      return embedAnswer(ranges);
+      return await embedAnswer(ranges, req);
     }
     return new Response(null, { status: 404 });
   },
@@ -368,63 +372,51 @@ test("candidates and confirm refuse turns attributed to another person (recogniz
     .values({ name: "Guest" })
     .returning()
     .get();
+  const assign = (
+    row: Omit<typeof speakerAssignments.$inferInsert, "speakerLabel">
+  ) =>
+    env.db
+      .insert(speakerAssignments)
+      .values({ ...row, speakerLabel: "speaker_0" })
+      .run();
 
   const recognizedOther = seedTurnJob(oggOpus(60));
-  env.db
-    .insert(speakerAssignments)
-    .values({
-      jobId: recognizedOther.jobId,
-      personId: guest.id,
-      source: "recognized",
-      speakerLabel: "speaker_0",
-      status: "person",
-    })
-    .run();
-
+  assign({
+    jobId: recognizedOther.jobId,
+    personId: guest.id,
+    source: "recognized",
+    status: "person",
+  });
   const answeredOther = seedTurnJob(oggOpus(60));
-  env.db
-    .insert(speakerAssignments)
-    .values({
-      jobId: answeredOther.jobId,
-      personId: guest.id,
-      source: "owner",
-      speakerLabel: "speaker_0",
-      status: "person",
-      turnIndex: 0,
-    })
-    .run();
-
+  assign({
+    jobId: answeredOther.jobId,
+    personId: guest.id,
+    source: "owner",
+    status: "person",
+    turnIndex: 0,
+  });
   const recognizedStranger = seedTurnJob(oggOpus(60));
-  env.db
-    .insert(speakerAssignments)
-    .values({
-      jobId: recognizedStranger.jobId,
-      source: "recognized",
-      speakerLabel: "speaker_0",
-      status: "stranger",
-    })
-    .run();
-
+  assign({
+    jobId: recognizedStranger.jobId,
+    source: "recognized",
+    status: "stranger",
+  });
   const recognizedOwner = seedTurnJob(oggOpus(60));
-  env.db
-    .insert(speakerAssignments)
-    .values({
-      jobId: recognizedOwner.jobId,
-      personId: owner.id,
-      source: "recognized",
-      speakerLabel: "speaker_0",
-      status: "person",
-    })
-    .run();
+  assign({
+    jobId: recognizedOwner.jobId,
+    personId: owner.id,
+    source: "recognized",
+    status: "person",
+  });
 
   const { app, upkeepCalls } = buildApp();
   const candRes = await post(app, "/owner-voice/candidates", {
     turns: [
-      { jobId: recognizedOther.jobId, turnIndex: 0 },
-      { jobId: answeredOther.jobId, turnIndex: 0 },
-      { jobId: recognizedStranger.jobId, turnIndex: 0 },
-      { jobId: recognizedOwner.jobId, turnIndex: 0 },
-    ],
+      recognizedOther,
+      answeredOther,
+      recognizedStranger,
+      recognizedOwner,
+    ].map((j) => ({ jobId: j.jobId, turnIndex: 0 })),
   });
   expect(candRes.status).toBe(200);
   expect(CandidatesReply.parse(await candRes.json())).toEqual({
@@ -432,12 +424,7 @@ test("candidates and confirm refuse turns attributed to another person (recogniz
   });
 
   for (const job of [recognizedOther, answeredOther, recognizedStranger]) {
-    const res = await post(app, "/owner-voice/confirm", {
-      end: 8,
-      jobId: job.jobId,
-      start: 2,
-      turnIndex: 0,
-    });
+    const res = await confirm(app, job.jobId);
     expect(res.status).toBe(200);
     expect(ConfirmReply.parse(await res.json())).toEqual({
       reason: "someone_else",
@@ -448,12 +435,7 @@ test("candidates and confirm refuse turns attributed to another person (recogniz
   expect(upkeepCalls()).toBe(0);
 
   // Confirming a turn recognized as the owner still succeeds and adds evidence.
-  const ownerRes = await post(app, "/owner-voice/confirm", {
-    end: 8,
-    jobId: recognizedOwner.jobId,
-    start: 2,
-    turnIndex: 0,
-  });
+  const ownerRes = await confirm(app, recognizedOwner.jobId);
   expect(ownerRes.status).toBe(200);
   expect(ConfirmReply.parse(await ownerRes.json())).toEqual({
     reason: null,
@@ -585,12 +567,19 @@ test("overlapping and stretched turns become their clean run with in-range words
     }
   }
 
-  // Pre-embedding happened during candidates without adding assignments or evidence.
+  // Pre-embedding stays strictly in memory: candidates writes nothing to SQLite (only the seeded `existing` row).
   expect(embedRangesSeen).toEqual([[[0.2, 6.8]], [[5, 9.5]]]);
+  expect(
+    env.db
+      .select({ jobId: voiceSamples.jobId })
+      .from(voiceSamples)
+      .all()
+      .map((r) => r.jobId)
+  ).toEqual([existing.jobId]);
   expect(env.db.select().from(speakerAssignments).all()).toHaveLength(0);
   expect(env.db.select().from(voiceProfiles).all()).toHaveLength(0);
 
-  // Every returned candidate confirms `added` using the exact-bounds cached sample (0 extra embed calls).
+  // Every returned candidate confirms `added` using the in-memory prepared vector (0 extra embed calls) and persists then.
   for (const c of candidates) {
     const res = await post(app, "/owner-voice/confirm", {
       end: c.end,
@@ -605,6 +594,7 @@ test("overlapping and stretched turns become their clean run with in-range words
     });
   }
   expect(embedRangesSeen).toEqual([[[0.2, 6.8]], [[5, 9.5]]]);
+  expect(env.db.select().from(voiceSamples).all()).toHaveLength(3);
 
   // Passing a stale/mismatched range (> 50 ms off) recomputes server-side and embeds the clean run.
   embedRangesSeen.length = 0;
@@ -770,4 +760,40 @@ test("review-fix regressions: 16 kHz boundary, overlap sample re-embed, busy que
     2
   );
   expect(bounded.map((s) => s.jobId)).toEqual([cachedClean.jobId, newer.jobId]);
+});
+
+test("candidates stops embedding at the shared deadline and returns already-prepared clips without DB writes", async () => {
+  seedOwner();
+  const fast = seedTurnJob(oggOpus(60), { at: NOW - 10 * MIN });
+  const slow = seedTurnJob(oggOpus(60), { at: NOW - 11 * MIN });
+  let calls = 0;
+  embedAnswer = async (ranges) => {
+    calls += 1;
+    if (calls > 1) {
+      await Bun.sleep(400);
+    }
+    return defaultEmbedAnswer(ranges);
+  };
+  const cfg = testConfig("http://localhost:1", {
+    IDENTITY_SECRET: secret,
+    IDENTITY_URL: worker.url.href,
+  });
+  const started = performance.now();
+  const picked = await ownerVoiceCandidates(
+    {
+      audio,
+      config: cfg,
+      db: env.db,
+      embedBudgetMs: 120,
+      mac: { vouchedThrough: () => new Date(NOW + DAY) },
+    },
+    [
+      { jobId: fast.jobId, turnIndex: 0 },
+      { jobId: slow.jobId, turnIndex: 0 },
+    ],
+    new AbortController().signal
+  );
+  expect(performance.now() - started).toBeLessThan(350);
+  expect(picked.map((c) => c.jobId)).toEqual([fast.jobId]);
+  expect(env.db.select().from(voiceSamples).all()).toHaveLength(0);
 });
