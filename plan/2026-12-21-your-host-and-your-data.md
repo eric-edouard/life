@@ -89,6 +89,70 @@ New source-wide scope in `deleteFromMemory` (`{ source }`), same preview-then-di
 applied at read, reversible by withdrawing that correction. Raw archive, imports and voice index untouched. Needs its own
 plan section with the memory rules (`.claude/rules/memory.md`) before build.
 
+## Part 4: Unlock from iPhone (U01)
+
+From the Mac Unlock thread's approved design (`docs/design/2026-12-17-mac-unlock/`, branch
+`t3/remote-mac-unlock-design`) and its VM proof of 18 Dec (`~/Work/oss/life-unlock-proof/`). Our own code: TailRemote is
+AGPL, nothing copied. macOS only: Windows has no lock-screen plug-in path; its row says so.
+
+How it unlocks: Face ID on the phone signs a one-time grant over this Mac's fresh challenge; Life's authorization
+plug-in checks it at the lock screen. No password ever leaves the Mac or reaches Life.
+
+Pieces (all in the Life.app bundle, copied to root-owned places by one admin prompt):
+
+- `LifeUnlock.bundle` (Objective-C, the proof's `plugin.m` hardened): mechanism `LifeUnlock:allow,privileged`. Allows only
+  when `/var/db/LifeUnlock/grant` signs `"life-unlock/1" || host uuid || expiry || nonce` with the trusted P-256 key, the
+  nonce is the current challenge, expiry ≤ 120 s ahead; consumes the challenge before verifying; every file root-owned,
+  not group/world-writable, size-capped; any doubt denies at once (no network, no wait).
+- `life-unlock` root helper (SwiftPM executable, copied to `/Library/PrivilegedHelperTools/app.life.unlock`, root:wheel
+  0755). Validates every argument itself. Verbs: `challenge` (32 random bytes, prints them and the host uuid),
+  `grant <base64>` (≤ 256 bytes, writes the file), `press` (wakes the display, shift, shift, Return as root),
+  `status` (installed, rule order, key fingerprint). No enroll verb: only the admin install trusts a key.
+  `disable` lives only in the admin script (removing needs the password anyway, and an agent's DoS is not worth a verb).
+- `/etc/sudoers.d/life-unlock`: the owner's user may run exactly `/Library/PrivilegedHelperTools/app.life.unlock`
+  (`challenge`, `grant *`, `press`, `repair`, `status`), visudo-checked, 0440.
+- Admin install (one `osascript … with administrator privileges`, like never sleep): copy helper, then plug-in bundle,
+  then write rule `app.life.unlock`, save the original `system.login.screensaver` to `/var/db/LifeUnlock/original.plist`,
+  set its rule to `[use-login-window-ui, app.life.unlock]` with `k-of-n` 1 (Apple's password rule first: a crash or hang
+  of ours can never block the password, proved), then trust the phone's pending key (read and validated by Life before the prompt, passed as the script's literal) in the same
+  script. No pending key: the Mac step says "turn it on from your phone first". Removal
+  reverses: restore the original right, delete our rule, then the bundle, helper, sudoers, `/var/db/LifeUnlock`.
+- Start check (watcher job, every tick while the switch is on): bundle present iff rule present; the dangerous state
+  (rule without bundle: `builtin:no-op` lets an empty password in, proved) is repaired by putting the original right
+  back through `sudo -n helper` verb `repair` (restore original only; it can't add anything). So `repair` joins the verbs.
+
+Key trust (agents run as the owner with a shell): the phone makes the key (Secure Enclave P-256,
+`.biometryCurrentSet`), posts its public half (phone-only route) as Life's pending key; only the admin install trusts
+it; a new phone or new Face ID means turning it off and on (one admin prompt). The
+phone compares the Mac's trusted fingerprint (`status`) with its own on every Settings read and shows "Your Mac trusts
+another key: turn it off and on again" on a mismatch, so an agent racing the enrollment is seen, not silent.
+Disabling needs the admin password (a known limit: a stolen phone can't unlock without Face ID; a lost one is removed at
+the Mac).
+
+Server (phone-only routes, the `isHisPhone` pattern of `sign-in-routes.ts`; never a connector tool, never an agent):
+`POST /unlock/key` (pending public key), `POST /unlock/challenge` (runs `challenge`, returns nonce, host uuid),
+`POST /unlock/grant` (runs `grant`, `press`, then reads the lock state from `ioreg` `CGSSessionScreenIsLocked` for up
+to 5 s; answers unlocked / still locked). Each unlock is one `owner-changes.jsonl` line (act `host`).
+
+Setting `host.unlockFromPhone` (default off, rules `typed`, macStep `unlock`): on → the phone makes its key and posts
+it, the row shows the Mac step (one admin prompt at the Mac, openable from the phone); off → the Mac step's removal.
+Your Mac on the phone: "Unlock now" (Face ID, then the grant) while the switch is on and the Mac reads locked.
+
+PR3, the agent's ask: `ask_owner_to_unlock_mac({ why })` on the agent tool server, offered only while the switch is
+on and installed; a card with one `unlocks` option answered only by the phone's grant route, like a sign-in card's
+form; the answer wakes the assignment with unlocked / still locked / declined. Approved card: `index.html` of the design.
+
+Invariant lines (his yes, 21 Dec 2026: "remote unlock, yes … they should have full control over the machine"): "Life
+acts in one place" in `AGENTS.md`, `acts-and-sends.md`, `SECURITY.md` gains "unlocking his Mac on his Face ID from his
+phone's app". SECURITY.md Known risks: root helper, plug-in at the lock screen, empty-password state guarded at start.
+
+Not provable here: SIP on, FileVault (an unlock after restart is impossible by design), whether root's key presses reach
+the lock screen on a real Mac (else Life.app needs Accessibility), keychain readable after unlock. He tests on the go;
+the switch stays off until he turns it on.
+
+Checks: helper argument validation and grant parse unit tests (Swift); plug-in built in CI; server route refusals for
+every caller class; the start check's repair decision; his Mac: lock, Unlock now, keychain item reads.
+
 ## Milestones
 
 - [x] Plan review · H01
