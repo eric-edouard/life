@@ -464,7 +464,7 @@ test("a full older-store copy is append-only and repeatable, including missing m
   }
 });
 
-test("a backup without ContactsV2 uses the Mac's contacts for sender LIDs", () => {
+test("a backup without ContactsV2 preserves sender LIDs without reading another account’s contacts", () => {
   const { add, dir, now, source, wa } = whatsappFixture();
   // WHATSAPP is inside the test's isolated home, never the owner's app folder.
   mkdirSync(WHATSAPP, { recursive: true });
@@ -474,7 +474,7 @@ test("a backup without ContactsV2 uses the Mac's contacts for sender LIDs", () =
   try {
     add(1, "backup", 0, "a made-up message");
     expect(copyWhatsapp(source, dir, now, true).messages).toBe(1);
-    expect(readIn(dir, dir, new Date(0))[0]?.sender).toBe("+66600000001");
+    expect(readIn(dir, dir, new Date(0))[0]?.sender).toBe("777@lid");
   } finally {
     rmSync(contacts);
     wa.close();
@@ -775,7 +775,7 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     add(2, "recent-photo", 1, "recent", 60, "Media/recent.jpg");
     add(3, "gap-photo", 1, "mid-gap", 12 * 86_400, "Media/gap.jpg");
     writeFileSync(join(source, "Message/Media/gap.jpg"), "gap-bytes");
-    // Replace the fixture file with a directory so copyFileSync throws AFTER the archive commits both messages.
+    // Replace the fixture file with a directory so copyFileSync throws before either row can claim a file.
     rmSync(join(source, "Message/Media/recent.jpg"), { force: true });
     mkdirSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
 
@@ -789,7 +789,8 @@ test("a pre-checkpoint WhatsApp archive persists its baseline before inserts so 
     // Fix the media file and retry: still queries from the 20-day baseline and clones `gap.jpg` too.
     rmSync(join(source, "Message/Media/recent.jpg"), { recursive: true });
     writeFileSync(join(source, "Message/Media/recent.jpg"), "recent-bytes");
-    expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(0);
+    expect(copyWhatsapp(source, dir, now + 5000).messages).toBe(2);
+    expect(copyWhatsapp(source, dir, now + 10000).messages).toBe(0);
     expect(readFileSync(join(dir, "media/Media/recent.jpg"), "utf8")).toBe(
       "recent-bytes"
     );

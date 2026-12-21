@@ -50,7 +50,7 @@ export const WHATSAPP_PORTALS = `from portal p join user_portal u on u.portal_id
 
 export function whatsappAliases(db: Database, chat: string) {
   if (!PERSON_JID.test(chat)) return [chat];
-  const phone = PHONE_JID.test(chat);
+  const phone = chat.endsWith("@s.whatsapp.net");
   const rows = db
     .query<{ alias: string }, [string]>(
       phone
@@ -74,16 +74,20 @@ export function whatsappLogin(db: Database) {
     : undefined;
 }
 
-const portalOf = (db: Database, chat: string, bridges: string) => {
+export function matchesWhatsappArchive(login: string, bridges: string) {
+  const dir = join(bridges, "..", "archive");
+  const path = archiveCheckpointPath("whatsapp-bridge", dir);
+  return (
+    !isThere(archiveCheckpointPath("whatsapp-bridge-issue", dir)) &&
+    (!isThere(path) || readJson<{ login: string }>(path)?.login === login)
+  );
+}
+
+const destinationOf = (db: Database, chat: string, bridges: string) => {
   const login = whatsappLogin(db);
   if (!login || !(PERSON_JID.test(chat) || /^\d+(?:-\d+)?@g\.us$/.test(chat)))
     return;
-  const path = archiveCheckpointPath(
-    "whatsapp-bridge",
-    join(bridges, "..", "archive")
-  );
-  if (isThere(path) && readJson<{ login: string }>(path)?.login !== login)
-    return;
+  if (!matchesWhatsappArchive(login, bridges)) return;
   const aliases = whatsappAliases(db, chat);
   if (!aliases.length) return;
   const portals = db
@@ -94,10 +98,25 @@ const portalOf = (db: Database, chat: string, bridges: string) => {
       `select p.id,p.mxid as room,p.receiver ${WHATSAPP_PORTALS} and p.id in (?,?) limit 2`
     )
     .all(login, OWNER, chat, aliases[1] ?? chat);
+  if (!portals.length && PERSON_JID.test(chat)) return { handle: chat };
   return portals.length === 1 && portals[0]
     ? { ...portals[0], login }
     : undefined;
 };
+
+function portalOf(db: Database, chat: string, bridges: string) {
+  const destination = destinationOf(db, chat, bridges);
+  return destination && "room" in destination ? destination : undefined;
+}
+
+/** Only an unseen direct chat may be provisioned. Ambiguous portals and account changes must never fall through. */
+export const whatsappNewChatHandleOf = (chat: string, bridges = BRIDGES) =>
+  withBridgeDb(
+    "whatsapp",
+    (db) => destinationOf(db, chat, bridges)?.handle,
+    WHATSAPP_PORTAL_SHAPE,
+    bridges
+  );
 
 export function whatsappStanza(db: Database, chat: string, id: string) {
   const [peer, sender, stanza, ...rest] = id.split(":");
@@ -118,7 +137,7 @@ function sendStanza(db: Database, chat: string, id: string, login: string) {
     !sender ||
     (PERSON_JID.test(chat) &&
       !whatsappAliases(db, chat).includes(sender) &&
-      !whatsappAliases(db, login + "@s.whatsapp.net").includes(sender))
+      !whatsappAliases(db, `${login}@s.whatsapp.net`).includes(sender))
   )
     return;
   return whatsappStanza(db, chat, id);
@@ -167,33 +186,26 @@ export function whatsappEventOf(chat: string, id: string, bridges = BRIDGES) {
 }
 
 /** Life's id for a message the bridge sent as Matrix event `event`, by its scoped stanza; the event when the bridge doesn't say. */
-export const whatsappIdOf = (
-  chat: string,
-  event: string,
-  bridges = BRIDGES
-) => {
-  return (
-    withBridgeDb(
-      "whatsapp",
-      (db) => {
-        const portal = portalOf(db, chat, bridges);
-        if (!portal || !event.startsWith("$")) return;
-        const rows = db
-          .query<{ id: string }, [string, string, string]>(
-            "select id from message where mxid=? and room_id=? and room_receiver=? limit 2"
-          )
-          .all(event, portal.id, portal.receiver);
-        const stanza =
-          rows.length === 1 &&
-          rows[0] &&
-          sendStanza(db, chat, rows[0].id, portal.login);
-        return stanza ? `whatsapp:${chat}/${stanza}` : undefined;
-      },
-      WHATSAPP_BRIDGE_MESSAGE_SHAPE,
-      bridges
-    ) ?? event
-  );
-};
+export const whatsappIdOf = (chat: string, event: string, bridges = BRIDGES) =>
+  withBridgeDb(
+    "whatsapp",
+    (db) => {
+      const portal = portalOf(db, chat, bridges);
+      if (!portal || !event.startsWith("$")) return;
+      const rows = db
+        .query<{ id: string }, [string, string, string]>(
+          "select id from message where mxid=? and room_id=? and room_receiver=? limit 2"
+        )
+        .all(event, portal.id, portal.receiver);
+      const stanza =
+        rows.length === 1 &&
+        rows[0] &&
+        sendStanza(db, chat, rows[0].id, portal.login);
+      return stanza ? `whatsapp:${chat}/${stanza}` : undefined;
+    },
+    WHATSAPP_BRIDGE_MESSAGE_SHAPE,
+    bridges
+  ) ?? event;
 
 /** The Matrix user a sender is on the WhatsApp bridge, by its user id (`waid.MakeUserID`): a phone's digits, or `lid-<n>`; none for another. */
 export function whatsappGhostOf(sender: string) {

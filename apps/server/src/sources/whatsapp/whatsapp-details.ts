@@ -60,7 +60,8 @@ function copyDetails(
   archive: WhatsappArchive,
   where: string,
   bindings: SQLQueryBindings[],
-  seenAt: string
+  seenAt: string,
+  imported?: Map<string, string>
 ) {
   const inChat = whatsapp.query<{ x: number }, [number, string]>(
     "select 1 as x from ZWAMESSAGE where ZCHATSESSION = ? and ZSTANZAID = ? limit 1"
@@ -69,6 +70,11 @@ function copyDetails(
     .query<DetailsRow, SQLQueryBindings[]>(`${DETAILS} ${where}`)
     .all(...bindings);
   const details = rows.flatMap((r): MessageDetail[] => {
+    if (imported) {
+      const media = imported.get(JSON.stringify([r.chat, r.id]));
+      if (media === undefined) return [];
+      r.media = media;
+    }
     const replyTo = quotedOf(r, (session, stanza) =>
       Boolean(inChat.get(session, stanza))
     );
@@ -105,15 +111,22 @@ function copyDetails(
 export const copyWhatsappDetails = (
   whatsapp: Database,
   archive: WhatsappArchive,
-  slice: { afterPk: number; since: number; throughPk: number },
-  seenAt: string
+  slice: { afterPk: number; before?: number; since: number; throughPk: number },
+  seenAt: string,
+  imported?: Map<string, string>
 ) =>
   copyDetails(
     whatsapp,
     archive,
-    "and m.Z_PK > ? and m.Z_PK <= ? and m.ZMESSAGEDATE > ?",
-    [slice.afterPk, slice.throughPk, slice.since],
-    seenAt
+    "and m.Z_PK > ? and m.Z_PK <= ? and m.ZMESSAGEDATE > ? and m.ZMESSAGEDATE < ?",
+    [
+      slice.afterPk,
+      slice.throughPk,
+      slice.since,
+      slice.before ?? Number.MAX_SAFE_INTEGER,
+    ],
+    seenAt,
+    imported
   );
 
 /** Whether the one-time WhatsApp details backfill still has an unfinished range (or has not started yet). */

@@ -10,9 +10,9 @@ Work-Outcome: Connect WhatsApp inside Life, read and send approved drafts with n
 ## Milestones
 
 - [x] Plan · Agree ownership with desktop onboarding and incorporate Neon review.
-- [ ] Capture · Read the existing linked session into the WhatsApp archive, preserving identities and deletions.
-- [ ] Connection · One connection and recovery path across setup, Settings, Home and Messaging.
-- [ ] History · Offer an optional Desktop import alongside the existing historical range and preserve exports.
+- [x] Capture · Read the existing linked session into the WhatsApp archive, preserving identities and deletions.
+- [x] Connection · One connection and recovery path across setup, Settings, Home and Messaging.
+- [x] History · Offer an optional Desktop import alongside the existing historical range and preserve exports.
 - [ ] Proof · Exercise fresh and existing installs, review the combined change and land.
 
 ## Agreed ownership
@@ -32,3 +32,15 @@ One live bridge reader on every linked Mac. No shadow trial, second session, aut
 6. When adopting an archive containing any non-export row, freeze the initial high rowid and cutover time. Require matching outgoing direct-message proof against that archive before writing. Without proof or on account change leave the cursor in place, show the issue immediately in integration health and retry each pass. Never mix accounts. Ignore pre-cutover edits on that baseline. For later edits and deletions resolve aliases to the exact stored chat and stanza. Silence initial catch-up. Check export-only, no overlap, delayed proof, mismatch and both alias directions.
 7. Process pending events in stream order ahead of new rows, keeping relations behind a pending target. Retry before expiring even after sleep. At 60 seconds count and skip permanently unmapped rows, including failed sends, without stalling later messages. Only a verified already-redacted received original may get a non-actionable ID, on fresh archives or at/after cutover on adopted archives. Check edits while pending, sleep, permanent mapping loss and deletion before first copy.
 8. Test history with a quiet chat older than the active and entirely unbackfilled chats, aliases, crash and replay. No arrival or historical call wakes. Preserve text exports. No exact unread or completed call claims without evidence. Check synthetic host, Mac, phone and Windows consumers. Independently review the integrated result, land on main and distinguish installed verification from merge. Use read-only aggregate probes, no live archive writes from a checkout.
+
+
+## Which connection does what on Mac
+
+| Need | Link in Life | Optional WhatsApp for Mac import |
+| --- | --- | --- |
+| New chats and approved sends | One link, QR or pairing code | No |
+| Recent conversations | Whatever WhatsApp delivers on link, bounded to 50 initial conversations and 200 initial messages per room on new configs | Fills missing pre-link stanzas across chats |
+| Deleted messages | Keep the original when received, including a deletion before the next archive tick if the homeserver still holds it | Cannot recover text the app already erased |
+| Edits, attachments, reactions | Versions and local media, active reactions from the bridge | Older messages and available local files |
+| Calls and unread | No inferred completed calls or exact unread totals | Keeps available historical call details |
+| Permissions | No WhatsApp Desktop access | Explicit request, same-account proof and readable local store |

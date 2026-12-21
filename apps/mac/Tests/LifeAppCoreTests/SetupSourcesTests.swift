@@ -141,6 +141,35 @@ import Testing
         #expect(!r.ran.contains { $0.starts(with: ["settings", "set"]) })
     }
 
+    @Test("WhatsApp history is optional after linking and never changes the approved range")
+    func whatsAppHistory() async throws {
+        let r = try Replay()
+        let setup = r.setup(step: .far)
+        defer { r.supervisor.stop(); setup.pause() }
+        await setup.refresh()
+        #expect(!setup.canImportWhatsApp)
+        r.integrations = [
+            try fixtureIntegration(
+                "network:telegram",
+                [
+                    "id": "network:whatsapp", "state": "working", "bridgeLinked": true,
+                ])
+        ]
+        await r.supervisor.refresh()
+        #expect(setup.canImportWhatsApp)
+        r.replies["archive whatsapp-history status"] = (0, #"{"phase":"ready","added":0}"#, "")
+        let ready = await setup.whatsAppHistory(start: false)
+        #expect(ready?.phase == .ready)
+        #expect(!r.ran.contains(["archive", "whatsapp-history", "start"]))
+        r.replies["archive whatsapp-history start"] = (0, #"{"phase":"copying","added":0}"#, "")
+        let started = await setup.whatsAppHistory(start: true)
+        #expect(started?.phase == .copying)
+        r.replies["archive whatsapp-history status"] = (0, #"{"phase":"done","added":120}"#, "")
+        let done = await setup.whatsAppHistory(start: false)
+        #expect(done?.added == 120)
+        #expect(!r.ran.contains { $0.starts(with: ["settings", "set"]) })
+    }
+
     @Test("A failed cloud read differs from an empty result and a late drive appears without navigating")
     func cloud() async throws {
         let r = try Replay()

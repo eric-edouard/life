@@ -11,6 +11,7 @@ import {
   bridgeDbFile,
   withBridgeDb,
 } from "../matrix/matrix-homeserver";
+import { matchesWhatsappArchive } from "./whatsapp-bridge";
 
 // The Mac app's own store, opened read-only by its copy into the archive.
 export const WHATSAPP = join(
@@ -128,8 +129,6 @@ export const WHATSAPP_READER_SHAPE: StoreShape = {
     "login_id",
     "portal_id",
     "portal_receiver",
-    "tag",
-    "muted_until",
   ],
   portal: [
     "bridge_id",
@@ -147,8 +146,6 @@ interface Portal {
   id: string;
   receiver: string;
   room: string;
-  muted: number | null;
-  tag: string | null;
   avatar: string;
   peer: string | null;
 }
@@ -164,8 +161,7 @@ export const readWhatsappPortals = keptOver(
         (db) =>
           db
             .query<Portal, [string]>(
-              `select p.bridge_id bridge, l.id login, p.id, p.receiver, p.mxid room, u.muted_until muted,
-      u.tag, p.avatar_mxc avatar, p.other_user_id peer
+              `select p.bridge_id bridge, l.id login, p.id, p.receiver, p.mxid room, p.avatar_mxc avatar, p.other_user_id peer
      from user_login l join user_portal u on u.bridge_id=l.bridge_id and u.login_id=l.id and u.user_mxid=l.user_mxid
      join portal p on p.bridge_id=u.bridge_id and p.id=u.portal_id and p.receiver=u.portal_receiver
      where l.user_mxid=? and (select count(*) from user_login)=1 and p.mxid <> ''
@@ -175,9 +171,9 @@ export const readWhatsappPortals = keptOver(
         WHATSAPP_READER_SHAPE,
         bridges
       ) ?? [];
-    // Whatsmeow keys settings by device JID and stores mute times in seconds. Portal tags
-    // and millisecond mutes remain available when a device has no local settings row.
+    // Whatsmeow keys settings by device JID and stores mute times in seconds.
     const login = rows[0]?.login;
+    if (login && !matchesWhatsappArchive(login, bridges)) return [];
     const settings =
       login &&
       withBridgeDb(
@@ -225,13 +221,9 @@ export const readWhatsappPortals = keptOver(
         return {
           ...p,
           chat,
-          archived: local
-            ? Boolean(local.archived)
-            : p.tag === "m.lowpriority"
-              ? true
-              : null,
-          pinned: (local ? local.pinned : p.tag === "m.favourite") ? 0 : null,
-          muted: local ? local.muted * 1000 : p.muted,
+          archived: local ? Boolean(local.archived) : null,
+          pinned: local?.pinned ? 0 : null,
+          muted: local ? local.muted * 1000 : null,
         };
       });
     const rooms = Map.groupBy(portals, (p) => p.room);

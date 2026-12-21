@@ -40,11 +40,10 @@ test("the archive opens each closed app, but not again within 10 minutes", (): v
   const now = Date.now();
   expect(
     appsToOpen(["Notes", "Finder"], now, new Map(), ARCHIVED)
-  ).toStrictEqual(["WhatsApp"]);
-  const opened = new Map([["WhatsApp", now - MIN]]);
-  expect(appsToOpen([], now, opened, ARCHIVED)).toStrictEqual(["Notes"]);
+  ).toStrictEqual([]);
+  const opened = new Map([["Notes", now - MIN]]);
+  expect(appsToOpen([], now, opened, ARCHIVED)).toStrictEqual([]);
   expect(appsToOpen([], now + 540_000, opened, ARCHIVED)).toStrictEqual([
-    "WhatsApp",
     "Notes",
   ]);
 });
@@ -141,35 +140,21 @@ test("only the stores of the sources he turned on are copied and kept open", ():
   );
 });
 
-test("archive whatsapp validates its folder, holds the archive lock and copies once in full", async (): Promise<void> => {
+test("WhatsApp history accepts no paths and never takes the archive lock from the worker", async () => {
   const run = (args: string[]) => runCommander(buildArchiveCommand, args);
-  expect(await run(["whatsapp"])).toBe(2);
-  const { add, now, source, wa } = whatsappFixture();
-  expect(await run(["whatsapp", source, "extra"])).toBe(2);
-  expect(await run(["whatsapp", join(source, "missing")])).toBe(2);
-  expect(existsSync(join(MACHINE_DIR, "archive.lock"))).toBe(false);
-  add(1, "seed", 0, "already archived");
-  copyWhatsapp(source, ARCHIVE, now);
-  add(2, "ancient", 0, "older history", 4000 * 86_400);
+  const { source, wa, dir } = whatsappFixture();
   try {
-    expect(await run(["whatsapp", source])).toBe(0);
-    expect(
-      readFileSync(join(MACHINE_DIR, "archive.lock"), "utf8").split("\n")[0]
-    ).toBe(String(process.pid));
-    const db = new Database(join(ARCHIVE, "whatsapp.sqlite"), {
-      readonly: true,
-    });
-    try {
-      expect(
-        db.query("select id from messages order by id").all()
-      ).toStrictEqual([{ id: "ancient" }, { id: "seed" }]);
-    } finally {
-      db.close();
-    }
+    expect(await run(["whatsapp-history"])).toBe(2);
+    expect(await run(["whatsapp-history", source])).toBe(2);
+    expect(await run(["whatsapp-history", "start", source])).toBe(2);
+    expect(await run(["whatsapp-history", "status"])).toBe(0);
+    expect(await run(["whatsapp-history", "start"])).toBe(0);
+    expect(existsSync(join(MACHINE_DIR, "archive.lock"))).toBe(false);
+    expect(existsSync(join(ARCHIVE, "whatsapp.sqlite"))).toBe(false);
   } finally {
-    rmSync(join(MACHINE_DIR, "archive.lock"), { force: true });
-    rmSync(ARCHIVE, { force: true, recursive: true });
     wa.close();
+    rmSync(source, { force: true, recursive: true });
+    rmSync(dir, { force: true, recursive: true });
   }
 });
 

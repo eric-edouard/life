@@ -16,11 +16,12 @@ import {
   writeJson,
 } from "../../core/files";
 import { digest } from "../../core/hash";
+import { pathInside } from "../../core/path-inside";
 import { openNativeStore } from "../../core/sqlite";
-import {
-  withWhatsappArchive,
-  type WhatsappArchive,
-  type WhatsappExportMessage,
+import { withWhatsappArchive } from "../archive/archive-store";
+import type {
+  WhatsappArchive,
+  WhatsappExportMessage,
 } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
 import { SYNAPSE_COPY_SHAPE } from "../bridges/bridged-copy";
@@ -43,7 +44,7 @@ import {
   whatsappStanza,
 } from "./whatsapp-bridge";
 
-const shape = {
+export const WHATSAPP_CAPTURE_SHAPE = {
   ...WHATSAPP_BRIDGE_MESSAGE_SHAPE,
   user_login: ["id", "user_mxid", "metadata"],
   message: ["id", "mxid", "room_id", "room_receiver", "sender_id", "timestamp"],
@@ -115,8 +116,9 @@ function blocked(dir: string, reason: string) {
 }
 
 function jidOf(sender: string) {
-  if (/^\d+$/.test(sender)) return sender + "@s.whatsapp.net";
-  if (/^lid-\d+$/.test(sender)) return sender.slice(4) + "@lid";
+  if (/^\d+$/.test(sender)) return `${sender}@s.whatsapp.net`;
+  if (/^lid-\d+$/.test(sender)) return `${sender.slice(4)}@lid`;
+  return undefined;
 }
 function mappedId(db: Database, portal: Portal, m: Mapping, authors: string[]) {
   const id = whatsappStanza(db, portal.id, m.id);
@@ -133,9 +135,12 @@ function held(a: WhatsappArchive, keys: string[], id: string) {
     const row = a.bridgeVersion(chat, id);
     if (row) return { chat, ...row };
   }
+  return undefined;
 }
-function proven(db: Database, a: WhatsappArchive, login: string) {
-  const owner = whatsappAliases(db, login + "@s.whatsapp.net");
+/** Only sent direct messages with a verified portal, author and real stanza can establish archive ownership. */
+export function* outgoingWhatsappMessages(db: Database, login: string) {
+  if (whatsappLogin(db) !== login) return;
+  const owner = whatsappAliases(db, `${login}@s.whatsapp.net`);
   const rows = db
     .query<
       Mapping & Portal & { waid: string },
@@ -151,13 +156,19 @@ function proven(db: Database, a: WhatsappArchive, login: string) {
       login,
       OWNER,
       login,
-      owner[1] ? "lid-" + owner[1].split("@")[0] : login
+      owner[1] ? `lid-${owner[1].split("@")[0]}` : login
     );
   for (const row of rows) {
     if (!PERSON.test(row.id) || owner.includes(row.id)) continue;
     const id = mappedId(db, row, { ...row, id: row.waid }, owner);
     if (!id) continue;
-    const match = held(a, whatsappAliases(db, row.id), id);
+    yield { chat: row.id, id, ms: row.ms };
+  }
+}
+
+function proven(db: Database, a: WhatsappArchive, login: string) {
+  for (const row of outgoingWhatsappMessages(db, login)) {
+    const match = held(a, whatsappAliases(db, row.chat), row.id);
     if (match?.fromMe === 1 && Math.abs(Date.parse(match.at) - row.ms) < SECOND)
       return true;
   }
@@ -170,6 +181,7 @@ function parse(e: MatrixEvent) {
   } catch {
     /* A broken event cannot hold the cursor. */
   }
+  return undefined;
 }
 function message(c: Content, dir: string, synapse: string) {
   if (c["com.beeper.action_message"] || typeof c.body !== "string") return;
@@ -200,11 +212,12 @@ function message(c: Content, dir: string, synapse: string) {
   if (
     from &&
     lstatSync(from, { throwIfNoEntry: false })?.isFile() &&
-    realpathSync(from) ===
-      join(
-        realpathSync(dirname(synapse)),
-        from.slice(dirname(synapse).length + 1)
-      )
+    // On case-insensitive APFS, media ids can share differently cased parent directories.
+    // Constrain the resolved path to local_content without comparing their spelling.
+    pathInside(
+      join(realpathSync(dirname(synapse)), "media_store/local_content"),
+      realpathSync(from)
+    )
   ) {
     const mime = c.info?.mimetype;
     const ext =
@@ -223,7 +236,7 @@ function associations(path: string) {
   const pages = new Map<string, Record<string, Target>>();
   const dirty = new Set<string>();
   function page(e: MatrixEvent) {
-    const file = path + "." + Math.floor(e.stream / 4096);
+    const file = `${path}.${Math.floor(e.stream / 4096)}`;
     if (!pages.has(file))
       pages.set(
         file,
@@ -259,7 +272,7 @@ export function copyWhatsappBridge(
           const login = whatsappLogin(db);
           if (!login)
             return blocked(dir, "Link one WhatsApp account to resume capture.");
-          if (!whatsappAliases(db, login + "@s.whatsapp.net").length)
+          if (!whatsappAliases(db, `${login}@s.whatsapp.net`).length)
             return blocked(
               dir,
               "WhatsApp has conflicting identities for the linked account."
@@ -314,7 +327,7 @@ export function copyWhatsappBridge(
                 writeJson(path, state);
               }
               if (isThere(issuePath(dir))) rmSync(issuePath(dir));
-              const prepared = path + ".next";
+              const prepared = `${path}.next`;
               // The slice inserts in one transaction. Its first row proves the entire slice landed even after a crash before cursor publication.
               if (isThere(prepared)) {
                 const next = JSON.parse(readFileSync(prepared, "utf8")) as {
@@ -349,7 +362,7 @@ export function copyWhatsappBridge(
             hs.close();
           }
         })(),
-      shape,
+      WHATSAPP_CAPTURE_SHAPE,
       bridges
     ) ?? EMPTY
   );
@@ -378,7 +391,7 @@ function copySlice({
 }): Copied {
   const events = hs
     .query<MatrixEvent, [number]>(
-      EVENTS + " and e.stream_ordering>? order by e.stream_ordering limit 500"
+      `${EVENTS} and e.stream_ordering>? order by e.stream_ordering limit 500`
     )
     .all(state.after);
   if (!events.length && !state.pending.length) return EMPTY;
@@ -389,9 +402,9 @@ function copySlice({
   const [start, end] = (config?.username_template ?? "whatsapp_{{.}}").split(
     "{{.}}"
   );
-  const prefix = "@" + start;
-  const suffix = (end ?? "") + ":" + SERVER;
-  const owner = state.login + "@s.whatsapp.net";
+  const prefix = `@${start}`;
+  const suffix = `${end ?? ""}:${SERVER}`;
+  const owner = `${state.login}@s.whatsapp.net`;
   const mine = whatsappAliases(db, owner);
 
   function author(mxid: string) {
@@ -410,9 +423,9 @@ function copySlice({
   const versions: WhatsappExportMessage[] = [];
   const originals = new Map<string, WhatsappExportMessage>();
   const byStream = hs.query<MatrixEvent, [number]>(
-    EVENTS + " and e.stream_ordering=?"
+    `${EVENTS} and e.stream_ordering=?`
   );
-  const byId = hs.query<MatrixEvent, [string]>(EVENTS + " and e.event_id=?");
+  const byId = hs.query<MatrixEvent, [string]>(`${EVENTS} and e.event_id=?`);
   const portals = db.query<Portal, [string, string, string]>(
     `select p.id,p.receiver,p.name ${WHATSAPP_PORTALS} and p.mxid=? limit 2`
   );
@@ -430,7 +443,7 @@ function copySlice({
       !e.id.startsWith("$") ||
       !Number.isSafeInteger(e.ts) ||
       e.ts <= 0 ||
-      e.ts > 8640000000000000
+      e.ts > 8_640_000_000_000_000
     )
       return;
     const parsed = parse(e);
@@ -521,13 +534,13 @@ function copySlice({
         !fromMe &&
         (!state.cutover || original.ts >= state.cutover)
       ) {
-        id = "bridge-redacted:" + digest("sha256", original.id, 40);
+        id = `bridge-redacted:${digest("sha256", original.id, 40)}`;
       } else return "retry";
     }
-    if (!Number.isFinite(at) || at <= 0 || at > 8640000000000000) return;
+    if (!Number.isFinite(at) || at <= 0 || at > 8_640_000_000_000_000) return;
     const stored = held(a, known ? [known.chat] : keys, id);
     const chat = stored?.chat ?? known?.chat ?? portal.id;
-    const key = chat + "/" + id;
+    const key = `${chat}/${id}`;
     const current = originals.get(key);
     if (
       current &&
@@ -568,7 +581,7 @@ function copySlice({
     if (!known) index.set(original, { chat, id, at });
     if (!relation) return;
     const base = stored ?? originals.get(key)!;
-    const deleteId = "bridge-delete:" + id;
+    const deleteId = `bridge-delete:${id}`;
     if (deleted.has(key) || a.firstVersionStream(chat, deleteId)) return;
     if (
       edit &&
@@ -598,6 +611,7 @@ function copySlice({
       senderName: null,
       seenAt,
     });
+    return undefined;
   }
   function attempt(e: MatrixEvent, started: number) {
     const expired = now - started >= MIN;
@@ -616,7 +630,7 @@ function copySlice({
   index.save();
   const first = versions[0];
   if (first) {
-    writeJson(path + ".next", {
+    writeJson(`${path}.next`, {
       state,
       row: a.lastBridgeRow() + 1,
       chat: first.chat,
@@ -626,6 +640,6 @@ function copySlice({
     a.appendBridge(versions);
   }
   writeJson(path, state);
-  if (first) rmSync(path + ".next");
+  if (first) rmSync(`${path}.next`);
   return { messages: versions.length, chatRows: 0 };
 }

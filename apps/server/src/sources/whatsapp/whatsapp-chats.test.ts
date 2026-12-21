@@ -630,16 +630,19 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
   const file = join(bridges, "whatsapp", "whatsapp.db");
   using bridge = new Database(file);
   bridge.run(`create table user_login(bridge_id,user_mxid,id);
- create table user_portal(bridge_id,user_mxid,login_id,portal_id,portal_receiver,tag,muted_until);
+ create table user_portal(bridge_id,user_mxid,login_id,portal_id,portal_receiver,last_read);
  create table portal(bridge_id,id,receiver,mxid,avatar_mxc,other_user_id);
  create table whatsmeow_lid_map(lid,pn);
  create table message(bridge_id,room_id,room_receiver,id,part_id,sender_id);
  create table reaction(bridge_id,room_id,room_receiver,message_id,message_part_id,sender_id,sender_mxid,emoji,mxid,timestamp);
  create table ghost(bridge_id,id,avatar_mxc);
+ create table whatsmeow_chat_settings(our_jid,chat_jid,muted_until,pinned,archived);
+ insert into whatsmeow_chat_settings values ('123:2@s.whatsapp.net','${BEN}',${(T0 + 7_200_000) / 1000},1,0),
+    ('123:2@s.whatsapp.net','${GROUP}',0,0,1);
  insert into user_login values ('','@owner:life.local','123');
  insert into whatsmeow_lid_map values ('900000000001','33600000001'),('999','123');
- insert into user_portal values ('','@owner:life.local','123','${BEN_LID}','123','m.favourite',${T0 + 7200000}),
- ('','@owner:life.local','123','${GROUP}','','m.lowpriority',null);
+ insert into user_portal values ('','@owner:life.local','123','${BEN_LID}','123',null),
+ ('','@owner:life.local','123','${GROUP}','',null);
  insert into portal values ('','${BEN_LID}','123','!dm','','lid-900000000001'),
  ('','${GROUP}','','!group','mxc://life.local/abcdef',null),
  ('','456@lid','456','!other','mxc://life.local/abcdef',null);
@@ -654,9 +657,9 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
   const reads = whatsappMessaging({
     archive,
     bridges,
-    now: () => T0 + 3600000,
+    now: () => T0 + 3_600_000,
   });
-  expect(reads.inPlaceFiles).toEqual([file, file + "-wal"]);
+  expect(reads.inPlaceFiles).toEqual([file, `${file}-wal`]);
   expect(reads.chatOfRoom?.("!other")).toBeUndefined();
   expect(reads.chatOfRoom?.("!dm")).toBe(BEN);
   const through = reads.readThrough([BEN, GROUP]);
@@ -665,7 +668,7 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
     network: { pinned: 0, mutedUntil: at(120) },
   });
   expect(through.get(GROUP)?.network.archived).toBe(true);
-  bridge.run(`create table whatsmeow_chat_settings(our_jid,chat_jid,muted_until,pinned,archived);
+  bridge.run(`delete from whatsmeow_chat_settings;
     insert into whatsmeow_chat_settings values ('123:2@s.whatsapp.net','${BEN}',-1,0,1),
       ('456:2@s.whatsapp.net','${BEN}',0,1,0)`);
   expect(reads.readThrough([BEN]).get(BEN)?.network).toMatchObject({
@@ -674,8 +677,8 @@ test("linked rooms refresh active reactions, marks and local avatars without Des
     archived: true,
   });
   const empty = reads.inPlace?.().get(BEN);
-  bridge.run(`insert into reaction values ('','${BEN_LID}','123','${BEN}:${BEN_LID}:target','','lid-999','@whatsapp_lid-999:life.local','👍','$mine',${(T0 + 120000) * 1e6}),
- ('','${GROUP}','','${BEN}:${BEN_LID}:target','','lid-999','','wrong','$other',${(T0 + 120000) * 1e6})`);
+  bridge.run(`insert into reaction values ('','${BEN_LID}','123','${BEN}:${BEN_LID}:target','','lid-999','@whatsapp_lid-999:life.local','👍','$mine',${(T0 + 120_000) * 1e6}),
+ ('','${GROUP}','','${BEN}:${BEN_LID}:target','','lid-999','','wrong','$other',${(T0 + 120_000) * 1e6})`);
   expect(reads.inPlace?.().get(BEN)).not.toBe(empty);
   expect(reads.page(BEN, {}, 1)[0]?.reactions).toEqual([
     { key: "👍", fromMe: true, sender: "me" },

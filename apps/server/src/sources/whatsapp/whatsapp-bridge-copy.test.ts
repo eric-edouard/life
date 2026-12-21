@@ -13,13 +13,17 @@ import { dirname, join } from "node:path";
 import { openWhatsapp } from "../archive/archive-store";
 import { archiveCheckpointPath, incomingArchived } from "../archive/archived";
 import { mediaOf, OWNER } from "../matrix/matrix-homeserver";
-import { whatsappEventOf, whatsappRoomOf } from "./whatsapp-bridge";
+import {
+  whatsappEventOf,
+  whatsappRoomOf,
+  whatsappNewChatHandleOf,
+} from "./whatsapp-bridge";
 import {
   copyWhatsappBridge,
   readWhatsappCaptureIssue,
 } from "./whatsapp-bridge-copy";
 
-const NOW = 1800000000000;
+const NOW = 1_800_000_000_000;
 const PEER = "@whatsapp_lid-22:life.local";
 const SELF = "@whatsapp_lid-11:life.local";
 const PN = "2@s.whatsapp.net";
@@ -29,8 +33,10 @@ const edit = (event_id: string, body: string) => ({
   "m.new_content": text(body),
 });
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), "wa-copy-"));
-  const dir = join(root, "archive");
+  const machine = mkdtempSync(join(tmpdir(), "wa-copy-"));
+  const root = join(machine, "bridges");
+  mkdirSync(root);
+  const dir = join(machine, "archive");
   const synapse = join(root, "homeserver.db");
   const hs = new Database(synapse);
   hs.exec(`create table events(stream_ordering integer primary key,event_id text,room_id text,type text,sender text,origin_server_ts integer,rejection_reason text,outlier integer default 0);
@@ -78,7 +84,7 @@ function fixture() {
   ) {
     const chat = group ? "55@g.us" : "22@lid";
     db.run("insert into message values (?,?,?,?,?,?*1000000)", [
-      chat + ":" + (own ? "11" : "22") + "@lid:" + stanza,
+      `${chat}:${own ? "11" : "22"}@lid:${stanza}`,
       id,
       chat,
       group ? "" : "1",
@@ -139,7 +145,7 @@ test("a missing owner send cannot hold new traffic, pending originals precede ed
   expect(f.rows().map((r) => r.fromMe)).toEqual([0, 1, 0]);
   expect(f.state().pending.length).toBe(4);
   f.map("$late", "LATE");
-  expect(f.copy(NOW + 90000)).toBe(3);
+  expect(f.copy(NOW + 90_000)).toBe(3);
   expect(
     f
       .rows()
@@ -191,14 +197,16 @@ test("wrong author, room, bot, malformed events, fake calls and reactions cannot
   f.map("$else", "ELSE");
   expect(f.copy()).toBe(1);
   expect(f.rows()[0]?.text).toBe("A");
-  expect(
-    whatsappEventOf(PN, "whatsapp:" + PN + "/call", f.root)
-  ).toBeUndefined();
+  expect(whatsappEventOf(PN, `whatsapp:${PN}/call`, f.root)).toBeUndefined();
   expect(whatsappRoomOf(PN, f.root)).toBe("!dm");
   f.db
     .exec(`insert into portal values ('2@s.whatsapp.net','1','!conflict','Other');
  insert into user_portal values ('2@s.whatsapp.net','1','1','@owner:life.local')`);
   expect(whatsappRoomOf(PN, f.root)).toBeUndefined();
+  expect(whatsappNewChatHandleOf(PN, f.root)).toBeUndefined();
+  expect(whatsappNewChatHandleOf("3@lid", f.root)).toBe("3@lid");
+  f.db.run("update user_login set id='9'");
+  expect(whatsappNewChatHandleOf("3@lid", f.root)).toBeUndefined();
 });
 
 test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-up and holds the cursor on account change", () => {
@@ -237,7 +245,7 @@ test("adoption proves an outgoing DM, keeps exact stored aliases, quiets catch-u
     "update user_login set id='1',metadata='{\"logged_in_at\":1800000001}'"
   );
   expect(f.copy(NOW + 5000)).toBe(2);
-  expect(f.copy(NOW + 65000)).toBe(2);
+  expect(f.copy(NOW + 65_000)).toBe(2);
   expect(
     f
       .rows()
@@ -271,12 +279,12 @@ test("export-only archives admit a fresh link and already redacted incoming orig
     "m.room.redaction"
   );
   expect(f.copy()).toBe(0);
-  expect(f.copy(NOW + 61000)).toBe(2);
+  expect(f.copy(NOW + 61_000)).toBe(2);
   expect(f.rows()[1]?.id).toStartWith("bridge-redacted:");
   expect(
-    whatsappEventOf(PN, "whatsapp:" + PN + "/" + f.rows()[1]?.id, f.root)
+    whatsappEventOf(PN, `whatsapp:${PN}/${f.rows()[1]?.id}`, f.root)
   ).toBeUndefined();
-  expect(f.copy(NOW + 61000)).toBe(0);
+  expect(f.copy(NOW + 61_000)).toBe(0);
 });
 
 test("local files only, voice, file names, captions and HD replacements", () => {
@@ -287,6 +295,10 @@ test("local files only, voice, file names, captions and HD replacements", () => 
   writeFileSync(file, "media");
   const link = "mxc://life.local/abcdlink";
   symlinkSync(file, mediaOf(link, f.synapse)!);
+  const folded = "mxc://life.local/ABCDfolded";
+  const foldedFile = mediaOf(folded, f.synapse)!;
+  mkdirSync(dirname(foldedFile), { recursive: true });
+  writeFileSync(foldedFile, "folded");
   const doc = {
     msgtype: "m.file",
     body: "a.pdf",
@@ -306,10 +318,11 @@ test("local files only, voice, file names, captions and HD replacements", () => 
     { ...doc, url: "mxc://life.local/../../unsafe" },
     { ...doc, url: "mxc://life.local/missing" },
     { ...doc, msgtype: "m.image", info: { mimetype: "../../bad" } },
+    { ...doc, url: folded },
   ];
   contents.forEach((c, i) => {
-    f.event("$" + i, c);
-    f.map("$" + i, "M" + i);
+    f.event(`$${i}`, c);
+    f.map(`$${i}`, `M${i}`);
   });
   f.event("$hd", {
     ...edit("$7", "HD"),
@@ -321,15 +334,16 @@ test("local files only, voice, file names, captions and HD replacements", () => 
       body: "HD",
     },
   });
-  expect(f.copy()).toBe(9);
+  expect(f.copy()).toBe(10);
   const rows = f.rows();
   expect(rows[0]).toMatchObject({ type: 8, text: "a.pdf" });
   expect(rows[1]).toMatchObject({ type: 0, text: "caption" });
   expect(rows[2]?.media).toEndWith(".ogg");
   expect(rows.slice(3, 7).every((r) => !r.media)).toBeTrue();
   expect(rows[7]?.media).toEndWith(".bin");
-  expect(rows[8]?.media).toEndWith(".jpg");
-  expect(readFileSync(join(f.dir, "media", rows[8]!.media), "utf8")).toBe(
+  expect(rows[8]?.media).toEndWith(".pdf");
+  expect(rows[9]?.media).toEndWith(".jpg");
+  expect(readFileSync(join(f.dir, "media", rows[9]!.media), "utf8")).toBe(
     "media"
   );
 });
@@ -347,11 +361,11 @@ test("a failed slice rolls back and resumes without replaying edits after a comm
   expect(f.rows()).toHaveLength(0);
   const start = f.state();
   expect(start.after).toBe(0);
-  const next = readFileSync(f.path + ".next");
+  const next = readFileSync(`${f.path}.next`);
   f.archive.exec("drop trigger fail");
   expect(f.copy()).toBe(3);
   writeFileSync(f.path, JSON.stringify(start));
-  writeFileSync(f.path + ".next", next);
+  writeFileSync(`${f.path}.next`, next);
   expect(f.copy()).toBe(0);
   expect(f.rows()).toHaveLength(3);
   expect(incomingArchived("whatsapp", "id", 1, f.dir).rows).toHaveLength(0);
@@ -365,7 +379,7 @@ test("a redaction waits for its pending original and uses a real mapping that ar
   f.map("$b", "B");
   expect(f.copy()).toBe(1);
   f.map("$a", "A");
-  expect(f.copy(NOW + 61000)).toBe(2);
+  expect(f.copy(NOW + 61_000)).toBe(2);
   expect(f.rows().map((r) => r.id)).toEqual(["B", "A", "bridge-delete:A"]);
   expect(f.state().skipped).toBe(0);
 });
@@ -374,7 +388,7 @@ test("capture reads one bounded fresh slice per tick", () => {
   const f = fixture();
   f.hs.transaction(() => {
     for (let i = 0; i < 500; i++)
-      f.event("$" + i, text("bot"), "@bot:life.local");
+      f.event(`$${i}`, text("bot"), "@bot:life.local");
   })();
   f.event("$next", text("next"));
   f.map("$next", "NEXT");

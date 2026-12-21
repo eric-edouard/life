@@ -6,6 +6,7 @@ import { enabledSources } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS } from "../../sources/shared/networks";
+import { readWhatsappCaptureIssue } from "../../sources/whatsapp/whatsapp-bridge-copy";
 import { needsAppKeys } from "./app-keys";
 
 /**
@@ -49,7 +50,9 @@ export async function readBridgeCheck(n: Network): Promise<BridgeCheck> {
   try {
     const logins = await matrixService.readLogins(n.name);
     const needsSignIn = matrixService.signInOf(logins) !== undefined;
-    const why = matrixService.bridgeBlockOf(n.name, logins);
+    const why =
+      matrixService.bridgeBlockOf(n.name, logins) ??
+      (n.name === "whatsapp" ? readWhatsappCaptureIssue() : undefined);
     return why
       ? {
           // An added bridge past its keys that needs signing in: every network's sign-in runs from his phone.

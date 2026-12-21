@@ -311,6 +311,7 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field (exceptions: a card's site sign-in from his phone's own sign-in form, and the logins he saves from it on his phone, below). The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- On Mac one WhatsApp linked device receives messages and sends approved drafts. Disconnect it from Linked Devices on the phone. The optional Desktop import reads local history only after a request and checks the account before copying. Opening the Mac App Store sends Apple the public WhatsApp app ID, with no chat or account details.
 - Windows WhatsApp is optional. **Link WhatsApp** connects a linked device directly to WhatsApp through
   whatsmeow. WhatsApp receives the PC's IP address, device and session information, protocol acknowledgments
   and unlink requests. The helper supplies new text and sender information to the archive. It sends no
@@ -446,7 +447,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   never its arguments; `ok`, `failed` or `cancelled`; seconds; a failure's exit code; `job_refused` when Windows refused
   the helper); `setup_stalled` (the command and seconds, after 2 minutes without output, then every 10); both with the
   page id. On Mac these are fixed operations (source save, Google, Claude, Codex, OpenRouter and voice sign-ins,
-  WhatsApp Enable and QR sign-in, backup folder lookup, web address read and pick). Mac measures elapsed wait even during output, without exit
+  WhatsApp sign-in and optional local history import, backup folder lookup, web address read and pick). Mac measures elapsed wait even during output, without exit
   codes. Both Mac and Windows send `setup_finished` (seconds since the first event); and, from the Windows supervisor
   (`host/windows/supervise.ts`), `supervisor_stage` (a stage it reached, such as `started`, `page_served`,
   `tray_started`, `first_reconcile`, `menu_told` or `gateway_started`) and `supervisor_error` (the fixed name of the

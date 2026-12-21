@@ -343,7 +343,7 @@ function readBridgeReactions(
       extra.length
     )
       continue;
-    const fromMe = sender(jid) === "+" + p.login;
+    const fromMe = sender(jid) === `+${p.login}`;
     if (
       r.user === OWNER
         ? !fromMe
