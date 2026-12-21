@@ -398,7 +398,7 @@ test("a requested reminder reaches him once on unchanged sources after a lapsed 
       )
       .map((d) => d.id)
   ).toEqual([lapsed.id, reminder.id]);
-  // What the agent sees at its next decision: each earlier card, when, what became of it and by whom.
+  // What the agent sees at its next request: each earlier card, when, what became of it and by whom.
   const [earlier] = readPacketRecords(agentService.db, second).earlier;
   expect(earlier).toContain(`"id":"${withdrawn.id}"`);
   expect(earlier).toContain('"by":"its asker or Life","outcome":"withdrawn"');
