@@ -268,7 +268,9 @@ test("convert saved OpenRouter pins just once, keep other accounts and reject un
     );
     expect(backups).toHaveLength(1);
     const [backupName] = backups;
-    expect(backupName).toBeDefined();
+    if (backupName === undefined) {
+      throw new Error("expected backup file");
+    }
     expect(JSON.parse(readFileSync(join(dir, backupName), "utf8"))).toEqual(
       old
     );

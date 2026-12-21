@@ -255,11 +255,14 @@ test("bounded episodes resume at the next unread day", async () => {
   let calls = 0;
   await oneDay(
     EPISODES_PROMPT,
-    () => ({
-      episodes: [],
-      verdicts:
-        calls++ === 0 ? judged.verdicts : [{ ...judged.verdicts[0], id: b.id }],
-    }),
+    () =>
+      Promise.resolve({
+        episodes: [],
+        verdicts:
+          calls++ === 0
+            ? judged.verdicts
+            : [{ ...judged.verdicts[0], id: b.id }],
+      }),
     async ({ evidence }) => {
       const both = {
         ...evidence,
