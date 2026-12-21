@@ -193,6 +193,7 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
   ]);
   const t = (turnIndex: number, owner: boolean) => ({
     at: "2026-10-14T10:00:00.000Z",
+    basis: owner ? "owner" : null,
     end: null,
     jobId: "job-1",
     name: null,
@@ -207,7 +208,11 @@ test("voiceLines: an unnamed turn lifelog flags as his is the owner's; another u
     )
   ).toEqual([OWNER, "unknown:speaker_1"]);
   // A named voice goes through the one resolver: a person Life inferred too, and one nobody knows stays unknown.
-  const named = (name: string) => ({ ...t(1, false), name });
+  const named = (name: string) => ({
+    ...t(1, false),
+    basis: "recognized" as const,
+    name,
+  });
   expect(
     voiceLines([named("Nok"), named("Somchai")], jobs, (s) =>
       s === "Nok" ? "person:inf_nok" : null

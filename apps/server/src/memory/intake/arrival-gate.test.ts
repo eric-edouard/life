@@ -58,6 +58,7 @@ const talk = (
   startedAt: ago(40),
   turns: Array.from({ length: turns }, (_, i) => ({
     at: ago(40 - i),
+    basis: him && i % 2 === 0 ? "owner" : "recognized",
     end: null,
     jobId: "job-1",
     marks: [],

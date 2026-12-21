@@ -55,16 +55,42 @@ const turn = (s: number, who: Turn["who"], text: string, long = 0): Turn => ({
 
 test("a turn is his, someone else's when lifelog named anyone (by id or name), else nobody's", (): void => {
   const t = { at: "", end: NONE, jobId: "j", seen: NONE, turnIndex: 0 };
-  expect(whose({ ...t, name: "Me", owner: true, personId: "p0" })).toBe("me");
-  expect(whose({ ...t, name: "Ana", owner: false, personId: NONE })).toBe(
-    "other"
-  );
-  expect(whose({ ...t, name: NONE, owner: false, personId: "p1" })).toBe(
-    "other"
-  );
-  expect(whose({ ...t, name: NONE, owner: false, personId: NONE })).toBe(
-    "unknown"
-  );
+  expect(
+    whose({
+      ...t,
+      basis: "owner",
+      name: "Me",
+      owner: true,
+      personId: "p0",
+    })
+  ).toBe("me");
+  expect(
+    whose({
+      ...t,
+      basis: "recognized",
+      name: "Ana",
+      owner: false,
+      personId: NONE,
+    })
+  ).toBe("other");
+  expect(
+    whose({
+      ...t,
+      basis: "recognized",
+      name: NONE,
+      owner: false,
+      personId: "p1",
+    })
+  ).toBe("other");
+  expect(
+    whose({
+      ...t,
+      basis: null,
+      name: NONE,
+      owner: false,
+      personId: NONE,
+    })
+  ).toBe("unknown");
 });
 
 // Phrase matching produces candidates. Only hear can authorize them.

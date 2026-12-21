@@ -261,6 +261,7 @@ test("a guess shows in fetch only: the lines the other steps read never carry it
       [
         {
           at: at(0),
+          basis: null,
           end: null,
           jobId: "job-1",
           name: null,

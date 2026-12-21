@@ -11,6 +11,11 @@ const said = (
   personId = null as string | null
 ) => ({
   at: new Date(Date.parse("2026-10-25T10:00:00.000Z") + n * MIN).toISOString(),
+  basis: owner
+    ? "owner"
+    : personId !== null || name !== null
+      ? "recognized"
+      : null,
   end: null,
   jobId: "job-1",
   marks: [] as string[],

@@ -72,6 +72,7 @@ test("a group is due once it said LIVE_GROUP_WORDS in this conversation, across 
 test("the watcher's voice read is cut as the night cuts it, closed only when lifelog closed every conversation in it", () => {
   const turn = (jobId: string, at: string) => ({
     at,
+    basis: null,
     end: at,
     jobId,
     name: null,
