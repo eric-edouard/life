@@ -3,8 +3,11 @@
 import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
-import { FLASH_MODEL as DEFAULT_OPENROUTER_MODEL } from "../../core/model-selection";
+import { FLASH_MODEL } from "../../core/model-selection";
 import type { OpenRouterSpeed } from "../../core/settings";
+
+export { FLASH_MODEL as DEFAULT_OPENROUTER_MODEL } from "../../core/model-selection";
+
 const STATIC_FLASH_CHEAP_HOSTS = ["deepinfra/fp8", "morph/fp8"] as const;
 const STATIC_FLASH_FAST_HOSTS = [
   "modal/fast",
@@ -148,7 +151,7 @@ const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
   const params = stringListOf(row[WIRE_KEYS.supportedParameters]);
   const isEligible =
     isNonEmptyString(id) &&
-    id === DEFAULT_OPENROUTER_MODEL &&
+    id === FLASH_MODEL &&
     ctx >= LIMITS.minContextTokens &&
     mods.includes("text") &&
     mods.includes("image") &&
@@ -321,7 +324,7 @@ const ensureModelEndpoints = async (
   fetcher: FetchLike = fetch
 ): Promise<OpenRouterEndpointEntry[] | undefined> => {
   if (
-    model !== DEFAULT_OPENROUTER_MODEL ||
+    model !== FLASH_MODEL ||
     !catalog.models.some((entry) => entry.id === model)
   )
     return undefined;
@@ -404,7 +407,7 @@ const openRouterHostsOf = (
 ): ResolvedOpenRouterHosts | undefined => {
   if (catalog) {
     if (
-      model !== DEFAULT_OPENROUTER_MODEL ||
+      model !== FLASH_MODEL ||
       !catalog.models.some((entry) => entry.id === model)
     )
       return undefined;
@@ -423,7 +426,7 @@ const openRouterHostsOf = (
       };
     }
   }
-  if (model === DEFAULT_OPENROUTER_MODEL) {
+  if (model === FLASH_MODEL) {
     return {
       concreteModel: model,
       hosts: [
@@ -472,7 +475,7 @@ const openRouterSettingOverlay = (
   currentSpeed: OpenRouterSpeed,
   catalog: OpenRouterCatalogSnapshot | undefined
 ) => {
-  const activeModel = DEFAULT_OPENROUTER_MODEL;
+  const activeModel = FLASH_MODEL;
   const resolved = openRouterHostsOf(activeModel, currentSpeed, false, catalog);
   const fastResolved = openRouterHostsOf(
     activeModel,
@@ -500,7 +503,6 @@ export type {
   ResolvedOpenRouterHosts,
 };
 export {
-  DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
   openRouterHostsOf,
   openRouterSettingOverlay,

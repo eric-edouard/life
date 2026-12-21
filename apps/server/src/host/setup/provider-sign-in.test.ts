@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { cliEnv } from "../../core/cli-env";
 import { logEvents, logFileOf } from "../../core/log";
 import { SECRETS } from "../../core/secret";
+import { isObject } from "../../core/settings";
 import { claudeEnvOf } from "../../models/runtime-auth";
 import { hostPlatform } from "../platform/host-platform";
 import {
@@ -91,13 +92,17 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
     expect(page2.status).toBe(200);
     expect(await page2.text()).toBe("Back to Life: you can close this tab.");
     expect(await signIn).toStrictEqual({ ok: true });
-    expect(asked).toStrictEqual([
-      {
-        code: "the-code",
-        code_challenge_method: "S256",
-        code_verifier: expect.any(String),
-      },
-    ]);
+    expect(asked).toHaveLength(1);
+    const exchangeBody = asked[0];
+    expect(isObject(exchangeBody)).toBe(true);
+    if (!isObject(exchangeBody)) {
+      throw new Error("exchange body missing");
+    }
+    expect(exchangeBody).toMatchObject({
+      code: "the-code",
+      code_challenge_method: "S256",
+    });
+    expect(typeof exchangeBody.code_verifier).toBe("string");
     expect(
       JSON.parse(readFileSync(SECRETS.signInKeys, "utf8")) as unknown
     ).toStrictEqual({ OPENROUTER_API_KEY: "sk-or-made-up" });

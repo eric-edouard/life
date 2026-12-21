@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { dataGitOut } from "../../core/git";
+import { Settings } from "../../core/settings";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
 import { commitMemory } from "../../memory/store/commit-memory";
 import { readDataHead } from "../backups/export";
@@ -269,9 +270,12 @@ it("D6 capable-Mac init seeds local voice without writing inferred languages to 
     key: "voice.transcriber",
     value: "local",
   });
-  const capableSources = capableChanges.find((c) => c.key === "sources")
-    ?.value as string[] | undefined;
-  expect(capableSources).toContain("voice");
+  const capableSourcesValue = capableChanges.find(
+    (c) => c.key === "sources"
+  )?.value;
+  expect(
+    Array.isArray(capableSourcesValue) ? capableSourcesValue : undefined
+  ).toContain("voice");
 
   // Incapable Macs and Windows do NOT seed voice or voice.transcriber.
   const incapableChanges = initialChangesOf(
@@ -284,9 +288,12 @@ it("D6 capable-Mac init seeds local voice without writing inferred languages to 
   expect(incapableChanges.some((c) => c.key === "voice.transcriber")).toBe(
     false
   );
-  const incapableSources = incapableChanges.find((c) => c.key === "sources")
-    ?.value as string[] | undefined;
-  expect(incapableSources).not.toContain("voice");
+  const incapableSourcesValue = incapableChanges.find(
+    (c) => c.key === "sources"
+  )?.value;
+  expect(
+    Array.isArray(incapableSourcesValue) ? incapableSourcesValue : undefined
+  ).not.toContain("voice");
 
   // `init` never writes inferred `languages` to `truth/people.yaml`.
   const dir = mkdtempSync(join(tmpdir(), "life-init-truth-langs-"));
@@ -298,10 +305,10 @@ it("D6 capable-Mac init seeds local voice without writing inferred languages to 
   expect(me?.languages).toBeUndefined();
 
   // `voice start --refresh` auto-starts local voice on a capable Mac once seeded, and stays inert otherwise.
-  const localVoiceSettings = {
+  const localVoiceSettings = Settings.parse({
     sources: ["voice"],
-    voice: { transcriber: "local" as const },
-  };
+    voice: { transcriber: "local" },
+  });
   expect(
     shouldStartVoiceOnRefreshOf(localVoiceSettings, true, false, false)
   ).toBe(true);

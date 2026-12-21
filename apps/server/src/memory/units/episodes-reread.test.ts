@@ -255,7 +255,7 @@ test("bounded episodes resume at the next unread day", async () => {
   let calls = 0;
   await oneDay(
     EPISODES_PROMPT,
-    async () => ({
+    () => ({
       episodes: [],
       verdicts:
         calls++ === 0 ? judged.verdicts : [{ ...judged.verdicts[0], id: b.id }],

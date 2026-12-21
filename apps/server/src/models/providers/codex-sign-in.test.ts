@@ -14,6 +14,7 @@ const fakeResolve = () =>
       version: "0.0.0-test",
     },
     ok: true as const,
+    rejections: [],
   });
 
 test("D4: loginWithCodex reuses signed-in personal & private homes and fires onReused without running login", async () => {

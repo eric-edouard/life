@@ -962,7 +962,7 @@ export async function readSettingsView(
       ...(d.needs ? { needs: d.needs } : {}),
       key: d.key,
       label: words(d.label),
-      ...(d.macStep &&
+      ...(d.macStep !== undefined &&
         stepStatus !== undefined && {
           macStep: { id: d.macStep, status: stepStatus },
         }),

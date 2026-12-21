@@ -106,7 +106,11 @@ export const reserved = (
   now = clock().getTime()
 ) =>
   (q?.used ?? 0) > reservePercent() &&
-  !(q?.resetsAt && Date.parse(q.resetsAt) <= now);
+  !(
+    q?.resetsAt !== undefined &&
+    q.resetsAt !== "" &&
+    Date.parse(q.resetsAt) <= now
+  );
 
 /** The nightly email's line on the quota. */
 export const quotaLine = (

@@ -232,7 +232,9 @@ function agentsOverviewOf(
   const status =
     limitLineOf(catalog, effectiveInstanceId, now) ??
     unreadyAgentLineOf(catalog, effectiveInstanceId) ??
-    (reserve?.over ? "Above reserve. Routine checks can wait." : undefined);
+    (typeof reserve === "object" && reserve.over
+      ? "Above reserve. Routine checks can wait."
+      : undefined);
   if (service?.defaultSelection) {
     return {
       configured: "Chosen by you",

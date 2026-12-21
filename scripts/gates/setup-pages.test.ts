@@ -61,7 +61,7 @@ test("setup-page-parity: the catalog's pages are exactly Swift's SetupStep cases
     "power",
     "agents",
     "unlock",
-  ]) {
+  ] as const) {
     expect(firstRun).not.toContain(outsideOnly);
     expect(SETUP_CATALOG.outsidePages).toContain(outsideOnly);
   }

@@ -263,7 +263,7 @@ describe("transcription Mac step", () => {
       Bun.env.OPENROUTER_API_KEY = prev;
     }
   });
-  test("replaces retired elevenlabs step and reflects OpenRouter key and languages", async () => {
+  test("replaces retired elevenlabs step and reflects OpenRouter key and languages", () => {
     const step = macStepsOf().find((s) => s.id === "transcription");
     const prev = Bun.env.OPENROUTER_API_KEY;
     const mai = Settings.parse({

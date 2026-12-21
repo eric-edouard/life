@@ -382,7 +382,7 @@ export function buildSignInCommand(
     .command("openrouter")
     .description("Sign in to OpenRouter")
     .action(
-      setExit(slot, async () =>
+      setExit(slot, () =>
         withProcessAbort(async (activeSignal) => {
           const result = await signInOpenRouter(
             (url) => console.log(`open: ${url}`),

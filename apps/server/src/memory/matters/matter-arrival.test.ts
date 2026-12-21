@@ -637,7 +637,11 @@ test("an accepted sibling survives a rejected action and new evidence on retry",
     ref: "msg:whatsapp|m2",
     text: "Send the revised contract",
   };
-  const id = readOpenMatters(NO_DELETIONS, file)[0]!.id;
+  const [firstMatter] = readOpenMatters(NO_DELETIONS, file);
+  if (firstMatter === undefined) {
+    throw new Error("expected open matter");
+  }
+  const id = firstMatter.id;
   expect(
     await screen(
       [askItem, next],

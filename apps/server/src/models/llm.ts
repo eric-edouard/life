@@ -84,16 +84,25 @@ const EFFORTS = new Set([
 /** Read once at the start of a run, so the engine cannot change halfway through it. */
 export function llmFor(tier: Tier, engine = readEngine()): Llm {
   const p = PROVIDERS[engine];
+  let resolvedTier = tier;
   if (
     (engine === "claude" || engine === "codex") &&
     tier !== "judge" &&
     tier !== "instant"
   ) {
-    tier = settings().memoryTier ?? tier;
+    resolvedTier = settings().memoryTier ?? tier;
   }
   const model =
-    engine === "openrouter" ? openRouterRouteFor(tier) : p.models[tier];
-  return llmOverride() ?? { effort: p.effort?.[tier], engine, model };
+    engine === "openrouter"
+      ? openRouterRouteFor(resolvedTier)
+      : p.models[resolvedTier];
+  return (
+    llmOverride() ?? {
+      effort: p.effort?.[resolvedTier],
+      engine,
+      model,
+    }
+  );
 }
 
 /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */

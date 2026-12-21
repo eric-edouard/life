@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { isObject } from "../../core/settings";
 import { matterNowFixture } from "../../test-data/test-matters";
 import type { MatterBatchItem } from "./matter-candidates";
 import { MATTER_OBSERVER_PROMPT, observeMatter } from "./matter-observer";
@@ -621,7 +622,10 @@ test("voice arrivals keep commitments and can recover every older source by Matt
       quote: `Invoice ${i}, update ${j}. Please check the delivery address and confirm the revised amount before sending the signed order to the warehouse.`,
       ref: `msg:whatsapp|invoice-${i}-${j}`,
     }));
-    const primary = sources[0]!;
+    const primary = sources[0];
+    if (primary === undefined) {
+      throw new Error("fixture source missing");
+    }
     return {
       ...matterNowFixture({
         at: AT,
@@ -640,8 +644,11 @@ test("voice arrivals keep commitments and can recover every older source by Matt
       sources,
     };
   });
-  const first = matters[0]!;
-  const target = matters[1]!;
+  const first = matters[0];
+  const target = matters[1];
+  if (first === undefined || target === undefined) {
+    throw new Error("fixture matters missing");
+  }
   const voice = Array.from({ length: 12 }, (_, i) => ({
     at: "2026-12-02T09:00:00Z",
     channel: "voice",
@@ -668,28 +675,47 @@ test("voice arrivals keep commitments and can recover every older source by Matt
     }
   );
   expect(result.rounds).toBe(2);
-  expect(rounds[0]).toMatchObject({
+  const matterSix = matters[6];
+  if (matterSix === undefined) {
+    throw new Error("fixture matter 6 missing");
+  }
+  const firstRound = rounds[0];
+  expect(firstRound).toBeDefined();
+  const matterInRound = (id: string): Record<string, unknown> => {
+    if (!isObject(firstRound) || !Array.isArray(firstRound.matters)) {
+      throw new Error("round payload missing matters");
+    }
+    let hit: Record<string, unknown> | undefined;
+    for (const entry of firstRound.matters) {
+      if (isObject(entry) && entry.id === id) {
+        hit = entry;
+        break;
+      }
+    }
+    expect(hit).toBeDefined();
+    if (hit === undefined) {
+      throw new Error("matter not found");
+    }
+    return hit;
+  };
+  expect(firstRound).toMatchObject({
     instructions: "Check delivery dates.",
     items: voice,
-    matters: expect.arrayContaining([
-      expect.objectContaining({ id: first.id, sources: first.sources }),
-      expect.objectContaining({
-        feedback: "not_useful",
-        sources: matters[6]!.sources,
-      }),
-      expect.objectContaining({
-        deadline: target.deadline,
-        id: target.id,
-        olderSourceRefs: target.sources.slice(1, -1).map((s) => s.ref),
-        sources: [target.primary, target.sources.at(-1)],
-        steps: [
-          expect.objectContaining({
-            kind: "promise",
-            text: "Confirm delivery",
-          }),
-        ],
-      }),
-    ]),
+  });
+  expect(matterInRound(first.id)).toMatchObject({
+    id: first.id,
+    sources: first.sources,
+  });
+  expect(matterInRound(matterSix.id)).toMatchObject({
+    feedback: "not_useful",
+    sources: matterSix.sources,
+  });
+  expect(matterInRound(target.id)).toMatchObject({
+    deadline: target.deadline,
+    id: target.id,
+    olderSourceRefs: target.sources.slice(1, -1).map((s) => s.ref),
+    sources: [target.primary, target.sources.at(-1)],
+    steps: [{ kind: "promise", text: "Confirm delivery" }],
   });
   expect(rounds[1]).toMatchObject({
     reads: [{ payload: [{ id: target.id, sources: target.sources }] }],

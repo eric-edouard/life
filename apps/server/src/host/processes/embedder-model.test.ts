@@ -696,11 +696,14 @@ describe("on-demand embedder download lifecycle (M7)", () => {
     let reconcileCalls = 0;
     const gate = Promise.withResolvers<void>();
     const sharedDeps = {
-      ensure: async (opts?: { onReady?: () => Promise<void> | void }) => {
+      ensure: async (opts?: {
+        onReady?: (path: string) => Promise<void> | void;
+      }) => {
         ensureCalls += 1;
         await gate.promise;
-        await opts?.onReady?.();
-        return { path: join(dir, `${sha256}.gguf`), state: "ready" as const };
+        const path = join(dir, `${sha256}.gguf`);
+        await opts?.onReady?.(path);
+        return { path, state: "ready" as const };
       },
       hasJobs: () => false,
       isDisabled: () => false,

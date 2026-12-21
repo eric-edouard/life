@@ -174,9 +174,9 @@ test("changing Claude login invalidates a prior reading and a probe in progress"
     expect(readLatestMemoryQuota("claude")?.used).toBe(89);
     choose("second");
     expect(readLatestMemoryQuota("claude")).toBeUndefined();
-    probe.mockImplementationOnce(async () => {
+    probe.mockImplementationOnce(() => {
       choose("third");
-      return { used: 1, resetsAt: null };
+      return Promise.resolve({ used: 1, resetsAt: null });
     });
     await expect(spareQuota("claude")).rejects.toThrow("login changed");
     expect(readLatestMemoryQuota("claude")).toBeUndefined();
