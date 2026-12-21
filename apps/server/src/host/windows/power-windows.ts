@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { exec } from "../../core/proc";
-import type { HostPower, PowerNow } from "../platform/never-sleep";
+import { notDone } from "../../core/refused";
+import type { HostPower, PowerNow } from "../platform/host-platform-contract";
 
 /** The plan values Life changes: `powercfg` subgroup and setting aliases. */
 const VALUES = [
@@ -17,23 +18,27 @@ const VALUES = [
 type Kept = Record<string, { ac: number; dc: number }>;
 
 const PRIOR_FILE = () => join(LIFE_STATE_DIR, "never-sleep-windows.json");
-const AC_INDEX = /Current AC Power Setting Index:\s*0x([0-9a-f]+)/i;
-const DC_INDEX = /Current DC Power Setting Index:\s*0x([0-9a-f]+)/i;
+const HEX = /0x([0-9a-f]+)/gi;
 
-/** One `powercfg /q` answer's AC and DC values (pure); null when it names neither. */
+/**
+ * One `powercfg /q` answer's AC and DC values (pure): its last two `0x` numbers, the current AC then DC index, whatever
+ * the system's language labels them; null when it holds fewer.
+ */
 export const indexesOf = (text: string) => {
-  const ac = text.match(AC_INDEX)?.[1];
-  const dc = text.match(DC_INDEX)?.[1];
-  return ac === undefined || dc === undefined
+  const hex = [...text.matchAll(HEX)].map((m) =>
+    Number.parseInt(m[1] ?? "", 16)
+  );
+  const [ac, dc] = hex.slice(-2);
+  return hex.length < 2 || ac === undefined || dc === undefined
     ? null
-    : { ac: Number.parseInt(ac, 16), dc: Number.parseInt(dc, 16) };
+    : { ac, dc };
 };
 
 /** Held: every value Life changes reads 0 (lid: do nothing; sleep: never) on both power sources (pure). */
-export const isHeldOf = (values: ReturnType<typeof indexesOf>[]) =>
+export const isPlanHeldOf = (values: ReturnType<typeof indexesOf>[]) =>
   values.every((v) => v !== null && v.ac === 0 && v.dc === 0);
 
-/** `Win32_Battery` as `"<percent> <status>"` (status 1: discharging) (pure); no battery reads null. */
+/** `Win32_Battery` as `"<percent> <status>"` (status 1, 4 low, 5 critical: discharging) (pure); no battery reads null. */
 export const batteryOf = (text: string | null) => {
   const [percent, status] = (text ?? "")
     .trim()
@@ -42,7 +47,7 @@ export const batteryOf = (text: string | null) => {
     .map(Number);
   return percent === undefined || Number.isNaN(percent)
     ? null
-    : { isOnBattery: status === 1, percent };
+    : { isOnBattery: status === 1 || status === 4 || status === 5, percent };
 };
 
 const run = (args: string[]) => exec(args, { timeout: 20_000 });
@@ -90,12 +95,14 @@ export const WINDOWS_POWER: HostPower = {
   hold: async (isOn) => {
     if (isOn) {
       const values = await readValues();
-      if (readJson<Kept>(PRIOR_FILE()) === undefined && !isHeldOf(values)) {
+      // His values are kept before anything changes; one Life can't read is never made up, so nothing is held.
+      if (values.some((v) => v === null)) {
+        return false;
+      }
+      if (readJson<Kept>(PRIOR_FILE()) === undefined && !isPlanHeldOf(values)) {
         writeJson(
           PRIOR_FILE(),
-          Object.fromEntries(
-            VALUES.map(([, name], i) => [name, values[i] ?? { ac: 1, dc: 1 }])
-          )
+          Object.fromEntries(VALUES.map(([, name], i) => [name, values[i]]))
         );
       }
       return setAll(() => ({ ac: 0, dc: 0 }));
@@ -123,7 +130,8 @@ export const WINDOWS_POWER: HostPower = {
     return {
       battery: battery?.percent ?? null,
       isGranted: true,
-      isHeld: isHeldOf(values),
+      idleSeconds: null,
+      isHeld: isPlanHeldOf(values),
       isHot: false,
       isOnBattery: battery?.isOnBattery ?? false,
     };
@@ -140,7 +148,7 @@ export const WINDOWS_POWER: HostPower = {
       "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)",
     ]);
     if (r.code !== 0) {
-      throw new Error("Not done: Windows refused to sleep now.");
+      throw notDone("Windows refused to sleep now.");
     }
   },
 };

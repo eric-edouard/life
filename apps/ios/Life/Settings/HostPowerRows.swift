@@ -50,7 +50,7 @@ struct HostPowerRows: View {
             .confirm(
                 .init(
                     title: "Put your computer to sleep?",
-                    message: "Life, your agents and this app can't reach it until someone wakes it where it is.",
+                    message: "Life, your agents and this app can’t reach it until someone wakes it where it is.",
                     action: "Sleep", isDestructive: true
                 ) {
                     (isSleeping, failure) = (true, nil)

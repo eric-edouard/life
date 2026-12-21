@@ -1,10 +1,12 @@
 // macOS' never sleep: `pmset disablesleep` is the only switch that keeps a Mac awake with its lid closed, and it needs root.
 // One admin prompt (`grant`) installs a sudoers rule for exactly two commands; from then on Life runs them with `sudo -n`.
 
+import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
 
 import { exec } from "../../core/proc";
-import type { HostPower, PowerNow } from "./never-sleep";
+import { notDone } from "../../core/refused";
+import type { HostPower, PowerNow } from "./host-platform-contract";
 
 const PMSET = "/usr/bin/pmset";
 const RULE_FILE = "/etc/sudoers.d/life";
@@ -15,10 +17,10 @@ const holdArgs = (isOn: boolean) => [
   isOn ? "1" : "0",
 ];
 
-/** The sudoers rule: two literal commands, no wildcard, for one user (pure). */
+/** The sudoers rule: two literal commands, no wildcard, for one user (pure). A lower-case first letter: never `ALL` or another alias. */
 export const sudoersRuleOf = (user: string) => {
-  if (!/^[a-z_][a-z0-9_.-]*$/i.test(user)) {
-    throw new Error(`Not done: "${user}" is not a user name sudoers can take.`);
+  if (!/^[a-z_][A-Za-z0-9_.-]*$/.test(user)) {
+    throw notDone(`"${user}" is not a user name sudoers can take.`);
   }
   return (
     [true, false]
@@ -48,19 +50,25 @@ const HAS_BATTERY = /InternalBattery/;
 const SLEEP_DISABLED = /SleepDisabled\s+(\d)/;
 const THERMAL_WARNING = /warning level[^\n]*?(\d+)/i;
 const SPEED_LIMIT = /CPU_Speed_Limit\s*=\s*(\d+)/;
+const HID_IDLE = /"HIDIdleTime"\s*=\s*(\d+)/;
 
 /** What `pmset -g`, `-g batt` and `-g therm` say (pure); a tool that failed reads null. */
 export function powerNowOf(o: {
   batt: string | null;
   g: string | null;
+  hid: string | null;
   therm: string | null;
   isGranted: boolean;
 }): PowerNow {
   const hasBattery = o.batt !== null && HAS_BATTERY.test(o.batt);
   const warning = Number(o.therm?.match(THERMAL_WARNING)?.[1] ?? 0);
   const speed = Number(o.therm?.match(SPEED_LIMIT)?.[1] ?? 100);
+  const percent = o.batt?.match(BATTERY)?.[1];
+  const idle = o.hid?.match(HID_IDLE)?.[1];
   return {
-    battery: hasBattery ? Number(o.batt?.match(BATTERY)?.[1]) : null,
+    battery: hasBattery && percent !== undefined ? Number(percent) : null,
+    // HIDIdleTime is in nanoseconds.
+    idleSeconds: idle === undefined ? null : Number(idle) / 1e9,
     isGranted: o.isGranted,
     isHeld: o.g?.match(SLEEP_DISABLED)?.[1] === "1",
     // A thermal warning, or the CPU held under half speed by heat.
@@ -82,17 +90,33 @@ export const MAC_POWER: HostPower = {
       "-e",
       `do shell script ${appleScriptStringOf(script)} with administrator privileges with prompt ${appleScriptStringOf("Life needs your password once to keep this Mac awake with its lid closed.")}`,
     ]);
-    return ok && (await isOk(["sudo", "-n", "-l", ...holdArgs(true)]));
+    return ok && existsSync(RULE_FILE);
   },
   hold: (isOn) => isOk(["sudo", "-n", ...holdArgs(isOn)]),
   read: async () => {
-    const [g, batt, therm, isGranted] = await Promise.all([
+    const [g, batt, therm, hid] = await Promise.all([
       read([PMSET, "-g"]),
       read([PMSET, "-g", "batt"]),
       read([PMSET, "-g", "therm"]),
-      isOk(["sudo", "-n", "-l", ...holdArgs(true)]),
+      read([
+        "/usr/sbin/ioreg",
+        "-c",
+        "IOHIDSystem",
+        "-d",
+        "4",
+        "-r",
+        "-k",
+        "HIDIdleTime",
+      ]),
     ]);
-    return powerNowOf({ batt, g, isGranted, therm });
+    // Life's own rule (any NOPASSWD line of an admin would pass `sudo -n -l`).
+    return powerNowOf({
+      batt,
+      g,
+      hid,
+      isGranted: existsSync(RULE_FILE),
+      therm,
+    });
   },
   revoke: async () => {
     await isOk(["sudo", "-n", ...holdArgs(false)]);
@@ -104,7 +128,7 @@ export const MAC_POWER: HostPower = {
   },
   sleepNow: async () => {
     if (!(await isOk([PMSET, "sleepnow"]))) {
-      throw new Error("Not done: macOS refused to sleep now.");
+      throw notDone("macOS refused to sleep now.");
     }
   },
 };

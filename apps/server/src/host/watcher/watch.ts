@@ -263,6 +263,8 @@ export async function watch(
     job.start();
   }
   const timers = WATCH_JOBS.map((job) => setInterval(job.run, job.every));
+  // Never sleep is matched at once: an update's restart must not leave a lid-closed Mac a minute to fall asleep.
+  void WATCH_JOBS.find((job) => job.name === "watch.never-sleep")?.run();
   const stops = [
     // A new request pushes at once, and so does his correction that settles a card (a guessed person named): its removal
     // reaches his phone at once. The minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.

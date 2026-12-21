@@ -5,6 +5,7 @@ import { z } from "zod";
 import { rowsOf } from "../../../core/jsonl";
 import { OwnerChange } from "../../../records/owner-change";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
+import { expectWire } from "../../../test-data/connector/wire-fixture";
 import { hostPlatform } from "../../platform/host-platform";
 import { OWNER_CHANGES } from "../../settings/owner-changes";
 
@@ -31,6 +32,7 @@ const fake = () => ({
   hold: spyOn(hostPlatform.power, "hold").mockResolvedValue(true),
   read: spyOn(hostPlatform.power, "read").mockResolvedValue({
     battery: 80,
+    idleSeconds: 5,
     isGranted: true,
     isHeld: true,
     isHot: false,
@@ -70,6 +72,7 @@ test("sleep-host-phone-only: only his phone's tap with its confirm sleeps the ho
     { confirmed: true }
   );
   expect(done.isError).toBe(false);
+  expectWire("sleep_host", JSON.parse(done.text ?? "null"));
   expect(spies.hold).toHaveBeenCalledWith(false);
   expect(spies.sleepNow).toHaveBeenCalledTimes(1);
   expect(rowsOf(OWNER_CHANGES, OwnerChange).at(-1)).toMatchObject({

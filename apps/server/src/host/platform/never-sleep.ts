@@ -6,31 +6,10 @@ import { join } from "node:path";
 
 import { readJson, writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "./host-platform";
-
-/** What the host's power reads now; null where the OS gave no answer. */
-export interface PowerNow {
-  battery: number | null;
-  /** Never sleep can be held: macOS' one-time admin rule is in place (always true on Windows). */
-  isGranted: boolean;
-  /** Never sleep is held by the OS now (`SleepDisabled 1`, or the lid and standby set to stay on). */
-  isHeld: boolean;
-  isHot: boolean;
-  isOnBattery: boolean | null;
-}
-
-/** The host's power operations, one implementation per platform. */
-export interface HostPower {
-  /** Puts the one-time admin rule in place (macOS asks for his password on the Mac); Windows needs none. */
-  grant: () => Promise<boolean>;
-  /** Holds (`true`) or lifts (`false`) never sleep; false when the OS refused. */
-  hold: (isOn: boolean) => Promise<boolean>;
-  read: () => Promise<PowerNow>;
-  /** Removes the admin rule after lifting (setting off or uninstall). */
-  revoke: () => Promise<void>;
-  sleepNow: () => Promise<void>;
-}
+import type { HostPower, PowerNow } from "./host-platform-contract";
 
 /** Lifted on battery at or under this, held again only on power or above `RESUME_BATTERY` (no flapping at the edge). */
 export const LOW_BATTERY = 10;
@@ -49,10 +28,11 @@ export function neverSleepOf(
   if (now.isHot) {
     return "heat";
   }
-  const battery = now.battery ?? 100;
+  // On battery with no level read: lift, never hold a machine awake blind.
   if (
     now.isOnBattery === true &&
-    battery <= (now.isHeld ? LOW_BATTERY : RESUME_BATTERY)
+    (now.battery === null ||
+      now.battery <= (now.isHeld ? LOW_BATTERY : RESUME_BATTERY))
   ) {
     return "battery";
   }
@@ -62,11 +42,27 @@ export function neverSleepOf(
 /** The setting: on unless `false` (an always-on server is the point of a host). */
 export const isNeverSleepWanted = () => settings().host?.neverSleep !== false;
 
-/** Whether the hold now in place is Life's: Life lifts only its own (a hold he set by hand stays his). */
-const HELD_FILE = () => join(LIFE_STATE_DIR, "never-sleep.json");
-const isHeldByLife = () =>
-  readJson<{ held: boolean }>(HELD_FILE())?.held === true;
-const recordHeld = (held: boolean) => writeJson(HELD_FILE(), { held });
+/**
+ * Life's own record: whether the hold in place is Life's (Life lifts only its own; a hold he set by hand stays his), and
+ * when he last put the host to sleep (`sleptAt`: no hold again until his own input after it, so a dark wake stays asleep).
+ */
+interface Kept {
+  held: boolean;
+  sleptAt?: string;
+}
+const KEPT_FILE = () => join(LIFE_STATE_DIR, "never-sleep.json");
+const readKept = (): Kept => readJson<Kept>(KEPT_FILE()) ?? { held: false };
+const keep = (kept: Kept) => writeJson(KEPT_FILE(), kept);
+
+/** Whether he put it to sleep and hasn't touched it since (pure): no input known counts as touched. */
+export const isLeftAsleepOf = (
+  sleptAt: string | undefined,
+  idleSeconds: number | null,
+  nowMs: number
+) =>
+  sleptAt !== undefined &&
+  idleSeconds !== null &&
+  idleSeconds * 1000 >= nowMs - Date.parse(sleptAt);
 
 /** One watcher tick: the OS made to match `neverSleepOf`. Returns the state it settled on. */
 export async function reconcileNeverSleep(
@@ -77,15 +73,32 @@ export async function reconcileNeverSleep(
   if (!now.isGranted) {
     return state;
   }
+  const kept = readKept();
+  if (isLeftAsleepOf(kept.sleptAt, now.idleSeconds, Date.now())) {
+    return state;
+  }
   if (state === "on") {
     // A hold already in place (his own, an older tool's) becomes Life's, so its failsafes cover it.
     if (now.isHeld || (await power.hold(true))) {
-      recordHeld(true);
+      keep({ held: true });
     }
-  } else if (now.isHeld && isHeldByLife() && (await power.hold(false))) {
-    recordHeld(false);
+  } else if (now.isHeld && kept.held && (await power.hold(false))) {
+    keep({ held: false });
   }
   return state;
+}
+
+/** Life's own hold lifted (his Quit, a refused hold): a hold Life didn't place stays. False when the OS refused. */
+export async function liftNeverSleep(power: HostPower = hostPlatform.power) {
+  const kept = readKept();
+  if (!kept.held) {
+    return true;
+  }
+  const isLifted = await power.hold(false);
+  if (isLifted) {
+    keep({ ...kept, held: false });
+  }
+  return isLifted;
 }
 
 /** The Your host row's live line: what never sleep is doing now and why (Settings, `read_settings`' `hostPower`). */
@@ -99,13 +112,14 @@ export async function readHostPower(power: HostPower = hostPlatform.power) {
   };
 }
 
-/** His Sleep now (`sleep_host`): lift never sleep, then sleep; the watcher holds it again after he wakes the host. */
+/** His Sleep now (`sleep_host`): lift never sleep, then sleep; the watcher holds it again only after his own input. */
 export async function sleepHostNow(power: HostPower = hostPlatform.power) {
   const now = await power.read();
   if (now.isHeld && !(await power.hold(false))) {
-    throw new Error(
-      "Not done: Life couldn't lift never sleep, so the computer can't sleep now."
+    throw notDone(
+      "Life couldn't lift never sleep, so the computer can't sleep now."
     );
   }
+  keep({ held: false, sleptAt: new Date().toISOString() });
   await power.sleepNow();
 }

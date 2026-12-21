@@ -30,6 +30,7 @@ export const SLEEP_HOST = connectorTool({
     if (caller.isHisPhone !== true) {
       throw notDone("only his phone's Life app may put his computer to sleep.");
     }
+    await sleepHostNow();
     recordOwnerChange({
       act: "host",
       allowedBy: "his tap in his app",
@@ -37,7 +38,6 @@ export const SLEEP_HOST = connectorTool({
       ref: "sleep-now",
       what: "put the computer to sleep",
     });
-    await sleepHostNow();
     return { sleeping: true };
   },
   says: "Puts his computer to sleep now, from his phone.",

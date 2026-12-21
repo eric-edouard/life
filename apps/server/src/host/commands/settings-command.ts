@@ -1,7 +1,9 @@
 import { Command } from "commander";
 
+import { notDone } from "../../core/refused";
 import { settings } from "../../core/settings";
 import { hostPlatform } from "../platform/host-platform";
+import { liftNeverSleep } from "../platform/never-sleep";
 import {
   changeSetting,
   readSettingsView,
@@ -64,16 +66,20 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
   );
   // Setup's never sleep step: `grant` asks for his password once on the Mac (macOS' sudoers rule); `revoke` lifts never
   // sleep and removes the rule. Never under an agent (`OWNER_WRITES`).
-  addSub(cmd, "never-sleep <grant|revoke>", slot, (act: string) =>
+  addSub(cmd, "never-sleep <grant|lift|revoke>", slot, (act: string) =>
     refusingCommand(async () => {
       if (act === "grant") {
         return printJson({ granted: await hostPlatform.power.grant() });
+      }
+      if (act === "lift") {
+        // His Quit: Life's own hold goes before the watcher that guards it stops.
+        return printJson({ lifted: await liftNeverSleep() });
       }
       if (act === "revoke") {
         await hostPlatform.power.revoke();
         return printJson({ revoked: true });
       }
-      throw new Error("Not done: never-sleep takes grant or revoke.");
+      throw notDone("never-sleep takes grant, lift or revoke.");
     })
   );
   addSub(

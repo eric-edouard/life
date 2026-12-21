@@ -4,8 +4,14 @@ import { join } from "node:path";
 
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { readSettings, SETTINGS, writeSettings } from "../../core/settings";
-import type { HostPower, PowerNow } from "./never-sleep";
-import { neverSleepOf, reconcileNeverSleep, sleepHostNow } from "./never-sleep";
+import type { HostPower, PowerNow } from "./host-platform-contract";
+import {
+  isLeftAsleepOf,
+  liftNeverSleep,
+  neverSleepOf,
+  reconcileNeverSleep,
+  sleepHostNow,
+} from "./never-sleep";
 
 const was = readSettings();
 afterEach(() => {
@@ -15,6 +21,7 @@ afterEach(() => {
 
 const at = (o: Partial<PowerNow> = {}): PowerNow => ({
   battery: 80,
+  idleSeconds: 5,
   isGranted: true,
   isHeld: false,
   isHot: false,
@@ -62,6 +69,10 @@ test("never-sleep-decision: on by default, lifted on a low battery or heat, held
   );
   expect(neverSleepOf(true, at({ battery: 21, isOnBattery: true }))).toBe("on");
   expect(neverSleepOf(true, at({ battery: 5, isOnBattery: false }))).toBe("on");
+  // On battery with no level read: lifted, never held blind.
+  expect(
+    neverSleepOf(true, at({ battery: null, isHeld: true, isOnBattery: true }))
+  ).toBe("battery");
   // A desktop has no battery: never lifted for one.
   expect(neverSleepOf(true, at({ battery: null, isOnBattery: false }))).toBe(
     "on"
@@ -114,4 +125,32 @@ test("sleep-now: never sleep is lifted first; a refused lift sleeps nothing and 
   const stuck = fakeHost(at({ isHeld: true }), true);
   await expect(sleepHostNow(stuck.power)).rejects.toThrow("Not done");
   expect(stuck.acts).toEqual(["lift"]);
+});
+
+test("sleep-now-stays-asleep: after Sleep now no tick holds again until his own input", async () => {
+  const host = fakeHost(at({ isHeld: true }));
+  await sleepHostNow(host.power);
+  // A dark wake: nobody touched it since (idle longer than the time since Sleep now).
+  host.power.read = () => Promise.resolve(at({ idleSeconds: 3600 }));
+  await reconcileNeverSleep(host.power);
+  expect(host.acts).toEqual(["lift", "sleep"]);
+  // He opens it and types: held again.
+  host.power.read = () => Promise.resolve(at({ idleSeconds: 0 }));
+  await reconcileNeverSleep(host.power);
+  expect(host.acts).toEqual(["lift", "sleep", "hold"]);
+  expect(isLeftAsleepOf(undefined, 3600, Date.now())).toBe(false);
+  expect(isLeftAsleepOf(new Date().toISOString(), null, Date.now())).toBe(
+    false
+  );
+});
+
+test("never-sleep-quit: his Quit lifts Life's own hold and leaves his own", async () => {
+  const host = fakeHost(at());
+  await reconcileNeverSleep(host.power);
+  expect(await liftNeverSleep(host.power)).toBe(true);
+  expect(host.acts).toEqual(["hold", "lift"]);
+
+  const his = fakeHost(at({ isHeld: true }));
+  expect(await liftNeverSleep(his.power)).toBe(true);
+  expect(his.acts).toEqual([]);
 });

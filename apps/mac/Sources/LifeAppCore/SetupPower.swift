@@ -1,9 +1,6 @@
 import Foundation
 import LifeAppWire
 
-/// `life settings never-sleep grant`'s answer.
-struct Granted: Decodable { let granted: Bool }
-
 extension Setup {
     // MARK: - Never sleep
 
@@ -21,7 +18,8 @@ extension Setup {
             grantingNeverSleep = true
             let ran = await host.run(["settings", "never-sleep", "grant"])
             grantingNeverSleep = false
-            guard case .success(let answer) = HelperRead.parse(Granted.self, code: ran.code, out: ran.out), answer.granted
+            guard case .success(let answer) = HelperRead.parse(NeverSleepGranted.self, code: ran.code, out: ran.out),
+                answer.granted
             else {
                 saveWhy = "Life needs your password once to keep this Mac awake. Try again, or let it sleep as usual."
                 return

@@ -1,6 +1,30 @@
 import type { AccessStatuses } from "../../memory/asks/access";
 import type { MacStep } from "../../wire/settings/mac-step-catalog";
-import type { HostPower } from "./never-sleep";
+
+/** What the host's power reads now; null where the OS gave no answer. */
+export interface PowerNow {
+  battery: number | null;
+  /** Seconds since his last keyboard or mouse input; null where the OS gave none. */
+  idleSeconds: number | null;
+  /** Never sleep can be held: macOS' one-time admin rule is in place (always true on Windows). */
+  isGranted: boolean;
+  /** Never sleep is held by the OS now (`SleepDisabled 1`, or the lid and standby set to stay on). */
+  isHeld: boolean;
+  isHot: boolean;
+  isOnBattery: boolean | null;
+}
+
+/** The host's power operations, one implementation per platform (`never-sleep.ts` decides, these act). */
+export interface HostPower {
+  /** Puts the one-time admin rule in place (macOS asks for his password on the Mac); Windows needs none. */
+  grant: () => Promise<boolean>;
+  /** Holds (`true`) or lifts (`false`) never sleep; false when the OS refused or a value couldn't be read. */
+  hold: (isOn: boolean) => Promise<boolean>;
+  read: () => Promise<PowerNow>;
+  /** Removes the admin rule after lifting (setting off or uninstall). */
+  revoke: () => Promise<void>;
+  sleepNow: () => Promise<void>;
+}
 
 /** Host operations whose implementation belongs to the operating system. */
 export interface HostPlatform {

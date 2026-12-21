@@ -177,3 +177,6 @@ public struct AgentSignIn: Decodable, Sendable, Equatable {
     public let fields: [Field]?
     public let terminal: Bool?
 }
+
+/// `life settings never-sleep grant`'s answer: whether macOS' admin rule for never sleep is in place.
+public struct NeverSleepGranted: Decodable, Sendable { public let granted: Bool }
