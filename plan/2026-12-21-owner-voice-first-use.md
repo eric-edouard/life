@@ -166,12 +166,60 @@ Allow several setup samples per owner and model (drops the `owner_voice` unique 
 
 Fix 1, no bench: when the owner's profile is the only one, his turns under 6 s keep the measured 0.5 bar (`decide.ts` `isOwnerAlone`). Long turns, whole voices, other people's lone profiles and the stranger check are unchanged. Accepted risk: on an install that knows no other voice, a guest's short turn scoring 0.5 to 0.6 against the owner can be credited to him, including a guest's own "Hey Life". Naming any other person or a stranger restores the lead rule at once. Server only: reaches users with the next host update, no re-enrollment.
 
-Next without measuring, in order: several setup samples (step 2), "That was me" on refusals (step 3 of the flow), readiness card (step 4).
+Next without measuring, in order: owners already onboarded (below), several setup samples (step 2), "That was me" on refusals (step 3 of the flow), readiness card (step 4).
 
+## Owners already onboarded: use their history
+
+Two pilot owners already onboarded and use Hey Life with frequent refusals. They must not start over, and the update alone should make things work. Their computers already hold what's needed: stored block audio (never removed), transcripts, Life's ledger of refused wakes with their turn refs (`why: "speaker not identified"`, `marked-wake-ends.ts` `turnRefs`), and the voice server's guesses.
+
+### What happens on update by itself (no action from them)
+
+- #4342 applies at once to every new request if the install knows no voice but theirs.
+- Old transcripts are only partly re-matched. The nightly sweep re-matches turns that still have voice samples. Samples of retired jobs that are nobody's evidence are deleted after a day (`expireVoiceSamples`, `store/assignments.ts`). Audio and transcripts stay, so the history is recoverable, but only by re-embedding.
+- Refused requests are never replayed (approved rule). Their words stay in the transcript.
+
+### What fixes them: one short confirmation from their own history
+
+The biggest gain for an existing owner is more evidence from their own pendant, in real conditions, across several days. Their history already has it: the requests Life refused. A model can't learn this automatically (only the owner's answers become evidence), but one minute of listening can.
+
+Flow, offered automatically after the update to any owner with fewer than the ready number of voice exemplars and at least 3 candidates:
+
+| Where | Copy |
+| --- | --- |
+| One Life card, and on Settings › Your voice | **Life missed some of your requests.** Listen to a few short clips so it recognizes you next time. |
+| Sheet, per clip (plays automatically) | **Is this you?** [**Me**] [**Not me**] [**Skip**] |
+| End | **Life now has 6 samples of your voice from 5 different days.** Then the check: **Say "Hey Life, what time is it?"** |
+| Too few confirmed | **Life is still learning your voice. Confirm a request when it asks.** |
+
+Candidates, chosen by code, no model:
+
+1. Turns in their refused or held wake spans from the last 30 days (Life's ledger refs), then their unnamed turns whose nearest voice is the owner's ("Maybe you").
+2. Only clean single-speaker turns (`sampleRange`: at least 1.5 s, no overlap). Prefer 3 s or longer so each can count as evidence (`minEvidenceSeconds`).
+3. Spread across conversations and days: at most 2 per conversation, so each confirmed conversation adds its own exemplar. That's what `likeness` (two closest exemplars) needs.
+4. At most 8 clips, highest likeness to the current profile first, so the first answers are easy.
+
+Each **Me** writes the existing per-turn owner answer, so evidence comes only from the owner's word. **Not me** writes the existing "don't know" answer for that turn alone: no person is created, and the clip becomes a negative reference against false owner matches. Skip writes nothing. After the answers, the existing one-minute sweep re-matches. No request is run again.
+
+### Engineering (one PR per line, after #4342)
+
+1. **Voice server: candidates read.** `GET /owner-voice/candidates` (device token) takes the turn refs Life sends (refused wake spans), adds the owner's "Maybe you" turns, applies the rules above, and returns clip refs playable through the existing `GET /transcripts/{jobId}/audio` ranges. Ids and times only.
+2. **Re-embed on confirm.** When a confirmed turn has no stored sample (expired), cut its range with `sampleRange` and embed it through `/embed-ranges` from the stored Ogg before `evidenceFromAnswer`. Today an answer on an expired turn adds no evidence. Test: an expired turn confirmed becomes one exemplar, an overlapping turn is refused, a media/quiet-range block is never cut.
+3. **Host: refused-wake refs.** A local read of the ledger's refused and held wake turn refs over 30 days, passed to (1). No words leave the Life side beyond what the voice server already has.
+4. **Phone: the sheet and its card.** Shown when `GET /owner-voice` reports thin evidence and (1) returns 3 or more. It reuses the clip player from "Who's this?" and ends with the live check. Every new element needs the owner's pick on the phone.
+5. **Pendant sample.** With several setup samples allowed (step 2), invite owners whose only setup sample came from the iPhone to add one from the pendant. Today a second save does nothing.
+
+### How we know it worked, with no access to their data
+
+The readiness card's **Recognized N of M requests this week** is counted locally. The owner can screenshot it, and nothing new leaves the computer. Before and after numbers come from the same count over the week before and after the confirmation.
+
+Guards: only clips the owner heard and confirmed become evidence; recognized turns never do. Mixed or overlapping turns are never offered. Every new read uses only data already on the device and leaves no copy.
+
+## Milestones
 
 - [x] Diagnose against code, plans, benches and a synthetic test
 - [x] Plan UX, copy, engineering, targets
 - [ ] Independent review (ponytail and unhobble lenses)
 - [ ] Bench (step 1)
 - [ ] Steps 2, 4, 5, 6; step 3 only on bench evidence and the owner's yes
+- [ ] Existing owners: candidates read, re-embed on confirm, refused-wake refs, sheet, pendant sample
 - [ ] Physical pilot check
