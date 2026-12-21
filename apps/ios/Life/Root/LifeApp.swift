@@ -7,6 +7,7 @@ import LifeUI
 import Library
 import MacLink
 import OwnerSettings
+import AudioPipeline
 import ServerAPI
 import SwiftUI
 import TipKit
@@ -301,9 +302,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private func heyLifeChanged(_ ask: HeyLifeState?) {
         heyLifeOutside.follow(ask)
         let thread = life.thread
-        capture.heyLifeLiveWords.follow(ask, client: { [sync] in sync.client }) { words, ask in
-            thread.heardWords(words, ask: ask)
-        }
+        capture.heyLifeLiveWords.follow(
+            listening: ask?.phase == .listening ? ask?.id : nil, since: ask?.wakes.first?.start,
+            hear: { [sync] ogg, from, to in await Self.hearLiveWords(sync, ogg, from: from, to: to) },
+            words: { [weak self] words, ask in await self?.heardLiveWords(words, ask: ask) })
         guard ask?.phase == .listening else {
             capture.heyLifeShadow.setOnLevel(nil)
             return
@@ -312,6 +314,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             Task { @MainActor in thread.heardLevel(level, at: at) }
         }
         capture.heyLifeShadow.setOnLevel(heard)
+    }
+
+    /// One hearing of a "Hey Life" ask's live words by the paired computer: `held` (it may be his dictation to the
+    /// Mac) or a failed request tries again with more; Hey Life or transcription off, or no speech service, stops.
+    private static func hearLiveWords(
+        _ sync: SyncStore, _ ogg: Data, from: Date, to: Date
+    ) async -> HeyLifeLiveWords.Heard {
+        guard let client = sync.client else { return .held }
+        do {
+            return .words(try await client.heyLifeWords(ogg, from: from, to: to))
+        } catch ServerClient.ClientError.server(status: 503, let code?, _) where code != "held" {
+            return .stop
+        } catch {
+            return .held
+        }
+    }
+
+    /// The ask whose first live words were logged (`hey_life.live_words`).
+    private var liveWordsLogged: UUID?
+
+    private func heardLiveWords(_ words: String, ask: UUID) {
+        life.thread.heardWords(words, ask: ask)
+        guard liveWordsLogged != ask, let shown = life.thread.heyLife.shown, shown.id == ask,
+            let wake = shown.wakes.first
+        else { return }
+        liveWordsLogged = ask
+        // Seconds only, never the words: the wake → first words time.
+        appEvent("hey_life.live_words", ["sinceWakeS": String(format: "%.1f", Date.now.timeIntervalSince(wake.end))])
     }
 
     /// Life's thread pushes are alerts, which never wake the app: the notification extension pings once it kept the

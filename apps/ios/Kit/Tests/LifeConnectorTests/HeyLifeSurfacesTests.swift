@@ -174,6 +174,10 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(written.activityStep(after: quiet, at: t0, now: soon) == .update)
     let later = t0.addingTimeInterval(HeyLifeActivityStep.levelEvery * 2)
     #expect(loud.activityStep(after: quiet, at: t0, now: later) == .update)
+    // New words always go, the last ones heard while transcribing too: nothing later would carry them.
+    var heard = written
+    heard.words = "Book a table for two"
+    #expect(heard.activityStep(after: written, at: t0, now: soon) == .update)
 }
 
 @Test func aDelayedAskMovesOnWhenItsEntryLands() throws {

@@ -1,6 +1,7 @@
 import Wire
 import CaptureTypes
 import LifeWire
+import AudioPipeline
 import Capture
 import CoreBluetooth
 import Foundation
@@ -440,7 +441,8 @@ final class CaptureStore {
             event: appEvent,
             onLiveAudioPage: { [heyLifeShadow, heyLifeLiveWords] page in
                 heyLifeShadow.observe(page)
-                heyLifeLiveWords.observe(page)
+                heyLifeLiveWords.observe(
+                    packets: page.packets, deviceTimeMillis: page.deviceTimeMillis, receivedAt: page.receivedAt)
             })
         self.transport = transport
         self.sourceStore = store
