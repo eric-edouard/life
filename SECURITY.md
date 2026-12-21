@@ -465,6 +465,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
     It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).
+- While a "Hey Life" ask listens (the `heyLife` switch on), the phone sends the pendant's frames since the wake, about once a second, to the paired computer's `POST /dictation/hey-life` for his live words. Only its loopback Parakeet (`POST /dictate`, preview) hears them; never MAI, nothing kept, the words shown only on his phone (never in a push). Held while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for after a fresh proof). A computer with no local speech service (Windows) gives no live words.
 - From the iPhone app, whenever Life may use location: each location fix (one every five minutes at most while the app
   runs, `apps/ios/Life/Pendant/LocationRecorder.swift`) goes to Apple's address lookup (MapKit's reverse geocoding) for
   the spot's short name. Apple sees the coordinates and the phone's IP address, nothing of Life's. Off: set Life's

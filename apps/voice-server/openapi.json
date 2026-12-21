@@ -4938,6 +4938,95 @@
         "x-scope": "device"
       }
     },
+    "/dictation/hey-life": {
+      "post": {
+        "description": "A \"Hey Life\" ask's live words while he speaks: the pendant's Ogg Opus from `from` to `to` (the wake to the newest frame), heard as a preview by the Mac's local Parakeet, never MAI. The real ask still comes the normal way; these words are only shown on his phone. Held (503 `held`) while any of it may be his dictation to the Mac (a quiet range, or past what the Mac vouches for once asked for fresh proof), and refused (503 `transcription_off`) while Hey Life or transcription is off. Nothing is kept. Device token only.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": true,
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "audio/ogg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Its words; empty when nothing was heard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictationWords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not Ogg Opus, or longer than 10 minutes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 16 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Some of its words are missing: say it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not now, nothing charged: say it again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "device"
+      }
+    },
     "/dictation/composer": {
       "post": {
         "description": "Life composer (Mac Parakeet Ultra). Uses local Parakeet Ultra with full voice-pipeline priority (X-Preview: 1 skips language check for fast streaming; finals check clip-level language). No cloud fallback. Device token only.",

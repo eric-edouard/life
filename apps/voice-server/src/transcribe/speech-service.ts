@@ -69,8 +69,8 @@ export const Dictated = z.object({
 });
 export type Dictated = z.infer<typeof Dictated>;
 
-// Interactive composer dictation priority lease: holds off background /transcribe and /embed-ranges
-// dispatches while live composer dictation is in flight plus a short tail across consecutive streaming ticks.
+// Interactive composer dictation priority lease: holds off ordinary (never a wake's) /transcribe and
+// /embed-ranges dispatches while live composer dictation is in flight plus a short tail across consecutive streaming ticks.
 const DICTATION_PRIORITY_TAIL_MS = 3000;
 let dictationInFlight = 0;
 let dictationHoldUntil = 0;
@@ -315,7 +315,8 @@ export async function embedRanges(
     if (isHeld()) {
       return null;
     }
-    if (isDictationPriorityActive()) {
+    // A wake's ranges go even under dictation: a "Hey Life" preview must not hold its own ask.
+    if (priority === "ordinary" && isDictationPriorityActive()) {
       return { error: "identity_busy", retryAfter: "2" };
     }
     const said = await post(config, "/embed-ranges", ogg, Ranges, {
