@@ -665,25 +665,25 @@ test("queued steer already running before first run ends does not drop immediate
     dispatched(f, "message.dispatch").at(-1)?.messageId
   );
 
-  // `run_2` is already observed as `running` BEFORE `run_1` completes, and sends words before any further `run.updated`.
+  // `run_2` is already observed as `running` AND emits its answer BEFORE `run_1` completes.
   f.run("life-main-id_1", steeredMessageId, "running", 2);
   f.item("life-main-id_1", {
     id: "w1",
     text: "First.",
     type: "assistant_message",
   });
-  f.run("life-main-id_1", "id_2", "completed");
   f.item("life-main-id_1", {
     id: "w2",
     runId: "run_2",
-    text: "Immediate second.",
+    text: "Early second.",
     type: "assistant_message",
   });
+  f.run("life-main-id_1", "id_2", "completed");
   f.run("life-main-id_1", steeredMessageId, "completed", 2);
 
   const end = await run.ended;
   expect(end.ok).toBe(true);
-  expect(updates.join("")).toBe("First.\n\nImmediate second.");
+  expect(updates.join("")).toBe("First.\n\nEarly second.");
 });
 
 test("cancelled queued steer reports cancelled instead of first run success, and reconnect snapshot replays both completed runs", async () => {

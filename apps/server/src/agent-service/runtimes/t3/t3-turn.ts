@@ -485,6 +485,8 @@ export async function runT3Turn(
   const steeredMessages = new Set<string>();
   const queuedSteerRuns = new Map<string, T3Run>();
   const followedSteerRuns = new Set<string>();
+  /** Stream events observed while an unfollowed queued steer run exists, replayed in order once its follower activates. */
+  const pendingSteerItems: T3StreamItem[] = [];
   const nextQueuedSteerRun = () =>
     [...queuedSteerRuns.values()].find((run) => !followedSteerRuns.has(run.id));
 
@@ -597,12 +599,22 @@ export async function runT3Turn(
       followedSteerRuns.add(queuedRun.id);
       const follower = followRun((run: T3Run) => run.id === queuedRun.id);
       // Outside a snapshot (which the live `followers` loop will feed to this follower next),
-      // replay the already-observed run row so immediate words or terminal status are never missed.
+      // replay the observed run row and any buffered events so early words or terminal status are never dropped.
       if (!isHearingSnapshot) {
+        const replay = pendingSteerItems.slice();
+        if (nextQueuedSteerRun() === undefined) {
+          pendingSteerItems.length = 0;
+        }
         follower.hear({
           event: { payload: queuedRun, type: "run.updated" },
           kind: "event",
         });
+        for (const buffered of replay) {
+          if (follower.ended) break;
+          follower.hear(buffered);
+        }
+      } else if (nextQueuedSteerRun() === undefined) {
+        pendingSteerItems.length = 0;
       }
       return;
     }
@@ -753,6 +765,9 @@ export async function runT3Turn(
         ) {
           queuedSteerRuns.set(run.id, run);
         }
+      }
+      if (item.kind !== "snapshot" && nextQueuedSteerRun() !== undefined) {
+        pendingSteerItems.push(item);
       }
       messageRuns =
         item.kind === "snapshot"
