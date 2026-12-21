@@ -11,7 +11,7 @@ import Timeline
 ///   The SD ring remains the sole durable storage path (`PageSink.ackableIndex` untouched).
 /// - **Phone-persisted mode:** Subscribe `19B10001` + `23BA7925` immediately after `INFO` into a disjoint `omi-live-*`
 ///   `FlashLife`. Live Opus frames are byte-bounded packed into 444-byte `OmiRecord`s and persisted durably to
-///   `SourceStore` *before* feeding `onLiveAudioPage` (no false "On it"). Live records never trigger SD `ADVANCE`. Any
+///   `SourceStore` *before* feeding `onLiveAudioPage` (no false "Life is listening…"). Live records never trigger SD `ADVANCE`. Any
 ///   storage or subscribe failure immediately unsubscribes and falls back to `.resting` so the Omi records to SD.
 extension DrainCoordinator {
     enum OmiLiveMode: Equatable {
@@ -512,7 +512,7 @@ extension DrainCoordinator {
                     session?.omiLiveBatchIndex += 1
                 }
                 // Gate phone-persisted wake-detector delivery strictly on successful persistence so failed writes never fire
-                // a false "On it" notification.
+                // a false "Life is listening…" notification.
                 enqueueDetectorFrames(item.frames, at: item.receivedAt, generation: generation)
                 if session?.omiLivePersistQueue.isEmpty == true,
                     now().timeIntervalSince(session?.omiLiveLastPublishedAt ?? .distantPast)

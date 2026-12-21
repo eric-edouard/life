@@ -211,7 +211,7 @@ public enum PendantVoiceReadiness: Equatable, Sendable {
     }
 }
 
-/// Notification readiness for instant "Hey Life" feedback ("On it." banner).
+/// Notification readiness for instant "Hey Life" feedback ("Life is listening…" banner).
 public enum VoiceNotificationPrompt: Equatable, Sendable {
     case authorized
     case notDetermined
@@ -220,7 +220,7 @@ public enum VoiceNotificationPrompt: Equatable, Sendable {
     public var headline: String? {
         switch self {
         case .authorized: nil
-        case .notDetermined: "Turn on notifications for “On it.”"
+        case .notDetermined: "Turn on notifications for “Life is listening…”"
         case .denied: "Notifications are off"
         }
     }
@@ -229,9 +229,9 @@ public enum VoiceNotificationPrompt: Equatable, Sendable {
         switch self {
         case .authorized: nil
         case .notDetermined:
-            "Allow notifications so your iPhone can show “On it.” right when it hears “Hey Life”."
+            "Allow notifications so your iPhone can show “Life is listening…” right when it hears “Hey Life”."
         case .denied:
-            "Allow notifications for Life in iPhone Settings so “On it.” can appear when your pendant hears “Hey Life”."
+            "Allow notifications for Life in iPhone Settings so “Life is listening…” can appear when your pendant hears “Hey Life”."
         }
     }
 

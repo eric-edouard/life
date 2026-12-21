@@ -313,7 +313,7 @@ final class LifeStore {
     /// Tapped notifications' reads under way: two taps close together keep the notice until both land.
     private var tapReads = 0
 
-    /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "On it." (even on cold launch)
+    /// Records an on-device "Hey Life" wake in both memory and AppGroup so tapping "Life is listening…" (even on cold launch)
     /// opens straight to its live state. With Life out of reach now, no answer comes of it until Life is back.
     func noteSpokenWake(start: Date, end: Date) {
         thread.noteSpokenWake(start: start, end: end)
@@ -331,7 +331,7 @@ final class LifeStore {
     }
 
     /// Synchronously adopts any `NotificationService`-cached exchange for `pushId` (0 ms handoff before network refresh),
-    /// or restores a recent pending spoken wake on a local "On it." tap.
+    /// or restores a recent pending spoken wake on a local "Life is listening…" tap.
     func prepareThreadForNotificationTap(pushId: String?, entryId: Int?, calendar: Calendar) {
         guard let endpoint = tokens.load()?.endpoint else { return }
         if let pushId,

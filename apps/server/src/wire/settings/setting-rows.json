@@ -657,7 +657,7 @@
     "info": {
       "title": "“Hey Life” sensitivity threshold",
       "what": "Sets how confident your phone's on-device wake detector must be before triggering “Hey Life” (0.50 to 0.99).",
-      "effect": "Higher values (for example 0.96) reduce false “On it.” triggers while walking or around other voices; lower values (for example 0.90) catch softer or noisier greetings. Your phone picks up the new threshold automatically on its next sync.",
+      "effect": "Higher values (for example 0.96) reduce false “Life is listening…” alerts while walking or around other voices; lower values (for example 0.90) catch softer or noisier greetings. Your phone picks up the new threshold automatically on its next sync.",
       "default": "0.94, balanced to block walking false triggers while keeping real greetings."
     },
     "needs": "pendant"

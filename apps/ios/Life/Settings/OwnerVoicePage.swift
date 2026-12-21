@@ -60,7 +60,7 @@ private struct VoiceOffer: View {
             if offer.hasPendant && (isOnboarding || offersSetup) {
                 Text("Ask with “Hey Life”").font(.heading)
                 Text(
-                    "Say “Hey Life” and ask your question. Life can reply after your recording syncs. With instant feedback, your iPhone can show “On it.” right away."
+                    "Say “Hey Life” and ask your question. Life can reply after your recording syncs. With instant feedback, your iPhone can show “Life is listening…” right away."
                 )
                 .font(.line).foregroundStyle(Palette.muted)
             }
@@ -210,7 +210,7 @@ private struct OwnerVoiceSetup: View {
                         )
                         .font(.onboardingLead).foregroundStyle(Palette.muted)
                         Text(
-                            "With instant feedback, your iPhone can show “On it.” when it hears you through your connected pendant. The answer comes later."
+                            "With instant feedback, your iPhone can show “Life is listening…” when it hears you through your connected pendant. The answer comes later."
                         )
                         .font(.line).foregroundStyle(Palette.muted)
                         if feedbackEnabled {

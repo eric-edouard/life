@@ -411,8 +411,8 @@ enum HeyLifeLocalFeedback {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
         let content = UNMutableNotificationContent()
-        content.title = "Life heard you"
-        content.body = "On it."
+        content.title = "Hey Life request heard"
+        content.body = "Life is listening…"
         content.sound = .default
         content.interruptionLevel = .timeSensitive
         content.userInfo = ThreadNotification.localWakeUserInfo
