@@ -3031,13 +3031,13 @@
       "count": 6
     },
     "typescript/no-unsafe-assignment": {
-      "count": 39
+      "count": 36
     },
     "typescript/no-unsafe-call": {
       "count": 14
     },
     "typescript/no-unsafe-member-access": {
-      "count": 67
+      "count": 62
     },
     "typescript/no-unsafe-return": {
       "count": 1
