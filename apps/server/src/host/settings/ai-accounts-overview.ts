@@ -1,7 +1,4 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
-
-import { z } from "zod";
+import type { Database } from "bun:sqlite";
 
 import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import {
@@ -10,6 +7,7 @@ import {
 } from "../../agent-service-reads/agent-choices";
 import {
   agentInRole,
+  isActiveMainHandOver,
   readAgentServiceStore,
   runSelectionOf,
   selectionOf,
@@ -17,16 +15,18 @@ import {
 import { latestMoveOf, movePhaseOf } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
-import { linesOf } from "../../core/file-lines";
-import { LOG_DIR } from "../../core/log";
 import { selectionKeyOf } from "../../core/model-selection";
 import { off } from "../../core/outputs";
+import { MEMORY_QUOTA_STATE } from "../../core/paths";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
 import { reserved } from "../../memory/runs/schedule";
 import { zoneAt } from "../../memory/time/zone-store";
-import { hasQuota, providerOf, readEngine } from "../../models/llm";
-import type { Quota } from "../../models/model-call";
+import {
+  providerOf,
+  readEngine,
+  readLatestMemoryQuota,
+} from "../../models/llm";
 import {
   formatLocalReset,
   isActiveReset,
@@ -80,14 +80,13 @@ export interface AIAccountsOverview {
   };
 }
 
-export interface MainAgentOverviewState {
+interface StandingMainState {
   effectiveSelection: {
     instanceId: string;
     model?: string | null;
   };
   isHandOver: boolean;
   latestMove?: {
-    failed: string | null;
     movedAt: string | null;
     phase: "done" | "failed" | "starting";
     reason?: string;
@@ -98,116 +97,63 @@ export interface MainAgentOverviewState {
   status: "active" | "stopped";
 }
 
-const LOG_FILE = /^\d{4}-\d{2}-\d{2}\.jsonl$/;
-const QUOTA_LOG_LINE = z.object({
-  engine: z.string().optional(),
-  resetsAt: z.string().nullable().optional(),
-  used: z.number().finite(),
-});
-
-/**
- * Latest memory quota reading logged by `quota()` (`models/llm.ts`) for `engine` from the newest 2 log days.
- * Synchronous, zero subprocesses, zero network calls. Returns undefined when `engine` has no quota or the latest
- * reading has already reset.
- */
-export function readLatestMemoryQuota(
-  engine: Engine,
-  now = clock(),
-  dir = LOG_DIR
-): Quota | undefined {
-  if (!hasQuota(engine)) {
+function readStandingMainFromDb(
+  db: Database,
+  desired: ReturnType<typeof selectionOf>
+): StandingMainState | undefined {
+  const standing = agentInRole(db, "main");
+  if (
+    !standing ||
+    (standing.status !== "active" && standing.status !== "stopped")
+  ) {
     return undefined;
   }
-  let files: string[];
-  try {
-    files = readdirSync(dir)
-      .filter((name) => LOG_FILE.test(name))
-      .toSorted()
-      .toReversed()
-      .slice(0, 2);
-  } catch {
-    return undefined;
-  }
-  for (const name of files) {
-    const lines = linesOf(join(dir, name)).filter((line) =>
-      line.includes('"kind":"quota.read"')
-    );
-    for (let i = lines.length - 1; i >= 0; i -= 1) {
-      const line = lines[i];
-      if (line === undefined) {
-        continue;
-      }
-      try {
-        const parsed = QUOTA_LOG_LINE.safeParse(JSON.parse(line));
-        if (!parsed.success) {
-          continue;
+  const effectiveSelection = runSelectionOf(standing, undefined, {
+    db,
+    id: standing.id,
+  });
+  const latest = latestMoveOf(db, { agent: standing.id });
+  const phase = latest ? movePhaseOf(db, latest) : undefined;
+  const seenRuntime = db
+    .query<{ runtime: string }, []>(
+      "select runtime from role_runtime_seen where role = 'main'"
+    )
+    .get()?.runtime;
+  return {
+    effectiveSelection,
+    isHandOver: isActiveMainHandOver(db, standing, desired),
+    ...(latest && phase
+      ? {
+          latestMove: {
+            movedAt: latest.moved_at,
+            phase: phase.phase,
+            ...(phase.phase === "failed" ? { reason: phase.reason } : {}),
+            toRuntime: latest.to_runtime,
+          },
         }
-        const entry = parsed.data;
-        if (entry.engine !== undefined && entry.engine !== engine) {
-          continue;
-        }
-        const resetsAt = entry.resetsAt ?? null;
-        if (resetsAt !== null && Date.parse(resetsAt) <= now.getTime()) {
-          return undefined;
-        }
-        return { resetsAt, used: entry.used };
-      } catch {
-        // Ignore malformed log line.
-      }
-    }
-  }
-  return undefined;
+      : {}),
+    runtime: standing.runtime,
+    ...(seenRuntime !== undefined ? { seenRuntime } : {}),
+    status: standing.status,
+  };
 }
 
-function readStandingMainOverviewState(): MainAgentOverviewState | undefined {
-  const read = readAgentServiceStore((db) => {
-    const standing = agentInRole(db, "main");
-    if (
-      !standing ||
-      (standing.status !== "active" && standing.status !== "stopped")
-    ) {
-      return undefined;
-    }
-    const effectiveSelection = runSelectionOf(standing, undefined, {
-      db,
-      id: standing.id,
-    });
-    const latest = latestMoveOf(db, { agent: standing.id });
-    const phase = latest ? movePhaseOf(db, latest) : undefined;
-    const seenRuntime = db
-      .query<{ runtime: string }, []>(
-        "select runtime from role_runtime_seen where role = 'main'"
-      )
-      .get()?.runtime;
-    const isHandOver =
-      latest !== null &&
-      !latest.ask.startsWith("setting:") &&
-      latest.moved_at !== null &&
-      latest.failed === null &&
-      standing.runtime === latest.to_runtime;
-    return {
-      effectiveSelection,
-      isHandOver,
-      ...(latest && phase
-        ? {
-            latestMove: {
-              failed: latest.failed,
-              movedAt: latest.moved_at,
-              phase: phase.phase,
-              ...(phase.phase === "failed" ? { reason: phase.reason } : {}),
-              toRuntime: latest.to_runtime,
-            },
-          }
-        : {}),
-      runtime: standing.runtime,
-      ...(seenRuntime !== undefined ? { seenRuntime } : {}),
-      status: standing.status,
-    };
-  }, undefined);
+function readStandingMainState(
+  desired: ReturnType<typeof selectionOf>,
+  db?: Database
+): StandingMainState | undefined {
+  if (db !== undefined) {
+    return readStandingMainFromDb(db, desired);
+  }
+  const read = readAgentServiceStore(
+    (store) => readStandingMainFromDb(store, desired),
+    undefined
+  );
   return read.state === "ok" ? read.value : undefined;
 }
 
-const activeLimitOf = (
+/** Active T3 usage limit for `instanceId` at `now`, or undefined when none or already reset. */
+export const activeAccountLimitOf = (
   catalog: AgentChoices | undefined,
   instanceId: string | undefined,
   now: Date
@@ -221,9 +167,10 @@ const activeLimitOf = (
   return limit && isActiveReset(limit.resetsAt, now) ? limit : undefined;
 };
 
-const accountDisplayNameOf = (
+/** Display label for an instance id from `catalog`, falling back to known driver names. */
+export const accountLabelOf = (
   catalog: AgentChoices | undefined,
-  instanceId: string
+  instanceId: string | undefined
 ): string => {
   const known = catalog?.instances.find(
     (instance) => instance.instanceId === instanceId
@@ -240,7 +187,20 @@ const accountDisplayNameOf = (
   if (instanceId === "pi") {
     return "Pi";
   }
-  return instanceId;
+  return instanceId ?? "Your account";
+};
+
+/** One-sentence limit summary for an active T3 usage window. */
+export const limitSentenceOf = (
+  label: string,
+  limit: NonNullable<ReturnType<typeof activeAccountLimitOf>>,
+  now: Date
+): string => {
+  const until = formatLocalReset(limit.resetsAt, zoneAt(limit.resetsAt), now);
+  const windowLabel = usageWindowLabelOf(limit);
+  return until !== undefined
+    ? `${label} reached its ${windowLabel} until ${until}.`
+    : `${label} reached its ${windowLabel}.`;
 };
 
 const limitLineOf = (
@@ -248,22 +208,14 @@ const limitLineOf = (
   instanceId: string | undefined,
   now: Date
 ): string | undefined => {
-  if (instanceId === undefined || instanceId === "") {
-    return undefined;
-  }
-  const limit = activeLimitOf(catalog, instanceId, now);
-  if (!limit) {
-    return undefined;
-  }
-  const label = accountDisplayNameOf(catalog, instanceId);
-  const windowLabel = usageWindowLabelOf(limit);
-  const until = formatLocalReset(limit.resetsAt, zoneAt(limit.resetsAt), now);
-  return until !== undefined
-    ? `${label} reached its ${windowLabel} until ${until}.`
-    : `${label} reached its ${windowLabel}.`;
+  const limit = activeAccountLimitOf(catalog, instanceId, now);
+  return limit
+    ? limitSentenceOf(accountLabelOf(catalog, instanceId), limit, now)
+    : undefined;
 };
 
-const backupSummaryOf = (
+/** Compact backup account label, with active limit window if the backup itself is limited. */
+export const backupSummaryOf = (
   catalog: AgentChoices | undefined,
   now: Date
 ): string | undefined => {
@@ -272,7 +224,7 @@ const backupSummaryOf = (
     return undefined;
   }
   const label = selectionLabelOf(backup, catalog);
-  const limit = activeLimitOf(catalog, backup.instanceId, now);
+  const limit = activeAccountLimitOf(catalog, backup.instanceId, now);
   if (!limit) {
     return label;
   }
@@ -286,19 +238,14 @@ const backupSummaryOf = (
 function memoryOverviewOf(
   engine: Engine,
   now: Date,
-  quotaOverride: Quota | null | undefined,
-  logDir: string
+  quotaPath: string
 ): AIAccountsOverview["memory"] {
   const provider = providerOf(engine).label;
-  const q =
-    quotaOverride !== undefined
-      ? (quotaOverride ?? undefined)
-      : readLatestMemoryQuota(engine, now, logDir);
-  if (!q || !hasQuota(engine)) {
+  const q = readLatestMemoryQuota(engine, now, quotaPath);
+  if (!q) {
     return { provider };
   }
-  const isPaused = reserved(q, now.getTime());
-  if (isPaused) {
+  if (reserved(q, now.getTime())) {
     const until =
       q.resetsAt !== null
         ? formatLocalReset(q.resetsAt, zoneAt(q.resetsAt), now)
@@ -351,7 +298,7 @@ function agentsOverviewOf(
     const effective =
       selected !== undefined
         ? selectionLabelOf(selected, catalog)
-        : accountDisplayNameOf(catalog, service.setupProvider);
+        : accountLabelOf(catalog, service.setupProvider);
     return {
       configured: `From setup: ${setupName}`,
       effective,
@@ -395,7 +342,7 @@ function inheritedSourceOf(service: Settings["agentService"]): {
 }
 
 function askLifeSwitchOf(
-  standing: MainAgentOverviewState | undefined,
+  standing: StandingMainState | undefined,
   desired: ReturnType<typeof selectionOf>,
   catalog: AgentChoices | undefined,
   words: (text: string) => string
@@ -405,7 +352,7 @@ function askLifeSwitchOf(
   }
   const latest = standing.latestMove;
   if (latest?.phase === "starting" && latest.toRuntime !== null) {
-    const target = accountDisplayNameOf(catalog, latest.toRuntime);
+    const target = accountLabelOf(catalog, latest.toRuntime);
     return {
       reason:
         latest.movedAt === null
@@ -424,7 +371,7 @@ function askLifeSwitchOf(
     return {
       reason: words(latest.reason ?? "The switch could not complete."),
       status: "failed",
-      target: accountDisplayNameOf(catalog, latest.toRuntime),
+      target: accountLabelOf(catalog, latest.toRuntime),
     };
   }
   if (
@@ -432,8 +379,8 @@ function askLifeSwitchOf(
     standing.runtime !== desired.instanceId &&
     !standing.isHandOver
   ) {
-    const target = accountDisplayNameOf(catalog, desired.instanceId);
-    const current = accountDisplayNameOf(catalog, standing.runtime);
+    const target = accountLabelOf(catalog, desired.instanceId);
+    const current = accountLabelOf(catalog, standing.runtime);
     const isSeen = standing.seenRuntime === selectionKeyOf(desired);
     return {
       reason: isSeen
@@ -449,11 +396,11 @@ function askLifeSwitchOf(
 function askLifeOverviewOf(
   service: Settings["agentService"],
   catalog: AgentChoices | undefined,
-  standing: MainAgentOverviewState | undefined,
+  standing: StandingMainState | undefined,
+  desired: ReturnType<typeof selectionOf>,
   now: Date,
   words: (text: string) => string
 ): AIAccountsOverview["askLife"] {
-  const desired = selectionOf({ role: "main" });
   const baseInherited = inheritedSourceOf(service);
   const hasCustom = service?.roleSelections?.main !== undefined;
   const source: AIOverviewSource = hasCustom
@@ -494,17 +441,16 @@ function askLifeOverviewOf(
 
 /**
  * Timestamped AI accounts overview projection shared across Phone (`read_settings`), Mac (`life app`), and Windows
- * (`GET /app`). Reuses cached T3 choices/usage and logged memory quota with zero new polling and zero account emails.
+ * (`GET /app`). Reuses cached T3 choices/usage and cached memory quota with zero new polling and zero account emails.
  */
 export function readAIAccountsOverview(
   opts: {
     catalog?: AgentChoices;
     current?: Settings;
+    db?: Database;
     engine?: Engine;
-    logDir?: string;
-    memoryQuota?: Quota | null;
     now?: Date;
-    readMain?: () => MainAgentOverviewState | undefined;
+    quotaPath?: string;
     service?: Settings["agentService"];
     words?: (text: string) => string;
   } = {}
@@ -518,8 +464,7 @@ export function readAIAccountsOverview(
   const memory = memoryOverviewOf(
     engine,
     now,
-    opts.memoryQuota,
-    opts.logDir ?? LOG_DIR
+    opts.quotaPath ?? MEMORY_QUOTA_STATE
   );
   const backup = backupSummaryOf(catalog, now);
   const isAgentServiceOff =
@@ -544,10 +489,11 @@ export function readAIAccountsOverview(
     };
   }
 
-  const standing = (opts.readMain ?? readStandingMainOverviewState)();
+  const desired = selectionOf({ role: "main" });
+  const standing = readStandingMainState(desired, opts.db);
   return {
     agents: agentsOverviewOf(service, catalog, now),
-    askLife: askLifeOverviewOf(service, catalog, standing, now, words),
+    askLife: askLifeOverviewOf(service, catalog, standing, desired, now, words),
     at: now.toISOString(),
     ...(backup !== undefined ? { backup } : {}),
     ...(catalog?.at !== undefined ? { choicesAt: catalog.at } : {}),

@@ -447,7 +447,12 @@ async function answerNow(
   if (handle.abort.signal.aborted) {
     return failBeforeTurn(STOPPED, true);
   }
-  const main = await resolveMainAgent(agentService);
+  let main: Awaited<ReturnType<typeof resolveMainAgent>>;
+  try {
+    main = await resolveMainAgent(agentService);
+  } catch (error) {
+    return failOnOwnReason(errorOf(error).error);
+  }
   if ("why" in main) {
     if (main.why === MAIN_STOPPED) {
       return failBeforeTurn(main.why);
@@ -465,19 +470,18 @@ async function answerNow(
       return failBeforeTurn(main.why);
     }
     if ("isHis" in main) {
+      if (main.refusal !== undefined) {
+        return failOnRefusal(main.refusal, main.why);
+      }
       const targetId = selectionOf({ role: "main" })?.instanceId;
-      const blocked =
-        targetId !== undefined
-          ? await runtimeRefusalOf(agentService, targetId, "interactive")
-          : undefined;
       return failOnRefusal(
-        blocked?.refusal ?? {
+        {
           ...(targetId !== undefined
             ? { program: programLabelOf(targetId) }
             : {}),
           reason: "account_unavailable",
         },
-        blocked?.detail ?? main.why
+        main.why
       );
     }
     return failOnOwnReason(main.why);
@@ -488,12 +492,17 @@ async function answerNow(
   const m = moveOn(db, s);
   const move = m?.moved_at ? m.ask : null;
   // An instance that can't run refuses with a fixed classified reason; raw provider/host text goes to logs only.
+  // Skip re-checking when `standingPlaceOf` already verified the freshly registered runtime in this ask.
   const runtime = runtimeFor(agentService, a.runtime);
-  const blocked = await runtimeRefusalOf(
-    agentService,
-    a.runtime,
-    "interactive"
-  );
+  let blocked: Awaited<ReturnType<typeof runtimeRefusalOf>>;
+  try {
+    blocked =
+      main.isChecked === true
+        ? undefined
+        : await runtimeRefusalOf(agentService, a.runtime, "interactive");
+  } catch (error) {
+    return failOnOwnReason(errorOf(error).error);
+  }
   if (blocked !== undefined || !runtime) {
     return failOnRefusal(
       blocked?.refusal ?? {

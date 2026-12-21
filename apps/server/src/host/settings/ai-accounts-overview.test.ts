@@ -1,87 +1,107 @@
+import "../../test-data/only-in-tests";
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 
+import type { AgentChoices } from "../../agent-service-reads/agent-choices";
 import * as catalog from "../../agent-service-reads/agent-choices";
+import { followRuntimeSettings } from "../../agent-service/moves/agent-changes";
+import { recordReassignmentOrRuntimeSwitch } from "../../agent-service/moves/agent-moves";
+import { fakeRuntime } from "../../agent-service/test-support/fake-runtime";
 import {
-  readSettings,
-  SETTINGS,
-  setSettings,
-  writeSettings,
-} from "../../core/settings";
+  advance,
+  seeding,
+  setup,
+} from "../../agent-service/test-support/test-agent-service";
+import { HOUR } from "../../core/clock";
+import { writeJson } from "../../core/files";
+import { MEMORY_QUOTA_STATE } from "../../core/paths";
+import { setSettings } from "../../core/settings";
+import { PROVIDERS, quota, readLatestMemoryQuota } from "../../models/llm";
 import {
-  readAIAccountsOverview,
-  readLatestMemoryQuota,
-} from "./ai-accounts-overview";
+  encodeStoredFailure,
+  presentThreadFailure,
+} from "../../wire/main-session-wire";
+import { readAIAccountsOverview } from "./ai-accounts-overview";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
-// Acceptance cases 3, 4, 5, 6, 7, 8, 9, 11 plus zero-email privacy guarantee for the shared AI accounts overview.
-
-const BEFORE = readSettings();
-afterEach(() => {
-  writeSettings(SETTINGS, BEFORE);
-});
+// Synthetic acceptance cases 3, 4, 5, 6, 7, 8, 9, 11 for the shared AI accounts overview projection.
 
 const NOW = new Date("2026-12-21T22:30:00Z");
 
-const SYNTHETIC_INSTANCES = [
-  {
-    driver: "codex",
-    instanceId: "codex",
-    label: "Codex",
-    models: [
-      {
-        id: "gpt-6.3-astra",
-        isDefault: true,
-        name: "GPT-6.3-Astra",
-        options: [],
-      },
-    ],
-  },
-  {
-    driver: "claudeAgent",
-    instanceId: "claudeAgent",
-    label: "Claude",
-    models: [
-      {
-        id: "claude-opus-5-5",
-        isDefault: true,
-        name: "Claude Opus 5.5",
-        options: [],
-      },
-    ],
-  },
-];
-
-test("case-3-effective-account-and-pending-or-failed-move: Codex main session after switching Agents run on to Claude shows effective account and move state", () => {
-  setSettings({
-    agentService: {
-      defaultSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" },
+const baseCatalog = (overrides: Partial<AgentChoices> = {}): AgentChoices => ({
+  at: "2026-12-21T22:25:00Z",
+  instances: [
+    {
+      driver: "codex",
+      instanceId: "codex",
+      label: "Codex",
+      models: [{ id: "gpt-6.3-astra", name: "GPT-6.3-Astra", options: [] }],
     },
-    engine: "codex",
-  });
-  const choices: catalog.AgentChoices = {
-    at: NOW.toISOString(),
-    instances: SYNTHETIC_INSTANCES,
+    {
+      driver: "claudeAgent",
+      instanceId: "claudeAgent",
+      label: "Claude",
+      models: [
+        { id: "claude-opus-5-5", name: "Claude Opus 5.5", options: [] },
+        { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", options: [] },
+      ],
+    },
+    {
+      driver: "pi",
+      instanceId: "pi",
+      label: "Pi",
+      models: [{ id: "pi-fast", name: "Pi Fast", options: [] }],
+    },
+  ],
+  ...overrides,
+});
+
+afterEach(() => {
+  setSettings({ agentService: null, engine: null });
+  rmSync(MEMORY_QUOTA_STATE, { force: true });
+});
+
+test("case-3-effective-account-and-pending-or-failed-move: real DB transitions for Codex main session switched to Claude", async () => {
+  const t = setup();
+  const codex = fakeRuntime();
+  const claude = fakeRuntime();
+  t.agentService.runtimes = {
+    claudeAgent: claude.runtime,
+    codex: codex.runtime,
   };
 
-  // Pending switch (before followRuntimeSettings moves the standing session)
-  const pending = readAIAccountsOverview({
-    catalog: choices,
-    memoryQuota: null,
-    now: NOW,
-    readMain: () => ({
-      effectiveSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
-      isHandOver: false,
-      runtime: "codex",
-      seenRuntime: "codex",
-      status: "active",
-    }),
+  // Seed active Codex main session and record Codex as seen in role_runtime_seen.
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+    },
+    engine: "openrouter",
   });
-  expect(pending.askLife).toEqual({
+  seeding(t.agentService.db).run(
+    "insert into agent (id, brief, folder, runtime, role, status, created_at) values ('agt_main', 'main', '/tmp', 'codex', 'main', 'active', '2026-11-18T08:00:00Z')"
+  );
+  await followRuntimeSettings(t.agentService);
+
+  // User switches Agents run on to Claude.
+  setSettings({
+    agentService: {
+      defaultSelection: {
+        instanceId: "claudeAgent",
+        model: "claude-opus-5-5",
+      },
+    },
+    engine: "openrouter",
+  });
+
+  // 1. Before followRuntimeSettings runs: standing session is still on Codex, switch to Claude is pending.
+  const beforeFollow = readAIAccountsOverview({
+    catalog: baseCatalog(),
+    db: t.agentService.db,
+    now: NOW,
+  });
+  expect(beforeFollow.askLife).toMatchObject({
     configured: "Follows Agents run on",
-    effective: "Codex · GPT-6.3-Astra",
+    effective: "Codex",
     source: "inherited_agents",
     switch: {
       reason: "Switch to Claude pending.",
@@ -89,79 +109,133 @@ test("case-3-effective-account-and-pending-or-failed-move: Codex main session af
       target: "Claude",
     },
   });
-  expect(pending.agents).toEqual({
+  expect(beforeFollow.agents).toMatchObject({
     configured: "Chosen by you",
     effective: "Claude · Claude Opus 5.5",
   });
 
-  // Failed switch (blocked / rolled back)
+  // 2. When Claude is blocked, followRuntimeSettings records a real failed move row in SQLite.
+  claude.blocked = "Claude isn't signed in";
+  advance(HOUR);
+  await followRuntimeSettings(t.agentService);
   const failed = readAIAccountsOverview({
-    catalog: choices,
-    memoryQuota: null,
+    catalog: baseCatalog(),
+    db: t.agentService.db,
     now: NOW,
-    readMain: () => ({
-      effectiveSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
-      isHandOver: false,
-      latestMove: {
-        failed: "target_blocked",
-        movedAt: null,
-        phase: "failed",
-        reason: "Claude can't run on your Mac right now.",
-        toRuntime: "claudeAgent",
-      },
-      runtime: "codex",
-      status: "active",
-    }),
-    words: (text) => text.replaceAll("your Mac", "your computer"),
+    words: (s) => s.replace("Mac", "computer"),
   });
-  expect(failed.askLife.effective).toBe("Codex · GPT-6.3-Astra");
-  expect(failed.askLife.switch).toEqual({
-    reason: "Claude can't run on your computer right now.",
-    status: "failed",
+  expect(failed.askLife.effective).toBe("Codex");
+  expect(failed.askLife.switch?.status).toBe("failed");
+  expect(failed.askLife.switch?.target).toBe("Claude");
+  expect(failed.askLife.switch?.reason).toContain("can't run on your computer");
+
+  // 3. When a move starts (starting phase, not yet committed to Claude), overview shows pending starting switch.
+  claude.blocked = undefined;
+  advance(HOUR);
+  seeding(t.agentService.db).run(
+    "insert into move (ask, agent_id, to_runtime, asked_at) values ('setting:main:claudeAgent:next', 'agt_main', 'claudeAgent', '2026-11-18T12:00:00Z')"
+  );
+  const starting = readAIAccountsOverview({
+    catalog: baseCatalog(),
+    db: t.agentService.db,
+    now: NOW,
+  });
+  expect(starting.askLife.effective).toBe("Codex");
+  expect(starting.askLife.switch).toEqual({
+    reason: "Waiting for the current turn to finish.",
+    status: "pending",
     target: "Claude",
   });
 });
 
-test("case-4-explicit-hand-over: completed explicit hand_over survives settings and shows as handed over", () => {
+test("case-4-explicit-hand-over-and-subsequent-setting-change: real DB handover survives unchanged setting but yields to a new setting change", async () => {
+  const t = setup();
+  const codex = fakeRuntime();
+  const claude = fakeRuntime();
+  const pi = fakeRuntime();
+  t.agentService.runtimes = {
+    claudeAgent: claude.runtime,
+    codex: codex.runtime,
+    pi: pi.runtime,
+  };
+
   setSettings({
     agentService: {
       defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
     },
     engine: "openrouter",
   });
-  const overview = readAIAccountsOverview({
-    catalog: { at: NOW.toISOString(), instances: SYNTHETIC_INSTANCES },
-    memoryQuota: null,
+  seeding(t.agentService.db).run(
+    "insert into agent (id, brief, folder, runtime, role, status, created_at) values ('agt_main', 'main', '/tmp', 'codex', 'main', 'active', '2026-11-18T08:00:00Z')"
+  );
+  // Record Codex as seen in role_runtime_seen at T0.
+  await followRuntimeSettings(t.agentService);
+
+  // Explicit hand_over to Claude at T0 + 1h (asked_at >= seen_at).
+  advance(HOUR);
+  const moved = recordReassignmentOrRuntimeSwitch(
+    t.agentService,
+    "ask:hand-over-claude",
+    { action: "hand_over", agent: "agt_main", runtime: "claudeAgent" },
+    {}
+  );
+  expect("error" in moved).toBe(false);
+  // Complete the runtime switch in DB (as advanceReassignmentsAndRuntimeSwitches does once idle).
+  seeding(t.agentService.db).run(
+    "update agent set runtime = 'claudeAgent' where id = 'agt_main'"
+  );
+  seeding(t.agentService.db).run(
+    "update move set moved_at = '2026-11-18T10:00:00Z' where ask = 'ask:hand-over-claude'"
+  );
+  seeding(t.agentService.db).run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_main', 'agt_main', '2026-11-18T08:00:00Z', 'owner', '2026-12-30T00:00:00Z')"
+  );
+  seeding(t.agentService.db).run(
+    "insert into turn (agent_id, assignment_id, cause, move, started_at, begun_at, ended_at, outcome) values ('agt_main', 'asg_main', 'main', 'ask:hand-over-claude', '2026-11-18T10:01:00Z', '2026-11-18T10:01:00Z', '2026-11-18T10:02:00Z', 'replied')"
+  );
+
+  // Running followRuntimeSettings again does NOT undo the explicit handover while setting stays Codex.
+  await followRuntimeSettings(t.agentService);
+  const handed = readAIAccountsOverview({
+    catalog: baseCatalog(),
+    db: t.agentService.db,
     now: NOW,
-    readMain: () => ({
-      effectiveSelection: {
-        instanceId: "claudeAgent",
-        model: "claude-opus-5-5",
-      },
-      isHandOver: true,
-      latestMove: {
-        failed: null,
-        movedAt: "2026-12-21T20:00:00Z",
-        phase: "done",
-        toRuntime: "claudeAgent",
-      },
-      runtime: "claudeAgent",
-      status: "active",
-    }),
   });
-  expect(overview.askLife).toEqual({
+  expect(handed.askLife).toMatchObject({
     configured: "Handed over (Follows Agents run on)",
-    effective: "Claude · Claude Opus 5.5",
+    effective: "Claude",
     source: "hand_over",
   });
-  expect(overview.askLife.switch).toBeUndefined();
+  expect(handed.askLife.switch).toBeUndefined();
+  expect(handed.agents.effective).toBe("Codex · GPT-6.3-Astra");
+
+  // Now the user changes Agents run on to Pi: the prior handover MUST NOT hide the newly pending switch!
+  setSettings({
+    agentService: {
+      defaultSelection: { instanceId: "pi", model: "pi-fast" },
+    },
+    engine: "openrouter",
+  });
+  const afterSettingChange = readAIAccountsOverview({
+    catalog: baseCatalog(),
+    db: t.agentService.db,
+    now: NOW,
+  });
+  expect(afterSettingChange.askLife).toMatchObject({
+    configured: "Follows Agents run on",
+    effective: "Claude",
+    source: "inherited_agents",
+    switch: {
+      reason: "Switch to Pi pending.",
+      status: "pending",
+      target: "Pi",
+    },
+  });
+  expect(afterSettingChange.agents.effective).toBe("Pi · Pi Fast");
 });
 
 test("case-5-reset-to-inherited: resetting Ask Life model restores inheritance and updates caption and overview", async () => {
-  const spy = spyOn(catalog, "readAgentChoices").mockReturnValue({
-    at: NOW.toISOString(),
-    instances: SYNTHETIC_INSTANCES,
-  });
+  const spy = spyOn(catalog, "readAgentChoices").mockReturnValue(baseCatalog());
   try {
     setSettings({
       agentService: {
@@ -244,12 +318,79 @@ test("case-6-deepseek-only-setup: Ask Life and Agents show No account while Memo
         provider: "OpenRouter",
       },
     });
+    expect(view.aiOverview?.memory.isPausedReserve).toBeUndefined();
   } finally {
     spy.mockRestore();
   }
 });
 
-test("case-7-and-11-quota-isolation: memory quota never shows as agent reset, and Ask Life limit never pauses memory", () => {
+test("case-7-and-11-quota-isolation: O(1) memory quota cache isolates engines, clears unread measurements, and stays separate from agent limits", async () => {
+  // 1. Memory on Codex is over reserve (82%), while agent Codex has NO T3 limit.
+  const codexQuotaSpy = spyOn(PROVIDERS.codex, "quota").mockResolvedValue({
+    resetsAt: "2026-12-22T01:30:00Z",
+    used: 82,
+  });
+  try {
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+      },
+      engine: "codex",
+    });
+    await quota("codex");
+    const memoryPausedOnly = readAIAccountsOverview({
+      catalog: baseCatalog(),
+      now: NOW,
+    });
+    expect(memoryPausedOnly.memory.isPausedReserve).toBe(true);
+    expect(memoryPausedOnly.memory.status).toContain("82% used, paused until");
+    // Agent Codex must NOT inherit memory's quota or reset time.
+    expect(memoryPausedOnly.askLife.status).toBeUndefined();
+    expect(memoryPausedOnly.agents.status).toBeUndefined();
+
+    // Switching memory engine to Claude does not inherit Codex's cached quota.
+    expect(readLatestMemoryQuota("claude", NOW)).toBeUndefined();
+
+    // An unread measurement (provider returns undefined) clears the prior cached quota rather than returning stale data.
+    codexQuotaSpy.mockResolvedValue(undefined);
+    await quota("codex");
+    expect(readLatestMemoryQuota("codex", NOW)).toBeUndefined();
+
+    // 2. Ask Life / agent Codex hits a T3 limit while memory Codex is below reserve (40%).
+    codexQuotaSpy.mockResolvedValue({
+      resetsAt: "2026-12-22T01:30:00Z",
+      used: 40,
+    });
+    await quota("codex");
+    const agentLimitedOnly = readAIAccountsOverview({
+      catalog: baseCatalog({
+        accounts: [
+          {
+            instanceId: "codex",
+            limit: {
+              kind: "session",
+              resetsAt: "2026-12-22T03:00:00Z",
+              windowDurationMins: 300,
+            },
+          },
+        ],
+      }),
+      now: NOW,
+    });
+    expect(agentLimitedOnly.memory.isPausedReserve).toBeUndefined();
+    expect(agentLimitedOnly.memory.status).toBe("40% used");
+    expect(agentLimitedOnly.askLife.status).toContain(
+      "Codex reached its 5-hour limit until"
+    );
+    expect(agentLimitedOnly.agents.status).toContain(
+      "Codex reached its 5-hour limit until"
+    );
+  } finally {
+    codexQuotaSpy.mockRestore();
+  }
+});
+
+test("case-8-weekly-unknown-and-expired-reset: weekly limit, unknown reset, and expired reset render cleanly reusing #4343", () => {
   setSettings({
     agentService: {
       defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
@@ -257,113 +398,82 @@ test("case-7-and-11-quota-isolation: memory quota never shows as agent reset, an
     engine: "codex",
   });
 
-  // Case 7: Memory Codex quota is 85% (over reserve), T3 Codex agent has NO limit -> agent must NOT show memory's reset!
-  const memoryOverReserve = readAIAccountsOverview({
-    catalog: {
-      accounts: [{ instanceId: "codex" }],
-      at: NOW.toISOString(),
-      instances: SYNTHETIC_INSTANCES,
-    },
-    memoryQuota: { resetsAt: "2026-12-22T01:15:00Z", used: 85 },
+  // 1. Weekly limit with future reset
+  const weekly = readAIAccountsOverview({
+    catalog: baseCatalog({
+      accounts: [
+        {
+          instanceId: "codex",
+          limit: {
+            kind: "weekly",
+            resetsAt: "2026-12-25T10:00:00Z",
+            windowDurationMins: 10_080,
+          },
+        },
+      ],
+      backup: { instanceId: "claudeAgent", model: "claude-sonnet-5-5" },
+    }),
     now: NOW,
-    readMain: () => undefined,
   });
-  expect(memoryOverReserve.memory.isPausedReserve).toBe(true);
-  expect(memoryOverReserve.memory.status).toContain("85% used, paused until");
-  expect(memoryOverReserve.askLife.status).toBeUndefined();
-  expect(memoryOverReserve.agents.status).toBeUndefined();
+  expect(weekly.askLife.status).toContain("Codex reached its weekly limit");
+  expect(weekly.agents.status).toContain("Codex reached its weekly limit");
+  expect(weekly.backup).toBe("Claude · Claude Sonnet 5.5");
 
-  // Case 11: Ask Life Codex has a T3 usage limit, Memory Codex quota is 40% (under reserve) -> memory must NOT pause!
-  const agentLimited = readAIAccountsOverview({
-    catalog: {
+  // 2. Expired reset: limit clears cleanly while backup remains shown
+  const expired = readAIAccountsOverview({
+    catalog: baseCatalog({
       accounts: [
         {
           instanceId: "codex",
           limit: {
             kind: "session",
-            resetsAt: "2026-12-22T01:15:00Z",
+            resetsAt: "2026-12-21T22:00:00Z",
             windowDurationMins: 300,
           },
         },
       ],
-      at: NOW.toISOString(),
-      instances: SYNTHETIC_INSTANCES,
-    },
-    memoryQuota: { resetsAt: "2026-12-22T01:15:00Z", used: 40 },
+      backup: { instanceId: "claudeAgent", model: "claude-sonnet-5-5" },
+    }),
     now: NOW,
-    readMain: () => undefined,
   });
-  expect(agentLimited.memory.isPausedReserve).toBeUndefined();
-  expect(agentLimited.memory.status).toBe("40% used");
-  expect(agentLimited.askLife.status).toContain(
-    "Codex reached its 5-hour limit until"
-  );
-  expect(agentLimited.agents.status).toContain(
-    "Codex reached its 5-hour limit until"
-  );
+  expect(expired.askLife.status).toBeUndefined();
+  expect(expired.agents.status).toBeUndefined();
+  expect(expired.backup).toBe("Claude · Claude Sonnet 5.5");
 
-  // Also test reading memory quota from synthetic log dir (no polling!)
-  const logDir = mkdtempSync(join(tmpdir(), "life-quota-log-"));
-  try {
-    writeFileSync(
-      join(logDir, "2026-12-21.jsonl"),
-      `${JSON.stringify({
-        at: "2026-12-21T22:00:00Z",
-        engine: "codex",
-        kind: "quota.read",
-        resetsAt: "2026-12-22T01:15:00Z",
-        used: 82,
-      })}\n`
-    );
-    expect(readLatestMemoryQuota("codex", NOW, logDir)).toEqual({
-      resetsAt: "2026-12-22T01:15:00Z",
-      used: 82,
-    });
-    // OpenRouter has no quota reader: ignores Codex log lines completely.
-    expect(readLatestMemoryQuota("openrouter", NOW, logDir)).toBeUndefined();
-    // Expired reset is ignored.
-    expect(
-      readLatestMemoryQuota("codex", new Date("2026-12-22T02:00:00Z"), logDir)
-    ).toBeUndefined();
-  } finally {
-    rmSync(logDir, { force: true, recursive: true });
-  }
-});
-
-test("case-8-weekly-and-unknown-reset: weekly limit and unknown/expired resets render cleanly reusing #4343", () => {
-  setSettings({
-    agentService: {
-      defaultSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" },
-    },
-    engine: "claude",
+  // 3. Unknown reset: memory reserve pause without resetsAt, and thread usage_limit without reset time
+  writeJson(MEMORY_QUOTA_STATE, {
+    at: NOW.toISOString(),
+    engine: "codex",
+    quota: { resetsAt: null, used: 88 },
   });
-  const weekly = readAIAccountsOverview({
-    catalog: {
-      accounts: [
-        {
-          instanceId: "claudeAgent",
-          limit: { kind: "weekly", resetsAt: "2026-12-24T08:00:00Z" },
-        },
-      ],
-      at: NOW.toISOString(),
-      backup: { instanceId: "codex", model: "gpt-6.3-astra" },
-      instances: SYNTHETIC_INSTANCES,
-    },
-    memoryQuota: null,
+  const unknownMemoryReset = readAIAccountsOverview({
+    catalog: baseCatalog(),
     now: NOW,
-    readMain: () => undefined,
   });
-  expect(weekly.askLife.status).toContain(
-    "Claude reached its weekly limit until"
+  expect(unknownMemoryReset.memory).toEqual({
+    isPausedReserve: true,
+    provider: "Codex",
+    status: "88% used, paused over reserve",
+  });
+
+  const unknownAgentReset = presentThreadFailure(
+    encodeStoredFailure({ failure: "usage_limit", provider: "Codex" }),
+    {
+      currentInstanceId: "codex",
+      now: NOW,
+      timeZoneOf: () => "UTC",
+    }
   );
-  expect(weekly.backup).toBe("Codex · GPT-6.3-Astra");
+  expect(unknownAgentReset).toMatchObject({
+    canContinue: true,
+    isBlocked: false,
+  });
+  expect(unknownAgentReset?.text).toContain("Codex");
+  expect(unknownAgentReset?.text).not.toContain("until");
 });
 
 test("case-9-combined-setup-and-no-emails: OpenRouter memory + Claude agents both shown cleanly with zero emails leaked", async () => {
-  const spy = spyOn(catalog, "readAgentChoices").mockReturnValue({
-    at: NOW.toISOString(),
-    instances: SYNTHETIC_INSTANCES,
-  });
+  const spy = spyOn(catalog, "readAgentChoices").mockReturnValue(baseCatalog());
   try {
     setSettings({
       agentService: {
@@ -392,7 +502,6 @@ test("case-9-combined-setup-and-no-emails: OpenRouter memory + Claude agents bot
         provider: "OpenRouter",
       },
     });
-    // Privacy: no account email ever appears in aiOverview.
     expect(JSON.stringify(view.aiOverview)).not.toContain(
       "private-owner@example.test"
     );

@@ -26,7 +26,7 @@ import {
   readProjectAreas,
 } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
-import { dayNow, zoneAt } from "../../memory/time/zone-store";
+import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
 import {
   DEFAULT_OPENROUTER_MODEL,
@@ -46,11 +46,6 @@ import {
   reminderZone,
   readListAccess,
 } from "../../todo-list/backend";
-import {
-  formatLocalReset,
-  isActiveReset,
-  usageWindowLabelOf,
-} from "../../wire/main-session-wire";
 import { MAC_STEP_WORDS } from "../../wire/settings/mac-step-catalog";
 import type {
   SettingChange,
@@ -85,7 +80,13 @@ import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { EngineChoice } from "../setup/init";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
 import type { AIAccountsOverview } from "./ai-accounts-overview";
-import { readAIAccountsOverview } from "./ai-accounts-overview";
+import {
+  accountLabelOf,
+  activeAccountLimitOf,
+  backupSummaryOf,
+  limitSentenceOf,
+  readAIAccountsOverview,
+} from "./ai-accounts-overview";
 import { recordOwnerChange } from "./owner-changes";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
@@ -554,62 +555,14 @@ const hasAgentChoices = (d: SettingDefinition) =>
   d.key === "agentService.defaultSelection" ||
   d.key === "agentService.roleSelections";
 
-const activeAccountLimitOf = (
-  catalog: ReturnType<typeof readAgentChoices>,
-  instanceId: string | undefined,
-  now: Date
-) => {
-  if (instanceId === undefined || instanceId === "") {
-    return undefined;
-  }
-  const limit = catalog?.accounts?.find(
-    (a) => a.instanceId === instanceId
-  )?.limit;
-  return limit && isActiveReset(limit.resetsAt, now) ? limit : undefined;
-};
-
-const accountLabelOf = (
-  catalog: ReturnType<typeof readAgentChoices>,
-  instanceId: string | undefined
-) =>
-  catalog?.instances.find((i) => i.instanceId === instanceId)?.label ??
-  instanceId ??
-  "Your account";
-
-const limitSentenceOf = (
-  label: string,
-  limit: NonNullable<ReturnType<typeof activeAccountLimitOf>>,
-  now: Date
-) => {
-  const until = formatLocalReset(limit.resetsAt, zoneAt(limit.resetsAt), now);
-  const windowLabel = usageWindowLabelOf(limit);
-  return until !== undefined
-    ? `${label} reached its ${windowLabel} until ${until}.`
-    : `${label} reached its ${windowLabel}.`;
-};
-
 const backupSentenceOf = (
   catalog: ReturnType<typeof readAgentChoices>,
   now: Date
 ) => {
-  const backup = catalog?.backup;
-  if (!backup) {
-    return undefined;
-  }
-  const backupLabel = selectionLabelOf(backup, catalog);
-  const backupLimit = activeAccountLimitOf(catalog, backup.instanceId, now);
-  if (!backupLimit) {
-    return `Backup: ${backupLabel}. Change in AI accounts on your computer.`;
-  }
-  const until = formatLocalReset(
-    backupLimit.resetsAt,
-    zoneAt(backupLimit.resetsAt),
-    now
-  );
-  const windowLabel = usageWindowLabelOf(backupLimit);
-  return until !== undefined
-    ? `Backup: ${backupLabel} (${windowLabel} until ${until}). Change in AI accounts on your computer.`
-    : `Backup: ${backupLabel} (${windowLabel}). Change in AI accounts on your computer.`;
+  const summary = backupSummaryOf(catalog, now);
+  return summary !== undefined
+    ? `Backup: ${summary}. Change in AI accounts on your computer.`
+    : undefined;
 };
 
 const overlayRowOf = (

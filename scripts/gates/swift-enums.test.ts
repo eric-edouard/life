@@ -31,6 +31,10 @@ const STATIC_LET_CATALOG_PATTERN = /static let catalog = (?<capture1>\d+)/u;
 
 const TIMELINE_STATES = /state: z\s*\.enum\(\[(?<capture1>[^\]]*)\]/u;
 const TIMELINE_STRETCHES = /stretch: z\s*\.enum\(\[(?<capture1>[^\]]*)\]/u;
+const FAILURE_ACTIONS = /FAILURE_ACTIONS = \[(?<capture1>[^\]]*)\]/u;
+const AI_OVERVIEW_SOURCES = /AI_OVERVIEW_SOURCES = \[(?<capture1>[^\]]*)\]/u;
+const AI_OVERVIEW_SWITCH_STATUSES =
+  /AI_OVERVIEW_SWITCH_STATUSES = \[(?<capture1>[^\]]*)\]/u;
 
 const SWIFT_PARITY_TEST =
   "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift";
@@ -393,6 +397,23 @@ describe("swift-enum-parity: computed wire 17", (): void => {
     expect(quoted("wire/answer-blocks.ts", TIMELINE_STRETCHES)).toStrictEqual(
       client("LifeBlock.Timeline.Stretch")
     );
+  });
+});
+
+describe("swift-enum-parity: ai accounts overview and refusal actions", (): void => {
+  it("swift-enum-parity: ai accounts overview and refusal actions", (): void => {
+    expect(quoted("wire/main-session-wire.ts", FAILURE_ACTIONS)).toStrictEqual(
+      client("MainSessionFailureAction")
+    );
+    expect(
+      quoted("host/settings/ai-accounts-overview.ts", AI_OVERVIEW_SOURCES)
+    ).toStrictEqual(client("AIAccountsOverview.Source"));
+    expect(
+      quoted(
+        "host/settings/ai-accounts-overview.ts",
+        AI_OVERVIEW_SWITCH_STATUSES
+      )
+    ).toStrictEqual(client("AIAccountsOverview.SwitchStatus"));
   });
 });
 

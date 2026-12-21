@@ -7,7 +7,8 @@ import * as lifeLog from "../../core/log";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { readLifeConversation } from "../../host/owner-requests/life-thread";
-import { PrePromptCancelled } from "../runtimes/contract";
+import type { Runtime } from "../runtimes/contract";
+import { T3CallFailed } from "../runtimes/t3/t3-client";
 import { t3RuntimesOf } from "../runtimes/t3/t3-runtime";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -66,7 +67,7 @@ const baseProvider = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-function withT3Config(config: () => Promise<unknown>) {
+function withT3Config(config: () => Promise<unknown>, onRefresh?: () => void) {
   const harness = fakeT3();
   const baseClientOf = harness.deps.clientOf;
   const set = t3RuntimesOf({
@@ -76,7 +77,10 @@ function withT3Config(config: () => Promise<unknown>) {
       return {
         ...client,
         config,
-        refreshProvider: () => Promise.resolve(),
+        refreshProvider: () => {
+          onRefresh?.();
+          return Promise.resolve();
+        },
       };
     },
   });
@@ -263,9 +267,9 @@ test("p0-1-classified-pre-prompt-refusals: every reason shows its fixed line, ac
       "ask_refused_missing_host_hooks"
     );
 
-    // 7. check_unavailable (T3 not answering -> ONLY resumable refusal)
+    // 7. check_unavailable (T3CallFailed transport/catalog failure -> ONLY resumable refusal)
     withT3Config(() =>
-      Promise.reject(new Error("ECONNREFUSED 127.0.0.1:49999"))
+      Promise.reject(new T3CallFailed("ECONNREFUSED 127.0.0.1:49999", "lost"))
     );
     const checkDown = await askLife(
       t.agentService,
@@ -285,17 +289,24 @@ test("p0-1-classified-pre-prompt-refusals: every reason shows its fixed line, ac
       "ask_refused_check_unavailable"
     );
 
-    // 8. Unknown exception stays generic and logs raw error only
-    const fake = fakeRuntime();
-    fake.runtime.talk = () =>
-      Promise.reject(new PrePromptCancelled("INTERNAL_SECRET_STACK_TRACE"));
-    t.agentService.instances = undefined;
-    t.agentService.runtimes = { codex: fake.runtime };
+    // 8. Unexpected exception during production T3 checkSelection stays generic (NOT check_unavailable, NOT resumable)
+    let configCalls = 0;
+    withT3Config(() => {
+      configCalls += 1;
+      if (configCalls === 1) {
+        return Promise.resolve({
+          providers: [baseProvider()],
+          settings: LIFE_SETTINGS,
+        });
+      }
+      return Promise.reject(new Error("INTERNAL_SECRET_STACK_TRACE"));
+    });
     const unknown = await askLife(
       t.agentService,
       { key: "refuse-unknown", words: "Check my day" },
       () => undefined
     );
+    expect(configCalls).toBeGreaterThanOrEqual(2);
     expect(unknown).toMatchObject({
       kind: "error",
       what: COULD_NOT_START,
@@ -317,6 +328,76 @@ test("p0-1-classified-pre-prompt-refusals: every reason shows its fixed line, ac
   } finally {
     reports.mockRestore();
     logged.mockRestore();
+  }
+});
+
+test("p0-1-refused-first-ask-checks-runtime-once: refused first ask carries classified refusal with zero extra runtime checks", async () => {
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    // 1. Direct runtime refusal counter with no standing main agent yet.
+    const fake = fakeRuntime();
+    let refusalCalls = 0;
+    const runtime: Runtime = {
+      ...fake.runtime,
+      refusal: () => {
+        refusalCalls += 1;
+        return Promise.resolve({
+          detail: "Codex needs sign-in",
+          refusal: { program: "Codex", reason: "signed_out" },
+        });
+      },
+    };
+    t.agentService.instances = undefined;
+    t.agentService.runtimes = { codex: runtime };
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "codex", model: "gpt-6.3-astra" },
+      },
+    });
+    const first = await askLife(
+      t.agentService,
+      { key: "first-ask-single-check", words: "Hello" },
+      () => undefined
+    );
+    expect(refusalCalls).toBe(1);
+    expect(first).toMatchObject({
+      action: "sign_in_on_computer",
+      kind: "error",
+      what: "On your computer, open Life’s menu and choose AI accounts. Sign in to Codex, then ask again.",
+    });
+    expect(reports.mock.calls.at(-1)?.[1]).toBe("ask_refused_signed_out");
+
+    // 2. Real T3 runtime path: signed-out first ask triggers at most one interactive refreshProvider.
+    let refreshCount = 0;
+    withT3Config(
+      () =>
+        Promise.resolve({
+          providers: [
+            baseProvider({
+              auth: { status: "unauthenticated" },
+              status: "warning",
+            }),
+          ],
+          settings: LIFE_SETTINGS,
+        }),
+      () => {
+        refreshCount += 1;
+      }
+    );
+    const second = await askLife(
+      t.agentService,
+      { key: "first-ask-t3-single-refresh", words: "Hello" },
+      () => undefined
+    );
+    expect(refreshCount).toBe(1);
+    expect(second).toMatchObject({
+      action: "sign_in_on_computer",
+      kind: "error",
+    });
+  } finally {
+    reports.mockRestore();
   }
 });
 

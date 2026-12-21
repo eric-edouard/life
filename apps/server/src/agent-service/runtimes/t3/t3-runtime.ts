@@ -259,10 +259,13 @@ async function unlistedRefusal(
       refusal: classified.refusal,
     };
   } catch (error) {
-    return {
-      detail: `the embedded T3 server gave no provider catalog: ${whyOf(error)}`,
-      refusal: { reason: "check_unavailable" },
-    };
+    if (error instanceof T3CallFailed) {
+      return {
+        detail: `the embedded T3 server gave no provider catalog: ${whyOf(error)}`,
+        refusal: { reason: "check_unavailable" },
+      };
+    }
+    throw error;
   }
 }
 
@@ -270,12 +273,16 @@ async function unlistedRefusal(
  * Agent `agent`'s selection as T3 runs it (`requireT3Selection`), else a refusal before the prompt with a fixed
  * classification. A refused selection is checked once more, its instance checked again by T3 first when still not
  * listed (T3 lists none as ready before its first check, and one may turn ready between two reads); nothing is picked
- * in its place.
+ * in its place. Only known T3 transport/catalog errors (`T3CallFailed`) map to resumable `check_unavailable`;
+ * unexpected exceptions stay generic (`PrePromptCancelled` without a refusal).
  */
 async function checkSelection(client: T3Client, agent: Agent) {
   const check = () => requireT3Selection(client, agent.selection);
   try {
-    return await check().catch(async () => {
+    return await check().catch(async (firstError: unknown) => {
+      if (!(firstError instanceof SelectionRefused)) {
+        throw firstError;
+      }
       if (
         (await unlistedRefusal(client, agent.selection.instanceId)) !==
         undefined
@@ -288,7 +295,12 @@ async function checkSelection(client: T3Client, agent: Agent) {
     if (error instanceof SelectionRefused) {
       throw new PrePromptCancelled(whyOf(error), error.refusal);
     }
-    throw new PrePromptCancelled(whyOf(error), { reason: "check_unavailable" });
+    if (error instanceof T3CallFailed) {
+      throw new PrePromptCancelled(whyOf(error), {
+        reason: "check_unavailable",
+      });
+    }
+    throw new PrePromptCancelled(whyOf(error));
   }
 }
 
@@ -696,8 +708,16 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     async (
       mode?: "interactive"
     ): Promise<{ detail: string; refusal: PrePromptRefusal } | undefined> => {
+      let client: T3Client;
       try {
-        const { client } = await up();
+        ({ client } = await up());
+      } catch (error) {
+        return {
+          detail: `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`,
+          refusal: { reason: "check_unavailable" },
+        };
+      }
+      try {
         const why = await unlistedRefusal(client, instanceId);
         // T3 may still be checking a cold provider. Only an interactive request can ask it to refresh.
         if (why !== undefined && mode === "interactive") {
@@ -706,16 +726,25 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         }
         return why;
       } catch (error) {
-        return {
-          detail: `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`,
-          refusal: { reason: "check_unavailable" },
-        };
+        if (error instanceof T3CallFailed) {
+          return {
+            detail: `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`,
+            refusal: { reason: "check_unavailable" },
+          };
+        }
+        throw error;
       }
     };
   const runtimeOn = (instanceId: string): Runtime => {
     const checkRefusal = refusalOn(instanceId);
     return {
-      block: async (mode) => (await checkRefusal(mode))?.detail,
+      block: async (mode) => {
+        try {
+          return (await checkRefusal(mode))?.detail;
+        } catch (error) {
+          return `the embedded T3 server couldn't check ${instanceId}: ${errorOf(error).error}`;
+        }
+      },
       refusal: checkRefusal,
       cancel: (ref) => stopRun(ref),
       // A worker's turn is a talk no one follows live but for its task list: a new thread for its first, its own thread

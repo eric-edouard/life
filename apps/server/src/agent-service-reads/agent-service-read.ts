@@ -671,6 +671,30 @@ export function agentSelectionOf(
 const MAIN_REASONING = "medium";
 
 /**
+ * Whether standing main agent `agent` (`id`, `runtime`) is currently held on `runtime` by a completed explicit
+ * `hand_over` recorded at or after the current configured selection `desired` was last seen in `role_runtime_seen`.
+ * Once the configured selection changes, this returns false so a new pending or failed switch is never masked by an
+ * older handover.
+ */
+export function isActiveMainHandOver(
+  db: Database,
+  agent: Pick<AgentRow, "id" | "runtime">,
+  desired: AgentSelection | undefined = selectionOf({ role: "main" })
+): boolean {
+  const desiredKey = desired ? selectionKeyOf(desired) : "none";
+  return (
+    db
+      .query<{ found: number }, [string, string, string]>(
+        `select 1 as found from move m join role_runtime_seen r on r.role = 'main'
+     where m.agent_id = ? and m.assignment_id is null and m.to_runtime = ?
+     and r.runtime = ? and m.asked_at >= r.seen_at and m.ask not like 'setting:%'
+     and m.moved_at is not null and m.failed is null limit 1`
+      )
+      .get(agent.id, agent.runtime, desiredKey) !== null
+  );
+}
+
+/**
  * What a turn of agent `a` on work in `scope` runs on: its selection (`agentSelectionOf`), the main session at his
  * default `medium` reasoning when nothing he set names one and T3 offers it (case main-session-quick). Shown as it runs.
  */
@@ -690,22 +714,13 @@ export function runSelectionOf(
   ) {
     // An explicit switch after this setting took effect wins. Never mistake the previous
     // session, a pending switch or a rolled-back move for a new account choice.
-    const desired = selectionOf({ role: "main" });
     const isSwitched =
       standing !== undefined &&
       a.runtime !== service.setupProvider &&
-      standing.db
-        .query<{ found: number }, [string, string, string]>(
-          `select 1 as found from move m join role_runtime_seen r on r.role = 'main'
-       where m.agent_id = ? and m.assignment_id is null and m.to_runtime = ?
-       and r.runtime = ? and m.asked_at >= r.seen_at and m.ask not like 'setting:%'
-       and m.moved_at is not null and m.failed is null limit 1`
-        )
-        .get(
-          standing.id,
-          a.runtime,
-          desired ? selectionKeyOf(desired) : "none"
-        ) !== null;
+      isActiveMainHandOver(standing.db, {
+        id: standing.id,
+        runtime: a.runtime,
+      });
     if (!isSwitched) {
       own.setupProvider = service.setupProvider;
     }

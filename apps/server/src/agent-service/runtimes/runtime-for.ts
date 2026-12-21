@@ -97,7 +97,7 @@ export async function runtimeRefusalOf(
   const r = runtimeFor(agentService, runtime);
   if (!r) {
     return {
-      detail: `${runtime} is not an instance the agent service runs`,
+      detail: `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`,
       refusal: {
         program: programLabelOf(runtime),
         reason: "account_unavailable",
@@ -121,6 +121,29 @@ export async function runtimeRefusalOf(
 }
 
 /**
+ * Classified refusal for starting `start` (`selectionOf`): none while its selection can run, `{ detail: NO_AGENT_CHOICE }`
+ * when nothing is set, or the runtime's classified refusal. Runs the runtime check once.
+ */
+export async function startRefusalOf(
+  agentService: AgentService,
+  start: Parameters<typeof selectionOf>[0]
+): Promise<
+  | { detail: string; refusal: PrePromptRefusal }
+  | { detail: typeof NO_AGENT_CHOICE }
+  | undefined
+> {
+  const selection = selectionOf(start);
+  if (!selection) {
+    return { detail: NO_AGENT_CHOICE };
+  }
+  return await runtimeRefusalOf(
+    agentService,
+    selection.instanceId,
+    start.role === "main" ? "interactive" : undefined
+  );
+}
+
+/**
  * Why `start` can't run: none while the selection it takes (`selectionOf`: the one it names, else its role's, else the
  * agent service's default) runs. Every start asks here once, never naming an instance itself.
  */
@@ -128,14 +151,7 @@ export async function startBlockOf(
   agentService: AgentService,
   start: Parameters<typeof selectionOf>[0]
 ) {
-  const selection = selectionOf(start);
-  return selection
-    ? await blockOf(
-        agentService,
-        selection.instanceId,
-        start.role === "main" ? "interactive" : undefined
-      )
-    : NO_AGENT_CHOICE;
+  return (await startRefusalOf(agentService, start))?.detail;
 }
 
 /**
