@@ -11,6 +11,7 @@ import {
 } from "../../core/gog";
 import { systemZone } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import { localDate } from "../../memory/time/zone-store";
 import {
   appHere,
@@ -205,7 +206,8 @@ export function isDoneOf(
 
 /** Whether setup leaves a source out: one something else turns on (`setupBy`), an export not imported. */
 export const isHiddenInSetupOf = (d: Descriptor, r: IntegrationReads) =>
-  d.setupBy !== undefined || (d.imported === true && !r.on.has(d.name));
+  d.setupBy !== undefined ||
+  ((d.imported === true || d.retired === true) && !r.on.has(d.name));
 
 interface BaseFacts {
   missing: string | undefined;
@@ -576,6 +578,43 @@ const holdingSourcesOf = (): {
   return { hasPendingHoldings, holdingSources };
 };
 
+/**
+ * What Life holds from each source he turned off, so Your data lists every source he ever connected: its archive's
+ * copy when it keeps one (the same line as when on), else memory's units. No app he turned off is opened; a source
+ * that holds nothing (never connected) has no entry. Each read cached an hour, off the request.
+ */
+export const offHoldingsOf = (
+  on: ReadonlySet<string>,
+  readMemory = readMemoryHoldings
+): Map<string, Holding> => {
+  const off = SOURCES.filter(
+    (d) => d.integration !== undefined && !on.has(d.name)
+  );
+  const memory = off.some((d) => d.store === undefined)
+    ? cachedNonBlockingState<Map<string, Holding>>({
+        fallback: new Map(),
+        key: "holding:memory",
+        ms: 60 * MIN,
+        read: readMemory,
+      }).value
+    : new Map<string, Holding>();
+  return new Map(
+    off.flatMap((d): [string, Holding][] => {
+      const holding =
+        d.store !== undefined
+          ? cachedNonBlockingState<Holding | undefined>({
+              fallback: undefined,
+              key: `holding:${d.name}`,
+              ms: 60 * MIN,
+              read: () => d.holding?.() ?? undefined,
+              retryNullAfter: 10_000,
+            }).value
+          : memory.get(d.name);
+      return holding ? [[d.name, holding]] : [];
+    })
+  );
+};
+
 /** A source's own lines: its holding and, when its import is paused, the paused line (global backfill shows once on AI). */
 const sourceLinesOf = (holding: Holding | null, isPaused: boolean) => {
   const holds = holdsLineOf(holding);
@@ -593,25 +632,26 @@ export const sourceIntegrationsOf = (
     holds?: string;
   } = () => ({})
 ) =>
-  SOURCES.filter(
-    (d) =>
-      d.integration &&
-      !d.bridge &&
-      appHere(d) &&
-      !(d.retired && !reads.on.has(d.name))
-  ).map((d) =>
-    integrationOf({
-      ...linesFor(d),
-      facts: integrationFactsOf(d, reads),
-      group: d.kind === "voice" ? "voice" : "sources",
-      icon: d.name,
-      id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
-      isHiddenInSetup: isHiddenInSetupOf(d, reads),
-      name: d.label,
-      source: d.name,
-      terms: d.integration as IntegrationTerms,
-    })
-  );
+  SOURCES.filter((d) => d.integration && !d.bridge && appHere(d))
+    .map((d) => ({ d, lines: linesFor(d) }))
+    // A retired source shows only while on or while it still holds something of his.
+    .filter(
+      ({ d, lines }) =>
+        d.retired !== true || reads.on.has(d.name) || lines.holds !== undefined
+    )
+    .map(({ d, lines }) =>
+      integrationOf({
+        ...lines,
+        facts: integrationFactsOf(d, reads),
+        group: d.kind === "voice" ? "voice" : "sources",
+        icon: d.name,
+        id: d.kind === "voice" ? "pendant" : `source:${d.name}`,
+        isHiddenInSetup: isHiddenInSetupOf(d, reads),
+        name: d.label,
+        source: d.name,
+        terms: d.integration as IntegrationTerms,
+      })
+    );
 
 /** Each messaging network as an integration: each bridged source, in NETWORKS order, its terms its network's. */
 export const networkIntegrationsOf = (
@@ -710,7 +750,10 @@ export async function integrationsNow(
   const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
-  const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
+  const holding = new Map([
+    ...offHoldingsOf(reads.on),
+    ...holdingSources.map((s) => [s.name, s.holding] as const),
+  ]);
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
     sourceLinesOf(holding.get(d.name) ?? null, pausedNames.has(d.name));

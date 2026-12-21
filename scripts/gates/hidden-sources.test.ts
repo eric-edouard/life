@@ -43,11 +43,15 @@ const DOORS: Record<string, string> = {
 const RAW: Record<string, string> = {
   "memory/index/memory-reads.ts":
     "raw unit and episode lines for writers, deletions and builders' digests",
+  "memory/index/memory-episode-reads.ts":
+    "raw episode lines, split from memory-reads.ts: writers and builders read them raw, doors (read-day, search, a matter's thread) filter",
   "memory/index/memory-store.ts": "the JSONL mirror's writer",
   "memory/people/contact-people-writer.ts": "a writer",
   "memory/people/titled-chats.ts": "chat titles: the archive's chat reads",
   "memory/reads/past-events.ts":
     "the Past calendar's projection, an output writer",
+  "memory/reads/memory-holdings.ts":
+    "what memory holds per source for Your data: a hidden source stays listed with its holdings so Show is one tap",
   "memory/reads/payment-evidence.ts":
     "a payment card's safety check reads its evidence raw (pending cards stay, a stated limit)",
   "memory/reads/source-use.ts": "per-source counts for the nightly report",

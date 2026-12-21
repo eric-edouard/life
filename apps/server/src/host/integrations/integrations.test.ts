@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
 
+import { forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
@@ -21,6 +22,7 @@ import {
   isDoneOf,
   isHiddenInSetupOf,
   networkIntegrationsOf,
+  offHoldingsOf,
   requirementsOf,
   sourceIntegrationsOf,
 } from "./integrations";
@@ -482,6 +484,53 @@ test("retired sources (git, github) are marked retired so new installs never see
   expect(sourceOf("git").retired).toBe(true);
   expect(sourceOf("github").retired).toBe(true);
   expect(sourceOf("imessage").retired).toBeUndefined();
+});
+
+test("a source he read and then turned off stays listed with what Life holds, from memory, never its app", async () => {
+  const tick = () =>
+    new Promise((r) => {
+      setTimeout(r, 10);
+    });
+  // An earlier test's integrationsNow may still have memory's read scheduled: let it land, then forget it.
+  await tick();
+  forgetCached("holding:memory");
+  const memory = () =>
+    new Map([
+      [
+        "imessage",
+        { count: 1200, earliest: "2019-03-02", noun: "items" as const },
+      ],
+      ["git", { count: 40, earliest: "2021-01-05", noun: "items" as const }],
+    ]);
+  try {
+    // The first read schedules the cached reads off the request; wait until memory's has settled.
+    let held = offHoldingsOf(new Set(), memory);
+    for (let i = 0; i < 200 && !held.has("imessage"); i += 1) {
+      await tick();
+      held = offHoldingsOf(new Set(), memory);
+    }
+    expect(held.get("imessage")).toEqual(memory().get("imessage"));
+    // Never connected, nothing held: no entry, so the phone leaves it out.
+    expect(held.has("photos")).toBe(false);
+    const listed = sourceIntegrationsOf(reads({ on: new Set() }), (d) => {
+      const holds = holdsLineOf(held.get(d.name) ?? null);
+      return holds === undefined ? {} : { holds };
+    });
+    const row = (icon: string) => listed.find((i) => i.icon === icon);
+    expect(row("imessage")).toMatchObject({
+      holds: "1,200 items since 2019",
+      source: "imessage",
+      state: "off",
+    });
+    // A retired source shows while it still holds his data, never in setup; with nothing held it is gone.
+    expect(row("git")).toMatchObject({
+      holds: "40 items since 2021",
+      isHiddenInSetup: true,
+    });
+    expect(row("github")).toBeUndefined();
+  } finally {
+    forgetCached("holding:memory");
+  }
 });
 
 test("setup leaves out Gmail, Apple Health and an export not imported; the server says so, never a client's list", () => {
