@@ -6,21 +6,21 @@ import { WINDOWS } from "./platform";
 // Git, run synchronously: one command, the code a checkout holds, the files it scans, a commit of named paths.
 
 const NULL_DEVICE = WINDOWS ? "NUL" : "/dev/null";
-const STRIPPED_DATA_GIT_ENV: ReadonlySet<string> = new Set([
-  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-  "GIT_COMMON_DIR",
-  "GIT_CONFIG",
-  "GIT_CONFIG_COUNT",
-  "GIT_CONFIG_PARAMETERS",
-  "GIT_DIR",
-  "GIT_INDEX_FILE",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_WORK_TREE",
-]);
+const STRIPPED_DATA_GIT_ENV: Readonly<Record<string, true>> = {
+  GIT_ALTERNATE_OBJECT_DIRECTORIES: true,
+  GIT_COMMON_DIR: true,
+  GIT_CONFIG: true,
+  GIT_CONFIG_COUNT: true,
+  GIT_CONFIG_PARAMETERS: true,
+  GIT_DIR: true,
+  GIT_INDEX_FILE: true,
+  GIT_OBJECT_DIRECTORY: true,
+  GIT_WORK_TREE: true,
+};
 const isStrippedDataGitKey = (key: string): boolean => {
   const upper = key.toUpperCase();
   return (
-    STRIPPED_DATA_GIT_ENV.has(upper) ||
+    Object.hasOwn(STRIPPED_DATA_GIT_ENV, upper) ||
     upper.startsWith("GIT_CONFIG_KEY_") ||
     upper.startsWith("GIT_CONFIG_VALUE_")
   );

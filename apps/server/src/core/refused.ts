@@ -122,12 +122,12 @@ export const refusalClassOf = (text: string) => {
     return kind;
   }
   const head = text.split(":")[0] ?? "";
-  return REFUSALS.has(head) ? head : "error";
+  return Object.hasOwn(REFUSALS, head) ? head : "error";
 };
-const REFUSALS = new Set([
-  "forbidden",
-  "invalid",
-  "invalid_arguments",
-  "not_done",
-  "rejected",
-]);
+const REFUSALS: Readonly<Record<string, true>> = {
+  forbidden: true,
+  invalid: true,
+  invalid_arguments: true,
+  not_done: true,
+  rejected: true,
+};
