@@ -1195,14 +1195,6 @@
       "count": 2
     }
   },
-  "apps/server/src/agent-service/runtimes/t3/t3-runtime.ts": {
-    "typescript/no-misused-promises": {
-      "count": 2
-    },
-    "typescript/strict-void-return": {
-      "count": 2
-    }
-  },
   "apps/server/src/agent-service/runtimes/t3/t3-server.test.ts": {
     "typescript/no-unsafe-assignment": {
       "count": 2
