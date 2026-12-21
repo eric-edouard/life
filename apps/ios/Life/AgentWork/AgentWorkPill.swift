@@ -27,7 +27,7 @@ struct AgentWorkPill: View {
                 Text(now.pillLabel ?? "")
                     .font(.lineStrong)
                     .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .contentTransition(.interpolate)
             }
             .padding(.leading, Metrics.Spacing.xs)
