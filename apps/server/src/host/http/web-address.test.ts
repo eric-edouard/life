@@ -675,7 +675,7 @@ test("a cert with a missing TLS key is treated as uncovered so address replaceme
         "-subj",
         `/CN=${original}`,
         "-addext",
-        `subjectAltName=${names.map((n) => "DNS:" + n).join(",")}`,
+        `subjectAltName=${names.map((n) => `DNS:${n}`).join(",")}`,
       ],
       { stderr: "pipe" }
     );

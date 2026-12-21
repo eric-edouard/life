@@ -22,11 +22,10 @@ export const sudoersRuleOf = (user: string) => {
   if (!/^[a-z_][A-Za-z0-9_.-]*$/.test(user)) {
     throw notDone(`"${user}" is not a user name sudoers can take.`);
   }
-  return (
-    [true, false]
-      .map((on) => `${user} ALL=(root) NOPASSWD: ${holdArgs(on).join(" ")}`)
-      .join("\n") + "\n"
+  const lines = [true, false].map(
+    (on) => `${user} ALL=(root) NOPASSWD: ${holdArgs(on).join(" ")}`
   );
+  return `${lines.join("\n")}\n`;
 };
 
 /** The root script `grant` runs: check the rule with `visudo` before it goes in, so a bad file never breaks sudo (pure). */
@@ -45,8 +44,8 @@ const appleScriptStringOf = (text: string) =>
   `"${text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 
 const BATTERY = /(\d+)%/;
-const ON_BATTERY = /'Battery Power'/;
-const HAS_BATTERY = /InternalBattery/;
+const ON_BATTERY = "'Battery Power'";
+const HAS_BATTERY = "InternalBattery";
 const SLEEP_DISABLED = /SleepDisabled\s+(\d)/;
 const THERMAL_WARNING = /warning level[^\n]*?(\d+)/i;
 const SPEED_LIMIT = /CPU_Speed_Limit\s*=\s*(\d+)/;
@@ -60,7 +59,7 @@ export function powerNowOf(o: {
   therm: string | null;
   isGranted: boolean;
 }): PowerNow {
-  const hasBattery = o.batt !== null && HAS_BATTERY.test(o.batt);
+  const hasBattery = o.batt !== null && o.batt.includes(HAS_BATTERY);
   const warning = Number(o.therm?.match(THERMAL_WARNING)?.[1] ?? 0);
   const speed = Number(o.therm?.match(SPEED_LIMIT)?.[1] ?? 100);
   const percent = o.batt?.match(BATTERY)?.[1];
@@ -73,7 +72,8 @@ export function powerNowOf(o: {
     isHeld: o.g?.match(SLEEP_DISABLED)?.[1] === "1",
     // A thermal warning, or the CPU held under half speed by heat.
     isHot: warning > 0 || speed < 50,
-    isOnBattery: o.batt === null ? null : hasBattery && ON_BATTERY.test(o.batt),
+    isOnBattery:
+      o.batt === null ? null : hasBattery && o.batt.includes(ON_BATTERY),
   };
 }
 

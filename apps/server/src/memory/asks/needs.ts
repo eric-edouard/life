@@ -162,14 +162,14 @@ export const amountWordsOf = (value: number, currency: string) =>
 /** Keep the proposed civil times and both offsets when a meeting crosses a clock change. */
 function eventLine({ title, start, end }: Of<"event">) {
   const offset = (at: string) =>
-    at.endsWith("Z") ? "UTC" : "UTC" + at.slice(-6);
+    at.endsWith("Z") ? "UTC" : `UTC${at.slice(-6)}`;
   const day = (at: string) =>
     Temporal.PlainDate.from(at.slice(0, 10)).toLocaleString("en-GB", {
       dateStyle: "medium",
     });
   const time = (at: string) => at.slice(11, 16);
-  const startZone = offset(start) === offset(end) ? "" : " " + offset(start);
-  const endDay = day(start) === day(end) ? "" : day(end) + " ";
+  const startZone = offset(start) === offset(end) ? "" : ` ${offset(start)}`;
+  const endDay = day(start) === day(end) ? "" : `${day(end)} `;
   return `${title} · Busy ${day(start)}, ${time(start)}${startZone} to ${endDay}${time(end)} ${offset(end)}`;
 }
 

@@ -152,7 +152,7 @@ test("a recap gives no authority. A later request hands the grouped goal to the 
     t,
     "What ideas came up?",
     () => Promise.resolve(""),
-    goal + " Also a surprise party."
+    `${goal} Also a surprise party.`
   );
   expect(openedMatters()).toBe(4);
   advance(MIN);
