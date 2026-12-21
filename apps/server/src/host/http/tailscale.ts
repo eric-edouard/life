@@ -8,7 +8,7 @@ import { notDone } from "../../core/refused";
 import { isConnectorOn, setSettings, settings } from "../../core/settings";
 import { OWN_PORT, PUBLIC_PORT } from "../connector/connector-http";
 import { recordOwnerChange } from "../settings/owner-changes";
-import { originToWriteOf } from "./web-address";
+import { originToWriteOf } from "./web-address-rules";
 
 // How the connector is reached with no domain of his own: Tailscale. `serve` puts Life's server on his tailnet, for
 // his phone and his own computers; `funnel` puts it on the internet, for the agents that call from their makers'
