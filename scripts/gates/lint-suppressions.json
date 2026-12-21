@@ -3097,11 +3097,8 @@
     }
   },
   "apps/server/src/host/http/tools/siri-tell-tools.test.ts": {
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
     "typescript/no-unsafe-member-access": {
-      "count": 4
+      "count": 2
     }
   },
   "apps/server/src/host/http/tools/submit-request-for-owner.ts": {
