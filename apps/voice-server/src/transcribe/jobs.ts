@@ -7,7 +7,10 @@
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
-import type { transcriptionJobs as jobs } from "@voice/db/schema";
+import type {
+  ParsedTranscript,
+  transcriptionJobs as jobs,
+} from "@voice/db/schema";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 
 import { cut } from "../cut/index";
@@ -54,12 +57,12 @@ import {
   retryMsOf,
   WAKE_RETRY_MS,
 } from "./job-sends";
-import { submit } from "./mai";
+import { parseTranscript, submit } from "./mai";
 import { priceAdmission } from "./mai-pricing";
 import type { Priority } from "./mai-slots";
 import { maiSlots } from "./mai-slots";
 import type { Route } from "./route-turns";
-import { routeIn } from "./route-turns";
+import { routeIn, transcriptOf } from "./route-turns";
 import type { MaiUse } from "./speech-service";
 import {
   effectiveTranscriber,
@@ -128,6 +131,8 @@ interface Worker {
   audio: AudioStore;
   completed: OnCompleted;
   config: TranscriptionConfig;
+  // The block covering the wake heard locally, before its MAI send: the transcript its local words alone draw.
+  wakeHeard: (job: Job, predicted: ParsedTranscript) => void;
   db: Db;
   mark: () => WakeMark | undefined;
   // A job goes to transcription: when it holds the marked wake, the phone's ask moves on to transcribing.
@@ -371,6 +376,13 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
     back(db, job, "the transcriber changed");
     return;
   }
+  // His ask's voices need only turns, which the local words already draw: they are heard beside MAI, not after it.
+  if (isWake) {
+    w.wakeHeard(
+      job,
+      parseTranscript(transcriptOf(said.heard, [], null)).transcript
+    );
+  }
   // The marked job's wake clip goes with them only on his Hey Life choice `mai`, granted (`wakeClipDisallowed`).
   const held = w.mark();
   const range =
@@ -577,6 +589,9 @@ export function jobWorker(
   let mark: WakeMark | undefined;
   // Set once by services.ts, like `onCompleted`: the Hey Life Live Activity's transcribing push.
   let onWakeSending: (mark: WakeMark) => void = () => undefined;
+  // Set once by services.ts: the wake job's local words, before MAI hears it (its voices start now).
+  let onWakeHeard: (job: Job, predicted: ParsedTranscript) => void = () =>
+    undefined;
   // Set once by services.ts; nothing follows in tests that build a worker alone.
   let onCompleted: (job: Job, isWake: boolean) => Promise<void> = () =>
     Promise.resolve();
@@ -605,6 +620,7 @@ export function jobWorker(
     },
     config,
     db,
+    wakeHeard: (job, predicted) => onWakeHeard(job, predicted),
     mark: () => (switches().heyLife ? mark : undefined),
     paidComposerSend: paidComposerSendOf(config, slots),
     paidSend: paidSendOf(config, slots),
@@ -709,6 +725,10 @@ export function jobWorker(
     // What follows a job holding the marked wake going to transcription (services.ts).
     onWakeSending(then: typeof onWakeSending) {
       onWakeSending = then;
+    },
+    // What follows the wake job's local words, before its MAI send (services.ts).
+    onWakeHeard(then: typeof onWakeHeard) {
+      onWakeHeard = then;
     },
     // What follows every stored transcript (services.ts).
     onCompleted(then: typeof onCompleted) {

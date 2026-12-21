@@ -335,6 +335,11 @@ test("marked speech goes next without expanding cloud authority", async () => {
   };
   const order: [number, boolean][] = [];
   let marked = "";
+  // Only the wake's block goes to the voices before its transcript (excerpts.ts `ahead`).
+  const heardAhead: string[] = [];
+  worker.onWakeHeard((job) => {
+    heardAhead.push(job.id);
+  });
   worker.onCompleted((job, isWake) => {
     order.push([job.captureStart?.getTime() ?? 0, isWake]);
     if (isWake) {
@@ -349,6 +354,7 @@ test("marked speech goes next without expanding cloud authority", async () => {
     [jobRow(older).captureStart?.getTime() ?? 0, false],
   ]);
   expect(speech.priorities).toEqual(["ordinary", "interactive", "ordinary"]);
+  expect(heardAhead).toEqual([marked]);
   expect(uploads()).toHaveLength(0);
   // Its clip starts 100 ms in, at the greeting, and runs to the block's end.
   expect(
@@ -602,6 +608,40 @@ test("Hey Life on MAI, granted: only the wake clip goes, and MAI's words replace
     state: "completed",
     transcriber: "speech-mai",
   });
+});
+
+// Hey Life latency (21 Dec 2026): his ask's voices were embedded only after MAI answered, 0.6 s spent in sequence.
+test("the wake block's local turns go to the voices before MAI answers", async () => {
+  setSwitches(env.db, { heyLife: true, heyLifeTranscriber: "mai" });
+  const app = appWith(WAKE_GRANT);
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Before"), said(3, "Local")],
+  };
+  const heard: { job: string; turns: unknown }[] = [];
+  app.s.worker.onWakeHeard((job, predicted) => {
+    heard.push({ job: job.id, turns: predicted.turns });
+  });
+  let heardBeforeMai = false;
+  fake.respond = () => {
+    heardBeforeMai = heard.length === 1;
+    return maiAsk();
+  };
+  const wake = await admitFragment(app, speechAudio(5), 1);
+  app.s.worker.markWake({ end: T0 + 2600, sourceId: SOURCE, start: T0 + 2000 });
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(1);
+  expect(heardBeforeMai).toBe(true);
+  expect(heard).toEqual([
+    {
+      job: wake,
+      turns: [
+        { end: 3.3, speakerId: "speaker_0", start: 1, text: "Before Local" },
+      ],
+    },
+  ]);
 });
 
 test.each([

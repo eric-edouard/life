@@ -38,6 +38,13 @@ import {
 import type { IdentityConfig } from "../transcribe/index";
 import { embedRanges, speechServiceSet } from "../transcribe/index";
 
+type Embedded = NonNullable<
+  Extract<
+    Awaited<ReturnType<typeof embedRanges>>,
+    { embeddings: unknown }
+  >["embeddings"][number]
+> | null;
+
 const EXCERPTS = {
   jobsPerPass: 4,
   // Longest clean turns first, at most this many per job (a block holds 5 minutes of speech), each
@@ -113,11 +120,55 @@ export function excerptSampler(
   let lastOkAt: string | null = null;
   let lastError: string | null = null;
 
+  // A wake job's embeddings asked for while MAI still hears it (`ahead`), by range: reused only where the stored
+  // transcript wants exactly that range (the service embeds each range alone, so the same range gives the same
+  // vector), the rest embedded as usual.
+  const early = new Map<string, Promise<Map<string, Embedded> | null>>();
+
   // Nothing more to cut from this job: marked, so the tick leaves it.
   const done = (jobId: string) => {
+    early.delete(jobId);
     keepServerSamples(db, jobId, []);
     return 0;
   };
+
+  const rangeKey = ([start, end]: [number, number]) => `${start}:${end}`;
+
+  // The ranges' embeddings: those `ahead` already has, the rest from the speech service.
+  async function embedWanted(
+    jobId: string,
+    ranges: [number, number][],
+    ogg: Uint8Array,
+    isHeld: () => boolean
+  ): Promise<Awaited<ReturnType<typeof embedRanges>>> {
+    const ready = await early.get(jobId);
+    early.delete(jobId);
+    const missing = ranges.filter((r) => !ready?.has(rangeKey(r)));
+    if (ready && isHeld()) {
+      return null;
+    }
+    const result =
+      missing.length > 0
+        ? await embedRanges(
+            config,
+            ogg,
+            missing,
+            isHeld,
+            jobId === wakeJob ? "interactive" : "ordinary"
+          )
+        : { embeddings: [] };
+    if (!result || !("embeddings" in result) || !ready) {
+      return result;
+    }
+    const fresh = new Map(
+      missing.map((r, i) => [rangeKey(r), result.embeddings[i] ?? null])
+    );
+    return {
+      embeddings: ranges.map(
+        (r) => ready.get(rangeKey(r)) ?? fresh.get(rangeKey(r)) ?? null
+      ),
+    };
+  }
 
   // The audio and the turns' ranges go to the speech service once; the embeddings are stored and
   // the job recognized. As `cut`.
@@ -128,12 +179,11 @@ export function excerptSampler(
     ogg: Uint8Array,
     isHeld: () => boolean
   ) {
-    const result = await embedRanges(
-      config,
-      ogg,
+    const result = await embedWanted(
+      jobId,
       wanted.map(({ range }) => excerptRange(range)),
-      isHeld,
-      jobId === wakeJob ? "interactive" : "ordinary"
+      ogg,
+      isHeld
     );
     // Held back as it left: the next try finds whether it may ever go.
     if (result === null) {
@@ -196,6 +246,7 @@ export function excerptSampler(
   async function cut(jobId: string): Promise<number | null> {
     const cuttable = audioToCut(db, jobId);
     if (cuttable === null) {
+      early.delete(jobId);
       return 0;
     }
     if (cuttable === "never") {
@@ -226,6 +277,40 @@ export function excerptSampler(
       ogg,
       () => heldBack(db, cuttable, vouched) !== null
     );
+  }
+
+  // The wake job's clean turns as its local words alone draw them, embedded at interactive priority while MAI hears
+  // the job, so his ask's voice is known as its transcript is stored (`embedWanted`). Same checks as `cut`.
+  async function ahead(jobId: string, predicted: ParsedTranscript) {
+    const cuttable = audioToCut(db, jobId);
+    if (
+      !(speechServiceSet(config) && switches().transcription) ||
+      cuttable === null ||
+      cuttable === "never"
+    ) {
+      return null;
+    }
+    const ranges = wantedTurns(db, jobId, predicted).map(({ range }) =>
+      excerptRange(range)
+    );
+    const ogg = ranges.length
+      ? await audio.get(cuttable.objectKey).catch(() => undefined)
+      : undefined;
+    if (!ogg) {
+      return null;
+    }
+    const result = await embedRanges(
+      config,
+      ogg,
+      ranges,
+      () => heldBack(db, cuttable, vouched) !== null,
+      "interactive"
+    );
+    return result && "embeddings" in result
+      ? new Map(
+          ranges.map((r, i) => [rangeKey(r), result.embeddings[i] ?? null])
+        )
+      : null;
   }
 
   const job = async (jobId: string, isWake = false) => {
@@ -261,6 +346,18 @@ export function excerptSampler(
     isOn: () => speechServiceSet(config),
     // After a transcript is stored.
     job,
+    // The wake job heard locally, before MAI: its voices start now (`ahead`).
+    ahead(jobId: string, predicted: ParsedTranscript) {
+      const embedded = ahead(jobId, predicted).catch((error: unknown) => {
+        record(db, "excerpts.ahead_failed", {
+          error: String(error),
+          job: jobId,
+        });
+        return null;
+      });
+      early.set(jobId, embedded);
+      return embedded.then(() => undefined);
+    },
     // Held jobs with audio store audio not cut yet, least recently attempted first. A failed job
     // yields to the rest on the next tick; overlapping ticks never drain the same batch.
     async pending() {

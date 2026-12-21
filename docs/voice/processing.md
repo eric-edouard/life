@@ -52,7 +52,9 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    `X-Priority: interactive`, so the background block yields to it between model steps, on the same loaded
    models. Dictation still goes first: the wake's block yields to `/dictate` the same way. A wake's job that was not sent after all (MAI or the speech service busy) goes again after 5 s the first time; any other requeue waits a minute. A press's words stay on local transcription.
    The transcription mode and its permissions stay the same. The local speaker check uses the
-   speech helper's interactive queue. Later clean samples in the same conversation trigger another
+   speech helper's interactive queue, and it starts beside the MAI send, not after it: the clean turns the local
+   words draw are embedded as soon as local speech answers, and the stored transcript reuses each embedding whose range
+   it wants exactly (the same range gives the same vector), embedding only ranges MAI's words moved. Later clean samples in the same conversation trigger another
    match of the latest marked job using the existing recognition rules.
 
    The wake clip is the marked job's audio from the greeting's `start` to the block's end, in the

@@ -13,8 +13,7 @@ import type { MacModel, MacSocket } from "./mac/index";
 import { macProvider, macSocket } from "./mac/index";
 import type { ExcerptSampler, QueueCache } from "./naming/index";
 import { excerptSampler, queueCache } from "./naming/index";
-import type { Notice, Nudge } from "./push/index";
-import type { HeyLifeActivities } from "./push/index";
+import type { Notice, Nudge, HeyLifeActivities } from "./push/index";
 import {
   APP_TOPIC,
   heyLifeActivities,
@@ -133,6 +132,10 @@ export function services(
     excerpts.job(job.id, isWake).catch(log("excerpts"));
     await nudge("transcript", { job: job.id });
     states.refresh();
+  });
+  // The wake job's voices are heard beside its MAI send (excerpts.ts `ahead`).
+  worker.onWakeHeard((job, predicted) => {
+    excerpts.ahead(job.id, predicted);
   });
   worker.onWakeSending((mark) => {
     heyLife

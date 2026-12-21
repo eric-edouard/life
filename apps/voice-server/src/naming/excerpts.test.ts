@@ -540,3 +540,75 @@ test("a wake can take the interactive speaker slot while a background sample wai
   }
   expect(speech.rangePriorities).toEqual(["interactive", "ordinary"]);
 });
+
+// Hey Life latency (21 Dec 2026): the wake's voices are embedded beside its MAI send, from its local words' turns.
+const predictedOf = (turns: Turn[]) => ({
+  languageCode: "en",
+  languageProbability: 1,
+  turns,
+  words: [] as Word[],
+});
+const samplesBy = (jobId: string) =>
+  samplesOf(jobId).map(
+    ({ durationSeconds, embedding, speakerLabel, turnIndex }) => ({
+      durationSeconds,
+      embedding,
+      speakerLabel,
+      turnIndex,
+    })
+  );
+
+test("a wake's voices embedded ahead of its transcript are kept as the sequential cut would keep them, with no second call", async () => {
+  const sequential = job(conversation);
+  expect(await sampler.job(sequential, true)).toBe(3);
+  speech.ranges.length = 0;
+  speech.rangePriorities.length = 0;
+
+  const wake = job(conversation);
+  // Before its transcript is stored: the speech service hears the ranges now, as his ask.
+  await sampler.ahead(wake, predictedOf(conversation));
+  expect(speech.ranges).toEqual([
+    [
+      [0, 5],
+      [6, 36],
+      [50, 55],
+    ],
+  ]);
+  expect(speech.rangePriorities).toEqual(["interactive"]);
+  expect(cutAt(wake)).toBeNull();
+  expect(await sampler.job(wake, true)).toBe(3);
+  expect(speech.ranges).toHaveLength(1);
+  expect(samplesBy(wake)).toEqual(samplesBy(sequential));
+});
+
+test("a wake's stored turns that moved from its local ones are embedded again, only those", async () => {
+  const wake = job(conversation);
+  const local = conversation.map((t, i) => (i === 0 ? { ...t, end: 4.5 } : t));
+  await sampler.ahead(wake, predictedOf(local));
+  expect(await sampler.job(wake, true)).toBe(3);
+  expect(speech.ranges).toEqual([
+    [
+      [0, 4.5],
+      [6, 36],
+      [50, 55],
+    ],
+    [[0, 5]],
+  ]);
+  expect(samplesOf(wake).map((s) => s.durationSeconds)).toEqual([5, 30, 5]);
+});
+
+test("a quiet range keeps a wake's audio from identity ahead too", async () => {
+  const wake = job(conversation);
+  const [segment] = jobRow(wake).map?.segments ?? [];
+  env.db
+    .insert(quietRanges)
+    .values({
+      endedAt: new Date((segment?.[0] ?? 0) + 2000),
+      id: crypto.randomUUID(),
+      source: "com.apple.dictation",
+      startedAt: new Date(segment?.[0] ?? 0),
+    })
+    .run();
+  await sampler.ahead(wake, predictedOf(conversation));
+  expect(speech.ranges).toEqual([]);
+});
