@@ -109,7 +109,7 @@ const asksOf = new WeakMap<AgentService["db"], Map<string, Heard>>();
 /** The ask currently opening or running on `db`'s main session: what a new ask steers into. */
 const currentAskOf = new WeakMap<AgentService["db"], ActiveAsk>();
 /** The main session's agent and its own assignment: registered when none stands, else why there is none. */
-async function mainOf(agentService: AgentService) {
+async function resolveMainAgent(agentService: AgentService) {
   const { db } = agentService;
   if (standingAgentOf(db, "main")?.status === "stopped") {
     return { why: MAIN_STOPPED };
@@ -389,7 +389,7 @@ async function answerNow(
   if (handle.abort.signal.aborted) {
     return failBeforeTurn(STOPPED, true);
   }
-  const main = await mainOf(agentService);
+  const main = await resolveMainAgent(agentService);
   if ("why" in main) {
     return main.why === MAIN_STOPPED || "isHis" in main
       ? failBeforeTurn(main.why)

@@ -493,7 +493,7 @@ function itemOf(
  * The observations among `ids` he deleted: by the index's rows (id, message ref, unit, unit hash), and by the ledger's
  * origins (the same), so one not indexed yet, or no index at all, is still caught.
  */
-async function goneObservationsOf(ids: string[], ctx: Context) {
+async function readGoneObservations(ids: string[], ctx: Context) {
   if (ids.length === 0) {
     return new Set<string>();
   }
@@ -511,13 +511,13 @@ async function goneObservationsOf(ids: string[], ctx: Context) {
 
 /** The observations cited in page `lines` he deleted. */
 const goneCitesOf = (lines: string[], ctx: Context) =>
-  goneObservationsOf(lines.flatMap(citesOf), ctx);
+  readGoneObservations(lines.flatMap(citesOf), ctx);
 
 /**
  * The voice units among `units` holding a turn he deleted or cut, by the turns the watcher's store holds in their span
  * (as `spokenLines` reads their words). A chapter is never read again under a new hash, nor is a day not yet read again.
  */
-async function unitsWithDeletedTurnsOf(units: string[], d: Deletions) {
+async function readUnitsWithDeletedTurns(units: string[], d: Deletions) {
   if (d.refs.size + d.cuts.size === 0) {
     return [];
   }
@@ -556,7 +556,7 @@ async function unitsWithDeletedTurnsOf(units: string[], d: Deletions) {
  * The units among `units` a deletion reached: deleted whole, read under a hash a deletion changed, or a voice unit
  * holding a turn he deleted. A quote from one may hold his deleted words.
  */
-async function deletedUnitsOf(units: string[], ctx: Context) {
+async function readDeletedUnits(units: string[], ctx: Context) {
   const d = ctx.deleted ?? NO_DELETIONS;
   const wanted = new Set(units);
   // shortcut: a chat or mail unit not yet read again under the deleted hash is missed. Upgrade when evidence carries refs.
@@ -567,7 +567,7 @@ async function deletedUnitsOf(units: string[], ctx: Context) {
           .filter((r) => wanted.has(r.unit) && d.oldHashes.has(r.unitHash))
           .map((r) => r.unit)
       : []),
-    ...(await unitsWithDeletedTurnsOf(units, d)),
+    ...(await readUnitsWithDeletedTurns(units, d)),
   ]);
 }
 
@@ -651,7 +651,7 @@ export async function changeFeed(f: ChangeFilter = {}) {
   const diffs = pageDiffs(commits.map((c) => c.sha));
   // His deleted words never show: not on a page line citing a deleted observation, not in the why of a supersession
   // (or a retired status) touching one, not in an inferred person's quote from a unit a deletion reached. Their ids stay.
-  const gone = await goneObservationsOf(
+  const gone = await readGoneObservations(
     [
       ...[...diffs.values()].flatMap((x) =>
         [...x.added, ...x.removed].flatMap(citesOf)
@@ -660,7 +660,7 @@ export async function changeFeed(f: ChangeFilter = {}) {
     ],
     ctx
   );
-  const deletedUnits = await deletedUnitsOf(
+  const deletedUnits = await readDeletedUnits(
     page.items.flatMap((it) =>
       it.type === "inferred_person"
         ? (it.record as InferredPerson).evidence.map((e) => e.unit)
@@ -770,7 +770,7 @@ export async function readObservation(id: string) {
     (s) => s.by === id && s.observation !== id
   );
   const status = observationStatusOf(o, ctx);
-  const goneNamed = await goneObservationsOf(
+  const goneNamed = await readGoneObservations(
     [
       ...replaces.map((s) => s.observation),
       ...(status.state === "retired" ? [status.by] : []),

@@ -252,7 +252,7 @@ export type StyleMade = "failed" | "made" | "no writing";
  * One style made by its want or an event (`host/watcher/style-refresh.ts`, the one maker, which holds the lock around it). The
  * gate is `sample`'s (a chat's, or an address's), as every reader's (`hasWritingFor`): below `MIN_HIS_MESSAGES` of his,
  * the drafts Life sent for him left out, no call. A chat's or an address's style reads that sample; a paged person's,
- * their own as the night reads it (`personSampleOf`), never one chat's. A chat's own style asks `memory-chat-style.v1`;
+ * their own as the night reads it (`readPersonSample`), never one chat's. A chat's own style asks `memory-chat-style.v1`;
  * a person's and an address's, `memory-communication-style.v3`. A stored style made from the same input by the same prompt
  * stands: no call, no write.
  */
@@ -269,7 +269,7 @@ export async function makeCommunicationStyle(
   }
   const people = await readPeople();
   const sample = want.ref.startsWith("person:")
-    ? await personSampleOf(want.ref, people, sent, wanted, readPersonEvents)
+    ? await readPersonSample(want.ref, people, sent, wanted, readPersonEvents)
     : wanted;
   const isChatStyle = want.ref.startsWith("chat:");
   const prompt = isChatStyle ? CHAT_STYLE_PROMPT : COMMUNICATION_STYLE_PROMPT;
@@ -313,7 +313,7 @@ export async function makeCommunicationStyle(
  * fewer than `MIN_HIS_MESSAGES` of his there (the chat that passed the gate is older than their newest elsewhere), the
  * gate's own sample (`wanted`), so a reader that found writing is never left waiting on a style.
  */
-async function personSampleOf(
+async function readPersonSample(
   ref: string,
   people: Awaited<ReturnType<typeof readPeople>>,
   sent: ReadonlySet<string>,

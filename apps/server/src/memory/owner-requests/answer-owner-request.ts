@@ -162,7 +162,7 @@ type Writer = (
   x: WriterExtras
 ) => Promise<unknown[]>;
 
-/** `person`, checked: the options that name someone need it (`person:<id>`; a typed name is read first, `typedPersonOf`). */
+/** `person`, checked: the options that name someone need it (`person:<id>`; a typed name is read first, `resolveTypedPerson`). */
 function personIn(a: OwnerAnswer) {
   const ref = PersonRef.safeParse(a.person);
   if (!ref.success) {
@@ -178,7 +178,7 @@ function personIn(a: OwnerAnswer) {
  * by his own word, his truth/ or his Contacts, and only a name no two of them share. Gives the answer with that person's
  * ref and their name, to show what was recorded; a `person:<id>`, or no person, passes as it is.
  */
-async function typedPersonOf(a: OwnerAnswer, read?: People) {
+async function resolveTypedPerson(a: OwnerAnswer, read?: People) {
   if (!a.person || PersonRef.safeParse(a.person).success) {
     return { a, recordedAs: undefined };
   }
@@ -343,7 +343,7 @@ async function thisIs(
 }
 
 /** The new matter a check offers, as it reads now: its steps (what his word is pinned to) and its goal. */
-async function newMatterOf(c: Pick<RequestForOwner, "ref">) {
+async function createNewMatter(c: Pick<RequestForOwner, "ref">) {
   const v = matterOfSteps(await readMatterBook(await readPeople(), dayNow()), [
     c.ref,
   ]);
@@ -735,7 +735,7 @@ const WRITERS: {
   },
   "new matter": {
     dismiss: async (c, a) => {
-      const { id } = await newMatterOf(c);
+      const { id } = await createNewMatter(c);
       const words = a.note?.trim();
       const done = appendMatterEvent({
         action: "dismissed",
@@ -755,7 +755,7 @@ const WRITERS: {
         );
       }
       return [
-        await x.startAgent(c, a.note ?? (await newMatterOf(c)).goal.text),
+        await x.startAgent(c, a.note ?? (await createNewMatter(c)).goal.text),
       ];
     },
   },
@@ -922,7 +922,7 @@ export async function answerRequestForOwner(
     throw notDone(`pick one of ${Object.keys(writers).join(", ")} for ${ref}.`);
   }
   const answer = async (read?: Voice) => {
-    const typed = await typedPersonOf(a, read?.people);
+    const typed = await resolveTypedPerson(a, read?.people);
     const done = await write(check, typed.a, {
       addDirectoryEntry,
       addOrganizationPerson,

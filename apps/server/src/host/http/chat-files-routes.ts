@@ -117,7 +117,7 @@ function evict(dir: string, max: number, incoming: number) {
  * `named`'s `form` from the cache, else made by `make` into a file of its own and kept (whole or not at all); none when
  * `make` failed or its output is past `ffmpegOutMax`. A file served is touched, so the least recently served goes first.
  */
-async function cachedOf(
+async function readCachedFile(
   deps: ChatFilesDeps,
   named: ChatFileNamed,
   form: string,
@@ -207,7 +207,7 @@ const VIDEO = {
 };
 
 /** The form the phone plays: as it is, an AAC m4a for other audio, an H.264 mp4 loop for other video; none else. */
-async function playableOf(
+async function preparePlayableFile(
   deps: ChatFilesDeps,
   named: ChatFileNamed,
   f: ChatFile,
@@ -226,7 +226,7 @@ async function playableOf(
     return;
   }
   const { args, ext, type } = to;
-  const made = await cachedOf(deps, named, "playable", ext, (out) =>
+  const made = await readCachedFile(deps, named, "playable", ext, (out) =>
     ffmpegCapped(deps, path, args, out)
   );
   return made ? { path: made, type } : undefined;
@@ -318,7 +318,7 @@ async function readServedChatFileForm(
     return { path, type: f.mime || "application/octet-stream" };
   }
   if (form === "thumb") {
-    const made = await cachedOf(deps, named, "thumb", "jpg", (out) =>
+    const made = await readCachedFile(deps, named, "thumb", "jpg", (out) =>
       f.mime.startsWith("video/")
         ? posterInto(path, out, deps.ffmpegMs, deps.ffmpeg)
         : deps.toJpeg(path, out, THUMB_PX)
@@ -326,11 +326,11 @@ async function readServedChatFileForm(
     return made ? { path: made, type: "image/jpeg" } : undefined;
   }
   if (form === "playable") {
-    return playableOf(deps, named, f, path);
+    return preparePlayableFile(deps, named, f, path);
   }
   const made =
     form === "lottie"
-      ? await cachedOf(deps, named, "lottie", "json", async (out) => {
+      ? await readCachedFile(deps, named, "lottie", "json", async (out) => {
           const json = await readLottie(f, path);
           return json !== undefined && (await Bun.write(out, json)) > 0;
         })

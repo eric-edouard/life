@@ -336,7 +336,7 @@ async function unlistedWhy(client: T3Client, id: string) {
  * selection is checked once more, its instance checked again by T3 first when still not listed (T3 lists none as ready
  * before its first check, and one may turn ready between two reads); nothing is picked in its place.
  */
-async function checkedSelectionOf(client: T3Client, agent: Agent) {
+async function checkSelection(client: T3Client, agent: Agent) {
   const check = () => requireT3Selection(client, agent.selection);
   try {
     return await check().catch(async () => {
@@ -580,7 +580,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
     }
     const r = await up();
     await syncLiveSettings(r);
-    const modelSelection = await checkedSelectionOf(r.client, agent);
+    const modelSelection = await checkSelection(r.client, agent);
     if (ref !== null) {
       suggestionAborts.get(ref)?.();
       await unloading.get(ref);

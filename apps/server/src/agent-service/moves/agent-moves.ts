@@ -273,7 +273,7 @@ function commitSwitch(
 }
 
 /** The matter's name, for its new agent: its `matter_id`'s, else that id. */
-async function matterNameOf(db: AgentService["db"], assignment: string) {
+async function readMatterName(db: AgentService["db"], assignment: string) {
   const matterId = assignmentOf(db, assignment)?.matter_id ?? undefined;
   if (!matterId) {
     return "moved matter";
@@ -318,7 +318,7 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
       agentService,
       m,
       a,
-      await matterNameOf(db, m.assignment_id)
+      await readMatterName(db, m.assignment_id)
     );
   }
   // A switch keeps its agent's id and agent tool server: its old session must be seen stopped first.

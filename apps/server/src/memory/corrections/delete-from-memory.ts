@@ -201,7 +201,7 @@ export async function collectShownDerived(
  * list of the units they read, so this is who a unit could have reached: hiding one too many costs a redo, hiding one
  * too few shows words he deleted.
  */
-async function readShownDerivedOf(
+async function readShownDerived(
   units: readonly Unit[],
   addOnShownDerivedOf: ShownDerivedReader
 ) {
@@ -320,7 +320,7 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   };
   // Only reached units contribute to derived reads.
   const reaches = dependentsOf([...asked], layers);
-  const shown = await readShownDerivedOf(
+  const shown = await readShownDerived(
     units.filter((u) => reaches.units.includes(u.id)),
     host.addOnShownDerivedOf
   );

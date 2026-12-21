@@ -115,7 +115,7 @@ export function pageProcessor(
 
   // A piece's runs placed again (its pages play from its start as their stamps say) and their
   // packets, read once a pass.
-  async function runsOf(piece: PieceRow, loaded: Loaded) {
+  async function readPieceRuns(piece: PieceRow, loaded: Loaded) {
     const key = `${piece.sourceId}/${piece.firstPage}`;
     const known = loaded.get(key);
     if (known) {
@@ -175,13 +175,16 @@ export function pageProcessor(
     const head = firstPieceFrom(db, sourceId, cursor, end);
     const from =
       head &&
-      (await runsOf(head, loaded)).runs.find((r) => r.page >= cursor)?.start;
+      (await readPieceRuns(head, loaded)).runs.find((r) => r.page >= cursor)
+        ?.start;
     if (from === undefined || from >= end) {
       return null;
     }
     const until = Math.min(from + span, end);
     const window = piecesFrom(db, sourceId, cursor, until);
-    const loadedRuns = await Promise.all(window.map((p) => runsOf(p, loaded)));
+    const loadedRuns = await Promise.all(
+      window.map((p) => readPieceRuns(p, loaded))
+    );
     const all = loadedRuns.flatMap((l) => l.runs);
     // Whole pages only: one still playing at the window's end waits for a wider window.
     const open = new Set(

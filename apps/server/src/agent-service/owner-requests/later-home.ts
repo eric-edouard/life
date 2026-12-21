@@ -26,7 +26,7 @@ const HOME_WITHIN_M = 150;
  * text, with no point to compare stays with), so last night's place stands for home and a hotel is "home" while he
  * travels; his home's point once his directory carries one.
  */
-async function homeOf(now: Date) {
+async function readLaterHome(now: Date) {
   const zone = zoneNow();
   const { day } = wall(now.toISOString(), zone);
   const today = dayStart(day, zone, "04:00");
@@ -54,7 +54,7 @@ export async function recordArrivalHome(now: Date) {
     return;
   }
   try {
-    const home = await homeOf(now);
+    const home = await readLaterHome(now);
     const last = home
       ? (await visits({ from: since }))
           .filter((s) => distanceM(s, home) <= HOME_WITHIN_M)

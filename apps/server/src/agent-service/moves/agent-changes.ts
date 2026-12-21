@@ -350,7 +350,7 @@ function apply(
 }
 
 /** Selects the active registered agent profile for a matter by step needs (owner's explicit pick wins). */
-async function readTakerOf(db: AgentService["db"]) {
+async function readTaker(db: AgentService["db"]) {
   const people = await readPeople();
   const book = await readMatterBook(people, dayNow());
   const byId = new Map(book.map((v) => [v.id, v]));
@@ -365,7 +365,7 @@ async function readTakerOf(db: AgentService["db"]) {
 }
 
 /** The open matter some refs find, the book read once. */
-async function readMatterIdOf() {
+async function readMatterId() {
   const find = matterFinderOf(
     (await readMatterBook(await readPeople(), dayNow())).filter(
       isAwaitingHisWord
@@ -381,7 +381,7 @@ const isBeforeRestart = (at: string): boolean => {
 
 /**
  * What a change does before its transaction (a process, a book): a start on a matter, the agent that takes it
- * (`readTakerOf`); else whether the runtime it names answers.
+ * (`readTaker`); else whether the runtime it names answers.
  */
 async function prepareAgentChange(
   agentService: AgentService,
@@ -400,7 +400,7 @@ async function prepareAgentChange(
       steps !== undefined &&
       steps.length > 0 &&
       (matter === undefined || matter === "")
-        ? await readMatterIdOf()
+        ? await readMatterId()
         : undefined;
     return {
       blocked:
@@ -415,7 +415,7 @@ async function prepareAgentChange(
   }
   if (c.data.matter !== undefined && c.data.matter !== "") {
     return {
-      taker: (await readTakerOf(agentService.db))(
+      taker: (await readTaker(agentService.db))(
         c.data.steps ?? [],
         c.data.matter,
         c.data.agent

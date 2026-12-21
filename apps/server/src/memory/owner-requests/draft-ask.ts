@@ -200,7 +200,7 @@ function oneToOneNameOf(
 }
 
 /** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
-async function chatOf(
+async function resolveDraftChat(
   draft: MessageDraft,
   s: Sending,
   send: SendPath,
@@ -251,7 +251,7 @@ async function chatOf(
 }
 
 /**
- * Where a draft goes and the message it answers: a chat's (`chatOf`), or a mail's, which has no chat (`to` is
+ * Where a draft goes and the message it answers: a chat's (`resolveDraftChat`), or a mail's, which has no chat (`to` is
  * addresses) and reads the source only for the message a reply quotes. `there` are the events a mention may name.
  */
 async function readWhere(
@@ -270,7 +270,7 @@ async function readWhere(
           : [],
         name: draft.to,
       }
-    : await chatOf(draft, s, send, now, people);
+    : await resolveDraftChat(draft, s, send, now, people);
   const there = mail ? events : events.filter((e) => e.chat === chat);
   const found = there.find((e) => e.id === draft.onMessage);
   if (draft.onMessage && !found) {
@@ -323,7 +323,7 @@ async function readWhere(
 }
 
 /**
- * A blocked send path as `chatOf` reads it for a draft he copies: every chat the archive read holds, the last one
+ * A blocked send path as `resolveDraftChat` reads it for a draft he copies: every chat the archive read holds, the last one
  * first seen when it holds several (ponytail: first-seen order, not latest written; it only picks the chat his card
  * opens, never one Life sends into), and no chat opened.
  */

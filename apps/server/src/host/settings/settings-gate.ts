@@ -164,7 +164,7 @@ async function readVoiceSettings(): Promise<
 }
 
 /** `defs`' values now, as he reads them; a voice setting's is `null` while the voice server doesn't answer. */
-async function valuesNowOf(
+async function readValuesNow(
   defs: readonly SettingDefinition[],
   current: Settings = settings(),
   reason = autoAddReason(defs) ?? null
@@ -332,7 +332,7 @@ export async function changeSettingOf(
   }
   const current = settings();
   const checked = withPhotosStartOf(changes, current).map(checkedOf);
-  const before = await valuesNowOf(
+  const before = await readValuesNow(
     checked.map(({ def }) => def),
     current
   );
@@ -430,7 +430,7 @@ export async function changeSettingOf(
         setAutoAdd(Boolean(value ?? def.default), allowedBy)
       )
   );
-  const after = await valuesNowOf(
+  const after = await readValuesNow(
     checked.map(({ def }) => def),
     saved
   );
@@ -603,7 +603,7 @@ export async function readSettingsView(
   const current = settings();
   const reason = autoAddReason(defs) ?? null;
   const [values, statuses, openRouterOverlay] = await Promise.all([
-    valuesNowOf(defs, current, reason),
+    readValuesNow(defs, current, reason),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
     readOpenRouterOverlay(defs, current),
   ]);

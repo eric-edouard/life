@@ -300,7 +300,7 @@ function readClosed(store: Store, from: string, to: string): Closed[] {
 type WordsRead = Map<string, { text: string; turn: string }[]>;
 
 /** The words of `c`, from the cache or the voice server, with what is hidden from its reader once they are read applied again (`deletedWordsOf`). */
-async function wordsOf(
+async function readChannelWords(
   c: Closed,
   readWords: typeof transcripts,
   wordsRead: WordsRead,
@@ -410,7 +410,7 @@ export const voiceChannelOf = (
       const events: ChannelEvent[] = [];
       for (const c of closed) {
         const e = await readRecordedChannelEvent(c, people, texted, (x) =>
-          wordsOf(x, readWords, wordsRead, hiddenOf)
+          readChannelWords(x, readWords, wordsRead, hiddenOf)
         );
         events.push(e);
       }

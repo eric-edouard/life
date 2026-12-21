@@ -77,7 +77,7 @@ function sourceMessageOf(
  * it: the night's reading, and the arrival of the same id or meeting (read back to its first event, past the arrival's
  * window); null when Life holds none.
  */
-async function writtenAppointmentOf(
+async function readWrittenAppointment(
   q: { appointment?: string; pushId?: string },
   now: Date,
   readPublished: AppointmentReads["published"]
@@ -145,13 +145,13 @@ async function writtenAppointmentOf(
   };
 }
 
-/** The appointment `q` names as the sheet shows it (`writtenAppointmentOf`); null when Life holds none. */
+/** The appointment `q` names as the sheet shows it (`readWrittenAppointment`); null when Life holds none. */
 export async function readAppointmentSheet(
   q: { appointment?: string; pushId?: string },
   reads: AppointmentReads,
   now = clock()
 ) {
-  const held = await writtenAppointmentOf(q, now, reads.published);
+  const held = await readWrittenAppointment(q, now, reads.published);
   if (!held) {
     return null;
   }

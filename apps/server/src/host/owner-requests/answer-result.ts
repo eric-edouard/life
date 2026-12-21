@@ -187,7 +187,7 @@ function tapOf(d: SubmittedRequestForOwner, key?: string) {
 }
 
 /** What a tap's send did, as the app shows it: none when it sends nothing. */
-async function sendResultOf(
+async function buildSendResult(
   d: SubmittedRequestForOwner,
   tap: ReturnType<typeof tapOf>
 ) {
@@ -200,7 +200,7 @@ async function sendResultOf(
   return {
     send: draftSentOf(d.draft, tap.send),
     ...(tap.send?.kind === "send-failed" && tap.send.stopped
-      ? { stopped: await stoppedOf(d.id, tap.send.stopped) }
+      ? { stopped: await buildStoppedResult(d.id, tap.send.stopped) }
       : {}),
   };
 }
@@ -209,7 +209,7 @@ async function sendResultOf(
  * A bubble run's stop as his phone reads it: `sent` of `of` bubbles went, `why` the rest stopped, and `remainder`, the
  * card holding the unsent ones (`remainderOf`), null when the next may have gone (no retry: he reads the chat first).
  */
-async function stoppedOf(
+async function buildStoppedResult(
   ref: string,
   { of, sent, why }: NonNullable<SendFailed["stopped"]>
 ) {
@@ -311,7 +311,7 @@ async function ownerRequestResult(ref: string, key?: string) {
     doneSeen,
     kind: "agent question",
     ref,
-    ...(await sendResultOf(d, tap)),
+    ...(await buildSendResult(d, tap)),
     start: null,
   };
 }
@@ -465,7 +465,7 @@ function planOf(
 }
 
 /** Resolve the steps an option closes before planning, using the same `resolveOptionClosureOf` that populates pre-tap `closes` and `cardVersion`. */
-async function closingOf(
+async function readClosingSummary(
   d: {
     group?: RequestForOwner["group"];
     hasDraft?: boolean;
@@ -511,9 +511,9 @@ async function closingOf(
   );
 }
 
-/** What a your move card's Mark step done or Drop, or an ending card's Yes done, closes (`closingOf`). Its own function keeps `answer` under fallow's complexity limit. */
+/** What a your move card's Mark step done or Drop, or an ending card's Yes done, closes (`readClosingSummary`). Its own function keeps `answer` under fallow's complexity limit. */
 const moveClosingOf = (c: RequestForOwner, option: string | undefined) =>
-  closingOf(
+  readClosingSummary(
     {
       group: c.group,
       matter: c.matter?.id ?? (c.group === "ending" ? c.ref : undefined),
@@ -524,7 +524,7 @@ const moveClosingOf = (c: RequestForOwner, option: string | undefined) =>
   );
 
 /** Plan the send or closure and include the affected steps in the time limit. */
-async function ownerRequestActOf(
+async function resolveOwnerRequestAct(
   known: SubmittedRequestForOwner | undefined,
   a: OwnerAnswer,
   report: ToolCall["report"]
@@ -533,7 +533,7 @@ async function ownerRequestActOf(
     known?.state === "open" ? actOf(known, a.options, a.note) : undefined;
   const { closeWhole, closing, closure, matterId, problem } =
     known && act === "end"
-      ? await closingOf(
+      ? await readClosingSummary(
           {
             ...known,
             hasDraft:
@@ -663,7 +663,7 @@ async function answer(
     end,
     isDropped: requestIsDropped,
     limitMs,
-  } = await ownerRequestActOf(known, a, report);
+  } = await resolveOwnerRequestAct(known, a, report);
   const starts =
     (open.group === "new matter" || open.group === "your move") &&
     a.options[0] === "start";

@@ -45,7 +45,7 @@ import { firstTurnOf } from "./first-turns";
 
 // What a packet holds beside its own matter: the instruction an older assignment is anchored on and the resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
 
-/** A matter's record on a wake (`matterRecordOf`): its newest steps since the last turn, each step's text, and its working document, at most. */
+/** A matter's record on a wake (`readMatterRecord`): its newest steps since the last turn, each step's text, and its working document, at most. */
 const RECORD_STEPS = 8;
 const RECORD_STEP_CHARS = 200;
 
@@ -99,7 +99,7 @@ export function handStepsTo(
  * it ends unfailed); a fresh session's
  * packet holds the whole matter instead (`readAgentTurnContext`).
  */
-async function matterRecordOf(
+async function readMatterRecord(
   { db }: AgentService,
   s: AssignmentRow,
   turn: number
@@ -235,7 +235,7 @@ export async function resumedRecordOf(
     return marks.length > 0 ? marks.join("\n") : null;
   }
   return [
-    await matterRecordOf(agentService, s, turn),
+    await readMatterRecord(agentService, s, turn),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
     ...marks,
   ].join("\n");

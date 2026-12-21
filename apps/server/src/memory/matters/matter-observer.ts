@@ -122,7 +122,7 @@ const matterViewOf = (
   watch: m.watch ?? null,
 });
 
-async function matterViewsOf(
+async function readMatterViews(
   matters: readonly MatterNow[],
   readers: Pick<ObserverReaders, "openSteps">,
   roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>
@@ -160,7 +160,7 @@ async function lookUpMatters(
   }
   return {
     fresh: {},
-    payload: await matterViewsOf(hits, readers, roundNotes),
+    payload: await readMatterViews(hits, readers, roundNotes),
     request: req,
     status: "ok",
   };
@@ -183,7 +183,7 @@ function readItemsOf(input: {
 
 const roundPayloadOf = (
   items: readonly MatterBatchItem[],
-  matters: Awaited<ReturnType<typeof matterViewsOf>>,
+  matters: Awaited<ReturnType<typeof readMatterViews>>,
   openIndex: ReturnType<typeof openIndexOfMatters>,
   projects: readonly ProjectShown[],
   reads: readonly ObserverReadResult[],
@@ -213,7 +213,7 @@ async function runObserverRounds(params: {
   byId: Map<string, MatterNow>;
   items: readonly MatterBatchItem[];
   lookup: readonly MatterNow[];
-  matterViews: Awaited<ReturnType<typeof matterViewsOf>>;
+  matterViews: Awaited<ReturnType<typeof readMatterViews>>;
   openIndex: ReturnType<typeof openIndexOfMatters>;
   projects: readonly ProjectShown[];
   readInRun: Map<string, FreshRead>;
@@ -353,7 +353,7 @@ export async function observeMatter(
       instructions,
       items,
       lookup,
-      matterViews: await matterViewsOf(input.matters, readers, roundNotes),
+      matterViews: await readMatterViews(input.matters, readers, roundNotes),
       openIndex,
       projects: await readers.projects([
         ...new Set(input.matters.flatMap((m) => m.projects)),

@@ -203,7 +203,7 @@ async function pdfPages(src: string, base: string) {
 }
 
 /** What a model is shown of a file at `src`: a scanned PDF's first pages, else one JPEG (a photo, a PDF without poppler). */
-async function imagesOf(mime: string, src: string, base: string) {
+async function extractImages(mime: string, src: string, base: string) {
   const pages =
     mime === "application/pdf" && Bun.which("pdftoppm")
       ? await pdfPages(src, base)
@@ -263,7 +263,7 @@ async function prepare(
   if (layer) {
     return { text: layer };
   }
-  return await imagesOf(f.mime, src, base);
+  return await extractImages(f.mime, src, base);
 }
 
 /**

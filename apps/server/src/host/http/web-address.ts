@@ -122,7 +122,7 @@ const acmeClient = async () =>
   });
 
 /** This Mac's Let's Encrypt account, made once: the relay's CAA record names it, so only it can get the address's certificate. */
-async function accountUriOf(state: State) {
+async function readAccountUri(state: State) {
   if (state.accountUri !== undefined) {
     return state.accountUri;
   }
@@ -173,7 +173,7 @@ export async function proofRequest() {
     );
   }
   return {
-    accountUri: await accountUriOf(state),
+    accountUri: await readAccountUri(state),
     challenge: answer.challenge,
     macId: (await macLinkAddress()).mac,
   };
@@ -323,7 +323,7 @@ async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
   }
   const sentProof = state.proof;
   const answer = await askRelay({
-    accountUri: await accountUriOf(state),
+    accountUri: await readAccountUri(state),
     op: "signup",
     ...sentProof,
     name: nameToAsk(),

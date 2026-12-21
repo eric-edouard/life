@@ -70,7 +70,7 @@ const watcherStateOf = (
  * reported, the Pendant pages it still holds, and why speech may be late (`uploads`); null before any heartbeat, the
  * error when the voice server can't be read. Data only: the reader judges it.
  */
-async function phoneOf() {
+async function readPhoneStatus() {
   const live = await cached("voice-server", 30_000, () =>
     safe(readVoiceServerStatus)
   );
@@ -89,7 +89,7 @@ async function phoneOf() {
 
 export async function lifeStatus(now = clock()) {
   // Started first: a slow voice server never holds up the local reads.
-  const phone = phoneOf();
+  const phone = readPhoneStatus();
   const health = readWatcherHealth();
   const lock = processingSince();
   // Read the system's current zone even when this long-running process started in another one.

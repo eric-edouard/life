@@ -57,7 +57,7 @@ function cardOf(p: GooglePerson): Contact[] {
 }
 
 /** Every card `account`'s listing holds, each page after the one before; a failed page throws. */
-async function cardsOf(address: string, run?: GogRunner) {
+async function readContactCards(address: string, run?: GogRunner) {
   const cards: Contact[] = [];
   const asked = new Set<string>();
   let page = "";
@@ -98,7 +98,7 @@ export async function readGoogleContacts(
   const cards: Contact[] = [];
   for (const account of accounts.filter((a) => hasGrant(a, CONTACTS_SCOPE))) {
     try {
-      cards.push(...(await cardsOf(account.address, run)));
+      cards.push(...(await readContactCards(account.address, run)));
     } catch (e) {
       log("source.read", {
         ...errorOf(e),
