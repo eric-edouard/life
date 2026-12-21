@@ -257,3 +257,19 @@ export const markMainQuestionRead = (db: Database, id: string, at: string) =>
 /** Deletes `main_question` `id`. Returns number of deleted rows. */
 export const deleteMainQuestion = (db: Database, id: string) =>
   runWrite(db, "delete from main_question where id = ?", [id]).changes;
+
+/** Most recent root `thread_entry` row (`follows is null`), or null when none exists. */
+export const latestRootThreadEntryOf = (db: Database) =>
+  db
+    .query<
+      {
+        answered_at: string | null;
+        deleted_at: string | null;
+        id: number;
+        turn_id: number | null;
+      },
+      []
+    >(
+      "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null order by id desc limit 1"
+    )
+    .get();

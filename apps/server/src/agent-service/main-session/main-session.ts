@@ -43,6 +43,7 @@ import {
 import type { UnsentThreadPush } from "../store/thread-push-queue";
 import { oweThreadPush } from "../store/thread-push-queue";
 import {
+  latestRootThreadEntryOf,
   linkThreadEntryTurn,
   unlinkThreadEntryTurn,
 } from "../store/thread-writes";
@@ -530,19 +531,7 @@ async function answerNow(
           signal,
           isFresh,
           (suggestionText) => {
-            const latest = db
-              .query<
-                {
-                  answered_at: string | null;
-                  deleted_at: string | null;
-                  id: number;
-                  turn_id: number | null;
-                },
-                []
-              >(
-                "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null order by id desc limit 1"
-              )
-              .get();
+            const latest = latestRootThreadEntryOf(db);
             if (
               latest &&
               latest.deleted_at === null &&
