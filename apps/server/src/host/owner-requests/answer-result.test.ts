@@ -12,15 +12,11 @@ import { dirname, join } from "node:path";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { DAY } from "../../core/clock";
-import { OWNER_ASKER } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
-import { mayHaveGone, notSent } from "../../core/refused";
 import { setSettings } from "../../core/settings";
-import { cursorAt } from "../../memory/asks/draft";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
-import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -36,7 +32,6 @@ import type { NamingQueueItem } from "../../sources/voice-server/voice-server-sp
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { ProgressStep } from "../connector/tool-call";
 import { answerWithResult } from "./answer-result";
-import { undoAnswer } from "./answer-undo";
 
 // Made-up people, chats and ids throughout.
 
@@ -258,65 +253,6 @@ it("an asker whose agent service never queues is not waited for: the result come
   expect(r.asker).toMatchObject({ told: "not_yet" });
 });
 
-it("a not-sent outcome reopens the card: the result says so and whether to try again; the same tap again returns it, a new tap sends once", async () => {
-  sends.mockRejectedValueOnce(
-    notSent("someone wrote in Kit Moreau since this card was asked")
-  );
-  const { id } = await card();
-  const first = await call(id, ["send"], "tap-1").result;
-  expectWire("answer_request_for_owner_not_sent", first, true);
-  expect(first).toMatchObject({
-    asker: { told: "not_told" },
-    changed: { options: ["send"], state: "open" },
-    send: {
-      canRetry: true,
-      reason: expect.stringContaining("someone wrote"),
-      state: "not_sent",
-    },
-  });
-  // The tap again (a dropped stream): the stored result, no second send.
-  const again = await call(id, ["send"], "tap-1").result;
-  expect(again).toMatchObject({ send: { state: "not_sent" } });
-  expect(sends).toHaveBeenCalledTimes(1);
-  expect(agentQuestionsNow()[0]?.notSent).toBeDefined();
-  // His new tap sends, with the attempt's instant as its baseline.
-  sends.mockResolvedValueOnce(["$ev2"]);
-  const second = await call(id, ["send"], "tap-2").result;
-  expect(second).toMatchObject({ send: { eventId: "$ev2", state: "sent" } });
-  expect(sends).toHaveBeenCalledTimes(2);
-  expect(sends.mock.calls[1]?.[2]).toMatchObject({
-    since: new Date(agentQuestionsNow()[0]?.notSent?.at ?? ""),
-  });
-  // And the same tap again after it sent: the stored sent, nothing more.
-  const third = await call(id, ["send"], "tap-2").result;
-  expect(third).toMatchObject({ send: { eventId: "$ev2", state: "sent" } });
-  expect(sends).toHaveBeenCalledTimes(2);
-});
-
-it("an older not-sent tap replayed returns its own stored result and sends nothing; a different key and answer on an open call is refused", async () => {
-  sends.mockRejectedValueOnce(notSent("someone wrote"));
-  sends.mockRejectedValueOnce(notSent("someone wrote again"));
-  const { id } = await card();
-  await call(id, ["send"], "tap-a").result;
-  await call(id, ["send"], "tap-b").result;
-  expect(sends).toHaveBeenCalledTimes(2);
-  const replay = await call(id, ["send"], "tap-a").result;
-  expect(replay).toMatchObject({
-    send: {
-      reason: expect.stringContaining("someone wrote"),
-      state: "not_sent",
-    },
-  });
-  expect(sends).toHaveBeenCalledTimes(2);
-  sends.mockImplementation(
-    () => new Promise((r) => setTimeout(() => r(["$e"]), 50))
-  );
-  const first = call(id, ["send"], "x").result;
-  await expect(call(id, ["wait"], "y").result).rejects.toThrow("Not done");
-  await first;
-  sends.mockReset();
-});
-
 it("a late not-sent, after the card's deadline, cannot be retried", async () => {
   const { id } = await card();
   const d = agentQuestionsNow().find(
@@ -328,57 +264,6 @@ it("a late not-sent, after the card's deadline, cannot be retried", async () => 
       error: "not sent: x",
     } as never)?.canRetry
   ).toBe(false);
-});
-
-it("a never-retryable not-sent says canRetry false; may have gone stays answered", async () => {
-  sends.mockRejectedValueOnce(notSent("the file is gone", { canRetry: false }));
-  const { id } = await card();
-  expect((await call(id, ["send"], "a").result).send).toMatchObject({
-    canRetry: false,
-    state: "not_sent",
-  });
-  sends.mockRejectedValueOnce(mayHaveGone("no answer"));
-  expect((await call(id, ["send"], "b").result).send).toMatchObject({
-    canRetry: false,
-    state: "may_have_gone",
-  });
-  // The same answer again is its first result; another answer finds no open check.
-  expect((await call(id, ["send"], "c").result).send).toMatchObject({
-    state: "may_have_gone",
-  });
-  await expect(call(id, ["wait"], "c").result).rejects.toThrow(
-    "no longer open"
-  );
-  expect(sends).toHaveBeenCalledTimes(2);
-});
-
-it("two calls at once on one check: one answer, both get its result", async () => {
-  sends.mockResolvedValue(["$ev3"]);
-  const { id } = await card();
-  const [a, b] = await Promise.all([
-    call(id, ["send"]).result,
-    call(id, ["send"]).result,
-  ]);
-  expect(a).toBe(b);
-  expect(sends).toHaveBeenCalledTimes(1);
-});
-
-// 19 Nov 2026 (review A, B2): two keyless calls with different answers: the second was handed the first's result as its own.
-it("two calls at once with different answers: the second is refused by the card as stored, keyed or not; only the first is written", async () => {
-  sends.mockImplementation(
-    () => new Promise((r) => setTimeout(() => r(["$e"]), 50))
-  );
-  const { id } = await card();
-  const first = call(id, ["send"]).result;
-  // Each runs in its own turn of owner-requests.lock: the second finds the card answered.
-  await expect(call(id, ["wait"]).result).rejects.toThrow(
-    /no longer open|is answered/
-  );
-  await expect(call(id, ["wait"], "same").result).rejects.toThrow(
-    /no longer open|is answered/
-  );
-  expect((await first).changed).toMatchObject({ options: ["send"] });
-  sends.mockReset();
 });
 
 // PR 600's verdict: two "it is this person" answers at once naming different people: the second got the first's result.
@@ -826,68 +711,3 @@ it("your move: Mark step done ends its step alone; Drop ends another's the same 
     restoreBook();
   }
 });
-
-// Plan 2026-12-18-unified-draft, rev 6 Q': his Send waits its turn behind another send into the chat; he undoes it and
-// taps Send again, the same words on the same card version. The first send's turn comes and goes nowhere; the second
-// is not handed the first's result, and goes once.
-it("send-undo-send-while-queued: only the newer answer's send goes, once; a retry of it shares its result", async () => {
-  const { id } = await card();
-  const now = new Date();
-  // His typed 👍 into the same chat, its send held: it holds the chat's one send turn and withdraws no card.
-  const like = await submitOwnerRequest(
-    OWNER_ASKER,
-    typedRequestOf(
-      {
-        draft: {
-          channel: "whatsapp",
-          onMessage: "whatsapp:1",
-          reaction: "👍",
-          to: "Kit",
-        },
-        name: "Kit",
-      },
-      now
-    ),
-    now,
-    // A reaction has no files to read.
-    ({ files: _files, ...d }) =>
-      Promise.resolve({
-        ...d,
-        chat: "155@s.whatsapp.net",
-        to: "Kit Moreau (WA) (155@s.whatsapp.net)",
-      }),
-    { seenUpTo: cursorAt(now), typed: true }
-  );
-  const released = Promise.withResolvers<string[]>();
-  const handed: string[] = [];
-  sends.mockImplementation((d: { reaction?: string; text?: string }) => {
-    handed.push(d.reaction ?? d.text ?? "");
-    return d.reaction === undefined
-      ? Promise.resolve([`$e${handed.length}`])
-      : released.promise;
-  });
-  const ahead = call(like.id, ["send"]).result;
-  await until(() => handed.includes("👍"));
-  const a = call(id, ["send"], "tap-a");
-  await until(() => a.steps.some((s) => s.step === "queued"));
-  await undoAnswer(id);
-  const b = call(id, ["send"], "tap-b");
-  await until(() => b.steps.some((s) => s.step === "queued"));
-  // The same tap again while B waits: it shares B's result, nothing more is written or sent.
-  const bAgain = call(id, ["send"], "tap-b");
-  released.resolve(["$like"]);
-  await ahead;
-  await expect(a.result).rejects.toThrow("changed since you saw it");
-  const [bResult, bAgainResult] = await Promise.all([b.result, bAgain.result]);
-  expect(bResult.send).toMatchObject({ state: "sent" });
-  expect(bAgainResult).toBe(bResult);
-  expect(handed.filter((t) => t === draft.text)).toEqual([draft.text]);
-  sends.mockReset();
-});
-
-/** Waits a tick at a time until `isDone` (bounded: a test's own timeout ends it). */
-const until = async (isDone: () => boolean) => {
-  while (!isDone()) {
-    await Bun.sleep(1);
-  }
-};

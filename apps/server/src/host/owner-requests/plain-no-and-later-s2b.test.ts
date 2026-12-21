@@ -103,7 +103,7 @@ const readInboxCards = async () => {
   return "requestsForOwner" in res ? res.requestsForOwner : [];
 };
 
-test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone (never by id), role no-reply for Life's No reply needed (even minted no-reply-2), and lets put-off win over plainNo", async () => {
+test("S2b follow-up: wire never sets plainNo by id alone on draft cards", async () => {
   const draft = {
     channel: "whatsapp" as const,
     chat: "whatsapp:33600000001@s.whatsapp.net",
@@ -132,6 +132,31 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone (never 
       ],
     });
   }
+
+  const cards = await readInboxCards();
+
+  for (const [index, plainId] of plainNoIds.entries()) {
+    const id = `dec_2bf0000000${String(index).padStart(2, "0")}`;
+    const card = cards.find((c) => c.ref === id);
+    expect(card).toBeDefined();
+    const byId = new Map(card?.options.map((o) => [o.id, o]));
+    expect(byId.get("send")?.plainNo).toBeUndefined();
+    // An id alone never makes a plain no: "cancel" or "stop" may be an act ("Cancel it").
+    expect(byId.get(plainId)?.plainNo).toBeUndefined();
+    expect(byId.get("take-over")?.plainNo).toBeUndefined();
+    expect(byId.get("take-over")?.role).toBe("take-over");
+    expect(byId.get("no-reply")?.plainNo).toBeUndefined();
+    expect(byId.get("no-reply")?.role).toBe("no-reply");
+  }
+});
+
+test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone, role no-reply for Life's No reply needed (even minted no-reply-2), and lets put-off win over plainNo", async () => {
+  const draft = {
+    channel: "whatsapp" as const,
+    chat: "whatsapp:33600000001@s.whatsapp.net",
+    text: "On my way.",
+    to: "Clara",
+  };
   // Draft card whose plain-no option uses an arbitrary id with icon "no".
   seedCard({
     draft,
@@ -179,20 +204,6 @@ test("S2b follow-up: wire sets plainNo for asker plain-nos by icon alone (never 
   });
 
   const cards = await readInboxCards();
-
-  for (const [index, plainId] of plainNoIds.entries()) {
-    const id = `dec_2bf0000000${String(index).padStart(2, "0")}`;
-    const card = cards.find((c) => c.ref === id);
-    expect(card).toBeDefined();
-    const byId = new Map(card?.options.map((o) => [o.id, o]));
-    expect(byId.get("send")?.plainNo).toBeUndefined();
-    // An id alone never makes a plain no: "cancel" or "stop" may be an act ("Cancel it").
-    expect(byId.get(plainId)?.plainNo).toBeUndefined();
-    expect(byId.get("take-over")?.plainNo).toBeUndefined();
-    expect(byId.get("take-over")?.role).toBe("take-over");
-    expect(byId.get("no-reply")?.plainNo).toBeUndefined();
-    expect(byId.get("no-reply")?.role).toBe("no-reply");
-  }
 
   const iconNoCard = cards.find((c) => c.ref === "dec_2bf000000090");
   expect(

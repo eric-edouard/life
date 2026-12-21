@@ -3827,17 +3827,11 @@
     }
   },
   "apps/server/src/host/owner-requests/answer-result.test.ts": {
-    "no-promise-executor-return": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 2
-    },
     "typescript/no-unsafe-call": {
-      "count": 17
+      "count": 4
     },
     "typescript/no-unsafe-member-access": {
-      "count": 18
+      "count": 4
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 11
@@ -3846,7 +3840,7 @@
       "count": 3
     },
     "typescript/strict-void-return": {
-      "count": 3
+      "count": 1
     }
   },
   "apps/server/src/host/owner-requests/answer-result.ts": {
