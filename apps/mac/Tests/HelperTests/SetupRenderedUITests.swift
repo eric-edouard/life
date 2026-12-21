@@ -499,6 +499,8 @@ internal struct SetupRenderedUITests {
 
         let visible: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(visible.contains("Downloading semantic search"))
+        // Voice imports stay available even on a Mac with no WhatsApp link.
+        #expect(visible.contains("Imports"))
         #expect(RenderedSetupHarness.findButton(named: "Open Full Disk Access", in: hosting) != nil)
         #expect(RenderedSetupHarness.findButton(named: "Show Life in Finder", in: hosting) != nil)
 
