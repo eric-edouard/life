@@ -44,3 +44,16 @@ test("signInWithChrome rejects an unsigned substitute before spawning", async ()
   ).rejects.toThrow("Chrome failed publisher verification");
   expect(await Bun.file(marker).exists()).toBe(false);
 });
+
+test("signInWithChrome stops before launching Chrome if aborted during verification", async () => {
+  const controller = new AbortController();
+  await expect(
+    signInWithChrome({ url: "https://example.com/login" }, controller.signal, {
+      chromePath: "/nonexistent/chrome",
+      verify: async () => {
+        await Promise.resolve();
+        controller.abort(new Error("cancelled"));
+      },
+    })
+  ).rejects.toThrow("cancelled");
+});

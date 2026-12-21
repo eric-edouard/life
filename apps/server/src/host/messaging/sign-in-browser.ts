@@ -168,6 +168,7 @@ export async function signInWithChrome(
     throw new Error("Chrome is not installed on this computer");
   }
   await (options.verify ?? verifyChrome)(chromePath);
+  signal.throwIfAborted();
   const profile = mkdtempSync(join(tmpdir(), "life-signin-"));
   const chrome = Bun.spawn(
     [
