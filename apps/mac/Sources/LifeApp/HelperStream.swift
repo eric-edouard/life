@@ -122,12 +122,6 @@ internal enum HelperStream {
 
     private static func makePipe() throws -> PipePair {
         var descriptors: [Int32] = [-1, -1]
-        if #available(macOS 27.0, *) {
-            guard pipe2(&descriptors, O_CLOEXEC) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-            return (descriptors[0], descriptors[1])
-        }
         guard pipe(&descriptors) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
