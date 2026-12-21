@@ -15,6 +15,7 @@ import {
   settings,
   VoiceTranscriber,
 } from "../../core/settings";
+import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import {
   readAreaIds,
   readMeSync,
@@ -755,6 +756,11 @@ export async function readSettingsView(
       pairedApps: readPairedApps(),
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
+    ...(includes("sources") &&
+      hiddenSourcesLineOf() !== undefined && {
+        hiddenFromMemory: hiddenSourcesLineOf(),
+      }),
     // What never sleep is doing now (Your Mac / Your PC's live line).
     ...(includes("host") && { hostPower: await readPower() }),
     sections: SETTING_SECTIONS.filter(

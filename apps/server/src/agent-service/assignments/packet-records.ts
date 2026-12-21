@@ -18,6 +18,7 @@ import {
   isGone,
   isObservationDeleted,
 } from "../../memory/corrections/deletions";
+import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readObservationsForRefs } from "../../memory/index/memory-reads";
 import { instructionsNow } from "../../memory/ledger/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
@@ -231,12 +232,16 @@ export async function resumedRecordOf(
 ): Promise<string | null> {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
   const marks = marksLinesOf(agentService.db, s, turn);
+  const hidden = hiddenSourcesLinesOf();
   if (isOwn) {
-    return marks.length > 0 ? marks.join("\n") : null;
+    return marks.length + hidden.length > 0
+      ? [...hidden, ...marks].join("\n")
+      : null;
   }
   return [
     await readMatterRecord(agentService, s, turn),
     ...(prevTurns.length > 0 ? [] : [firstTurnOf(s).trim()]),
+    ...hidden,
     ...marks,
   ].join("\n");
 }
@@ -344,6 +349,12 @@ const earlierCardsOf = (
     : [];
 };
 
+/** The sources he hid from memory, as a fact the agent weighs (`hiddenSourcesLineOf`); none while nothing is hidden. */
+export const hiddenSourcesLinesOf = (): string[] => {
+  const line = hiddenSourcesLineOf();
+  return line === undefined ? [] : [`## Hidden from memory\n${line}`];
+};
+
 /** A packet's card-related records from one snapshot, owned here alongside their readers. */
 export const readPacketRecords = (
   db: AgentService["db"],
@@ -351,12 +362,14 @@ export const readPacketRecords = (
   { turn }: { turn?: number } = {}
 ): {
   earlier: string[];
+  hidden: string[];
   marks: string[];
   pending: ReturnType<typeof pendingOwnerRequestsOf>;
 } => {
   const cards = visibleCardsOf(agentQuestionsNow());
   return {
     earlier: earlierCardsOf(db, s, cards),
+    hidden: hiddenSourcesLinesOf(),
     marks: marksLinesOf(db, s, turn, cards),
     pending: pendingOwnerRequestsOf(db, s, cards),
   };

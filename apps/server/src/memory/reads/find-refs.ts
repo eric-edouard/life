@@ -11,7 +11,10 @@ import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
+import { isSourceHidden } from "../corrections/hidden-sources";
 import { readEpisode } from "../episodes/person-episodes";
+import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
+import { visibleMatterBookOf } from "../matters/matter-hidden-sources";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
 import {
@@ -155,7 +158,9 @@ export function findChat(
 /** A unit by its id. */
 export async function findUnit(id: string) {
   const unit = await readUnit(id);
-  return unit ? hit({ kind: "unit", unit }) : miss(`no unit ${id}`);
+  return unit && !isSourceHidden(unit.source)
+    ? hit({ kind: "unit", unit })
+    : miss(`no unit ${id}`);
 }
 
 /** A turn of the voice server's store, where it is in its conversation. */
@@ -284,7 +289,8 @@ function findFile(ref: string) {
 
 /** An episode as it stands (`episodesNow`): none once he deleted or hid it. */
 async function findEpisode(id: string) {
-  const episode = await readEpisode(id);
+  const read = await readEpisode(id);
+  const [episode] = read ? withoutHiddenEpisodes([read]) : [];
   return episode ? hit({ episode, kind: "episode" }) : miss(`no episode ${id}`);
 }
 
@@ -312,7 +318,7 @@ async function findConversation(id: string, open = openStore) {
 
 /** A matter's thread, by its matter's id or a step's (`matterOfSteps`, as `read_matter` finds it). */
 async function findThread(id: string, reads: SharedReads) {
-  const matter = matterOfSteps(await reads.book(), [id]);
+  const matter = matterOfSteps(visibleMatterBookOf(await reads.book()), [id]);
   return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
 }
 
@@ -365,7 +371,7 @@ async function findMatterOrObservation(
   kind: "matter" | "observation",
   reads: SharedReads
 ) {
-  const book = await reads.book();
+  const book = visibleMatterBookOf(await reads.book());
   const matter =
     book.find((m) => m.id === id) ??
     (kind === "matter" && !id.startsWith("matter_")
@@ -375,7 +381,7 @@ async function findMatterOrObservation(
     return matter ? hit({ kind: "matter", matter }) : miss(`no matter ${id}`);
   }
   const observation = findIndexedObservation(id);
-  return observation
+  return observation && !isSourceHidden(observation.channel ?? undefined)
     ? hit({
         kind: "observation",
         observation: {

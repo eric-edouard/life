@@ -148,6 +148,15 @@ No model call, no write and no restart, either way. Episodes and extraction keep
 - The digest stays the same while a source is hidden.
 - The gate.
 
+### Built (21 Dec): where the code differed
+
+- Builders stay raw: filtering their prompt while keeping the digest would leave a summary rebuilt while hidden
+  without the source after Show (same digest, no rebuild), so undo would not be exact. The stated limit holds.
+- `readVoiceUnitsForPeople` feeds only the personas builder's digest: left raw.
+- Matters filter at the read doors (`visibleMatterBookOf`), not in the index fold the writers share; the matter rows'
+  cache key holds the hidden list instead of the index stamp, so a toggle never rebuilds the index.
+- Chat reads (`read_chat_history`, titled chats) stay archive reads, like Messaging.
+
 ## Part 4: Unlock from iPhone (U01)
 
 From the Mac Unlock thread's approved design (`docs/design/2026-12-17-mac-unlock/`, branch

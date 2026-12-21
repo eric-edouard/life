@@ -12,6 +12,7 @@ import { chatGroups } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedEventsOf, isGone } from "../corrections/deletions";
+import { hiddenSourcesNow } from "../corrections/hidden-sources";
 import { normalize } from "../identity/unit-names";
 import { parseRef, parseThreadEntryRef } from "../refs/refs";
 import { CORRECTIONS, PASSAGES } from "../store/memory-paths";
@@ -76,7 +77,13 @@ export interface Passage {
 }
 type Stored = Omit<Passage, "events"> & { events: string };
 
-export function readPassageFilter(range: DayRange, mail?: boolean) {
+/** The passages of `range` (`mail`: mail's alone, or none of it) from the enabled sources but `hidden`: memory's reads
+ * pass the sources he hid (`hiddenSourcesNow`); the writer's read is raw. */
+export function readPassageFilter(
+  range: DayRange,
+  mail?: boolean,
+  hidden: readonly string[] = []
+) {
   const ranges = dayRanges(range.from, range.to);
   const bounded =
     (range.from !== undefined && range.from !== "") ||
@@ -89,7 +96,8 @@ export function readPassageFilter(range: DayRange, mail?: boolean) {
     : "";
   const sources = enabledSources()
     .filter((s) => mail === undefined || (s.kind === "mail") === mail)
-    .map((s) => s.name);
+    .map((s) => s.name)
+    .filter((s) => !hidden.includes(s));
   return {
     args: [
       JSON.stringify(ranges.map(({ from, to }) => [from ?? "", to])),
@@ -454,7 +462,7 @@ export function readPassageCandidates(
     };
   }
   const db = openReadOnly(path);
-  const f = readPassageFilter(range, mail);
+  const f = readPassageFilter(range, mail, hiddenSourcesNow());
   const terms = normalize(words).split(" ").filter(Boolean);
   const ftsQuery =
     terms.length > 0 && hasPassageFts(db) ? passageFtsQueryOf(terms) : null;
@@ -520,7 +528,7 @@ export function readPassages(
     return [];
   }
   const db = openReadOnly(path);
-  const f = readPassageFilter(range, mail);
+  const f = readPassageFilter(range, mail, hiddenSourcesNow());
   const d = deletionsNow();
   const hasDeletions = d.refs.size > 0 || d.cuts.size > 0;
   let rows: Passage[];

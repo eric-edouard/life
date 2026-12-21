@@ -47,4 +47,7 @@ test("capture-registry-rejects-unregistered-or-duplicate: the live registry and 
       choices.map((c) => String(c.value))
     )
   ).toEqual([]);
+  const hidden =
+    ROWS.find((r) => r.key === "memory.hiddenSources")?.choices ?? [];
+  expect(hidden).toEqual(choices);
 });

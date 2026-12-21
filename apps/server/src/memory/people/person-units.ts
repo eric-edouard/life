@@ -2,6 +2,7 @@ import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import { isSourceHidden } from "../corrections/hidden-sources";
 import { OWNER } from "../identity/read-truth";
 import { readIndex } from "../store/read-index";
 import { readUnitDays } from "../units/read-units";
@@ -53,7 +54,9 @@ export const readPersonUnits = (
       .all(
         JSON.stringify(refs),
         JSON.stringify(
-          SOURCES.filter((s) => o.kinds.includes(s.kind)).map((s) => s.name)
+          SOURCES.filter(
+            (s) => o.kinds.includes(s.kind) && !isSourceHidden(s.name)
+          ).map((s) => s.name)
         ),
         o.before ?? null,
         o.count

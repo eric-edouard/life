@@ -8,6 +8,7 @@ import { KEEP_AT } from "../../records/unit";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isDeleted, isGone } from "../corrections/deletions";
+import { visibleSourceSqlOf } from "../corrections/hidden-sources";
 import { OWNER } from "../identity/read-truth";
 import { episodeText } from "../pages/doubts";
 import {
@@ -102,12 +103,13 @@ export function latest(
   limit = LIMIT
 ) {
   const deleted = deletionsNow();
+  const visible = visibleSourceSqlOf("o.channel");
   const rows = db
-    .query<IndexRow, [string]>(
+    .query<IndexRow, [string, string]>(
       `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
-       order by o.date desc, o.at desc`
+       and ${visible.sql} order by o.date desc, o.at desc`
     )
-    .all(value)
+    .all(value, ...visible.args)
     .filter((r) => !isDeleted(r, deleted));
   return limit < 0 ? rows : rows.slice(0, limit);
 }

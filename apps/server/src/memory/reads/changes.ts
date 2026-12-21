@@ -31,6 +31,7 @@ import {
   isObservationDeleted,
   NO_DELETIONS,
 } from "../corrections/deletions";
+import { isSourceHidden } from "../corrections/hidden-sources";
 import {
   hides,
   hiding,
@@ -469,7 +470,7 @@ function itemOf(
     };
   }
   const o = Observation.parse(raw);
-  if (isCitedOnlyByFrozen(o, ctx)) {
+  if (isCitedOnlyByFrozen(o, ctx) || isSourceHidden(o.source.channel)) {
     return null;
   }
   const status = observationStatusOf(o, ctx);
@@ -745,6 +746,11 @@ export async function readObservation(id: string) {
   }
   if (observationStatusOf(o, ctx).state === "deleted") {
     throw new Error(`observation ${id} was deleted`);
+  }
+  if (isSourceHidden(o.source.channel)) {
+    throw new Error(
+      `observation ${id} is hidden: the owner hid ${o.source.channel} from memory`
+    );
   }
   const people = await readPeople();
   const unit = await readUnit(o.unit);

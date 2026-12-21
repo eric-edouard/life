@@ -86,6 +86,7 @@ when no agent default was set. Combined setup uses Claude for agents. OpenRouter
 Life checks the primary T3 instance, subscription type, absence of custom endpoints and a single authenticated account
 of that driver before sending a setup-selected turn. No login material is copied. Choose a specific account and model
 in Settings › Agents › Agents run on, or turn off Run agents there. Changing memory settings alone grants nothing.
+Hiding a source from memory (`memory.hiddenSources`) only leaves it out of memory's reads, for him and his agents alike: Life still reads and archives it, its model calls still see it, and the archive's reads (`search_chat_messages`, Messaging) still reach it, with agents told it is hidden.
 
 On his instruction of 20 Dec 2026, the main session alone can use `request_host_update` for his explicit request.
 It must quote his current ask or steer. A local timestamp requests one native check within a minute. It grants no

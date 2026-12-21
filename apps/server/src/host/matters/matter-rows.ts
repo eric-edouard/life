@@ -1,4 +1,5 @@
 import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
+import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { needsYouOf, openMatters } from "../../memory/matters/matter-list";
 import { requestsOnMatterOf } from "../../memory/owner-requests/owner-request-model";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
@@ -91,7 +92,8 @@ async function readRowsAndRequestsNow(
     forMatters: isCountingMatters,
   });
   const keptFor = `${generation}:${key}`;
-  const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
+  // What he hides from memory changes the rows (`visibleMatterBookOf`), so it is part of their key.
+  const rest = JSON.stringify([q, agentOf?.stamp ?? null, hiddenSourcesNow()]);
   if (kept?.keptFor !== keptFor) {
     kept = { keptFor, rows: new Map() };
   }
