@@ -398,7 +398,7 @@ export const hear = async (
     first.who !== "other" &&
     previous.who !== "other" &&
     LEADING_NAME.test(first.text) &&
-    Date.parse(first.at) - Date.parse(previous.end) <= GAP_MS
+    Date.parse(first.at) - Date.parse(previous.end) <= ASK_JOIN_GAP_MS
   ) {
     const source = all[firstAtFrom - 1];
     if (source && !words.has(source.jobId)) {
