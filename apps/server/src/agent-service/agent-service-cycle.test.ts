@@ -22,6 +22,7 @@ import {
 } from "../core/settings";
 import { crashCard, TICK_STEP } from "../host/status/crash-card";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
+import { LEDGER } from "../memory/store/memory-paths";
 import { scriptedWatch } from "../test-data/file-trigger-test-watch";
 import {
   runPhases,
@@ -96,6 +97,51 @@ test("a file that is none of its inputs ticks nothing", async () => {
   watch.hear("units.jsonl");
   expect(timer).not.toHaveBeenCalled();
   expect(ticks).toEqual([true]);
+});
+
+test("agent-service-ask-mid-tick: his spoken ask written while a long tick runs is taken in at once, not after that tick", async () => {
+  const watch = scriptedWatch();
+  const dir = mkdtempSync(join(tmpdir(), "agent-service-asks-"));
+  let ticks = 0;
+  const firstEnded = Promise.withResolvers<void>();
+  const longTick = Promise.withResolvers<void>();
+  const intake = Promise.withResolvers<void>();
+  let intakes = 0;
+  stops.push(
+    tickOnWrites(
+      () => {
+        ticks += 1;
+        if (ticks === 1) {
+          firstEnded.resolve();
+          return Promise.resolve();
+        }
+        return longTick.promise;
+      },
+      { poll: MIN, settle: 0, tick: MIN },
+      dir,
+      () => 0,
+      () => {
+        intakes += 1;
+        intake.resolve();
+        return Promise.resolve();
+      }
+    )
+  );
+  await firstEnded.promise;
+  await Bun.sleep(1);
+  // Idle: a ledger write is the tick's own, no lone intake.
+  appendFileSync(join(dir, basename(LEDGER)), "{}\n");
+  watch.hear(basename(LEDGER));
+  await Bun.sleep(20);
+  expect(ticks).toBe(2);
+  expect(intakes).toBe(0);
+  // That tick is long: the next ask goes in during it.
+  appendFileSync(join(dir, basename(LEDGER)), "{}\n");
+  watch.hear(basename(LEDGER));
+  await intake.promise;
+  expect(intakes).toBe(1);
+  expect(ticks).toBe(2);
+  longTick.resolve();
 });
 
 test("agent-service-poll-clock-after-input: the messages' poll is due by time since the last poll, whatever woke the tick", async () => {

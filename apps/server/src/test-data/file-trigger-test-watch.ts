@@ -3,25 +3,36 @@ import { spyOn } from "bun:test";
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 
-/** A watch the test speaks for: `hear()` is the event a real watch sends for the file; `fail()` its error. */
+/** A watch the test speaks for: `hear()` is the event a real watch sends for the file, to every watch armed; `fail()` the latest's error. */
 export function scriptedWatch() {
-  let listener: ((kind: string, file: string) => void) | undefined;
+  const listeners: ((kind: string, file: string) => void)[] = [];
   let latest: EventEmitter | undefined;
   let armed = 0;
   const watch = spyOn(fs, "watch").mockImplementation(((
     _: string,
-    heard: typeof listener
+    heard: (typeof listeners)[number]
   ) => {
-    listener = heard;
+    listeners.push(heard);
     armed += 1;
-    latest = Object.assign(new EventEmitter(), { close: () => undefined });
+    latest = Object.assign(new EventEmitter(), {
+      close: () => {
+        const at = listeners.indexOf(heard);
+        if (at !== -1) {
+          listeners.splice(at, 1);
+        }
+      },
+    });
     return latest;
   }) as never);
   return {
     /** How many watches the trigger armed. */
     armed: () => armed,
     fail: () => latest?.emit("error", new Error("made-up")),
-    hear: (file = "lines.jsonl") => listener?.("change", file),
+    hear: (file = "lines.jsonl") => {
+      for (const heard of listeners) {
+        heard("change", file);
+      }
+    },
     restore: (): void => {
       watch.mockRestore();
     },

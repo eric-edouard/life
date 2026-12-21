@@ -17,7 +17,7 @@ import { AGENT_TOOL_PORT } from "../host/connector/connector-http";
 import { localKey } from "../host/connector/local-key";
 import { convertInstructionsAtStart } from "../memory/ledger/convert-instructions-v2";
 import { dayNow } from "../memory/time/zone-store";
-import { tickIfOn, tickOnWrites } from "./agent-service-cycle";
+import { intakeIfOn, tickIfOn, tickOnWrites } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { startAgentToolServer } from "./registered-agent-tools/agent-tool-server";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
@@ -77,18 +77,26 @@ export async function runAgentService(): Promise<number> {
     }
   }, MIN);
   // A tick that throws (a guard step, `runSteps`) crashes the helper; the supervisor starts it again.
-  tickOnWrites((isPollDue) => {
-    since = performance.now();
-    return tickIfOn(d, isPollDue).catch((error: unknown) => {
-      console.error(`${clock().toISOString()} agent service: ${String(error)}`);
-      log("run.error", {
-        ...errorOf(error),
-        command: "agent-service",
-        step: "crash",
+  tickOnWrites(
+    (isPollDue) => {
+      since = performance.now();
+      return tickIfOn(d, isPollDue).catch((error: unknown) => {
+        console.error(
+          `${clock().toISOString()} agent service: ${String(error)}`
+        );
+        log("run.error", {
+          ...errorOf(error),
+          command: "agent-service",
+          step: "crash",
+        });
+        process.exit(1);
       });
-      process.exit(1);
-    });
-  });
+    },
+    undefined,
+    undefined,
+    undefined,
+    () => intakeIfOn(d)
+  );
   return await new Promise<number>(() => undefined);
 }
 

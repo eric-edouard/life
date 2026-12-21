@@ -73,16 +73,29 @@ export const EVERY = { poll: 30 * SECOND, settle: 50, tick: 5 * SECOND };
  * The agent service's ticks (a trigger, `onFileChange`): one when a write to one of its inputs settles (his answer, an ask, a
  * correction…, by any process), one every 5 s anyway (the fallback, counting what the trigger missed), one at start;
  * never two at once. `isPollDue` once 30 s passed since the last poll tick, whatever woke it (monotonic time, `now`).
- * Returns its stop.
+ * A ledger write heard while a tick runs (a poll tick can take seconds) runs `intakeOnce` at once, so his spoken ask
+ * never waits for the rest of that tick; once no tick runs, the tick's own trigger takes it. Returns its stop.
  */
 export function tickOnWrites(
   tickOnce: (isPollDue: boolean) => Promise<void>,
   every = EVERY,
   dir = MEMORY,
-  now = () => performance.now()
+  now = () => performance.now(),
+  intakeOnce: () => Promise<void> = () => Promise.resolve()
 ) {
   let lastPoll = Number.NEGATIVE_INFINITY;
-  return onFileChange({
+  // The intake runs alone only after the first tick ended (after its stand-up), and only while another tick runs.
+  let hasTicked = false;
+  let ticking = false;
+  const stopIntake = onFileChange({
+    debounceMs: every.settle,
+    dir,
+    fallbackMs: every.tick,
+    job: "agent-service.asks",
+    named: (n) => n === basename(LEDGER),
+    run: () => (hasTicked && ticking ? intakeOnce() : undefined),
+  });
+  const stopTicks = onFileChange({
     debounceMs: every.settle,
     dir,
     fallbackMs: every.tick,
@@ -94,9 +107,17 @@ export function tickOnWrites(
       if (isPollDue) {
         lastPoll = at;
       }
-      return tickOnce(isPollDue);
+      ticking = true;
+      return tickOnce(isPollDue).finally(() => {
+        ticking = false;
+        hasTicked = true;
+      });
     },
   });
+  return () => {
+    stopIntake();
+    stopTicks();
+  };
 }
 
 /** What a tick hands its phases, read once for all of them: the people (`readPeopleOnce`) and whether the poll is due. */
@@ -166,6 +187,17 @@ export async function runPhases(
   }
 }
 
+/** One intake at a time: the tick's own phase and the one a ledger write heard mid-tick runs (`tickOnWrites`). */
+let intakeDone: Promise<unknown> = Promise.resolve();
+const receiveAsks = (agentService: AgentService) => {
+  const run = intakeDone.then(() =>
+    receiveSpokenAndForwardedOwnerAsks(agentService)
+  );
+  // Its caller hears a failure; the next intake only waits for it to settle.
+  intakeDone = Promise.allSettled([run]);
+  return run;
+};
+
 /**
  * The agent service's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
@@ -206,7 +238,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: ["stand_up"],
     name: "spoken_asks",
-    run: receiveSpokenAndForwardedOwnerAsks,
+    run: receiveAsks,
   },
   {
     after: [],
@@ -308,6 +340,17 @@ export function tick(agentService: AgentService, isPollDue = true) {
     people: readPeopleOnce(),
   });
 }
+
+const INTAKE = TICK_PHASES.filter((p) => p.name === "spoken_asks");
+
+/** His asks taken in alone, while a tick runs (`tickOnWrites`); off while the agent service is paused. */
+export const intakeIfOn = (agentService: AgentService) =>
+  isOn("agentService")
+    ? runPhases(INTAKE, agentService, {
+        isPollDue: false,
+        people: readPeopleOnce(),
+      })
+    : Promise.resolve();
 
 /** The live helper respects pause; replay and isolated ticks still run their explicit work. */
 export function tickIfOn(agentService: AgentService, isPollDue = true) {
