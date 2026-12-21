@@ -285,14 +285,15 @@ export function applySignedArtifactAuthorization(
         ok: false,
       };
     }
-    const retired = new Set(state.retiredPaths);
-    retired.add(payload.path);
-    const nextRecords = { ...state.recordsByPath };
-    nextRecords[payload.path] = {
-      ...existing,
-      authorization: signed,
-      status: "withdrawn",
-      version: payload.version,
+    const retired = new Set([...state.retiredPaths, payload.path]);
+    const nextRecords = {
+      ...state.recordsByPath,
+      [payload.path]: {
+        ...existing,
+        authorization: signed,
+        status: "withdrawn" as const,
+        version: payload.version,
+      },
     };
     return {
       ok: true,

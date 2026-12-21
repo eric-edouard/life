@@ -145,14 +145,12 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
   );
   const sizes = Object.values(textTokens);
   const used = new Set(
-    [...type.matchAll(/TypeStep\(\s*size: ([\d.]+), weight: (\d+)/gu)]
-      .filter(
-        (m) =>
-          !IS_MONO.test(
-            m.input?.split("\n").find((l) => l.includes(m[0])) ?? ""
-          )
-      )
-      .flatMap((m) => [Number(m[1]), -Number(m[2])])
+    [...type.matchAll(/TypeStep\(\s*size: ([\d.]+), weight: (\d+)/gu)].flatMap(
+      (m) =>
+        IS_MONO.test(m.input?.split("\n").find((l) => l.includes(m[0])) ?? "")
+          ? []
+          : [Number(m[1]), -Number(m[2])]
+    )
   );
   for (const u of used) {
     if (u > 0) {

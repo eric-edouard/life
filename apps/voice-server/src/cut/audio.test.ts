@@ -17,11 +17,11 @@ test("Ogg Opus duration: last granule minus pre-skip, whole pages only", () => {
 
   // A trailing page on which no packet ends (granule -1) keeps the previous granule.
   const file = oggOpus(3);
-  const open = new Uint8Array([...file, ...file.subarray(file.length - 92)]);
+  const open = new Uint8Array([...file, ...file.subarray(-92)]);
   new DataView(open.buffer).setBigInt64(file.length + 6, -1n, true);
   expect(oggOpusSeconds(open)).toBe(3);
 
-  expect(oggOpusSeconds(file.subarray(0, file.length - 1))).toBeNull();
+  expect(oggOpusSeconds(file.subarray(0, -1))).toBeNull();
   expect(oggOpusSeconds(file.subarray(0, 47))).toBeNull(); // OpusHead page only
   expect(oggOpusSeconds(new Uint8Array(64))).toBeNull();
 });

@@ -406,11 +406,13 @@ function fillProgress() {
 function tick() {
   const now = pageNow();
   for (const el of document.querySelectorAll("[data-since]")) {
-    el.textContent = elapsedOf(now - Number(el.getAttribute("data-since")));
+    el.textContent = elapsedOf(
+      now - Number(/** @type {HTMLElement} */ (el).dataset.since)
+    );
   }
   for (const el of document.querySelectorAll("[data-show-after]")) {
-    /** @type {HTMLElement} */ (el).hidden =
-      now < Number(el.getAttribute("data-show-after"));
+    const htmlEl = /** @type {HTMLElement} */ (el);
+    htmlEl.hidden = now < Number(htmlEl.dataset.showAfter);
   }
 }
 

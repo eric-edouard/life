@@ -268,7 +268,7 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
     episodes: i.episodes,
     knows: i.knows,
     open: i.matters.toSorted((a, b) => Number(b.needsYou) - Number(a.needsYou)),
-    ...(i.organization ?? {}),
+    ...i.organization,
     pictures: i.pictures,
     // Accounts reach had no room for are in `details`, cut there too: all of them, paged, are the `reach` part.
     ...(left.length > 0

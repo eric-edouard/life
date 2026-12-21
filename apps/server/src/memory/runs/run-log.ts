@@ -197,16 +197,18 @@ export function spendLines(
     .filter((r) => (r.startedAt ?? "") >= since && r.use)
     .toSorted((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
   const name = (r: Run) => r.step.replace("memory.", "");
-  return used
-    .filter((r) => !r.processingRun)
-    .flatMap((r) => [
-      r.id === night.id && r.use
-        ? `Model use, this night: ${useText({ ...r.use, quota: r.use.quota && { after: night.quota ?? null, before: r.use.quota.before } })}`
-        : `Model use, ${name(r)} of ${localTime(r.startedAt ?? "")}: ${useText(r.use ?? null)}`,
-      ...used
-        .filter((c) => c.processingRun === r.id)
-        .map((c) => `  ${name(c)}: ${useText(c.use ?? null)}`),
-    ]);
+  return used.flatMap((r) =>
+    r.processingRun
+      ? []
+      : [
+          r.id === night.id && r.use
+            ? `Model use, this night: ${useText({ ...r.use, quota: r.use.quota && { after: night.quota ?? null, before: r.use.quota.before } })}`
+            : `Model use, ${name(r)} of ${localTime(r.startedAt ?? "")}: ${useText(r.use ?? null)}`,
+          ...used
+            .filter((c) => c.processingRun === r.id)
+            .map((c) => `  ${name(c)}: ${useText(c.use ?? null)}`),
+        ]
+  );
 }
 
 /**

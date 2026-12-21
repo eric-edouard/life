@@ -53,11 +53,7 @@ const responseOf = (
   body: object,
   status: number,
   headers?: Record<string, string>
-) =>
-  new Response(JSON.stringify(body), {
-    headers: { ...headers, "content-type": "application/json" },
-    status,
-  });
+) => Response.json(body, { headers, status });
 const badRequest = () => responseOf({ reason: "BadRequest" }, 400);
 
 /** What a caller may post: the two keys and nothing else, the push as `push.ts` has it and a token's shape. */

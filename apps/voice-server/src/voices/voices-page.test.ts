@@ -113,10 +113,11 @@ test("sidebar toggles whole clouds independently, keeps choices on refresh and p
     value: "first@r1",
   });
   const el = (id: string) => {
-    if (!nodes.has(id)) {
-      nodes.set(id, node());
+    const key = id.startsWith("#") ? id.slice(1) : id;
+    if (!nodes.has(key)) {
+      nodes.set(key, node());
     }
-    return nodes.get(id);
+    return nodes.get(key);
   };
   let traces: any[] = [];
   let layout: any;
@@ -145,7 +146,7 @@ test("sidebar toggles whole clouds independently, keeps choices on refresh and p
   runInNewContext(
     ["cloud", "page"]
       .map((name) =>
-        readFileSync(new URL(`./${name}.js`, import.meta.url), "utf8")
+        readFileSync(new URL(`${name}.js`, import.meta.url), "utf8")
       )
       .join("\n"),
     {
@@ -154,7 +155,7 @@ test("sidebar toggles whole clouds independently, keeps choices on refresh and p
       document: {
         createElement: node,
         createTextNode: (text: string) => text,
-        getElementById: el,
+        querySelector: el,
       },
       fetch: (path: string, options: { body?: string; method?: string }) => {
         requests.push({ options, path });

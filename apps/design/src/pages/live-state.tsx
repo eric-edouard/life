@@ -25,13 +25,13 @@ interface Box {
 
 /** Where the part shows inside the phone (or the page), in the page's own pixels: its visible part only. */
 function cropOf(page: Document, part?: string): Box | null {
-  const root = page.getElementById("ph") ?? page.body;
+  const root = page.querySelector("#ph") ?? page.body;
   const el = part ? [...root.querySelectorAll(part)].at(-1) : root;
   if (!el) {
     return null;
   }
   // A part in the thread shows as far as the thread does, never under the status bar or the field.
-  const thread = page.getElementById("thread");
+  const thread = page.querySelector("#thread");
   const a = el.getBoundingClientRect();
   const b = (thread?.contains(el) ? thread : root).getBoundingClientRect();
   const x = Math.max(a.left, b.left);
@@ -43,7 +43,7 @@ function cropOf(page: Document, part?: string): Box | null {
 
 /** Scrolls the phone's thread to the part's top. Never `scrollIntoView`: it scrolls this page's own boxes too. */
 function showInThread(page: Document, part?: string) {
-  const thread = page.getElementById("thread");
+  const thread = page.querySelector("#thread");
   const el = part ? [...page.querySelectorAll(part)].at(-1) : undefined;
   if (thread && el && thread.contains(el)) {
     thread.scrollTop +=

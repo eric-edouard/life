@@ -303,7 +303,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       "Agent service health · needs you"
     );
     expect(
-      rows.findIndex((x) => x.name.startsWith("People")) === -1 ||
+      !rows.some((x) => x.name.startsWith("People")) ||
         rows.findIndex((x) => x.name.startsWith("People")) >
           rows.findIndex((x) => x.name === "Agent service health · needs you")
     ).toBe(true);

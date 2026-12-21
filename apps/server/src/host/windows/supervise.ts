@@ -257,7 +257,7 @@ export function supervisorOf(machine: SupervisorMachine) {
   ): Promise<Partial<Record<string, string>>> {
     return {
       ...(next.gatewayFingerprint ? { gateway: next.gatewayFingerprint } : {}),
-      ...((await machine.fingerprints?.()) ?? {}),
+      ...(await machine.fingerprints?.()),
     };
   }
 

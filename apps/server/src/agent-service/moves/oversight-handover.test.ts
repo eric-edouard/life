@@ -24,7 +24,7 @@ const worker = register(agentService, {
 
 /** Starts an agent on `subject` and returns its id; the clock is frozen so a stop time can be compared. */
 async function startedOn(subject: Partial<AgentChange>) {
-  setSystemTime(new Date(clock().getTime()));
+  setSystemTime(new Date(clock()));
   const r = await applied({
     action: "start",
     folder,

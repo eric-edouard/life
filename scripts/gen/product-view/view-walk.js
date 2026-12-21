@@ -320,7 +320,7 @@ globalThis.lifeProductWalk = (ctx) => {
       <div class="matter-row"><span>Example path</span><span>What could change?</span></div>${steps}</div>`;
     stage.onclick = (ev) => {
       const target = ev.target.closest("button");
-      if (target?.hasAttribute("data-chapter")) {
+      if (target && "chapter" in target.dataset) {
         seek(0, target.value);
         stage.scrollTop = 0;
         stage.querySelector("[aria-current]")?.focus({ preventScroll: true });

@@ -3,15 +3,15 @@
 const EXT = import.meta.url.endsWith(".js") ? "js" : "ts";
 
 export const VAD_WORKER_URL = new URL(
-  `./thin-phone/vad-worker.${EXT}`,
+  `thin-phone/vad-worker.${EXT}`,
   import.meta.url
 ).href;
 export const VOICE_MAP_WORKER_URL = new URL(
-  `./naming/voice-map-worker.${EXT}`,
+  `naming/voice-map-worker.${EXT}`,
   import.meta.url
 ).href;
 
 export const ARCHIVE_COPY_WORKER_URL = new URL(
-  `./backup/archive-copy-worker.${EXT}`,
+  `backup/archive-copy-worker.${EXT}`,
   import.meta.url
 ).href;

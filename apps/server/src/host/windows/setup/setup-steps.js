@@ -1,7 +1,7 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
 /** The page's one clock, in ms: every elapsed time and wait on the page reads it (the browser can't import `core/clock`). */
-export const pageNow = () => new Date().getTime();
+export const pageNow = () => Date.now();
 
 export const E164 = /^\+\d{6,15}$/;
 export const cleanPhone = (raw) =>

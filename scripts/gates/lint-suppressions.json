@@ -10954,7 +10954,7 @@
       "count": 1
     },
     "typescript/no-unsafe-argument": {
-      "count": 15
+      "count": 14
     },
     "typescript/no-unsafe-assignment": {
       "count": 60
@@ -12847,7 +12847,7 @@
       "count": 13
     },
     "typescript/no-unsafe-call": {
-      "count": 47
+      "count": 46
     },
     "typescript/no-unsafe-member-access": {
       "count": 76

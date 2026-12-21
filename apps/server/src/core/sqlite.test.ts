@@ -143,7 +143,7 @@ const readProcessStamp = async (path: string): Promise<ProcessStoreRead> => {
   const child = Bun.spawn([
     process.execPath,
     "-e",
-    `import { readStoreStamp, openReadOnly } from ${JSON.stringify(new URL("./sqlite.ts", import.meta.url).href)};
+    `import { readStoreStamp, openReadOnly } from ${JSON.stringify(new URL("sqlite.ts", import.meta.url).href)};
      const path = ${JSON.stringify(path)};
      const stamp = readStoreStamp(path);
      const db = openReadOnly(path);

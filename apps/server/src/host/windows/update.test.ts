@@ -533,7 +533,7 @@ test("readFeed checks res.ok and both readFeed and downloadUpdate pass an AbortS
     }
     if (url.endsWith("releases.win.json")) {
       return Promise.resolve(
-        new Response(JSON.stringify({ Assets: [good] }), { status: 200 })
+        Response.json({ Assets: [good] }, { status: 200 })
       );
     }
     return Promise.resolve(new Response(bytes, { status: 200 }));

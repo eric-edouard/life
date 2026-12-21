@@ -23,7 +23,7 @@ const invalidateOnAdmission = async (f: Fixture): Promise<void> => {
     env: fixtureEnv(f, "portable-pass"),
     stdout: "ignore",
   });
-  assert((await prime.exited) === 0, "failed to prime proof");
+  assert.ok((await prime.exited) === 0, "failed to prime proof");
   // Invalidate the proof as soon as the queued check actually owns the light lane.
   const git = join(f.bin, "git");
   await writeFile(
@@ -57,17 +57,17 @@ const runQueuedCheck = async (
 
   try {
     await readUntil(proc.stderr, isLanding ? "lane=land" : "lane=default");
-    assert(
+    assert.ok(
       !(await hasPath(join(f.state, "check.lock.light"))),
       "light is still held"
     );
     await finishJob(queuedJob(f.state, "light"));
-    assert(proc.exitCode === null, "check finished while blocked");
+    assert.ok(proc.exitCode === null, "check finished while blocked");
   } finally {
     await finishJob(holder);
     await proc.exited;
   }
-  assert(proc.exitCode === 0, "requeued check failed");
+  assert.ok(proc.exitCode === 0, "requeued check failed");
 };
 
 export const runInvalidatedCheck = async (

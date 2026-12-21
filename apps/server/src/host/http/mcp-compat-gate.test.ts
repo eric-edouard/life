@@ -999,14 +999,16 @@ describe("bidirectional cross-version iPhone <-> host MCP compatibility gate", (
       LIFE_CODE_DIR,
       "apps/ios/LifeWire/Sources/LifeWire/Thread/MainSessionWire.swift"
     );
-    const mutatedMainWire = new Map(swiftSources);
-    mutatedMainWire.set(
-      mainWirePath,
-      (swiftSources.get(mainWirePath) ?? "").replace(
-        "public struct MainSessionRequest: Encodable, Sendable, Equatable {",
-        "public struct MainSessionRequest: Encodable, Sendable, Equatable {\n    public var unsupportedFutureFlag: Bool?"
-      )
-    );
+    const mutatedMainWire = new Map([
+      ...swiftSources,
+      [
+        mainWirePath,
+        (swiftSources.get(mainWirePath) ?? "").replace(
+          "public struct MainSessionRequest: Encodable, Sendable, Equatable {",
+          "public struct MainSessionRequest: Encodable, Sendable, Equatable {\n    public var unsupportedFutureFlag: Bool?"
+        ),
+      ],
+    ]);
     const mutatedAskPayload = extractLifeApiCallArgs(
       lifeApi,
       mutatedMainWire

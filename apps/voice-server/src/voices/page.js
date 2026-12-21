@@ -2,7 +2,8 @@
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   // Keep the token only in this page's memory, never in history or browser storage.
   history.replaceState(null, "", location.pathname);
-  const el = (id) => document.getElementById(id);
+  const el = (id) =>
+    /** @type {HTMLElement | null} */ (document.querySelector(`#${id}`));
   const status = (message) => {
     el("status").textContent = message;
   };
