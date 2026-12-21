@@ -84,6 +84,8 @@ import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import type { EngineChoice } from "../setup/init";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
+import type { AIAccountsOverview } from "./ai-accounts-overview";
+import { readAIAccountsOverview } from "./ai-accounts-overview";
 import { recordOwnerChange } from "./owner-changes";
 
 // The gate: his one way to change a setting, from every door (the screen, Ask Life, `bun life settings`, setup and a
@@ -614,7 +616,8 @@ const overlayRowOf = (
   d: SettingDefinition,
   overlay: OpenRouterOverlay | undefined,
   service: Settings["agentService"],
-  catalog: ReturnType<typeof readAgentChoices>
+  catalog: ReturnType<typeof readAgentChoices>,
+  aiOverview: AIAccountsOverview | undefined
 ): {
   caption: string | undefined;
   choices:
@@ -680,10 +683,26 @@ const overlayRowOf = (
         ) === true
           ? selectionLabelOf(selected, catalog)
           : undefined;
-      const baseCaption =
-        model !== undefined
-          ? `Selected model: ${model}. Change it here for Ask Life only.`
-          : "Optional. Ask Life follows Agents run on unless you choose a different model here.";
+      const ask = aiOverview?.askLife;
+      const baseParts =
+        ask !== undefined && ask.effective !== "Off"
+          ? [
+              `Ask Life now runs on: ${ask.effective}.`,
+              `Configured: ${ask.configured}.`,
+              ...(ask.switch !== undefined
+                ? [
+                    ask.switch.status === "failed"
+                      ? `Switch to ${ask.switch.target} failed: ${ask.switch.reason}`
+                      : `Pending switch to ${ask.switch.target}: ${ask.switch.reason}`,
+                  ]
+                : []),
+            ]
+          : [
+              model !== undefined
+                ? `Selected model: ${model}. Change it here for Ask Life only.`
+                : "Optional. Ask Life follows Agents run on unless you choose a different model here.",
+            ];
+      const baseCaption = baseParts.join(" ");
       const roleLimit = activeAccountLimitOf(
         catalog,
         selected?.instanceId,
@@ -860,7 +879,14 @@ export async function readSettingsView(
       choicesNow.calendar + (current.appointmentsCalendar ? " " + access : ""),
     ],
   ]);
-  const catalog = defs.some(hasAgentChoices) ? readAgentChoices() : undefined;
+  const includes = (section: string) =>
+    q.key === undefined && (q.section ?? section) === section;
+  const needsAIOverview =
+    includes("ai") || includes("agents") || defs.some(hasAgentChoices);
+  const catalog = needsAIOverview ? readAgentChoices() : undefined;
+  const aiOverview = needsAIOverview
+    ? readAIAccountsOverview({ catalog, current, words })
+    : undefined;
   const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
@@ -868,7 +894,8 @@ export async function readSettingsView(
       d,
       openRouterOverlay,
       current.agentService,
-      catalog
+      catalog,
+      aiOverview
     );
     const caption =
       destinationCaptions.get(d.key) ??
@@ -916,10 +943,11 @@ export async function readSettingsView(
     };
   });
   const visibleSteps = steps.filter((step) => statuses.has(step.id));
-  const includes = (section: string) =>
-    q.key === undefined && (q.section ?? section) === section;
   const hiddenFromMemory = hiddenSourcesLineOf();
   return {
+    ...((includes("ai") || includes("agents")) && aiOverview !== undefined
+      ? { aiOverview }
+      : {}),
     ...(visibleSteps.length > 0 && {
       macSteps: visibleSteps.map(({ page, permission: _, ...m }) => ({
         ...m,

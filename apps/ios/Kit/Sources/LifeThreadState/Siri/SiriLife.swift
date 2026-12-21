@@ -63,7 +63,7 @@ public struct SiriLife: Sendable {
         case .reply(_, let text, _, _, _):
             if text.isEmpty { return Self.answeredInLife }  // a steered ask: the turn it joined answers in Life
             return await isHeard() ? Self.answeredInLife : text
-        case .error(let what, _, _): return what
+        case .error(let what, _, _, _): return what
         case .working, nil: return Self.stillOnIt
         }
     }

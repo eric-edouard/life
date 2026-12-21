@@ -537,7 +537,13 @@ test("the main session whose runtime can't run answers why, on no other runtime,
     { words: "Again" },
     () => undefined
   );
-  expect(JSON.stringify(answer)).toContain("Test: claude can't run");
+  // Raw provider/host block text never reaches the owner verbatim; classified fixed line and action do.
+  expect(answer).toMatchObject({
+    action: "open_ai_accounts",
+    kind: "error",
+    what: "Claude isn't available on your computer now.",
+  });
+  expect(JSON.stringify(answer)).not.toContain("Test: claude can't run");
   expect(claude.said).toEqual([]);
   expect(t.fake.said).toHaveLength(said);
   expect(agentOf(t.agentService.db, id)?.runtime).toBe("claude");

@@ -752,3 +752,95 @@ test.skipIf(!browser)(
   },
   15_000
 );
+
+test.skipIf(!browser)(
+  "case-10-windows-ai-overview: Windows Agent accounts page renders the shared AI accounts overview projection",
+  async () => {
+    if (!browser) {
+      return;
+    }
+    const page = await browser.newPage();
+    try {
+      page.setDefaultTimeout(4000);
+      await page.route("**/app", (route) =>
+        route.fulfill({
+          json: {
+            aiOverview: {
+              agents: {
+                configured: "Chosen by you",
+                effective: "Claude · Claude Opus 5.5",
+              },
+              askLife: {
+                configured: "Follows Agents run on",
+                effective: "Codex · GPT-6.3-Astra",
+                source: "inherited_agents",
+                switch: {
+                  reason: "Claude can't run on your computer right now.",
+                  status: "failed",
+                  target: "Claude",
+                },
+              },
+              at: "2026-12-21T22:30:00Z",
+              backup: "Claude · Claude Sonnet 5.5",
+              memory: {
+                isPausedReserve: true,
+                provider: "Codex",
+                status: "82% used, paused until tomorrow at 02:15",
+              },
+            },
+            started: true,
+          },
+        })
+      );
+      await page.route("**/run", (route) => {
+        const body = runBodyOf(route.request().postDataJSON());
+        if (body?.args[0] === "agent-service") {
+          return route.fulfill({
+            body: `${JSON.stringify([
+              {
+                canAddAccount: false,
+                canInstall: false,
+                canRemove: false,
+                canSignIn: false,
+                canSignOut: true,
+                canUpdate: false,
+                enabled: true,
+                instanceId: "codex",
+                label: "Codex",
+                ready: true,
+                signedIn: true,
+              },
+            ])}\nexit: 0`,
+          });
+        }
+        return route.fulfill({ body: "{}\nexit: 0" });
+      });
+
+      await page.goto(setupPageUrlOf(setup.url, "agents"));
+      await page.getByText("Ask Life now runs on", { exact: true }).waitFor();
+      await page.getByText("Codex · GPT-6.3-Astra", { exact: true }).waitFor();
+      await page.getByText("Follows Agents run on", { exact: true }).waitFor();
+      await page
+        .getByText(
+          "Switch to Claude failed: Claude can't run on your computer right now.",
+          { exact: true }
+        )
+        .waitFor();
+      await page
+        .getByText("82% used, paused until tomorrow at 02:15", { exact: true })
+        .waitFor();
+      await page
+        .getByText("Claude · Claude Opus 5.5", { exact: true })
+        .waitFor();
+      await page
+        .getByText("Claude · Claude Sonnet 5.5", { exact: true })
+        .waitFor();
+      expect(await page.locator("body").textContent()).toContain(
+        "Ask Life now runs on"
+      );
+    } finally {
+      await page.close();
+    }
+  },
+  15_000
+);

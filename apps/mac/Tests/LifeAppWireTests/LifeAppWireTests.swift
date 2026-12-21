@@ -64,7 +64,9 @@ func appAnswerDecodes() throws {
     #expect(info.openAtLogin)
     #expect(info.connectorAddress?.hasSuffix("/mcp") == true)
     // What setup draws before the helper's first answer is the server's catalog, word for word.
-    #expect(info.setup.pages.first == "computer" && info.setup.pages.last == "agents")
+    #expect(info.setup.pages.first == "computer" && info.setup.pages.last == "unlock")
+    #expect(info.aiOverview?.memory.provider == "Claude")
+    #expect(info.aiOverview?.askLife.source == .unset)
 }
 
 @Test("the helper's `life computer` answer decodes")
@@ -197,7 +199,7 @@ func helperReadFailures() throws {
         }
     }
     let info = try HelperRead.decode(Info.self, from: fixture("life_app"))
-    #expect(info.setup.pages.count == 11)
+    #expect(info.setup.pages.count == 13)
 }
 
 @Test("shared integrations retain the phone's sparse requirements and future enum values")

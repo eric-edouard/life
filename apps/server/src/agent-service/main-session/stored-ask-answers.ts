@@ -57,7 +57,7 @@ export function storedAnswerOf(
         : presented?.canContinue === true
           ? "interrupted"
           : null;
-    return errorAnswerOf(e.id, text, code);
+    return errorAnswerOf(e.id, text, code, presented?.action);
   };
   if (e.answered_at === null || e.answered_at === "") {
     // A non-null `turn_id` means a turn was claimed and never proven unstarted: never auto-replay a possibly dispatched ask.

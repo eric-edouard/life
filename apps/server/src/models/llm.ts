@@ -124,7 +124,7 @@ export async function quota(engine?: Engine) {
   } catch {
     // Unread.
   }
-  log("quota.read", { ...q });
+  log("quota.read", { engine: llmFor("main", engine).engine, ...q });
   return q;
 }
 

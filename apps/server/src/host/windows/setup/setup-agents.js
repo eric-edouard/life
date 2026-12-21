@@ -753,12 +753,88 @@ const agentBackupTileOf = (rows) => {
   return `<div class="tile"><div class="kv"><span>Backup account</span><b>None</b></div><div class="say">Optional. When your default account reaches a verified usage limit, Life can use a backup for default agent turns. Memory stays separate.</div>${emptyAction}</div>`;
 };
 
-/** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3. */
-export function agentsPage() {
+/**
+ * Timestamped AI accounts overview projection from `/app` (`readAIAccountsOverview`), rendered verbatim.
+ * @typedef {{
+ *   agents: { configured: string, effective: string, hasNoAccount?: boolean, status?: string },
+ *   askLife: {
+ *     configured: string,
+ *     effective: string,
+ *     hasNoAccount?: boolean,
+ *     source: string,
+ *     status?: string,
+ *     switch?: { reason: string, status: string, target: string }
+ *   },
+ *   at: string,
+ *   backup?: string,
+ *   memory: { isPausedReserve?: boolean, provider: string, status?: string }
+ * }} AIOverview
+ */
+
+/** @param {AIOverview | undefined} overview */
+const overviewTileOf = (overview) => {
+  if (overview === undefined) {
+    return "";
+  }
+  const memoryStatus =
+    overview.memory.status !== undefined && overview.memory.status !== ""
+      ? `<div class="say${overview.memory.isPausedReserve === true ? " flag" : ""}">${esc(overview.memory.status)}</div>`
+      : "";
+  const sw = overview.askLife.switch;
+  const switchLine =
+    sw !== undefined
+      ? `<div class="say flag">${esc(sw.status === "failed" ? `Switch to ${sw.target} failed: ${sw.reason}` : `Pending switch to ${sw.target}: ${sw.reason}`)}</div>`
+      : "";
+  const askStatus =
+    overview.askLife.status !== undefined && overview.askLife.status !== ""
+      ? `<div class="say flag">${esc(overview.askLife.status)}</div>`
+      : "";
+  const agentsStatus =
+    overview.agents.status !== undefined && overview.agents.status !== ""
+      ? `<div class="say flag">${esc(overview.agents.status)}</div>`
+      : "";
+  const backupRow =
+    overview.backup !== undefined && overview.backup !== ""
+      ? `<div class="kv"><span>Backup</span><b>${esc(overview.backup)}</b></div>`
+      : "";
+  return `<div class="tile"><div class="kv"><span>Memory</span><b>${esc(overview.memory.provider)}</b></div>${memoryStatus}<div class="kv"><span>Ask Life now runs on</span><b>${esc(overview.askLife.effective)}</b></div><div class="kv"><span>Configured</span><b>${esc(overview.askLife.configured)}</b></div>${switchLine}${askStatus}<div class="kv"><span>Agents</span><b>${esc(overview.agents.effective)}</b></div>${agentsStatus}${backupRow}</div>`;
+};
+
+/** @param {unknown} rawState
+ * @returns {AIOverview | undefined} */
+const aiOverviewOf = (rawState) => {
+  if (
+    rawState === null ||
+    typeof rawState !== "object" ||
+    !("app" in rawState)
+  ) {
+    return undefined;
+  }
+  const { app } = rawState;
+  if (app === null || typeof app !== "object" || !("aiOverview" in app)) {
+    return undefined;
+  }
+  const { aiOverview } = app;
+  if (
+    aiOverview === null ||
+    typeof aiOverview !== "object" ||
+    !("memory" in aiOverview) ||
+    !("askLife" in aiOverview) ||
+    !("agents" in aiOverview)
+  ) {
+    return undefined;
+  }
+  return /** @type {AIOverview} */ (aiOverview);
+};
+
+/** AI accounts: the AI accounts T3 runs his agents on, each turned on or off and signed in through T3.
+ * @param {unknown} [rawState] */
+export function agentsPage(rawState) {
   const lead =
     '<p class="lead">Sign in to the subscription you chose in setup. If you have several accounts, pick one in Settings › Agents › Agents run on.</p>';
+  const summary = overviewTileOf(aiOverviewOf(rawState));
   if (AGENTS.rows === undefined) {
-    return `${mark()}<h2 class="q">AI accounts</h2>${lead}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
+    return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}<div class="say">${AGENTS.why === "" ? "Checking accounts…" : ""}</div>${whyLine(AGENTS.why)}`;
   }
   // The why sits in a block that is always there, so a refusal redraws it alone and never blanks what he typed.
   const rows = AGENTS.rows
@@ -767,7 +843,7 @@ export function agentsPage() {
       return `<div class="tile"><div class="kv"><span>${esc(a.label)}</span><b>${esc(agentStateOf(a))}</b></div>${limitLine !== "" ? `<div class="say flag">${esc(limitLine)}</div>` : ""}${a.signedIn && a.note !== undefined ? `<div class="say">${esc(a.note)}</div>` : ""}${agentSignInOf(a)}${agentChipsOf(a)}</div>`;
     })
     .join("");
-  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${rows}${agentBackupTileOf(AGENTS.rows)}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
+  return `${mark()}<h2 class="q">AI accounts</h2>${lead}${summary}${rows}${agentBackupTileOf(AGENTS.rows)}<div${AGENTS.why !== "" ? "" : " hidden"}>${whyLine(AGENTS.why)}</div><div class="priv">Each account signs in on its own site. Life never stores passwords.</div>`;
 }
 
 export default null;

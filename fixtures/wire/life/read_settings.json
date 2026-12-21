@@ -1,8 +1,23 @@
 {
+  "aiOverview": {
+    "agents": {
+      "configured": "Agents are turned off",
+      "effective": "Off"
+    },
+    "askLife": {
+      "configured": "Agents are turned off",
+      "effective": "Off",
+      "source": "unset"
+    },
+    "at": "2026-11-18T10:00:00.000Z",
+    "memory": {
+      "provider": "Claude"
+    }
+  },
   "macSteps": [
     {
-      "label": "AI sign-in",
-      "caption": "Lets Life build your memory and answer you",
+      "label": "Memory sign-in",
+      "caption": "Lets Life build your memory from your sources",
       "id": "ai",
       "section": "ai",
       "canOpen": true,

@@ -365,6 +365,14 @@ private struct EntryView: View {
                             TintPill(title: "Continue")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                    } else if let action = entry.failureAction, let label = Self.failureActionLabel(action) {
+                        Button {
+                            runFailureAction(action)
+                        } label: {
+                            TintPill(title: label)
+                        }
+                        .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
+                        .disabled(action != .openAgentsSettings && life.isOutOfReach)
                     }
                 } else if entry.phase == .stopped {
                     Text(GlanceCopy.stopped).font(.threadCaption).foregroundStyle(Palette.muted)
@@ -389,6 +397,26 @@ private struct EntryView: View {
         }
     }
     private func react(_ reaction: String) { Task { await thread.react(entry.id, with: reaction) } }
+
+    private static func failureActionLabel(_ action: MainSessionFailureAction) -> String? {
+        switch action {
+        case .openAgentsSettings: "Settings › Agents"
+        case .openAIAccounts: "AI accounts on your computer"
+        case .signInOnComputer: "Sign in on your computer"
+        case .unknown: nil
+        }
+    }
+
+    private func runFailureAction(_ action: MainSessionFailureAction) {
+        switch action {
+        case .openAgentsSettings:
+            door?.open(.settings(.setting("agents")))
+        case .openAIAccounts, .signInOnComputer:
+            Task { _ = await life.openMacSetupStep("agents") }
+        case .unknown:
+            break
+        }
+    }
 
 }
 

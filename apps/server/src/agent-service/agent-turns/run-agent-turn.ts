@@ -19,6 +19,7 @@ import {
   UNREADABLE_SCOPE,
 } from "../../memory/matters/matter-scope";
 import type { TurnOutcome } from "../../records/registered-agent";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import { readAssignmentPower } from "../assignments/assignment-power";
 import { clearEndedAssignmentWork } from "../assignments/assignment-writes";
 import type { AgentPower, Run, RunEnd } from "../runtimes/contract";
@@ -222,7 +223,12 @@ export interface RunAgentTurnOptions {
 
 export type RunAgentTurnResult =
   | { kind: "busy" }
-  | { kind: "refused"; reason: "cancelled" | "session_live"; why: string }
+  | {
+      kind: "refused";
+      reason: "cancelled" | "session_live";
+      refusal?: PrePromptRefusal;
+      why: string;
+    }
   | { kind: "started"; turn: number }
   | { end: RunEnd; kind: "settled"; turn: number };
 
@@ -383,6 +389,9 @@ async function handleTurnError(
     return {
       kind: "refused",
       reason: error instanceof SessionLive ? "session_live" : "cancelled",
+      ...(error instanceof PrePromptCancelled && error.refusal !== undefined
+        ? { refusal: error.refusal }
+        : {}),
       why: error.message || "cancelled",
     };
   }

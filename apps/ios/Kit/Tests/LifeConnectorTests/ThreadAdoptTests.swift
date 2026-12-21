@@ -361,3 +361,22 @@ internal func reconnectKeepsEarlierWordsAndSkipsTheReplay(_ failure: MCPError) a
     thread.askAgain(entry.id, screen: MainSessionScreen())
     #expect(thread.entries.map(\.id) == [entry.id])
 }
+
+@MainActor @Test func prePromptRefusalKeepsFailureActionFromLiveErrorAndHistory() async throws {
+    let life = FakeLife()
+    let thread = LifeThread(api: life)
+    life.asked = { _ in
+        #"{"kind":"error","entry":15,"what":"DeepSeek covers memory only. Choose an account for Ask Life.","action":"open_agents_settings"}"#
+    }
+    _ = try #require(thread.ask("Check my day", screen: MainSessionScreen()))
+    try await until { thread.entries.first?.phase == .failed }
+    #expect(thread.entries.first?.failureAction == .openAgentsSettings)
+    #expect(thread.entries.first?.isInterrupted == false)
+
+    let wireJson =
+        #"{"id":16,"at":"2026-12-21T22:30:00Z","words":"Hi","error":"Codex isn't available on your computer now.","failureAction":"open_ai_accounts","handed":[],"refs":[],"reactions":[]}"#
+    let restored = LifeThread(api: life)
+    restored.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(wireJson.utf8))])
+    #expect(restored.entries.first?.failureAction == .openAIAccounts)
+    #expect(restored.entries.first?.isInterrupted == false)
+}

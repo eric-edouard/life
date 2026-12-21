@@ -323,4 +323,67 @@ internal struct AIAccountsRenderedUITests {
         await pumpUntil(hosting) { setup.agents?.first(where: { $0.instanceId == "claudeAgent" })?.backupModel == nil }
         #expect(providerInputs.contains { $0.contains(#""op":"clear-backup""#) })
     }
+
+    @Test("rendered-ai-accounts-overview-effective-configured-and-switch")
+    internal func renderedAIAccountsShowsOverviewWithEffectiveConfiguredAndSwitchState() async throws {
+        _ = RenderedSetupHarness.launchAppOnce
+        let suiteName: String = "test.rendered.ai-overview.\(UUID().uuidString)"
+        let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let overview: [String: Any] = [
+            "at": "2026-12-21T22:30:00Z",
+            "memory": [
+                "provider": "OpenRouter"
+            ],
+            "askLife": [
+                "effective": "Codex · GPT-6.3-Astra",
+                "configured": "Follows Agents run on",
+                "source": "inherited_agents",
+                "switch": [
+                    "status": "pending",
+                    "target": "Claude",
+                    "reason": "Starts on Claude on your next ask.",
+                ],
+            ],
+            "agents": [
+                "effective": "Claude · Claude Opus 5.5",
+                "configured": "Chosen by you",
+            ],
+            "backup": "Claude · Claude Sonnet 5.5",
+        ]
+        let info: Info = try RenderedSetupHarness.makeInfo(started: true, paired: true, aiOverview: overview)
+        let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [])
+        defer { supervisor.stop() }
+        let host: SetupHost = RenderedSetupHarness.makeHost(
+            defaults: defaults,
+            sleep: { duration in try await Task.sleep(for: duration >= .seconds(1) ? .seconds(60) : duration) },
+            run: { args, _ in Self.replyFor(args: args, scope: "separate\n") })
+        let setup: Setup = .init(supervisor: supervisor, host: host, pageID: "ai")
+        defer { setup.pause() }
+        await setup.refresh()
+        await setup.readSettings(refreshVoice: false)
+
+        let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
+        let window: NSWindow = .init(
+            contentRect: NSRect(x: 0, y: 0, width: Brand.Size.setupWidth, height: Brand.Size.setupHeight),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        defer { window.orderOut(nil) }
+        window.contentView = hosting
+        window.orderBack(nil)
+        await pumpUntil(hosting) { setup.agents != nil }
+
+        let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(text.contains("Memory"))
+        #expect(text.contains("OpenRouter"))
+        #expect(text.contains("Ask Life now runs on"))
+        #expect(text.contains("Codex · GPT-6.3-Astra"))
+        #expect(text.contains("Configured"))
+        #expect(text.contains("Follows Agents run on"))
+        #expect(text.contains("Pending switch to Claude: Starts on Claude on your next ask."))
+        #expect(text.contains("Agents"))
+        #expect(text.contains("Claude · Claude Opus 5.5"))
+        #expect(text.contains("Backup"))
+        #expect(text.contains("Claude · Claude Sonnet 5.5"))
+    }
 }

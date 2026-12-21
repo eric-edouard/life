@@ -11,6 +11,7 @@ import { lifeRefsOf } from "../../memory/refs/refs";
 import { zoneAt } from "../../memory/time/zone-store";
 import type {
   MainSessionAnswer,
+  PrePromptRefusalReason,
   StoredFailure,
   UsageStatusContext,
 } from "../../wire/main-session-wire";
@@ -41,11 +42,32 @@ export const COULD_NOT_START =
 export type AskFailure =
   | ProviderDiagnostic
   | "ask_start_failed"
+  | "ask_refused_signed_out"
+  | "ask_refused_memory_only"
+  | "ask_refused_account_mismatch"
+  | "ask_refused_model_unavailable"
+  | "ask_refused_account_unavailable"
+  | "ask_refused_check_unavailable"
+  | "ask_refused_missing_host_hooks"
   | "ask_provider_failed"
   | "ask_stream_lost"
   | "ask_host_stopped"
   | "ask_no_answer"
   | "ask_interrupted";
+
+/** Fixed telemetry category per classified pre-prompt refusal, never prose or raw diagnostics. */
+export const PRE_PROMPT_FAILURE_CATEGORY: Record<
+  PrePromptRefusalReason,
+  AskFailure
+> = {
+  account_mismatch: "ask_refused_account_mismatch",
+  account_unavailable: "ask_refused_account_unavailable",
+  check_unavailable: "ask_refused_check_unavailable",
+  memory_only: "ask_refused_memory_only",
+  missing_host_hooks: "ask_refused_missing_host_hooks",
+  model_unavailable: "ask_refused_model_unavailable",
+  signed_out: "ask_refused_signed_out",
+};
 
 // Exact Life outcomes only. Stop, arbitrary refusal text and runtime errors never cross this boundary.
 export const askFailures = new Map<string, AskFailure>([

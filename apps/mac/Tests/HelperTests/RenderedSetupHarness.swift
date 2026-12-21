@@ -21,13 +21,16 @@ internal enum RenderedSetupHarness {
             .appending(path: "../../../../fixtures/wire/life").standardized
     }
 
-    internal static func makeInfo(started: Bool, paired: Bool) throws -> Info {
+    internal static func makeInfo(
+        started: Bool, paired: Bool, aiOverview: [String: Any]? = nil
+    ) throws -> Info {
         let raw: Data = try Data(contentsOf: wireFixturesDir.appending(path: "life_app.json"))
         var obj: [String: Any] = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
         obj["started"] = started
         obj["phonePaired"] = paired
         obj["supervised"] = []
         obj["status"] = ["key": "made-up", "url": "http://invalid.test/"]
+        if let aiOverview { obj["aiOverview"] = aiOverview }
         let encoded: Data = try JSONSerialization.data(withJSONObject: obj)
         return try JSONDecoder.life().decode(Info.self, from: encoded)
     }

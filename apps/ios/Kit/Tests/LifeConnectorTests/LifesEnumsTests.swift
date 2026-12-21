@@ -113,6 +113,15 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             "agent", "setting", "status", "face_id",
         ])
     #expect(try quoted("wire/main-session-wire.ts", /code\?:\s+([^;]*);/) == client(MainSessionErrorCode.self))
+    #expect(
+        try quoted("wire/main-session-wire.ts", /FAILURE_ACTIONS = \[([^\]]*)\]/)
+            == client(MainSessionFailureAction.self))
+    #expect(
+        try quoted("host/settings/ai-accounts-overview.ts", /AI_OVERVIEW_SOURCES = \[([^\]]*)\]/)
+            == client(AIAccountsOverview.Source.self))
+    #expect(
+        try quoted("host/settings/ai-accounts-overview.ts", /AI_OVERVIEW_SWITCH_STATUSES = \[([^\]]*)\]/)
+            == client(AIAccountsOverview.SwitchStatus.self))
     #expect(try quoted("memory/matters/matter-steps.ts", /const STATUSES = \[([^\]]*)\]/) == client(MatterStatus.self))
     #expect(
         try quoted("host/outputs/appointments-calendar.ts", /(?s)type Changed =(.*?)\};/)

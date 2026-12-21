@@ -141,8 +141,32 @@ const StoredUsageWindow = z
   })
   .strict();
 
-/** Structured failure identity kept in `thread_entry.error` so Continue, receipts and diagnostics never depend on wording. */
-const StoredFailure = z
+export const PRE_PROMPT_REFUSAL_REASONS = [
+  "signed_out",
+  "memory_only",
+  "account_mismatch",
+  "model_unavailable",
+  "account_unavailable",
+  "check_unavailable",
+  "missing_host_hooks",
+] as const;
+export type PrePromptRefusalReason =
+  (typeof PRE_PROMPT_REFUSAL_REASONS)[number];
+
+export const FAILURE_ACTIONS = [
+  "open_agents_settings",
+  "open_ai_accounts",
+  "sign_in_on_computer",
+] as const;
+export type FailureAction = (typeof FAILURE_ACTIONS)[number];
+
+export interface PrePromptRefusal {
+  model?: string;
+  program?: string;
+  reason: PrePromptRefusalReason;
+}
+
+const UsageLimitStoredFailure = z
   .object({
     failure: z.literal("usage_limit"),
     instanceId: z.string().min(1).optional(),
@@ -151,6 +175,21 @@ const StoredFailure = z
     resetAt: z.iso.datetime({ offset: true }).optional(),
   })
   .strict();
+
+const PrePromptRefusalStoredFailure = z
+  .object({
+    failure: z.literal("pre_prompt_refusal"),
+    model: z.string().min(1).max(200).optional(),
+    program: z.string().min(1).max(200).optional(),
+    reason: z.enum(PRE_PROMPT_REFUSAL_REASONS),
+  })
+  .strict();
+
+/** Structured failure identity kept in `thread_entry.error` so Continue, receipts and diagnostics never depend on wording. */
+const StoredFailure = z.discriminatedUnion("failure", [
+  UsageLimitStoredFailure,
+  PrePromptRefusalStoredFailure,
+]);
 export type StoredFailure = z.infer<typeof StoredFailure>;
 
 export const encodeStoredFailure = (failure: StoredFailure): string =>
@@ -309,7 +348,7 @@ const isInstanceLimited = (
 };
 
 const hasAvailableBackup = (
-  stored: StoredFailure,
+  stored: z.infer<typeof UsageLimitStoredFailure>,
   ctx: UsageStatusContext,
   now: Date
 ): boolean => {
@@ -340,6 +379,78 @@ const hasAvailableBackup = (
   return !isInstanceLimited(ctx.choices, backup.instanceId, now);
 };
 
+/** Owner-facing copy, action and resumability for a classified pre-prompt refusal. */
+export function presentPrePromptRefusal(refusal: PrePromptRefusal): {
+  action?: FailureAction;
+  canContinue: boolean;
+  isBlocked: boolean;
+  text: string;
+} {
+  const program =
+    refusal.program !== undefined && refusal.program !== ""
+      ? refusal.program
+      : "Your AI account";
+  switch (refusal.reason) {
+    case "signed_out":
+      return {
+        action: "sign_in_on_computer",
+        canContinue: false,
+        isBlocked: false,
+        text: `On your computer, open Life’s menu and choose AI accounts. Sign in to ${program}, then ask again.`,
+      };
+    case "memory_only":
+      return {
+        action: "open_agents_settings",
+        canContinue: false,
+        isBlocked: false,
+        text: "DeepSeek covers memory only. Choose an account for Ask Life.",
+      };
+    case "account_mismatch":
+      return {
+        action: "open_agents_settings",
+        canContinue: false,
+        isBlocked: false,
+        text: "Ask Life is set to a different account than this session. Choose one in Settings › Agents.",
+      };
+    case "model_unavailable":
+      return {
+        action: "open_agents_settings",
+        canContinue: false,
+        isBlocked: false,
+        text:
+          refusal.model !== undefined && refusal.model !== ""
+            ? `${program} no longer offers ${refusal.model}. Pick another model.`
+            : `${program} has no available model right now. Pick another model.`,
+      };
+    case "account_unavailable":
+      return {
+        action: "open_ai_accounts",
+        canContinue: false,
+        isBlocked: false,
+        text: `${program} isn't available on your computer now.`,
+      };
+    case "check_unavailable":
+      return {
+        canContinue: true,
+        isBlocked: false,
+        text: "Life couldn't check your AI account. Try again in a moment.",
+      };
+    case "missing_host_hooks":
+      return {
+        action: "open_ai_accounts",
+        canContinue: false,
+        isBlocked: false,
+        text: `Life can't run safely on ${program} right now.`,
+      };
+    default: {
+      const unreachable: never = refusal.reason;
+      throw new Error(
+        `Unhandled pre-prompt refusal reason: ${String(unreachable)}`
+      );
+    }
+  }
+}
+
 /**
  * Projects a stored `thread_entry.error` (plain string or structured `StoredFailure`) into user-facing text and
  * Continue availability, rechecked against current time, account changes and backup availability.
@@ -347,13 +458,23 @@ const hasAvailableBackup = (
 export function presentThreadFailure(
   raw: string | null | undefined,
   ctx: UsageStatusContext
-): { canContinue: boolean; isBlocked: boolean; text: string } | undefined {
+):
+  | {
+      action?: FailureAction;
+      canContinue: boolean;
+      isBlocked: boolean;
+      text: string;
+    }
+  | undefined {
   if (raw === null || raw === undefined) {
     return undefined;
   }
   const stored = parseStoredFailure(raw);
   if (!stored) {
     return { canContinue: isInterrupted(raw), isBlocked: false, text: raw };
+  }
+  if (stored.failure === "pre_prompt_refusal") {
+    return presentPrePromptRefusal(stored);
   }
   const now = ctx.now ?? clock();
   const who = providerSubjectOf(stored.provider);
@@ -473,15 +594,23 @@ export function presentWorkerLimitFailure(
 }
 
 /** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
-export const isInterrupted = (error: string | null | undefined): boolean =>
-  error !== null &&
-  error !== undefined &&
-  error !== "" &&
-  (error === COULD_NOT_FINISH ||
+export const isInterrupted = (error: string | null | undefined): boolean => {
+  if (error === null || error === undefined || error === "") {
+    return false;
+  }
+  const stored = parseStoredFailure(error);
+  if (stored !== undefined) {
+    return (
+      stored.failure === "usage_limit" || stored.reason === "check_unavailable"
+    );
+  }
+  return (
+    error === COULD_NOT_FINISH ||
     error === CUT_BY_RESTART ||
     error === NO_ANSWER ||
-    Object.values(RUN_FAILURE).includes(error) ||
-    parseStoredFailure(error) !== undefined);
+    Object.values(RUN_FAILURE).includes(error)
+  );
+};
 
 /** The most files one ask carries. */
 export const MAX_ASK_FILES = 10;
@@ -591,7 +720,8 @@ export type MainSessionAct =
 export const errorAnswerOf = (
   entry: number,
   what: string,
-  errorCode?: "interrupted" | "blocked" | null
+  errorCode?: "interrupted" | "blocked" | null,
+  action?: FailureAction
 ): MainSessionAnswer => {
   const code =
     errorCode === undefined
@@ -603,6 +733,7 @@ export const errorAnswerOf = (
     entry,
     kind: "error",
     what,
+    ...(action !== undefined ? { action } : {}),
     ...(code ? { code } : {}),
   };
 };
@@ -677,6 +808,7 @@ export type MainSessionAnswer =
       text: string;
     }
   | {
+      action?: FailureAction;
       code?:
         | "agent_service_off"
         | "agent_service_unreachable"

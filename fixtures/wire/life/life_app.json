@@ -1,4 +1,19 @@
 {
+  "aiOverview": {
+    "agents": {
+      "configured": "Agents are turned off",
+      "effective": "Off"
+    },
+    "askLife": {
+      "configured": "Agents are turned off",
+      "effective": "Off",
+      "source": "unset"
+    },
+    "at": "2026-11-18T10:00:00.000Z",
+    "memory": {
+      "provider": "Claude"
+    }
+  },
   "connectorAddress": "https://life.example.test/mcp",
   "gatewayCommand": ["gateway"],
   "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
@@ -110,7 +125,8 @@
       "messaging",
       "pair",
       "power",
-      "sources"
+      "sources",
+      "unlock"
     ],
     "pages": [
       "computer",
@@ -124,7 +140,8 @@
       "backup",
       "address",
       "pair",
-      "agents"
+      "agents",
+      "unlock"
     ]
   },
   "started": true,

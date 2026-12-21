@@ -7,6 +7,7 @@ import {
 import type { ParkedSession } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { settings } from "../../core/settings";
+import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { switchAgentSession } from "../store/agent-session-writes";
 import type { Runtime } from "./contract";
@@ -55,6 +56,26 @@ export function instanceIdsOf(agentService: AgentService) {
     .toSorted();
 }
 
+/** Human-facing program name for an instance id, from T3's cached choices or known drivers. */
+export const programLabelOf = (instanceId: string): string => {
+  const known = readAgentChoices()?.instances.find(
+    (i) => i.instanceId === instanceId
+  )?.label;
+  if (known !== undefined && known !== "") {
+    return known;
+  }
+  if (instanceId === "codex") {
+    return "Codex";
+  }
+  if (instanceId === "claudeAgent" || instanceId === "claude") {
+    return "Claude";
+  }
+  if (instanceId === "pi") {
+    return "Pi";
+  }
+  return instanceId;
+};
+
 /** Why `runtime` can't run now: its own block, or none the agent service drives by that name. */
 export const blockOf = async (
   agentService: AgentService,
@@ -66,6 +87,38 @@ export const blockOf = async (
     ? await r.block(mode)
     : `${runtime} is not an instance the agent service runs: pick another in Settings › Agents`;
 };
+
+/** Classified refusal for `runtime`, keeping raw provider or host diagnostics out of owner-facing text. */
+export async function runtimeRefusalOf(
+  agentService: AgentService,
+  runtime: string,
+  mode?: "interactive"
+): Promise<{ detail: string; refusal: PrePromptRefusal } | undefined> {
+  const r = runtimeFor(agentService, runtime);
+  if (!r) {
+    return {
+      detail: `${runtime} is not an instance the agent service runs`,
+      refusal: {
+        program: programLabelOf(runtime),
+        reason: "account_unavailable",
+      },
+    };
+  }
+  if (r.refusal) {
+    return await r.refusal(mode);
+  }
+  const why = await r.block(mode);
+  if (why === undefined) {
+    return undefined;
+  }
+  return {
+    detail: why,
+    refusal: {
+      program: programLabelOf(runtime),
+      reason: "account_unavailable",
+    },
+  };
+}
 
 /**
  * Why `start` can't run: none while the selection it takes (`selectionOf`: the one it names, else its role's, else the

@@ -281,6 +281,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var canContinue: Bool?
     /// Interrupted by an active provider limit with no alternative: hide immediate Continue and never raw-resend.
     public var isBlocked: Bool?
+    /// Fixed next action for a classified pre-prompt refusal (`FAILURE_ACTIONS`).
+    public var failureAction: MainSessionFailureAction?
     /// Life's number for the entry: what a reaction names.
     public let id: Int
     public var timeZone: String?

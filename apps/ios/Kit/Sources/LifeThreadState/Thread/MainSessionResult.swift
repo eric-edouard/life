@@ -3,7 +3,7 @@ import LifeWire
 
 enum MainSessionResult: Equatable {
     case reply(entry: Int, text: String, refs: [String], reaction: String?, acts: [MainSessionAct])
-    case error(what: String, entry: Int?, code: MainSessionErrorCode?)
+    case error(what: String, entry: Int?, code: MainSessionErrorCode?, action: MainSessionFailureAction? = nil)
     /// The server's replay of a key it has not answered yet: Life is still on it.
     case working
 
@@ -18,7 +18,8 @@ enum MainSessionResult: Equatable {
         } else {
             self = .error(
                 what: o["what"] as? String ?? "Life did not say why.", entry: o["entry"] as? Int,
-                code: (o["code"] as? String).map { MainSessionErrorCode(rawValue: $0) ?? .unknown })
+                code: (o["code"] as? String).map { MainSessionErrorCode(rawValue: $0) ?? .unknown },
+                action: (o["action"] as? String).map { MainSessionFailureAction(rawValue: $0) ?? .unknown })
         }
     }
 }

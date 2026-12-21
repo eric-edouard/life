@@ -7,7 +7,7 @@ import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { connectorOrigin, LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
-import { hostPlatform } from "../platform/host-platform";
+import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import {
   GATEWAY_COMMAND,
   NIGHTLY_COMMAND,
@@ -16,6 +16,7 @@ import {
   supervisedOf,
 } from "../processes/supervised";
 import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
+import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { connectorAddressOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 
@@ -58,6 +59,9 @@ const ownerInfo = () => {
 export function appAnswer() {
   const agentService = isOn("agentService");
   return {
+    aiOverview: readAIAccountsOverview({
+      words: hostPlatformFor(hostPlatform.windows).words,
+    }),
     connectorAddress:
       connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
     gatewayCommand: [...GATEWAY_COMMAND],
