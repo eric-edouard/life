@@ -34,6 +34,8 @@ final class IncidentNotifier: NSObject {
     /// A thread push arrived while the app is in front: returns once the thread shows it (`PushedExchange`),
     /// so its banner never comes first. Set by the app delegate.
     var threadArrived: ((_ pushId: String?) async -> Void)?
+    /// Whether the main Life thread is currently visible on screen (active, no tab or overlay covering it).
+    var isOnMainThread = false
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
     var answer: ((RequestForOwner, AnswerRequest, PairedLife) async -> (word: String, line: String))?
@@ -281,6 +283,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                 await MainActor.run { HeyLifeLocalFeedback.clear() }
                 await threadArrived?(pushId)
             }
+            // Everything is already visible on the main Life thread; suppress banner/list/sound/badge while on it.
+            if isOnMainThread { return [] }
         default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]

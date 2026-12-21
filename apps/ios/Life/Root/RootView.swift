@@ -206,6 +206,10 @@ struct RootView: View {
         ) {
             _, front in life.messaging.follow(isActive: front.isActive, tab: front.tab)
         }
+        // Suppress thread/Hey Life notification banners while the main Life thread is already visible on screen.
+        .onChange(of: scenePhase == .active && door.isTopLayer(nil, in: .life), initial: true) { _, onThread in
+            capture.notifier.isOnMainThread = onThread
+        }
         // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
         .task(id: scenePhase == .active && life.isPaired) {
             guard scenePhase == .active, life.isPaired else { return }
