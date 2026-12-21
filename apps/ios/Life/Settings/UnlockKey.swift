@@ -28,7 +28,7 @@ enum UnlockKey {
         guard
             let access = SecAccessControlCreateWithFlags(
                 nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .biometryCurrentSet], &error)
-        else { throw error!.takeRetainedValue() as Error }
+        else { throw error.map { $0.takeRetainedValue() as Error } ?? CocoaError(.featureUnsupported) }
         let key = try SecureEnclave.P256.Signing.PrivateKey(accessControl: access)
         guard Keychain.app.save(key.dataRepresentation.base64EncodedString(), account: account) else {
             throw CocoaError(.fileWriteUnknown)
