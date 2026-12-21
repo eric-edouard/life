@@ -1,9 +1,9 @@
-# Link WhatsApp once and import older history separately [ACTIVE]
+# Link WhatsApp once and import older history separately [REVIEWING]
 
 Created: 2026-12-21
 Updated: 2026-12-21
 Branch: t3/whatsapp-onboarding-management
-PRs: pending
+PRs: [#4429](https://github.com/eric-edouard/life/pull/4429)
 
 Work-Outcome: Connect WhatsApp inside Life, read and send approved drafts with no Desktop prerequisite, and offer earlier conversations through historical imports.
 
