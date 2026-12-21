@@ -646,6 +646,27 @@ test("warm main-session arming: starts with empty armedRuns, syncs adopted runId
     rt.talk(agent(), r2.ref, "Still broken", () => undefined)
   ).rejects.toThrow("did not arm the turn's MCP doors");
   expect(unloadCalls).toBeGreaterThan(unloadsBefore);
+
+  // If managed rearming throws during the stray-recovery retry, local tools are disarmed and the thread is marked dirty.
+  const origHoldRecipients = f.deps.holdRecipients;
+  let throwOnSecondHold = false;
+  let holdCount = 0;
+  f.deps.holdRecipients = (agentId, recipients) => {
+    holdCount += 1;
+    if (throwOnSecondHold && holdCount === 2) {
+      throw new Error("recipient persistence failed");
+    }
+    return origHoldRecipients(agentId, recipients);
+  };
+  try {
+    refuseArmCount = 1;
+    throwOnSecondHold = true;
+    await expect(
+      rt.talk(agent(), r2.ref, "Rearm persistence failure", () => undefined)
+    ).rejects.toThrow("did not arm the turn's MCP doors");
+  } finally {
+    f.deps.holdRecipients = origHoldRecipients;
+  }
 });
 
 test("prompt suggestions: live setting toggle propagates to T3 server.updateSettings in both directions, and stop() during stopLeftTasks aborts immediately", async () => {

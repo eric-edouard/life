@@ -444,6 +444,15 @@ export async function runT3Turn(
     }
   })();
 
+  const checkNotCancelled = () => {
+    if (active.has(threadId)) {
+      throw new SessionLive(`session ${threadId} runs a turn`);
+    }
+    if (signal?.aborted === true) {
+      throw new PrePromptCancelled("cancelled");
+    }
+  };
+
   if (hostDoors !== undefined && r.client.armMcpDoors) {
     const armOnce = () =>
       r.client.armMcpDoors!({
@@ -461,12 +470,7 @@ export async function runT3Turn(
         reason.includes("stray MCP traffic while disarmed");
       disarmT3Tools(threadId);
       if (needsUnload && (await unload(r.client, threadId))) {
-        if (active.has(threadId)) {
-          throw new SessionLive(`session ${threadId} runs a turn`);
-        }
-        if (signal?.aborted === true) {
-          throw new PrePromptCancelled("cancelled");
-        }
+        checkNotCancelled();
         try {
           await r.client.setInstructions({
             revision: nextRevision(),
@@ -480,14 +484,9 @@ export async function runT3Turn(
             `the embedded T3 server did not take the turn's instructions: ${whyOf(instError)}`
           );
         }
-        if (active.has(threadId)) {
-          throw new SessionLive(`session ${threadId} runs a turn`);
-        }
-        if (signal?.aborted === true) {
-          throw new PrePromptCancelled("cancelled");
-        }
-        armManagedT3Turn(deps, agent, threadId);
+        checkNotCancelled();
         try {
+          armManagedT3Turn(deps, agent, threadId);
           await armOnce();
         } catch (retryError) {
           disarmT3Tools(threadId);

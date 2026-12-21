@@ -339,6 +339,13 @@ private final class InFlightVerifyGate: Sendable {
         Issue.record("Expected wake 2s after interrupted dictation recovery to fire, got \(wakeAfterRelaunch)")
         return
     }
+
+    // 5. A future-dated open dictation row (clock jump backward before relaunch) is deleted without enqueuing a quiet range.
+    let futureStart = at(500)
+    try await library.setQuiet(.dictation, futureStart..<futureStart.advanced(by: dictationCapMillis), open: true)
+    try await library.closeInterruptedDictations(at: relaunchAt.date)
+    #expect(try await library.openDictations().isEmpty)
+    #expect(try await library.quietRanges(in: futureStart..<futureStart.advanced(by: 60_000)).isEmpty)
 }
 
 @Test func feedQuietRangesAndPlaybackAlsoSuppressWakesAndArchiveExcludesClosedDictation() async throws {
