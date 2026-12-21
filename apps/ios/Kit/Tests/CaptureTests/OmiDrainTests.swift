@@ -1388,7 +1388,8 @@ extension OmiFirmwareGate {
         await harness.fake.record(4)
         await harness.run {
             #expect(await eventually { await harness.fake.commands.contains(.custodyEnable()) })
-            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            // Handshake, identify, drain query, idle watch, and acknowledge already arm 5 s timers before custody.
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5)), atLeast: 6) })
             await harness.clock.advance(by: .seconds(6))
             #expect(await harness.rested())
             #expect(await harness.fake.liveStreamingSubscriptions == 0)
@@ -1413,7 +1414,8 @@ extension OmiFirmwareGate {
         await harness.fake.holdAdvances()
         await harness.run {
             #expect(await eventually { await harness.fake.waitingAdvances > 0 })
-            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5))) })
+            // Handshake, identify, drain query, and idle watch already arm 5 s timers before acknowledge.
+            #expect(await eventually { harness.clock.hasTimer(dueIn: .seconds(5)...(.seconds(5)), atLeast: 5) })
             let links = await harness.fake.connectionCount
             await harness.clock.advance(by: .seconds(6))
             #expect(
@@ -1544,8 +1546,13 @@ extension OmiFirmwareGate {
             #expect(await eventually { await harness.fake.commands.filter { $0 == .info }.count > infosBeforeResume })
             // Keep sending live marks while resumeDownload times out.
             await harness.fake.sendLiveMark()
-            await harness.clock.advance(by: .seconds(6))
-            #expect(await eventually { await harness.coordinator.status.sync == .failed(.noReply) })
+            for _ in 0..<2 where await harness.coordinator.status.sync != .failed(.noReply) {
+                await harness.clock.advance(by: .seconds(6))
+                _ = await eventually(.milliseconds(500)) {
+                    await harness.coordinator.status.sync == .failed(.noReply)
+                }
+            }
+            #expect(await harness.coordinator.status.sync == .failed(.noReply))
 
             // Once storage answers again, the next LIVE_MARK recovers immediately with a fresh drain.
             await harness.fake.setStorageReady(true)

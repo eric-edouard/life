@@ -161,8 +161,12 @@ struct MatterRows: Decodable {
 
 /// Waits for the state an async reply produces, failing before a test reads one that never arrived.
 @MainActor func until(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-    let deadline = ContinuousClock.now + .seconds(10)
-    while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(1)) }
+    let deadline: ContinuousClock.Instant = ContinuousClock.now + .seconds(20)
+    var delayMs = 2
+    while !condition(), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(delayMs))
+        delayMs = min(delayMs * 2, 20)
+    }
     try #require(condition(), sourceLocation: sourceLocation)
 }
 

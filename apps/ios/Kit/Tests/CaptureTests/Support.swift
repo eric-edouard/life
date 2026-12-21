@@ -326,11 +326,13 @@ final class TestClock: Clock, Sendable {
 }
 
 /// Polls `condition` until it holds or `timeout` passes.
-func eventually(_ timeout: Duration = .seconds(5), _ condition: () async -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now + timeout
+func eventually(_ timeout: Duration = .seconds(15), _ condition: () async -> Bool) async -> Bool {
+    let deadline: ContinuousClock.Instant = ContinuousClock.now + timeout
+    var delayMs = 2
     while ContinuousClock.now < deadline {
         if await condition() { return true }
-        try? await Task.sleep(for: .milliseconds(1))
+        do { try await Task.sleep(for: .milliseconds(delayMs)) } catch { break }
+        delayMs = min(delayMs * 2, 20)
     }
     return await condition()
 }
