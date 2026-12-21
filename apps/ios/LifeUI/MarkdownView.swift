@@ -3,6 +3,8 @@ import ContextMarkdown
 import SwiftUI
 
 public struct MarkdownView: View {
+    @State private var renderedRuns: [RenderedRun] = []
+    @State private var renderedSource: String?
     public let text: String
     /// The reading size for this passage, including its lists.
     public var paragraph: TypeStep?
@@ -101,27 +103,22 @@ public struct MarkdownView: View {
         }
     }
 
-    private var resolvedRuns: [RenderedRun] {
+    private var cachedRuns: [RenderedRun]? {
         let key = text as NSString
         let style = RunStyle(catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone)
         if let cached = Self.runsCache.object(forKey: key), cached.style == style {
             return cached.runs
         }
-        let blocks: [ContextBlock]
-        if let cached = Self.blockCache.object(forKey: key) {
-            blocks = cached.blocks
-        } else {
-            blocks = ContextMarkdown.blocks(text)
-            Self.blockCache.setObject(CachedBlocks(blocks), forKey: key)
-        }
-        let built = runs(blocks)
+        guard let cachedBlocks = Self.blockCache.object(forKey: key) else { return nil }
+        let built = runs(cachedBlocks.blocks)
         Self.runsCache.setObject(CachedRuns(style: style, runs: built), forKey: key)
         return built
     }
 
     public var body: some View {
-        // Resolve synchronously from cache so rows mount at their final height inside LazyVStack with zero jump.
-        let currentRuns = resolvedRuns
+        // Cache hits resolve synchronously so recycled LazyVStack rows keep their final height on frame 1;
+        // cache misses keep the previous visible runs while parsing off the main actor.
+        let currentRuns = cachedRuns ?? renderedRuns
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             ForEach(Array(currentRuns.enumerated()), id: \.offset) { _, run in
                 switch run {
@@ -131,6 +128,34 @@ public struct MarkdownView: View {
                 }
             }
         }
+        .task(id: text) {
+            let source = text
+            let key = source as NSString
+            if renderedSource == source, Self.blockCache.object(forKey: key) != nil { return }
+            let blocks: [ContextBlock]
+            if let cached = Self.blockCache.object(forKey: key) {
+                blocks = cached.blocks
+            } else {
+                blocks = await Self.parse(source)
+                guard !Task.isCancelled else { return }
+                Self.blockCache.setObject(CachedBlocks(blocks), forKey: key)
+            }
+            guard !Task.isCancelled else { return }
+            let style = RunStyle(catalog: catalog, size: size, paragraph: paragraph, isAnswer: isAnswer, tone: tone)
+            let built: [RenderedRun]
+            if let cached = Self.runsCache.object(forKey: key), cached.style == style {
+                built = cached.runs
+            } else {
+                built = runs(blocks)
+                Self.runsCache.setObject(CachedRuns(style: style, runs: built), forKey: key)
+            }
+            renderedRuns = built
+            renderedSource = source
+        }
+    }
+
+    @concurrent nonisolated private static func parse(_ text: String) async -> [ContextBlock] {
+        ContextMarkdown.blocks(text)
     }
 
     private func spacing(from previous: ContextBlock, to block: ContextBlock) -> CGFloat {

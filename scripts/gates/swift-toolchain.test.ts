@@ -506,6 +506,15 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
   expect(renderBodyErrors("var body: some View { UIImage(data: bytes) }")).toBe(
     true
   );
+  // MarkdownView may parse only inside its off-main @concurrent async helper, never a sync property or body.
+  const markdown = readFileSync(
+    `${LIFE_CODE_DIR}/apps/ios/LifeUI/MarkdownView.swift`,
+    "utf8"
+  );
+  expect(markdown.match(/ContextMarkdown\.blocks\(/g) ?? []).toHaveLength(1);
+  expect(markdown).toMatch(
+    /@concurrent\s+nonisolated\s+private\s+static\s+func\s+parse\([^)]*\)\s+async\s*->\s*\[ContextBlock\]\s*\{\s*ContextMarkdown\.blocks\(/u
+  );
 });
 
 /** A failed state read is handled explicitly, never collapsed to an optional default. */
