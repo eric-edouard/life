@@ -223,7 +223,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             Task { @MainActor in
                 let source = CaptureStore.deviceID
                 sync.wakeTriggered(source: source, start: start, end: end) { [weak self] in
-                    self?.life?.thread.endSpokenWake(.wakeRefused, wakeStart: start)
+                    self?.life.thread.endSpokenWake(.wakeRefused, wakeStart: start)
                 }
                 if CaptureStore.pairedKind == .omi {
                     Task { await capture.syncNow() }

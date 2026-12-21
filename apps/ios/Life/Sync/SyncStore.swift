@@ -154,7 +154,7 @@ final class SyncStore {
         if let client {
             Task {
                 do {
-                    if try await !client.postWake(source: source, start: start, end: end) { await refused() }
+                    if try await !client.postWake(source: source, start: start, end: end) { refused() }
                 } catch {
                     appEvent("wake.post_failed", ["error": "\(error)"])
                 }
