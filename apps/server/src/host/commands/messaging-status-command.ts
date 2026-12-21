@@ -18,7 +18,7 @@ const mark = (ok: boolean, color: boolean): string => {
 export const messagingStatus = async (): Promise<0 | 1> => {
   const reads = await readIntegrationReads(clock());
   const on = networkIntegrationsOf(reads).filter((i) => i.state !== "off");
-  const color = process.stdout.isTTY && !process.env.NO_COLOR;
+  const color = process.stdout.isTTY === true && !process.env.NO_COLOR;
   if (on.length === 0) {
     console.log("no messaging network on");
     return 0;

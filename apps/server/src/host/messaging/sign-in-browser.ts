@@ -289,12 +289,13 @@ async function collect(step: CookieStep, profile: string, quit: () => boolean) {
         "JSON.stringify({ storage: Object.assign({}, localStorage), url: location.href })",
       returnByValue: true,
     })
-      .then(
-        (r) =>
-          JSON.parse(
-            (r.result as { value?: string } | undefined)?.value ?? "{}"
-          ) as { storage?: Record<string, string>; url?: string }
-      )
+      .then((r) => {
+        const raw = (r.result as { value?: unknown } | undefined)?.value;
+        return JSON.parse(typeof raw === "string" ? raw : "{}") as {
+          storage?: Record<string, string>;
+          url?: string;
+        };
+      })
       .catch((): { storage?: Record<string, string>; url?: string } => ({}));
     const storage = here.storage ?? {};
     const url = here.url ?? "";

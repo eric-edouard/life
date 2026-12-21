@@ -337,8 +337,8 @@ test("own-turn SQL stays correlated in SELECT and WHERE, matching the JS rule", 
     .all();
   expect(selected).toHaveLength(3);
   for (const row of selected) {
-    expect(row.clean).toBe(
-      !ownTurns.has(turnKey(row.sample.jobId, row.sample.turnIndex))
+    expect(Number(row.clean)).toBe(
+      ownTurns.has(turnKey(row.sample.jobId, row.sample.turnIndex)) ? 0 : 1
     );
   }
   const filtered = env.db.select().from(voiceSamples).where(clean).all();

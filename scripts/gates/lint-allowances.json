@@ -95,6 +95,7 @@
     "typescript/no-unnecessary-template-expression": "style",
     "typescript/no-unnecessary-type-arguments": "style",
     "typescript/no-unnecessary-type-constraint": "style",
+    "typescript/no-unnecessary-type-conversion": "style",
     "typescript/no-useless-default-assignment": "style",
     "typescript/no-useless-empty-export": "style",
     "typescript/parameter-properties": "style",
