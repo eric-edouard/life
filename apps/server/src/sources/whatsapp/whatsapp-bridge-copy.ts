@@ -340,11 +340,10 @@ export function copyWhatsappBridge(
               dir,
               "Link the WhatsApp account used by this archive."
             );
-          const hs = openNativeStore(
-            synapse,
-            "synapse:whatsapp",
-            SYNAPSE_COPY_SHAPE
-          );
+          const hs = openNativeStore(synapse, "synapse:whatsapp", {
+            ...SYNAPSE_COPY_SHAPE,
+            stream_positions: ["stream_name", "instance_name", "stream_id"],
+          });
           try {
             return withWhatsappArchive(dir, (a) => {
               let state = saved;
@@ -450,11 +449,12 @@ function copySlice({
   path: string;
   state: Checkpoint;
 }): Copied {
-  // Advance over unrelated traffic once, without skipping a concurrent commit or an unfinished page.
+  // Synapse allocates IDs before commit. Its single SQLite writer only publishes positions
+  // through finished writes, even when a later room's event becomes visible first.
   const top =
     hs
       .query<{ n: number | null }, []>(
-        "select max(stream_ordering) n from events"
+        "select stream_id n from stream_positions where stream_name='events' and instance_name='master'"
       )
       .get()?.n ?? state.after;
   if (top <= state.after && !state.pending.length) return EMPTY;

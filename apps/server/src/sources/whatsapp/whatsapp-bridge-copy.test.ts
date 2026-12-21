@@ -48,6 +48,8 @@ function fixture() {
   const synapse = join(root, "homeserver.db");
   const hs = new Database(synapse);
   hs.exec(`create table events(stream_ordering integer primary key,event_id text,room_id text,type text,sender text,origin_server_ts integer,rejection_reason text,outlier integer default 0);
+ create table stream_positions(stream_name text,instance_name text,stream_id integer);
+ insert into stream_positions values ('events','master',0);
  create table event_json(event_id text,json text);
  create table current_state_events(room_id,type,event_id);
  create table room_memberships(room_id,user_id,membership,display_name,event_stream_ordering);`);
@@ -82,6 +84,9 @@ function fixture() {
       id,
       JSON.stringify({ content }),
     ]);
+    hs.run(
+      "update stream_positions set stream_id=(select max(stream_ordering) from events)"
+    );
   }
   function map(
     id: string,
@@ -467,6 +472,23 @@ test("an explicit Desktop import verifies disjoint history only with both indepe
   ).toEqual(["whatsapp:22@lid/new"]);
   expect(whatsappRoomOf(PN, f.root)).toBe("!dm");
   desktop.wa.close();
+});
+
+test("a later visible event cannot advance past a still uncommitted WhatsApp message", () => {
+  const f = fixture();
+  f.event("$other", text("other"), OWNER, "!other");
+  f.hs.run("update events set stream_ordering=2");
+  f.hs.run("update stream_positions set stream_id=0");
+  expect(f.copy()).toBe(0);
+  expect(f.state().after).toBe(0);
+  f.event("$late", text("sent earlier"));
+  f.hs.run("update events set stream_ordering=1 where event_id='$late'");
+  f.hs.run("update stream_positions set stream_id=2");
+  f.map("$late", "LATE");
+  expect(f.copy()).toBe(1);
+  expect(f.state().after).toBe(2);
+  expect(f.copy()).toBe(0);
+  expect(f.rows().map((r) => r.id)).toEqual(["LATE"]);
 });
 
 test("other networks' backlogs and owner echoes stay out of WhatsApp pages and retries", () => {
