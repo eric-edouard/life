@@ -85,6 +85,106 @@ interface ReleaseOptions extends ReleaseFaultOptions, ReleaseTimingOptions {
   whatsNew?: string;
 }
 
+async function installReleaseStubs(
+  root: string,
+  stubs: string,
+  calls: string,
+  opts: Pick<
+    ReleaseOptions,
+    "checksFail" | "hasRepairAgent" | "phoneFails" | "probeFails" | "whatsNew"
+  >
+) {
+  const stub = async (name: string, body: string): Promise<void> => {
+    await writeFile(
+      join(stubs, name),
+      `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
+    );
+    await chmod(join(stubs, name), EXECUTABLE);
+  };
+  await stub(
+    "date",
+    `[ "$*" = "+%s" ] && { echo ${FIXTURE_NOW}; exit 0; }; exec /bin/date "$@"`
+  );
+  await stub("security", "exit 0");
+  await stub("pmset", "echo \"Now drawing from 'AC Power'\"");
+  await stub(
+    "memory_pressure",
+    'echo "System-wide memory free percentage: 90%"'
+  );
+  await Promise.all(
+    ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
+  );
+  if (opts.whatsNew !== undefined) {
+    await stub("claude", `printf '%s\\n' '${opts.whatsNew}'`);
+  }
+  // The phone build refuses a dash-led value after a bare --notes, as node:util's parseArgs does.
+  await stub(
+    "bun",
+    `[ -z "$FLY_API_TOKEN" ] || exit 79
+case "$*" in
+  *--mask*) cat ;;
+  *install:phone*) ${opts.phoneFails === true ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
+    echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
+  *) exit ${opts.checksFail === true ? 1 : 0} ;;
+esac`
+  );
+  await stub(
+    "curl",
+    opts.probeFails === true
+      ? `[ -f '${root}/probed' ] && exit 0; touch '${root}/probed'; exit 1`
+      : "exit 0"
+  );
+  const launcher = join(root, "repair-agent");
+  if (opts.hasRepairAgent === true) {
+    await writeFile(
+      launcher,
+      `#!/bin/sh\n{ echo "repair-agent $1 | $2"; cat; } >>'${calls}'\necho thread-1\n`
+    );
+    await chmod(launcher, EXECUTABLE);
+  }
+  return { launcher, stub };
+}
+
+async function seedReleaseCommit(
+  repo: string,
+  opts: Pick<
+    ReleaseOptions,
+    "bigDiff" | "hasWebToo" | "macBuildBad" | "macBusy" | "phoneAt"
+  >
+) {
+  // main moves: a push relay image change (the relay alone, not the Mac app).
+  await mkdir(join(repo, "apps/push-relay"), { recursive: true });
+  await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (opts.hasWebToo === true) {
+    await mkdir(join(repo, "apps/web-relay"), { recursive: true });
+    await writeFile(join(repo, "apps/web-relay/Dockerfile"), "FROM x");
+  }
+  if (opts.bigDiff === true) {
+    const many = join(repo, "zz-unrelated-files-after-the-relay-in-diff-order");
+    await mkdir(many);
+    await Promise.all(
+      Array.from({ length: BIG_DIFF_FILES }, (_, i) =>
+        writeFile(join(many, `file-${i}`), String(i))
+      )
+    );
+  }
+  if (opts.phoneAt !== undefined) {
+    await mkdir(join(repo, "apps/ios"), { recursive: true });
+    await writeFile(join(repo, "apps/ios/x.swift"), "x");
+  }
+  if (opts.macBusy === true || opts.macBuildBad === true) {
+    await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
+    await writeFile(
+      join(repo, "tools/build-and-swap.sh"),
+      opts.macBuildBad === true
+        ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
+        : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
+    );
+    await mkdir(join(repo, "apps/server"), { recursive: true });
+    await writeFile(join(repo, "apps/server/x.ts"), "x");
+  }
+}
+
 export async function release({
   diverged,
   deployFails = false,
@@ -126,55 +226,13 @@ export async function release({
     ["due.since", dueSince],
   ]);
   const calls = join(root, "calls");
-  const stub = async (name: string, body: string): Promise<void> => {
-    await writeFile(
-      join(stubs, name),
-      `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
-    );
-    await chmod(join(stubs, name), EXECUTABLE);
-  };
-
-  await stub(
-    "date",
-    `[ "$*" = "+%s" ] && { echo ${FIXTURE_NOW}; exit 0; }; exec /bin/date "$@"`
-  );
-  await stub("security", "exit 0");
-  await stub("pmset", "echo \"Now drawing from 'AC Power'\"");
-  await stub(
-    "memory_pressure",
-    'echo "System-wide memory free percentage: 90%"'
-  );
-  await Promise.all(
-    ["gh", "resend", "claude", "pgrep"].map((name) => stub(name, "exit 1"))
-  );
-  if (whatsNew !== undefined) {
-    await stub("claude", `printf '%s\\n' '${whatsNew}'`);
-  }
-  // The phone build refuses a dash-led value after a bare --notes, as node:util's parseArgs does.
-  await stub(
-    "bun",
-    `[ -z "$FLY_API_TOKEN" ] || exit 79
-case "$*" in
-  *--mask*) cat ;;
-  *install:phone*) ${phoneFails ? "echo broken >&2; exit 1; " : ""}[ -n "$USER" ] || { echo "Couldn't find current username" >&2; exit 1; }; prev=""; for a in "$@"; do if [ "$prev" = --notes ]; then case "$a" in -*) echo "Option '--notes' argument is ambiguous." >&2; exit 1 ;; esac; fi; prev=$a; done
-    echo "Life 20261216.1200 (abc1234, 1.0 MB)"; echo "Install page: https://phone.example.invalid/" ;;
-  *) exit ${checksFail ? 1 : 0} ;;
-esac`
-  );
-  await stub(
-    "curl",
-    probeFails
-      ? `[ -f '${root}/probed' ] && exit 0; touch '${root}/probed'; exit 1`
-      : "exit 0"
-  );
-  const launcher = join(root, "repair-agent");
-  if (hasRepairAgent) {
-    await writeFile(
-      launcher,
-      `#!/bin/sh\n{ echo "repair-agent $1 | $2"; cat; } >>'${calls}'\necho thread-1\n`
-    );
-    await chmod(launcher, EXECUTABLE);
-  }
+  const { launcher, stub } = await installReleaseStubs(root, stubs, calls, {
+    checksFail,
+    hasRepairAgent,
+    phoneFails,
+    probeFails,
+    whatsNew,
+  });
   const env = {
     ...Object.fromEntries([
       ["LIFE_RELEASE_AGENT", hasRepairAgent ? launcher : ""],
@@ -257,37 +315,13 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
       writeFile(join(state, `${target}.released`), `${first}\n`)
     )
   );
-  // main moves: a push relay image change (the relay alone, not the Mac app).
-  await mkdir(join(repo, "apps/push-relay"), { recursive: true });
-  await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
-  if (hasWebToo) {
-    await mkdir(join(repo, "apps/web-relay"), { recursive: true });
-    await writeFile(join(repo, "apps/web-relay/Dockerfile"), "FROM x");
-  }
-  if (bigDiff) {
-    const many = join(repo, "zz-unrelated-files-after-the-relay-in-diff-order");
-    await mkdir(many);
-    await Promise.all(
-      Array.from({ length: BIG_DIFF_FILES }, (_, i) =>
-        writeFile(join(many, `file-${i}`), String(i))
-      )
-    );
-  }
-  if (phoneAt !== undefined) {
-    await mkdir(join(repo, "apps/ios"), { recursive: true });
-    await writeFile(join(repo, "apps/ios/x.swift"), "x");
-  }
-  if (macBusy || macBuildBad) {
-    await writeFile(join(repo, ".env"), "LIFE_SIGN_IDENTITY=fake\n");
-    await writeFile(
-      join(repo, "tools/build-and-swap.sh"),
-      macBuildBad
-        ? 'mkdir -p "$HOME/tools-state"; { echo "Error: made-up mac compile failure"; seq 1 40; } >"$HOME/tools-state/build.log"; echo BUILD_BAD; exit 1\n'
-        : 'echo "build-and-swap $*" >>"$HOME/calls"; echo DRAIN_BUSY; exit 1\n'
-    );
-    await mkdir(join(repo, "apps/server"), { recursive: true });
-    await writeFile(join(repo, "apps/server/x.ts"), "x");
-  }
+  await seedReleaseCommit(repo, {
+    bigDiff,
+    hasWebToo,
+    macBuildBad,
+    macBusy,
+    phoneAt,
+  });
   await git(repo, "add", ".");
   await git(repo, "commit", "-qm", "relay");
   await git(repo, "push", "-q", "origin", "HEAD:main");

@@ -1,127 +1,16 @@
 // What the install page says, decided here and only here: where each of his iPhones stands against the newest build, how an
 // install goes, the next build on its way and what is new. Pure and tested; `ota-page.ts` draws it.
-
-type InstallTone = "busy" | "flag" | "ok" | "quiet";
-
-interface InstallAction {
-  href: string;
-  label: string;
-  primary: boolean;
-}
-
-/** One iPhone as its own newest heartbeat names it (the voice server's `phones`): its model identifier, the build it
- * runs, when it last reported, and since when it runs that build. */
-interface PhoneReport {
-  build: string;
-  model: string;
-  runningSince: string;
-  seenAt: string;
-}
-
-/** One line of the page's list of iPhones. */
-interface PhoneRow {
-  build: string;
-  isSelected?: boolean;
-  isThisPhone?: boolean;
-  model: string;
-  name: string;
-  note: string;
-  tone: "flag" | "ok" | "quiet";
-}
-
-/** Browser screen metrics used to match which iPhone is viewing the install page. */
-interface ScreenMetrics {
-  dpr?: number;
-  height: number;
-  isTouch?: boolean;
-  width: number;
-}
-
-interface PageChange {
-  at: string;
-  sha: string;
-  subject: string;
-}
-
-/** What one earlier build brought, in plain words. */
-interface PastNotes {
-  build: string;
-  notes: string;
-}
-
-interface PageBuild {
-  build: string;
-  builtAt: string;
-  bytes: number;
-  changes: PageChange[];
-  commit: string;
-  /** The notes of the builds before this one, newest first: his iPhone may be several behind. */
-  earlier?: PastNotes[];
-  installUrl: string;
-  notes?: string;
-  /** How long this build took to make. */
-  tookMs?: number;
-}
-
-type MakingStep = "download" | "github" | "mac" | "publish" | "sign";
-
-/** The build being made, as its own job last wrote it. */
-interface PageMaking {
-  /** Whether that job is still running; a job that died left its last step behind. */
-  isRunning: boolean;
-  startedAt: string;
-  step: MakingStep;
-  stepAt: string;
-}
-
-interface PageStatus {
-  lastDownload?: {
-    at: string;
-    build: string;
-    commit?: string;
-    model?: string;
-  } | null;
-  latest?: PageBuild | null;
-  making?: PageMaking;
-  /** The page the server would send now: an open copy of another one loads itself again. */
-  page?: string;
-  /** Each iPhone heard from lately, newest report first, empty before any; absent when the voice server could not be
-   * read. */
-  phones?: PhoneReport[];
-  progress?: {
-    at: string;
-    kind: "asked" | "cut" | "downloaded" | "downloading";
-    model?: string;
-    sent?: number;
-    total?: number;
-  } | null;
-}
-
-/** What the page shows about the install, all of it decided here. */
-interface InstallView {
-  /** The button: an install link, or none while one runs. */
-  action?: InstallAction;
-  detail: string;
-  /** The button's fill, 0 to 1, while the .ipa goes; none when nothing goes. */
-  fill?: number;
-  /** Whether the page should look again soon (an install under way). */
-  isLive: boolean;
-  /** The install's step under way, left to right: 0 download, 1 iOS installs, 2 Life reports it; 3 all done. None
-   * outside an install. */
-  step?: number;
-  title: string;
-  tone: InstallTone;
-}
-
-/** The next build on its way, or the try that stopped. */
-interface NextBuildView {
-  detail: string;
-  /** Steps finished, and how many there are. */
-  done: number;
-  of: number;
-  title: string;
-  tone: InstallTone;
-}
+import type {
+  InstallAction,
+  InstallTone,
+  InstallView,
+  NextBuildView,
+  PageBuild,
+  PageStatus,
+  PhoneReport,
+  PhoneRow,
+  ScreenMetrics,
+} from "./ota-types";
 
 // Everything below runs in the page too: its script (`ota-page.ts`) embeds these constants and functions as written, so each stays plain, self-contained JavaScript once its types are stripped.
 const BUILD_NUMBER =
@@ -357,75 +246,55 @@ const phoneByModelOf = (
 ): PhoneReport | undefined =>
   model === undefined ? undefined : phones.find((p) => p.model === model);
 
-/** Where his iPhones stand when no install is under way. When viewing a specific phone (this iPhone or one he tapped
- * to inspect), focuses on that phone; otherwise falls back to the oldest phone so nothing behind is missed. */
-const phoneViewOf = (
+const focusedPhoneViewOf = (
   latest: PageBuild,
-  phones: PageStatus["phones"],
-  currentModel?: string,
-  selectedModel?: string
+  focused: PhoneReport,
+  isInspectingOther: boolean
 ): InstallView => {
-  if (phones === undefined) {
+  const name = phoneNameOf(focused.model);
+  if (focused.build === latest.build) {
+    return {
+      ...quietViewOf("Up to date", `${name} runs the newest build.`, "ok"),
+      ...(isInspectingOther
+        ? {}
+        : { action: installActionOf(latest, `Reinstall on ${name}`, false) }),
+    };
+  }
+  if (focused.build > latest.build) {
     return {
       ...quietViewOf(
-        "Ready to install",
-        "Your iPhone's current build is unknown right now."
+        "Ahead of this page",
+        `${name} runs a newer build than this page offers.`
       ),
-      action: installActionOf(latest, "Install", true),
+      ...(isInspectingOther
+        ? {}
+        : {
+            action: installActionOf(latest, `Install on ${name}`, false),
+          }),
     };
   }
-  if (phones.length === 0) {
-    return {
-      ...quietViewOf("Not installed", "Life hasn't heard from this iPhone."),
-      action: installActionOf(latest, "Install Life", true),
-    };
+  const changes = changesSinceOf(latest, focused.build);
+  const detail =
+    changes === ""
+      ? `Newer than ${name}'s build.`
+      : `${changes} since ${name}'s build.`;
+  if (isInspectingOther) {
+    return quietViewOf(
+      `${name} is behind`,
+      `${detail} Open this page on ${name} to update it.`,
+      "flag"
+    );
   }
-  const focusModel = selectedModel ?? currentModel;
-  const focused = phoneByModelOf(phones, focusModel);
-  const isInspectingOther =
-    currentModel !== undefined &&
-    focused !== undefined &&
-    focused.model !== currentModel;
-  if (focused !== undefined) {
-    const name = phoneNameOf(focused.model);
-    if (focused.build === latest.build) {
-      return {
-        ...quietViewOf("Up to date", `${name} runs the newest build.`, "ok"),
-        ...(isInspectingOther
-          ? {}
-          : { action: installActionOf(latest, `Reinstall on ${name}`, false) }),
-      };
-    }
-    if (focused.build > latest.build) {
-      return {
-        ...quietViewOf(
-          "Ahead of this page",
-          `${name} runs a newer build than this page offers.`
-        ),
-        ...(isInspectingOther
-          ? {}
-          : {
-              action: installActionOf(latest, `Install on ${name}`, false),
-            }),
-      };
-    }
-    const changes = changesSinceOf(latest, focused.build);
-    const detail =
-      changes === ""
-        ? `Newer than ${name}'s build.`
-        : `${changes} since ${name}'s build.`;
-    if (isInspectingOther) {
-      return quietViewOf(
-        `${name} is behind`,
-        `${detail} Open this page on ${name} to update it.`,
-        "flag"
-      );
-    }
-    return {
-      ...quietViewOf("Update ready", detail),
-      action: installActionOf(latest, `Update ${name}`, true),
-    };
-  }
+  return {
+    ...quietViewOf("Update ready", detail),
+    action: installActionOf(latest, `Update ${name}`, true),
+  };
+};
+
+const oldestPhoneViewOf = (
+  latest: PageBuild,
+  phones: PhoneReport[]
+): InstallView => {
   const oldest = oldestPhoneOf(phones);
   const isOne = phones.length === 1;
   if (oldest.build === latest.build) {
@@ -464,6 +333,38 @@ const phoneViewOf = (
   };
 };
 
+/** Where his iPhones stand when no install is under way. When viewing a specific phone (this iPhone or one he tapped
+ * to inspect), focuses on that phone; otherwise falls back to the oldest phone so nothing behind is missed. */
+const phoneViewOf = (
+  latest: PageBuild,
+  phones: PageStatus["phones"],
+  currentModel?: string,
+  selectedModel?: string
+): InstallView => {
+  if (phones === undefined) {
+    return {
+      ...quietViewOf(
+        "Ready to install",
+        "Your iPhone's current build is unknown right now."
+      ),
+      action: installActionOf(latest, "Install", true),
+    };
+  }
+  if (phones.length === 0) {
+    return {
+      ...quietViewOf("Not installed", "Life hasn't heard from this iPhone."),
+      action: installActionOf(latest, "Install Life", true),
+    };
+  }
+  const focused = phoneByModelOf(phones, selectedModel ?? currentModel);
+  if (focused !== undefined) {
+    const isInspectingOther =
+      currentModel !== undefined && focused.model !== currentModel;
+    return focusedPhoneViewOf(latest, focused, isInspectingOther);
+  }
+  return oldestPhoneViewOf(latest, phones);
+};
+
 /** The phone furthest behind: the oldest build, ties to the one heard from first in the list. */
 const oldestPhoneOf = (phones: PhoneReport[]): PhoneReport => {
   const [first] = phones;
@@ -495,6 +396,22 @@ const phoneNameOf = (model: string): string => {
   return names[model] ?? model;
 };
 
+const isFoldableDuoDisplay = (
+  screen: ScreenMetrics,
+  short: number,
+  long: number,
+  dpr: number,
+  hasCandidates: boolean
+): boolean => {
+  if (!(screen.isTouch === true || dpr >= 2)) {
+    return false;
+  }
+  return (
+    (short >= 500 && long <= 1100 && long / short < 1.65) ||
+    (!hasCandidates && short <= 460 && long <= 1000)
+  );
+};
+
 /** Matches the viewing browser's logical screen size against the iPhones reported by the Mac. */
 const detectPhoneModelOf = (
   screen: ScreenMetrics | undefined,
@@ -505,12 +422,14 @@ const detectPhoneModelOf = (
   }
   const short = Math.round(Math.min(screen.width, screen.height));
   const long = Math.round(Math.max(screen.width, screen.height));
-  if (short <= 0 || long <= 0) {
-    return undefined;
-  }
   const dpr = screen.dpr ?? 0;
   // Desktop / Mac screens are non-touch or low-DPR wide displays; never misclassify a laptop as a phone.
-  if (screen.isTouch === false || (long > 1100 && dpr <= 2)) {
+  if (
+    short <= 0 ||
+    long <= 0 ||
+    screen.isTouch === false ||
+    (long > 1100 && dpr <= 2)
+  ) {
     return undefined;
   }
   const known: Record<string, string[]> = {
@@ -522,21 +441,15 @@ const detectPhoneModelOf = (
     "430x932": ["iPhone17,4", "iPhone16,2", "iPhone15,5", "iPhone15,3"],
     "440x956": ["iPhone18,2", "iPhone17,2"],
   };
-  const key = `${short}x${long}`;
-  const candidates = known[key] ?? [];
+  const candidates = known[`${short}x${long}`] ?? [];
   const matched = phones.filter((p) => candidates.includes(p.model));
   if (matched.length === 1) {
     return matched[0]?.model;
   }
-  // Foldable iPhone Duo (`iPhone19,4`): requires high-DPR mobile screen (or explicit touch) so a 1x desktop
-  // monitor (e.g. 1024x768) never matches.
   const hasDuo = phones.some((p) => p.model === "iPhone19,4");
-  const isMobileDisplay = screen.isTouch === true || dpr >= 2;
   if (
     hasDuo &&
-    isMobileDisplay &&
-    ((short >= 500 && long <= 1100 && long / short < 1.65) ||
-      (candidates.length === 0 && short <= 460 && long <= 1000))
+    isFoldableDuoDisplay(screen, short, long, dpr, candidates.length > 0)
   ) {
     return "iPhone19,4";
   }
@@ -743,14 +656,17 @@ const EMBEDDED_FUNCTIONS: [string, (...args: never[]) => unknown][] = [
   ["downloadedViewOf", downloadedViewOf],
   ["downloadingViewOf", downloadingViewOf],
   ["eventViewOf", eventViewOf],
+  ["focusedPhoneViewOf", focusedPhoneViewOf],
   ["improvementsOf", improvementsOf],
   ["installActionOf", installActionOf],
   ["installViewOf", installViewOf],
   ["instantOf", instantOf],
+  ["isFoldableDuoDisplay", isFoldableDuoDisplay],
   ["megabytesOf", megabytesOf],
   ["minutesOf", minutesOf],
   ["makingViewOf", makingViewOf],
   ["oldestPhoneOf", oldestPhoneOf],
+  ["oldestPhoneViewOf", oldestPhoneViewOf],
   ["phoneByModelOf", phoneByModelOf],
   ["phoneNameOf", phoneNameOf],
   ["phoneRowsOf", phoneRowsOf],
@@ -780,7 +696,7 @@ export type {
   PhoneReport,
   PhoneRow,
   ScreenMetrics,
-};
+} from "./ota-types";
 export {
   agoOf,
   buildLabelOf,

@@ -119,6 +119,60 @@ const itemVersionOf = (itemXml: string): string | undefined => {
   return SPARKLE_ENCLOSURE_VERSION.exec(enclosure)?.[1]?.trim();
 };
 
+const validateAppcastItem = (itemText: string, version: string): string => {
+  const mainItem = itemText.replace(SPARKLE_DELTAS, "");
+  const shortVersion =
+    SPARKLE_SHORT_VERSION_ELEMENT.exec(mainItem)?.[1]?.trim();
+  if (shortVersion !== undefined && shortVersion !== version) {
+    throw new Error(
+      `appcast.xml item for ${version} has mismatched shortVersionString "${shortVersion}"`
+    );
+  }
+  if (SPARKLE_EXTERNAL_NOTES.test(mainItem)) {
+    throw new Error(
+      `appcast.xml item for ${version} must not reference external release notes links`
+    );
+  }
+  const enclosure = SPARKLE_ENCLOSURE.exec(mainItem)?.[0];
+  if (enclosure === undefined || enclosure === "") {
+    throw new Error(`appcast.xml item for ${version} has no enclosure`);
+  }
+  const url = SPARKLE_ENCLOSURE_URL.exec(enclosure)?.[1] ?? "";
+  const expectedZip = `Life-${version}.zip`;
+  if (!(url === expectedZip || url.endsWith(`/${expectedZip}`))) {
+    throw new Error(
+      `appcast.xml enclosure URL "${url}" does not match ${expectedZip}`
+    );
+  }
+  const signature = SPARKLE_ENCLOSURE_SIG.exec(enclosure)?.[1]?.trim();
+  if (signature === undefined || signature === "") {
+    throw new Error(
+      `appcast.xml item for ${version} is missing sparkle:edSignature`
+    );
+  }
+  return enclosure;
+};
+
+const insertAppcastDescription = (
+  itemText: string,
+  safeBody: string
+): string => {
+  const shape = `<sparkle:rollbackShape>${rollbackShape()}</sparkle:rollbackShape>`;
+  const prefixShape = itemText.includes(shape) ? "" : `${shape}\n            `;
+  const description = `${prefixShape}<description sparkle:format="plain-text">${escapeXmlText(safeBody)}</description>`;
+  if (SPARKLE_DESCRIPTION.test(itemText)) {
+    return itemText.replace(SPARKLE_DESCRIPTION, () => description);
+  }
+  const closeIndex = itemText.lastIndexOf("</item>");
+  const beforeClose = itemText.slice(0, closeIndex);
+  const lineStart = beforeClose.lastIndexOf("\n");
+  const itemIndent = lineStart === -1 ? "" : beforeClose.slice(lineStart + 1);
+  const childIndent = `${itemIndent}    `;
+  const prefix =
+    lineStart === -1 ? `${beforeClose}\n` : beforeClose.slice(0, lineStart + 1);
+  return `${prefix}${childIndent}${description}\n${itemIndent}</item>`;
+};
+
 /**
  * Embeds inert escaped plain-text release notes into the matching version's `<item>` of a Sparkle `appcast.xml`,
  * using Sparkle's `sparkle:format="plain-text"` attribute and preserving the signed `<enclosure>` unchanged.
@@ -160,58 +214,8 @@ const embedAppcastReleaseNotes = (
   if (!target) {
     throw new Error(`appcast.xml has no item for version ${version}`);
   }
-  const mainItem = target.text.replace(SPARKLE_DELTAS, "");
-  const shortVersion =
-    SPARKLE_SHORT_VERSION_ELEMENT.exec(mainItem)?.[1]?.trim();
-  if (shortVersion !== undefined && shortVersion !== version) {
-    throw new Error(
-      `appcast.xml item for ${version} has mismatched shortVersionString "${shortVersion}"`
-    );
-  }
-  if (SPARKLE_EXTERNAL_NOTES.test(mainItem)) {
-    throw new Error(
-      `appcast.xml item for ${version} must not reference external release notes links`
-    );
-  }
-  const enclosure = SPARKLE_ENCLOSURE.exec(mainItem)?.[0];
-  if (enclosure === undefined || enclosure === "") {
-    throw new Error(`appcast.xml item for ${version} has no enclosure`);
-  }
-  const url = SPARKLE_ENCLOSURE_URL.exec(enclosure)?.[1] ?? "";
-  const expectedZip = `Life-${version}.zip`;
-  if (!(url === expectedZip || url.endsWith(`/${expectedZip}`))) {
-    throw new Error(
-      `appcast.xml enclosure URL "${url}" does not match ${expectedZip}`
-    );
-  }
-  const signature = SPARKLE_ENCLOSURE_SIG.exec(enclosure)?.[1]?.trim();
-  if (signature === undefined || signature === "") {
-    throw new Error(
-      `appcast.xml item for ${version} is missing sparkle:edSignature`
-    );
-  }
-
-  const shape = `<sparkle:rollbackShape>${rollbackShape()}</sparkle:rollbackShape>`;
-  const prefixShape = target.text.includes(shape)
-    ? ""
-    : `${shape}\n            `;
-  const description = `${prefixShape}<description sparkle:format="plain-text">${escapeXmlText(safeBody)}</description>`;
-  let updatedItem: string;
-  if (SPARKLE_DESCRIPTION.test(target.text)) {
-    updatedItem = target.text.replace(SPARKLE_DESCRIPTION, () => description);
-  } else {
-    const closeIndex = target.text.lastIndexOf("</item>");
-    const beforeClose = target.text.slice(0, closeIndex);
-    const lineStart = beforeClose.lastIndexOf("\n");
-    const itemIndent = lineStart === -1 ? "" : beforeClose.slice(lineStart + 1);
-    const childIndent = `${itemIndent}    `;
-    const prefix =
-      lineStart === -1
-        ? `${beforeClose}\n`
-        : beforeClose.slice(0, lineStart + 1);
-    updatedItem = `${prefix}${childIndent}${description}\n${itemIndent}</item>`;
-  }
-
+  const enclosure = validateAppcastItem(target.text, version);
+  const updatedItem = insertAppcastDescription(target.text, safeBody);
   if (!updatedItem.includes(enclosure)) {
     throw new Error(
       "appcast.xml enclosure changed while embedding release notes"
