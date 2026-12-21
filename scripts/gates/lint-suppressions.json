@@ -5114,10 +5114,7 @@
   },
   "apps/server/src/memory/index/memory-reads.ts": {
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
+      "count": 5
     },
     "typescript/unbound-method": {
       "count": 1
