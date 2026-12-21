@@ -107,6 +107,7 @@ const APPLE_CLIENT_TOOLS = [
   "revoke_paired_app",
   "save_owner_words_to_memory",
   "search_chat_messages",
+  "sleep_host",
   "submit_request_for_owner",
 ];
 const appleToolsOf = (text: string) =>
