@@ -95,6 +95,7 @@ export const S = {
   speechProgress: "",
   unloading: false,
   voiceKeySet: false,
+  youConfirmed: globalThis.sessionStorage?.getItem("youConfirmed") === "1",
 };
 
 /** The integration `id` as the supervisor reads it now. */
@@ -179,28 +180,36 @@ export const live = () => {
  * `far` stays inline inside the deferred source-connection flow (`sources -> far`) when sources are enabled and no
  * historical range has been picked yet. */
 export function nextStep() {
-  if (S.current === "sources" && hasEnabledSources() && !isKnown("far")) {
+  const current = stepNow();
+  if (current === "sources" && hasEnabledSources() && !isKnown("far")) {
     return "far";
   }
-  const at = FIRST_RUN_STEPS.indexOf(S.current);
+  const at = FIRST_RUN_STEPS.indexOf(current);
   if (at === -1) {
     return null;
   }
   return live().find((id) => FIRST_RUN_STEPS.indexOf(id) > at) ?? null;
 }
 
-/** The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step or next unanswered. */
+/** The step shown: an explicitly opened outside page stays active; otherwise the reached first-run step or next unanswered.
+ * Before initialization (`started === false`), AI cannot be reached before YouStep has disclosed Always On power. */
 export function stepNow() {
   const all = live();
+  let candidate;
   if (
     S.explicitStep !== "" &&
     S.current === S.explicitStep &&
     all.includes(S.explicitStep)
   ) {
-    return S.explicitStep;
+    candidate = S.explicitStep;
+  } else {
+    const at = all.indexOf(S.current);
+    candidate = at !== -1 ? S.current : (all[0] ?? "pair");
   }
-  const at = all.indexOf(S.current);
-  return at !== -1 ? S.current : (all[0] ?? "pair");
+  if (S.app?.started === false && !S.youConfirmed && candidate === "ai") {
+    return "you";
+  }
+  return candidate;
 }
 
 /** The step's place among the ones he still has to answer. */

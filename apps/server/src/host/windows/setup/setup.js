@@ -217,7 +217,14 @@ function takeApp(app) {
 
 function go(by) {
   let keepExplicit = "";
+  const from = stepNow();
   if (by === 1) {
+    if (from === "you") {
+      S.current = "you";
+      S.explicitStep = "";
+      S.youConfirmed = true;
+      sessionStorage.setItem("youConfirmed", "1");
+    }
     const next = nextStep();
     if (next === null) {
       finish();
@@ -353,6 +360,7 @@ function syncFooter() {
     S.flows.ai.running === true;
   back.hidden =
     (S.current !== "far" && stepAt() <= 0) ||
+    (S.app?.started === false && S.explicitStep === "pair") ||
     claudeRunning ||
     (Boolean(S.busy) && !handlers.canLeaveSources()) ||
     S.done;
@@ -689,6 +697,8 @@ function finish() {
   sessionStorage.removeItem("step");
   sessionStorage.removeItem("explicitStep");
   sessionStorage.removeItem("keepsAwake");
+  sessionStorage.removeItem("youConfirmed");
+  S.youConfirmed = false;
   // A reload keeps the closing screen, also when he chose to pair later.
   sessionStorage.setItem("done", "1");
   reportStep("done");

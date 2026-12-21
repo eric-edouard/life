@@ -577,8 +577,11 @@ test.skipIf(!browser)(
         await route.fulfill({ body: "{}\nexit: 0" });
       });
 
-      // 2. AI step: standalone memory providers visible, failed Codex hides controls, successful Codex collapses under Advanced settings.
+      // 2. AI step: opening step=ai before init routes through YouStep so Always On is disclosed, then AI renders standalone memory providers.
       await page.goto(setupPageUrlOf(setup.url, "ai"));
+      await page.locator("h2.q", { hasText: "Is this you?" }).waitFor();
+      await page.locator("#name").fill("Sample Person");
+      await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator('[data-ai="claude"] .opt-mark').waitFor();
       await page.locator('[data-ai="codex"] .opt-mark').waitFor();
       const flash = page.locator('[data-ai="openrouter"]');
@@ -970,6 +973,33 @@ test.skipIf(!browser)(
       expect(
         await page.evaluate(() => sessionStorage.getItem("keepsAwake"))
       ).toBeNull();
+      expect(
+        await page.evaluate(() => sessionStorage.getItem("youConfirmed"))
+      ).toBeNull();
+
+      // Verify fresh `#<key>&step=pair` before init hides Back so users cannot walk backward into AI without YouStep.
+      const pairPage = await browser.newPage();
+      try {
+        pairPage.setDefaultTimeout(4000);
+        await pairPage.route("**/app", (route) =>
+          route.fulfill({ json: { phonePaired: false, started: false } })
+        );
+        await pairPage.route("**/settings", (route) =>
+          route.fulfill({ json: {} })
+        );
+        await pairPage.route("**/integrations", (route) =>
+          route.fulfill({ json: [] })
+        );
+        await pairPage.route("**/run", (route) =>
+          route.fulfill({ body: "{}\nexit: 0" })
+        );
+        await pairPage.goto(setupPageUrlOf(setup.url, "pair"));
+        await pairPage.locator("h2.q", { hasText: "Pair an app" }).waitFor();
+        expect(await pairPage.locator("#back").isHidden()).toBe(true);
+        await pairPage.locator("#go", { hasText: "Set up Life…" }).waitFor();
+      } finally {
+        await pairPage.close();
+      }
     } finally {
       await page.close();
     }

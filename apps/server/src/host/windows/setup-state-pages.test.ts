@@ -10,6 +10,7 @@ import {
   notePhoneOnPairStep,
   progressSteps,
   S,
+  stepNow,
 } from "./setup/setup-state.js";
 import {
   createStepsUI,
@@ -399,5 +400,28 @@ test("D7 Windows progressSteps tracks deferred sources -> far flow and hides dot
     S.explicitStep = standalone;
     expect(progressSteps()).toEqual([]);
   }
+  S.explicitStep = "";
+});
+
+test("Windows pre-init external AI entry and Back from pair cannot bypass YouStep Always On disclosure", () => {
+  S.app = { phonePaired: false, started: false };
+  S.name = "Sample Person";
+  S.youConfirmed = false;
+  // Direct `#<key>&step=ai` before init redirects to YouStep.
+  S.current = "ai";
+  S.explicitStep = "ai";
+  expect(stepNow()).toBe("you");
+  // Stepping back from pair to ai before confirming YouStep also lands on YouStep.
+  S.explicitStep = "";
+  S.current = "ai";
+  expect(stepNow()).toBe("you");
+  // Once YouStep is confirmed, AI opens normally.
+  S.youConfirmed = true;
+  expect(stepNow()).toBe("ai");
+  // Returning users (started: true) open AI directly even when youConfirmed is false.
+  S.youConfirmed = false;
+  S.app = { phonePaired: true, started: true };
+  S.explicitStep = "ai";
+  expect(stepNow()).toBe("ai");
   S.explicitStep = "";
 });
