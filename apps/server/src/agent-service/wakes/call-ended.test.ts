@@ -14,6 +14,7 @@ import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { toAppleS } from "../../sources/shared/normalize";
 import { apply, Page } from "../../sources/voice-server/voice-server-feed";
 import { openStore } from "../../sources/voice-server/voice-store";
+import { readEndedWhatsappCalls } from "../../sources/whatsapp/whatsapp";
 import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { WHATSAPP } from "../../sources/whatsapp/whatsapp-lids";
 import {
@@ -133,7 +134,7 @@ test("a call that ended with its words in queues one call.ended: facts and recor
   expect(agent).toBeTruthy();
 });
 
-test("default recovery queues a 26-hour WhatsApp call once when both stores verify its hangup", async () => {
+test("explicit WhatsApp call history queues a 26-hour call once while default recovery never touches Desktop CallHistory", async () => {
   const { agent, agentService, heard, poll, queued } = await calling();
   const people = await readPeople();
   const { add, source, wa } = whatsappFixture();
@@ -147,7 +148,14 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
   const history = new Database(historyFile);
   try {
     setSettings({ sources: ["whatsapp"] });
-    agentService.sources = undefined; // The same enabled source registry and end reader as the running agent service.
+    const explicitWhatsapp = [
+      {
+        name: "whatsapp",
+        readEnded: (since: Date, through: Date) =>
+          readEndedWhatsappCalls(since, through, ARCHIVE, WHATSAPP),
+      },
+    ];
+    agentService.sources = explicitWhatsapp;
     writeWait(
       agentService.db,
       asgOf(agentService, agent),
@@ -179,7 +187,7 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
     });
     setSystemTime(new Date(end + 7 * DAY - HOUR));
     const candidates = (now = clock().getTime()) =>
-      readEndedCalls(people, undefined, now);
+      readEndedCalls(people, explicitWhatsapp, now);
     expect(candidates()).toEqual([]); // No native call history schema yet.
     history.run(
       "create table ZWACDCALLEVENT (ZCALLIDSTRING text, ZDATE real, ZDURATION real)"
@@ -212,6 +220,8 @@ test("default recovery queues a 26-hour WhatsApp call once when both stores veri
       until: new Date(end).toISOString(),
       video: true,
     };
+    // #4429: routine default polling never touches WhatsApp Desktop CallHistory.sqlite.
+    expect(readEndedCalls(people, undefined, clock().getTime())).toEqual([]);
     expect(candidates()).toMatchObject([span]);
     expect(candidates(end - 1)).toEqual([]);
     expect(candidates(end)).toMatchObject([span]); // Native end is half a second later.
