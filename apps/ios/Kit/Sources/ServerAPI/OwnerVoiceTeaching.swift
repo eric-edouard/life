@@ -46,6 +46,27 @@ public struct StaticMissedWakeTurns: MissedWakeTurnsSource {
     }
 }
 
+/// Loads candidate clips using missed wake turns from the paired Life host.
+/// If the readiness read fails (unsupported older host or malformed payload), returns `[]` without calling
+/// `POST /owner-voice/candidates`. A successful empty read still calls the server so recent "Maybe you" turns qualify.
+public func loadOwnerVoiceCandidates(
+    missedWakes: any MissedWakeTurnsSource,
+    fetchCandidates: ([OwnerVoiceTurnInput]) async throws -> [OwnerVoiceCandidate]
+) async -> [OwnerVoiceCandidate] {
+    let turns: [OwnerVoiceTurnInput]
+    do {
+        turns = try await missedWakes.readMissedWakeTurns()
+    } catch {
+        return []
+    }
+    guard !Task.isCancelled else { return [] }
+    do {
+        return try await fetchCandidates(turns)
+    } catch {
+        return []
+    }
+}
+
 /// One candidate clip returned by `POST /owner-voice/candidates` (`{ candidates: [...] }`, max 8).
 public struct OwnerVoiceCandidate: Sendable, Codable, Equatable, Identifiable {
     public static let maxCount = 8
@@ -163,7 +184,8 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
     public let clips: [OwnerVoiceCandidate]
     public private(set) var index: Int
     public private(set) var confirmedCount: Int
-    public private(set) var totalExemplars: Int
+    /// Server-verified exemplar count; `nil` while confirmations are unverified or when the final read fails.
+    public private(set) var totalExemplars: Int?
     public private(set) var phase: Phase
 
     public init(
@@ -197,12 +219,14 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         return "Clip \(index + 1) of \(clips.count)"
     }
 
-    /// True when fewer than 3 clips were confirmed during this session.
+    /// True when fewer than 3 clips were confirmed during this session, or when the final server count is unavailable.
     public var isStillLearning: Bool {
-        confirmedCount < OwnerVoiceStatus.readyExemplars
+        guard totalExemplars != nil else { return true }
+        return confirmedCount < OwnerVoiceStatus.readyExemplars
     }
 
     public var endHeadline: String {
+        guard let totalExemplars else { return "Life saved your answers." }
         let noun = totalExemplars == 1 ? "sample" : "samples"
         return "Life now has \(totalExemplars) \(noun) of your voice."
     }
@@ -223,7 +247,8 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
         switch reply.state {
         case .added:
             confirmedCount += 1
-            totalExemplars = reply.exemplars ?? (totalExemplars + 1)
+            // Never show or publish a provisional per-clip count: clear until `GET /owner-voice` returns the grouped total.
+            totalExemplars = reply.exemplars.map { max(0, $0) }
             advance()
         case .refused, .unknown:
             phase = .refused(reply.plainReason)
@@ -236,12 +261,10 @@ public struct OwnerVoiceClipSession: Sendable, Equatable {
     }
 
     /// Applies the authoritative `GET /owner-voice` exemplar count before showing the end screen.
-    /// The server groups evidence by conversation, so this overrides the provisional per-clip count.
+    /// On read failure (`nil` or missing `exemplars`), leaves `totalExemplars` as `nil` so no provisional total is shown.
     public mutating func applyFinalStatus(_ status: OwnerVoiceStatus?) {
         guard phase == .finishing else { return }
-        if let exemplars = status?.exemplars {
-            totalExemplars = max(0, exemplars)
-        }
+        totalExemplars = status?.exemplars.map { max(0, $0) }
         phase = .finished
     }
 

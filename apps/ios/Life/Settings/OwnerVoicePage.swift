@@ -511,10 +511,12 @@ private struct OwnerVoiceSetup: View {
                         try await client.readOwnerVoice()
                     },
                     onFinished: { total in
-                        let updated = OwnerVoiceStatus(state: .ready, exemplars: total)
-                        voiceStatus = updated
-                        sync.voiceChecks.resolve(
-                            sync.voiceChecks.begin(), hasProfile: true, isThin: updated.isThin)
+                        if let total {
+                            let updated = OwnerVoiceStatus(state: .ready, exemplars: total)
+                            voiceStatus = updated
+                            sync.voiceChecks.resolve(
+                                sync.voiceChecks.begin(), hasProfile: true, isThin: updated.isThin)
+                        }
                         check()
                     }
                 )
@@ -993,14 +995,8 @@ private struct OwnerVoiceSetup: View {
     }
 
     private func loadCandidates(using client: ServerClient) async -> [OwnerVoiceCandidate] {
-        let source: any MissedWakeTurnsSource = missedWakes ?? LiveMissedWakeTurns(api: life.api)
-        let turns: [OwnerVoiceTurnInput]
-        do { turns = try await source.readMissedWakeTurns() } catch { turns = [] }
-        guard !Task.isCancelled else { return [] }
-        do {
-            return try await client.ownerVoiceCandidates(turns: turns)
-        } catch {
-            return []
+        await loadOwnerVoiceCandidates(missedWakes: missedWakes ?? LiveMissedWakeTurns(api: life.api)) { turns in
+            try await client.ownerVoiceCandidates(turns: turns)
         }
     }
 

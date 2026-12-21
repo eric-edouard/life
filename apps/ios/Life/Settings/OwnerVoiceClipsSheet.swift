@@ -9,7 +9,8 @@ struct OwnerVoiceClipsPresentation {
     let initialExemplars: Int
     let confirm: @MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation
     let readStatus: @MainActor @Sendable () async throws -> OwnerVoiceStatus
-    let onFinished: @MainActor (Int) -> Void
+    /// Called on close with the server-verified exemplar count, or `nil` when unverified so settings re-reads.
+    let onFinished: @MainActor (Int?) -> Void
 }
 
 /// Walks through up to 8 clips of recent missed requests so the owner can confirm their own voice.
@@ -135,7 +136,7 @@ struct OwnerVoiceClipsSheet: View {
     }
 
     private var endContent: some View {
-        let isReady = session.totalExemplars >= OwnerVoiceStatus.readyExemplars
+        let isReady = (session.totalExemplars ?? 0) >= OwnerVoiceStatus.readyExemplars
         return VStack(spacing: Metrics.Spacing.l) {
             Glyph(isReady ? .tick : .wave)
                 .foregroundStyle(isReady ? Palette.ok : Palette.ai)

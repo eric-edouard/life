@@ -241,14 +241,21 @@ import Testing
     #expect(!readySession.isStillLearning)
     #expect(readySession.endDetail == nil)
 
-    // If final GET /owner-voice fails (nil), still transitions cleanly to `.finished`.
-    var offlineEnd = OwnerVoiceClipSession(clips: Array(clips.prefix(1)), initialExemplars: 1)
-    #expect(offlineEnd.beginConfirm() != nil)
-    offlineEnd.finishConfirm(OwnerVoiceConfirmation(state: .added))
+    // If final GET /owner-voice fails (nil) or omits exemplars, never show or publish a provisional total.
+    var offlineEnd = OwnerVoiceClipSession(clips: Array(clips.prefix(3)), initialExemplars: 1)
+    for _ in 0..<3 {
+        let clip = offlineEnd.beginConfirm()
+        #expect(clip != nil)
+        offlineEnd.finishConfirm(OwnerVoiceConfirmation(state: .added))
+    }
+    #expect(offlineEnd.totalExemplars == nil)
     #expect(offlineEnd.phase == .finishing)
     offlineEnd.applyFinalStatus(nil)
     #expect(offlineEnd.phase == .finished)
-    #expect(offlineEnd.totalExemplars == 2)
+    #expect(offlineEnd.totalExemplars == nil)
+    #expect(offlineEnd.endHeadline == "Life saved your answers.")
+    #expect(offlineEnd.isStillLearning)
+    #expect(offlineEnd.endDetail == "Life is still learning your voice. Confirm a request when it asks.")
 
     // Skipping all clips with 0 confirmations goes straight to `.finished` without `.finishing`.
     var allSkipped = OwnerVoiceClipSession(clips: Array(clips.prefix(2)), initialExemplars: 1)
