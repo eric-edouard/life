@@ -25,6 +25,11 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
     public private(set) var loudFor: TimeInterval = 0
     /// The end of the newest page heard.
     private var heardThrough: Date?
+    /// Where a page missing before a later one ends, at the latest: his speech may have gone on through it, so his
+    /// last loud instant is never before it (applied once he has spoken).
+    private var gapEnd: Date?
+    /// The pages heard, by their start in milliseconds: a page heard twice counts once.
+    private var heardStarts: Set<Int64> = []
     /// Said once: the end it reported.
     public private(set) var ended: Date?
 
@@ -36,11 +41,12 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
     /// One live page, starting at `start` on the capture clock, with each `frame`'s level (0 to 1,
     /// `level(of:)`). Pages may come out of order: nothing moves back. Returns where his speech ended, once only.
     public mutating func heard(start: Date, levels: [Double]) -> Date? {
-        guard ended == nil else { return nil }
+        guard ended == nil, heardStarts.insert(Int64((start.timeIntervalSince1970 * 1000).rounded())).inserted
+        else { return nil }
         let pageEnd = start.addingTimeInterval(Double(levels.count) * Self.frame)
         // A page missing before this one: what it held is unknown, so his speech may have gone on through it.
-        if let heardThrough, let last = lastLoud, start.timeIntervalSince(heardThrough) > Self.joinTolerance {
-            lastLoud = max(last, start)
+        if let heardThrough, start.timeIntervalSince(heardThrough) > Self.joinTolerance, start > after {
+            gapEnd = max(gapEnd ?? start, start)
         }
         for (index, level) in levels.enumerated() where level >= HeyLifeState.speechLevel {
             let end = start.addingTimeInterval(Double(index + 1) * Self.frame)
@@ -48,6 +54,7 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
             loudFor += Self.frame
             lastLoud = max(lastLoud ?? end, end)
         }
+        if let last = lastLoud, let gapEnd { lastLoud = max(last, gapEnd) }
         let through = max(heardThrough ?? pageEnd, pageEnd)
         heardThrough = through
         guard loudFor >= Self.spoken - Self.frame / 2, let lastLoud,

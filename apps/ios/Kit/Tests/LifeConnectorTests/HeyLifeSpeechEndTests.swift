@@ -91,6 +91,26 @@ private let allQuiet = page { _ in false }
     #expect(isNear(end.heard(start: t0.addingTimeInterval(4.5), levels: allQuiet), 3))
 }
 
+@Test func aPageDroppedBeforeHeSpokeStillHoldsHisLastLoudInstantBack() throws {
+    var end = HeyLifeSpeechEnd(after: t0)
+    // Quiet, then a gap: the page from 1.5 s missing when the one from 3 s comes. Nothing loud yet.
+    #expect(end.heard(start: t0, levels: allQuiet) == nil)
+    #expect(end.heard(start: t0.addingTimeInterval(3), levels: allQuiet) == nil)
+    #expect(end.lastLoud == nil)
+    // A page out of order says he spoke at 1.5 s to 1.7 s; what else the gap held is unknown, so his speech may have
+    // gone on to its end.
+    #expect(end.heard(start: t0.addingTimeInterval(1.5), levels: page { $0 < 2 }) == nil)
+    #expect(isNear(end.lastLoud, 3), "never before the gap's end")
+}
+
+@Test func aPageHeardTwiceCountsOnce() {
+    var end = HeyLifeSpeechEnd(after: t0)
+    let breath = page { $0 < 3 }
+    #expect(end.heard(start: t0, levels: breath) == nil)
+    #expect(end.heard(start: t0, levels: breath) == nil)
+    #expect(abs(end.loudFor - 0.3) < 0.001)
+}
+
 @Test func levelsAreOnePerFrameFromTheSamples() {
     let sampleRate = 16_000
     let speech = [Int16](repeating: 8_000, count: 1_600)
