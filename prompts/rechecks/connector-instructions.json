@@ -1,5 +1,5 @@
 {
-  "codeSha256": "62d7e15b994b0544bc4d5b2f62040f2b65954eb0ad375aef1916de68eabdecc8",
+  "codeSha256": "8050b1bcff6de02865b59496f4e0e85d3cfaed45dbf2779c28804cc7f66d0025",
   "engine": "openrouter",
   "file": "connector-instructions.v4.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/connector-instructions.calls.json",
-  "outputsSha256": "8161ac6bfea69645bee5228c66da73bb900d72c9aba3c18aef6dcd752b7626d7",
+  "outputsSha256": "c1d291e673c4f81a7b80216144610ca380a18a846453977648988428e4d3c875",
   "promptSha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2",
   "realCalls": 2,
   "routes": ["openrouter:DeepInfra"]

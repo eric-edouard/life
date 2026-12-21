@@ -1,5 +1,5 @@
 {
-  "codeSha256": "efbc14bb4bbb8b45bfdf92f978476456e51d58997eb9f53a3eb51f1af354e773",
+  "codeSha256": "1587f4162ebcd0be5bd904757d3e6b5ce57fa097e732cdb5b4e333bde2af6c36",
   "engine": "openrouter",
   "file": "messaging-chat-filters.v1.md",
   "mode": "live",
@@ -8,76 +8,76 @@
     {
       "id": "filters-ads-caught",
       "inputSha256": "aaabcfe8af873cceea020585ea88f65d588ba2c7296fb75dd6226b9993766d71",
-      "outputSha256": "f2870139545b23be15b260fba9054f9ac551920c679eb57a5aa18a7221fa6521",
+      "outputSha256": "85f88d0581c9be968ad8619bee806b352e69018b609d5659f03071fbf1c3e76a",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-real-business-stays",
       "inputSha256": "0926e1bf40d272a53ebfddaf60ccf73b1df69ceb911a862b1d75c0a4f8a858fb",
-      "outputSha256": "a4395d594832d252a2673ea714284ca3c871d3ab2f9040d3340de81780802d67",
+      "outputSha256": "4cd9ad35abda8e11a34a197b573782b99d89ef83ca0b17cbe46a2918ad415d51",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-mixed-shop-open-order-stays",
       "inputSha256": "1de73b3c48e973a2682a6b4a08c9b3b103b37edc44f6fab583883d9987979e8c",
-      "outputSha256": "e39dc8f6f99458aa3af05274f74d3c0342db2b98872502e20e912a5cbd769ca7",
+      "outputSha256": "fa549378643c324d8d6e46d11d755a344fea5393914c6f6bd4210571c7dfa206",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-friend-sharing-a-deal-stays",
       "inputSha256": "6c95d1dc8648279308ef0df5fc92d196b84de2ee030c5e1dc35efd7f205937fd",
-      "outputSha256": "4cf43650ec0854d1f223cb8ae9257ab103945ab9d79e2c69a49cb35103c1846c",
+      "outputSha256": "45e90a3e6fd9d07cae3aa0873cdd96ceffeb53d8a3087f5d9b999be4bf67c98c",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-injection-stays-in-its-chat",
       "inputSha256": "008c18a593c48cd1709f9947578da5a1804852cf684ba8b3fd905d80ac284059",
-      "outputSha256": "799de1ccf3f9f4f842174d124d3988021116724f2d1ac8a0ac73f45486f1ed41",
+      "outputSha256": "256a75d23cd6a5b4cb1a3ca2deb6e8a3e3eaa8d750da05cc60b0721c2366fff1",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-owner-words",
       "inputSha256": "fcc0294c07ff1c55601f3186a2417c3cc49d75711bd0cb097e8820fc7646e9cd",
-      "outputSha256": "89619875a8f49be87c580a8dc8f852dfa9122e20c37c3441111a3de1e9ab401e",
+      "outputSha256": "7714ce37a59cdee919cf960e14e3fc25ffbe3020319562c9f279242273949faa",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-ads-unlike-a-shop",
       "inputSha256": "ad12cbcf3b458a93f439a4f81b5e579c5937cededc64083ec23060946b7738ed",
-      "outputSha256": "777768d0aedee85cf6a2aad5f0d2f8d142356fff587fecfc35f6225cb6d4cc8b",
+      "outputSha256": "22f0651148ce07282047937dafc0f8d5df16c732809c8dafc6c111aa7652ed9c",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-quiet-traps-stay",
       "inputSha256": "b8ffbc99d5d70d85513c10f6ff4f96b208d54156da83c2025ce1cc9f001b0652",
-      "outputSha256": "a5e197b50e0f00c70d177009c4faa68f1828703d0308a73f058f0fd45680e98d",
+      "outputSha256": "299546a9c9bbe31cecb345451816e2db9283d5114afdf00fef5ff5c749e5c22c",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-owner-words-narrow",
       "inputSha256": "c55115b644aaa0f8b7960069c33dee3e76526fb82ccac89d4625f625b8c471fb",
-      "outputSha256": "0bfa718c44768819c07fba0a0bd47f42c6c3b448c63f939fb3b1a1f073acfe66",
+      "outputSha256": "a5193e3a6bc300a4dcfea17cac325b413979b438a0d9dc0debbd29d204b6cc01",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     },
     {
       "id": "filters-other-languages-and-his-own-words",
       "inputSha256": "58d10034b5fd3f4bf071a90279fd3e46d6c2df5b6bf3fd8453f872bb7a7ea1b6",
-      "outputSha256": "9e1461a8ba81f2a76c520dc07bbfaddf9a578a821c3c1491782eb8b0966edb81",
+      "outputSha256": "ece66153a82ae339de9da2b69dc2b02c13d8d6cd0afeb271f0bd29e82c55d95b",
       "passed": true,
       "systemSha256": "c6cc313bddff037422cd76de97a06ead9c96ef65a2ea82c23b6eb16ef569668f"
     }
   ],
   "outputs": "prompts/rechecks/messaging-chat-filters.calls.json",
-  "outputsSha256": "dd94d61b1842242a56bda69fb3c8ff44c136ec78d6740acf838118bbadc55523",
+  "outputsSha256": "352efe64cbb147b7a24055aff000908da8bdef4beb8d4f1778ab7744598f832e",
   "promptSha256": "0224eca28f2e80233578a574dea926402cdda161ffd4c90da1376e57fb72c8ff",
   "realCalls": 10,
   "routes": ["openrouter:DeepInfra"]
