@@ -664,6 +664,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       return false;
     }
     const settle = runId === undefined ? a.starting() : undefined;
+    const messageId = deps.newId();
+    if (runId !== undefined) {
+      a.noteSteered(messageId);
+    }
     let isTaken = false;
     try {
       const r = await up();
@@ -675,7 +679,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
           runId === undefined
             ? { type: "start_immediately" }
             : { targetRunId: runId, type: "steer_active" },
-        messageId: deps.newId(),
+        messageId,
         text,
         threadId,
         type: "message.dispatch",
@@ -684,6 +688,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       return true;
     } catch (error) {
       if (error instanceof T3CallFailed && error.kind === "refused") {
+        a.dropSteered(messageId);
         return false;
       }
       throw error;

@@ -68,6 +68,10 @@ export interface ActiveT3Turn {
   cut: (end: RunEnd) => void;
   /** Whether the turn waits for a task's result, no run of it under way. */
   isWaiting: () => boolean;
+  /** Marks `messageId` as a steer dispatched into an active run so any queued follow-up run T3 creates for it is followed. */
+  noteSteered: (messageId: string) => void;
+  /** Drops `messageId` if T3 refused the steer dispatch. */
+  dropSteered: (messageId: string) => void;
   /** T3's id of the turn's run under way, once T3 named it; none while the turn waits for a task's result. */
   runId: () => string | undefined;
   /** T3's ids of every run of the turn so far (the one its message started, then each a task's result woke). */
@@ -477,8 +481,17 @@ export async function runT3Turn(
   };
 
   /** The waiting follower when a run of the turn was started (his words, the spending line), until it adopts one. */
+  /** Message ids dispatched via `steer_active`, and any separate T3 runs queued for them (`runId -> status`). */
+  const steeredMessages = new Set<string>();
+  const queuedSteerRuns = new Map<string, string>();
+  const nextQueuedSteerRunId = () =>
+    [...queuedSteerRuns.entries()].find(
+      ([id, status]) =>
+        !IS_RUN_END.has(status) && !followers.some((f) => f.runId === id)
+    )?.[0];
+
   let startingFrom: number | undefined;
-  /** Ends a waiting turn once no task owes it a result, T3 started no run to deliver one and none Life started is due. */
+  /** Ends a waiting turn once no task owes it a result, no queued steer run is pending, and no run is due. */
   const endIfOwedNothing = () => {
     if (
       startingFrom !== undefined &&
@@ -490,7 +503,8 @@ export async function runT3Turn(
       waiting &&
       startingFrom === undefined &&
       followers.at(-1)?.runId === undefined &&
-      !tasks.isOwed()
+      !tasks.isOwed() &&
+      nextQueuedSteerRunId() === undefined
     ) {
       finish(waiting);
     }
@@ -567,17 +581,22 @@ export async function runT3Turn(
     );
   };
 
-  /** A run of the turn ended: the turn ends with it unless a task still owes a result (then T3's next run is the turn's). */
+  /** A run of the turn ended: keep following if a delegated task owes a result or a steered message was queued as its own run. */
   const runEnded = (end: RunEnd) => {
     doneUsd = ownUsd;
     if (end.usage) {
       doneUsages.push(end.usage);
     }
-    if (isStopping || !tasks.isOwed()) {
+    const queuedId = nextQueuedSteerRunId();
+    if (isStopping || (!tasks.isOwed() && queuedId === undefined)) {
       finish(end);
       return;
     }
     waiting = end;
+    if (queuedId !== undefined) {
+      followRun((run: T3Run) => run.id === queuedId);
+      return;
+    }
     let next: string | undefined;
     followRun((run: T3Run) => {
       next ??=
@@ -621,7 +640,13 @@ export async function runT3Turn(
   active.set(threadId, {
     agentId: agent.id,
     cut: finish,
+    dropSteered: (id) => {
+      steeredMessages.delete(id);
+    },
     isWaiting: () => waiting !== undefined && runId() === undefined,
+    noteSteered: (id) => {
+      steeredMessages.add(id);
+    },
     runId,
     runIds: () =>
       followers.flatMap((f) => (f.runId !== undefined ? [f.runId] : [])),
@@ -700,9 +725,23 @@ export async function runT3Turn(
     isHearingRoot = true;
     try {
       // Its tasks first, so a run's end in the same snapshot is judged on their latest rows.
-      messageRuns =
+      const itemRuns =
         item.kind === "snapshot"
           ? t3RowsOf(T3Run, item.projection.runs)
+          : item.kind === "event" && item.event.type === "run.updated"
+            ? [item.event.payload]
+            : [];
+      for (const run of itemRuns) {
+        if (
+          steeredMessages.has(run.userMessageId) ||
+          queuedSteerRuns.has(run.id)
+        ) {
+          queuedSteerRuns.set(run.id, run.status);
+        }
+      }
+      messageRuns =
+        item.kind === "snapshot"
+          ? itemRuns
               .filter((run) => run.userMessageId === messageId)
               .map((run) => run.id)
           : [];

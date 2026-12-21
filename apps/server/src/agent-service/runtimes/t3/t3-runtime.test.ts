@@ -596,3 +596,58 @@ test("a steer goes into the running run by its id; none runs, or T3 refuses: fal
   });
   expect(await rt.steer("life-main-id_1", "refused")).toBe(false);
 });
+
+test("when T3 queues a steer as its own run, the turn stays open past the first run and delivers the queued run's answer", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const updates: string[] = [];
+  const run = await rt.talk(agent(), null, "go", (u) => {
+    if (u.kind === "words") updates.push(u.text);
+  });
+  f.run("life-main-id_1", "id_2", "running");
+  expect(await rt.steer("life-main-id_1", "follow up")).toBe(true);
+  const steerCmd = dispatched(f, "message.dispatch").at(-1);
+  const steeredMessageId = String(steerCmd?.messageId);
+
+  // T3 queued the steer as a separate run (`run_2`) instead of folding it into `run_1`.
+  f.run("life-main-id_1", steeredMessageId, "queued", 2);
+  f.item("life-main-id_1", {
+    id: "w1",
+    text: "First answer.",
+    type: "assistant_message",
+  });
+  f.run("life-main-id_1", "id_2", "completed");
+
+  // Turn must stay open while `run_2` is queued/running instead of unloading the thread.
+  expect(await rt.state(run.ref)).toBe("running");
+
+  f.run("life-main-id_1", steeredMessageId, "running", 2);
+  f.item("life-main-id_1", {
+    id: "w2",
+    runId: "run_2",
+    text: "Second answer.",
+    type: "assistant_message",
+  });
+  f.run("life-main-id_1", steeredMessageId, "completed", 2);
+
+  const end = await run.ended;
+  expect(end.ok).toBe(true);
+  expect(updates.join("")).toBe("First answer.\n\nSecond answer.");
+});
+
+test("stopping a turn while a queued steer run is pending ends cleanly without hanging", async () => {
+  const f = fakeT3();
+  const rt = t3RuntimeOf(f.deps);
+  const run = await rt.talk(agent(), null, "go", () => undefined);
+  f.run("life-main-id_1", "id_2", "running");
+  expect(await rt.steer("life-main-id_1", "follow up")).toBe(true);
+  const steeredMessageId = String(
+    dispatched(f, "message.dispatch").at(-1)?.messageId
+  );
+  f.run("life-main-id_1", steeredMessageId, "queued", 2);
+  f.run("life-main-id_1", "id_2", "completed");
+  await rt.stop(run.ref);
+  const end = await run.ended;
+  expect(end.ok).toBe(false);
+  expect(end.why).toBe("cancelled");
+});
