@@ -7,7 +7,8 @@ Your agents run on this Mac, started by Life's agent service (setup's AI step tu
 table for Friday" near your phone (with [voice](voice.md) on), Life takes your words as if you had typed them in Ask Life:
 your phone says "Life heard you", your words show in the thread, and the answer follows there, or a line saying what
 Life couldn't do and why. Longer work goes on to an agent. Anything it would send in your name comes to you first as a
-card.
+card. If you want an extra check before agents answer personal requests, tell Life (for example, "whenever I ask
+something personal, request my Face ID first") and it will ask for Face ID on your iPhone first.
 
 The agents run outside Life's boundary, with this Mac's access: [SECURITY.md](../../SECURITY.md) explains the risk.
 

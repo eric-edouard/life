@@ -695,6 +695,15 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
 - The phone's notification extension reads the app's tokens (Life's and the voice server's: one Keychain group), to read a card
   for its notification (`NotificationService`). A draft sent from a notification, on the phone or the Watch, rests on
   that device being unlocked (`NotificationContent`). Life asks no Face ID before a send (his ruling of 9 Dec 2026).
+- Face ID checks (`request_owner_face_id`, `host/owner-requests/face-id-check.ts`): off by default; agents use it only
+  when he asked (for example a standing instruction). Its card carries the internal `verifiesOwner` option mark (refused
+  on `submit_request_for_owner`, `revises` and hand edits, never `outgoing` so "Life asks no Face ID before a send"
+  stays true, and never a notification one-tap). `pickProblemOf` refuses any pick of `verifiesOwner` unless it arrives
+  through `answer_request_for_owner` from his paired iPhone app (`isHisPhone`) with `ownerVerified: true` and no words.
+  **Trust model:** the server trusts his paired iPhone app's own self-report under the phone token (already Life's top
+  authority) that `LAContext.evaluatePolicy(.deviceOwnerAuthentication)` passed; unlike Saved logins, the Keychain does
+  not cryptographically enforce this check. Only `status: "verified"` is proof; words, plain no, Later, expiry,
+  withdrawal and Undo never count.
 - A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),

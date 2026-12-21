@@ -152,7 +152,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
-- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`)
+- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`; refuses the internal `verifiesOwner` mark on both doors); `request_owner_face_id` (its write is one fixed confirmation card carrying `verifiesOwner`, 10-minute deadline, off by default and used only when he asked; waits up to ~50 s in a lock-free read loop; `verifiesOwner` is answered only from his paired iPhone app after Face ID or passcode with `ownerVerified: true`)
 - `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   agent service), `adds` (`addEventByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: his

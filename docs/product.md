@@ -207,6 +207,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
   Settings → Vault's "Saved on this phone" lists each saved login's site and account, never its password; a swipe deletes one
   (Vault 3b, his word of 19 Dec 2026).
+- A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
+  visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
+  notification one-tap and never queues offline; tapping it in the iPhone app runs Face ID (passcode fallback) and
+  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android carries no biometric code and
+  gets the server's refusal ("Confirm on your iPhone.").
 - A phrase shown to someone fills the screen while the field and the top controls fade.
 - The last iPhone onboarding screen offers [voice setup](use/voice.md#help-life-recognize-your-voice) when the
   paired computer needs a profile. Closing it returns to onboarding and checks again. **Open Life** works throughout
