@@ -289,6 +289,88 @@ export interface WakeFlywheel {
   tick: (assessment?: WakeDriftAssessment) => Promise<FlywheelState>;
 }
 
+function missingPrerequisitesOf(
+  activeModelPath: string | null,
+  pythonBin: string | null,
+  scriptPath: string | null,
+  hasCustomTrainer: boolean
+): string[] {
+  const missing: string[] = [];
+  if (activeModelPath === null || activeModelPath === "") {
+    missing.push("active_model");
+  }
+  if (!hasCustomTrainer) {
+    if (pythonBin === null || pythonBin === "") {
+      missing.push("python3");
+    }
+    if (scriptPath === null || scriptPath === "") {
+      missing.push("retrain_script");
+    }
+  }
+  return missing;
+}
+
+async function runFlywheelTraining(
+  deps: FlywheelDeps,
+  assessment: WakeDriftAssessment,
+  activeModelPath: string,
+  pythonBin: string | null,
+  scriptPath: string | null,
+  stateDir: string,
+  runDir: string
+): Promise<TrainerResult> {
+  const examples = [
+    ...assessment.examples.tp,
+    ...assessment.examples.fn,
+    ...assessment.examples.fp,
+  ];
+  const { extracted } = await extractWakeClips(
+    deps.db,
+    deps.audio,
+    examples,
+    runDir
+  );
+  const clipsManifestPath = join(runDir, "clips.json");
+  mkdirSync(runDir, { recursive: true });
+  writeFileSync(clipsManifestPath, JSON.stringify(extracted, null, 2), "utf-8");
+
+  const trainerArgs = {
+    activeModelPath,
+    clipsManifestPath,
+    deployedAt: assessment.status.baseline.deployedAt,
+    stateDir,
+    threshold: assessment.status.threshold,
+  };
+  return deps.runTrainer
+    ? await deps.runTrainer(trainerArgs)
+    : await spawnTrainer(pythonBin ?? "", scriptPath ?? "", trainerArgs);
+}
+
+function nextFlywheelStateOf(
+  current: FlywheelState,
+  result: TrainerResult,
+  watermark: string,
+  now: Date
+): FlywheelState {
+  // Only consume the watermark on terminal outcomes; recoverable failures retry after cooldown.
+  const isTerminal =
+    result.ok &&
+    (result.status === "promoted" ||
+      result.status === "rejected" ||
+      result.status === "holdout_collecting");
+  return {
+    holdoutPositives: result.holdoutPositives ?? current.holdoutPositives,
+    lastAttemptAt: now.toISOString(),
+    lastWatermark: isTerminal ? watermark : current.lastWatermark,
+    missingPrerequisites: result.missing ?? [],
+    outcome: result.status,
+    promotedSha: result.promotedSha ?? current.promotedSha,
+    rejectionReason: result.rejectionReason ?? null,
+    requiredHoldoutPositives:
+      result.requiredHoldoutPositives ?? MIN_INDEPENDENT_HOLDOUT,
+  };
+}
+
 export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
   const platform = deps.platform ?? process.platform;
   const stateDir = deps.stateDir ?? wakeStateDirOf(platform);
@@ -353,18 +435,12 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
       const activeModelPath = activeWakeModelPath(deps.config);
       const pythonBin = deps.pythonBin ?? defaultPythonBin(stateDir, platform);
       const scriptPath = deps.scriptPath ?? defaultScriptPath(platform);
-      const missing: string[] = [];
-      if (activeModelPath === null || activeModelPath === "") {
-        missing.push("active_model");
-      }
-      if (!deps.runTrainer) {
-        if (pythonBin === null || pythonBin === "") {
-          missing.push("python3");
-        }
-        if (scriptPath === null || scriptPath === "") {
-          missing.push("retrain_script");
-        }
-      }
+      const missing = missingPrerequisitesOf(
+        activeModelPath,
+        pythonBin,
+        scriptPath,
+        Boolean(deps.runTrainer)
+      );
       if (
         missing.length > 0 ||
         activeModelPath === null ||
@@ -392,53 +468,16 @@ export function createWakeFlywheel(deps: FlywheelDeps): WakeFlywheel {
 
       const runDir = join(workRoot, `run-${now.getTime()}`);
       try {
-        const examples = [
-          ...assessment.examples.tp,
-          ...assessment.examples.fn,
-          ...assessment.examples.fp,
-        ];
-        const { extracted } = await extractWakeClips(
-          deps.db,
-          deps.audio,
-          examples,
+        const result = await runFlywheelTraining(
+          deps,
+          assessment,
+          activeModelPath,
+          pythonBin,
+          scriptPath,
+          stateDir,
           runDir
         );
-        const clipsManifestPath = join(runDir, "clips.json");
-        mkdirSync(runDir, { recursive: true });
-        writeFileSync(
-          clipsManifestPath,
-          JSON.stringify(extracted, null, 2),
-          "utf-8"
-        );
-
-        const trainerArgs = {
-          activeModelPath,
-          clipsManifestPath,
-          deployedAt: assessment.status.baseline.deployedAt,
-          stateDir,
-          threshold: assessment.status.threshold,
-        };
-        const result = deps.runTrainer
-          ? await deps.runTrainer(trainerArgs)
-          : await spawnTrainer(pythonBin ?? "", scriptPath ?? "", trainerArgs);
-
-        // Only consume the watermark on terminal outcomes; recoverable failures retry after cooldown.
-        const isTerminal =
-          result.ok &&
-          (result.status === "promoted" ||
-            result.status === "rejected" ||
-            result.status === "holdout_collecting");
-        current = {
-          holdoutPositives: result.holdoutPositives ?? current.holdoutPositives,
-          lastAttemptAt: now.toISOString(),
-          lastWatermark: isTerminal ? watermark : current.lastWatermark,
-          missingPrerequisites: result.missing ?? [],
-          outcome: result.status,
-          promotedSha: result.promotedSha ?? current.promotedSha,
-          rejectionReason: result.rejectionReason ?? null,
-          requiredHoldoutPositives:
-            result.requiredHoldoutPositives ?? MIN_INDEPENDENT_HOLDOUT,
-        };
+        current = nextFlywheelStateOf(current, result, watermark, now);
         writeStateAtomic(statePath, current);
         return current;
       } finally {
