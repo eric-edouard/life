@@ -612,7 +612,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         try {
           const runs = t3RowsOf(
             T3Run,
-            (await r.client.projection(ref)).runs ?? []
+            (await r.client.projection(ref)).runs
           ).toSorted((a, b) => a.ordinal - b.ordinal);
           const latestRunId = runs.at(-1)?.id;
           if (latestRunId !== lastKnownRuns.get(ref)) {
@@ -862,7 +862,10 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
         await stopRun(ref).catch(observed("stop"));
         await unloading.get(ref);
         if (dirtyThreads.has(ref) && running !== undefined) {
-          const r = await running.catch(() => undefined);
+          const r = await running.catch((error: unknown) => {
+            observed("stop unload")(error);
+            return undefined;
+          });
           if (r) {
             await unload(r.client, ref);
           }

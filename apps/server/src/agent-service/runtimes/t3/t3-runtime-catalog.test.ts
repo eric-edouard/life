@@ -489,17 +489,18 @@ test("warm main-session lifecycle: healthy turn stays warm; non-quiescent disarm
     const c = origClientOf(ep);
     return {
       ...c,
-      armMcpDoors: async () => undefined,
-      disarmMcpDoors: async () => disarmResult,
+      armMcpDoors: () => Promise.resolve(undefined),
+      disarmMcpDoors: () => Promise.resolve(disarmResult),
       projection: async (threadId) => ({
         ...(await c.projection(threadId)),
         runs: projectedRuns,
       }),
-      unloadThread: async () => {
+      unloadThread: () => {
         unloadCalls += 1;
         if (unloadShouldFail) {
-          throw new Error("unload failed");
+          return Promise.reject(new Error("unload failed"));
         }
+        return Promise.resolve();
       },
     };
   };
@@ -578,20 +579,24 @@ test("warm main-session arming: starts with empty armedRuns, syncs adopted runId
     const c = origClientOf(ep);
     return {
       ...c,
-      armMcpDoors: async (input) => {
+      armMcpDoors: (input) => {
         armCalls.push({
           armedRuns: input.armedRuns,
           updateRunsOnly: input.updateRunsOnly,
         });
-        if (refuseArmOnce && !input.updateRunsOnly) {
+        if (refuseArmOnce && input.updateRunsOnly !== true) {
           refuseArmOnce = false;
-          throw new Error("thread saw stray MCP traffic while disarmed");
+          return Promise.reject(
+            new Error("thread saw stray MCP traffic while disarmed")
+          );
         }
+        return Promise.resolve();
       },
-      disarmMcpDoors: async () => ({
-        hadStrayWhileDisarmed: false,
-        inFlightAtDisarm: 0,
-      }),
+      disarmMcpDoors: () =>
+        Promise.resolve({
+          hadStrayWhileDisarmed: false,
+          inFlightAtDisarm: 0,
+        }),
       projection: async (threadId) => ({
         ...(await c.projection(threadId)),
         runs: [
@@ -606,8 +611,9 @@ test("warm main-session arming: starts with empty armedRuns, syncs adopted runId
           },
         ],
       }),
-      unloadThread: async () => {
+      unloadThread: () => {
         unloadCalls += 1;
+        return Promise.resolve();
       },
     };
   };

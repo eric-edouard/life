@@ -12,6 +12,193 @@ index 9cf1a3bc..192d4d70 100644
    [WS_METHODS.subscribeVcsStatus]: AuthOrchestrationReadScope,
    [WS_METHODS.subscribeVcsBranch]: AuthOrchestrationReadScope,
    [WS_METHODS.vcsRefreshBranch]: AuthOrchestrationReadScope,
+diff --git a/apps/server/src/mcp/McpGateway.test.ts b/apps/server/src/mcp/McpGateway.test.ts
+index d81b0848..940d62bc 100644
+--- a/apps/server/src/mcp/McpGateway.test.ts
++++ b/apps/server/src/mcp/McpGateway.test.ts
+@@ -807,3 +807,182 @@ it.live("asks for a sign-in when a routed grant is lost, and recovers without a
+     assert.isFalse(yield* gateway.signInRequired(threadA, "logs"));
+   }).pipe(Effect.scoped),
+ );
++
++it.live("host-armed door: pre-body stall cannot execute under a later turn's grant", () =>
++  Effect.gen(function* () {
++    const { services, gateway, upstream } = yield* setup;
++    const hostDoor: ResolvedMcpServer = {
++      name: "host_door",
++      transport: { type: "http", url: "http://127.0.0.1:1/mcp/host-armed", headers: [] },
++    };
++    yield* gateway.route({
++      enabled: true,
++      providerInstanceId: claude,
++      threadId: threadA,
++      credentialId: "credential-a",
++      endpoint: "http://127.0.0.1:3773/mcp",
++      authorizationHeader: "Bearer session-a",
++      tools: agentTools([hostDoor], []),
++      hostArmedServers: ["host_door"],
++    });
++    yield* gateway.armHostDoors({
++      threadId: threadA,
++      doors: { host_door: { url: `${upstream.base}/mcp`, bearer: "trn_t1" } },
++      armedRuns: ["run-a"],
++    });
++    const { handler } = yield* handlerFor(services, { enabled: true, servers: [hostDoor] });
++
++    // Start a request whose body stalls after the gateway authenticates and acquires the T1 lease.
++    let releaseBody!: () => void;
++    let bodyPulled!: () => void;
++    const bodyPulledPromise = new Promise<void>((resolve) => {
++      bodyPulled = resolve;
++    });
++    const bodyStall = new Promise<void>((resolve) => {
++      releaseBody = resolve;
++    });
++    const encoder = new TextEncoder();
++    const slowBody = new ReadableStream<Uint8Array>({
++      async start(controller) {
++        bodyPulled();
++        await bodyStall;
++        controller.enqueue(encoder.encode(rpc("tools/call", 99)));
++        controller.close();
++      },
++    });
++    const pendingFiber = yield* Effect.promise(() =>
++      handler(
++        new Request("http://127.0.0.1:3773/mcp/up/host_door", {
++          method: "POST",
++          headers: {
++            authorization: "Bearer session-a",
++            "content-type": "application/json",
++            accept: "application/json, text/event-stream",
++          },
++          body: slowBody,
++          duplex: "half",
++        } as RequestInit),
++      ),
++    ).pipe(Effect.forkChild);
++
++    yield* Effect.promise(() => bodyPulledPromise);
++    // Give the handler a tick to reach readBounded under T1's lease.
++    yield* Effect.sleep("20 millis");
++
++    // Disarm T1 while the body is still stalled: lease must already be counted.
++    const quiescence = yield* gateway.disarmHostDoors(threadA);
++    assert.strictEqual(quiescence.inFlightAtDisarm, 1);
++
++    // Arm T2 with a fresh bearer before T1's body finishes.
++    yield* gateway.armHostDoors({
++      threadId: threadA,
++      doors: { host_door: { url: `${upstream.base}/mcp`, bearer: "trn_t2" } },
++      armedRuns: ["run-a"],
++    });
++    releaseBody();
++
++    const stalledResponse = yield* Fiber.join(pendingFiber);
++    assert.strictEqual(stalledResponse.status, 401);
++    assert.isFalse(
++      upstream.hits.some((hit) => hit.headers.authorization === "Bearer trn_t2"),
++      "T1 stalled request must never forward under T2's grant",
++    );
++  }).pipe(Effect.scoped),
++);
++
++it.live("host-armed door: stray request while disarmed blocks rearming until clearStrayState", () =>
++  Effect.gen(function* () {
++    const { services, gateway, upstream } = yield* setup;
++    const hostDoor: ResolvedMcpServer = {
++      name: "host_door",
++      transport: { type: "http", url: "http://127.0.0.1:1/mcp/host-armed", headers: [] },
++    };
++    yield* gateway.route({
++      enabled: true,
++      providerInstanceId: claude,
++      threadId: threadA,
++      credentialId: "credential-a",
++      endpoint: "http://127.0.0.1:3773/mcp",
++      authorizationHeader: "Bearer session-a",
++      tools: agentTools([hostDoor], []),
++      hostArmedServers: ["host_door"],
++    });
++    const { handler } = yield* handlerFor(services, { enabled: true, servers: [hostDoor] });
++
++    // Authenticated request while disarmed is rejected and recorded as stray.
++    const stray = yield* call(handler, "/mcp/up/host_door", {
++      bearer: "session-a",
++      body: rpc("tools/call", 7),
++    });
++    assert.strictEqual(stray.status, 401);
++
++    const quiescence = yield* gateway.disarmHostDoors(threadA);
++    assert.isTrue(quiescence.hadStrayWhileDisarmed);
++
++    // Rearming must refuse until unload clears stray state.
++    const refused = yield* gateway
++      .armHostDoors({
++        threadId: threadA,
++        doors: { host_door: { url: `${upstream.base}/mcp`, bearer: "trn_next" } },
++        armedRuns: ["run-a"],
++      })
++      .pipe(Effect.flip);
++    assert.include(refused, "unload");
++
++    // After clearStrayState (called by unloadThreadStrict), rearming succeeds and forwards.
++    yield* gateway.clearStrayState(threadA);
++    yield* gateway.armHostDoors({
++      threadId: threadA,
++      doors: { host_door: { url: `${upstream.base}/mcp`, bearer: "trn_next" } },
++      armedRuns: ["run-a"],
++    });
++    const ok = yield* call(handler, "/mcp/up/host_door", {
++      bearer: "session-a",
++      body: rpc("tools/list", 8),
++    });
++    assert.strictEqual(ok.status, 200);
++    assert.strictEqual(upstream.hits.at(-1)?.headers.authorization, "Bearer trn_next");
++  }).pipe(Effect.scoped),
++);
++
++it.live("host-armed door: streaming response holds in-flight lease until stream closes", () =>
++  Effect.gen(function* () {
++    const { services, gateway, upstream } = yield* setup;
++    const hostDoor: ResolvedMcpServer = {
++      name: "host_door",
++      transport: { type: "http", url: "http://127.0.0.1:1/mcp/host-armed", headers: [] },
++    };
++    yield* gateway.route({
++      enabled: true,
++      providerInstanceId: claude,
++      threadId: threadA,
++      credentialId: "credential-a",
++      endpoint: "http://127.0.0.1:3773/mcp",
++      authorizationHeader: "Bearer session-a",
++      tools: agentTools([hostDoor], []),
++      hostArmedServers: ["host_door"],
++    });
++    yield* gateway.armHostDoors({
++      threadId: threadA,
++      doors: { host_door: { url: `${upstream.base}/mcp`, bearer: "trn_stream" } },
++      armedRuns: ["run-a"],
++    });
++    const { handler } = yield* handlerFor(services, { enabled: true, servers: [hostDoor] });
++
++    // Open a held SSE stream through the host-armed door.
++    const response = yield* call(handler, "/mcp/up/host_door", {
++      bearer: "session-a",
++      body: rpc("tools/call", 9, { name: "slow" }),
++      headers: { "mcp-session-id": "upstream-session" },
++    });
++    assert.strictEqual(response.status, 200);
++    const reader = response.body!.getReader();
++    const first = yield* Effect.promise(() => reader.read());
++    assert.isFalse(first.done);
++
++    // While stream is still open, disarm must report inFlightAtDisarm === 1 and terminate stream.
++    const quiescence = yield* gateway.disarmHostDoors(threadA);
++    assert.strictEqual(quiescence.inFlightAtDisarm, 1);
++    assert.isTrue((yield* Effect.promise(() => reader.read())).done);
++  }).pipe(Effect.scoped),
++);
 diff --git a/apps/server/src/mcp/McpGateway.ts b/apps/server/src/mcp/McpGateway.ts
 index eca44294..dc0cc866 100644
 --- a/apps/server/src/mcp/McpGateway.ts
@@ -297,7 +484,7 @@ index eca44294..dc0cc866 100644
        threadId: ThreadId,
        name: string,
 diff --git a/apps/server/src/mcp/McpGatewayHttp.ts b/apps/server/src/mcp/McpGatewayHttp.ts
-index e71686a6..24e8aa47 100644
+index e71686a6..843f9906 100644
 --- a/apps/server/src/mcp/McpGatewayHttp.ts
 +++ b/apps/server/src/mcp/McpGatewayHttp.ts
 @@ -81,12 +81,28 @@ const readBounded = (request: HttpServerRequest.HttpServerRequest) =>
@@ -330,7 +517,7 @@ index e71686a6..24e8aa47 100644
  const makeHandler = Effect.gen(function* () {
    const settings = yield* ServerSettings.ServerSettingsService;
    const registry = yield* McpSessionRegistry.McpSessionRegistry;
-@@ -146,13 +162,204 @@ const makeHandler = Effect.gen(function* () {
+@@ -146,13 +162,218 @@ const makeHandler = Effect.gen(function* () {
        );
      }
      const route = yield* gateway.upstream(scope, name);
@@ -346,19 +533,8 @@ index e71686a6..24e8aa47 100644
 +      return HttpServerResponse.empty({ status: 404 });
 +    }
 +    if (route.isHostArmed === true) {
-+      let body: Uint8Array | undefined;
-+      if (method === "POST") {
-+        const declared = Number(request.headers["content-length"] ?? "0");
-+        if (declared > MAX_REQUEST_BYTES) return HttpServerResponse.empty({ status: 413 });
-+        const read = yield* readBounded(request).pipe(
-+          Effect.asSome,
-+          Effect.catchTags({ RequestTooLarge: () => Effect.succeedNone }),
-+        );
-+        if (Option.isNone(read)) return HttpServerResponse.empty({ status: 413 });
-+        body = read.value;
-+      }
-+      const discovery = body !== undefined && isDiscovery(body);
-+      // Resolve root thread + verify subagent lineage and armedRuns when delegated (fail closed if armedRuns empty).
++      // Resolve root thread + capture the live grant BEFORE reading the request body so a slow body read
++      // during T1 cannot survive disarm with inFlight=0 and later execute under T2's grant.
 +      const findRootThread = Effect.gen(function* () {
 +        if (scope.thread.subagent !== true) return scope.thread.threadId;
 +        let cur: ThreadId = scope.thread.threadId;
@@ -414,58 +590,16 @@ index e71686a6..24e8aa47 100644
 +      });
 +      const resolved = yield* resolveGrant;
 +      if (resolved === undefined) {
-+        if (!discovery) {
-+          yield* gateway.recordStrayWhileDisarmed(scope.thread.threadId);
-+          const root = yield* findRootThread;
-+          if (root !== scope.thread.threadId) {
-+            yield* gateway.recordStrayWhileDisarmed(root);
-+          }
++        yield* gateway.recordStrayWhileDisarmed(scope.thread.threadId);
++        const root = yield* findRootThread;
++        if (root !== scope.thread.threadId) {
++          yield* gateway.recordStrayWhileDisarmed(root);
 +        }
 +        return refuse(401, "host_mcp_disarmed", "This turn's authority has ended.");
 +      }
 +      const { grant, isChild } = resolved;
-+      // Gate by active run status: discovery allowed during `starting` or `running`, tool execution only while `running`.
-+      const runStatusOk = yield* projections
-+        .getThreadRecords(grant.rootThreadId, ["runs"])
-+        .pipe(
-+          Effect.map(({ runs }) =>
-+            runs.some((r) =>
-+              discovery
-+                ? r.status === "starting" || r.status === "running" || r.status === "preparing"
-+                : r.status === "running",
-+            ),
-+          ),
-+          Effect.orElseSucceed(() => false),
-+        );
-+      if (!runStatusOk) {
-+        if (!discovery) {
-+          yield* gateway.recordStrayWhileDisarmed(grant.rootThreadId);
-+        }
-+        return refuse(401, "host_mcp_not_running", "No active turn to run tools.");
-+      }
-+      const forwarded: Record<string, string> = {};
-+      for (const [header, value] of Object.entries(request.headers)) {
-+        // Strip mcp-session-id across turns (Life's servedOnce is stateless).
-+        if (value !== undefined && isForwardedRequestHeader(header)) forwarded[header] = value;
-+      }
-+      if (isChild) {
-+        forwarded["x-t3-child-thread"] = scope.thread.threadId;
-+      }
-+      const http = HttpClient.withScope(client);
 +      const ended = Effect.raceFirst(route.ended, grant.revoked);
-+      const isStillLive = Effect.gen(function* () {
-+        const current = yield* registry.resolve(bearer);
-+        return (
-+          current?.thread.providerSessionId === scope.thread.providerSessionId &&
-+          current.thread.threadId === scope.thread.threadId &&
-+          (yield* route.active) &&
-+          (yield* grant.active)
-+        );
-+      });
-+      if (!(yield* isStillLive)) {
-+        return refuse(401, "host_mcp_revoked", "This turn's authority has ended.");
-+      }
-+      // Hold the in-flight lease through the entire response stream lifetime (not just until stream creation).
++      // Acquire the in-flight lease BEFORE reading the body and hold it through response stream completion.
 +      let released = false;
 +      const releaseLease = () => {
 +        if (!released) {
@@ -475,6 +609,73 @@ index e71686a6..24e8aa47 100644
 +      };
 +      grant.beginRequest();
 +      return yield* Effect.gen(function* () {
++        let body: Uint8Array | undefined;
++        if (method === "POST") {
++          const declared = Number(request.headers["content-length"] ?? "0");
++          if (declared > MAX_REQUEST_BYTES) {
++            releaseLease();
++            return HttpServerResponse.empty({ status: 413 });
++          }
++          const read = yield* Effect.raceFirst(
++            readBounded(request).pipe(
++              Effect.map((value) => ({ ok: true as const, value })),
++              Effect.catchTags({
++                RequestTooLarge: () => Effect.succeed({ ok: false as const, tooLarge: true as const }),
++              }),
++            ),
++            ended.pipe(Effect.as({ ok: false as const, tooLarge: false as const })),
++          );
++          if (!read.ok) {
++            releaseLease();
++            return read.tooLarge
++              ? HttpServerResponse.empty({ status: 413 })
++              : refuse(401, "host_mcp_revoked", "This turn's authority has ended.");
++          }
++          body = read.value;
++        }
++        const discovery = body !== undefined && isDiscovery(body);
++        // Gate by active run status: discovery allowed during `starting` or `running`, tool execution only while `running`.
++        const runStatusOk = yield* projections
++          .getThreadRecords(grant.rootThreadId, ["runs"])
++          .pipe(
++            Effect.map(({ runs }) =>
++              runs.some((r) =>
++                discovery
++                  ? r.status === "starting" || r.status === "running" || r.status === "preparing"
++                  : r.status === "running",
++              ),
++            ),
++            Effect.orElseSucceed(() => false),
++          );
++        if (!runStatusOk) {
++          if (!discovery) {
++            yield* gateway.recordStrayWhileDisarmed(grant.rootThreadId);
++          }
++          releaseLease();
++          return refuse(401, "host_mcp_not_running", "No active turn to run tools.");
++        }
++        const forwarded: Record<string, string> = {};
++        for (const [header, value] of Object.entries(request.headers)) {
++          // Strip mcp-session-id across turns (Life's servedOnce is stateless).
++          if (value !== undefined && isForwardedRequestHeader(header)) forwarded[header] = value;
++        }
++        if (isChild) {
++          forwarded["x-t3-child-thread"] = scope.thread.threadId;
++        }
++        const http = HttpClient.withScope(client);
++        const isStillLive = Effect.gen(function* () {
++          const current = yield* registry.resolve(bearer);
++          return (
++            current?.thread.providerSessionId === scope.thread.providerSessionId &&
++            current.thread.threadId === scope.thread.threadId &&
++            (yield* route.active) &&
++            (yield* grant.active)
++          );
++        });
++        if (!(yield* isStillLive)) {
++          releaseLease();
++          return refuse(401, "host_mcp_revoked", "This turn's authority has ended.");
++        }
 +        let outgoing = HttpClientRequest.make(method)(grant.door.url).pipe(
 +          HttpClientRequest.setHeaders(forwarded),
 +          HttpClientRequest.bearerToken(grant.door.bearer),
@@ -758,10 +959,18 @@ index 53665bb3..2a5a9bdd 100644
            Ref.update(sessions, (current) => {
              const key = sessionKey(input.providerSessionId);
 diff --git a/apps/server/src/ws.ts b/apps/server/src/ws.ts
-index a59298df..a6ffc905 100644
+index a59298df..d8551ca7 100644
 --- a/apps/server/src/ws.ts
 +++ b/apps/server/src/ws.ts
-@@ -163,6 +163,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
+@@ -1,6 +1,7 @@
+ import {
+   AgentToolsListError,
+   GitCommandError,
++  HostThreadInstructionsError,
+   OrchestrationDispatchCommandError,
+ } from "@t3tools/contracts";
+ // oxlint-disable-next-line effecttsgo/node-builtin-import -- A synchronous digest inside the pure provider mapping.
+@@ -163,6 +164,7 @@ import * as ExternalLauncher from "./process/externalLauncher.ts";
  import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
  import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
  import * as HostThreadInstructions from "./orchestration-v2/HostThreadInstructions.ts";
@@ -769,7 +978,7 @@ index a59298df..a6ffc905 100644
  import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
  import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
  import * as McpSignIn from "./mcpApps/McpSignIn.ts";
-@@ -3389,6 +3390,7 @@ const layerWsRpc = (
+@@ -3389,6 +3391,7 @@ const layerWsRpc = (
          const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
          const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
          const hostThreadInstructions = yield* HostThreadInstructions.HostThreadInstructions;
@@ -777,7 +986,7 @@ index a59298df..a6ffc905 100644
          const requireHost = HostThreadInstructions.requireHost(currentSession);
          const mcpSignIn = yield* McpSignIn.McpSignIn;
          const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
-@@ -4164,6 +4166,31 @@ const layerWsRpc = (
+@@ -4164,6 +4167,38 @@ const layerWsRpc = (
                Effect.andThen(hostThreadInstructions.clear(input.threadId)),
                Effect.as({}),
              ),
@@ -785,7 +994,13 @@ index a59298df..a6ffc905 100644
 +            requireHost.pipe(
 +              Effect.andThen(
 +                mcpGateway.armHostDoors(input).pipe(
-+                  Effect.mapError((message) => new HostThreadInstructionsError({ message })),
++                  Effect.mapError(
++                    (detail) =>
++                      new HostThreadInstructionsError({
++                        reason: "invalid",
++                        detail,
++                      }),
++                  ),
 +                ),
 +              ),
 +              Effect.as({ ok: true as const }),
@@ -799,7 +1014,8 @@ index a59298df..a6ffc905 100644
 +                  Effect.mapError(
 +                    (cause) =>
 +                      new HostThreadInstructionsError({
-+                        message: cause instanceof Error ? cause.message : String(cause),
++                        reason: "invalid",
++                        detail: cause instanceof Error ? cause.message : String(cause),
 +                      }),
 +                  ),
 +                ),

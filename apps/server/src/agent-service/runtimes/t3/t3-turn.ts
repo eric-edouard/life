@@ -622,7 +622,7 @@ export async function runT3Turn(
     // and keep healthy full-power main-session turns warm when quiescent.
     const done = (
       r.client.disarmMcpDoors
-        ? r.client.disarmMcpDoors(threadId).catch((error) => {
+        ? r.client.disarmMcpDoors(threadId).catch((error: unknown) => {
             observed("disarm host mcp")(error);
             ctx.dirtyThreads.add(threadId);
             return { hadStrayWhileDisarmed: true, inFlightAtDisarm: 1 };
