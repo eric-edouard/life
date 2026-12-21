@@ -37,6 +37,17 @@ nonisolated enum AppGroup {
             ?? []
     }
 
+    /// The notification extension kept a thread exchange Life pushed (`ThreadNotificationCache`): a Darwin
+    /// notification, on the phone only, carrying nothing. Life's thread pushes are alerts and never wake the app, so
+    /// the app, running in the background on its pendant, reads the thread again on it (a "Hey Life" ask's end).
+    static var threadCachedPing: String { "\(id).thread-cached" }
+
+    static func pingThreadCached() {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(threadCachedPing as CFString), nil, nil,
+            true)
+    }
+
     /// People's pictures (`PictureCache`), in the group's caches, where they have always been kept; the target's own
     /// caches where the group isn't provisioned.
     static var pictures: URL {

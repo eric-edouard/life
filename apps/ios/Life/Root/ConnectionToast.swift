@@ -110,7 +110,8 @@ extension View {
 private struct SpokenListeningToast: ViewModifier {
     private enum Status: Equatable {
         case idle
-        case listening(String)
+        /// A "Hey Life" ask with no entry yet, as its bubble says it: its level left out, which the toast doesn't draw.
+        case heyLife(HeyLifePresentation)
         case working(String?)
     }
 
@@ -124,8 +125,9 @@ private struct SpokenListeningToast: ViewModifier {
 
     private var status: Status {
         guard isAwayFromThread else { return .idle }
-        if let ask = life.thread.heyLifeBeforeEntry {
-            return .listening(HeyLifePresentation(ask).title)
+        if var ask = life.thread.heyLifeBubble {
+            ask.level = nil
+            return .heyLife(HeyLifePresentation(ask))
         }
         if let id = life.thread.activityID,
             let entry = life.thread.entries.first(where: { $0.id == id })
@@ -150,14 +152,16 @@ private struct SpokenListeningToast: ViewModifier {
         switch next {
         case .idle:
             toasts.withdraw(.spokenListening)
-        case .listening(let title):
-            let toast = Toast(
+        case .heyLife(let shown):
+            var toast = Toast(
                 mark: .wave,
-                title: title,
-                detail: "Hey Life",
+                title: shown.title,
+                detail: shown.subline ?? "Hey Life",
                 action: Toast.Action(label: "Open") { door?.closeAll(in: .life) },
                 accessibilityID: "toast.spokenListening")
-            toasts.post(toast, about: .spokenListening, stay: .untilWithdrawn)
+            toast.heyLife = shown
+            // An end is news: said, then gone; the thread's bubble keeps it.
+            toasts.post(toast, about: .spokenListening, stay: shown.glyph == .ended ? .seconds(8) : .untilWithdrawn)
         case .working(let detail):
             let toast = Toast(
                 mark: .wave,

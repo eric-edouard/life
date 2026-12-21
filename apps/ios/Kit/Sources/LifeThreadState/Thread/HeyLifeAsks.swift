@@ -73,6 +73,23 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[index].phase = .ended(end)
     }
 
+    /// The pendant's live level at `at` (0 to 1), heard while the newest ask listens: the mark draws it, and from
+    /// `HeyLifeState.speechLevel` on it counts as his speech, which keeps Life's join window open `joinGap` past it.
+    public mutating func heard(level: Double, at: Date, joinGap: TimeInterval) {
+        guard var last = asks.last, last.phase == .listening, at < last.joinsUntil else { return }
+        last.level = min(max(level, 0), 1)
+        if level >= HeyLifeState.speechLevel { last.joinsUntil = max(last.joinsUntil, at.addingTimeInterval(joinGap)) }
+        asks[asks.count - 1] = last
+    }
+
+    /// What carried his words stopped while the newest ask still listened (the pendant's link, live listening): what
+    /// he said after it reaches Life only once the pendant syncs. Once listening is over his words are already on
+    /// the phone, so a later stop changes nothing.
+    public mutating func interrupted(_ end: HeyLifeEnd) {
+        guard let last = asks.indices.last, asks[last].phase == .listening else { return }
+        asks[last].phase = .ended(end)
+    }
+
     /// Time passed: a closed join gap ends "Listening", and an ask with no news `HeyLifeState.noNewsAfter` past its
     /// join window ends in `noNews`.
     public mutating func advance(to now: Date) {

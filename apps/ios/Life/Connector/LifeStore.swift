@@ -548,6 +548,8 @@ final class LifeStore {
         if lost != connection.lost {
             lost = connection.lost
             lostSince = lost == nil ? nil : lostSince ?? asked
+            // Life out of reach while a "Hey Life" ask waits on it: no answer comes of it until Life is back.
+            if isOutOfReach { thread.endSpokenWake(isOffline ? .offline : .macNotAnswering) }
         }
     }
 

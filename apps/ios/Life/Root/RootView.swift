@@ -554,6 +554,11 @@ struct RootView: View {
             door.closeAll(in: .messaging, animated: false)
         case .settings(let key):
             door.replace(with: .settings(key.map(SettingsPlace.init)))
+        case .entry(let id):
+            // A "Hey Life" ask's answer or end, as a tapped thread notification opens it.
+            toThread(animated: false)
+            thread.focusExchange(entryId: id, calendar: Calendar.current)
+            readForTap(entryId: id)
         }
     }
 

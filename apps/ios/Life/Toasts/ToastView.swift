@@ -1,3 +1,4 @@
+import Glance
 import LifeNavigation
 import LifeUI
 import SwiftUI
@@ -77,8 +78,12 @@ struct ToastView: View {
         }
     }
 
-    private var mark: some View {
-        Glyph(toast.mark, size: markSize).foregroundStyle(toast.isDone ? Palette.ok : Palette.muted)
+    @ViewBuilder private var mark: some View {
+        if let heyLife = toast.heyLife {
+            HeyLifeMark(heyLife, size: markSize)
+        } else {
+            Glyph(toast.mark, size: markSize).foregroundStyle(toast.isDone ? Palette.ok : Palette.muted)
+        }
     }
 
     private var title: some View { Text(toast.title).font(.lineStrong).foregroundStyle(Palette.fg) }

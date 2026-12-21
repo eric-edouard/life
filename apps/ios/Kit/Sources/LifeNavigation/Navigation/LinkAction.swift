@@ -10,6 +10,8 @@ public enum ScreenLink: Equatable, Sendable {
     case messaging
     /// Settings, at its root (nil) or a place in it: one of the phone's pages or a setting, by its key.
     case settings(String?)
+    /// The thread, at one of Life's entries, by its id (`entry/<id>`): a "Hey Life" ask's answer or end.
+    case entry(Int)
 
     public init?(_ raw: String) {
         switch raw {
@@ -19,6 +21,11 @@ public enum ScreenLink: Equatable, Sendable {
         case "messaging": self = .messaging
         case "settings": self = .settings(nil)
         default:
+            if raw.hasPrefix("entry/") {
+                guard let id = Int(raw.dropFirst("entry/".count)), id > 0 else { return nil }
+                self = .entry(id)
+                return
+            }
             guard raw.hasPrefix("settings/"), raw.count > "settings/".count else { return nil }
             self = .settings(String(raw.dropFirst("settings/".count)))
         }

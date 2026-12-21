@@ -1,3 +1,4 @@
+import Glance
 import LifeNavigation
 import LifeUI
 import SwiftUI
@@ -30,6 +31,8 @@ struct Toast: Equatable {
     }
 
     let mark: Glyph.Mark
+    /// A "Hey Life" ask's: its mark (`HeyLifeMark`) in place of `mark`.
+    var heyLife: HeyLifePresentation?
     /// The mark in `ok` green: something went through.
     var isDone = false
     let title: String

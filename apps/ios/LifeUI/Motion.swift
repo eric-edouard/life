@@ -76,6 +76,12 @@ public enum Motion {
     public static let armed = Animation.easeOut(duration: 0.15)
     public static let flightOff = Animation.spring(duration: 0.22, bounce: 0)
     public static let level = Animation.easeOut(duration: 0.12)
+    /// "Hey Life"'s mark (`HeyLifeMark`): changing form from one state to the next, none thrown so no bounce; its
+    /// bars following the pendant's level, which comes about once a second, so slower than dictation's; and its line
+    /// writing while his words are written down.
+    public static let morph = Animation.smooth(duration: 0.4)
+    public static let pendantLevel = Animation.smooth(duration: 0.35)
+    public static let writes = Animation.easeInOut(duration: 1.6).repeatForever(autoreverses: false)
     /// A drafted part's shadow going once it is sent.
     static let undrafted = Animation.easeOut(duration: 0.2)
     /// Brand L launch splash: smooth critical-damped scale-down + fade-out onto the canvas.

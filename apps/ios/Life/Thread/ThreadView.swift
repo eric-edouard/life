@@ -65,15 +65,9 @@ struct ThreadView: View {
                 isApart ? catalog.number("thread.turnGap") - catalog.number("thread.itemGap") : Metrics.Spacing.zero
             )
         case .spokenWake:
-            VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
-                ThreadTurnQuestion(words: "Hey Life…", state: .waiting)
-                HStack(spacing: Metrics.Spacing.xs) {
-                    ProgressView().controlSize(.mini).tint(Palette.muted)
-                    Text(thread.heyLifeBeforeEntry.map { HeyLifePresentation($0).title } ?? "Listening…")
-                        .font(.threadCaption).foregroundStyle(Palette.muted)
-                }
+            if let ask = thread.heyLifeBubble {
+                HeyLifeBubble(ask: ask).transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
@@ -234,7 +228,7 @@ struct ThreadView: View {
                 jumpToEntry(id, token: jump.token)
             }
         }
-        .onChange(of: thread.heyLifeBeforeEntry?.id, initial: true) { _, wake in
+        .onChange(of: thread.heyLifeBubble?.id, initial: true) { _, wake in
             guard wake != nil else { return }
             thread.keepsBottomOnGrowth = true
             position.scrollTo(edge: .bottom)

@@ -78,6 +78,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                             pushId: pushId, origin: paired.absoluteString, clientID: clientID,
                             savedAt: .now, matchedEntryId: read.matchedEntryId, entries: read.entries),
                         in: AppGroup.defaults)
+                    AppGroup.pingThreadCached()
                 }
                 deliver { $0.written(byThread: read, kind: kind, life: paired, client: clientID) }
             }

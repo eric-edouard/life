@@ -111,8 +111,10 @@ private func makeClosedAskJSON(ref: String, undoLine: String? = nil, rateMark: S
     let wakeID = try #require(thread.heyLifeBeforeEntry?.id)
     #expect(thread.timeline(calendar: calendar).lines == [.spokenWake(wakeID)])
 
+    // An end only the phone knows stays drawn, with its reason, in the same place.
     thread.endSpokenWake(.wakeRefused, wakeStart: t0)
-    #expect(thread.timeline(calendar: calendar).lines.isEmpty)
+    #expect(thread.timeline(calendar: calendar).lines == [.spokenWake(wakeID)])
+    #expect(thread.heyLifeBubble?.phase == .ended(.wakeRefused))
 }
 
 @Test func inboxStateRetainsSettledRowsForUndoAndClearsOnExplicitRefresh() throws {

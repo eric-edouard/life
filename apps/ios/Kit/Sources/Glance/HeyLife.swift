@@ -40,14 +40,24 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// This ask's wakes, oldest first: a wake inside Life's join gap extends the ask instead of starting another.
     public var wakes: [Wake]
     public var phase: Phase
-    /// Until when more speech joins this ask: its last wake's end plus Life's join gap (`askJoinGapMs`).
+    /// Until when more speech joins this ask: Life's join gap (`askJoinGapMs`) past his last speech the phone heard,
+    /// or past its last wake's end when the phone heard none since.
     public var joinsUntil: Date
+    /// The pendant's live loudness while listening, 0 to 1, as the mark's bars draw it; nil when the phone has none.
+    public var level: Double?
 
-    public init(id: UUID = UUID(), wakes: [Wake], phase: Phase = .listening, joinsUntil: Date) {
+    /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
+    /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
+    public static let speechLevel: Double = 0.3
+
+    public init(
+        id: UUID = UUID(), wakes: [Wake], phase: Phase = .listening, joinsUntil: Date, level: Double? = nil
+    ) {
         self.id = id
         self.wakes = wakes
         self.phase = phase
         self.joinsUntil = joinsUntil
+        self.level = level
     }
 
     /// Whether Life has no entry for it yet: the bubble stands in for the entry only then.
@@ -56,6 +66,27 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         case .listening, .transcribing: true
         case .answering, .answered, .entryEnded, .ended: false
         }
+    }
+
+    /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
+    public var hasEntry: Bool {
+        switch phase {
+        case .answering, .answered, .entryEnded: true
+        case .listening, .transcribing, .ended: false
+        }
+    }
+
+    /// When a surface with no clock of its own (the Live Activity's `staleDate`) should say no news came: the same
+    /// bound as the reducer's `noNews`. Nil once it has news or an end.
+    public var staleAt: Date? { isBeforeEntry ? joinsUntil.addingTimeInterval(Self.noNewsAfter) : nil }
+
+    /// As a surface shows it once that bound passed with no news it heard of (ActivityKit's `isStale`): ended in
+    /// `noNews`. A state with news or an end shows as it is.
+    public func shown(isStale: Bool) -> HeyLifeState {
+        guard isStale, isBeforeEntry else { return self }
+        var shown = self
+        shown.phase = .ended(.noNews)
+        return shown
     }
 }
 
@@ -87,28 +118,72 @@ public struct HeyLifePresentation: Hashable, Sendable {
         case turnOnTranscription
         case continueAsk(entry: Int)
         case openAnswer(entry: Int)
+
+        /// Its pill's word.
+        public var label: String {
+            switch self {
+            case .openPendant: "Open pendant"
+            case .turnOnTranscription: "Turn on"
+            case .continueAsk: "Continue"
+            case .openAnswer: "Open"
+            }
+        }
     }
 
     public let title: String
     public let subline: String?
     public let glyph: Glyph
     public let action: Action?
+    /// The state in one word, where only one fits (the Dynamic Island's compact side).
+    public let word: String
+    /// The live level the mark's bars draw while listening; nil otherwise.
+    public let level: Double?
+    /// Where a tap on any surface opens Life (`life://open?screen=`, `LinkAction`): his ask's entry once Life has one,
+    /// else the action's screen, else the thread.
+    public let link: URL
 
     public init(_ state: HeyLifeState) {
+        let entry: Int?
         switch state.phase {
         case .listening:
-            (title, subline, glyph, action) = ("Listening…", "You can keep talking.", .listening, nil)
+            (title, subline, glyph, action, word) = (
+                "Listening…", "You can keep talking.", .listening, nil, "Listening"
+            )
+            entry = nil
         case .transcribing:
-            (title, subline, glyph, action) = ("Transcribing…", nil, .transcribing, nil)
-        case .answering(_, let step):
-            (title, subline, glyph, action) = ("Life is answering", step, .answering, nil)
-        case .answered(let entry, let firstLine):
-            (title, subline, glyph, action) = ("Life answered you", firstLine, .answered, .openAnswer(entry: entry))
-        case .entryEnded(let entry, let line, let canContinue):
-            (title, subline, glyph, action) = (line, nil, .ended, canContinue ? .continueAsk(entry: entry) : nil)
+            (title, subline, glyph, action, word) = ("Transcribing…", nil, .transcribing, nil, "Transcribing")
+            entry = nil
+        case .answering(let id, let step):
+            (title, subline, glyph, action, word) = ("Life is answering", step, .answering, nil, "Answering")
+            entry = id
+        case .answered(let id, let firstLine):
+            (title, subline, glyph, action, word) = (
+                "Life answered you", firstLine, .answered, .openAnswer(entry: id), "Answered"
+            )
+            entry = id
+        case .entryEnded(let id, let line, let canContinue):
+            (title, subline, glyph, action, word) = (
+                line, nil, .ended, canContinue ? .continueAsk(entry: id) : nil, "Ended"
+            )
+            entry = id
         case .ended(let end):
-            (title, subline, glyph, action) = (Self.line(end), nil, .ended, Self.action(end))
+            (title, subline, glyph, action, word) = (Self.line(end), nil, .ended, Self.action(end), "Ended")
+            entry = nil
         }
+        level = glyph == .listening ? state.level : nil
+        link = Self.link(entry: entry, action: action)
+    }
+
+    static func link(entry: Int?, action: Action?) -> URL {
+        let screen =
+            switch (entry, action) {
+            case (let entry?, _): "entry/\(entry)"
+            case (nil, .openPendant?): "pendant"
+            case (nil, .turnOnTranscription?): "settings/transcription"
+            case (nil, .continueAsk(let entry)?), (nil, .openAnswer(let entry)?): "entry/\(entry)"
+            case (nil, nil): "thread"
+            }
+        return URL(string: "life://open?screen=\(screen)")!
     }
 
     /// What happened and what follows, in his words: no apology, no dashes.

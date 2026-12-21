@@ -8,6 +8,7 @@ struct LifeWidgets: WidgetBundle {
     var body: some Widget {
         RecordingWidget()
         RecordingControl()
+        HeyLifeActivityWidget()
     }
 }
 

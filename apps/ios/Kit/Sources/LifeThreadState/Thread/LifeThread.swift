@@ -122,10 +122,21 @@ public final class LifeThread {
     public private(set) var heyLife = HeyLifeAsks() {
         didSet {
             let (was, isNow) = (oldValue.shown.flatMap(Self.beforeEntry), heyLifeBeforeEntry)
-            if was?.id != isNow?.id { invalidateTimeline() }
+            if was?.id != isNow?.id || oldValue.shown?.hasEntry != heyLife.shown?.hasEntry { invalidateTimeline() }
             if was != nil, isNow == nil { onSpokenWakeSettled?() }
+            if oldValue.shown != heyLife.shown { onHeyLifeChange?(heyLife.shown) }
             scheduleHeyLifeChange()
         }
+    }
+    /// The newest ask changed: the Live Activity (or its notification) follows it.
+    @ObservationIgnored public var onHeyLifeChange: ((HeyLifeState?) -> Void)?
+    /// The newest ask while no entry of Life's shows it: listening, transcribing, or ended for a reason only the phone
+    /// knows, which stays until anything newer lands in the thread. What the thread's bubble and the toast draw.
+    public var heyLifeBubble: HeyLifeState? {
+        guard let ask = heyLife.shown, !ask.hasEntry else { return nil }
+        guard case .ended = ask.phase, let last = ask.wakes.last?.start else { return ask }
+        let isSuperseded = wire.contains { $0.at > last } || pending.contains { $0.at > last }
+        return isSuperseded ? nil : ask
     }
     /// The newest "Hey Life" ask while Life has no entry for it: what the thread's bubble and the listening toast
     /// stand in for. Once its entry lands, the entry's own row shows it.
@@ -372,7 +383,7 @@ public final class LifeThread {
         if let (heldCalendar, timeline) = timelineCache, heldCalendar == calendar { return timeline }
         let timeline = ThreadTimeline(
             entries: entries, lateReplies: lateReplies(to:), calendar: calendar,
-            pendingSpokenWakeID: heyLifeBeforeEntry?.id)
+            pendingSpokenWakeID: heyLifeBubble?.id)
         timelineCache = (calendar, timeline)
         return timeline
     }
@@ -576,6 +587,17 @@ public final class LifeThread {
     /// The phone knows no answer will come of this wake (`wakeStart`), or of the newest ask when it has none.
     public func endSpokenWake(_ end: HeyLifeEnd, wakeStart: Date? = nil) {
         heyLife.ended(end, wakeStart: wakeStart)
+    }
+
+    /// What carried his words stopped while the newest ask listened (`HeyLifeAsks.interrupted`).
+    public func interruptSpokenWake(_ end: HeyLifeEnd) {
+        heyLife.interrupted(end)
+    }
+
+    /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
+    public func heardLevel(_ level: Double, at: Date) {
+        guard heyLife.shown?.phase == .listening else { return }
+        heyLife.heard(level: level, at: at, joinGap: askJoinGap)
     }
 
     /// One wake-up at the next instant the asks change by time alone (a join gap closing, a wake with no news).

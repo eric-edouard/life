@@ -4,6 +4,7 @@ import LifeWire
 import Capture
 import CoreBluetooth
 import Foundation
+import Glance
 import Incidents
 import MetricKit
 import Observation
@@ -467,8 +468,22 @@ final class CaptureStore {
     @ObservationIgnored var onAudioSaved: (() -> Void)?
     /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
     @ObservationIgnored var onShortPress: ((ShortPress) -> Void)?
+    /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
+    /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`HeyLifeAsks.interrupted`).
+    @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
     @ObservationIgnored let heyLifeShadow = HeyLifeShadowDetector()
     @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
+
+    /// The link going down from ready (not an Omi let go between drains, `resting`), or an Omi's live audio ending
+    /// while its link stays up.
+    static func liveWordsLost(from old: CaptureStatus, to new: CaptureStatus) -> HeyLifeEnd? {
+        guard case .ready = old.connection else { return nil }
+        switch new.connection {
+        case .disconnected, .bluetoothOff: return .pendantDropped
+        case .ready: return old.isOmiLive && !new.isOmiLive ? .liveLost : nil
+        default: return nil
+        }
+    }
 
     private func receive(_ new: CaptureStatus, persistKnownDevice: Bool) {
         // Runs for every page the Pendant seals while it hears sound. MetricKit measures the process over the
@@ -483,6 +498,7 @@ final class CaptureStore {
             sendWantedLight()
             if case .ready = new.connection { catchUp = CatchUpProgress() }
         }
+        if let lost = Self.liveWordsLost(from: old, to: new) { onLiveWordsLost?(lost) }
         if new.connection != old.connection || new.isOmiLive != old.isOmiLive {
             heyLifeShadow.setConnection(
                 new.connection, kind: new.deviceKind, isOmiLive: new.isOmiLive, client: serverClient?())
