@@ -71,7 +71,7 @@ extension ListedReach {
         }
         if reach.state == .connecting {
             if let text = integration?.backfill ?? integration?.why, !text.isEmpty { return (text, false) }
-            return ("Waiting for WhatsApp chats from this Mac.", false)
+            return ("Waiting for WhatsApp chats from your computer.", false)
         }
         if reach.reads {
             if let text = reach.why ?? integration?.why, !text.isEmpty {
