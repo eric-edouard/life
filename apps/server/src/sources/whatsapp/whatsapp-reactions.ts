@@ -165,7 +165,8 @@ export function readWhatsappReactions(
   ) {
     return [];
   }
-  if (!whatsapp) return readBridgeReactions(archive, bridges, scope);
+  if (whatsapp === undefined)
+    return readBridgeReactions(archive, bridges, scope);
   const { hasChats, params, wanted } = reactionsParamsOf(scope);
   return withReadOnlyDb(
     join(whatsapp, "ChatStorage.sqlite"),
@@ -335,11 +336,13 @@ function readBridgeReactions(
       !p ||
       p.bridge !== r.bridge ||
       p.receiver !== r.receiver ||
-      !jid ||
-      !chat ||
+      jid === undefined ||
+      chat === undefined ||
       canonical(chat) !== p.chat ||
-      !author ||
-      !id ||
+      author === undefined ||
+      author.length === 0 ||
+      id === undefined ||
+      id.length === 0 ||
       extra.length
     )
       continue;
@@ -347,7 +350,7 @@ function readBridgeReactions(
     if (
       r.user === OWNER
         ? !fromMe
-        : r.user && r.user !== userOn(`whatsapp_${r.author}`)
+        : Boolean(r.user) && r.user !== userOn(`whatsapp_${r.author}`)
     )
       continue;
     if (!fromMe && !p.chat.endsWith("@g.us") && canonical(jid) !== p.chat)

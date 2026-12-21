@@ -23,7 +23,7 @@ export function readWhatsappPictures(
   whatsapp?: string,
   bridges = BRIDGES
 ): Picture[] {
-  if (whatsapp) return readWhatsappChatPictures(whatsapp);
+  if (whatsapp !== undefined) return readWhatsappChatPictures(whatsapp);
   const portals = readWhatsappPortals(bridges);
   if (!portals.length) return [];
   const sender = senderOf(readWhatsappLidPhones(bridges));
@@ -31,7 +31,7 @@ export function readWhatsappPictures(
   const add = (url: string, target: Omit<Picture, "bytes">) => {
     if (!url.startsWith(`mxc://${SERVER}/`)) return;
     const file = mediaOf(url, join(bridges, "synapse", "homeserver.db"));
-    if (file && existsSync(file))
+    if (file !== undefined && existsSync(file))
       pictures.push({ ...target, bytes: readFileSync(file) });
   };
   for (const p of portals) {
@@ -60,7 +60,7 @@ export function readWhatsappPictures(
     ) ?? [];
   for (const g of ghosts) {
     const jid = whatsappGhostJidOf(g.id);
-    if (jid) add(g.avatar, { handles: [sender(jid)] });
+    if (jid !== undefined) add(g.avatar, { handles: [sender(jid)] });
   }
   return pictures;
 }

@@ -8,6 +8,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { clock, MIN, SECOND } from "../../core/clock";
 import {
   cloneFileAtomically,
@@ -70,17 +72,28 @@ const EXTENSIONS = new Map(
     "text/plain": "txt",
   })
 );
-interface Content {
-  body?: string;
-  filename?: string;
-  info?: { mimetype?: string };
-  msgtype?: string;
-  url?: string;
-  redacts?: string;
-  "m.relates_to"?: { event_id?: string; rel_type?: string };
-  "m.new_content"?: Content;
-  "com.beeper.action_message"?: unknown;
-}
+const messageContent = z.object({
+  body: z.string().optional(),
+  filename: z.string().optional(),
+  info: z.object({ mimetype: z.string().optional() }).optional(),
+  msgtype: z.string().optional(),
+  url: z.string().optional(),
+  "com.beeper.action_message": z.unknown().optional(),
+});
+type Content = z.infer<typeof messageContent>;
+const matrixEvent = z.object({
+  redacts: z.string().optional(),
+  content: messageContent.extend({
+    redacts: z.string().optional(),
+    "m.relates_to": z
+      .object({
+        event_id: z.string().optional(),
+        rel_type: z.string().optional(),
+      })
+      .optional(),
+    "m.new_content": messageContent.optional(),
+  }),
+});
 interface Portal {
   id: string;
   receiver: string;
@@ -91,20 +104,30 @@ interface Mapping {
   sender: string;
   ms: number;
 }
-interface Target {
-  at: number;
-  chat: string;
-  id: string;
-}
-interface Checkpoint {
-  login: string;
-  linkedAt: number;
-  baseline: number;
-  cutover?: number;
-  after: number;
-  pending: [number, number][];
-  skipped: number;
-}
+const targetSchema = z.object({
+  at: z.number(),
+  chat: z.string(),
+  id: z.string(),
+});
+type Target = z.infer<typeof targetSchema>;
+const targets = z.record(z.string(), targetSchema);
+export const whatsappCheckpoint = z.object({
+  login: z.string().regex(/^\d+$/),
+  linkedAt: z.number().positive(),
+  baseline: z.number().int().nonnegative(),
+  cutover: z.number().positive().optional(),
+  after: z.number().int(),
+  pending: z.array(z.tuple([z.number().int(), z.number()])),
+  skipped: z.number().int().nonnegative(),
+});
+type Checkpoint = z.infer<typeof whatsappCheckpoint>;
+const preparedSlice = z.object({
+  state: whatsappCheckpoint,
+  row: z.number().int(),
+  chat: z.string(),
+  id: z.string(),
+  seenAt: z.string(),
+});
 const issuePath = (dir: string) =>
   archiveCheckpointPath("whatsapp-bridge-issue", dir);
 export const readWhatsappCaptureIssue = (dir = ARCHIVE) =>
@@ -123,10 +146,10 @@ function jidOf(sender: string) {
 function mappedId(db: Database, portal: Portal, m: Mapping, authors: string[]) {
   const id = whatsappStanza(db, portal.id, m.id);
   const jid = jidOf(m.sender);
-  return id &&
-    jid &&
+  return id !== undefined &&
+    jid !== undefined &&
     authors.includes(jid) &&
-    authors.includes(m.id.split(":")[1]!)
+    authors.includes(m.id.split(":")[1] ?? "")
     ? id
     : undefined;
 }
@@ -156,12 +179,12 @@ export function* outgoingWhatsappMessages(db: Database, login: string) {
       login,
       OWNER,
       login,
-      owner[1] ? `lid-${owner[1].split("@")[0]}` : login
+      owner[1] !== undefined ? `lid-${owner[1].split("@")[0]}` : login
     );
   for (const row of rows) {
     if (!PERSON.test(row.id) || owner.includes(row.id)) continue;
     const id = mappedId(db, row, { ...row, id: row.waid }, owner);
-    if (!id) continue;
+    if (id === undefined) continue;
     yield { chat: row.id, id, ms: row.ms };
   }
 }
@@ -176,15 +199,18 @@ function proven(db: Database, a: WhatsappArchive, login: string) {
 }
 function parse(e: MatrixEvent) {
   try {
-    const value = JSON.parse(e.json) as { content?: Content; redacts?: string };
-    if (value?.content && typeof value.content === "object") return value;
+    return matrixEvent.parse(JSON.parse(e.json));
   } catch {
     /* A broken event cannot hold the cursor. */
   }
   return undefined;
 }
 function message(c: Content, dir: string, synapse: string) {
-  if (c["com.beeper.action_message"] || typeof c.body !== "string") return;
+  if (
+    c["com.beeper.action_message"] !== undefined ||
+    typeof c.body !== "string"
+  )
+    return undefined;
   const { body, filename, msgtype, url } = c;
   if (msgtype === "m.text" || msgtype === "m.emote")
     return body ? { type: 0, text: body, media: "" } : undefined;
@@ -192,9 +218,10 @@ function message(c: Content, dir: string, synapse: string) {
     !["m.file", "m.image", "m.video", "m.audio"].includes(msgtype ?? "") ||
     typeof url !== "string"
   )
-    return;
+    return undefined;
   const file = msgtype === "m.file";
-  const caption = typeof filename === "string" && filename !== body && body;
+  const caption =
+    typeof filename === "string" && filename !== body && body.length > 0;
   const type = file
     ? caption
       ? 0
@@ -204,25 +231,25 @@ function message(c: Content, dir: string, synapse: string) {
       : msgtype === "m.video"
         ? 2
         : 3;
-  const text = caption || (file ? body : "");
+  const text = caption || file ? body : "";
   let media = "";
   const from = url.startsWith(`mxc://${SERVER}/`)
     ? mediaOf(url, synapse)
     : undefined;
   if (
-    from &&
-    lstatSync(from, { throwIfNoEntry: false })?.isFile() &&
+    from !== undefined &&
+    lstatSync(from, { throwIfNoEntry: false })?.isFile() === true &&
     // On case-insensitive APFS, media ids can share differently cased parent directories.
     // Constrain the resolved path to local_content without comparing their spelling.
     pathInside(
       join(realpathSync(dirname(synapse)), "media_store/local_content"),
       realpathSync(from)
-    )
+    ) !== null
   ) {
     const mime = c.info?.mimetype;
     const ext =
       typeof mime === "string"
-        ? EXTENSIONS.get(mime.split(";")[0]!)
+        ? EXTENSIONS.get(mime.split(";")[0] ?? "")
         : undefined;
     media = `bridge/${digest("sha256", url, 64)}.${ext ?? "bin"}`;
     const to = join(dir, "media", media);
@@ -237,12 +264,13 @@ function associations(path: string) {
   const dirty = new Set<string>();
   function page(e: MatrixEvent) {
     const file = `${path}.${Math.floor(e.stream / 4096)}`;
-    if (!pages.has(file))
-      pages.set(
-        file,
-        isThere(file) ? JSON.parse(readFileSync(file, "utf8")) : {}
-      );
-    return { file, entries: pages.get(file)! };
+    const found = pages.get(file);
+    if (found) return { file, entries: found };
+    const entries: Record<string, Target> = isThere(file)
+      ? targets.parse(JSON.parse(readFileSync(file, "utf8")))
+      : {};
+    pages.set(file, entries);
+    return { file, entries };
   }
   return {
     get: (e: MatrixEvent) => page(e).entries[e.id],
@@ -270,7 +298,7 @@ export function copyWhatsappBridge(
       (db) =>
         db.transaction(() => {
           const login = whatsappLogin(db);
-          if (!login)
+          if (login === undefined)
             return blocked(dir, "Link one WhatsApp account to resume capture.");
           if (!whatsappAliases(db, `${login}@s.whatsapp.net`).length)
             return blocked(
@@ -278,8 +306,8 @@ export function copyWhatsappBridge(
               "WhatsApp has conflicting identities for the linked account."
             );
           const path = archiveCheckpointPath("whatsapp-bridge", dir);
-          const saved = isThere(path)
-            ? (JSON.parse(readFileSync(path, "utf8")) as Checkpoint)
+          const saved: Checkpoint | undefined = isThere(path)
+            ? whatsappCheckpoint.parse(JSON.parse(readFileSync(path, "utf8")))
             : undefined;
           if (saved && saved.login !== login)
             return blocked(
@@ -330,13 +358,9 @@ export function copyWhatsappBridge(
               const prepared = `${path}.next`;
               // The slice inserts in one transaction. Its first row proves the entire slice landed even after a crash before cursor publication.
               if (isThere(prepared)) {
-                const next = JSON.parse(readFileSync(prepared, "utf8")) as {
-                  state: Checkpoint;
-                  row: number;
-                  chat: string;
-                  id: string;
-                  seenAt: string;
-                };
+                const next = preparedSlice.parse(
+                  JSON.parse(readFileSync(prepared, "utf8"))
+                );
                 if (
                   next.state.login === login &&
                   a.bridgeCommit(next.row, next.chat, next.id, next.seenAt)
@@ -395,10 +419,13 @@ function copySlice({
     )
     .all(state.after);
   if (!events.length && !state.pending.length) return EMPTY;
-  const config = readYaml(join(bridges, "whatsapp", "config.yaml"))
-    .appservice as
-    | { username_template?: string; bot?: { username?: string } }
-    | undefined;
+  const config = z
+    .object({
+      username_template: z.string().optional(),
+      bot: z.object({ username: z.string().optional() }).optional(),
+    })
+    .optional()
+    .parse(readYaml(join(bridges, "whatsapp", "config.yaml")).appservice);
   const [start, end] = (config?.username_template ?? "whatsapp_{{.}}").split(
     "{{.}}"
   );
@@ -408,14 +435,14 @@ function copySlice({
   const mine = whatsappAliases(db, owner);
 
   function author(mxid: string) {
-    if (typeof mxid !== "string") return;
+    if (typeof mxid !== "string") return undefined;
     if (mxid === OWNER) return owner;
     if (
       mxid === `@${config?.bot?.username}:${SERVER}` ||
       !mxid.startsWith(prefix) ||
       !mxid.endsWith(suffix)
     )
-      return;
+      return undefined;
     return jidOf(mxid.slice(prefix.length, -suffix.length));
   }
   const index = associations(path);
@@ -445,10 +472,10 @@ function copySlice({
       e.ts <= 0 ||
       e.ts > 8_640_000_000_000_000
     )
-      return;
+      return undefined;
     const parsed = parse(e);
     const c = parsed?.content;
-    if (!parsed || !c) return;
+    if (!parsed || !c) return undefined;
     const redaction = e.type === "m.room.redaction";
     const edit = c["m.relates_to"]?.rel_type === "m.replace";
     const relation = redaction || edit;
@@ -456,7 +483,7 @@ function copySlice({
       ? (parsed.redacts ?? c.redacts)
       : c["m.relates_to"]?.event_id;
     if (relation && (typeof target !== "string" || !target.startsWith("$")))
-      return;
+      return undefined;
     if (
       !relation &&
       ![
@@ -468,76 +495,79 @@ function copySlice({
         "m.file",
       ].includes(c.msgtype ?? "")
     )
-      return;
+      return undefined;
     const sender = author(e.sender);
-    if (!sender) return;
+    if (sender === undefined) return undefined;
     const rooms = portals.all(state.login, OWNER, e.room);
     const portal = rooms[0];
     if (rooms.length !== 1 || !portal) return "retry";
     const keys = whatsappAliases(db, portal.id);
     if (!keys.length || (!PERSON.test(portal.id) && !GROUP.test(portal.id)))
-      return;
-    const original = relation ? byId.get(target!) : e;
+      return undefined;
+    const original = relation ? byId.get(target ?? "") : e;
     if (!original) return "retry";
     if (
       original.room !== e.room ||
       original.type !== "m.room.message" ||
       (relation && original.stream >= e.stream)
     )
-      return;
+      return undefined;
     const first = relation ? parse(original)?.content : c;
     if (
       !first ||
       first["m.relates_to"]?.rel_type === "m.replace" ||
-      first["com.beeper.action_message"]
+      first["com.beeper.action_message"] !== undefined
     )
-      return;
+      return undefined;
     const who = author(original.sender);
-    if (!who) return;
+    if (who === undefined) return undefined;
     const authors = whatsappAliases(db, who);
     const fromMe = Number(mine.includes(who));
     if (
       !authors.length ||
       (!fromMe && !GROUP.test(portal.id) && !keys.includes(who))
     )
-      return;
+      return undefined;
     if (
       relation &&
       !authors.includes(sender) &&
       !(redaction && mine.includes(sender))
     )
-      return;
+      return undefined;
     // Give the original its full mapping window before minting a non-actionable redacted id.
     if (relation && pending.has(original.stream)) return "retry";
     const known = index.get(original);
-    if (known && !keys.includes(known.chat)) return;
-    if (!relation && known && a.bridgeVersion(known.chat, known.id)) return;
+    if (known && !keys.includes(known.chat)) return undefined;
+    if (!relation && known && a.bridgeVersion(known.chat, known.id))
+      return undefined;
     let id = known?.id;
     let at = known?.at ?? original.ts;
-    if (!id) {
+    if (id === undefined) {
       if (edit) return "retry";
       const matches = mapping.all(original.id);
       if (matches.length) {
-        const m = matches[0]!;
+        const m = matches[0];
         if (
+          !m ||
           matches.length !== 1 ||
           m.room !== portal.id ||
           m.receiver !== portal.receiver
         )
-          return;
+          return undefined;
         id = mappedId(db, portal, m, authors);
-        if (!id) return;
+        if (id === undefined) return undefined;
         at = m.ms;
       } else if (
         redaction &&
         expired &&
         !fromMe &&
-        (!state.cutover || original.ts >= state.cutover)
+        (state.cutover === undefined || original.ts >= state.cutover)
       ) {
         id = `bridge-redacted:${digest("sha256", original.id, 40)}`;
       } else return "retry";
     }
-    if (!Number.isFinite(at) || at <= 0 || at > 8_640_000_000_000_000) return;
+    if (!Number.isFinite(at) || at <= 0 || at > 8_640_000_000_000_000)
+      return undefined;
     const stored = held(a, known ? [known.chat] : keys, id);
     const chat = stored?.chat ?? known?.chat ?? portal.id;
     const key = `${chat}/${id}`;
@@ -545,25 +575,25 @@ function copySlice({
     if (
       current &&
       (current.fromMe !== fromMe ||
-        !current.sender ||
+        current.sender === null ||
         !authors.includes(current.sender))
     )
-      return;
+      return undefined;
     if (
       stored &&
       (stored.fromMe !== fromMe ||
         (!fromMe &&
           GROUP.test(chat) &&
-          stored.sender &&
+          stored.sender !== null &&
           !authors.includes(stored.sender) &&
           !authors.includes(
             stored.sender.replace(/^\+(\d+)$/, "$1@s.whatsapp.net")
           )))
     )
-      return;
+      return undefined;
     if (!stored && !current) {
       const data = message(first, dir, synapse);
-      if (!data) return;
+      if (!data) return undefined;
       const version = {
         ...data,
         chat,
@@ -579,23 +609,25 @@ function copySlice({
       versions.push(version);
     }
     if (!known) index.set(original, { chat, id, at });
-    if (!relation) return;
-    const base = stored ?? originals.get(key)!;
+    if (!relation) return undefined;
+    const base = stored ?? originals.get(key);
+    if (!base) return undefined;
     const deleteId = `bridge-delete:${id}`;
-    if (deleted.has(key) || a.firstVersionStream(chat, deleteId)) return;
+    if (deleted.has(key) || a.firstVersionStream(chat, deleteId) !== undefined)
+      return undefined;
     if (
       edit &&
       stored &&
       stored.stream <= state.baseline &&
-      state.cutover &&
+      state.cutover !== undefined &&
       e.ts < state.cutover
     )
-      return;
+      return undefined;
     const replacement = c["m.new_content"];
     const data = redaction
       ? { type: 14, text: "", media: "" }
       : replacement && message(replacement, dir, synapse);
-    if (!data) return;
+    if (!data) return undefined;
     if (redaction) {
       deleted.add(key);
       pending.delete(original.stream);

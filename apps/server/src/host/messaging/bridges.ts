@@ -147,7 +147,7 @@ export function bridgeConfigOf(
     Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
   );
   return withKeys(config, {
-    ...(fresh && network === "whatsapp"
+    ...(fresh === true && network === "whatsapp"
       ? {
           "network.history_sync.request_full_sync": true,
           "network.history_sync.max_initial_conversations": 50,

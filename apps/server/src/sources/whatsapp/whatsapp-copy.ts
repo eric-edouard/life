@@ -264,8 +264,8 @@ function missingHistory(c: SliceContext, page: StoreRow[]) {
   const seen = new Set<string>();
   const root = join(c.source, "Message");
   return page.filter((r) => {
-    const chat = r.chat && whatsappChatKeyOf(r.chat, c.phones);
-    const keys = (chat && aliases.get(chat)) || [chat];
+    const chat = r.chat === null ? null : whatsappChatKeyOf(r.chat, c.phones);
+    const keys = chat === null ? [null] : (aliases.get(chat) ?? [chat]);
     const key = JSON.stringify([chat, r.id]);
     if (
       seen.has(key) ||
@@ -279,7 +279,7 @@ function missingHistory(c: SliceContext, page: StoreRow[]) {
       if (
         pathInside(root, file) !== r.media ||
         !existsSync(file) ||
-        !pathInside(realpathSync(root), realpathSync(file))
+        pathInside(realpathSync(root), realpathSync(file)) === null
       ) {
         r.media = "";
       }

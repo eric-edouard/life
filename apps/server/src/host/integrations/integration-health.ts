@@ -238,7 +238,7 @@ function sourceHealthOf(f: SourceFacts): IntegrationHealth {
     };
   }
   if (f.read.at === null) {
-    if (f.isWhatsappLinked) {
+    if (f.isWhatsappLinked === true) {
       return { state: "working", tone: "ok", word: "connected" };
     }
     return { state: "connecting", tone: "idle", word: "nothing yet" };

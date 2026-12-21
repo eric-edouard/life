@@ -121,7 +121,7 @@ export const WHATSAPP_STORE_SHAPE: StoreShape = {
 
 /** The app's own store, read-only; none when it isn't on this Mac. */
 const withStore = <T>(ctx: Ctx, read: (db: Database) => T, none: T): T =>
-  !ctx.whatsapp
+  ctx.whatsapp === undefined
     ? none
     : withReadOnlyDb(
         join(ctx.whatsapp, "ChatStorage.sqlite"),
@@ -479,7 +479,7 @@ const mutedUntilOf = (seconds: number | null, now: number) => {
 /** The bridge reports tags and mute changes, but no exact unread count. */
 function readThroughOf(ctx: Ctx, chats: string[], now: number) {
   const through = new Map<string, ReadThrough>();
-  if (!ctx.whatsapp) {
+  if (ctx.whatsapp === undefined) {
     const portals = new Map(
       readWhatsappPortals(ctx.bridges).map((p) => [p.chat, p])
     );
@@ -606,7 +606,7 @@ function readInPlace(ctx: Ctx, now: number) {
     (r) => canonical(r.chat)
   );
   const prints = new Map<string, string>();
-  if (!ctx.whatsapp) {
+  if (ctx.whatsapp === undefined) {
     for (const { chat, archived, pinned, muted } of readWhatsappPortals(
       ctx.bridges
     )) {
@@ -745,15 +745,16 @@ export function whatsappMessaging({
   now = () => clock().getTime(),
 }: Partial<Ctx> & { now?: () => number } = {}): MessagingReads {
   const ctx: Ctx = { archive, bridges, whatsapp };
-  const store = whatsapp
-    ? join(whatsapp, "ChatStorage.sqlite")
-    : bridgeDbFile("whatsapp", bridges);
+  const store =
+    whatsapp !== undefined
+      ? join(whatsapp, "ChatStorage.sqlite")
+      : bridgeDbFile("whatsapp", bridges);
   return {
     changed: (from) => readChanged(ctx, from),
     changeStores: [archiveDb("whatsapp", archive)],
     chatList: (...args) => readChatList(ctx, ...args),
     chatOfRoom: (room) => {
-      if (!whatsapp)
+      if (whatsapp === undefined)
         return readWhatsappPortals(bridges).find((p) => p.room === room)?.chat;
       const id = withBridgeDb(
         "whatsapp",

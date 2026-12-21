@@ -661,9 +661,6 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
       signedIn: false,
       canReconnectFromPhone: true,
     });
-    if (!unlinked) {
-      throw new Error("missing bridge check");
-    }
     const firstLink = networkIntegrationsOf(
       reads({
         bridges: new Map([["whatsapp", unlinked]]),
@@ -715,8 +712,8 @@ test("WhatsApp needs a link for both reading and sending, with phone recovery af
     }
     loginsSpy.mockRejectedValue(new Error("offline"));
     const offline = await readBridgeCheck(line);
-    expect(offline?.signedIn).toBeUndefined();
-    expect(offline?.canReconnectFromPhone).toBeUndefined();
+    expect(offline.signedIn).toBeUndefined();
+    expect(offline.canReconnectFromPhone).toBeUndefined();
   } finally {
     addedSpy.mockRestore();
     linkedSpy.mockRestore();

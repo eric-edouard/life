@@ -21,6 +21,7 @@ import {
 import {
   copyWhatsappBridge,
   readWhatsappCaptureIssue,
+  whatsappCheckpoint,
 } from "./whatsapp-bridge-copy";
 
 const NOW = 1_800_000_000_000;
@@ -93,7 +94,8 @@ function fixture() {
     ]);
   }
   const path = archiveCheckpointPath("whatsapp-bridge", dir);
-  const state = () => JSON.parse(readFileSync(path, "utf8"));
+  const state = () =>
+    whatsappCheckpoint.parse(JSON.parse(readFileSync(path, "utf8")));
   const copy = (now = NOW) =>
     copyWhatsappBridge(dir, now, synapse, root).messages;
   const rows = () =>
@@ -290,13 +292,18 @@ test("export-only archives admit a fresh link and already redacted incoming orig
 test("local files only, voice, file names, captions and HD replacements", () => {
   const f = fixture();
   const url = "mxc://life.local/abcdefgh";
-  const file = mediaOf(url, f.synapse)!;
+  const localFile = (id: string) => {
+    const path = mediaOf(id, f.synapse);
+    if (path === undefined) throw new Error("missing media path");
+    return path;
+  };
+  const file = localFile(url);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, "media");
   const link = "mxc://life.local/abcdlink";
-  symlinkSync(file, mediaOf(link, f.synapse)!);
+  symlinkSync(file, localFile(link));
   const folded = "mxc://life.local/ABCDfolded";
-  const foldedFile = mediaOf(folded, f.synapse)!;
+  const foldedFile = localFile(folded);
   mkdirSync(dirname(foldedFile), { recursive: true });
   writeFileSync(foldedFile, "folded");
   const doc = {
@@ -320,10 +327,10 @@ test("local files only, voice, file names, captions and HD replacements", () => 
     { ...doc, msgtype: "m.image", info: { mimetype: "../../bad" } },
     { ...doc, url: folded },
   ];
-  contents.forEach((c, i) => {
+  for (const [i, c] of contents.entries()) {
     f.event(`$${i}`, c);
     f.map(`$${i}`, `M${i}`);
-  });
+  }
   f.event("$hd", {
     ...edit("$7", "HD"),
     "m.new_content": {
@@ -343,7 +350,7 @@ test("local files only, voice, file names, captions and HD replacements", () => 
   expect(rows[7]?.media).toEndWith(".bin");
   expect(rows[8]?.media).toEndWith(".pdf");
   expect(rows[9]?.media).toEndWith(".jpg");
-  expect(readFileSync(join(f.dir, "media", rows[9]!.media), "utf8")).toBe(
+  expect(readFileSync(join(f.dir, "media", rows[9]?.media ?? ""), "utf8")).toBe(
     "media"
   );
 });

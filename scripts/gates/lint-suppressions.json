@@ -2217,7 +2217,7 @@
   },
   "apps/server/src/host/commands/archive-command.ts": {
     "no-console": {
-      "count": 4
+      "count": 2
     },
     "typescript/strict-boolean-expressions": {
       "count": 2
@@ -8753,9 +8753,6 @@
     }
   },
   "apps/server/src/sources/whatsapp/whatsapp-bridge.ts": {
-    "typescript/consistent-return": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 2
     }

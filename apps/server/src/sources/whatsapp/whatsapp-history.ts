@@ -44,8 +44,13 @@ const requestPath = (dir: string) =>
 
 function activeLink(dir: string, bridges: string) {
   const link = readJson<Link>(archiveCheckpointPath("whatsapp-bridge", dir));
-  if (!link?.login || !Number.isFinite(link.linkedAt) || link.linkedAt <= 0) {
-    return;
+  if (
+    !link ||
+    link.login.length === 0 ||
+    !Number.isFinite(link.linkedAt) ||
+    link.linkedAt <= 0
+  ) {
+    return undefined;
   }
   const ids = loginIdsOf("whatsapp", bridges);
   return ids.length === 1 && ids[0] === link.login ? link : undefined;
@@ -107,7 +112,7 @@ function matchesOwner(
     WHATSAPP_CAPTURE_SHAPE,
     bridges
   );
-  if (!candidates?.size) return false;
+  if (!candidates || candidates.size === 0) return false;
   const rows = db
     .query<{ chat: string; id: string; at: number }, [string]>(`
     select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZMESSAGEDATE as at
@@ -118,7 +123,7 @@ function matchesOwner(
   return rows.some((row) => {
     const sentRow = candidates.get(row.id);
     return (
-      sentRow &&
+      sentRow !== undefined &&
       Math.abs(row.at - toAppleS(sentRow.ms)) < 2 &&
       whatsappChatKeyOf(row.chat, phones) ===
         whatsappChatKeyOf(sentRow.chat, phones)
@@ -155,7 +160,8 @@ export function copyRequestedWhatsappHistory(
     try {
       const phones = readWhatsappLidPhones(bridges, source);
       const copied = whatsapp.transaction(() => {
-        if (!matchesOwner(whatsapp, link.login, bridges, phones)) return;
+        if (!matchesOwner(whatsapp, link.login, bridges, phones))
+          return undefined;
         return copyWhatsappHistorySlice(
           { dir, source, whatsapp, phones, slice },
           { afterPk: request.afterPk, top: request.top, before: link.linkedAt }

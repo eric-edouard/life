@@ -96,7 +96,7 @@ export function readWhatsappPushName(
   source?: string,
   bridges = BRIDGES
 ): string | undefined {
-  if (!source) return undefined;
+  if (source === undefined) return undefined;
   const file = join(source, "ChatStorage.sqlite");
   if (!existsSync(file)) {
     return undefined;
@@ -264,7 +264,7 @@ export function readWhatsapp(
     }),
     (entry) => entry.id
   );
-  if (whatsapp && calls.size) {
+  if (whatsapp !== undefined && calls.size > 0) {
     const ids = [...calls.keys()];
     const uniqueChats = uniqueCallChatsOf(archive, ids);
     for (const [id, history] of readCallHistory(whatsapp, ids)) {
@@ -284,14 +284,17 @@ export function readWhatsapp(
     {
       before,
       ...(chats === undefined ? {} : { chats }),
-      since: whatsapp ? new Date(since.getTime() - REACTION_LOOKBACK) : since,
+      since:
+        whatsapp !== undefined
+          ? new Date(since.getTime() - REACTION_LOOKBACK)
+          : since,
     },
     { archive, bridges }
   ).flatMap((target) =>
     target.reactions
       .filter(
         (r) =>
-          (!whatsapp ||
+          (whatsapp === undefined ||
             Date.parse(r.at) - Date.parse(target.at) <= REACTION_LOOKBACK) &&
           Date.parse(r.at) >= since.getTime() &&
           (!before || Date.parse(r.at) < before.getTime())
@@ -389,7 +392,7 @@ export function readEndedWhatsappCalls(
   whatsapp?: string,
   bridges = BRIDGES
 ) {
-  if (!whatsapp) return [];
+  if (whatsapp === undefined) return [];
   const history = readCallHistory(whatsapp, { since, through });
   if (!history.size) {
     return [];

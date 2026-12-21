@@ -24,7 +24,6 @@ export const whatsappLinkOf = (handle: string) => {
     : undefined;
 };
 
-const PHONE_JID = /@s\.whatsapp\.net$/;
 const PERSON_JID = /^\d+@(s\.whatsapp\.net|lid)$/;
 /** The id the bridge opens a 1:1 chat by: the chat's own id when it is a person's (a phone's or a `@lid`), none for a group. */
 export const whatsappHandleOf = (chat: string) =>
@@ -57,7 +56,7 @@ export function whatsappAliases(db: Database, chat: string) {
         ? "select lid || '@lid' as alias from whatsmeow_lid_map where pn=? limit 2"
         : "select pn || '@s.whatsapp.net' as alias from whatsmeow_lid_map where lid=? limit 2"
     )
-    .all(chat.split("@")[0]!);
+    .all(chat.slice(0, chat.indexOf("@")));
   if (rows.length > 1) return [];
   return rows[0] ? [chat, rows[0].alias] : [chat];
 }
@@ -85,11 +84,14 @@ export function matchesWhatsappArchive(login: string, bridges: string) {
 
 const destinationOf = (db: Database, chat: string, bridges: string) => {
   const login = whatsappLogin(db);
-  if (!login || !(PERSON_JID.test(chat) || /^\d+(?:-\d+)?@g\.us$/.test(chat)))
-    return;
-  if (!matchesWhatsappArchive(login, bridges)) return;
+  if (
+    login === undefined ||
+    !(PERSON_JID.test(chat) || /^\d+(?:-\d+)?@g\.us$/.test(chat))
+  )
+    return undefined;
+  if (!matchesWhatsappArchive(login, bridges)) return undefined;
   const aliases = whatsappAliases(db, chat);
-  if (!aliases.length) return;
+  if (!aliases.length) return undefined;
   const portals = db
     .query<
       { id: string; room: string; receiver: string },
@@ -120,10 +122,11 @@ export const whatsappNewChatHandleOf = (chat: string, bridges = BRIDGES) =>
 
 export function whatsappStanza(db: Database, chat: string, id: string) {
   const [peer, sender, stanza, ...rest] = id.split(":");
-  return peer &&
-    sender &&
+  return peer !== undefined &&
+    sender !== undefined &&
     PERSON_JID.test(sender) &&
-    stanza &&
+    stanza !== undefined &&
+    stanza.length > 0 &&
     !rest.length &&
     !/[\s/]/.test(stanza) &&
     whatsappAliases(db, chat).includes(peer)
@@ -134,12 +137,12 @@ export function whatsappStanza(db: Database, chat: string, id: string) {
 function sendStanza(db: Database, chat: string, id: string, login: string) {
   const sender = id.split(":")[1];
   if (
-    !sender ||
+    sender === undefined ||
     (PERSON_JID.test(chat) &&
       !whatsappAliases(db, chat).includes(sender) &&
       !whatsappAliases(db, `${login}@s.whatsapp.net`).includes(sender))
   )
-    return;
+    return undefined;
   return whatsappStanza(db, chat, id);
 }
 
@@ -161,13 +164,13 @@ export function whatsappEventOf(chat: string, id: string, bridges = BRIDGES) {
   const prefix = `whatsapp:${chat}/`;
   const stanza = id.startsWith(prefix) ? id.slice(prefix.length) : "";
   if (!stanza || stanza.includes(":")) {
-    return;
+    return undefined;
   }
   return withBridgeDb(
     "whatsapp",
     (db) => {
       const portal = portalOf(db, chat, bridges);
-      if (!portal) return;
+      if (!portal) return undefined;
       const rows = db
         .query<{ mxid: string; id: string }, [string, string, number, string]>(
           "select mxid,id from message where room_id = ? and room_receiver=? and mxid like '$%' and substr(id, -?) = ? and id not like 'fake:%' limit 2"
@@ -191,7 +194,7 @@ export const whatsappIdOf = (chat: string, event: string, bridges = BRIDGES) =>
     "whatsapp",
     (db) => {
       const portal = portalOf(db, chat, bridges);
-      if (!portal || !event.startsWith("$")) return;
+      if (!portal || !event.startsWith("$")) return undefined;
       const rows = db
         .query<{ id: string }, [string, string, string]>(
           "select id from message where mxid=? and room_id=? and room_receiver=? limit 2"

@@ -83,10 +83,10 @@ export function whatsappChatKeysOf(
 
 const keptLidPhones = keptOver(
   (bridges: string, whatsapp?: string) =>
-    `${whatsapp && readStoreStamp(addressBookOf(whatsapp))}/${readStoreStamp(bridgeDbFile("whatsapp", bridges))}`,
+    `${whatsapp === undefined ? "" : readStoreStamp(addressBookOf(whatsapp))}/${readStoreStamp(bridgeDbFile("whatsapp", bridges))}`,
   (bridges: string, whatsapp?: string) =>
     new Map([
-      ...(whatsapp ? readAddressBookLidPhones(whatsapp) : []),
+      ...(whatsapp !== undefined ? readAddressBookLidPhones(whatsapp) : []),
       ...readBridgeLidPhones(bridges),
     ])
 );
@@ -173,41 +173,40 @@ export const readWhatsappPortals = keptOver(
       ) ?? [];
     // Whatsmeow keys settings by device JID and stores mute times in seconds.
     const login = rows[0]?.login;
-    if (login && !matchesWhatsappArchive(login, bridges)) return [];
-    const settings =
-      login &&
-      withBridgeDb(
-        "whatsapp",
-        (db) => {
-          if (
-            !db
-              .query(
-                "select 1 from sqlite_master where name='whatsmeow_chat_settings'"
-              )
-              .get()
-          )
-            return;
-          return Map.groupBy(
-            db
-              .query<
-                {
-                  chat: string;
-                  muted: number;
-                  pinned: number;
-                  archived: number;
-                },
-                [string]
-              >(
-                `select chat_jid chat, muted_until muted, pinned, archived from whatsmeow_chat_settings
+    if (login === undefined || !matchesWhatsappArchive(login, bridges))
+      return [];
+    const settings = withBridgeDb(
+      "whatsapp",
+      (db) => {
+        if (
+          db
+            .query(
+              "select 1 from sqlite_master where name='whatsmeow_chat_settings'"
+            )
+            .get() === null
+        )
+          return undefined;
+        return Map.groupBy(
+          db
+            .query<
+              {
+                chat: string;
+                muted: number;
+                pinned: number;
+                archived: number;
+              },
+              [string]
+            >(
+              `select chat_jid chat, muted_until muted, pinned, archived from whatsmeow_chat_settings
          where our_jid = ?1 || '@s.whatsapp.net' or our_jid glob ?1 || ':[0-9]*@s.whatsapp.net'`
-              )
-              .all(login),
-            (r) => whatsappChatKeyOf(r.chat, phones)
-          );
-        },
-        WHATSAPP_READER_SHAPE,
-        bridges
-      );
+            )
+            .all(login),
+          (r) => whatsappChatKeyOf(r.chat, phones)
+        );
+      },
+      WHATSAPP_READER_SHAPE,
+      bridges
+    );
     const portals = rows
       .filter(
         (p) =>
@@ -216,13 +215,13 @@ export const readWhatsappPortals = keptOver(
       )
       .map((p) => {
         const chat = whatsappChatKeyOf(p.id, phones);
-        const matches = settings ? settings.get(chat) : undefined;
+        const matches = settings?.get(chat);
         const local = matches?.length === 1 ? matches[0] : undefined;
         return {
           ...p,
           chat,
           archived: local ? Boolean(local.archived) : null,
-          pinned: local?.pinned ? 0 : null,
+          pinned: local?.pinned === 1 ? 0 : null,
           muted: local ? local.muted * 1000 : null,
         };
       });
