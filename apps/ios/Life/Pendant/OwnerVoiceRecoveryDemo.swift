@@ -113,16 +113,17 @@
                         .font(.threadCaption)
                         .foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity)
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                        Text("Life couldn’t verify your voice. Say “Hey Life” and repeat the request.")
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+                        Text(OwnerVoiceRecovery.refusalMessage)
                             .font(.threadSecondary)
-                            .foregroundStyle(Palette.muted)
+                            .foregroundStyle(Palette.fg)
                             .fixedSize(horizontal: false, vertical: true)
                         OwnerVoiceConfirmControl(
                             jobId: Self.demoJob,
                             turnIndex: 0,
-                            actionLabel: "That was me",
+                            actionLabel: OwnerVoiceRecovery.actionLabel,
                             autoplays: false,
+                            topPadding: Metrics.Spacing.m,
                             accessibilityPrefix: "ownerVoice.refusal",
                             initialState: controlState,
                             loadCandidate: { _, _ in Self.refusalClip },
@@ -199,18 +200,13 @@
                     observedAt: now,
                     missedWakeTurns: [],
                     wakes: .init(verified: 1, refusedForVoice: 3, windowDays: 7),
-                    provider: .init(
-                        lastAnswerAt: now.addingTimeInterval(-3600),
-                        lastFailureAt: now.addingTimeInterval(-900)
-                    ),
-                    voiceServerReachable: false
+                    provider: .init(lastAnswerAt: now.addingTimeInterval(-3600), lastFailureAt: nil),
+                    voiceServerReachable: true
                 )
             let model = HeyLifeReadinessModel(
                 readiness: readiness,
                 isPendantListening: true,
-                isInstantFeedbackOn: true,
-                now: now,
-                timeZone: TimeZone(identifier: "UTC") ?? .current
+                isInstantFeedbackOn: true
             )
             return ScrollView {
                 VStack(alignment: .leading, spacing: Metrics.gutter) {

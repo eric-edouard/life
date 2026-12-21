@@ -2,43 +2,50 @@ import LifeReadState
 import LifeUI
 import SwiftUI
 
-/// Always-visible local Hey Life readiness card (`read_hey_life_readiness` + phone state, no model).
-/// Mounted on the Pendant screen; hidden automatically when `HeyLifeReadinessModel` is `nil` (older hosts).
+/// Always-visible local Hey Life readiness card (`read_hey_life_readiness` + phone/host state, no model).
+///
+/// Ready collapses to one line (`"✓ Hey Life is ready"`). Not ready shows only the first current blocker,
+/// with an action where the owner can help. Hidden automatically when `HeyLifeReadinessModel` is `nil` (older hosts).
 struct HeyLifeReadinessCard: View {
     let model: HeyLifeReadinessModel
+    var isActionBusy = false
+    var onAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-                Glyph(model.isReady ? .tick : .alert, size: Metrics.Spacing.l)
-                    .foregroundStyle(model.isReady ? Palette.ok : Palette.flag)
-                    .accessibilityHidden(true)
-                Text(model.headline)
-                    .font(.bodyStrong)
-                    .foregroundStyle(Palette.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("heyLife.readiness.headline")
-            }
-
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                ForEach(model.rows) { row in
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-                        Text(row.title)
-                            .font(.lineStrong)
+        Group {
+            if let blocker = model.blocker {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                    HStack(alignment: .top, spacing: Metrics.Spacing.s) {
+                        Glyph(.alert, size: Metrics.Spacing.l)
+                            .foregroundStyle(Palette.flag)
+                            .accessibilityHidden(true)
+                        Text(blocker.message)
+                            .font(.body15)
                             .foregroundStyle(Palette.fg)
-                        Text(row.detail)
-                            .font(.line)
-                            .foregroundStyle(row.isFailing ? Palette.flag : Palette.muted)
                             .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("heyLife.readiness.blocker")
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("heyLife.readiness.\(row.id.rawValue)")
+                    if let actionTitle = blocker.actionTitle {
+                        Button(actionTitle) { onAction?(blocker) }
+                            .buttonStyle(.pill(.filled, size: .compact, isBusy: isActionBusy, isCompactWidth: true))
+                            .accessibilityIdentifier("heyLife.readiness.action")
+                    }
                 }
+                .box()
+            } else {
+                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                    Glyph(.tick, size: Metrics.Spacing.l)
+                        .foregroundStyle(Palette.ok)
+                        .accessibilityHidden(true)
+                    Text(HeyLifeReadinessModel.readyHeadline)
+                        .font(.bodyStrong)
+                        .foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("heyLife.readiness.headline")
+                }
+                .box()
             }
         }
-        .box()
         .accessibilityIdentifier("heyLife.readiness.card")
     }
 }

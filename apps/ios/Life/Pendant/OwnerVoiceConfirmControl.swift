@@ -3,17 +3,17 @@ import LifeWire
 import ServerAPI
 import SwiftUI
 
-/// Inline owner-voice confirmation control shared by voice-refused thread entries ("That was me")
-/// and Pendant "Maybe you" rows ("That’s me").
+/// Inline owner-voice confirmation control shared by voice-refused thread entries and Pendant "Maybe you" rows.
 ///
-/// Pre-validates the turn through `POST /owner-voice/candidates` before showing any action.
-/// Tapping plays the exact `ReadAlong` voice clip component with words highlighting as they play, then confirms
-/// `{ jobId, turnIndex, start, end }` via `POST /owner-voice/confirm`. Never re-runs the request, never renders a bare
-/// play button, and hides quietly on invalid candidates or rare refused confirmations.
+/// Pre-validates the turn through `POST /owner-voice/candidates` before showing "That was me".
+/// Tapping plays the `ReadAlong` voice clip (19 pt timed-highlighting words, no speed row), prompts
+/// "Is this your voice? This helps Life recognize you next time.", and confirms `{ jobId, turnIndex, start, end }`
+/// via `POST /owner-voice/confirm` with one automatic retry on failure. Never re-runs the request and hides quietly
+/// on invalid candidates or persistent confirm failure (zero error states).
 struct OwnerVoiceConfirmControl: View {
     let jobId: String
     let turnIndex: Int
-    let actionLabel: String
+    var actionLabel: String = OwnerVoiceRecovery.actionLabel
     var autoplays = true
     var topPadding: CGFloat = Metrics.Spacing.zero
     var accessibilityPrefix: String
@@ -22,13 +22,14 @@ struct OwnerVoiceConfirmControl: View {
 
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
+    @Environment(\.colorScheme) private var colorScheme
     @State private var state: OwnerVoiceRecovery.ConfirmState
     @State private var confirmTask: Task<Void, Never>?
 
     init(
         jobId: String,
         turnIndex: Int,
-        actionLabel: String,
+        actionLabel: String = OwnerVoiceRecovery.actionLabel,
         autoplays: Bool = true,
         topPadding: CGFloat = Metrics.Spacing.zero,
         accessibilityPrefix: String,
@@ -105,19 +106,29 @@ struct OwnerVoiceConfirmControl: View {
 
     private func playerCard(clip: OwnerVoiceRecoveryClip, isConfirming: Bool) -> some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text(OwnerVoiceRecovery.confirmPrompt)
+                .font(.line)
+                .foregroundStyle(Palette.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("\(accessibilityPrefix).prompt")
+
             if let source = readAlongSource(for: clip) {
                 ReadAlong(
                     source: source,
                     isDimmedBeforePlay: false,
                     isVoiceCard: true,
-                    autoplays: autoplays
+                    autoplays: autoplays,
+                    showsSpeed: false,
+                    transcriptFont: .clipTranscript,
+                    wordRowSpacing: 6,
+                    unlitStyle: AnyShapeStyle(colorScheme == .dark ? Palette.fg.opacity(0.66) : Palette.muted)
                 )
                 .id("\(clip.jobId)#\(clip.turnIndex)")
                 .accessibilityIdentifier("\(accessibilityPrefix).player")
             }
 
             HStack(spacing: Metrics.Spacing.s) {
-                Button("Confirm") { confirm(clip) }
+                Button(OwnerVoiceRecovery.confirmButtonLabel) { confirm(clip) }
                     .buttonStyle(.pill(.filled, size: .compact, isBusy: isConfirming, isCompactWidth: true))
                     .accessibilityIdentifier("\(accessibilityPrefix).confirm")
                 Button(PhoneCopy.cancel) { cancel(clip) }
@@ -144,11 +155,11 @@ struct OwnerVoiceConfirmControl: View {
         guard case .listening = state else { return }
         playback.stop()
         state = .confirming(clip)
-        let runConfirm: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
+        let runConfirm: (@Sendable () async throws -> OwnerVoiceConfirmation)?
         if let confirmAction {
-            runConfirm = confirmAction
+            runConfirm = { try await confirmAction(clip) }
         } else if let client = sync.client {
-            runConfirm = { clip in
+            runConfirm = {
                 try await client.confirmOwnerVoiceSpan(
                     jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
             }
@@ -161,20 +172,9 @@ struct OwnerVoiceConfirmControl: View {
         }
         confirmTask?.cancel()
         confirmTask = Task {
-            do {
-                let reply = try await runConfirm(clip)
-                guard !Task.isCancelled else { return }
-                Motion.animate(Motion.standard) {
-                    state = OwnerVoiceRecovery.state(for: reply)
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                guard !Task.isCancelled else { return }
-                Motion.animate(Motion.standard) {
-                    state = OwnerVoiceRecovery.state(for: error)
-                }
-            }
+            let outcome = await OwnerVoiceRecovery.confirmWithSingleRetry(runConfirm)
+            guard !Task.isCancelled else { return }
+            Motion.animate(Motion.standard) { state = outcome }
         }
     }
 

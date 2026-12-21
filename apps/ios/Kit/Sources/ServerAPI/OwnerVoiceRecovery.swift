@@ -129,15 +129,26 @@ public struct OwnerVoiceRecoveryClip: Sendable, Equatable, Decodable {
     }
 }
 
-/// Pure visibility rules, state transitions, and plain copy for inline owner-voice recovery
-/// ("That was me" on voice-refused thread entries and "That’s me" on Pendant "Maybe you" rows).
+/// Pure visibility rules, state transitions, retry policy, and plain copy for inline owner-voice recovery
+/// ("That was me" on voice-refused thread entries and Pendant "Maybe you" rows).
 public enum OwnerVoiceRecovery {
-    /// Exact line shown after `POST /owner-voice/confirm` returns `added`.
-    /// Never implies the refused request will re-run.
-    public static let addedMessage =
-        "Thanks. Life will know your voice better next time. Say “Hey Life” again to ask."
+    /// Refusal line shown on voice-refused spoken entries (`Palette.fg` in both light and dark modes).
+    public static let refusalMessage =
+        "Life couldn’t recognize your voice, so your request didn’t run. Say “Hey Life” and ask again."
 
-    /// Inline "That’s me" on Pendant rows applies strictly to owner guesses ("Maybe you"), never other people
+    /// Action button label shared across voice-refused entries and Pendant "Maybe you" rows.
+    public static let actionLabel = "That was me"
+
+    /// Prompt shown above the `ReadAlong` player when confirming a clip.
+    public static let confirmPrompt = "Is this your voice? This helps Life recognize you next time."
+
+    /// Primary confirmation button label beneath the player.
+    public static let confirmButtonLabel = "Me"
+
+    /// Exact success line shown after `POST /owner-voice/confirm` returns `added` (no repeat instruction).
+    public static let addedMessage = "Life knows your voice better."
+
+    /// Inline "That was me" on Pendant rows applies strictly to owner guesses ("Maybe you"), never other people
     /// or already-confirmed turns.
     public static func canConfirm(speaker: LatestTurns.Speaker) -> Bool {
         speaker.state == .guess && speaker.isOwner
@@ -176,13 +187,13 @@ public enum OwnerVoiceRecovery {
     }
 
     /// Inline state machine for confirming one validated candidate turn.
-    /// No error or refusal copy is ever surfaced to the user: invalid candidates and rare confirm refusals hide quietly.
+    /// No error or refusal copy is ever surfaced to the user: invalid candidates and confirm failures hide quietly.
     public enum ConfirmState: Sendable, Equatable {
-        /// Not shown (checking, no valid candidate, older host, or quietly hidden after a rare refused confirm).
+        /// Not shown (checking, no valid candidate, older host, or quietly hidden after a failed/refused confirm).
         case hidden
-        /// Valid candidate ready: shows the single "That was me" / "That’s me" pill.
+        /// Valid candidate ready: shows the single "That was me" pill.
         case ready(OwnerVoiceRecoveryClip)
-        /// Playing the clip with `ReadAlong` read-along words, waiting for Confirm or Cancel.
+        /// Playing the clip with `ReadAlong` read-along words, waiting for Me or Cancel.
         case listening(OwnerVoiceRecoveryClip)
         /// Calling `POST /owner-voice/confirm`.
         case confirming(OwnerVoiceRecoveryClip)
@@ -206,6 +217,28 @@ public enum OwnerVoiceRecovery {
     /// Any confirm transport/server error hides the action quietly rather than showing an unactionable error.
     public static func state(for _: any Error) -> ConfirmState {
         .hidden
+    }
+
+    /// Runs confirmation and retries once automatically on a transient failure; if it still fails or is refused,
+    /// hides quietly (never surfaces an error state).
+    @preconcurrency
+    public static func confirmWithSingleRetry(
+        _ attempt: @Sendable () async throws -> OwnerVoiceConfirmation
+    ) async -> ConfirmState {
+        for index in 0..<2 {
+            do {
+                let reply = try await attempt()
+                if reply.state == .added { return .added }
+                return .hidden
+            } catch is CancellationError {
+                return .hidden
+            } catch let error as ServerClient.ClientError where error.refusesVoiceSetup {
+                return .hidden
+            } catch {
+                if index == 1 { return .hidden }
+            }
+        }
+        return .hidden
     }
 }
 

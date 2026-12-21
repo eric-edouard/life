@@ -360,7 +360,6 @@ private struct EntryView: View {
                     if let mine = entry.ownerReaction.flatMap(Reaction.init(rawValue:)) { ReactionMark(reaction: mine) }
                 } else if entry.phase == .failed {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
                         if let turn = entry.spoken?.turn,
                             OwnerVoiceRecovery.canConfirmSpokenRefusal(
                                 isFailed: true,
@@ -370,13 +369,18 @@ private struct EntryView: View {
                                 isHostSupported: sync.client != nil
                             )
                         {
+                            Text(OwnerVoiceRecovery.refusalMessage)
+                                .font(.threadSecondary)
+                                .foregroundStyle(Palette.fg)
                             OwnerVoiceConfirmControl(
                                 jobId: turn.jobId,
                                 turnIndex: turn.turnIndex,
-                                actionLabel: "That was me",
+                                actionLabel: OwnerVoiceRecovery.actionLabel,
                                 topPadding: Metrics.Spacing.m,
                                 accessibilityPrefix: "ownerVoice.refusal"
                             )
+                        } else {
+                            Text(entry.failure).font(.threadSecondary).foregroundStyle(Palette.muted)
                         }
                     }
                     if isLatestAsk, entry.isInterrupted {

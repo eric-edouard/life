@@ -154,7 +154,7 @@ private struct LineView: View {
                     OwnerVoiceConfirmControl(
                         jobId: jobId,
                         turnIndex: line.turnIndex,
-                        actionLabel: "That’s me",
+                        actionLabel: OwnerVoiceRecovery.actionLabel,
                         topPadding: Metrics.Spacing.s,
                         accessibilityPrefix: "pendant.maybeYou.\(line.turnIndex)",
                         loadCandidate: loadCandidate,

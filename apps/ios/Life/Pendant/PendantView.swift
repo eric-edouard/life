@@ -18,11 +18,13 @@ struct PendantView: View {
     @Environment(CaptureStore.self) private var capture
     @Environment(SyncStore.self) private var sync
     @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.scenePhase) private var scenePhase
     /// The voice server's last answer, kept while a read fails.
     @State private var latest: LatestTurns?
     /// Local Hey Life readiness from `read_hey_life_readiness`; `nil` on older hosts without the tool.
     @State private var readiness: HeyLifeReadiness?
+    @State private var isReadinessActionBusy = false
     /// Whether it answers, and when the last read ended.
     @State private var health = PullHealth()
     @State private var readAt = Date.now
@@ -36,6 +38,10 @@ struct PendantView: View {
             latest: latest, journey: journey,
             readiness: readiness,
             isInstantFeedbackOn: sync.feed.switches?.heyLife == true,
+            didOptOutInstantFeedback: didOptOutInstantFeedback,
+            isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: life.integrations.value),
+            isReadinessActionBusy: isReadinessActionBusy,
+            onReadinessAction: { blocker in Task { await handleReadinessAction(blocker) } },
             actions: PendantActions(capture: capture, sync: sync), offersVoiceSetup: capture.hasKnownPendant,
             firmwareBusy: capture.omiUpdate.holdsPairing
         )
@@ -55,6 +61,10 @@ struct PendantView: View {
             }
             readiness = await HeyLifeReadinessModel.load(using: life.api)
         }
+        .onChange(of: sync.feed.switches?.heyLife, initial: true) { _, enabled in
+            guard enabled == true, let server = sync.pairedServerID else { return }
+            Self.markFeedbackSeenEnabled(for: server)
+        }
         .notesOpening(.pendant)
     }
 
@@ -70,6 +80,75 @@ struct PendantView: View {
         guard case .ready = capture.shown.connection else { return true }
         if case .failed = capture.shown.sync { return true }
         return false
+    }
+
+    private var didOptOutInstantFeedback: Bool {
+        let wasEnabled = sync.pairedServerID.map(Self.wasFeedbackSeenEnabled(for:)) ?? false
+        return HeyLifeReadinessModel.didOptOutInstantFeedback(
+            settings: life.settings.value,
+            previouslyEnabledOnPairing: wasEnabled
+        )
+    }
+
+    private static let feedbackSeenKey = "heyLife.feedbackSeenEnabledServers"
+
+    private static func wasFeedbackSeenEnabled(for server: String) -> Bool {
+        Set(UserDefaults.standard.stringArray(forKey: feedbackSeenKey) ?? []).contains(server)
+    }
+
+    private static func markFeedbackSeenEnabled(for server: String) {
+        var seen = Set(UserDefaults.standard.stringArray(forKey: feedbackSeenKey) ?? [])
+        guard seen.insert(server).inserted else { return }
+        UserDefaults.standard.set(Array(seen), forKey: feedbackSeenKey)
+    }
+
+    private func handleReadinessAction(_ blocker: HeyLifeReadinessModel.Blocker) async {
+        guard !isReadinessActionBusy else { return }
+        switch blocker {
+        case .instantFeedbackOff:
+            isReadinessActionBusy = true
+            defer { isReadinessActionBusy = false }
+            let failure = await life.enableHeyLife()
+            if failure == nil {
+                if let server = sync.pairedServerID { Self.markFeedbackSeenEnabled(for: server) }
+                sync.run()
+                readiness = await HeyLifeReadinessModel.load(using: life.api)
+            }
+        case .voiceOftenMissed:
+            isReadinessActionBusy = true
+            defer { isReadinessActionBusy = false }
+            guard let client = sync.client else {
+                door?.open(.settings(.ownerVoice))
+                return
+            }
+            let turns = (readiness?.missedWakeTurns ?? []).map {
+                OwnerVoiceTurnInput(jobId: $0.jobId, turnIndex: $0.turnIndex)
+            }
+            let clips = (try? await client.ownerVoiceCandidates(turns: turns)) ?? []
+            guard !clips.isEmpty else {
+                door?.open(.settings(.ownerVoice))
+                return
+            }
+            let status = try? await client.readOwnerVoice()
+            door?.open(
+                .ownerVoiceClips(
+                    OwnerVoiceClipsPresentation(
+                        clips: clips,
+                        initialExemplars: status?.exemplars ?? 0,
+                        confirm: { clip in
+                            try await client.confirmOwnerVoice(
+                                jobId: clip.jobId, turnIndex: clip.turnIndex, start: clip.start, end: clip.end)
+                        },
+                        readStatus: { try await client.readOwnerVoice() },
+                        onFinished: { _ in
+                            Task { readiness = await HeyLifeReadinessModel.load(using: life.api) }
+                        }
+                    )
+                )
+            )
+        case .pendantDisconnected, .computerUnreachable, .aiAccountExpired:
+            break
+        }
     }
 
     /// Reads what was heard last until the page or the app goes away, or another server is paired.

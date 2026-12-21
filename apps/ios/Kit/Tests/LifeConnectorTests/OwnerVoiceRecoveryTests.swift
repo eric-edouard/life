@@ -158,122 +158,174 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(clip == nil)
 }
 
-@Test func confirmOutcomeShowsSuccessLineAndHidesQuietlyOnRefusalOrError() {
-    let added = OwnerVoiceRecovery.state(for: OwnerVoiceConfirmation(state: .added))
-    #expect(added == .added)
+@Test func confirmCopyMatchesDesignReviewAndRetriesOnceBeforeHidingQuietly() async {
     #expect(
-        added.resultMessage
-            == "Thanks. Life will know your voice better next time. Say “Hey Life” again to ask.")
-    assertPlainCopy(added.resultMessage ?? "")
+        OwnerVoiceRecovery.refusalMessage
+            == "Life couldn’t recognize your voice, so your request didn’t run. Say “Hey Life” and ask again.")
+    #expect(OwnerVoiceRecovery.actionLabel == "That was me")
+    #expect(OwnerVoiceRecovery.confirmPrompt == "Is this your voice? This helps Life recognize you next time.")
+    #expect(OwnerVoiceRecovery.confirmButtonLabel == "Me")
+    #expect(OwnerVoiceRecovery.addedMessage == "Life knows your voice better.")
+    assertPlainCopy(OwnerVoiceRecovery.refusalMessage)
+    assertPlainCopy(OwnerVoiceRecovery.confirmPrompt)
+    assertPlainCopy(OwnerVoiceRecovery.addedMessage)
 
-    // Rare refused confirm hides quietly with no reason text shown to the user.
-    let reasons = [
-        "too_short", "overlap", "media", "quiet", "no_audio",
-        "too_recent", "answered", "someone_else", "model_unavailable", "identity_unavailable",
-    ]
-    for reason in reasons {
-        let state = OwnerVoiceRecovery.state(for: OwnerVoiceConfirmation(state: .refused, reason: reason))
-        #expect(state == .hidden)
-        #expect(state.resultMessage == nil)
+    // Transient first failure retries once automatically and succeeds on second attempt.
+    let retryAttempts = Mutex(0)
+    let recovered = await OwnerVoiceRecovery.confirmWithSingleRetry {
+        let count = retryAttempts.withLock {
+            $0 += 1
+            return $0
+        }
+        if count == 1 {
+            throw ServerClient.ClientError.server(status: 503, code: nil, message: "busy")
+        }
+        return OwnerVoiceConfirmation(state: .added)
     }
+    #expect(retryAttempts.withLock { $0 } == 2)
+    #expect(recovered == .added)
+    #expect(recovered.resultMessage == "Life knows your voice better.")
 
-    // Transport and older-host errors also hide quietly with no unactionable error box.
-    #expect(
-        OwnerVoiceRecovery.state(for: ServerClient.ClientError.server(status: 404, code: nil, message: "not found"))
-            == .hidden)
-    #expect(
-        OwnerVoiceRecovery.state(for: ServerClient.ClientError.server(status: 503, code: nil, message: "busy"))
-            == .hidden)
+    // Two consecutive failures hide quietly with no error text.
+    let failAttempts = Mutex(0)
+    let failedTwice = await OwnerVoiceRecovery.confirmWithSingleRetry {
+        failAttempts.withLock { $0 += 1 }
+        throw ServerClient.ClientError.server(status: 503, code: nil, message: "busy")
+    }
+    #expect(failAttempts.withLock { $0 } == 2)
+    #expect(failedTwice == .hidden)
+    #expect(failedTwice.resultMessage == nil)
+
+    // Refused confirmation hides quietly without retrying or showing reason text.
+    let refusedAttempts = Mutex(0)
+    let refused = await OwnerVoiceRecovery.confirmWithSingleRetry {
+        refusedAttempts.withLock { $0 += 1 }
+        return OwnerVoiceConfirmation(state: .refused, reason: "overlap")
+    }
+    #expect(refusedAttempts.withLock { $0 } == 1)
+    #expect(refused == .hidden)
+    #expect(refused.resultMessage == nil)
+
+    // 404 older host hides immediately without retrying.
+    let oldHostAttempts = Mutex(0)
+    let oldHost = await OwnerVoiceRecovery.confirmWithSingleRetry {
+        oldHostAttempts.withLock { $0 += 1 }
+        throw ServerClient.ClientError.server(status: 404, code: nil, message: "not found")
+    }
+    #expect(oldHostAttempts.withLock { $0 } == 1)
+    #expect(oldHost == .hidden)
 }
 
-@Test func readinessHeadlineFollowsChainOrderAndNeverUsesPercentages() throws {
+@Test func readinessCollapsesWhenReadyAndShowsOnlyFirstCurrentBlocker() throws {
     let now = Date(timeIntervalSince1970: 1_797_862_620)
-    let utc = TimeZone(identifier: "UTC") ?? .gmt
 
-    let healthyReadiness = HeyLifeReadiness(
+    // Ready state: even with a historical provider failure timestamp and 1 missed wake out of 19, collapses to ready.
+    let readyPayload = HeyLifeReadiness(
         observedAt: now,
         missedWakeTurns: [],
         wakes: .init(verified: 18, refusedForVoice: 1, windowDays: 7),
-        provider: .init(lastAnswerAt: now.addingTimeInterval(-240), lastFailureAt: nil),
+        provider: .init(lastAnswerAt: now.addingTimeInterval(-3600), lastFailureAt: now.addingTimeInterval(-900)),
         voiceServerReachable: true
     )
-
     let ready = try #require(
         HeyLifeReadinessModel(
-            readiness: healthyReadiness,
+            readiness: readyPayload,
             isPendantListening: true,
             isInstantFeedbackOn: true,
-            now: now,
-            timeZone: utc
+            didOptOutInstantFeedback: false,
+            isAIAccountExpired: false
         ))
-    #expect(ready.isReady == true)
-    #expect(ready.headline == "Hey Life is ready")
-    #expect(ready.rows.map(\.id) == [.pendant, .instantFeedback, .computer, .voice, .aiAccount])
-    #expect(ready.rows[0].detail == "Listening")
-    #expect(ready.rows[1].detail == "On")
-    #expect(ready.rows[2].detail == "Writing down your words")
-    #expect(ready.rows[3].detail == "Recognized 18 of 19 requests this week")
-    #expect(ready.rows[4].detail == "Answered 4 minutes ago")
-    assertPlainCopy(ready.headline)
-    for row in ready.rows { assertPlainCopy(row.detail) }
+    #expect(ready.isReady)
+    #expect(ready.blocker == nil)
+    #expect(HeyLifeReadinessModel.readyHeadline == "Hey Life is ready")
+    assertPlainCopy(HeyLifeReadinessModel.readyHeadline)
 
-    // All failing -> Pendant wins first in chain order.
-    let allBadReadiness = HeyLifeReadiness(
+    // Deliberate opt-out of instant feedback is respected and never flagged as a blocker.
+    let optedOut = try #require(
+        HeyLifeReadinessModel(
+            readiness: readyPayload,
+            isPendantListening: true,
+            isInstantFeedbackOn: false,
+            didOptOutInstantFeedback: true,
+            isAIAccountExpired: false
+        ))
+    #expect(optedOut.isReady)
+    #expect(optedOut.blocker == nil)
+
+    // Chain order: Pendant -> Instant feedback -> Computer -> Voice -> AI account expired.
+    let allBlockedPayload = HeyLifeReadiness(
         observedAt: now,
         missedWakeTurns: [],
         wakes: .init(verified: 1, refusedForVoice: 3, windowDays: 7),
-        provider: .init(lastAnswerAt: now.addingTimeInterval(-3600), lastFailureAt: now.addingTimeInterval(-900)),
+        provider: .init(lastAnswerAt: nil, lastFailureAt: now.addingTimeInterval(-900)),
         voiceServerReachable: false
     )
-    let firstPendant = HeyLifeReadinessModel(
-        readiness: allBadReadiness, isPendantListening: false, isInstantFeedbackOn: false, now: now, timeZone: utc)
-    #expect(firstPendant?.headline == "Hey Life needs attention: Pendant")
-    #expect(firstPendant?.rows[0].detail == "Disconnected")
 
-    // Pendant ok -> Instant feedback wins.
-    let firstFeedback = HeyLifeReadinessModel(
-        readiness: allBadReadiness, isPendantListening: true, isInstantFeedbackOn: false, now: now, timeZone: utc)
-    #expect(firstFeedback?.headline == "Hey Life needs attention: Instant feedback")
-    #expect(firstFeedback?.rows[1].detail == "Off")
+    let pendant = HeyLifeReadinessModel(
+        readiness: allBlockedPayload,
+        isPendantListening: false,
+        isInstantFeedbackOn: false,
+        didOptOutInstantFeedback: false,
+        isAIAccountExpired: true
+    )
+    #expect(pendant?.blocker == .pendantDisconnected)
+    #expect(pendant?.blocker?.message == "Bring your pendant closer to your phone.")
+    #expect(pendant?.blocker?.actionTitle == nil)
 
-    // Pendant + Feedback ok -> Your computer wins.
-    let firstComputer = HeyLifeReadinessModel(
-        readiness: allBadReadiness, isPendantListening: true, isInstantFeedbackOn: true, now: now, timeZone: utc)
-    #expect(firstComputer?.headline == "Hey Life needs attention: Your computer")
-    #expect(firstComputer?.rows[2].detail == "Not answering")
+    let feedback = HeyLifeReadinessModel(
+        readiness: allBlockedPayload,
+        isPendantListening: true,
+        isInstantFeedbackOn: false,
+        didOptOutInstantFeedback: false,
+        isAIAccountExpired: true
+    )
+    #expect(feedback?.blocker == .instantFeedbackOff)
+    #expect(feedback?.blocker?.message == "Turn on instant feedback to hear Life respond right away.")
+    #expect(feedback?.blocker?.actionTitle == "Turn on")
 
-    // Pendant + Feedback + Computer ok -> Your voice wins.
-    let voiceAndAIBad = HeyLifeReadiness(
+    let computer = HeyLifeReadinessModel(
+        readiness: allBlockedPayload,
+        isPendantListening: true,
+        isInstantFeedbackOn: true,
+        didOptOutInstantFeedback: false,
+        isAIAccountExpired: true
+    )
+    #expect(computer?.blocker == .computerUnreachable)
+    #expect(computer?.blocker?.message == "Life can’t reach your computer. Reconnecting…")
+    #expect(computer?.blocker?.actionTitle == nil)
+
+    let voicePayload = HeyLifeReadiness(
         observedAt: now,
         missedWakeTurns: [],
         wakes: .init(verified: 1, refusedForVoice: 3, windowDays: 7),
-        provider: .init(lastAnswerAt: now.addingTimeInterval(-3600), lastFailureAt: now.addingTimeInterval(-900)),
+        provider: .init(lastAnswerAt: nil, lastFailureAt: nil),
         voiceServerReachable: true
     )
-    let firstVoice = HeyLifeReadinessModel(
-        readiness: voiceAndAIBad, isPendantListening: true, isInstantFeedbackOn: true, now: now, timeZone: utc)
-    #expect(firstVoice?.headline == "Hey Life needs attention: Your voice")
-    #expect(firstVoice?.rows[3].detail == "Recognized 1 of 4 requests this week")
+    let voice = HeyLifeReadinessModel(
+        readiness: voicePayload,
+        isPendantListening: true,
+        isInstantFeedbackOn: true,
+        didOptOutInstantFeedback: false,
+        isAIAccountExpired: true
+    )
+    #expect(voice?.blocker == .voiceOftenMissed)
+    #expect(voice?.blocker?.message == "Help Life recognize your voice.")
+    #expect(voice?.blocker?.actionTitle == "Review recordings")
 
-    // Only AI account failing -> AI account wins.
-    let onlyAIBad = HeyLifeReadiness(
-        observedAt: now,
-        missedWakeTurns: [],
-        wakes: .init(verified: 0, refusedForVoice: 0, windowDays: 7),
-        provider: .init(lastAnswerAt: nil, lastFailureAt: now.addingTimeInterval(-900)),
-        voiceServerReachable: true
+    let aiExpired = HeyLifeReadinessModel(
+        readiness: readyPayload,
+        isPendantListening: true,
+        isInstantFeedbackOn: true,
+        didOptOutInstantFeedback: false,
+        isAIAccountExpired: true
     )
-    let firstAI = HeyLifeReadinessModel(
-        readiness: onlyAIBad, isPendantListening: true, isInstantFeedbackOn: true, now: now, timeZone: utc)
-    #expect(firstAI?.headline == "Hey Life needs attention: AI account")
-    #expect(firstAI?.rows[3].detail == "No requests this week")
-    #expect(firstAI?.rows[3].isFailing == false)
-    #expect(firstAI?.rows[4].isFailing == true)
-    #expect(firstAI?.rows[4].detail.hasPrefix("Didn’t answer at ") == true)
-    #expect(firstAI?.rows[4].detail.hasSuffix(". Check it on your computer.") == true)
-    if let firstAI {
-        assertPlainCopy(firstAI.headline)
-        for row in firstAI.rows { assertPlainCopy(row.detail) }
+    #expect(aiExpired?.blocker == .aiAccountExpired)
+    #expect(aiExpired?.blocker?.message == "Sign in again on your computer to get answers.")
+    #expect(aiExpired?.blocker?.actionTitle == nil)
+
+    for blocker in HeyLifeReadinessModel.Blocker.allCases {
+        assertPlainCopy(blocker.message)
+        if let action = blocker.actionTitle { assertPlainCopy(action) }
     }
 }
 
@@ -298,26 +350,37 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
             readiness: loaded, isPendantListening: true, isInstantFeedbackOn: true) == nil)
 }
 
-@Test func readinessRelativeTimeAndNoAnswersYetStayClean() {
-    let now = Date(timeIntervalSince1970: 1_797_862_620)
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-20), to: now) == "just now")
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-60), to: now) == "1 minute ago")
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-240), to: now) == "4 minutes ago")
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-3600), to: now) == "1 hour ago")
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-7200), to: now) == "2 hours ago")
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-86_400), to: now) == "1 day ago")
-    #expect(HeyLifeReadinessModel.relativeTime(from: now.addingTimeInterval(-172_800), to: now) == "2 days ago")
+@Test func aiAccountExpiredDetectsConfirmedSignInFailureOnly() throws {
+    let workingJSON = #"""
+        [
+          {
+            "id": "ai",
+            "name": "AI",
+            "icon": "claude",
+            "privacy": "local",
+            "group": "ai",
+            "state": "working",
+            "requirements": [{"kind": "sign_in", "done": true}]
+          }
+        ]
+        """#
+    let working = try JSONDecoder.wire.decode(IntegrationList.self, from: Data(workingJSON.utf8))
+    #expect(!HeyLifeReadinessModel.isAIAccountExpired(integrations: working))
 
-    let fresh = HeyLifeReadiness(
-        observedAt: now,
-        missedWakeTurns: [],
-        wakes: .init(verified: 0, refusedForVoice: 0, windowDays: 7),
-        provider: .init(lastAnswerAt: nil, lastFailureAt: nil),
-        voiceServerReachable: true
-    )
-    let model = HeyLifeReadinessModel(
-        readiness: fresh, isPendantListening: true, isInstantFeedbackOn: true, now: now)
-    #expect(model?.isReady == true)
-    #expect(model?.rows[3].detail == "No requests this week")
-    #expect(model?.rows[4].detail == "No answers yet")
+    let expiredJSON = #"""
+        [
+          {
+            "id": "ai",
+            "name": "AI",
+            "icon": "claude",
+            "privacy": "local",
+            "group": "ai",
+            "state": "waiting_on_user",
+            "needsSignIn": true,
+            "requirements": [{"kind": "sign_in", "done": false}]
+          }
+        ]
+        """#
+    let expired = try JSONDecoder.wire.decode(IntegrationList.self, from: Data(expiredJSON.utf8))
+    #expect(HeyLifeReadinessModel.isAIAccountExpired(integrations: expired))
 }

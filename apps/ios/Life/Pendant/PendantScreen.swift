@@ -19,6 +19,10 @@ struct PendantScreen: View {
     /// Local Hey Life readiness (`read_hey_life_readiness`); `nil` hides the card on older hosts.
     var readiness: HeyLifeReadiness?
     var isInstantFeedbackOn = false
+    var didOptOutInstantFeedback = false
+    var isAIAccountExpired = false
+    var isReadinessActionBusy = false
+    var onReadinessAction: ((HeyLifeReadinessModel.Blocker) -> Void)?
     /// Optional overrides for synthetic poses and previews; live screens use `SyncStore.client`.
     var loadCandidate: (@MainActor @Sendable (String, Int) async -> OwnerVoiceRecoveryClip?)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceRecoveryClip) async throws -> OwnerVoiceConfirmation)?
@@ -52,9 +56,14 @@ struct PendantScreen: View {
                             isPendantListening: (reading.state == .recording || reading.state == .syncing)
                                 && !reading.isFlag,
                             isInstantFeedbackOn: isInstantFeedbackOn,
-                            now: now
+                            didOptOutInstantFeedback: didOptOutInstantFeedback,
+                            isAIAccountExpired: isAIAccountExpired
                         ) {
-                            HeyLifeReadinessCard(model: readinessModel)
+                            HeyLifeReadinessCard(
+                                model: readinessModel,
+                                isActionBusy: isReadinessActionBusy,
+                                onAction: onReadinessAction
+                            )
                         }
                         if capture.pairedKind == .omi { firmware }
                         OmiUpdateSection(startsFolded: !isLetGo)
