@@ -16,6 +16,7 @@ import { isBackupOn, settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
+import { SOURCES } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { NETWORKS } from "../../sources/shared/networks";
 import type {
@@ -87,7 +88,9 @@ export const transcriptionStepStatus = (
     windows = hostPlatform.windows,
   }: { hasLanguages?: boolean; windows?: boolean } = {}
 ): MacStepStatus => {
-  if (!current.sources.includes("voice")) {
+  if (
+    !SOURCES.some((d) => d.kind === "voice" && current.sources.includes(d.name))
+  ) {
     return "needed";
   }
   const mode = effectiveVoiceTranscriberOf(current.voice?.transcriber, capable);

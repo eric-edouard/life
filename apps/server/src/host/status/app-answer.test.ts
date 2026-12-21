@@ -1,7 +1,8 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 
 import { readSettings, setSettings } from "../../core/settings";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { hostPlatform } from "../platform/host-platform";
 import { appAnswer, setupCatalogOf } from "./app-answer";
 
 test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read this fixture), the local key masked", () => {
@@ -13,9 +14,36 @@ test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read thi
       fullDiskAccess: true,
       setup: setupCatalogOf(),
       status: { ...answer.status, key: "local-key" },
+      transcriptionStatus: "done",
     },
     true
   );
+});
+
+test("app-answer-transcription-status: reflects host local-speech capability through transcriptionStepStatus", () => {
+  const { sources, voice } = readSettings();
+  const capable = spyOn(hostPlatform, "isCapableHere");
+  try {
+    setSettings({
+      sources: ["voice"],
+      voice: voice?.url !== undefined ? { url: voice.url } : {},
+    });
+    capable.mockReturnValue(true);
+    expect(appAnswer().transcriptionStatus).toBe(
+      hostPlatform.windows ? "needed" : "done"
+    );
+    capable.mockReturnValue(false);
+    expect(appAnswer().transcriptionStatus).toBe("needed");
+    setSettings({ sources: [] });
+    capable.mockReturnValue(true);
+    expect(appAnswer().transcriptionStatus).toBe("needed");
+  } finally {
+    capable.mockRestore();
+    setSettings({
+      sources,
+      voice: voice ?? null,
+    });
+  }
 });
 
 test("app-answer-full-disk-access-bootstrap: readFullDiskAccessBootstrap returns boolean on macOS and null on Windows or probe error without leaking protected content", async () => {

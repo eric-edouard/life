@@ -8,6 +8,7 @@ import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { isMac } from "../../core/platform";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
+import { SOURCES } from "../../memory/units/sources";
 import { ensureManagedCodex } from "../../models/runtime-auth";
 import { readBackupTarget } from "../backups/backup";
 import { hostPlatform } from "../platform/host-platform";
@@ -45,7 +46,9 @@ export const shouldStartVoiceOnRefreshOf = (
   hasJobs ||
   (!windows &&
     capable &&
-    current.sources.includes("voice") &&
+    SOURCES.some(
+      (d) => d.kind === "voice" && current.sources.includes(d.name)
+    ) &&
     effectiveVoiceTranscriberOf(current.voice?.transcriber, capable) ===
       "local");
 
