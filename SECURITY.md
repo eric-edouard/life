@@ -716,7 +716,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   not cryptographically enforce this check. Only `status: "verified"` is proof; words, plain no, Later, expiry,
   withdrawal and Undo never count. Confirmed in place on his phone's typed Ask Life (`face_id` line), it is the same
   answer through the same guard; the line only names the card to the turn's own live stream (code, no model), and
-  his phone answers only that card while its entry is on screen and the app active.
+  his phone starts the check only while its entry is on screen and the app active, and answers only that card.
 - A worker's use of a site he signed into (`read_signed_in_site`, `agent-service/registered-agent-tools/signed-in-site-read.ts`):
   only inside a Life turn on the card's own assignment, open and at full power, while his answer to that card is its
   sign-in. The agent tool server then calls `POST /sign-in/use` on `LOCAL_PORT` (the local key, like the status reads),

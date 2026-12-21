@@ -148,8 +148,8 @@ extension LifeStore {
         return false
     }
 
-    /// How this device confirms its owner, for the inline check's glyph.
-    static var ownerCheckMethod: InlineFaceID.Method {
+    /// How this device confirms its owner, for the inline check's glyph; off the main actor.
+    @concurrent nonisolated static func ownerCheckMethod() async -> InlineFaceID.Method {
         let context = LAContext()
         _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         return switch context.biometryType {

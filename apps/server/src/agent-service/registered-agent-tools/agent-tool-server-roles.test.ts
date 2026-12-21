@@ -271,13 +271,15 @@ const ROLE_TOOL_SERVERS: Record<
       "read_assignment",
       "remove_or_restore_life_appointment",
       "request_host_update",
+      "request_owner_face_id",
       "revoke_paired_app",
       "save_owner_words_to_memory",
       "submit_request_for_owner",
       "update_artifact_preferences",
     ],
-    // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`).
-    total: 8300,
+    // Each tool as its short line, its tool page beside the agent tool server (`readsServerOf`); +150 for
+    // `request_owner_face_id` (#4269, Face ID checks on his ask).
+    total: 8450,
   },
   worker: {
     longest: 850,
@@ -297,6 +299,7 @@ const ROLE_TOOL_SERVERS: Record<
       "read_work_result",
       "replace_matter_work_notes",
       "report_work_result",
+      "request_owner_face_id",
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
     ],

@@ -7,19 +7,31 @@ import SwiftUI
 struct InlineFaceIDRow: View {
     let live: LiveAnswer
 
+    var body: some View {
+        // One row per check: a second check in the same turn starts fresh and prompts again.
+        if let check = live.faceID { InlineFaceIDCheckRow(live: live, ref: check.ref).id(check.ref) }
+    }
+}
+
+private struct InlineFaceIDCheckRow: View {
+    let live: LiveAnswer
+    let ref: String
+
     @Environment(LifeStore.self) private var life
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isGone = false
-    private let method = LifeStore.ownerCheckMethod
+    /// Read once, off the main actor, when the check appears: never on a streaming answer's redraws.
+    @State private var method: InlineFaceID.Method?
 
     var body: some View {
-        if let check = live.faceID, !isGone {
+        if let check = live.faceID, check.ref == ref, !isGone {
             HStack(spacing: Metrics.Spacing.s) {
-                Image(systemName: check.phase == .verified ? "checkmark" : method.symbol)
+                Image(systemName: check.phase == .verified ? "checkmark" : (method ?? .faceID).symbol)
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.pulse, options: .repeating, isActive: check.phase == .confirming && !reduceMotion)
                     .foregroundStyle(check.phase == .notConfirmed ? Palette.muted : Palette.fg)
+                    .opacity(method == nil ? 0 : 1)
                     .accessibilityHidden(true)
                 Text(line(check.phase))
                     .foregroundStyle(check.phase == .confirming ? Palette.muted : Palette.fg)
@@ -40,6 +52,7 @@ struct InlineFaceIDRow: View {
             .sensoryFeedback(.error, trigger: check.phase) { _, new in new == .notConfirmed }
             .transition(Motion.fade)
             .onAppear(perform: confirmIfReady)
+            .task { method = await LifeStore.ownerCheckMethod() }
             .onChange(of: scenePhase) { confirmIfReady() }
             .onChange(of: check.phase) { _, phase in
                 if phase == .verified { fadeSoon() } else { confirmIfReady() }
@@ -58,10 +71,12 @@ struct InlineFaceIDRow: View {
     /// Runs the check once while confirming and the app is in front. Unstructured: the system sheet makes the app
     /// inactive, which must never cancel the check it opened.
     private func confirmIfReady() {
-        guard scenePhase == .active, live.faceID?.begin() == true, let check = live.faceID else { return }
+        guard scenePhase == .active, live.faceID?.ref == ref, live.faceID?.begin() == true, let check = live.faceID
+        else { return }
         Task {
             let isVerified = await life.confirmInline(check)
-            live.faceID?.ended(isVerified: isVerified)
+            // A newer check replaced this one meanwhile: its outcome is not this one's.
+            if live.faceID?.ref == check.ref { live.faceID?.ended(isVerified: isVerified) }
         }
     }
 

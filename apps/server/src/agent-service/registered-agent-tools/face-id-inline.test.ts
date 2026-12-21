@@ -14,6 +14,7 @@ import {
   requestOwnerFaceId,
 } from "../../host/owner-requests/face-id-check";
 import { readOpenRequestForOwner } from "../../host/owner-requests/inbox";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
@@ -194,4 +195,57 @@ test("a spoken ask's check streams no line and is delivered at once", async () =
   const d = readSubmittedRequestById(result.ref ?? "", fake.now());
   expect(d?.delivered?.verdict).toBe("deliver");
   expect(d && deliveryOf(d, fake.now()).state).toBe("delivered");
+});
+
+test("the held card refuses every answer but his iPhone's verified one", async () => {
+  const { caller, lines } = mainCallerOf(true);
+  const fake = fakeClock();
+  const answers: (() => Promise<unknown>)[] = [];
+  await requestOwnerFaceId({ why: "Read my passport" }, caller, {
+    hasPhone: () => true,
+    now: fake.now,
+    pollMs: 1000,
+    sleep: (ms) => {
+      fake.advance(ms);
+      return Promise.resolve();
+    },
+    waitMs: 1000,
+  });
+  const line = lines[0];
+  if (line?.kind !== "face_id") {
+    throw new Error("no face_id line");
+  }
+  const { cardVersion, ref } = line;
+  const asked = {
+    cardVersion,
+    options: ["confirm"],
+    ownerVerified: true as const,
+  };
+  // His other token (claude.ai, the Mac) with ownerVerified.
+  answers.push(() =>
+    answerWithResult(ref, asked, {
+      isHisPhone: false,
+      reader: { clientId: "claude-client", kind: "app" },
+      report: () => undefined,
+    })
+  );
+  // An agent or a session writing the answer directly.
+  answers.push(() =>
+    answerSubmittedRequest(ref, ["confirm"], undefined, {
+      version: { named: cardVersion, shown: cardVersion },
+      via: "connector",
+    })
+  );
+  // His phone without the check.
+  answers.push(() =>
+    answerWithResult(
+      ref,
+      { cardVersion, options: ["confirm"] },
+      { isHisPhone: true, reader: phoneCaller.reader, report: () => undefined }
+    )
+  );
+  for (const answer of answers) {
+    await expect(answer()).rejects.toThrow("Confirm on your iPhone.");
+  }
+  expect(readSubmittedRequestById(ref, fake.now())?.state).toBe("held");
 });

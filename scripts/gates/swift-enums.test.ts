@@ -19,7 +19,7 @@ const SOURCE_PATTERN_7 = /(?<capture1>\w+):/gu;
 const SOURCE_PATTERN_8 = /\bby: "(?<capture1>[a-z]+)";/gu;
 const CHANGES_PATTERN = /changes: \[(?<capture1>[^\]]*)\]/gu;
 const SOURCE_PATTERN_9 = /"(?<capture1>[a-zA-Z]+)"/gu;
-const KIND_PATTERN_2 = /kind: "(?<capture1>[a-zA-Z]+)"/gu;
+const KIND_PATTERN_2 = /kind: "(?<capture1>[a-zA-Z_]+)"/gu;
 const CONTROLOF_PATTERN = /export function controlOf(?<capture1>.*?)\n}\n/s;
 const SOURCE_PATTERN_10 = /"(?<capture1>[a-z]+)"/gu;
 const STATIC_LET_HEADING_PATTERN = /static let heading = "(?<capture1>[^"]+)"/u;
@@ -336,6 +336,7 @@ describe("swift-enum-parity: computed wire 8", (): void => {
         "agent",
         "setting",
         "status",
+        "face_id",
       ])
     );
   });
@@ -412,7 +413,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
       "apps/ios/Kit/Tests/LifeConnectorTests/LifesEnumsTests.swift"
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
-      "6fd50403e6ec0a6cdc54b59c021311a4440a83cdbfab2cac62a9d7b165214e92"
+      "19bee0e16fd956a5685f677743862ae9806d4de605baad16ab5de3e32cabe0dd"
     );
   });
 });

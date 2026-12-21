@@ -519,8 +519,10 @@ export function controlOf(def: SettingDefinition) {
     return { kind: "switch" } as const;
   }
   if (v instanceof z.ZodNumber) {
+    // Off the `kind` line: the phone's enum mirror reads every quoted word there as a control kind.
+    const isWhole = v.format === "safeint";
     return {
-      kind: v.format === "safeint" ? "stepper" : "number",
+      kind: isWhole ? "stepper" : "number",
       max: v.maxValue ?? undefined,
       min: v.minValue ?? undefined,
     } as const;
