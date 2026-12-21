@@ -99,18 +99,23 @@ export async function exec(
           state.groupTimedOut = true;
           endChild("SIGKILL");
         }, timeout);
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ]).finally(() => {
+  let stdout: string;
+  let stderr: string;
+  let code: number;
+  try {
+    [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+  } finally {
     clearTimeout(timer);
     clearTimeout(forceKillTimer);
     o.signal?.removeEventListener("abort", onAbort);
-    if (group !== undefined && !WINDOWS) {
-      killGroup(group, "SIGKILL");
+    if (group !== undefined && !WINDOWS && killGroup(group, "SIGKILL")) {
+      await waitGroupGone(group);
     }
-  });
+  }
   // A tree ended by `taskkill` has no signal; it reads as the timeout's kill, as a group's does.
   const killed = state.groupTimedOut
     ? "SIGKILL"
@@ -130,7 +135,7 @@ export async function exec(
  * Sends `signal` to every process in the group `group` leads (a child spawned `detached`); whether any was there.
  * Never the caller's own group, nor 0 or 1.
  */
-export function killGroup(group: number, signal: NodeJS.Signals) {
+export function killGroup(group: number, signal: NodeJS.Signals | 0) {
   if (group <= 1 || group === process.pid) {
     return false;
   }
@@ -139,6 +144,14 @@ export function killGroup(group: number, signal: NodeJS.Signals) {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** Polls until every member of process group `group` is reaped (or `timeoutMs` passes) so callers never race with SIGKILL teardown. */
+async function waitGroupGone(group: number, timeoutMs = 2000): Promise<void> {
+  const deadline = performance.now() + timeoutMs;
+  while (killGroup(group, 0) && performance.now() < deadline) {
+    await Bun.sleep(10);
   }
 }
 

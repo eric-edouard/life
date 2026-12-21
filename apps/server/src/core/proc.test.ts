@@ -61,7 +61,7 @@ test("killGroup never signals group 0, 1 or the caller's own, and answers false 
 });
 
 test.skipIf(process.platform === "win32")(
-  "exec with group: its timeout kills the leader's child too, and its end sweeps a child the leader left behind",
+  "exec with group: its timeout kills the leader's child too, and its end sweeps a child the leader left behind before returning",
   async () => {
     const timed = await exec(
       ["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!; wait"],
@@ -70,11 +70,23 @@ test.skipIf(process.platform === "win32")(
     expect(timed.timedOut).toBe(true);
     expect(await goneSoon(Number(timed.stdout.trim()))).toBe(true);
 
-    const left = await exec(
-      ["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"],
-      { group: true, timeout: 5000 }
-    );
+    const kill = spyOn(process, "kill");
+    let left: Awaited<ReturnType<typeof exec>>;
+    let calls: typeof kill.mock.calls = [];
+    try {
+      left = await exec(["sh", "-c", "sleep 30 >/dev/null 2>&1 & echo $!"], {
+        group: true,
+        timeout: 5000,
+      });
+      calls = [...kill.mock.calls];
+    } finally {
+      kill.mockRestore();
+    }
     expect([left.code, left.timedOut]).toStrictEqual([0, false]);
+    expect(calls.some(([pid, sig]) => pid < -1 && sig === "SIGKILL")).toBe(
+      true
+    );
+    expect(calls.some(([pid, sig]) => pid < -1 && sig === 0)).toBe(true);
     expect(await goneSoon(Number(left.stdout.trim()))).toBe(true);
   }
 );
