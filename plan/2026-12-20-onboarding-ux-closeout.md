@@ -1,4 +1,4 @@
-# Onboarding UX & Reliability Full Closeout [DONE]
+# Onboarding UX & Reliability Full Closeout [REVIEWING]
 
 Created: 2026-12-20
 Updated: 2026-12-21
@@ -133,14 +133,14 @@ Zero personal pilot names, emails, phones, handles, or secrets. Counts at audit 
     - **iOS:** 9 Retina PNGs (including light & dark captures) + `ios-onboarding-walkthrough.mp4` on **iPhone 18 Pro (iOS 27.2)** via `device_open` + `agent-device`. Disclosed limitation: no `iPhone Duo` simulator runtime existed in the host `device_list`, and persistent simulator Keychain state caused the first pair-frame recapture to open on the paired pendant screen (while `"in your menu bar or taskbar,"` is verified in `PairMenuBarInstruction.swift` and compiled cleanly into `Life.app`).
   - **Email delivery:** Delivered to the owner's notification address via personal Resend (delivery ID `01a296e6-4e12-7b4d-aa70-18e7abac05fe`) with all 3 walkthrough videos, 10 key Retina PNGs, all landed PRs, local capture paths, and the separated-items / owner-decisions ledger.
 
-- [x] U6 · Land all PRs on `origin/main` & independent `intent-verifier` closeout
+- [ ] U6 · Land all PRs on `origin/main` & independent `intent-verifier` closeout
   - **Landed on `origin/main`:**
     - `U1`: `#4142` (`3162b4a6de`) — Strict review passed R2
     - `U2`: `#4144` (`40697a0411`) — Independent review passed R2
     - `U3`: `#4146` (`7641f51a50`) — Strict review passed R2
     - `U4`: `#4147` (`4e8b20fd4f`) — Independent review passed R2; 7/7 simulator `LifeE2E` flows passed
     - `U5`: `#4151` (`7b156cf316`) — Independent visual review + PR review passed
-  - **Independent verification:** Blind `intent-verifier` runs against delivered `origin/main` immediately after this closeout PR merges.
+  - **Remaining gate:** Independent blind `intent-verifier` against delivered `origin/main` (runs immediately after this PR merges) plus simulator cleanup.
 
 ## Review History
 
@@ -152,4 +152,4 @@ Zero personal pilot names, emails, phones, handles, or secrets. Counts at audit 
 
 ## Next Safe Action
 
-None — all in-scope milestones `U1`–`U6` are landed on `origin/main`. Separated items (`ISS-49`, `ISS-04`, `ISS-24` Grok engine, `ISS-29`/`ISS-30`, `ISS-43`, `ISS-52`) and sibling-thread items (`ISS-06`, `ISS-50`, `ISS-53`) remain tracked in the ledger above for owner decision / independent execution.
+Merge this plan update, run fresh blind `intent-verifier` against delivered `origin/main` (including the 5 landed PRs, capture artifacts, and email delivery), and shut down any idle simulator cleanly. Separated items (`ISS-49`, `ISS-04`, `ISS-24` Grok engine, `ISS-29`/`ISS-30`, `ISS-43`, `ISS-52`) and sibling-thread items (`ISS-06`, `ISS-50`, `ISS-53`) remain tracked in the ledger above for owner decision / independent execution.
