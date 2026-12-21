@@ -60,14 +60,45 @@ private func entry(
     asks.speechEnded(wakeStart: t0)
     #expect(asks.shown?.phase == .transcribing, "long before the join gap closes at 16 s")
     #expect(asks.nextChange == t0.addingTimeInterval(16 + HeyLifeState.noNewsAfter))
-    // Loudness heard after it no longer touches the ask, and Life's entry still moves it on.
-    asks.heard(level: 0.9, at: t0.addingTimeInterval(5), joinGap: 15)
+    // A quiet page changes nothing; Life's entry still moves it on.
+    asks.heard(level: 0.1, at: t0.addingTimeInterval(5), joinGap: 15)
     #expect(asks.shown?.phase == .transcribing)
     asks.received([try entry(3, at: 8, wakeStart: 0)])
     #expect(asks.shown?.phase == .answering(entry: 3, step: nil))
     // Never takes an ask with an entry back.
     asks.speechEnded(wakeStart: t0)
     #expect(asks.shown?.phase == .answering(entry: 3, step: nil))
+}
+
+@Test func heSpeaksOnAfterHisSpeechEndInsideTheJoinGapSoItListensAndEndsAgain() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.speechEnded(wakeStart: t0)
+    // 3 s later, still inside Life's join gap: listening again, its window from his new words.
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    #expect(asks.shown?.phase == .listening)
+    #expect(asks.shown?.joinsUntil == t0.addingTimeInterval(22))
+    #expect(asks.shown?.isHearing(at: t0.addingTimeInterval(8)) == true)
+    asks.speechEnded(wakeStart: t0)
+    #expect(asks.shown?.phase == .transcribing)
+    #expect(asks.shown?.isHearing(at: t0.addingTimeInterval(21)) == true)
+    #expect(asks.shown?.isHearing(at: t0.addingTimeInterval(22)) == false)
+}
+
+@Test func noReArmOnceTheJoinGapClosedOrLifeHasAnEntry() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    asks.speechEnded(wakeStart: t0)
+    // Past the join gap (16 s): his words are a new ask's, never this one's.
+    asks.heard(level: 0.9, at: t0.addingTimeInterval(16), joinGap: 15)
+    #expect(asks.shown?.phase == .transcribing)
+    // With an entry, Life's own continuation path has his words.
+    var answered = HeyLifeAsks()
+    answered.heard(wake(0), joinGap: 15)
+    answered.speechEnded(wakeStart: t0)
+    answered.received([try entry(4, at: 6, wakeStart: 0)])
+    answered.heard(level: 0.9, at: t0.addingTimeInterval(7), joinGap: 15)
+    #expect(answered.shown?.phase == .answering(entry: 4, step: nil))
 }
 
 @Test func aLongMonologueWithASlowEntryIsNotNoNews() throws {

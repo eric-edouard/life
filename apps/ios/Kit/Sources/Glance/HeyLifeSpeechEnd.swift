@@ -30,6 +30,9 @@ public struct HeyLifeSpeechEnd: Sendable, Equatable {
 
     public init(after: Date) { self.after = after }
 
+    /// Where his next speech end is heard from once he speaks on after this one (re-armed): after the end it said.
+    public var next: HeyLifeSpeechEnd? { ended.map(HeyLifeSpeechEnd.init(after:)) }
+
     /// One live page, starting at `start` on the capture clock, with each `frame`'s level (0 to 1,
     /// `level(of:)`). Pages may come out of order: nothing moves back. Returns where his speech ended, once only.
     public mutating func heard(start: Date, levels: [Double]) -> Date? {

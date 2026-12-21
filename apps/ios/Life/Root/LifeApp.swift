@@ -306,7 +306,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             listening: ask?.phase == .listening ? ask?.id : nil, since: ask?.wakes.first?.start,
             hear: { [sync] ogg, from, to in await Self.hearLiveWords(sync, ogg, from: from, to: to) },
             words: { [weak self] words, ask in await self?.heardLiveWords(words, ask: ask) })
-        guard ask?.phase == .listening else {
+        guard ask?.isHearing(at: .now) == true else {
             capture.heyLifeShadow.setOnLevel(nil)
             return
         }
@@ -323,10 +323,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private var speechEnd: (wake: HeyLifeState.Wake, end: HeyLifeSpeechEnd)?
 
     /// One live page while an ask listens: once his speech after its newest wake ends, the ask says "Transcribing" and
-    /// his words go at once (`SyncStore.speechEnded`).
+    /// his words go at once (`SyncStore.speechEnded`). Listening again after an end (he spoke on), the next end is
+    /// heard from that one.
     private func heardLive(start: Date, frames: [Double]) {
         guard let ask = life.thread.heyLife.shown, ask.phase == .listening, let wake = ask.wakes.last else { return }
-        if speechEnd?.wake != wake { speechEnd = (wake, HeyLifeSpeechEnd(after: wake.end)) }
+        if speechEnd?.wake != wake {
+            speechEnd = (wake, HeyLifeSpeechEnd(after: wake.end))
+        } else if let next = speechEnd?.end.next {
+            speechEnd = (wake, next)
+        }
         guard let end = speechEnd?.end.heard(start: start, levels: frames) else { return }
         life.thread.speechEnded(wakeStart: wake.start)
         sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)

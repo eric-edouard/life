@@ -100,6 +100,12 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
+    /// Whether the phone still hears the pendant for it at `now`: listening, or transcribing with no entry yet while
+    /// Life's join window is open (his speech ended, and may go on: `HeyLifeAsks.heard(level:at:joinGap:)`).
+    public func isHearing(at now: Date) -> Bool {
+        phase == .listening || (phase == .transcribing && now < joinsUntil)
+    }
+
     /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
     public var hasEntry: Bool {
         switch phase {

@@ -60,6 +60,19 @@ private let allQuiet = page { _ in false }
     #expect(said.allSatisfy { $0 == nil })
 }
 
+@Test func aPausePastTwoSecondsThenMoreWordsEndsAgainFromTheFirstEnd() throws {
+    var end = HeyLifeSpeechEnd(after: t0.addingTimeInterval(1.5))
+    // "remind me to" to 3.5 s, 2.5 s of quiet: the first end.
+    let first = hear(&end, [allLoud, allLoud, page { $0 < 5 }, allQuiet])
+    #expect(isNear(first[3], 3.5))
+    // He speaks on from 6 s to 7 s ("call the bank"), then stops: re-armed, the next end is heard from the first.
+    var next = try #require(end.next)
+    #expect(next.after == end.ended)
+    let second = hear(&next, [page { $0 < 10 }, allQuiet], from: 6)
+    #expect(second[0] == nil, "half a second of quiet")
+    #expect(isNear(second[1], 7))
+}
+
 @Test func aPageOutOfOrderNeverMovesHisSpeechBack() throws {
     var end = HeyLifeSpeechEnd(after: t0)
     #expect(end.heard(start: t0, levels: allLoud) == nil)

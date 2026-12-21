@@ -76,10 +76,19 @@ public struct HeyLifeAsks: Equatable, Sendable {
     /// The pendant's live level at `at` (0 to 1), heard while the newest ask listens: the mark draws it, and from
     /// `HeyLifeState.speechLevel` on it counts as his speech, which keeps Life's join window open `joinGap` past it,
     /// never past `HeyLifeState.listensUntilAtMost`.
+    ///
+    /// Re-armed: an ask "Transcribing" because his speech ended (`speechEnded`), with no entry yet and Life's join window
+    /// still open, listens again when he speaks on, so its next end cuts and posts again.
     public mutating func heard(level: Double, at: Date, joinGap: TimeInterval) {
-        guard var last = asks.last, last.phase == .listening, at < last.joinsUntil else { return }
+        guard var last = asks.last, at < last.joinsUntil else { return }
+        let isSpeech = level >= HeyLifeState.speechLevel
+        switch last.phase {
+        case .listening: break
+        case .transcribing where isSpeech: last.phase = .listening
+        default: return
+        }
         last.level = min(max(level, 0), 1)
-        if level >= HeyLifeState.speechLevel {
+        if isSpeech {
             last.joinsUntil = min(max(last.joinsUntil, at.addingTimeInterval(joinGap)), last.listensUntilAtMost)
         }
         asks[asks.count - 1] = last

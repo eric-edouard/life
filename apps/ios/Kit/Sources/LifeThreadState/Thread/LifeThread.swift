@@ -634,7 +634,7 @@ public final class LifeThread {
 
     /// The pendant's live level (0 to 1) now, while an ask listens (`HeyLifeAsks.heard(level:at:joinGap:)`).
     public func heardLevel(_ level: Double, at: Date) {
-        guard heyLife.shown?.phase == .listening else { return }
+        guard heyLife.shown?.isHearing(at: at) == true else { return }
         heyLife.heard(level: level, at: at, joinGap: askJoinGap)
     }
 
