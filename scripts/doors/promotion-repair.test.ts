@@ -36,7 +36,8 @@ import {
   reportRepair,
 } from "./promotion-repair";
 import { findRun, latestRunOf } from "./promotion-run";
-import { readState } from "./promotion-state";
+import type { PromotionState } from "./promotion-state";
+import { readState, writeState } from "./promotion-state";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
 
@@ -222,10 +223,39 @@ describe("promotion rehearsal: repair attribution", () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "bad.md", "bad");
     await failNextBatch(r);
-    // Round 1 claims a fix that never reached main: that cause failed once, and a new round starts.
-    await coordinate(r, "thread-1", "repaired", [
-      { id: "a", landed: [fakeSha("d")], status: "fixed" },
-    ]);
+    // Round 1 claims a fix that never reached main. The report is refused before anything is written, so the
+    // coordinator can correct a mistyped sha at once; a fixed cause naming no commit is refused the same way.
+    const unlandedReport = [
+      { id: "a", landed: [fakeSha("d")], status: "fixed" as const },
+    ];
+    await expect(
+      coordinate(r, "thread-1", "repaired", unlandedReport)
+    ).rejects.toThrow(`Not on main, so not a fix: a: ${fakeSha("d")}`);
+    await expect(
+      coordinate(r, "thread-1", "repaired", [{ id: "a", status: "fixed" }])
+    ).rejects.toThrow("a: no landed commit");
+    const refused = await readState(r.common);
+    expect(refused.repair?.reported).toBeUndefined();
+    expect(refused.repair?.causes).toStrictEqual([]);
+    // The promoter still judges for itself: a stored report whose fix main does not hold fails that cause once,
+    // and a new round starts.
+    const open = refused.repair;
+    if (open === undefined) {
+      throw new Error("the batch is no longer repairing");
+    }
+    const stored: PromotionState = {
+      ...refused,
+      repair: {
+        ...open,
+        causes: unlandedReport.map((cause) => ({
+          ...cause,
+          attempts: 1,
+          failed: 0,
+        })),
+        reported: { by: "thread-1", digest: "stored", outcome: "repaired" },
+      },
+    };
+    await writeState(r.common, stored, r.clock);
     const unlanded = await step(r);
     expect(unlanded.repair?.causes[0]).toMatchObject({
       failed: 1,

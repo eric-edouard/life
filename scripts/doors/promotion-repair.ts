@@ -215,7 +215,7 @@ const coordinatorBriefOf = (
     "Strict paths (.work-on-code.json) and prompts also get a strict review by a separate reviewer, never you or the worker: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Its PR names that reviewer on one Reviewer: line; the door refuses a strict PR whose reviewer is the builder or the coordinator. One reviewer may cover several fixes in one pass, reviewing each PR's own diff; name it on each PR.",
     "Confirm each original failure is fixed. Report every main squash SHA that fixes a cause of this batch, including one another builder landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
     `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
-    "   A fix counts only when its landed commits are on main. A production-only hotfix does not fix a main cause.",
+    "   A fix counts only when its landed commits are on main; the report is refused when one is not (take each sha from git rev-parse, then report again). A production-only hotfix does not fix a main cause.",
   ].join("\n");
 
 /** Launches the batch's coordinator once per call; the state is saved first, so a crash never launches twice unseen. */
@@ -533,6 +533,7 @@ const mergeCauses = (
 };
 
 const FETCH_TIMEOUT_MS = 20_000;
+const MAIN_REF = "refs/remotes/origin/main";
 
 const gitInCommon = (
   common: string,
@@ -586,6 +587,22 @@ const landedCommitOf = (
   return { isAfterCandidate: false, relation: "diverged", sha };
 };
 
+/** Bounded: a stalled or offline fetch must never hold the promoter's lock; the caller judges what it then sees. */
+const fetchMainInCommon = (common: string): void => {
+  execSyncResult(
+    [
+      "git",
+      "--git-dir",
+      common,
+      "fetch",
+      "--quiet",
+      "origin",
+      "+refs/heads/main:refs/remotes/origin/main",
+    ],
+    { timeout: FETCH_TIMEOUT_MS }
+  );
+};
+
 const ensureReportedCommitsFetched = (
   common: string,
   candidate: string,
@@ -600,19 +617,49 @@ const ensureReportedCommitsFetched = (
       HEX_SHA.test(ref) && commitShaOf(common, ref) === undefined
   );
   if (hasMissing) {
-    // A fix just squashed onto origin/main may not be in common's object store yet; ignore offline/remote errors.
-    // Bounded: a stalled fetch must never hold the promoter's lock (the sha then logs as `unknown`).
-    execSyncResult(
-      [
-        "git",
-        "--git-dir",
-        common,
-        "fetch",
-        "--quiet",
-        "origin",
-        "+refs/heads/main:refs/remotes/origin/main",
-      ],
-      { timeout: FETCH_TIMEOUT_MS }
+    // A fix just squashed onto origin/main may not be in common's object store yet (the sha then logs as `unknown`).
+    fetchMainInCommon(common);
+  }
+};
+
+/** Each fixed cause's landed commits that main does not hold, as `cause: sha`: what `endRound` would count failed. */
+const fixesNotOnMainOf = (
+  common: string,
+  causes: z.infer<typeof REPORTED_CAUSES>
+): string[] =>
+  causes.flatMap((cause): string[] => {
+    if (cause.status !== "fixed") {
+      return [];
+    }
+    const landed = cause.landed ?? [];
+    if (landed.length === 0) {
+      return [`${cause.id}: no landed commit`];
+    }
+    return landed
+      .filter(
+        (sha: string): boolean =>
+          commitShaOf(common, sha) === undefined ||
+          !isAncestorInCommon(common, sha, MAIN_REF)
+      )
+      .map((sha: string): string => `${cause.id}: ${sha}`);
+  });
+
+/**
+ * Refuses a report whose fixed cause names a commit main does not hold (a mistyped sha, a fix not landed yet), before
+ * anything is written: the coordinator corrects it at once instead of the round ending with that cause counted failed.
+ */
+const refuseFixesNotOnMain = (
+  common: string,
+  causes: z.infer<typeof REPORTED_CAUSES>
+): void => {
+  if (fixesNotOnMainOf(common, causes).length === 0) {
+    return;
+  }
+  fetchMainInCommon(common);
+  const missing = fixesNotOnMainOf(common, causes);
+  if (missing.length > 0) {
+    throw new Error(
+      `Not on main, so not a fix: ${missing.join(", ")}. Report each landed commit's sha from git rev-parse, or the cause as unfixed`
     );
   }
 };
@@ -693,6 +740,7 @@ const reportRepair = async (
     }
     throw new Error("This round is already reported");
   }
+  refuseFixesNotOnMain(common, parsed.data);
   await writeState(
     common,
     {

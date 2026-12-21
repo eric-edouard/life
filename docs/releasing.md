@@ -112,7 +112,8 @@ as a repair.
    touching tests or behaviour for a bent expectation; strict paths also get a strict review by a separate reviewer, never the coordinator or the worker; one reviewer may cover several fixes in one pass. If the run was still running, it repairs its
    later failures in the same batch. It lands focused, proved fixes through main's review door, then reports once with
    `tools/promote.sh report <batch> <thread> repaired|unrepaired '<causes>'`. Each cause lists its landed commits and
-   workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main.
+   workers. An identical repeated report is a no-op. A fix counts only when its landed commits are on main: a report
+   naming a fixed cause's commit that main does not hold is refused before anything is written, so a mistyped sha costs no round.
 5. **Recheck.** The coordinator reports every main commit that fixes a cause of this batch, including fixes others
    landed, and tracks unrelated failures separately. Each fix lands on main as its own commit that applies to the
    pinned snapshot, with no helper main gained since. The step that accepts the fixes rebuilds the recheck from the
