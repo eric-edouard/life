@@ -290,7 +290,7 @@ struct RootView: View {
             }
             .toolbar(hasControlsInSystemBar ? .visible : .hidden, for: .navigationBar)
             .toolbar {
-                if hasControlsInSystemBar { rightControls.prefersVerticalRail() }
+                if hasControlsInSystemBar { rightControls }
             }
         }
     }
@@ -698,10 +698,13 @@ struct RootView: View {
                     : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
-    /// The iPhone Duo's vertical system rail, on the thread.
+    /// The iPhone Duo's vertical system rail, on the thread: separate glass pills, never merged into one.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        if !hasOnlyPhone { ToolbarItem(placement: .topBarTrailing) { settingsButton() } }
-        ToolbarItem(placement: .topBarTrailing) { pendantButton() }
+        if !hasOnlyPhone {
+            ToolbarItem(placement: .topBarTrailing) { settingsButton() }.prefersVerticalRail()
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        }
+        ToolbarItem(placement: .topBarTrailing) { pendantButton() }.prefersVerticalRail()
     }
 
     /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.
