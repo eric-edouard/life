@@ -1,7 +1,7 @@
 # Hey Life live state: one state machine, two surfaces (Live Activity + in-app bubble)
 
 Created: 2026-12-21
-Status: plan; state names approved (owner, 21 Dec); full send after one Fable plan review
+Status: plan reviewed (Fable, PASS WITH CHANGES, folded in below); state names approved (owner, 21 Dec); full send
 Audit: data repo `docs/audits/2026-12-20-entry_a592df7ff98e.md` (F3: bubble cleared by an unrelated entry, 30 s TTL)
 
 ## Goal
@@ -144,3 +144,36 @@ lines with their action pill, the Live Activity (Lock Screen + Island layouts).
 
 `hey-life-listening-bubble-cleared` (pending, `Life/pending-audits/entry_a592df7ff98e/`) becomes live in phase 1;
 one case per silent-drop code in phase 1b (`notYou`, `noRequest`, `wordsFailed`).
+
+## Review changes (Fable, 21 Dec; these override the sections above where they differ)
+
+1. **Placement:** pure `HeyLifeState`, `HeyLifeEnd`, `HeyLifePresentation` live in a leaf target the widget extension
+   links (`Wire` or `Glance`, `project.yml:243-250`); views in `Shared/`; the reducer stays in `LifeThreadState`. The
+   activity's `ContentState` is the state value, so exhaustiveness still binds both surfaces.
+2. **Wake key:** the thread entry carries the matched wake's `start` instant (server, `hear-wake-words.ts:490` path); the
+   phone matches on the `start` it posted. Lands in phase 1 (fixes F3 properly).
+3. **Preview must not slow the ask:** `/dictate` in flight holds `embedRanges` (attribution) (`speech-service.ts:318`).
+   Stop the preview at the server's marked-job cut (2 s pause, `cutter.ts:61`) or let interactive `embedRanges` through;
+   gate phase 2 on end-of-speech → entry measured with preview on vs off.
+4. **Live Activity path:** start locally in the wake callback (`LifeApp.swift:222-234`), no push-to-start. End states
+   via the existing `thread.answered` / `thread.failed` pushes waking the app (`remote-notification` on). `noNews` =
+   ActivityKit `staleDate`, no timer. If a background start is refused: drive the existing replace-in-place local
+   notification (`HeyLifeLocalFeedback`, `IncidentNotifier.swift:401-425`) from the same presentation; that is also the
+   no-Dynamic-Island path. The spike proves start AND end on a locked phone.
+5. **Entry-backed ends show the entry's own line** (+ `canContinue`); `HeyLifeEnd` keeps only phone-local and
+   silent-drop codes (drops ~9 codes, no copy in two places).
+6. **Silent drops reuse the existing end path:** a marked wake that would drop (`notYou`, `noRequest`, `wordsFailed`)
+   ends as an entry with an error and no turn, like `NOT_SURE`/`TOO_OLD` (`spoken-and-told-ask-intake.ts:151-163`),
+   pushed as `thread.failed` (ids only). No wake-outcome record, no new push kind, no new read. Never a stranger's
+   words in the entry. This adds rows like "That didn't sound like you" to his thread: listed for his yes.
+7. **"You can keep talking." source:** the join rule is Life's 15 s gap after his last speech (`hear-wake-words.ts:83`),
+   sent over Life's connector (not the voice server); the phone's silence signal is the live level it already has.
+8. **Overlapping wakes:** a wake inside the join gap extends the same ask; otherwise a new ask, and the one activity shows
+   the newest.
+9. **Add phone-known codes:** `wakeRefused` (`postWake` → `accepted: false`: "Hey Life is off on your Mac."),
+   `wakeNotSent` (`wake.post_failed`, annotation only: the ask still arrives, slower).
+10. `readHearingOutage` already feeds the Mac's status cards (`spoken-health.ts:78`); only the phone path is new.
+11. Phase 2 docs: `SECURITY.md:462` adds pendant frames to the paired Mac; Windows host: no live words, state still
+    shows (untested on Windows, reported).
+12. **Order:** 0 → 1 (+ wake key) → 1b → 3 (Live Activity) → 2 (streaming) → 5. Phase 4's motion folds into the PRs
+    that build each surface. Phase 1 and 1b run in parallel (Kit+wire vs server intake).
