@@ -198,14 +198,14 @@ internal struct AppleThenHostTests {
 
     // MARK: - The field's wiring (`Dictating` builds its Apple destination from these)
 
-    internal final class TranscriptStub: URLProtocol, @unchecked Sendable {
-        nonisolated(unsafe) static var paths: [String] = []
+    internal final class TranscriptStub: URLProtocol {
+        internal static let paths: Mutex<[String]> = .init([])
 
         override class func canInit(with _: URLRequest) -> Bool { true }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
         override func startLoading() {
-            Self.paths.append(request.url?.path ?? "")
+            Self.paths.withLock { $0.append(request.url?.path ?? "") }
             let body: Data = .init(#"{"text":"สวัสดีครับ"}"#.utf8)
             let response: HTTPURLResponse? = .init(
                 url: request.url ?? URL(fileURLWithPath: "/"), statusCode: 200, httpVersion: nil,
@@ -235,10 +235,10 @@ internal struct AppleThenHostTests {
         let failing: @Sendable (Data) async throws -> AppleSpeechDictation.Heard = { _ in
             throw AppleDictationError.unsupportedLanguage
         }
-        TranscriptStub.paths = []
+        TranscriptStub.paths.withLock { $0 = [] }
         let words: String = try await AppleThenHost.fieldWords(client: client, encode: encode, apple: failing)(pcm)
         #expect(words == "สวัสดีครับ")
-        #expect(TranscriptStub.paths == ["/dictation/transcript"])
+        #expect(TranscriptStub.paths.withLock { $0 } == ["/dictation/transcript"])
         #expect(encoded.all == [pcm])
 
         await #expect(throws: AppleDictationError.unsupportedLanguage) {
