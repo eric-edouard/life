@@ -2,10 +2,15 @@
 // the path it exempts, why, its open issue and its due date. A gate skips a path only through `isExempt`; the check
 // fails a row past due, a row whose issue is closed, a row nothing uses, and a due later than the rebuild's end without
 // an owner ruling (`approved`). Rows are not a ratchet (a move adds dated ones); their bound is the date and the issue.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { clock } from "@life/server/src/core/clock";
+import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
+
+import { execSyncResult } from "../shared/script-cli";
 
 /** The A-round rebuild's last day: a later `due` needs `approved` naming an owner ruling. */
 export const REBUILD_END = "2026-12-31";
@@ -58,16 +63,20 @@ export function parseDated<T extends { approved?: string; due: string }>(
   });
 }
 
+export const exemptionKey = (row: Exemption) =>
+  `${row.gate} ${row.path}${row.match ? ` ${row.match}` : ""}`;
+
 export const parseExemptions = (
   raw: string,
   src = "scripts/gates/exemptions.json"
 ) =>
-  parseDated<Exemption>(
-    JSON.parse(raw),
-    src,
-    (row) => `${row.gate} ${row.path}${row.match ? ` ${row.match}` : ""}`,
-    ["gate", "path", "reason", "issue", "due"]
-  );
+  parseDated<Exemption>(JSON.parse(raw), src, exemptionKey, [
+    "gate",
+    "path",
+    "reason",
+    "issue",
+    "due",
+  ]);
 
 let cached: Exemption[] | undefined;
 export const readExemptions = () => {
@@ -113,3 +122,47 @@ export const laterDuesOf = <T extends { due: string }>(
         `${keyOf(row)}: due moved later (${was.get(keyOf(row))} -> ${row.due})`
     );
 };
+
+const IssueStateCache = z.object({
+  day: z.string(),
+  states: z.record(z.string(), z.enum(["open", "closed"])),
+});
+
+/** Each issue's state, read once a day per issue (cached in the git common dir); offline → "unread". */
+export function issueStateReader(
+  cwd = LIFE_CODE_DIR,
+  today = clock().toISOString().slice(0, 10)
+) {
+  const cache = join(
+    gitOut(cwd, ["rev-parse", "--git-common-dir"]).trim(),
+    "life-issue-state.json"
+  );
+  const parsed = existsSync(cache)
+    ? IssueStateCache.safeParse(JSON.parse(readFileSync(cache, "utf-8")))
+    : undefined;
+  const states: Record<string, "open" | "closed"> =
+    parsed?.success === true && parsed.data.day === today
+      ? { ...parsed.data.states }
+      : {};
+  return (issue: number): "open" | "closed" | "unread" => {
+    const key = String(issue);
+    const cachedState = states[key];
+    if (cachedState !== undefined) {
+      return cachedState;
+    }
+    const res = execSyncResult(
+      ["gh", "api", `repos/{owner}/{repo}/issues/${issue}`, "--jq", ".state"],
+      { cwd }
+    );
+    const state = res.stdout.trim();
+    if (res.code !== 0 || !(state === "open" || state === "closed")) {
+      process.stderr.write(
+        `baselines: issue #${issue} unread (offline?); its state is not checked this run\n`
+      );
+      return "unread";
+    }
+    states[key] = state;
+    writeFileSync(cache, JSON.stringify({ day: today, states }));
+    return state;
+  };
+}

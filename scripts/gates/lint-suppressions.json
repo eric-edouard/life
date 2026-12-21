@@ -11638,7 +11638,7 @@
   },
   "scripts/gates/baselines.ts": {
     "no-console": {
-      "count": 2
+      "count": 1
     },
     "no-new-func": {
       "count": 1
@@ -11659,13 +11659,13 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 12
+      "count": 10
     },
     "typescript/require-array-sort-compare": {
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 10
     }
   },
   "scripts/gates/behaviour-baseline.test.ts": {
