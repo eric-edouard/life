@@ -232,6 +232,147 @@ async function ticking<T>(work: Promise<T>, tick: () => void, every = 2000) {
   }
 }
 
+type SpeechRun = (
+  args: string[],
+  opts: { env: Record<string, string>; timeout: number }
+) => Promise<{
+  code: number;
+  stderr?: string;
+  stdout?: string;
+  timedOut?: boolean;
+}>;
+
+async function verifySpeechFiles(
+  at: ReturnType<typeof speechPaths>,
+  model: Model,
+  report: (step: string) => void,
+  run: SpeechRun
+): Promise<{ ok: boolean; problem: string }> {
+  report("Checking speech files and software…");
+  const r = await run([at.python, at.app, "verify"], {
+    env: speechEnvironment(at, model, true),
+    timeout: CHECK_TIMEOUT,
+  });
+  try {
+    writeFileSync(
+      join(at.home, "check.log"),
+      `${iso(realTime())} exit ${r.code}${r.timedOut === true ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
+    );
+  } catch {
+    // A log that cannot be written never changes the test's answer.
+  }
+  return {
+    ok: r.timedOut !== true && r.code === 0,
+    problem: r.timedOut === true ? "The speech file check took too long." : "",
+  };
+}
+
+function isSpeechModelCached(
+  at: ReturnType<typeof speechPaths>,
+  root: string,
+  model: string,
+  damaged: boolean
+): boolean {
+  return (
+    !damaged &&
+    existsSync(at.python) &&
+    existsSync(root) &&
+    readdirSync(root).some((name) => name.startsWith(`parakeet-${model}-`))
+  );
+}
+
+async function syncAndDownloadSpeech(
+  at: ReturnType<typeof speechPaths>,
+  model: Model,
+  previous: string | undefined,
+  env: Record<string, string>,
+  root: string,
+  report: (step: string) => void,
+  run: SpeechRun,
+  space: () => { bavail: number; bsize: number }
+): Promise<void> {
+  const { bavail, bsize } = space();
+  if (bavail * bsize < 12 * 1024 ** 3) {
+    throw new Error("Free 12 GB on this PC and try again.");
+  }
+  if (previous === undefined) {
+    report("Preparing local speech…");
+    const synced = await run(
+      [
+        at.uv,
+        "sync",
+        "--frozen",
+        "--no-dev",
+        "--python",
+        "3.12",
+        "--project",
+        at.project,
+      ],
+      { env, timeout: HOUR }
+    );
+    if (synced.code !== 0) {
+      throw new Error(
+        "Life couldn’t install the speech software. Check your connection and free space, then try again."
+      );
+    }
+  }
+  const total = DOWNLOAD_BYTES[model] ?? 0;
+  report(
+    total
+      ? downloadLineOf(bytesUnder(root, model), total)
+      : "Downloading speech models…"
+  );
+  const downloaded = await ticking(
+    run(
+      [
+        at.python,
+        at.app,
+        previous !== undefined ? "download-parakeet" : "download",
+      ],
+      {
+        env,
+        timeout: HOUR,
+      }
+    ),
+    () => {
+      if (total) {
+        report(downloadLineOf(bytesUnder(root, model), total));
+      }
+    }
+  );
+  if (downloaded.code !== 0) {
+    throw new Error(
+      "The speech download didn’t finish. Check your connection and try again."
+    );
+  }
+  const checked = await verifySpeechFiles(at, model, report, run);
+  if (!checked.ok) {
+    throw new Error(
+      `${checked.problem || "Life couldn’t verify the speech files or software."} Try again or choose another model.`
+    );
+  }
+}
+
+function collectSpeechFiles(
+  root: string,
+  model: string
+): (readonly [string, number])[] {
+  const files = Array.from(
+    new Bun.Glob("**/*").scanSync({ cwd: root, onlyFiles: true })
+  )
+    .filter(
+      (file) =>
+        !(file.includes("__pycache__") || file.includes(".cache")) &&
+        (!file.startsWith("parakeet-") || file.startsWith(`parakeet-${model}-`))
+    )
+    .map((file) => [file, statSync(join(root, file)).size] as const)
+    .filter(([, size]) => size > 0);
+  if (!files.some(([name]) => name.startsWith(`parakeet-${model}-`))) {
+    throw new Error("Life couldn’t find the speech files. Try again.");
+  }
+  return files;
+}
+
 // Privacy: on the local setup tap only, uv downloads Python from Astral and locked
 // packages from PyPI. The service downloads pinned files from Hugging Face and
 // GitHub. No recordings, account credentials or model traffic during inference.
@@ -239,15 +380,7 @@ export async function installSpeech(
   model: string,
   report: (step: string) => void,
   at = speechPaths(),
-  run: (
-    args: string[],
-    opts: { env: Record<string, string>; timeout: number }
-  ) => Promise<{
-    code: number;
-    stderr?: string;
-    stdout?: string;
-    timedOut?: boolean;
-  }> = exec,
+  run: SpeechRun = exec,
   space: () => { bavail: number; bsize: number } = () => statfsSync(at.home),
   stillLocal = () => settings().voice?.transcriber === "local"
 ) {
@@ -269,101 +402,23 @@ export async function installSpeech(
     }
     const saved = readJson<{ build?: string; model?: string }>(at.active);
     const damaged = saved?.build === at.build && saved?.model === model;
-    let checkProblem = "";
-    const check = async () => {
-      report("Checking speech files and software…");
-      const r = await run([at.python, at.app, "verify"], {
-        env: speechEnvironment(at, model, true),
-        timeout: CHECK_TIMEOUT,
-      });
-      try {
-        writeFileSync(
-          join(at.home, "check.log"),
-          `${iso(realTime())} exit ${r.code}${r.timedOut === true ? " (timed out)" : ""}\n${r.stdout ?? ""}${r.stderr ?? ""}`
-        );
-      } catch {
-        // A log that cannot be written never changes the test's answer.
-      }
-      checkProblem =
-        r.timedOut === true ? `The speech file check took too long.` : "";
-      return r.timedOut !== true && r.code === 0;
-    };
     const env = speechEnvironment(at, model, false);
     const root = env.MODEL_DIR;
     // A cached model must work even when offline or short on space.
-    const cached =
-      !damaged &&
-      existsSync(at.python) &&
-      existsSync(root) &&
-      readdirSync(root).some((name) => name.startsWith(`parakeet-${model}-`));
-    if (!(cached && (await check()))) {
-      const { bavail, bsize } = space();
-      if (bavail * bsize < 12 * 1024 ** 3) {
-        throw new Error("Free 12 GB on this PC and try again.");
-      }
-      if (!previous) {
-        report("Preparing local speech…");
-        const synced = await run(
-          [
-            at.uv,
-            "sync",
-            "--frozen",
-            "--no-dev",
-            "--python",
-            "3.12",
-            "--project",
-            at.project,
-          ],
-          { env, timeout: HOUR }
-        );
-        if (synced.code !== 0) {
-          throw new Error(
-            "Life couldn’t install the speech software. Check your connection and free space, then try again."
-          );
-        }
-      }
-      const total = DOWNLOAD_BYTES[model] ?? 0;
-      report(
-        total
-          ? downloadLineOf(bytesUnder(root, model), total)
-          : "Downloading speech models…"
+    const cached = isSpeechModelCached(at, root, model, damaged);
+    if (!(cached && (await verifySpeechFiles(at, model, report, run)).ok)) {
+      await syncAndDownloadSpeech(
+        at,
+        model,
+        previous,
+        env,
+        root,
+        report,
+        run,
+        space
       );
-      const downloaded = await ticking(
-        run([at.python, at.app, previous ? "download-parakeet" : "download"], {
-          env,
-          timeout: HOUR,
-        }),
-        () => {
-          if (total) {
-            report(downloadLineOf(bytesUnder(root, model), total));
-          }
-        }
-      );
-      if (downloaded.code !== 0) {
-        throw new Error(
-          "The speech download didn’t finish. Check your connection and try again."
-        );
-      }
-      if (!(await check())) {
-        throw new Error(
-          `${checkProblem || "Life couldn’t verify the speech files or software."} Try again or choose another model.`
-        );
-      }
     }
-    const files = Array.from(
-      new Bun.Glob("**/*").scanSync({ cwd: root, onlyFiles: true })
-    )
-      .filter(
-        (file) =>
-          !(file.includes("__pycache__") || file.includes(".cache")) &&
-          (!file.startsWith("parakeet-") ||
-            file.startsWith(`parakeet-${model}-`))
-      )
-      .map((file) => [file, statSync(join(root, file)).size] as const)
-      .filter(([, size]) => size > 0);
-    if (!files.some(([name]) => name.startsWith(`parakeet-${model}-`))) {
-      throw new Error("Life couldn’t find the speech files. Try again.");
-    }
+    const files = collectSpeechFiles(root, model);
     if (!stillLocal()) {
       throw new Error("Local transcription is no longer selected.");
     }

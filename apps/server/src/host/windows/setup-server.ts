@@ -193,6 +193,43 @@ const isSetupSetting = ([
   value !== "" &&
   flag === "--setup";
 
+const isWebAddressCommand = (rest: readonly string[]): boolean => {
+  const [op, name] = rest;
+  return (
+    (rest.length === 1 && (op === "status" || op === "pick")) ||
+    (rest.length === 2 &&
+      (op === "pick" || op === "check" || op === "change") &&
+      AddressLabel.safeParse(name).success)
+  );
+};
+
+const isSpeechJobCommand = (
+  command: string,
+  rest: readonly string[]
+): boolean =>
+  (command === "cancel-speech" || command === "retry-speech") &&
+  rest.length === 1 &&
+  typeof rest[0] === "string" &&
+  /^[a-f0-9-]{36}$/.test(rest[0]);
+
+const isSetupLanguagesCommand = (
+  rest: readonly string[],
+  bundled: () => boolean
+): boolean => {
+  if (
+    rest.length !== 2 ||
+    !(rest[1] === "mai" || (rest[1] === "local" && bundled()))
+  ) {
+    return false;
+  }
+  try {
+    parseSetupLanguages(rest[0] ?? "");
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Whether `args` is one of setup's commands, matched exactly: the page runs these and nothing else (`POST /run` refuses
  * the rest). One function, so the list has one home and one test.
@@ -203,42 +240,22 @@ export function isSetupCommand(
 ): boolean {
   const [command = "", ...rest] = args;
   if (command === "web-address") {
-    const [op, name] = rest;
-    return (
-      (rest.length === 1 && (op === "status" || op === "pick")) ||
-      (rest.length === 2 &&
-        (op === "pick" || op === "check" || op === "change") &&
-        AddressLabel.safeParse(name).success)
-    );
+    return isWebAddressCommand(rest);
   }
-  const words = args.join(" ");
   if (
-    WHOLE_COMMANDS.has(words) ||
+    WHOLE_COMMANDS.has(args.join(" ")) ||
     (rest.length === 0 && NO_ARGUMENT_COMMANDS.has(command))
   ) {
     return true;
   }
-  if (command === "cancel-speech" || command === "retry-speech") {
-    return (
-      rest.length === 1 &&
-      typeof rest[0] === "string" &&
-      /^[a-f0-9-]{36}$/.test(rest[0])
-    );
+  if (isSpeechJobCommand(command, rest)) {
+    return true;
   }
   if (command === "install-speech") {
     return rest.length === 1 && isSpeechModel(rest[0]) && bundled();
   }
-  if (
-    command === "setup-languages" &&
-    rest.length === 2 &&
-    (rest[1] === "mai" || (rest[1] === "local" && bundled()))
-  ) {
-    try {
-      parseSetupLanguages(rest[0] ?? "");
-      return true;
-    } catch {
-      return false;
-    }
+  if (command === "setup-languages") {
+    return isSetupLanguagesCommand(rest, bundled);
   }
   if (command === "init") {
     return isInit(rest);

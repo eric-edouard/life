@@ -118,32 +118,45 @@ export function whatsappLive(
       syncStopped = wasSyncing;
     }
   }
+  function handleReady(child: Peer) {
+    if (peer && peer !== child) {
+      stale.add(peer);
+    }
+    stale.delete(child);
+    peer = child;
+    if (!on()) {
+      if (lostLink) {
+        clearLostChoice();
+        stop("idle");
+      } else if (mode !== "pause" && mode !== "unlink") {
+        writeJson(file, "paused");
+        stop("paused");
+      } else {
+        send();
+      }
+      return;
+    }
+    send();
+    if (mode === "sync") {
+      arm("sync");
+    }
+  }
+  function handleError(reason: unknown) {
+    if (mode === "sync") {
+      clearTimeout(timer);
+      state = "retrying";
+    } else if (mode === "link" && reason === "already-linked") {
+      start("sync");
+    } else {
+      stop(mode === "unlink" ? "unlink-failed" : "failed");
+    }
+  }
   function handle(value: unknown, child: Peer) {
     if (!isObject(value)) {
       return;
     }
     if (value.type === "ready") {
-      if (peer && peer !== child) {
-        stale.add(peer);
-      }
-      stale.delete(child);
-      peer = child;
-      if (!on()) {
-        if (lostLink) {
-          clearLostChoice();
-          stop("idle");
-        } else if (mode !== "pause" && mode !== "unlink") {
-          writeJson(file, "paused");
-          stop("paused");
-        } else {
-          send();
-        }
-      } else {
-        send();
-        if (mode === "sync") {
-          arm("sync");
-        }
-      }
+      handleReady(child);
       return;
     }
     if (child !== peer || value.id !== id || mode === "pause") {
@@ -171,14 +184,7 @@ export function whatsappLive(
       stop(mode === "unlink" ? "idle" : "failed");
       lostLink = lost;
     } else if (value.type === "error") {
-      if (mode === "sync") {
-        clearTimeout(timer);
-        state = "retrying";
-      } else if (mode === "link" && value.reason === "already-linked") {
-        start("sync");
-      } else {
-        stop(mode === "unlink" ? "unlink-failed" : "failed");
-      }
+      handleError(value.reason);
     }
   }
   return {

@@ -412,6 +412,82 @@ export function updateLoopOf(
     active.prompt = ++promptSeq;
     onChange?.();
   }
+  function takePhoneOfferDecision(
+    active: ActiveOffer,
+    target: string
+  ): boolean {
+    if (!phone) {
+      return false;
+    }
+    if (active.offerId === undefined && phone.eligible(active.asset)) {
+      active.offerId = crypto.randomUUID();
+    }
+    const id = active.offerId;
+    if (id === undefined) {
+      return false;
+    }
+    const decision = phone.take(id);
+    if (!decision) {
+      return false;
+    }
+    active.offerId = undefined;
+    if (decision === "later") {
+      later(target);
+    }
+    if (decision === "update" && enabled() && phone.eligible(active.asset)) {
+      active.remote = true;
+      void accept(target);
+    }
+    heartbeat();
+    return true;
+  }
+
+  function publishActiveOffer(
+    active: ActiveOffer,
+    requested: boolean,
+    result: ReturnType<NonNullable<typeof phone>["result"]>
+  ) {
+    if (!phone) {
+      return;
+    }
+    const target = active.asset.Version;
+    const details = { target, notes: active.notes };
+    if (active.state !== "available") {
+      if (requested && active.state === "error") {
+        reopen(active);
+      }
+      phone.publish({
+        ...details,
+        phase: {
+          error: "failed",
+          waiting_idle: "waiting",
+          downloading: "downloading",
+        }[active.state],
+      });
+      return;
+    }
+    if (result?.target === target) {
+      active.offerId = undefined;
+      if (requested) {
+        reopen(active);
+      }
+      phone.publish(result);
+      return;
+    }
+    if (takePhoneOfferDecision(active, target)) {
+      return;
+    }
+    if (requested) {
+      reopen(active);
+    }
+    phone.publish({
+      ...details,
+      phase: active.offerId === undefined ? "desktop" : "available",
+      offerId: active.offerId,
+      deferred: active.deferred,
+    });
+  }
+
   function heartbeat() {
     if (!phone) {
       return;
@@ -441,63 +517,7 @@ export function updateLoopOf(
         phone.publish(result ?? { phase: "current" });
         return;
       }
-      const active = offer;
-      const target = active.asset.Version;
-      const details = { target, notes: active.notes };
-      if (active.state !== "available") {
-        if (requested && active.state === "error") {
-          reopen(active);
-        }
-        phone.publish({
-          ...details,
-          phase: {
-            error: "failed",
-            waiting_idle: "waiting",
-            downloading: "downloading",
-          }[active.state],
-        });
-        return;
-      }
-      if (result?.target === target) {
-        active.offerId = undefined;
-        if (requested) {
-          reopen(active);
-        }
-        phone.publish(result);
-        return;
-      }
-      if (active.offerId === undefined && phone.eligible(active.asset)) {
-        active.offerId = crypto.randomUUID();
-      }
-      const id = active.offerId;
-      if (id !== undefined) {
-        const decision = phone.take(id);
-        if (decision) {
-          active.offerId = undefined;
-          if (decision === "later") {
-            later(target);
-          }
-          if (
-            decision === "update" &&
-            enabled() &&
-            phone.eligible(active.asset)
-          ) {
-            active.remote = true;
-            void accept(target);
-          }
-          heartbeat();
-          return;
-        }
-      }
-      if (requested) {
-        reopen(active);
-      }
-      phone.publish({
-        ...details,
-        phase: id === undefined ? "desktop" : "available",
-        offerId: id,
-        deferred: active.deferred,
-      });
+      publishActiveOffer(offer, requested, result);
     } catch (error) {
       if (offer) {
         offer.offerId = undefined;
@@ -569,6 +589,74 @@ export function updateLoopOf(
     offer !== undefined &&
     (offer.state === "downloading" || offer.state === "waiting_idle");
 
+  const isSameVersionChanged = (
+    existing: ActiveOffer,
+    asset: ActiveOffer["asset"],
+    notes: string | undefined,
+    shouldRemind: boolean
+  ): boolean =>
+    existing.asset.RollbackShape !== asset.RollbackShape ||
+    shouldRemind ||
+    existing.notes !== notes ||
+    existing.asset.SHA256 !== asset.SHA256 ||
+    existing.asset.Size !== asset.Size ||
+    existing.asset.FileName !== asset.FileName;
+
+  const applyCheckedAsset = (asset: ActiveOffer["asset"] | undefined) => {
+    const result = phone?.result();
+    if (
+      !enabled() ||
+      asset === undefined ||
+      result?.phase === "checking" ||
+      result?.phase === "manual"
+    ) {
+      withdraw();
+      return;
+    }
+    // Suppress repeated phone and desktop prompts after recovery. Keep a deliberate tray retry,
+    // which still has to pass the same verification and recovery checks.
+    const suppress = result?.target === asset.Version;
+    const notes = releaseNotesOf(asset.ReleaseNotes);
+    if (
+      offer === undefined ||
+      isNewerVersion(asset.Version, offer.asset.Version)
+    ) {
+      promptSeq += 1;
+      offer = {
+        asset,
+        deferred: suppress && !showOnLookup,
+        notes,
+        prompt: promptSeq,
+        state: "available",
+      };
+      onChange?.();
+      return;
+    }
+    if (asset.Version !== offer.asset.Version) {
+      withdraw();
+      return;
+    }
+    const shouldRemind =
+      (!suppress && offer.deferred) || offer.state === "error";
+    const changed = isSameVersionChanged(offer, asset, notes, shouldRemind);
+    if (changed) {
+      promptSeq += 1;
+    }
+    offer = {
+      ...offer,
+      asset,
+      deferred: suppress,
+      error: shouldRemind ? undefined : offer.error,
+      notes,
+      prompt: promptSeq,
+      offerId: changed ? undefined : offer.offerId,
+      state: "available",
+    };
+    if (changed) {
+      onChange?.();
+    }
+  };
+
   /** Checks the feed: deduplicated while in flight; reminds deferred/errored offers or supersedes with a newer release. */
   const look = (): Promise<void> => {
     if (isBusyOffer()) {
@@ -577,69 +665,8 @@ export function updateLoopOf(
     checking ??= (async () => {
       try {
         const asset = await machine.check();
-        if (isBusyOffer()) {
-          return;
-        }
-        const result = phone?.result();
-        if (
-          !enabled() ||
-          asset === undefined ||
-          result?.phase === "checking" ||
-          result?.phase === "manual"
-        ) {
-          if (offer !== undefined) {
-            offer = undefined;
-            onChange?.();
-          }
-          return;
-        }
-        // Suppress repeated phone and desktop prompts after recovery. Keep a deliberate tray retry,
-        // which still has to pass the same verification and recovery checks.
-        const suppress = result?.target === asset.Version;
-        const notes = releaseNotesOf(asset.ReleaseNotes);
-        if (
-          offer === undefined ||
-          isNewerVersion(asset.Version, offer.asset.Version)
-        ) {
-          promptSeq += 1;
-          offer = {
-            asset,
-            deferred: suppress && !showOnLookup,
-            notes,
-            prompt: promptSeq,
-            state: "available",
-          };
-          onChange?.();
-          return;
-        }
-        if (asset.Version !== offer.asset.Version) {
-          withdraw();
-          return;
-        }
-        const shouldRemind =
-          (!suppress && offer.deferred) || offer.state === "error";
-        const changed =
-          offer.asset.RollbackShape !== asset.RollbackShape ||
-          shouldRemind ||
-          offer.notes !== notes ||
-          offer.asset.SHA256 !== asset.SHA256 ||
-          offer.asset.Size !== asset.Size ||
-          offer.asset.FileName !== asset.FileName;
-        if (changed) {
-          promptSeq += 1;
-        }
-        offer = {
-          ...offer,
-          asset,
-          deferred: suppress,
-          error: shouldRemind ? undefined : offer.error,
-          notes,
-          prompt: promptSeq,
-          offerId: changed ? undefined : offer.offerId,
-          state: "available",
-        };
-        if (changed) {
-          onChange?.();
+        if (!isBusyOffer()) {
+          applyCheckedAsset(asset);
         }
       } catch (error) {
         onError?.(error);
