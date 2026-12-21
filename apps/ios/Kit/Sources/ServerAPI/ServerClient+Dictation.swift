@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// Why a field's dictation brought no words: `notReached`, nothing reached the server's paid step (the route itself said
 /// `identity_busy`, or the request never left the phone), or its answer was lost on the way (a timeout, a dropped
@@ -33,6 +34,20 @@ extension ServerClient {
         struct Words: Decodable { var text: String }
         return try decode(Words.self, try await send(try dictationRequest(target, isPreview: isPreview), body: ogg))
             .text
+    }
+
+    /// A "Hey Life" ask's live words: the pendant's Ogg Opus from `from` to `to`, previewed by the paired computer's
+    /// local Parakeet. A 503 (`held`: it may be his dictation to the Mac; `transcription_off`) brings no words.
+    public func heyLifeWords(_ ogg: Data, from: Date, to: Date) async throws -> String {
+        struct Words: Decodable { var text: String }
+        var request = try request("dictation/hey-life", method: "POST")
+        request.url?.append(queryItems: [
+            URLQueryItem(name: "from", value: from.formatted(.wire)),
+            URLQueryItem(name: "to", value: to.formatted(.wire)),
+        ])
+        request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 30
+        return try decode(Words.self, try await send(request, body: ogg)).text
     }
 
     /// Its request. The server may wait 60 s for a transcription slot, then hear up to 10 minutes of audio: the phone waits

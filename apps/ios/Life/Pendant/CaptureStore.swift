@@ -438,7 +438,10 @@ final class CaptureStore {
         let coordinator = DrainCoordinator(
             transport: transport, sink: store, configuration: CaptureConfiguration(ackPolicy: .acknowledge),
             event: appEvent,
-            onLiveAudioPage: { [heyLifeShadow] page in heyLifeShadow.observe(page) })
+            onLiveAudioPage: { [heyLifeShadow, heyLifeLiveWords] page in
+                heyLifeShadow.observe(page)
+                heyLifeLiveWords.observe(page)
+            })
         self.transport = transport
         self.sourceStore = store
         self.coordinator = coordinator
@@ -472,6 +475,7 @@ final class CaptureStore {
     /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`HeyLifeAsks.interrupted`).
     @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
     @ObservationIgnored let heyLifeShadow = HeyLifeShadowDetector()
+    @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords()
     @ObservationIgnored private var serverClient: (@Sendable () -> ServerClient?)?
 
     private func receive(_ new: CaptureStatus, persistKnownDevice: Bool) {

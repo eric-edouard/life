@@ -136,6 +136,10 @@ the app his own "Hey Life…" bubble says it inside, under his words, until Life
 or a reason with its pill; never on Life's side, which shows only Life's work), and the toast away from the thread (a
 reason at reading weight, its action as the bubble's pill) draws the same words and mark (`HeyLifePresentation`,
 `HeyLifeMark`).
+While it listens and until Life's entry has his words, his words so far show too: in the thread as the words of his own bubble,
+and as the last two lines on the Lock Screen. The paired computer previews them about once a second from the pendant
+(`POST /dictation/hey-life`, local Parakeet), held while he may be dictating to his Mac; they stay on the phone, never
+in a push. With no computer's speech service (Windows) only the states show.
 
 ### iPhone updates
 

@@ -85,6 +85,16 @@ public struct HeyLifeAsks: Equatable, Sendable {
         asks[asks.count - 1] = last
     }
 
+    /// His words so far in the ask `ask`, as the paired computer previewed them: kept only while it has no entry or
+    /// end (the entry then shows his real words). Empty words change nothing.
+    public mutating func heard(words: String, ask: UUID) {
+        let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, let index = asks.firstIndex(where: { $0.id == ask }),
+            asks[index].phase == .listening || asks[index].phase == .transcribing
+        else { return }
+        asks[index].words = words
+    }
+
     /// What carried his words stopped while the newest ask still listened (the pendant's link, live listening): what
     /// he said after it reaches Life only once the pendant syncs. Once listening is over his words are already on
     /// the phone, so a later stop changes nothing.

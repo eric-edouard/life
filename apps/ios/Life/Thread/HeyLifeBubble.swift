@@ -10,6 +10,8 @@ struct HeyLifeBubble: View {
 
     var body: some View {
         // Never `.waiting`: its "Waiting for a connection" is a typed ask's, and the status inside says where this is.
-        ThreadTurnQuestion(words: "Hey Life…", heyLife: HeyLifePresentation(ask))
+        let shown = HeyLifePresentation(ask)
+        // His words so far once the computer previews them (`HeyLifePresentation.words`).
+        ThreadTurnQuestion(words: shown.words ?? "Hey Life…", heyLife: shown)
     }
 }

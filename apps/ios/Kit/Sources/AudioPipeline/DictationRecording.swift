@@ -142,6 +142,11 @@ public final class DictationRecording {
         return data
     }
 
+    /// The pendant's own Opus packets (16 kHz mono, 20 ms each) as one Ogg Opus stream, unencoded again; nil for none.
+    public static func oggOpus(pendantPackets packets: [Data]) throws -> Data? {
+        try muxPackets(packets, preSkip: 0)
+    }
+
     private static func muxPackets(_ packets: [Data], preSkip: Int) throws -> Data? {
         let count = packets.count * PendantAudio.samplesPerPacket - preSkip
         guard count > 0 else { return nil }

@@ -296,14 +296,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// The newest "Hey Life" ask moved: outside Life it follows, and the pendant's level is heard only while it listens.
+    /// The newest "Hey Life" ask moved: outside Life it follows, and the pendant's level and his live words are heard only
+    /// while it listens.
     private func heyLifeChanged(_ ask: HeyLifeState?) {
         heyLifeOutside.follow(ask)
+        let thread = life.thread
+        capture.heyLifeLiveWords.follow(ask, client: { [sync] in sync.client }) { words, ask in
+            thread.heardWords(words, ask: ask)
+        }
         guard ask?.phase == .listening else {
             capture.heyLifeShadow.setOnLevel(nil)
             return
         }
-        let thread = life.thread
         let heard: @Sendable (Double, Date) -> Void = { level, at in
             Task { @MainActor in thread.heardLevel(level, at: at) }
         }

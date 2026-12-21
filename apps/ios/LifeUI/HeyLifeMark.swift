@@ -136,7 +136,7 @@ public struct HeyLifeLockScreen: View {
     }
 }
 
-/// The state's line and what follows it: a reason in full (the owner: "show anyways, human readable, extensive"),
+/// The state's line, his live words while no entry has them, and what follows: a reason in full (the owner: "show anyways, human readable, extensive"),
 /// the answer's first line, Life's latest step, or "You can keep talking." only while that is true. No action: the
 /// whole activity is one link (`HeyLifePresentation.link`), so nothing here looks tappable on its own. The thread's
 /// type: a state strong, a reason at reading weight.
@@ -152,6 +152,15 @@ public struct HeyLifeWords: View {
                 .foregroundStyle(Palette.fg)
                 .lineLimit(shown.glyph == .ended ? 4 : 2)
                 .contentTransition(.opacity)
+            if let words = shown.words {
+                // His newest words: the last two lines, older ones cut at the head.
+                Text(words)
+                    .font(.threadCaption)
+                    .foregroundStyle(Palette.fg)
+                    .lineLimit(2)
+                    .truncationMode(.head)
+                    .contentTransition(.opacity)
+            }
             if let subline = shown.subline {
                 Text(subline)
                     .font(.threadCaption)

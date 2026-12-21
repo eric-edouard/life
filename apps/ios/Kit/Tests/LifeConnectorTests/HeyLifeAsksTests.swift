@@ -249,3 +249,27 @@ private func entry(
     #expect(shown(.ended(.pendantDropped)).3 == .openPendant)
     #expect(shown(.ended(.transcriptionOff)).3 == .turnOnTranscription)
 }
+
+// MARK: Live words
+
+@Test func liveWordsShowOnlyUntilLifesEntryHasHisRealWords() throws {
+    var asks = HeyLifeAsks()
+    asks.heard(wake(0), joinGap: 15)
+    let ask = try #require(asks.shown?.id)
+    asks.heard(words: "  Book a table ", ask: ask)
+    #expect(asks.shown?.words == "Book a table")
+    #expect(HeyLifePresentation(try #require(asks.shown)).words == "Book a table")
+    // Blank words and another ask's words change nothing.
+    asks.heard(words: " ", ask: ask)
+    asks.heard(words: "Other", ask: UUID())
+    #expect(asks.shown?.words == "Book a table")
+    asks.advance(to: t0.addingTimeInterval(16))
+    asks.heard(words: "Book a table for two", ask: ask)
+    #expect(asks.shown?.words == "Book a table for two")
+    #expect(HeyLifePresentation(try #require(asks.shown)).words == "Book a table for two")
+    // Once Life's entry has his words, a late preview is not his ask any more.
+    asks.received([try entry(7, at: 20, wakeStart: 0)])
+    asks.heard(words: "Book a table for two at eight", ask: ask)
+    #expect(asks.shown?.words == "Book a table for two")
+    #expect(HeyLifePresentation(try #require(asks.shown)).words == nil)
+}

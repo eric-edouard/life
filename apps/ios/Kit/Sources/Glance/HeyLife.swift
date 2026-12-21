@@ -55,6 +55,9 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// The words he asked, once Life has them: the Mac pushes them with "Life is answering" (the owner's ruling of
     /// 21 Dec 2026), and its line shows them until a step replaces them.
     public var asked: String?
+    /// His words so far, as the paired computer previews them while he speaks: shown only until Life's entry has his
+    /// real words. Phone-local: never on a wire or in a push.
+    public var words: String?
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
@@ -62,7 +65,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
 
     public init(
         id: UUID? = nil, wakes: [Wake], phase: Phase = .listening, joinsUntil: Date, level: Double? = nil,
-        asked: String? = nil
+        asked: String? = nil, words: String? = nil
     ) {
         self.id = id ?? wakes.first.map { Self.id(wakeStart: $0.start) } ?? UUID()
         self.wakes = wakes
@@ -70,6 +73,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
         self.joinsUntil = joinsUntil
         self.level = level
         self.asked = asked
+        self.words = words
     }
 
     /// One id per ask, the same from the phone and the Mac (`@life/push-relay/apns-request` `activityIdOf`): a UUID
@@ -257,6 +261,8 @@ public struct HeyLifePresentation: Hashable, Sendable {
     public let word: String
     /// The live level the mark's bars draw while listening; nil otherwise.
     public let level: Double?
+    /// His words so far while no entry has them (listening, transcribing); nil otherwise.
+    public let words: String?
     /// Where a tap on any surface opens Life (`life://open?screen=`, `LinkAction`): his ask's entry once Life has one,
     /// else the action's screen, else the thread.
     public let link: URL
@@ -292,6 +298,7 @@ public struct HeyLifePresentation: Hashable, Sendable {
             entry = nil
         }
         level = glyph == .listening ? state.level : nil
+        words = state.isBeforeEntry ? state.words : nil
         link = Self.link(entry: entry, action: action)
     }
 
