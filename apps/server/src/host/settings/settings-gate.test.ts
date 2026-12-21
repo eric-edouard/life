@@ -1042,8 +1042,8 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
   });
   const noSteps = () => Promise.resolve(new Map<string, MacStepStatus>());
   try {
-    await readSettingsView({ section: "host" }, noSteps);
-    await readSettingsView({ section: "host" }, noSteps);
+    await readSettingsView({ section: "host" }, noSteps, false);
+    await readSettingsView({ section: "host" }, noSteps, false);
     expect(probe).toHaveBeenCalledTimes(1);
     expect(unlockProbe).toHaveBeenCalledTimes(2);
 
@@ -1052,7 +1052,7 @@ test("readSettingsView caches hostPower probes briefly, keeps unlock fresh, and 
       "set ask days",
       "typed"
     );
-    await readSettingsView({ section: "host" }, noSteps);
+    await readSettingsView({ section: "host" }, noSteps, false);
     expect(probe).toHaveBeenCalledTimes(2);
     expect(unlockProbe).toHaveBeenCalledTimes(3);
   } finally {

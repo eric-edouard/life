@@ -2947,7 +2947,7 @@
       "default": true,
       "info": {
         "default": "On, chosen during setup, because Life works best as an always-on host.",
-        "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10% or it gets too hot, and comes back once it's charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
+        "effect": "When on, your computer acts like a small server: the screen still turns off, but the computer never sleeps. It sleeps again on its own when the battery drops to 10%, and on a Mac if it gets too hot, then comes back once charging or cool. A laptop running with its lid closed in a bag can get hot. When off, your computer sleeps as usual and Life pauses until it wakes.",
         "note": "On a Mac, this needs your password once, on the Mac.",
         "title": "Never sleep",
         "what": "Keeps your computer awake all the time, even with its lid closed, so your phone and your agents always reach Life."

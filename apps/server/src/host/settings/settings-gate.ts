@@ -9,7 +9,6 @@ import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock, SECOND } from "../../core/clock";
 import { gogJson } from "../../core/gog";
 import { isOn, off } from "../../core/outputs";
-import { isMac } from "../../core/platform";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import {
@@ -388,7 +387,7 @@ const readDefaultHost = async (windows: boolean, scopeKey: string) => ({
     readHostPower(hostPlatformFor(windows).power)
   ),
   // Unlock state changes outside changeSettingOf (iPhone sends key), so never cache it.
-  ...(isMac && !windows ? { hostUnlock: await readUnlock() } : {}),
+  ...(!windows ? { hostUnlock: await readUnlock() } : {}),
 });
 
 /** The one writer of a setting (see `changeSetting`), also saying of each whether its value moved. */
