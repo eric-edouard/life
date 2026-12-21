@@ -50,7 +50,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    the wake's job first, then the oldest pending presses' jobs). The wake's job does not wait for a block
    already at the speech service: it takes one extra local slot (`drainPool`) and goes with
    `X-Priority: interactive`, so the background block yields to it between model steps, on the same loaded
-   models. Dictation still goes first: the wake's block yields to `/dictate` the same way. A press's words stay on local transcription.
+   models. Dictation still goes first: the wake's block yields to `/dictate` the same way. A wake's job that was not sent after all (MAI or the speech service busy) goes again after 5 s the first time; any other requeue waits a minute. A press's words stay on local transcription.
    The transcription mode and its permissions stay the same. The local speaker check uses the
    speech helper's interactive queue. Later clean samples in the same conversation trigger another
    match of the latest marked job using the existing recognition rules.

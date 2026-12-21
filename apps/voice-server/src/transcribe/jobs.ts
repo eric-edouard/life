@@ -47,7 +47,13 @@ import {
   reconcile,
   SPEECH_CUT_OFF_MS,
 } from "./job-results";
-import { back, fail, onSpeechError } from "./job-sends";
+import {
+  back,
+  fail,
+  onSpeechError,
+  retryMsOf,
+  WAKE_RETRY_MS,
+} from "./job-sends";
 import { submit } from "./mai";
 import { priceAdmission } from "./mai-pricing";
 import type { Priority } from "./mai-slots";
@@ -128,6 +134,8 @@ interface Worker {
   sending: (job: Job) => void;
   paidComposerSend: ReturnType<typeof paidComposerSendOf>;
   paidSend: ReturnType<typeof paidSendOf>;
+  // Runs the worker again in `ms`, for a requeue due before the next poke would come.
+  pokeIn: (ms: number) => void;
   slots: Slots;
   // Its vouched mark: the live socket's view first, else the stored row.
   vouched: () => Date;
@@ -296,7 +304,8 @@ async function toMai(
   onEntered?.();
   const outcome = await sending;
   if ("unsent" in outcome && job.state === "submitted") {
-    back(w.db, job, `not sent to MAI: ${outcome.unsent}`);
+    const error = `not sent to MAI: ${outcome.unsent}`;
+    back(w.db, job, error, error, wakeRetryOf(w, job));
   }
 }
 
@@ -314,6 +323,21 @@ async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
   return outcome;
 }
 
+// When a job holding the wake goes again (`retryMsOf`; `hear` passes its launch's `isWake`). Its quick
+// retry wakes the worker then, just after it is due, never left to the next poke (up to the 5-minute tick).
+const wakeRetryOf = (
+  w: Worker,
+  job: Job,
+  isWake = coversWake(job, w.mark())
+) => {
+  const retryMs = retryMsOf(job, isWake);
+  if (retryMs === WAKE_RETRY_MS) {
+    w.pokeIn(retryMs + RETRY_POKE_MARGIN_MS);
+  }
+  return retryMs;
+};
+const RETRY_POKE_MARGIN_MS = 50;
+
 // A block through the speech service: its words, and MAI's only for identified nonlocal turns >= 1 s
 // in `hybrid` mode, cut from the block's own audio and sent once synchronously. Never promotes to
 // whole cloud and never falls back to cloud when the speech service fails.
@@ -329,7 +353,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
     isWake ? "interactive" : "ordinary"
   );
   if ("error" in said) {
-    const outcome = onSpeechError(db, job, said);
+    const outcome = onSpeechError(db, job, said, wakeRetryOf(w, job, isWake));
     if (outcome === "failed") {
       record(db, "speech.local_failed", { error: said.error, job: job.id });
     }
@@ -401,7 +425,13 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
       settle: (outcome) => {
         if (outcome.kind === "later") {
           onSend(db, sent, { maybeBilled: false, transcriber: "speech" });
-          back(db, sent, outcome.error);
+          back(
+            db,
+            sent,
+            outcome.error,
+            outcome.error,
+            wakeRetryOf(w, sent, isWake)
+          );
           return;
         }
         complete(db, { jobId: job.id }, outcome.transcript, w.completed, {
@@ -413,7 +443,8 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
     }
   );
   if (routed.kind === "unsent") {
-    back(db, job, `not sent to MAI: ${routed.error}`);
+    const error = `not sent to MAI: ${routed.error}`;
+    back(db, job, error, error, wakeRetryOf(w, job, isWake));
   }
 }
 
@@ -540,6 +571,8 @@ export function jobWorker(
     after: SubmittedPosition | null;
   } = { after: null };
   let wake: ReturnType<typeof setTimeout> | undefined;
+  // A wake job's quick retries (`pokeIn`), cleared at `stop`.
+  const retries = new Set<ReturnType<typeof setTimeout>>();
   // One live Pendant. Losing this hint on restart or to a later wake leaves the normal transcript path.
   let mark: WakeMark | undefined;
   // Set once by services.ts, like `onCompleted`: the Hey Life Live Activity's transcribing push.
@@ -580,6 +613,14 @@ export function jobWorker(
       if (held && coversWake(job, held)) {
         onWakeSending(held);
       }
+    },
+    pokeIn: (ms) => {
+      const at = setTimeout(() => {
+        retries.delete(at);
+        poke();
+      }, ms);
+      at.unref();
+      retries.add(at);
     },
     slots,
     vouched: () => mac.vouchedThrough(),
@@ -679,7 +720,12 @@ export function jobWorker(
     poke,
     stop() {
       stopped = true;
-      return work.idle().then(() => clearTimeout(wake));
+      return work.idle().then(() => {
+        clearTimeout(wake);
+        for (const at of retries) {
+          clearTimeout(at);
+        }
+      });
     },
     // Every 5 minutes: what reconcile settles, then whatever can go.
     tick: async () => {

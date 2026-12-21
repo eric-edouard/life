@@ -7,13 +7,20 @@ import type { Db } from "@voice/db";
 import type { Send } from "../store/index";
 import { changeUnbilledSend, onSend } from "../store/index";
 
-const BUSY_RETRY_MINUTES = 1;
+const BUSY_RETRY_MS = 60_000;
+// A job holding his wake is his ask waiting: its first requeue goes again after seconds, a later one
+// after the minute, so a provider that stays busy is never asked every few seconds (`retryMsOf`).
+export const WAKE_RETRY_MS = 5000;
+export const retryMsOf = (job: { error: string | null }, isWake: boolean) =>
+  isWake && job.error === null ? WAKE_RETRY_MS : BUSY_RETRY_MS;
+
 // Not sent after all (provider busy, the audio store unreachable): queued again, not an attempt.
 export const back = (
   db: Db,
   send: Send,
   error: string | null,
-  billedError = error
+  billedError = error,
+  retryMs = BUSY_RETRY_MS
 ) =>
   changeUnbilledSend(
     db,
@@ -21,7 +28,7 @@ export const back = (
     {
       error,
       lastAttemptAt: clock(),
-      nextAttemptAt: new Date(clock().getTime() + BUSY_RETRY_MINUTES * 60_000),
+      nextAttemptAt: new Date(clock().getTime() + retryMs),
       requestSentAt: null,
       state: "queued",
     },
@@ -77,10 +84,12 @@ export function onSpeechError(
   send: Send,
   said:
     | { error: "identity_busy" }
-    | { error: "identity_unavailable" | "invalid_audio"; message: string }
+    | { error: "identity_unavailable" | "invalid_audio"; message: string },
+  retryMs?: number
 ): "failed" | "queued" {
   if (said.error === "identity_busy") {
-    return back(db, send, "the speech service is busy") === "failed"
+    const error = "the speech service is busy";
+    return back(db, send, error, error, retryMs) === "failed"
       ? "failed"
       : "queued";
   }

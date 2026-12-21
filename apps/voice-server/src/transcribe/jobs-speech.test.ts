@@ -1,6 +1,6 @@
 // The job worker with the speech service (jobs.ts `hear`): what it keeps, what it routes to MAI,
 // its failures, and authorized release of legacy unsent credit waits.
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, spyOn, test } from "bun:test";
 
 import {
   events,
@@ -504,6 +504,50 @@ test("a marked block keeps its interactive priority when a later mark replaces t
   };
   await worker.work();
   expect(speech.priorities).toEqual(["interactive"]);
+});
+
+test("MAI busy on a routed turn: the wake's job goes again after 5 s once, then after the minute; others after the minute", async () => {
+  const app = appWith(withHybrid);
+  setSwitches(env.db, { heyLife: true, transcriber: "hybrid" });
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "1", "th")],
+    words: [said(1, "local")],
+  };
+  fake.respond = () => new Response("busy", { status: 429 });
+  // Stamped together by the requeue, so no wall clock under load moves it.
+  const retryIn = (id: string) => {
+    const job = jobRow(id);
+    return (
+      (job.nextAttemptAt?.getTime() ?? 0) - (job.lastAttemptAt?.getTime() ?? 0)
+    );
+  };
+  const timers = spyOn(globalThis, "setTimeout");
+  onTestFinished(() => timers.mockRestore());
+  const quickPokes = () =>
+    timers.mock.calls.filter(([, ms]) => ms === 5050).length;
+
+  const other = await admitFragment(app, speechAudio(5), 1);
+  await app.s.worker.work();
+  expect(jobRow(other).state).toBe("queued");
+  expect(retryIn(other)).toBeGreaterThanOrEqual(60_000);
+  expect(quickPokes()).toBe(0);
+
+  const wake = await admitFragment(app, speechAudio(5, 1), 11);
+  const at = jobRow(wake).captureStart?.getTime() ?? 0;
+  app.s.worker.markWake({ end: at + 1700, sourceId: SOURCE, start: at + 1000 });
+  await app.s.worker.work();
+  expect(jobRow(wake).state).toBe("queued");
+  expect(retryIn(wake)).toBeGreaterThanOrEqual(5000);
+  expect(retryIn(wake)).toBeLessThan(6000);
+  // The worker wakes itself just after it is due, not at the next poke.
+  expect(quickPokes()).toBe(1);
+  // Still busy on the second try: the minute, so a busy provider is not asked every 5 s.
+  due(wake);
+  await app.s.worker.work();
+  expect(retryIn(wake)).toBeGreaterThanOrEqual(60_000);
+  expect(quickPokes()).toBe(1);
 });
 
 // One 5 s block heard locally ("Before" at 1 s, "Local" at 3 s), marked 2 s in: its wake clip is [2, 5].
