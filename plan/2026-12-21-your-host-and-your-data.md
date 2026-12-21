@@ -85,11 +85,67 @@ The server already computes per-source `holds` and `backfill` (`read_integration
 nothing. Show each source: state, what it holds, since when. On/off history is cut until he asks: the state word and
 "since 2014" already answer what Life holds (PR #4288 review).
 
-## Part 3: Hide a source from memory (after Part 2)
+## Part 3: Hide a source from memory (D02)
 
-New source-wide scope in `deleteFromMemory` (`{ source }`), same preview-then-digest door, one `deleted` correction
-applied at read, reversible by withdrawing that correction. Raw archive, imports and voice index untouched. Needs its own
-plan section with the memory rules (`.claude/rules/memory.md`) before build.
+His words (21 Dec 2026): "wipe = hide it from memory everywhere, keep the raw archive, reversible".
+
+### What exists (traced 21 Dec)
+
+- `deleteFromMemory` takes ids only (`refs` ≤ 200, `cuts` ≤ 50). Its write re-reads every touched day under the lock
+  (`readDaysAgain`: `gather` + `publishUnits`, models possible) and runs a full `reindex()`. It is never undone. At
+  source scale that would mean years of days re-read, a `deleted` line nothing can withdraw, and a preview no screen could show. **Not this door.**
+- Every derived record already names its source: `Unit.source`, `Observation.source.channel`, `msg:<source>|id`, a
+  matter event's `channel`. The ids are `SOURCE_NAMES` (`core/source-name.ts`).
+- The `sources` setting stops reading. Readers don't filter on it, so a source switched off still shows what it read.
+
+### Shape
+
+- **One setting, `memory.hiddenSources: SourceName[]`** (default `[]`). It has a `SETTING_DEFINITIONS` row in Your
+  data, rules `typed` + `confirm`, and goes through `changeSetting` alone. That gives it his phone's "Are you sure?",
+  `owner-changes.jsonl` and Undo for free. Agents are refused, as for any typed setting.
+- No connector tool, no correction kind and no `memory/` write: nothing is deleted, so the "one `deleted` correction"
+  invariant is untouched. Hiding is a read rule. Showing again is the same switch turned off.
+- **Hidden means hidden in every read, past and future.** One predicate, `isHiddenSourceOf(source)` (`memory/corrections/hidden-sources.ts`), is read where deletions are applied:
+  - units: `read-day`, `search` and passages, by `u.source`;
+  - observations: by `source.channel`;
+  - a source's messages: `sourceReaderOf` and `deletedReadOf` (the chat pages, the chat list and `search_chat_messages` included);
+  - voice words: `voice` hides the pendant's turns;
+  - episodes: a line is hidden when any of its `units` is a hidden source's;
+  - matters: a matter shows no quote, source or evidence ref from a hidden channel, and a matter whose every
+    raw source is hidden is hidden;
+  - situations: parts citing a hidden ref drop through the existing `partsCitingOnly`;
+  - personas, histories and communication styles: hidden at read while their `inputs` include a hidden source's ref.
+- **Builders skip hidden sources' inputs**: episodes for new days, extraction, situations, personas and styles never
+  read a hidden source's units. A summary hidden at read is rebuilt by its normal digest change on the night, without
+  that source.
+- Hiding also stops reading (the source leaves `sources`). Showing again does not turn reading back on; that stays his
+  existing Enabled sources switch.
+- **The raw archive, `imports/`, the voice store and the units on disk stay untouched.** Agents and the connector read
+  through the same readers, so they see what he sees.
+- **iPhone:** each Your data row gets a "Hide from memory" / "Show in memory" action behind "Are you sure?". A hidden
+  row reads "Hidden".
+
+### Cost, stated before build (his "Ask first" on heavy spend)
+
+- **Hiding:** no model call and no day re-read. It is instant, because it is a read rule.
+- **Afterwards:** each summary that cited the source (his persona, people and project situations, styles) is rebuilt
+  once on its next night, the same as any new evidence. That is a handful of calls per summary, not an archive re-run.
+  **Histories** (month by month) are not re-read: a month citing a hidden source stays hidden until a re-read he asks
+  for, because re-reading years is the heavy spend the rules make me ask about first.
+- **Showing again:** the same rebuild in the other direction. Episodes and units come back at once.
+
+### Limits, said plainly
+
+- Over-hiding: an episode that mixes sources is hidden whole, including the other sources' lines in it. Showing the
+  source again brings it back.
+- Words he said about a hidden source's content in another source (a voice note quoting a chat) stay: they are that
+  other source's.
+
+### Tests
+
+The predicate across every reader listed above, with made-up records. Hide, then read, then show: each read keeps
+everything it read before, nothing is written under `memory/`, and the builders skip the source. A
+`behaviour-baseline` drift entry for the new setting.
 
 ## Part 4: Unlock from iPhone (U01)
 
