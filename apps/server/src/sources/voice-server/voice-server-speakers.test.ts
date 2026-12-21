@@ -1,15 +1,24 @@
 import { afterAll, describe, expect, it, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { voiceServer } from "../../test-data/store-fixtures";
+import {
+  pageFixture,
+  turnFixture,
+  voiceServer,
+} from "../../test-data/store-fixtures";
+import { apply } from "./voice-server-feed";
 import {
   answerNamingQueue,
+  hasHeardOwner,
   namingQueueGuessesOf,
   readJobMonths,
   readNamingQueue,
   readNamingQueueNow,
   readVoiceNames,
 } from "./voice-server-speakers";
-import { withStore } from "./voice-store";
+import { openStore, withStore } from "./voice-store";
 
 const DANA = "00000000-0000-4000-8000-000000000001";
 const KOFI = "00000000-0000-4000-8000-000000000002";
@@ -231,4 +240,19 @@ test("cold-naming-queue-answered: an answer sent while the given-up read goes on
   });
   expect(seen.flat()).toEqual([]);
   await answerGet([]);
+});
+
+// fresh-install-voice-not-set-up: a fresh install hears no turn of his until his voice is set up.
+test("hasHeardOwner: false with no store or only unknown and other voices, true once one turn is his", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-voice-"));
+  expect(hasHeardOwner(dir)).toBe(false);
+  const store = openStore(dir);
+  const at = "2026-12-01T10:00:00.000Z";
+  const page = (turns: ReturnType<typeof turnFixture>[]) =>
+    apply(store, pageFixture({ turns }), at);
+  page([turnFixture(0, at, null, null), turnFixture(1, at, DANA, "Dana")]);
+  expect(hasHeardOwner(dir)).toBe(false);
+  page([turnFixture(2, at, KOFI, "Me", "c1", true)]);
+  expect(hasHeardOwner(dir)).toBe(true);
+  store.db.close();
 });

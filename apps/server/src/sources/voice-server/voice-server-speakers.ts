@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { z } from "zod";
 
 import { DAY } from "../../core/clock";
@@ -9,7 +11,7 @@ import {
   writeVoiceServer,
 } from "./voice-server-call";
 import type { Store } from "./voice-store";
-import { openStore, withStore } from "./voice-store";
+import { openStore, readStore, storeFiles, withStore } from "./voice-store";
 import { LIVE, parseTurnRef } from "./voice-turns";
 
 // What the voice server says of the voices of its recordings: how a conversation's voices were heard (`readVoiceKinds`) and who
@@ -211,6 +213,21 @@ export async function readOwnerVoiceId(): Promise<string | undefined> {
         )
         .get()?.id
   );
+}
+
+/** Whether the voice server has ever named one of his turns his own. A fresh install has none until he sets up his voice, so no wake can be verified as his before then. */
+export function hasHeardOwner(dir?: string): boolean {
+  if (!existsSync(storeFiles(dir).file)) {
+    return false;
+  }
+  const { db } = readStore(dir);
+  try {
+    return (
+      db.query("select 1 from turns where is_owner = 1 limit 1").get() !== null
+    );
+  } finally {
+    db.close();
+  }
 }
 
 /** Whether the voice server now names the speaker of a turn (a turn ref): one he answered turn by turn has a name on the turn and no answer on its voice. */

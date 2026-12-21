@@ -22,6 +22,7 @@ import {
 } from "../../memory/time/zone-store";
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
+import { hasHeardOwner } from "../../sources/voice-server/voice-server-speakers";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
   isSuperseded,
@@ -170,8 +171,12 @@ export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
 
 const VOICE_UNVERIFIED =
   "Life couldn’t verify your voice. Say “Hey Life” and repeat the request.";
+/** What he sees instead of either voice line while Life has never recognized his voice (a fresh install whose voice setup was skipped or not ready): repeating can't help, setting up his voice can. */
+export const VOICE_NOT_SET_UP =
+  "Life doesn’t know your voice yet, so it can’t act on “Hey Life”. Set it up in Settings › Your voice, then ask again.";
 const wakeFailures = new Map([
   [VOICE_UNVERIFIED, "wake_voice_unverified"],
+  [VOICE_NOT_SET_UP, "wake_voice_not_set_up"],
   [MARKED_WAKE_ENDS.voiceUnknown, "wake_voice_unverified"],
   [MARKED_WAKE_ENDS.noRequest, "wake_no_request"],
   [MARKED_WAKE_ENDS.wordsFailed, "wake_transcript_failed"],
@@ -191,7 +196,9 @@ const SPOKEN_REJECTIONS: readonly [string, string][] = [
 const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
   const ended = MARKED_WAKE_LINES.get(a.after.markedWakeEnd);
   if (ended !== undefined) {
-    return ended;
+    return ended === MARKED_WAKE_ENDS.voiceUnknown && !hasHeardOwner()
+      ? VOICE_NOT_SET_UP
+      : ended;
   }
   for (const [flag, message] of SPOKEN_REJECTIONS) {
     if (a.after[flag] === true) {
@@ -205,7 +212,7 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
     return TOO_OLD;
   }
   if (a.why === "speaker not identified" && a.after.confidence === "low") {
-    return VOICE_UNVERIFIED;
+    return hasHeardOwner() ? VOICE_UNVERIFIED : VOICE_NOT_SET_UP;
   }
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };

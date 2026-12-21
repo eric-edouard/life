@@ -29,6 +29,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime, time } from "../../memory/time/zone-store";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import * as push from "../../sources/voice-server/voice-server-push";
+import * as speakers from "../../sources/voice-server/voice-server-speakers";
 import { turnRef } from "../../sources/voice-server/voice-turns";
 import {
   pageFixture,
@@ -63,6 +64,7 @@ import {
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
   TRANSCRIPT_UNAVAILABLE,
+  VOICE_NOT_SET_UP,
 } from "./spoken-and-told-ask-intake";
 import { readSpokenEvidence } from "./spoken-evidence";
 import { answerEntry, endEntryWith, openEntry } from "./thread-entries";
@@ -75,6 +77,12 @@ import { startThreadPushRetries, threadPushIdOf } from "./thread-pushes";
 afterEach(() => setSettings({ agentService: null }));
 
 let n = 0;
+
+/** Whether Life has recognized his voice before (false: a fresh install before voice setup), restored on dispose. */
+const heardOwner = (value: boolean) => {
+  const spy = spyOn(speakers, "hasHeardOwner").mockReturnValue(value);
+  return { [Symbol.dispose]: () => spy.mockRestore() };
+};
 /** His spoken ask, recorded now as the hearing records it. */
 const spoken = (
   words = "add test milk to my list",
@@ -340,6 +348,7 @@ test("words heard with low confidence run no turn: they end with a line asking h
 
 test("a marked wake the hearing ended (not his voice, no request, words not written down) runs no turn: its entry holds no words and ends with its line, pushed once", async () => {
   const d = agentServiceOf();
+  using _heard = heardOwner(true);
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   const heyLife = spyOn(push, "notifyHeyLife").mockResolvedValue(true);
   const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
@@ -1226,6 +1235,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
 
   test("timeout asks for a repeat without handing over words, even after late naming", async () => {
     using c = chain();
+    using _heard = heardOwner(true);
     await c.feed(null, 39_999);
     expect(c.ledger()).toBeUndefined();
     await c.feed(null, 40_000);
@@ -1241,6 +1251,58 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     await c.run();
     expect(c.s.fake.said).toHaveLength(0);
     expect(c.pushes).toHaveBeenCalledTimes(1);
+  });
+
+  // case fresh-install-voice-not-set-up (21 Dec 2026): a new tester skipped voice setup, and every "Hey Life" ended
+  // with "couldn't verify your voice, repeat", which repeating can never fix. The gate holds; the line names the way out.
+  test("before Life has ever recognized his voice, an unverified wake still runs nothing and says to set his voice up", async () => {
+    using c = chain();
+    using _heard = heardOwner(false);
+    const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+      () => undefined
+    );
+    try {
+      await c.feed(null, 40_000);
+      await c.run();
+      await settle();
+      expect(c.entry()?.error).toBe(VOICE_NOT_SET_UP);
+      expect(c.entry()?.words).toBe("");
+      expect(c.entry()?.answer).toBeNull();
+      expect(reports.mock.calls.map(([, event]) => event)).toEqual([
+        "wake_voice_not_set_up",
+      ]);
+    } finally {
+      reports.mockRestore();
+    }
+  });
+
+  test("before Life has ever recognized his voice, a marked wake of an unknown voice says to set his voice up", async () => {
+    const d = agentServiceOf();
+    using _heard = heardOwner(false);
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    try {
+      n += 1;
+      const id = ask(
+        { at: new Date().toISOString(), quote: "", ref: `wake:job-fresh${n}` },
+        {
+          agent: AGENT_SERVICE_ID,
+          confidence: "none",
+          markedWakeEnd: "voiceUnknown",
+          wakeStart: new Date().toISOString(),
+        },
+        "watch",
+        "marked wake ended: voiceUnknown"
+      ).id;
+      await d.receive();
+      await settle();
+      expect(d.entryOf(id)).toMatchObject({
+        error: VOICE_NOT_SET_UP,
+        words: "",
+      });
+      expect(d.s.fake.said).toEqual([]);
+    } finally {
+      pushes.mockRestore();
+    }
   });
 
   function expectOutcome(c: ReturnType<typeof chain>, answer: string) {

@@ -99,6 +99,7 @@ describe("developer reporting", (): void => {
       "ask_no_answer",
       "ask_interrupted",
       "wake_voice_unverified",
+      "wake_voice_not_set_up",
       "wake_no_request",
       "wake_transcript_failed",
       "speech_upload_waiting",
