@@ -273,7 +273,7 @@ interface WindowsSetupMetrics {
   pairToFirstStatusReadMs: number | null;
   /** Actual count of first-run user UI submissions performed during this run. */
   userInterventions: number;
-  /** Observed tab/window switches during the first-run flow (stays in one browser tab). */
+  /** Observed browser tabs/popups opened during the run (monitored via Playwright `context.on("page")`). */
   windowSwitches: number;
 }
 
@@ -377,6 +377,9 @@ const browser: Browser = await chromium.launch({
   headless: true,
 });
 const tab: Page = await browser.newPage({ viewport: SMALL });
+tab.context().on("page", () => {
+  metrics.windowSwitches += 1;
+});
 tab.on("pageerror", (error) => {
   failures.push(`page error: ${error.stack ?? error.message}`);
 });
@@ -483,12 +486,13 @@ try {
   if (!/exit: 0\s*$/u.test(planted)) {
     throw new Error(`planting the Gmail source failed: ${planted}`);
   }
-  // Wait for the page's 3 s poll to observe the planted Gmail source (footer flips from Skip/Connect to Continue)
-  // so `nextStep()` transitions into inline `How far back` instead of closing early.
+  // Wait for the page's 3 s poll to observe the planted Gmail source (footer flips from Skip/Connect to Continue
+  // or "Continue, fix 1 later") so `nextStep()` transitions into inline `How far back` instead of closing early.
+  const continueSources = /^Continue(?:, fix \d+ later)?$/u;
   await tab
-    .locator("#go", { hasText: /^Continue$/u })
+    .locator("#go", { hasText: continueSources })
     .waitFor({ state: "visible", timeout: STEP_MS });
-  await answer(tab, /^Continue$/u);
+  await answer(tab, continueSources);
 
   await heading(tab, "How far back should Life read?");
   await tab.waitForFunction(
