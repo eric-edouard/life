@@ -26,7 +26,10 @@ minutes, and during talk a run is asked for every 1.5 s, so after a run that rea
 `SyncStore` starts a backup round in a second task beside it, one round at a time (with the backup last in the
 run, feed pulls were a median 113 s apart in talk, 11.5 s without it). Each run logs `run.done` (its milliseconds and
 the process's CPU milliseconds, each step's as wall/CPU) and each fragment `upload.sent` (pages, audio, milliseconds to render and send, and milliseconds since its
-last kept second), read with `bun run events run` and `bun run events upload`. With a simulated Pendant in the simulator the run
+last kept second), read with `bun run events run` and `bun run events upload`; an uploader pass of 3 s or more also
+logs `upload.pass`, each of its parts' milliseconds (scan, presses, speech, timeline). A "Hey Life" wake cancels a run
+going on for over 3 s (`sync.preempted`) and starts a new one at once, and for 25 s the uploader sends fragments back
+to back, without the background rest after each. With a simulated Pendant in the simulator the run
 has no capture half: only the outbox and the feed go. In the foreground that same task then long-polls the feed
 (`wait=25`), and a trigger cuts the poll short: nothing else pulls. Screens read again only when a run or a pull
 changed something, or the outbox did. Offline, a run stops at its first request and the next one starts again from

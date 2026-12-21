@@ -93,6 +93,8 @@ final class SyncStore {
     @ObservationIgnored private var lastRunStart = Date.distantPast
     /// While a live short press's trailing audio page is sealing, new audio bypasses `audioGap`.
     @ObservationIgnored private var pressWindowUntil: Date = .distantPast
+    /// A wake cancelled the run going on (`run(preempting:)`): a new one starts the moment it stops.
+    @ObservationIgnored private var preempted = false
     /// The long poll (or its wait after a failure) going on, which a trigger cancels.
     @ObservationIgnored private var polling: Task<Void, Never>?
     /// The raw backup's round going on, beside the runs (`backUp`).
@@ -133,6 +135,8 @@ final class SyncStore {
     /// In the background, a run that only new audio asked for starts at least this long after the previous one started:
     /// cheap runs back to back cost CPU for no gain.
     private static let audioGap: TimeInterval = 15
+    /// A wake cancels a run going on this long or more (`run(preempting:)`); a run takes about a second without a backlog.
+    private static let preemptAfter: TimeInterval = 3
 
     /// Live short button press: persists the press for accelerated upload/server notification, opens a short
     /// arrival window so trailing pages bypass `audioGap`, and triggers an immediate run.
@@ -161,6 +165,12 @@ final class SyncStore {
         lastWakeHeardAt = .now
         // Keep trailing question + post-speech silence pages bypassing the 15 s background audioGap.
         pressWindowUntil = max(pressWindowUntil, Date.now.addingTimeInterval(25.0))
+        // The wake's words go first: no background rest between fragments, and a run going on (a backlog's, which took
+        // 19 s on 21 Dec 2026) gives way to a new one that indexes and sends them now.
+        if let uploader = setUp()?.uploader {
+            Task { await uploader.hurry(until: .now + .seconds(25)) }
+        }
+        run(preempting: true)
         if let client {
             Task {
                 let isAccepted: Bool
@@ -189,19 +199,31 @@ final class SyncStore {
 
     /// New audio was saved, the server pushed, the owner edited or came back: run now, or once more after the run going
     /// on. A long poll going on stops for it. `audio`: a Bluetooth sync saved pages; in the background that waits out
-    /// `audioGap`, remembered, unless another trigger comes first or a short-press window is active.
-    func run(audio: Bool = false) {
+    /// `audioGap`, remembered, unless another trigger comes first or a short-press window is active. `preempting`: a
+    /// "Hey Life" wake cancels the run going on and starts a new one as soon as it stops; a cancelled run loses nothing,
+    /// and a fragment sent again answers the same one.
+    func run(audio: Bool = false, preempting: Bool = false) {
         if UIApplication.shared.applicationState == .background { requestBackgroundRun() }
         let urgentAudio: Bool = audio && Date.now < pressWindowUntil
         let effectiveAudio: Bool = audio && !urgentAudio
         audioOnly = effectiveAudio && (!again || audioOnly)
         again = true
         polling?.cancel()
+        // A run begun in the last few seconds already reads the wake's audio: cancelling it would only start over.
+        if preempting, let running = current, Date.now.timeIntervalSince(lastRunStart) > Self.preemptAfter {
+            preempted = true
+            running.cancel()
+            appEvent("sync.preempted")
+        }
         guard current == nil else { return }
         stayAwake()
         current = Task {
             await loop()
             current = nil
+            if preempted {
+                preempted = false
+                return run()
+            }
             if backingUp == nil { endAwake() }
         }
     }
@@ -318,6 +340,7 @@ final class SyncStore {
         guard awake == .invalid else { return }
         awake = UIApplication.shared.beginBackgroundTask(withName: "sync") { [weak self] in
             MainActor.assumeIsolated {
+                self?.preempted = false
                 self?.current?.cancel()
                 self?.backingUp?.cancel()
                 self?.endAwake()
@@ -391,6 +414,7 @@ final class SyncStore {
     private func stopPairingWork() async {
         fence.advance()
         polling?.cancel()
+        preempted = false
         current?.cancel()
         backingUp?.cancel()
         await current?.value

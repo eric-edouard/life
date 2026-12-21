@@ -65,6 +65,8 @@ public actor Uploader {
     var saidSentThrough: CaptureInstant?
     /// The end of the newest audio stored here at the last pass, analyzed or not.
     var newestStored: CaptureInstant?
+    /// Until then a "Hey Life" wake is open (`hurry`): fragments go back to back, with no background rest between.
+    var hurriedUntil = ContinuousClock.Instant.now
     /// The last fragment's failure, other than the network's, and its tries at `cursor`: it waits until `retryAt`.
     var failure: (message: String, attempts: Int, retryAt: ContinuousClock.Instant, cursor: UInt64, status: Int?)?
 
@@ -140,16 +142,41 @@ public actor Uploader {
         }
     }
 
+    /// A "Hey Life" wake was heard: until `until`, a fragment goes with no background rest after it, so the wake's
+    /// words reach the server as soon as speech ends. The window is short, so the CPU rest the background needs
+    /// (`inBackground`) waits only a few seconds.
+    public func hurry(until: ContinuousClock.Instant) {
+        hurriedUntil = max(hurriedUntil, until)
+    }
+
     private func pass(savedThrough: Date?, savedPage: UInt64?) async throws {
         var state = try state()
         if state == nil { state = try await restore() }
         guard var state else { return }
+        // Each part's wall milliseconds, logged as `upload.pass` when the pass is slow, so a slow upload step says
+        // where its time went (21 Dec 2026: most of it went outside the fragments' sends).
+        let started = ContinuousClock.now
+        var lap = started
+        var laps: [String] = []
+        func done(_ part: String) {
+            let now = ContinuousClock.now
+            laps.append("\(part) \(lap.duration(to: now).millis)")
+            lap = now
+        }
+        defer {
+            if started.duration(to: .now) >= Self.slowPass {
+                event(
+                    "upload.pass",
+                    ["ms": "\(started.duration(to: .now).millis)", "parts": laps.joined(separator: ", ")])
+            }
+        }
         let timeline = try await scanner.scan(cursor: state.nextPage)
         // A page stored below the cursor (a late drain, a held page repaired) is sent too.
         if let stored = timeline.storedFrom {
             if stored < state.nextPage { try rewind(to: stored, &state) }
             try await scanner.storedSeen(from: stored)
         }
+        done("scan")
         newestStored = try await timeline.audioEnd(atOrBefore: CaptureInstant(millis: .max))
         // While the Pendant holds a backlog: what is before the saved run's last page. It sends oldest first, so every
         // page below it is on the phone (stored, a gap, or held, as for `savedThrough`); speech goes as it arrives
@@ -169,16 +196,19 @@ public actor Uploader {
             try await client.postPress(source: deviceID, id: press.id, pressedAt: press.at.date)
             try markPressPosted(id: press.id)
         }
+        done("presses")
         let analyzed: CaptureInstant? = try await analyzedEnd(timeline)
         let pressInstants: [CaptureInstant] = pendingPresses.map(\.at)
         let unsent: CaptureInstant? = try await sendSpeech(
             timeline, heardThrough: heard, state: &state, pressInstants: pressInstants)
+        done("speech")
         let pending = try await scanner.pendingStart(from: state.nextPage)
         var sentThrough: CaptureInstant? = unsent ?? heard
         if let pending, deviceID == DeviceKind.omi.deviceID {
             sentThrough = sentThrough.map { min($0, pending) }
         }
         try await sendTimeline(timeline, heard: heard, sentThrough: sentThrough, state: &state)
+        done("timeline")
         var provenCoverage: CaptureInstant? = analyzed
         if let unsent {
             let beforeUnsent: CaptureInstant = unsent.advanced(by: -1)
@@ -441,9 +471,12 @@ public actor Uploader {
                 ["firstPage": "\(firstPage)", "last": "\(fragment.last)", "pages": "\(fragment.pages)", "why": message])
             return .skipped
         }
-        if inBackground() { try await rest(started.duration(to: .now)) }
+        if inBackground(), ContinuousClock.now >= hurriedUntil { try await rest(started.duration(to: .now)) }
         return .sent
     }
+
+    /// A pass this long logs its parts (`upload.pass`).
+    static let slowPass: Duration = .seconds(3)
 
     /// Tries of one fragment the server refuses for itself before it is skipped.
     static let attemptsBeforeSkip = 3
