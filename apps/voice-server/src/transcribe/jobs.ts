@@ -723,7 +723,7 @@ export function jobWorker(
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {
-    if (w.mark()) {
+    if (w.mark() ?? heard) {
       needsCut = true;
       onCutRequest();
     }
@@ -739,7 +739,6 @@ export function jobWorker(
       heard = undefined;
       return true;
     },
-    // His speech after the held wake (`start`, within the wake's own tolerance) ended at `at`: the cut closes there.
     // His speech after the wake held (`start`, within the wake's own tolerance), or after the one whose job completed
     // (he spoke on: a continuation), ended at `at`, within the longest an ask listens: the cut closes there.
     markSpeechEnd(sourceId: string, start: number, at: number) {
