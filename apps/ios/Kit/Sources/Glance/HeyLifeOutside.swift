@@ -28,6 +28,8 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public private(set) var followed: UUID?
     /// The ask whose Live Activity the owner deliberately dismissed: never revived for this ask.
     private var dismissed: UUID?
+    /// The ask already revived once after a remote end: never loop on repeated Mac `end` pushes.
+    private var revived: UUID?
     private var sent: HeyLifeState?
     private var sentAt: Date?
     private var endsAt: Date?
@@ -42,7 +44,7 @@ public struct HeyLifeOutside: Equatable, Sendable {
     public mutating func follow(_ ask: HeyLifeState?, now: Date) -> [Command] {
         guard let ask else { return stop() }
         guard ask.id == followed else {
-            (followed, dismissed, sent, sentAt, endsAt, mode) = (ask.id, nil, ask, now, nil, .starting)
+            (followed, dismissed, revived, sent, sentAt, endsAt, mode) = (ask.id, nil, nil, ask, now, nil, .starting)
             return [.endAll(except: ask.id), .start(ask)]
         }
         if dismissed == ask.id {
@@ -114,6 +116,12 @@ public struct HeyLifeOutside: Equatable, Sendable {
             (mode, endsAt) = (.idle, nil)
             return []
         }
+        guard revived != id, current.isContinuation == true else {
+            // Stop retrying after one revive (or on a non-continuation) so meter/preview updates cannot restart a loop.
+            (mode, endsAt, dismissed) = (.idle, nil, id)
+            return []
+        }
+        revived = id
         (mode, endsAt, sentAt) = (.starting, nil, now)
         return [.start(current)]
     }

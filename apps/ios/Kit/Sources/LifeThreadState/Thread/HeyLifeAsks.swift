@@ -348,6 +348,11 @@ public struct HeyLifeAsks: Equatable, Sendable {
         if Self.rank(next) >= Self.rank(tracked[index].entries[eIdx].phase) {
             tracked[index].entries[eIdx].phase = next
         }
+        // Once Life has answered and no follow-up speech is already in flight, close continuity so room chatter
+        // afterward never triggers a stray follow-up.
+        if case .answered = next, tracked[index].active == nil {
+            tracked[index].windowClosed = true
+        }
         rebuildProjected()
     }
 
@@ -444,6 +449,32 @@ public struct HeyLifeAsks: Equatable, Sendable {
             return
         }
         tracked[index].active = nil
+        rebuildProjected()
+    }
+
+    /// Closes the un-woken continuation window for `ask` (e.g. when the user is actively on the main Life thread and
+    /// has taken control on the phone). Preserves any active woken speech or landed entries.
+    public mutating func closeContinuations(for ask: UUID? = nil) {
+        let index = ask.flatMap { id in tracked.firstIndex(where: { $0.id == id }) } ?? tracked.indices.last
+        guard let index else { return }
+        tracked[index].windowClosed = true
+        if let active = tracked[index].active, active.isContinuation, active.preview == nil {
+            tracked[index].active = nil
+        }
+        rebuildProjected()
+    }
+
+    /// His tap stopped listening and canceled the local ask `ask` before Life had an entry for it.
+    public mutating func cancel(ask: UUID) {
+        guard let index = tracked.firstIndex(where: { $0.id == ask }),
+            tracked[index].active != nil
+        else { return }
+        if tracked[index].entries.isEmpty {
+            tracked.remove(at: index)
+        } else {
+            tracked[index].active = nil
+            tracked[index].windowClosed = true
+        }
         rebuildProjected()
     }
 
@@ -639,9 +670,13 @@ public struct HeyLifeAsks: Equatable, Sendable {
                 tracked[index].active = active
                 changed = true
             } else if now >= tracked[index].joinsUntil, active.kind == .listening {
-                active.kind = .transcribing
-                active.level = nil
-                tracked[index].active = active
+                if active.isContinuation && active.preview == nil && !tracked[index].entries.isEmpty {
+                    tracked[index].active = nil
+                } else {
+                    active.kind = .transcribing
+                    active.level = nil
+                    tracked[index].active = active
+                }
                 changed = true
             }
         }
@@ -723,7 +758,10 @@ public struct HeyLifeAsks: Equatable, Sendable {
                     words: entryWords, coverage: incomingCoverage, isTapOrVerified: false, sendHeld: nil))
         }
 
-        guard var active = ask.active else { return }
+        guard var active = ask.active else {
+            if case .answered = nextPhase { ask.windowClosed = true }
+            return
+        }
 
         guard let coverage = incomingCoverage else {
             // Missing coverage cannot clear newer speech, ranged preview snapshots, continuations, or extra wakes.

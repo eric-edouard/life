@@ -45,8 +45,19 @@ public struct HeyLifeMark: View {
         .accessibilityHidden(true)
     }
 
-    /// The bars: tall by level while listening, one flat line while transcribing, gone into the middle after.
-    private var bars: some View {
+    /// The bars: gently waving & reactive to level while listening, one flat line while transcribing, gone after.
+    @ViewBuilder private var bars: some View {
+        if form == .listening && moves {
+            TimelineView(.animation) { context in
+                barsStack(phase: context.date.timeIntervalSinceReferenceDate)
+            }
+        } else {
+            barsStack(phase: nil)
+                .animation(reduceMotion ? nil : Motion.pendantLevel, value: level)
+        }
+    }
+
+    private func barsStack(phase: TimeInterval?) -> some View {
         let width = size * 0.12
         let gap = size * 0.09
         let pitch = width + gap
@@ -55,14 +66,16 @@ public struct HeyLifeMark: View {
                 let offset = CGFloat(index - Self.bars / 2)
                 Capsule()
                     .fill(Palette.fg)
-                    .frame(width: barWidth(width: width, pitch: pitch), height: barHeight(index, width: width))
+                    .frame(
+                        width: barWidth(width: width, pitch: pitch),
+                        height: barHeight(index, width: width, phase: phase)
+                    )
                     .offset(x: isBars ? offset * pitch : 0)
                     .opacity(isBars ? 1 : 0)
                     .scaleEffect(isBars || reduceMotion ? 1 : 0.2)
             }
             if form == .transcribing { writing(width: width, pitch: pitch) }
         }
-        .animation(reduceMotion ? nil : Motion.pendantLevel, value: level)
     }
 
     /// While transcribing the bars meet into one line; while listening each is its own.
@@ -70,10 +83,19 @@ public struct HeyLifeMark: View {
         form == .transcribing ? pitch + width : width
     }
 
-    private func barHeight(_ index: Int, width: CGFloat) -> CGFloat {
+    private func barHeight(_ index: Int, width: CGFloat, phase: TimeInterval?) -> CGFloat {
         switch form {
-        case .listening: max(width, size * (0.18 + 0.72 * (level ?? 0) * Self.profile[index]))
-        case .transcribing, .answering, .answered, .ended: width
+        case .listening:
+            let base = max(level ?? 0, 0.35)
+            let wave: Double =
+                if let phase {
+                    0.55 + 0.45 * sin(phase * 5.2 + Double(index) * 0.95)
+                } else {
+                    1.0
+                }
+            return max(width, size * (0.20 + 0.72 * base * wave * Self.profile[index]))
+        case .transcribing, .answering, .answered, .ended:
+            return width
         }
     }
 
@@ -158,30 +180,48 @@ public struct HeyLifeWords: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
-            Text(shown.title)
-                .font(shown.glyph == .ended ? TypeStep.threadSecondary : TypeStep.threadStrong)
-                .foregroundStyle(Palette.fg)
-                .lineLimit(shown.glyph == .ended ? 4 : 2)
-                .contentTransition(.opacity)
-            if let words = shown.words {
-                // His newest words: the last two lines, older ones cut at the head.
-                Text(Self.tail(words))
-                    .font(.threadCaption)
-                    .foregroundStyle(Palette.fg)
-                    .lineLimit(2)
-                    .truncationMode(.head)
-                    // A Live Activity draws a snapshot per update, so the in-app sweep (`HeardWordsText`, a
-                    // `TimelineView` renderer) can't run here. Its closest: characters that changed blur in where
-                    // they stand while unchanged words hold, over the sweep's own length.
-                    .contentTransition(.numericText())
-                    .motion(.easeOut(duration: RevealInk.duration), value: words)
-            }
-            if let subline = shown.subline {
-                Text(subline)
-                    .font(.threadCaption)
+            if shown.glyph == .answered {
+                Text("Answered")
+                    .font(.metaStrong)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(2)
                     .contentTransition(.opacity)
+                if let answer = shown.subline, !answer.isEmpty {
+                    Text(answer)
+                        .font(.body15)
+                        .foregroundStyle(Palette.fg)
+                        .lineLimit(3)
+                        .contentTransition(.opacity)
+                }
+                Text("Tap to show more")
+                    .font(.meta)
+                    .foregroundStyle(Palette.ai)
+                    .padding(.top, Metrics.Spacing.optical)
+            } else {
+                Text(shown.title)
+                    .font(shown.glyph == .ended ? TypeStep.threadSecondary : TypeStep.threadStrong)
+                    .foregroundStyle(Palette.fg)
+                    .lineLimit(shown.glyph == .ended ? 4 : 2)
+                    .contentTransition(.opacity)
+                if let words = shown.words {
+                    // His newest words: the last two lines, older ones cut at the head.
+                    Text(Self.tail(words))
+                        .font(.threadCaption)
+                        .foregroundStyle(Palette.fg)
+                        .lineLimit(2)
+                        .truncationMode(.head)
+                        // A Live Activity draws a snapshot per update, so the in-app sweep (`HeardWordsText`, a
+                        // `TimelineView` renderer) can't run here. Its closest: characters that changed blur in where
+                        // they stand while unchanged words hold, over the sweep's own length.
+                        .contentTransition(.numericText())
+                        .motion(.easeOut(duration: RevealInk.duration), value: words)
+                }
+                if let subline = shown.subline {
+                    Text(subline)
+                        .font(.threadCaption)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(2)
+                        .contentTransition(.opacity)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)

@@ -10,16 +10,18 @@ struct DictationKeys: View {
     let send: (() -> Void)?
     let start: () -> Void
     var isCard = false
+    var isDictating: Bool? = nil
     var stop: (() -> Void)?
 
     @State private var press: DictationPress
 
     init(
         dictation: Dictation, hasWords: Bool, send: (() -> Void)?, start: @escaping () -> Void, isCard: Bool = false,
-        stop: (() -> Void)? = nil
+        isDictating: Bool? = nil, stop: (() -> Void)? = nil
     ) {
         (self.dictation, self.hasWords, self.send, self.start) = (dictation, hasWords, send, start)
         self.isCard = isCard
+        self.isDictating = isDictating
         self.stop = stop
         _press = State(initialValue: DictationPress(canSend: send != nil))
     }
@@ -31,17 +33,27 @@ struct DictationKeys: View {
                 DictationMic(dictation: dictation, press: $press, start: start, isCard: isCard)
                 if let stop, dictation.phase == .rest {
                     StopKey(stop: stop)
-                } else if let send {
+                } else if let send, !isCard || showsSend {
                     // Off while a run's words are written: they land first.
                     SendKey(
                         dictation: dictation,
                         isLit: (isRunning || hasWords && dictation.phase == .rest) && !press.isArmed,
-                        send: send, isCard: isCard)
+                        send: send, isCard: isCard
+                    )
+                    .transition(.opacity)
                 }
             }
+            .motion(Motion.keyboard, value: showsSend)
         }
     }
 
+    private var isActiveDictation: Bool {
+        isDictating ?? (dictation.phase != .rest)
+    }
+
+    private var showsSend: Bool {
+        hasWords || isActiveDictation || dictation.isSending
+    }
     private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
 }
 

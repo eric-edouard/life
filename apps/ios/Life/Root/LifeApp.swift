@@ -335,7 +335,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// The newest "Hey Life" ask moved: outside Life it follows, live words hear only active/uncovered speech, and the
     /// pendant's level listener and Smart Turn stay armed through `joinsUntil` independently of `sent` or answer phase.
     private func heyLifeChanged(_ ask: HeyLifeState?) {
+        if ask == nil || ask?.phase != .transcribing {
+            verifyingTask?.cancel()
+            verifyingTask = nil
+        }
         heyLifeOutside.follow(ask)
+        HeyLifeCue.follow(ask, isOnMainThread: capture.notifier.isOnMainThread)
         let isListening = ask?.phase == .listening && ask?.sent == nil
         let rehearOnce = !isListening && ask?.needsPreviewRehear == true
         let previewAsk = (isListening || rehearOnce) ? ask?.id : nil
@@ -472,7 +477,30 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if library?.isQuietOrDictatingNow(overlapping: pageRange, at: .now) == true { return }
         let activeCut = speechEnd?.end.ended ?? life.thread.heyLife.shown?.speechCutoff
         let isBeforeCut = activeCut.flatMap { ended in pageEnd.map { $0 <= ended } } ?? false
-        if !isBeforeCut { life.thread.heardLevel(level, at: at) }
+        if !isBeforeCut {
+            let isTranscribing = life.thread.heyLife.shown?.phase == .transcribing
+            // Only frames starting strictly at or after `activeCut` may re-arm, so pre-cut speech never leaks into
+            // the post-cut threshold. While `.transcribing`, require >= 2 loud post-cut frames (~200ms) and suppress
+            // missing-timestamp peaks from flipping back to listening.
+            let liveLevel: Double
+            if let activeCut, let start, !frames.isEmpty, start < activeCut || isTranscribing {
+                let pastCut = frames.enumerated().compactMap { index, value -> Double? in
+                    let frameStart = start.addingTimeInterval(Double(index) * HeyLifeSpeechEnd.frame)
+                    return frameStart >= activeCut ? value : nil
+                }
+                let peak = pastCut.max() ?? 0
+                if isTranscribing && pastCut.count(where: { $0 >= HeyLifeState.speechLevel }) < 2 {
+                    liveLevel = min(peak, HeyLifeState.speechLevel - 0.01)
+                } else {
+                    liveLevel = peak
+                }
+            } else if isTranscribing {
+                liveLevel = min(level, HeyLifeState.speechLevel - 0.01)
+            } else {
+                liveLevel = level
+            }
+            life.thread.heardLevel(liveLevel, at: at)
+        }
         if let start { heardLive(start: start, frames: frames, pcm: pcm) }
     }
 
@@ -533,6 +561,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
     }
 
+    /// In-flight speaker verification for the active wake cut: cancelled immediately if the ask is cancelled.
+    private var verifyingTask: Task<Void, Never>?
+
     /// His speech after `wake` ended at `end`: the ask says "Transcribing", its fragment ends there, and verified
     /// words submit only on the initial wake utterance (continuations flow through the verified pendant chain with no
     /// resubmission or double action).
@@ -540,7 +571,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         life.thread.speechEnded(wakeStart: wake.start, at: end)
         sync.speechEnded(source: CaptureStore.deviceID, wakeStart: wake.start, at: end)
         guard !isContinuation else { return }
-        Task { await sendVerifiedWords(ask: ask, speechEnd: end) }
+        verifyingTask?.cancel()
+        verifyingTask = Task { await sendVerifiedWords(ask: ask, speechEnd: end) }
     }
 
     /// How long his ask waits at its speech end for the paired computer's verdict before the pendant's ask stays his

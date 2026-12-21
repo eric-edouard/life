@@ -7,6 +7,7 @@ import SwiftUI
 struct Spinner: View {
     enum Size: CGFloat { case regular = 18, small = 14, workPill = 22, workPage = 30 }
     var size: Size = .regular
+    var track: Color = Palette.tint
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Set once on appear: the turn (or pulse) repeats in the render server, never a body per frame.
@@ -14,7 +15,7 @@ struct Spinner: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Palette.tint, lineWidth: 2)
+            Circle().stroke(track, lineWidth: 2)
             Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 // Centred on 12 o'clock at rest (a trim starts at 3), as the frames draw it.
                 .rotationEffect(.degrees(-135))

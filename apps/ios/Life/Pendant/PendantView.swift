@@ -10,6 +10,21 @@ import ServerAPI
 import SwiftUI
 import Upload
 
+/// Keeps the last fetched Pendant payload warm across opens so reopening paints immediately while live reads refresh.
+@MainActor
+private enum PendantCache {
+    static var serverID: String?
+    static var latest: LatestTurns?
+    static var readiness: HeyLifeReadiness?
+
+    static func sync(to serverID: String?) {
+        guard self.serverID != serverID else { return }
+        self.serverID = serverID
+        latest = nil
+        readiness = nil
+    }
+}
+
 /// The Pendant, full screen: what state it is in, what to do about it, where its sound is and what was heard last. Reads
 /// the stores and the voice server; `PendantScreen` draws plain values so previews can show every state.
 struct PendantView: View {
@@ -33,10 +48,12 @@ struct PendantView: View {
     private static let readsEvery: Duration = .seconds(2)
 
     var body: some View {
+        let cachedLatest = PendantCache.serverID == sync.pairedServerID ? PendantCache.latest : nil
+        let cachedReadiness = PendantCache.serverID == sync.pairedServerID ? PendantCache.readiness : nil
         PendantScreen(
             capture: CaptureFacts(capture, macDictatingSince: sync.macDictatingSince, uploads: sync.uploads),
-            latest: latest, journey: journey,
-            readiness: readiness,
+            latest: latest ?? cachedLatest, journey: journey,
+            readiness: readiness ?? cachedReadiness,
             isVoiceServerReachable: !health.hasFailed,
             isAIAccountExpired: HeyLifeReadinessModel.isAIAccountExpired(integrations: life.integrations.value),
             isReadinessActionBusy: isReadinessActionBusy,
@@ -58,7 +75,10 @@ struct PendantView: View {
                 readiness = nil
                 return
             }
-            readiness = await HeyLifeReadinessModel.load(using: life.api)
+            PendantCache.sync(to: sync.pairedServerID)
+            let loaded = await HeyLifeReadinessModel.load(using: life.api)
+            readiness = loaded
+            if PendantCache.serverID == sync.pairedServerID { PendantCache.readiness = loaded }
         }
         .notesOpening(.pendant)
     }
@@ -123,12 +143,14 @@ struct PendantView: View {
 
     /// Reads what was heard last until the page or the app goes away, or another server is paired.
     private func follow() async {
+        PendantCache.sync(to: sync.pairedServerID)
         if sync.server == nil { latest = nil }
         while !Task.isCancelled, let client = sync.client {
             do {
                 let result = try await client.latestTurns()
                 guard !Task.isCancelled else { return }
                 latest = result
+                if PendantCache.serverID == sync.pairedServerID { PendantCache.latest = result }
                 health.succeeded()
                 readAt = .now
                 if let report = reports.sync(

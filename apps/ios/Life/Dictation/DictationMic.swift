@@ -18,18 +18,19 @@ struct DictationMic: View {
     @State private var isGone = false
 
     private var isRunning: Bool { dictation.phase == .starting || dictation.phase == .listening }
-    private var showsCardDisc: Bool { isRunning || press.isArmed || flight != nil || press.isHolding }
+    private var isWritingStop: Bool { dictation.phase == .writing && !dictation.isSending }
+    private var showsCardDisc: Bool { isRunning || isWritingStop || press.isArmed || flight != nil || press.isHolding }
 
     var body: some View {
         glyph
             .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
             .background {
                 if isCard {
-                    // At rest, the composer's round well; held or running, its disc.
+                    // At rest, the composer's round well; held, running, or waiting for Stop transcript, its disc.
                     Circle().fill(
                         press.isArmed || flight != nil
                             ? Palette.fg
-                            : isRunning
+                            : isRunning || isWritingStop
                                 ? Palette.tint
                                 : showsCardDisc
                                     ? Palette.fg.opacity(Metrics.Opacity.dim - Metrics.Opacity.faded)
@@ -73,7 +74,7 @@ struct DictationMic: View {
                 armed ? .impact(flexibility: .rigid) : .impact(flexibility: .soft, intensity: 0.5)
             }
             .accessibilityElement()
-            .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Writing" : "Dictate")
+            .accessibilityLabel(isRunning ? "Stop dictating" : dictation.phase == .writing ? "Transcribing" : "Dictate")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { dictation.phase == .rest ? start() : dictation.tap() }
             .accessibilityAction(named: GlanceCopy.send) { if press.canSend, isRunning { dictation.send() } }
@@ -89,7 +90,7 @@ struct DictationMic: View {
             Glyph(.send).foregroundStyle(Palette.on)
         } else {
             switch dictation.phase {
-            case .writing where !dictation.isSending: Spinner(size: .small).foregroundStyle(Palette.fg)
+            case .writing where !dictation.isSending: Spinner(size: .regular).foregroundStyle(Palette.fg)
             case .starting, .listening:
                 if isCard {
                     Glyph(.stop, size: Metrics.Dictation.cardStopGlyph).foregroundStyle(Palette.fg)

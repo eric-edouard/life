@@ -1,3 +1,4 @@
+import Glance
 import LifeReadState
 import LifeNavigation
 import LifeThreadState
@@ -206,6 +207,11 @@ struct RootView: View {
         ) {
             _, front in life.messaging.follow(isActive: front.isActive, tab: front.tab)
         }
+        // Suppress thread/Hey Life notification banners & post-send continuations while on the main Life thread.
+        .onChange(of: scenePhase == .active && door.isTopLayer(nil, in: .life), initial: true) { _, onThread in
+            capture.notifier.isOnMainThread = onThread
+            thread.isOnMainThread = onThread
+        }
         // What his workers are doing, for the agents' pill: read while the app is in front, never in the background.
         .task(id: scenePhase == .active && life.isPaired) {
             guard scenePhase == .active, life.isPaired else { return }
@@ -276,6 +282,7 @@ struct RootView: View {
         PageRouter(path: Bindable(door).lifePath) {
             ZStack {
                 Palette.bg.ignoresSafeArea()
+                OnboardingAmbientGlow()
                 ThreadView(thread: thread, isInterviewShown: $isInterviewShown)
                     .id(life.parties.generation.current)
                     .environment(\.isTopLayer, door.isTopLayer(nil, in: .life))
@@ -400,6 +407,7 @@ struct RootView: View {
     /// 17 Dec 2026).
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
+            scrollToBottomButton(under: page)
             agentWorkPill(under: page)
             // A file or artifact preview fills its page: nothing to ask there.
             switch page {
@@ -408,6 +416,35 @@ struct RootView: View {
             }
             CompactTabsSlot()
         }
+    }
+
+    /// Circular Liquid Glass arrow-down button that floats above the composer (and above `AgentWorkPill` when shown)
+    /// once scrolled more than one screen height above the bottom of the main Life thread.
+    @ViewBuilder private func scrollToBottomButton(under page: OutsideThread?) -> some View {
+        let isShown = page == nil && door.selectedTab == .life && thread.showsScrollToBottom && !isPhraseShown
+        Group {
+            if isShown {
+                Button {
+                    thread.scroll.go(.bottom)
+                } label: {
+                    Glyph(.arrowDown, size: 18)
+                        .foregroundStyle(Palette.fg)
+                        .frame(width: 40, height: 40)
+                        .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.bar.interactive(), in: .circle)
+                .accessibilityLabel("Scroll to bottom")
+                .padding(.bottom, Metrics.Spacing.s)
+                .transition(
+                    .scale(scale: 0.72)
+                        .combined(with: .opacity)
+                        .combined(with: .move(edge: .bottom))
+                )
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .motion(Motion.toast, value: isShown)
     }
 
     /// The agents' pill (`AgentWorkPill`): on the Life tab alone, over its thread and the pages pushed on it, while any
@@ -475,6 +512,8 @@ struct RootView: View {
             isFocused: $isAsking,
             contextPrompt: isNaming ? "Type or say their name" : activeOverlayContext?.prompt,
             promptSuggestion: thread.offeredPromptSuggestion,
+            pendant: pendantComposer,
+            pendantNotice: pendantNotice,
             draftEdit: activeDraftEdit,
             draftRows: Binding(
                 get: { life.cards.draftEditRows() },
@@ -495,6 +534,55 @@ struct RootView: View {
         // The Duo rail ends one spacing step below the safe area. Keep the usual gap above the keyboard.
         .padding(.bottom, sideBar != nil && !isKeyboardUp ? -Metrics.Spacing.s : Metrics.Spacing.s)
         .opacity(isPhraseShown ? 0 : 1).allowsHitTesting(!isPhraseShown)
+    }
+
+    private var pendantComposer: PendantComposer? {
+        guard door.topField == nil, let ask = thread.heyLifeBubble, ask.sent == nil else { return nil }
+        switch ask.phase {
+        case .listening, .transcribing:
+            return PendantComposer(
+                ask: ask,
+                send: { thread.sendHeyLifeWords(screen: life.cards.threadScreen(onTop: door.askPages)) },
+                cancel: { thread.cancelHeyLife(ask: ask.id) }
+            )
+        default:
+            return nil
+        }
+    }
+
+    private var pendantNotice: PendantNotice? {
+        guard door.topField == nil, let ask = thread.heyLifeBubble, case .ended(let end) = ask.phase else { return nil }
+        let shown = HeyLifePresentation(ask)
+        let (tone, title, subtitle): (PendantNotice.Tone, String, String) =
+            switch end {
+            case .uploadFailed:
+                (.warning, "Pendant couldn’t send yet", "It will try again automatically.")
+            case .offline:
+                (.info, "You’re offline", "Life will hear your pendant when you’re back.")
+            case .macNotAnswering:
+                (.warning, "Your computer isn’t answering", "Life will hear your pendant once it’s back.")
+            case .macBehind:
+                (.info, "Your computer is catching up", "Life will hear your pendant shortly.")
+            case .pendantDropped:
+                (.warning, "Pendant disconnected", "Life will hear your request once it syncs.")
+            case .liveLost:
+                (.info, "Live listening stopped", "Life will hear your request once it syncs.")
+            case .transcriptionOff:
+                (.warning, "Transcription is off", "Turn it on so Life can hear your pendant.")
+            case .wakeRefused:
+                (.warning, "Hey Life is turned off", "Enable Hey Life in Settings to use wake words.")
+            case .noNews:
+                (.info, "Pendant didn’t catch a request", "Say Hey Life again if you still want it.")
+            }
+        return PendantNotice(
+            id: ask.id,
+            tone: tone,
+            title: title,
+            subtitle: subtitle,
+            actionLabel: shown.action?.label,
+            action: shown.action != nil ? { openAppURL(shown.link) } : nil,
+            dismiss: { thread.cancelHeyLife(ask: ask.id) }
+        )
     }
 
     /// The files the phone may keep a copy of: his thread's, and the tray's.
@@ -698,13 +786,13 @@ struct RootView: View {
                     : isRecording ? "Pendant, recording" : "Pendant, not recording")
     }
 
-    /// The iPhone Duo's vertical system rail, on the thread: separate glass pills, never merged into one.
+    /// The iPhone Duo's vertical system rail, on the thread: Pendant above Settings, separate glass pills.
     @ToolbarContentBuilder private var rightControls: some ToolbarContent {
-        if !hasOnlyPhone {
-            ToolbarItem(placement: .topBarTrailing) { settingsButton() }.prefersVerticalRail()
-            ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        }
         ToolbarItem(placement: .topBarTrailing) { pendantButton() }.prefersVerticalRail()
+        if !hasOnlyPhone {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) { settingsButton() }.prefersVerticalRail()
+        }
     }
 
     /// He has no pendant: the top button opens Settings, never a Pendant screen with nothing on it.

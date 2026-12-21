@@ -1,8 +1,16 @@
+import Glance
 import LifeThreadState
 import FieldDictation
 import LifeUI
 import SwiftUI
 import UIKit
+
+/// Active pendant wake-word session shown inside the composer pill while listening or confirming.
+struct PendantComposer {
+    let ask: HeyLifeState
+    let send: () -> Void
+    let cancel: () -> Void
+}
 
 /// Ask Life's field (`ask-strip-2026-11-22.md`, "Live dictation on nav v3"), inside `AskField`'s glass: one line (the +,
 /// the words, the keys) that grows upward with the words, its foot row never moving; once he is in it or it holds words,
@@ -13,6 +21,10 @@ struct AskComposer<Plus: View>: View {
     let prompt: String
     /// Predicted follow-up prompt offered in place of `prompt` when empty and not dictating; Space fills it.
     var promptSuggestion: String?
+    /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
+    var pendant: PendantComposer? = nil
+    /// Dismissible pendant/wake notice shown inside `ComposerErrorCard` (replaces the old fake thread bubble).
+    var pendantNotice: PendantNotice? = nil
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     let keys: Composer.Keys
@@ -46,25 +58,41 @@ struct AskComposer<Plus: View>: View {
     /// and the thread's inset all reshape together, never the inner row alone inside a box that jumped.
     @State private var isFocusShown = false
     @State private var isDictationShown = false
+    @State private var arrivingWords: HeardWords?
+    @State private var arrivalTask: Task<Void, Never>?
 
     var body: some View {
         let dictation = run.dictation
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let problem = dictation.problem {
-                run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }.appears()
+                ComposerErrorCard {
+                    run.problemLine(problem) { run.fix(problem, text: text, focused: focused) }
+                }
+                .transition(Motion.fadeInOnly)
+                .motion(Motion.standard, value: dictation.problem != nil)
+            } else if let pendantNotice {
+                ComposerErrorCard {
+                    PendantNoticeLine(notice: pendantNotice)
+                }
+                .transition(Motion.fadeInOnly)
+                .motion(Motion.standard, value: pendantNotice.id)
             }
             // One layout keeps every piece's identity, so a press on the microphone survives the change.
-            ComposerLayout(isStacked: isStacked) {
-                leadingKey.padding(.vertical, Metrics.Spacing.xs)
+            ComposerLayout(stackProgress: isStacked ? 1 : 0) {
+                leadingKey
+                    .padding(.vertical, Metrics.Spacing.xs)
+                    .opacity(isPendantActive ? 0 : 1)
+                    .allowsHitTesting(!isPendantActive)
                 // Keep the editor mounted, with only the visible surface accepting touches.
                 ZStack(alignment: .topLeading) {
                     TextField(
                         "", text: $text, selection: $run.selection,
-                        prompt: offeredSuggestion == nil
+                        prompt: offeredSuggestion == nil && !isPendantActive
                             ? Text(prompt).foregroundStyle(Palette.fg.opacity(promptOpacity))
                             : Text(""),
                         axis: .vertical
                     )
+                    .contentTransition(.identity)
                     .id(textFieldID)
                     .tint(Palette.fg)
                     .accessibilityLabel(
@@ -73,11 +101,17 @@ struct AskComposer<Plus: View>: View {
                     .focused(focused)
                     .lineLimit(isStacked ? 1...8 : (dynamicTypeSize.isAccessibilitySize ? 1...2 : 1...1))
                     .fixedSize(horizontal: false, vertical: true)
-                    .opacity(hidesTextField ? 0 : 1)
+                    .opacity(hidesTextField || arrivingWords != nil ? 0 : 1)
                     .motion(nil, value: hidesTextField)
-                    .accessibilityHidden(hidesTextField)
-                    .allowsHitTesting(!isDictationShown)
-                    if let offered = offeredSuggestion, !isDictationShown {
+                    .accessibilityHidden(hidesTextField || arrivingWords != nil)
+                    .allowsHitTesting(!isDictationShown && !isPendantActive)
+                    if let arrivingWords, !showsDictationPreview, !isPendantActive {
+                        HeardWordsText(arrivingWords)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .transition(.identity)
+                    }
+                    if let offered = offeredSuggestion, !isDictationShown, !isPendantActive {
                         PromptSuggestionPlaceholder(
                             suggestion: offered,
                             isStacked: isStacked,
@@ -91,10 +125,19 @@ struct AskComposer<Plus: View>: View {
                     if showsDictationPreview {
                         DictationPreview(
                             draft: run.keptCaret?.text ?? "", words: dictation.preview,
-                            tentative: dictation.tentative, isWriting: dictation.phase == .writing
+                            isWriting: dictation.phase == .writing
                         )
                         .id(dictation.runStarted)
-                        .transition(.asymmetric(insertion: Motion.replaces, removal: .opacity))
+                        .transition(.asymmetric(insertion: Motion.fade, removal: .identity))
+                    } else if isPendantActive, let pendant {
+                        let shown = HeyLifePresentation(pendant.ask)
+                        DictationPreview(
+                            draft: "", words: shown.words ?? "",
+                            isWriting: shown.glyph == .transcribing,
+                            placeholderText: "Hey Life…"
+                        )
+                        .id(pendant.ask.id)
+                        .transition(.asymmetric(insertion: Motion.fade, removal: .identity))
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
@@ -107,23 +150,61 @@ struct AskComposer<Plus: View>: View {
                 )
                 .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                DictationKeys(
-                    dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
-                    start: {
-                        Motion.animate(Motion.keyboard) { isDictationShown = true }
-                        run.start(text: text, focused: focused)
-                    },
-                    isCard: true,
-                    stop: keys == .stop ? stop : nil
-                )
+                ZStack(alignment: .trailing) {
+                    if isPendantActive, let pendant {
+                        pendantKeys(pendant, dictation: dictation)
+                            .transition(.opacity)
+                    } else {
+                        DictationKeys(
+                            dictation: dictation, hasWords: keys == .send(isLit: true), send: { send(text) },
+                            start: {
+                                Motion.animate(Motion.keyboard) {
+                                    isDictationShown = true
+                                    run.start(text: text, focused: focused)
+                                }
+                            },
+                            isCard: true,
+                            isDictating: isDictationShown,
+                            stop: keys == .stop ? stop : nil
+                        )
+                        .transition(.opacity)
+                    }
+                }
                 .padding(.vertical, Metrics.Spacing.xs)
-                // The sound meter, in the foot row between the cross and the keys: always there, seen while he talks.
-                run.stream
-                    .padding(.horizontal, Metrics.Spacing.s)
-                    .opacity(isDictationShown ? (dictation.phase == .writing ? Metrics.Opacity.earlier : 1) : 0)
-                    .allowsHitTesting(false)
+                // Middle of the foot row: pendant listening mark + status while wake-word is active, else sound meter.
+                ZStack(alignment: .leading) {
+                    run.stream
+                        .padding(.horizontal, Metrics.Spacing.s)
+                        .opacity(
+                            !isPendantActive && isDictationShown
+                                ? (dictation.phase == .writing ? Metrics.Opacity.earlier : 1) : 0
+                        )
+                        .allowsHitTesting(false)
+                    if isPendantActive, let pendant {
+                        let shown = HeyLifePresentation(pendant.ask)
+                        HStack(spacing: Metrics.Spacing.s) {
+                            if shown.glyph == .transcribing {
+                                Spinner(size: .small)
+                                    .foregroundStyle(Palette.muted)
+                            } else {
+                                HeyLifeMark(shown, size: 16)
+                            }
+                            Text(pendantStatusText(shown))
+                                .font(.line)
+                                .foregroundStyle(Palette.muted)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                        .padding(.leading, wordsLeadingInset)
+                        .padding(.trailing, Metrics.Spacing.xs)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                    }
+                }
             }
             .frame(minHeight: Metrics.Chat.rowFace)
+            .motion(Motion.standard, value: isPendantActive)
             .motion(Motion.keyboard, value: isStacked)
         }
         .modifier(
@@ -143,10 +224,32 @@ struct AskComposer<Plus: View>: View {
                 hideDictationAfterFinalWords()
             }
         }
+        .onChange(of: dictation.landed) { _, landed in
+            guard let landed, !landed.shouldSend(to: .composer) else { return }
+            // Live host previews already faded words in as you spoke; only sweep in non-live modes (Apple / Remote MAI).
+            guard !dictation.hasLivePreview else { return }
+            let words = landed.words.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !words.isEmpty else { return }
+            let previousDraft = (run.keptCaret?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard previousDraft.isEmpty else { return }
+            arrivalTask?.cancel()
+            Motion.animate(Motion.keyboard) {
+                arrivingWords = HeardWords(previous: nil, current: words)
+            }
+            arrivalTask = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(HeardWords.revealDuration))
+                guard !Task.isCancelled else { return }
+                arrivingWords = nil
+            }
+        }
         .onChange(of: dictation.problem) { _, problem in
             if problem != nil, dictation.phase == .rest { hideDictationAfterFinalWords() }
         }
         .onChange(of: focused.wrappedValue) { _, isFocused in
+            if isFocused {
+                arrivalTask?.cancel()
+                arrivingWords = nil
+            }
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
             if isFocused, !text.isEmpty {
                 run.selection = TextSelection(insertionPoint: text.endIndex)
@@ -178,8 +281,11 @@ struct AskComposer<Plus: View>: View {
                     .accessibilityHidden(isActive)
             }
             Button(action: run.cancel) {
-                Glyph(.close, size: 16).foregroundStyle(Palette.muted)
-                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.rect)
+                Glyph(.close, size: 16).foregroundStyle(Palette.fg)
+                    .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                    .background(Circle().fill(Palette.tint))
+                    .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                    .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(GlanceCopy.cancelDictation)
@@ -187,70 +293,107 @@ struct AskComposer<Plus: View>: View {
             .allowsHitTesting(isActive)
             .accessibilityHidden(!isActive)
         }
-        .frame(width: plus == nil && !isDictationShown ? 0 : Metrics.tapTarget)
+        .frame(width: (plus == nil && !isDictationShown) || isPendantActive ? 0 : Metrics.tapTarget)
+    }
+
+    private func pendantKeys(_ pendant: PendantComposer, dictation: Dictation) -> some View {
+        HStack(spacing: Metrics.Spacing.xs) {
+            if pendant.ask.canCancel {
+                Button(action: pendant.cancel) {
+                    Glyph(.close, size: 16).foregroundStyle(Palette.fg)
+                        .frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
+                        .background(Circle().fill(Palette.tint))
+                        .frame(width: 38, height: Metrics.tapTarget)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cancel")
+                .accessibilityHint("Stops listening and cancels this request")
+            }
+            SendKey(dictation: dictation, isLit: pendant.ask.canSend, send: pendant.send, isCard: true)
+        }
+    }
+
+    private func pendantStatusText(_ shown: HeyLifePresentation) -> String {
+        switch shown.glyph {
+        case .listening: "Listening to your pendant…"
+        default: shown.title
+        }
     }
 
     /// Words on their own row line up with the + below; with no +, the field's own leading inset holds them.
     private var wordsLeadingInset: CGFloat { plus != nil ? Metrics.Spacing.m : 0 }
+
+    private var isPendantActive: Bool {
+        pendant != nil && !isDictationShown && text.isEmpty
+    }
 
     private var showsDictationPreview: Bool {
         isDictationShown && run.dictation.hasLivePreview
     }
 
     private var hidesTextField: Bool {
-        showsDictationPreview || (isDictationShown && text.isEmpty)
+        showsDictationPreview || isPendantActive || (isDictationShown && text.isEmpty)
     }
 
     private var isStacked: Bool {
-        Composer.isStacked(showsDictationPreview: showsDictationPreview, isFocused: isFocusShown, text: text)
+        isPendantActive
+            || Composer.isStacked(showsDictationPreview: showsDictationPreview, isFocused: isFocusShown, text: text)
     }
 
-    /// Lets Dictating insert the final words before exposing the editor. Otherwise it briefly lays out empty and pulls
-    /// the controls up through the last line.
+    /// Lets Dictating insert the final words before exposing the editor, then exits dictation in one atomic
+    /// transaction so the preview never ghosts over the placeholder, `+`, or error card.
     private func hideDictationAfterFinalWords() {
         Task { @MainActor in
             guard run.dictation.phase == .rest else { return }
-            Motion.animate(Motion.keyboard) { isDictationShown = false }
+            var snap = Transaction()
+            snap.disablesAnimations = true
+            withTransaction(snap) { isDictationShown = false }
         }
     }
 }
 
 /// The composer's row, four pieces: before the words (the + or the cross), the words, the keys, and the sound meter
-/// between the first and the keys. In one line, centred; stacked, the words fill the width on top and the others sit
-/// under them.
-private struct ComposerLayout: Layout {
-    var isStacked: Bool
+/// between the first and the keys. `Animatable` on `stackProgress` (`0` = inline, `1` = stacked) so the container
+/// height grows frame-by-frame while the foot row stays pinned to the bottom edge with zero vertical drop.
+private struct ComposerLayout: Layout, Animatable {
+    var stackProgress: CGFloat
+
+    var animatableData: CGFloat {
+        get { stackProgress }
+        set { stackProgress = newValue }
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 320
+        let t = min(max(stackProgress, 0), 1)
         let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
-        let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width, lead: lead, keys: keys), height: nil))
+        let words = subviews[1].sizeThatFits(.init(width: wordsWidth(width, lead: lead, keys: keys, t: t), height: nil))
         let foot = max(lead.height, keys.height, subviews[3].sizeThatFits(.unspecified).height)
-        return CGSize(width: width, height: isStacked ? words.height + foot : max(words.height, foot))
+        let inlineHeight = max(words.height, foot)
+        let stackedHeight = words.height + foot
+        return CGSize(width: width, height: inlineHeight + (stackedHeight - inlineHeight) * t)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let t = min(max(stackProgress, 0), 1)
         let (lead, keys) = (subviews[0].sizeThatFits(.unspecified), subviews[2].sizeThatFits(.unspecified))
-        let words = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys), height: nil)
-        // A single placement and anchor per control. Switching anchors while the glass expands
-        // sends the previous microphone and + up into the preview for a few frames.
+        let wordsProposal = ProposedViewSize(width: wordsWidth(bounds.width, lead: lead, keys: keys, t: t), height: nil)
+        let wordsSize = subviews[1].sizeThatFits(wordsProposal)
         let foot = max(lead.height, keys.height)
-        let middle = isStacked ? bounds.maxY - foot / 2 : bounds.midY
+        let middle = bounds.maxY - foot / 2
         subviews[0].place(at: CGPoint(x: bounds.minX, y: middle), anchor: .leading, proposal: .unspecified)
         subviews[2].place(at: CGPoint(x: bounds.maxX, y: middle), anchor: .trailing, proposal: .unspecified)
         subviews[3].place(
             at: CGPoint(x: bounds.minX + lead.width, y: middle), anchor: .leading,
             proposal: .init(width: max(0, bounds.width - lead.width - keys.width), height: nil))
-        if isStacked {
-            subviews[1].place(at: bounds.origin, proposal: words)
-        } else {
-            subviews[1].place(
-                at: CGPoint(x: bounds.minX + lead.width, y: bounds.midY), anchor: .leading, proposal: words)
-        }
+        let wordsX = bounds.minX + lead.width * (1 - t)
+        let wordsY = bounds.midY * (1 - t) + (bounds.minY + wordsSize.height / 2) * t
+        subviews[1].place(at: CGPoint(x: wordsX, y: wordsY), anchor: .leading, proposal: wordsProposal)
     }
 
-    private func wordsWidth(_ width: CGFloat, lead: CGSize, keys: CGSize) -> CGFloat {
-        isStacked ? width : max(0, width - lead.width - keys.width)
+    private func wordsWidth(_ width: CGFloat, lead: CGSize, keys: CGSize, t: CGFloat) -> CGFloat {
+        max(0, width - (lead.width + keys.width) * (1 - t))
     }
 }
 

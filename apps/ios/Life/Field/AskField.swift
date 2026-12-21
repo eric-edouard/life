@@ -78,6 +78,10 @@ struct AskField: View {
     var contextPrompt: String?
     /// Predicted follow-up prompt offered when the main Life thread composer is empty and idle.
     var promptSuggestion: String?
+    /// Active pendant wake-word request shown inside the composer pill while listening or confirming.
+    var pendant: PendantComposer? = nil
+    /// Dismissible pendant/wake notice shown inside `ComposerErrorCard`.
+    var pendantNotice: PendantNotice? = nil
     /// Active hand-edit of a draft in the same persistent field.
     var draftEdit: DraftEdit?
     /// A hand edit's bubbles before the field's own text (`ThreadRequests.draftEditRows`), one row each above it.
@@ -140,6 +144,8 @@ struct AskField: View {
             }
             AskComposer(
                 prompt: prompt, promptSuggestion: canOfferPromptSuggestion ? promptSuggestion : nil,
+                pendant: draftEdit == nil ? pendant : nil,
+                pendantNotice: draftEdit == nil ? pendantNotice : nil,
                 text: $text, focused: isFocused,
                 keys: Composer.keys(
                     isWorking: isWorking, isEditingDraft: draftEdit != nil && !isDraftEditBusy, text: text,

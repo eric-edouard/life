@@ -88,7 +88,7 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
 
     /// From this live level on, the phone counts what the pendant hears as his speech: Life joins speech within its
     /// join gap of his last, so the window stays open while he talks. A guess from loudness alone (no voice check).
-    public static let speechLevel: Double = 0.3
+    public static let speechLevel: Double = 0.42
 
     public init(
         id: UUID? = nil, wakes: [Wake], phase: Phase = .listening, joinsUntil: Date, level: Double? = nil,
@@ -142,6 +142,11 @@ public struct HeyLifeState: Codable, Hashable, Sendable, Identifiable {
     /// entry or end yet. Unanchored continuations go through the ordinary verified spoken path.
     public var canSend: Bool {
         sent == nil && isContinuation != true && words != nil && (phase == .listening || phase == .transcribing)
+    }
+
+    /// Whether his tap may stop listening and cancel this ask before Life has an entry for it.
+    public var canCancel: Bool {
+        sent == nil && (phase == .listening || phase == .transcribing)
     }
 
     /// Whether Life has an entry for it: that entry's own row then shows it in the thread.
@@ -341,12 +346,13 @@ public struct HeyLifePresentation: Hashable, Sendable {
             entry = nil
         case .listening:
             (title, subline, glyph, action, word) = (
-                Self.listening, state.acceptsContinuation == false ? nil : "You can keep talking.", .listening, nil,
-                "Listening"
+                "Listening…", nil, .listening, nil, "Listening"
             )
             entry = nil
         case .transcribing:
-            (title, subline, glyph, action, word) = ("Transcribing…", nil, .transcribing, nil, "Transcribing")
+            let label = state.words == nil ? "Transcribing…" : "Confirming it's you…"
+            let compact = state.words == nil ? "Transcribing" : "Confirming"
+            (title, subline, glyph, action, word) = (label, nil, .transcribing, nil, compact)
             entry = nil
         case .answering(let id, let step):
             (title, subline, glyph, action, word) = (

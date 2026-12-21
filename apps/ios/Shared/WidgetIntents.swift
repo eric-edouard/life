@@ -33,3 +33,33 @@ struct SetRecordingIntent: SetValueIntent {
         return .result()
     }
 }
+
+/// Cancels an active local "Hey Life" wake-word request directly from the Lock Screen or Dynamic Island Live Activity.
+struct CancelHeyLifeIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Cancel Hey Life"
+    // periphery:ignore - read by the system (AppIntent)
+    static let description = IntentDescription("Stops listening and cancels the active Hey Life request.")
+    @available(iOS 27.0, *)
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
+    static var supportedModes: IntentModes { .background }
+
+    @Parameter(title: "Ask") var askID: String
+
+    init() { self.askID = "" }
+    init(askID: String) { self.askID = askID }
+
+    #if !WIDGET_EXTENSION
+        @Dependency private var life: LifeStore
+    #endif
+
+    func perform() async throws -> some IntentResult {
+        #if !WIDGET_EXTENSION
+            if let id = UUID(uuidString: askID) {
+                await MainActor.run {
+                    life.thread.cancelHeyLife(ask: id)
+                }
+            }
+        #endif
+        return .result()
+    }
+}

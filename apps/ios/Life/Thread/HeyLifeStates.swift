@@ -56,10 +56,6 @@
                             isSent: sample.isSent)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text(sample.name).font(.caption.monospaced()).foregroundStyle(Palette.faint)
-                            // Once sent, his question row stands for the bubble: only the Lock Screen shows here.
-                            if ask.sent == nil {
-                                HeyLifeBubble(ask: ask) { debugPrint("heyLifeStates: Send on", sample.name) }
-                            }
                             HeyLifeLockScreen(shown: HeyLifePresentation(ask))
                                 .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
                         }
@@ -68,8 +64,6 @@
                         let ask = Self.ask(sample.phase, level: sample.level)
                         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                             Text(sample.name).font(.caption.monospaced()).foregroundStyle(Palette.faint)
-                            // As the thread: his bubble only before an entry; after it, the entry's row shows it.
-                            if !ask.hasEntry { HeyLifeBubble(ask: ask) }
                             HeyLifeLockScreen(shown: HeyLifePresentation(ask))
                                 .background(Palette.tile, in: .rect(cornerRadius: Metrics.Radius.sheet))
                         }

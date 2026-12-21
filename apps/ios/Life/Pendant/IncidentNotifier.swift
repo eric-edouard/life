@@ -1,3 +1,4 @@
+import AudioToolbox
 import Wire
 import CaptureTypes
 import LifeTransport
@@ -34,6 +35,8 @@ final class IncidentNotifier: NSObject {
     /// A thread push arrived while the app is in front: returns once the thread shows it (`PushedExchange`),
     /// so its banner never comes first. Set by the app delegate.
     var threadArrived: ((_ pushId: String?) async -> Void)?
+    /// Whether the main Life thread is currently visible on screen (active, no tab or overlay covering it).
+    var isOnMainThread = false
     /// Answers a card from its notification, the way its screen does, and says how it went. Set by the app delegate.
     /// It goes to the Life the card was found in (`PairedLife`), captured with the card.
     var answer: ((RequestForOwner, AnswerRequest, PairedLife) async -> (word: String, line: String))?
@@ -281,6 +284,8 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                 await MainActor.run { HeyLifeLocalFeedback.clear() }
                 await threadArrived?(pushId)
             }
+            // Everything is already visible on the main Life thread; suppress banner/list/sound/badge while on it.
+            if isOnMainThread { return [] }
         default: await MainActor.run { cardArrived?() }
         }
         return [.banner, .list, .sound, .badge]
@@ -427,8 +432,9 @@ enum HeyLifeLocalFeedback {
             ask.phase == .listening
             ? (HeyLifePresentation.heard, HeyLifePresentation.listening) : (shown.title, shown.subline ?? "Hey Life")
         if isFirst {
-            content.sound = .default
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(HeyLifeCue.Kind.wake.filename))
             content.interruptionLevel = .timeSensitive
+            HeyLifeCue.markPlayed(askID: ask.id, kind: .wake)
         } else {
             content.interruptionLevel = .passive
         }
@@ -449,5 +455,66 @@ enum HeyLifeLocalFeedback {
         clearing?.cancel()
         clearing = nil
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
+    }
+}
+
+/// Distinct, quiet eyes-free audio cues for Hey Life transitions (wake heard, sent/on-it, answered).
+/// Deduplicated per `(askID, kind)` so local notifications and state transitions never double-play, and suppressed
+/// when the user is already viewing the main Life thread (light haptic only in-app).
+@MainActor
+enum HeyLifeCue {
+    enum Kind: String, Hashable {
+        case wake = "hey-life-wake"
+        case sent = "hey-life-sent"
+        case answered = "hey-life-answered"
+
+        var filename: String { "\(rawValue).caf" }
+    }
+
+    private struct Key: Hashable {
+        let askID: UUID
+        let kind: Kind
+    }
+
+    private static var played: Set<Key> = []
+    private static var soundIDs: [Kind: SystemSoundID] = [:]
+
+    static func markPlayed(askID: UUID, kind: Kind) {
+        played.insert(Key(askID: askID, kind: kind))
+    }
+
+    static func follow(_ ask: HeyLifeState?, isOnMainThread: Bool) {
+        guard let ask else { return }
+        let kind: Kind? =
+            switch ask.phase {
+            case .listening where ask.sent == nil && ask.isContinuation != true: .wake
+            case .transcribing where ask.sent != nil: .sent
+            case .answering: .sent
+            case .answered: .answered
+            default: nil
+            }
+        guard let kind else { return }
+        let key = Key(askID: ask.id, kind: kind)
+        guard played.insert(key).inserted else { return }
+        if played.count > 48 { played = [key] }
+        if isOnMainThread {
+            if kind == .wake || kind == .sent {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+            return
+        }
+        play(kind)
+    }
+
+    private static func play(_ kind: Kind) {
+        if let existing = soundIDs[kind] {
+            AudioServicesPlaySystemSound(existing)
+            return
+        }
+        guard let url = Bundle.main.url(forResource: kind.rawValue, withExtension: "caf") else { return }
+        var id: SystemSoundID = 0
+        guard AudioServicesCreateSystemSoundID(url as CFURL, &id) == kAudioServicesNoError else { return }
+        soundIDs[kind] = id
+        AudioServicesPlaySystemSound(id)
     }
 }

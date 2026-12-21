@@ -73,15 +73,12 @@ func modesWithoutNativeLivePreviewNeverStreamComposerPreviews(_ mode: PhoneDicta
 
 @Test func stablePreviewCommitsAgreedPrefixAppendOnlyAndNeverJumpsOnCorrections() {
     var preview = StablePreview()
-    // First unconfirmed hypothesis is held back from committed text, but exposed as tentative immediately.
+    // First unconfirmed hypothesis is held back so tentative words don't flicker.
     #expect(preview.ingest("Please bring the") == "")
-    #expect(preview.tentative == "Please bring the")
     // Thinking pause: recognizer adds a tentative period at the hypothesis tail; strip it so resumed speech is clean.
     #expect(preview.ingest("Please bring the.") == "Please bring the")
-    #expect(preview.tentative == "")
     // Speech resumes; volatile tail ("note") stays uncommitted while "blue" waits for confirmation.
     #expect(preview.ingest("Please bring the blue note") == "Please bring the")
-    #expect(preview.tentative == "blue note")
     // "blue" confirms while "note" is corrected to "notebook" before ever appearing.
     #expect(preview.ingest("Please bring the blue notebook from") == "Please bring the blue")
     // Earlier revision ("blue" -> "green") never rewrites committed words, and stable tail still appends.

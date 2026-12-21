@@ -17,6 +17,9 @@ struct ThreadView: View {
     @State private var hasUserScrolled = false
     @State private var prependAnchorID: UUID?
     @State private var scrollOffset = ScrollOffset()
+    @State private var sentBubbleID: UUID?
+    @State private var pinnedTurnID: UUID?
+    @State private var viewportHeight: CGFloat = 0
     /// Single batched candidate resolver for every voice-refused spoken entry in this thread.
     @State private var voiceCandidates = OwnerVoiceCandidateBatcher()
     /// Refused turns confirmed in this view so the success line stays visible after cache invalidation.
@@ -60,30 +63,32 @@ struct ThreadView: View {
             Date.FormatStyle(calendar: calendar, timeZone: calendar.atZone(zone).timeZone).weekday(.wide).day().month())
     }
 
-    @ViewBuilder private func line(_ line: ThreadTimeline.Line, of timeline: ThreadTimeline) -> some View {
+    @ViewBuilder private func line(
+        _ line: ThreadTimeline.Line, of timeline: ThreadTimeline, activeSendID: UUID?, previousHadResponse: Bool = true
+    ) -> some View {
         switch line {
-        case .turn(let turn, let day, let isDayApart, let isApart):
+        case .turn(let turn, let day, let isDayApart, _):
+            let topGap: CGFloat =
+                if day == nil && !previousHadResponse && turn.hasQuestion {
+                    // Consecutive owner bubbles (sent while interrupting the AI) sit snugly together.
+                    Metrics.Spacing.s
+                } else {
+                    catalog.number("thread.turnGap")
+                }
             VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
                 if let day { mark(day).padding(.top, isDayApart ? Metrics.Spacing.s : Metrics.Spacing.zero) }
-                turnView(turn, isLatest: turn.id == timeline.latest)
+                turnView(turn, isLatest: turn.id == timeline.latest, activeSendID: activeSendID)
             }
-            .padding(
-                .top,
-                isApart ? catalog.number("thread.turnGap") - catalog.number("thread.itemGap") : Metrics.Spacing.zero
-            )
+            .padding(.top, max(0, topGap - catalog.number("thread.itemGap")))
         case .spokenWake:
-            if let ask = thread.heyLifeBubble {
-                HeyLifeBubble(ask: ask) {
-                    thread.sendHeyLifeWords(screen: life.cards.threadScreen(onTop: door?.askPages ?? []))
-                }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
+            // All live pendant listening and ended/error notices live inside the composer, never as fake chat bubbles.
+            EmptyView()
         }
     }
 
     /// His ask's bubble (none on a late reply or a tapped quick edit), then what Life does and says. Only the latest
     /// turn's questions can be answered: an earlier one's are stale once he has said more.
-    private func turnView(_ turn: ThreadTimeline.Turn, isLatest: Bool) -> some View {
+    private func turnView(_ turn: ThreadTimeline.Turn, isLatest: Bool, activeSendID: UUID?) -> some View {
         let entry = turn.entry
         let actions = isLatest ? actions : BlockActions()
         return VStack(alignment: .leading, spacing: catalog.number("thread.speakerGap")) {
@@ -94,13 +99,13 @@ struct ThreadView: View {
                         ? .waiting : entry.phase == .failed && entry.canAskAgain ? .failed : .sent,
                     reaction: entry.lifeReaction.flatMap(Reaction.init(rawValue:))
                 ) { thread.askAgain(entry.id, screen: life.cards.threadScreen(onTop: door?.askPages ?? [])) }
-                .transition(.identity)
+                .modifier(SentBubbleArrival(isNew: turn.id == activeSendID || turn.id == sentBubbleID))
             }
             if let origin = turn.origin {
                 LateReplyView(late: entry, origin: origin, actions: actions) {
                     thread.scroll.go(.entry(origin.id))
                 }
-            } else if let response = turn.response {
+            } else if let response = turn.response, hasVisibleResponse(response) {
                 // A late report on another task must not hide Continue on his last ask.
                 EntryView(
                     entry: response,
@@ -115,6 +120,31 @@ struct ThreadView: View {
                 )
             }
         }
+    }
+
+    private func lineHasVisibleResponse(_ line: ThreadTimeline.Line) -> Bool {
+        guard case .turn(let turn, _, _, _) = line else { return true }
+        if turn.origin != nil { return true }
+        guard let response = turn.response else { return false }
+        return hasVisibleResponse(response)
+    }
+
+    /// Avoids inserting an empty `EntryView` inside `VStack(spacing: speakerGap)` when consecutive owner bubbles
+    /// arrive before Life answers (which stacked a phantom `speakerGap` on top of `turnGap`).
+    private func hasVisibleResponse(_ entry: ThreadEntry) -> Bool {
+        if let live = thread.live[entry.id] {
+            let hasWords = live.words.contains { !$0.isEmpty }
+            let showsStep =
+                live.stage == .reconnecting || live.stage == .offline
+                || ((!hasWords || live.isPastStep) && thread.activityID == entry.id)
+            return hasWords || showsStep || live.faceID != nil
+        }
+        if entry.answer != nil, !thread.parts(of: entry).isEmpty { return true }
+        if entry.phase == .failed || entry.phase == .stopped { return true }
+        if thread.activityID == entry.id { return true }
+        if let receipt = entry.memoryReceipt, !receipt.isEmpty { return true }
+        if (entry.handed ?? []).contains(where: { $0.presentation != nil }) { return true }
+        return false
     }
 
     private var refusedVoiceTurns: [OwnerVoiceTurnInput] {
@@ -210,9 +240,23 @@ struct ThreadView: View {
         var top: CGFloat = 0
     }
 
-    private struct ScrollEdges: Equatable {
+    private struct ScrollMetrics: Equatable {
         let isAtBottom: Bool
         let isNearTop: Bool
+        let viewportHeight: CGFloat
+        let isScrolledFarUp: Bool
+    }
+
+    private var activeMinHeight: CGFloat {
+        guard viewportHeight > 0 else { return 0 }
+        return max(0, viewportHeight - catalog.number("thread.gutter") * 2)
+    }
+
+    private func latestSendingTurnID(in timeline: ThreadTimeline) -> UUID? {
+        guard let line = timeline.lines.last, case .turn(let turn, _, _, _) = line,
+            turn.hasQuestion, turn.entry.phase == .sending
+        else { return nil }
+        return turn.id
     }
 
     private func loadEarlierIfNeeded(firstID: UUID?) {
@@ -223,25 +267,43 @@ struct ThreadView: View {
 
     var body: some View {
         let timeline = thread.timeline(calendar: calendar)
+        let activeSendID = latestSendingTurnID(in: timeline)
+        let activeLine: ThreadTimeline.Line? = {
+            guard let pinnedTurnID, let last = timeline.lines.last, last.turnID == pinnedTurnID else { return nil }
+            return last
+        }()
+        let historyLines = activeLine != nil ? Array(timeline.lines.dropLast()) : timeline.lines
         return ScrollView {
-            LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
-                if thread.hasEarlier {
-                    ZStack {
-                        Color.clear.frame(height: Metrics.tapTarget)
-                        if thread.isLoadingEarlier { Spinner(size: .small) }
+            VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                LazyVStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                    if thread.hasEarlier {
+                        ZStack {
+                            Color.clear.frame(height: Metrics.tapTarget)
+                            if thread.isLoadingEarlier { Spinner(size: .small) }
+                        }
+                    }
+                    if timeline.lines.isEmpty { empty }
+                    ForEach(Array(historyLines.enumerated()), id: \.element.turnID) { index, item in
+                        let prevHasResponse = index > 0 ? lineHasVisibleResponse(historyLines[index - 1]) : true
+                        line(item, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
+                            .id(item.turnID)
+                            .modifier(
+                                PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
+                                    let targetY = max(0, scrollOffset.top + delta)
+                                    scrollOffset.top = targetY
+                                    position.scrollTo(y: targetY)
+                                }
+                            )
                     }
                 }
-                if timeline.lines.isEmpty { empty }
-                ForEach(timeline.lines, id: \.turnID) { item in
-                    line(item, of: timeline)
-                        .id(item.turnID)
-                        .modifier(
-                            PrependAnchorTracker(isAnchor: item.turnID == prependAnchorID && !isAtBottom) { delta in
-                                let targetY = max(0, scrollOffset.top + delta)
-                                scrollOffset.top = targetY
-                                position.scrollTo(y: targetY)
-                            }
-                        )
+                if let activeLine {
+                    // Non-lazy sibling outside `LazyVStack`: measured synchronously on every frame with zero
+                    // cell-recycling glitches, keeping the freshly sent bubble pinned cleanly at the top while
+                    // the answer streams underneath.
+                    let prevHasResponse = historyLines.last.map(lineHasVisibleResponse) ?? true
+                    line(activeLine, of: timeline, activeSendID: activeSendID, previousHadResponse: prevHasResponse)
+                        .frame(minHeight: activeMinHeight, alignment: .top)
+                        .id(activeLine.turnID)
                 }
                 Notices()
             }
@@ -265,19 +327,27 @@ struct ThreadView: View {
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .alignment)
-        .defaultScrollAnchor(isAtBottom ? .bottom : .top, for: .sizeChanges)
-        .onScrollGeometryChange(for: ScrollEdges.self) { geometry in
+        .defaultScrollAnchor(activeLine == nil && thread.keepsBottomOnGrowth ? .bottom : .top, for: .sizeChanges)
+        .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             scrollOffset.top = geometry.contentOffset.y + geometry.contentInsets.top
-            let atBottom =
-                geometry.visibleRect.maxY - geometry.contentInsets.bottom
-                >= geometry.contentSize.height - Metrics.tapTarget
+            let visibleHeight = max(
+                0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+            let distanceFromBottom =
+                geometry.contentSize.height - (geometry.visibleRect.maxY - geometry.contentInsets.bottom)
+            let atBottom = distanceFromBottom <= Metrics.tapTarget
             let nearTop = geometry.contentOffset.y <= -geometry.contentInsets.top + geometry.containerSize.height
-            return ScrollEdges(isAtBottom: atBottom, isNearTop: nearTop)
-        } action: { _, edges in
-            isAtBottom = edges.isAtBottom
-            isNearTop = edges.isNearTop
-            thread.isAtBottom = edges.isAtBottom
-            if edges.isAtBottom {
+            let scrolledFarUp = visibleHeight > 0 && distanceFromBottom > visibleHeight
+            return ScrollMetrics(
+                isAtBottom: atBottom, isNearTop: nearTop, viewportHeight: visibleHeight, isScrolledFarUp: scrolledFarUp)
+        } action: { _, metrics in
+            isAtBottom = metrics.isAtBottom
+            isNearTop = metrics.isNearTop
+            viewportHeight = metrics.viewportHeight
+            thread.isAtBottom = metrics.isAtBottom
+            if thread.showsScrollToBottom != metrics.isScrolledFarUp {
+                thread.showsScrollToBottom = metrics.isScrolledFarUp
+            }
+            if metrics.isAtBottom {
                 prependAnchorID = nil
                 thread.keepsBottomOnGrowth = true
             }
@@ -293,21 +363,31 @@ struct ThreadView: View {
                 loadEarlierIfNeeded(firstID: timeline.lines.first?.turnID)
             }
         }
+        .onChange(of: activeSendID) { _, id in
+            guard let id else { return }
+            sentBubbleID = id
+            pinnedTurnID = id
+            thread.keepsBottomOnGrowth = true
+            Task { @MainActor in
+                await Task.yield()
+                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+            }
+        }
         .onChange(of: thread.scroll.jump, initial: true) { _, jump in
             guard let jump else { return }
             switch jump.target {
             case .bottom:
                 thread.keepsBottomOnGrowth = true
-                position.scrollTo(edge: .bottom)
+                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
                 thread.scroll.clear(jump.token)
             case .entry(let id):
+                pinnedTurnID = nil
                 jumpToEntry(id, token: jump.token)
             }
         }
-        .onChange(of: thread.heyLifeBubble?.id, initial: true) { _, wake in
-            guard wake != nil else { return }
-            thread.keepsBottomOnGrowth = true
-            position.scrollTo(edge: .bottom)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            guard isAtBottom else { return }
+            Motion.animate(Motion.keyboard) { position.scrollTo(edge: .bottom) }
         }
         .task(id: voiceCandidateBatchID) {
             resolveRefusedVoiceCandidates()
@@ -330,6 +410,27 @@ struct ThreadView: View {
             Motion.animate(Motion.standard) { position.scrollTo(id: id, anchor: .center) }
             thread.scroll.clear(token)
         }
+    }
+}
+
+/// Launches a freshly sent owner bubble upward from the composer with a gentle spring bloom.
+private struct SentBubbleArrival: ViewModifier {
+    let isNew: Bool
+    @State private var isLanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let shouldAnimate = isNew && !isLanded
+        content
+            .opacity(shouldAnimate ? 0 : 1)
+            .scaleEffect(shouldAnimate && !reduceMotion ? 0.88 : 1, anchor: .bottomTrailing)
+            .offset(y: shouldAnimate && !reduceMotion ? 48 : 0)
+            .onAppear {
+                guard isNew, !isLanded else { return }
+                Motion.animate(reduceMotion ? Motion.standard : Motion.turn) {
+                    isLanded = true
+                }
+            }
     }
 }
 
@@ -362,6 +463,7 @@ private struct EntryView: View {
     var isVoiceConfirmed = false
     var onVoiceConfirmFinished: ((OwnerVoiceRecovery.ConfirmState) -> Void)?
     private static let reactions = Reaction.rating.map(\.rawValue)
+    @Environment(\.designCatalog) private var catalog
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var zoomScope = UUID()
@@ -430,8 +532,19 @@ private struct EntryView: View {
             if let live {
                 let words: [String] = live.words.filter { !$0.isEmpty }
                 if !words.isEmpty {
-                    AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
-                        .disabled(true).allowsHitTesting(false)
+                    VStack(alignment: .leading, spacing: catalog.number("thread.itemGap")) {
+                        ForEach(Array(words.enumerated()), id: \.offset) { _, run in
+                            if run.contains("```") || run.contains("\n|") {
+                                AnswerView(parts: [.markdown(run)], actions: BlockActions())
+                            } else {
+                                LiveWords(run)
+                                    .font(.threadBody)
+                                    .foregroundStyle(Palette.fg)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                    .disabled(true).allowsHitTesting(false)
                 }
                 InlineFaceIDRow(live: live)
                 if live.stage == .reconnecting || live.stage == .offline

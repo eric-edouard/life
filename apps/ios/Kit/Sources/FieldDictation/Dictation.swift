@@ -64,8 +64,6 @@ public final class Dictation {
     public private(set) var landed: Landed?
     /// Display only. The draft, selection, typing indicators and Send never read provisional words.
     public internal(set) var preview = ""
-    /// Unconfirmed tail from the latest preview hypothesis so the first word appears before LocalAgreement-2 commits.
-    public internal(set) var tentative = ""
     /// Whether the active dictation mode and target provide live streaming preview text.
     public var hasLivePreview: Bool = false
     var previewEvery: Duration = .milliseconds(450)
@@ -95,6 +93,8 @@ public final class Dictation {
     public var isLocal: Bool = false
     /// Optional crash-safe on-disk recovery store; called only on confirmed insertion or explicit discard.
     public var recoveryStore: DictationRecoveryStore?
+    /// Destination key scoped to this field so explicit discard/completion clears all stale ghosts for this target.
+    public var recoveryTarget: String?
     /// Converts raw 16 kHz mono PCM from a recovered journal into the current destination's audio bytes.
     public var prepareRecoveredAudio: (@Sendable (Data) throws -> Data)?
     private let refused: @MainActor () -> Bool
@@ -131,7 +131,6 @@ public final class Dictation {
         let current = run
         (problem, levels, runStarted, sampledAt, isRefused, isSending) = (nil, [], .now, .now, refused(), false)
         preview = ""
-        tentative = ""
         guard !isRefused else {
             problem = .refused
             return
@@ -210,12 +209,15 @@ public final class Dictation {
         pause()
     }
 
-    /// Explicit user cancel or discard: closes any active microphone, clears the problem, and deletes the active
-    /// recovery file from disk.
+    /// Explicit user cancel or discard: closes any active microphone, clears the problem, and deletes all pending
+    /// recovery files for this target from disk.
     public func cancel() {
         if let id = activeRecoveryID {
             recoveryStore?.delete(id: id)
             activeRecoveryID = nil
+        }
+        if let recoveryTarget {
+            recoveryStore?.deleteAll(forTarget: recoveryTarget)
         }
         problem = nil
         stopTasks()
@@ -235,7 +237,6 @@ public final class Dictation {
         previewing = nil
         hearingPreview = false
         preview = ""
-        tentative = ""
         guard phase != .rest else { return }
         run += 1
         sampling?.cancel()
@@ -249,10 +250,14 @@ public final class Dictation {
 
     /// Called by the field ONLY after `landed.words` has actually been inserted into the destination draft.
     public func confirmLanded(_ recoveryID: UUID?) {
-        guard let recoveryID else { return }
-        recoveryStore?.delete(id: recoveryID)
-        if activeRecoveryID == recoveryID {
-            activeRecoveryID = nil
+        if let recoveryID {
+            recoveryStore?.delete(id: recoveryID)
+            if activeRecoveryID == recoveryID {
+                activeRecoveryID = nil
+            }
+        }
+        if let recoveryTarget {
+            recoveryStore?.deleteAll(forTarget: recoveryTarget)
         }
     }
 
@@ -301,21 +306,31 @@ public final class Dictation {
                 return try await words(audio)
             }
             guard run == current, !Task.isCancelled else { return }
-            land(text, audio: audio)
+            land(text, audio: audio, isLocal: localRun)
         } catch {
             guard run == current, !Task.isCancelled else { return }
             fail(Problem.forFailure(error, audio: audio, isLocal: localRun))
         }
     }
 
-    func land(_ words: String, audio: Data) {
+    func land(_ words: String, audio: Data, isLocal: Bool = false) {
         let isComposer: Bool = target == .composer || target == .composerRemote
         guard !isComposer || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let minBytes: Int = isLocal ? 16_000 : 2_000
+            if audio.count < minBytes {
+                // Accidental quick stop with nothing heard: quietly return to rest instead of alarming.
+                if let recoveryID = activeRecoveryID {
+                    recoveryStore?.delete(id: recoveryID)
+                    activeRecoveryID = nil
+                }
+                preview = ""
+                (phase, isSending) = (.rest, false)
+                return
+            }
             fail(audio.isEmpty ? .notWritten : .notWrittenRetry(audio))
             return
         }
         preview = ""
-        tentative = ""
         let recoveryID: UUID? = activeRecoveryID
         (phase, landed, isSending) = (
             .rest, Landed(words: words, sends: isSending, recoveryID: recoveryID), false
@@ -324,7 +339,6 @@ public final class Dictation {
 
     func fail(_ problem: Problem) {
         preview = ""
-        tentative = ""
         (self.problem, phase, isSending) = (problem, .rest, false)
     }
 }

@@ -135,6 +135,13 @@ public struct MarkdownView: View {
         // cache misses keep the previous visible runs while parsing off the main actor.
         let currentRuns = cachedRuns ?? renderedRuns
         VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
+            if currentRuns.isEmpty, !text.isEmpty {
+                // Give LazyVStack real height on frame 1 before off-main markdown parsing finishes.
+                Text(verbatim: text)
+                    .font(bodyStep)
+                    .foregroundStyle(tone)
+                    .lineSpacing(lineSpacing)
+            }
             ForEach(Array(currentRuns.enumerated()), id: \.offset) { _, run in
                 switch run {
                 case .words(let words, let gap):

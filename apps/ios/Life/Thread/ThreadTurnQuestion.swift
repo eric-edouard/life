@@ -8,7 +8,6 @@ struct ThreadTurnQuestion: View {
     enum State { case sent, waiting, failed }
     let words: String
     var spoken: ThreadWireEntry.Spoken?
-    @State private var showsCapture = false
     /// The photos and files that went with his words, over them.
     var files: [ThreadFile] = []
     var state = State.sent
@@ -18,9 +17,13 @@ struct ThreadTurnQuestion: View {
     var heyLife: HeyLifePresentation?
     /// His tap sends the live words he sees as his ask now: shown while there are live words and no entry.
     var heyLifeSend: (() -> Void)?
+    /// His tap stops listening and cancels the local ask before Life has an entry for it.
+    var heyLifeCancel: (() -> Void)?
     /// A failed question is tapped to ask again.
     var retry: () -> Void = {}
     @ScaledMetric private var mark = Metrics.reactionMark
+    @ScaledMetric private var singleLineThreshold: CGFloat = 32
+    @State private var isMultiline = false
     @Environment(\.designCatalog) private var catalog
     @Environment(\.colorScheme) private var scheme
     @Environment(\.fillAsk) private var fillAsk
@@ -54,22 +57,53 @@ struct ThreadTurnQuestion: View {
         return luminance > 0.179 ? Palette.onLightBubble : Palette.onDarkBubble
     }
 
+    private var isLivePendant: Bool {
+        heyLife?.glyph == .listening || heyLife?.glyph == .transcribing
+    }
+
+    private var isSpokenSent: Bool {
+        spoken != nil && heyLife == nil
+    }
+
     private var question: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+        let threshold = singleLineThreshold
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             Group {
                 // His live "Hey Life" words grow as the composer's do: only newly heard words fade in.
                 if heyLife?.words != nil {
                     LiveWords(words)
                 } else {
-                    Text(showsCapture ? words : (spoken?.opening ?? words))
+                    Text(words)
+                        .foregroundStyle(heyLife != nil ? foreground.opacity(0.6) : foreground)
                 }
             }
             .font(.ownerMessage).foregroundStyle(foreground)
-            if let heyLife { HeyLifeStatus(shown: heyLife, foreground: foreground, send: heyLifeSend) }
+            .frame(maxWidth: heyLife != nil ? .infinity : nil, alignment: .leading)
+            .onGeometryChange(for: Bool.self) {
+                $0.size.height > threshold
+            } action: {
+                isMultiline = $0
+            }
+            if let heyLife {
+                HeyLifeStatus(shown: heyLife, foreground: foreground, send: heyLifeSend, cancel: heyLifeCancel)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
         .padding(.horizontal, hasBackground ? catalog.number("owner.horizontalPadding") : Metrics.Spacing.zero)
-        .padding(.vertical, hasBackground ? catalog.number("owner.verticalPadding") : Metrics.Spacing.zero)
+        .padding(
+            .vertical,
+            hasBackground
+                ? catalog.number("owner.verticalPadding") + (isMultiline ? Metrics.Spacing.xs : Metrics.Spacing.zero)
+                : Metrics.Spacing.zero
+        )
         .card(background)
+        .overlay {
+            if isLivePendant {
+                RoundedRectangle(cornerRadius: Metrics.Radius.block, style: .continuous)
+                    .strokeBorder(Palette.ai.opacity(0.35), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+        }
         // A long press lifts the bubble with the system's menu.
         .contentShape(.contextMenuPreview, .rect(cornerRadius: Metrics.Radius.block))
         .contextMenu {
@@ -116,9 +150,13 @@ struct ThreadTurnQuestion: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: catalog.number("owner.statusGap")) {
             asked
-            if spoken?.opening != nil {
-                Button(showsCapture ? "Show opening" : "Show full transcript") { showsCapture.toggle() }
-                    .font(.threadCaption)
+            if isSpokenSent {
+                HStack(spacing: Metrics.Spacing.xs) {
+                    Glyph(.wave, size: 12)
+                    Text("From the pendant").italic()
+                }
+                .font(.meta)
+                .foregroundStyle(Palette.muted)
             }
             if state == .waiting {
                 // As the prototype's `.q`: a clock and when it goes.
@@ -134,40 +172,75 @@ struct ThreadTurnQuestion: View {
     }
 }
 
-/// Where his "Hey Life" ask is, as his bubble says it: the mark beside `HeyLifePresentation`'s title, its subline and
-/// its one action. The same words the Live Activity and the toast draw.
+/// Where his "Hey Life" ask is, inside his bubble under his left-aligned words: right-aligned pulsing pendant dot +
+/// subtle status label + compact circular icon controls (`×` cancel, `↑` send now).
 private struct HeyLifeStatus: View {
     let shown: HeyLifePresentation
     let foreground: Color
     var send: (() -> Void)?
+    var cancel: (() -> Void)?
 
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let controlSize: CGFloat = 26
+
     var body: some View {
-        HStack(alignment: .top, spacing: Metrics.Spacing.s) {
-            HeyLifeMark(shown, size: 16)
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(shown.title).font(.threadCaption).foregroundStyle(foreground)
+        HStack(spacing: Metrics.Spacing.s) {
+            HStack(spacing: Metrics.Spacing.xs) {
+                indicator
+                Text(shown.title)
+                    .font(.meta)
+                    .foregroundStyle(foreground.opacity(0.6))
                     .contentTransition(.opacity)
-                if let subline = shown.subline {
-                    Text(subline).font(.threadCaption).foregroundStyle(foreground.opacity(0.6))
-                        .transition(.opacity)
-                }
-                if let action = shown.action {
-                    // The action's screen, by the same link the Lock Screen opens.
-                    ActionPill(title: action.label, isFilled: false) { openURL(shown.link) }
-                        .transition(.opacity)
-                } else if let send {
-                    // The words he sees, verbatim, go as his ask now: he needn't wait for his pause.
-                    ActionPill(title: "Send", isFilled: false, action: send)
+            }
+            if let action = shown.action {
+                ActionPill(title: action.label, isFilled: false) { openURL(shown.link) }
+                    .transition(.opacity)
+            } else if send != nil || cancel != nil {
+                HStack(spacing: Metrics.Spacing.xs) {
+                    if let cancel {
+                        Button(action: cancel) {
+                            Glyph(.close, size: 12)
+                                .foregroundStyle(foreground.opacity(0.75))
+                                .frame(width: Self.controlSize, height: Self.controlSize)
+                                .background(Circle().fill(foreground.opacity(0.1)))
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Cancel")
+                        .accessibilityHint("Stops listening and cancels this request")
+                    }
+                    if let send {
+                        Button(action: send) {
+                            Glyph(.send, size: 13)
+                                .foregroundStyle(Palette.on)
+                                .frame(width: Self.controlSize, height: Self.controlSize)
+                                .background(Circle().fill(foreground))
+                                .contentShape(.circle)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Send")
                         .accessibilityHint("Sends these words to Life now")
                         .transition(.opacity)
+                    }
                 }
+                .transition(.opacity)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
         .animation(reduceMotion ? Motion.yields : Motion.morph, value: shown)
         .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var indicator: some View {
+        switch shown.glyph {
+        case .listening:
+            StateDot(color: Palette.ai, isLit: true)
+        case .transcribing, .answering:
+            Spinner(size: .small)
+                .foregroundStyle(foreground.opacity(0.6))
+        case .answered, .ended:
+            HeyLifeMark(shown, size: 13)
+        }
     }
 }

@@ -37,7 +37,7 @@ extension Dictation {
             case .hostFailed(let reason, _): "Your computer could not write it: \(reason)."
             case .localUnavailable: "On-device dictation isn’t ready. Check your connection and try again."
             case .notWritten: "Not written. Please say it again."
-            case .notWrittenRetry: "Not written. Your audio is saved."
+            case .notWrittenRetry: "Error during transcription.\nYour audio is saved."
             case .refused: "Life cannot use the microphone."
             case .busy: "The microphone is busy. Try again after your call."
             case .notStarted: "Dictation could not start. Try again."

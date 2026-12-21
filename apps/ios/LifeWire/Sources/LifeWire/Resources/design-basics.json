@@ -67,7 +67,7 @@
   },
   "answer.body.lineSpacing": {
     "description": "Answer reading text extra space between lines",
-    "default": "6",
+    "default": "9",
     "min": 0,
     "max": 32
   },
@@ -85,7 +85,7 @@
   },
   "answer.strong.lineSpacing": {
     "description": "Bold answer text extra space between lines",
-    "default": "6",
+    "default": "9",
     "min": 0,
     "max": 32
   },
@@ -139,7 +139,7 @@
   },
   "owner.message.lineSpacing": {
     "description": "Your message text extra space between lines",
-    "default": "6",
+    "default": "9",
     "min": 0,
     "max": 32
   },
@@ -163,13 +163,13 @@
   },
   "thread.speakerGap": {
     "description": "Distance between speakers in one turn",
-    "default": "40",
+    "default": "28",
     "min": 0,
     "max": 96
   },
   "thread.turnGap": {
     "description": "Distance between consecutive turns",
-    "default": "48",
+    "default": "20",
     "min": 0,
     "max": 96
   },
@@ -217,13 +217,13 @@
   },
   "owner.horizontalPadding": {
     "description": "Message bubble horizontal padding",
-    "default": "16",
+    "default": "18",
     "min": 0,
     "max": 96
   },
   "owner.verticalPadding": {
     "description": "Message bubble vertical padding",
-    "default": "8",
+    "default": "14",
     "min": 0,
     "max": 96
   },

@@ -117,7 +117,7 @@ nonisolated public enum PhoneCopy {
     /// Attachment source: Photos library.
     public static let photos: String = "Photos"
     /// Dictation status while speech turns into words.
-    public static let writing: String = "Writing…"
+    public static let writing: String = "Transcribing…"
     /// Decrements a stepper or collapses extra options.
     public static let less: String = "Less"
     /// Increments a stepper or reveals extra options.

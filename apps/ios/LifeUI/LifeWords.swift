@@ -93,17 +93,35 @@ extension [Inline] {
                 : isBold && run.isItalic
                     ? faces.boldItalic : isBold ? faces.bold : run.isItalic ? faces.italic : faces.body
             if run.isStrikethrough { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            let linkBlue = Palette.faceHues.first { $0.name == "sky" }?.color ?? Palette.ai
+            var arrowColor: UIColor?
             switch run.link {
             case .web, .system:
                 attributes[.link] = run.link?.opening(name: run.text)
+                let color = UIColor(linkBlue)
+                attributes[.foregroundColor] = color
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                arrowColor = color
             case .life:
                 attributes[.link] = run.link?.opening(name: run.text)
-                attributes[.foregroundColor] = UIColor(Palette.ai)
+                let color = UIColor(Palette.ai)
+                attributes[.foregroundColor] = color
                 attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                arrowColor = color
             case nil: break
             }
             text.append(NSAttributedString(string: run.text, attributes: attributes))
+            if let arrowColor, let url = attributes[.link] {
+                // Keep the arrow glued to the link with a thin space, without underlining the arrow itself.
+                text.append(
+                    NSAttributedString(
+                        string: "\u{2060}\u{2009}\u{2197}",
+                        attributes: [
+                            .font: attributes[.font] ?? faces.body,
+                            .foregroundColor: arrowColor,
+                            .link: url,
+                        ]))
+            }
         }
     }
 }

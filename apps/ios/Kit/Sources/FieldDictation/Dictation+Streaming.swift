@@ -16,11 +16,6 @@ public struct StablePreview: Equatable, Sendable {
 
     public var text: String { committed.joined(separator: " ") }
 
-    /// Unconfirmed words from the latest hypothesis after the last committed word.
-    public var tentative: String {
-        previous.dropFirst(min(consumed, previous.count)).joined(separator: " ")
-    }
-
     /// Feeds the next accumulated hypothesis and returns the committed preview text.
     @discardableResult
     public mutating func ingest(_ hypothesis: String) -> String {
@@ -143,10 +138,6 @@ extension Dictation {
                 let committed: String = stabilizer.ingest(heard)
                 if !committed.isEmpty, committed != preview {
                     preview = committed
-                }
-                let nextTentative: String = stabilizer.tentative
-                if nextTentative != tentative {
-                    tentative = nextTentative
                 }
             }
         }

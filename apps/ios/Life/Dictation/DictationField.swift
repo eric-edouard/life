@@ -97,11 +97,9 @@ struct DictationField: View {
         dictation.start()
     }
 
-    /// Keeps the caret for the words, and puts the keyboard away while he speaks: the words don't bring it back.
+    /// Keeps the caret for the words without toggling the keyboard: focused stays focused, unfocused stays at the bottom.
     private func keepCaret(text: String, focused: FocusState<Bool>.Binding?) {
         caret = (text, selection)
-        focused?.wrappedValue = false
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
@@ -177,7 +175,9 @@ extension DictationField {
 extension FieldDictationRun {
     /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.
     func problemLine(_ problem: Dictation.Problem, fix: @escaping () -> Void) -> some View {
-        ProblemLine(problem: problem, fix: fix) { self.cancel() }
+        ProblemLine(problem: problem, fix: fix) {
+            Motion.animate(Motion.standard) { self.cancel() }
+        }
     }
 
     var stream: some View { DictationStream(dictation: dictation) }

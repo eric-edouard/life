@@ -5,7 +5,7 @@ public struct Glyph: View {
         case bookmark, search, mic, plus, photo, clip, send, close, fold, offline, mac, computer, open, tick, bubble,
             calendar,
             pin, doc,
-            person, undo, back,
+            person, undo, back, arrowDown,
             stop, clock, card, wave, life, bank, speak, full, paintbrush, bell, heart, camera, moon, pulse, play,
             shield, copy, mail,
             settings, pinned, muted, pause, alert, archive, unarchive, reply, forward, trash, info, minus, translate,
@@ -26,7 +26,10 @@ public struct Glyph: View {
                 )
             case .clip:
                 ("M20 11.5 12.5 19a5 5 0 0 1-7-7l8-8a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.2-7.2", 1.8)
-            case .send: ("m6 14 6-6 6 6M12 8v10", 2)
+            // Lucide's arrow-up (lucide-static 1.89.0), scaled to match + and mic inside the composer disc.
+            case .send: ("m5 12 7-7 7 7M12 19V5", 2.2)
+            // Lucide's arrow-down (lucide-static 1.89.0), paired with the scroll-to-bottom glass button.
+            case .arrowDown: ("M12 5v14m7-7-7 7-7-7", 2.2)
             case .close: ("M6 6l12 12M18 6 6 18", 2)
             case .fold: ("m6 15 6-6 6 6", 2)
             case .offline:
@@ -109,9 +112,10 @@ public struct Glyph: View {
                     1.8
                 )
             case .shield: ("M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6Z", 1.8)
+            // Lucide's 6-tooth rounded settings gear (lucide-static 1.89.0).
             case .settings:
                 (
-                    "M4 8h3.5M11.5 8H20M11.5 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM4 16h8.5M16.5 16H20M16.5 16a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+                    "M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
                     1.8
                 )
             // Life's own mark, filled: the generated one (`LifeLMark`, `scripts/gen/life-l.ts`).

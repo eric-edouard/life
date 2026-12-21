@@ -92,6 +92,17 @@ struct PendantScreen: View {
                 if reading.state != .noPendant {
                     ToolbarItem(placement: .topBarLeading) { more }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        door?.open(.settings(nil))
+                    } label: {
+                        Glyph(.settings, size: 24).foregroundStyle(Palette.fg)
+                    }
+                    .accessibilityLabel(GlanceCopy.settings)
+                    .accessibilityIdentifier("pendant.settings")
+                }
+                .prefersVerticalRail()
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 CloseItem { dismiss() }
             }
         }

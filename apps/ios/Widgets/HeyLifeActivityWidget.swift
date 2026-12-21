@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import Glance
 import LifeUI
 import SwiftUI
@@ -10,16 +11,30 @@ import WidgetKit
 struct HeyLifeActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: HeyLifeActivityAttributes.self) { context in
-            let shown = HeyLifePresentation(context.state.shown(isStale: context.isStale))
-            HeyLifeLockScreen(shown: shown)
-                .activityBackgroundTint(Palette.bg)
-                .activitySystemActionForegroundColor(Palette.fg)
-                .widgetURL(shown.link)
+            let state = context.state.shown(isStale: context.isStale)
+            let shown = HeyLifePresentation(state)
+            HStack(alignment: .center, spacing: Metrics.Spacing.s) {
+                HeyLifeLockScreen(shown: shown)
+                if state.canCancel {
+                    cancelButton(askID: state.id)
+                        .padding(.trailing, Metrics.Spacing.l)
+                }
+            }
+            .activityBackgroundTint(Palette.bg)
+            .activitySystemActionForegroundColor(Palette.fg)
+            .widgetURL(shown.link)
         } dynamicIsland: { context in
-            let shown = HeyLifePresentation(context.state.shown(isStale: context.isStale))
+            let state = context.state.shown(isStale: context.isStale)
+            let shown = HeyLifePresentation(state)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     HeyLifeMark(shown, size: 28, isAnimated: false).padding(.leading, Metrics.Spacing.xs)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if state.canCancel {
+                        cancelButton(askID: state.id)
+                            .padding(.trailing, Metrics.Spacing.xs)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     HeyLifeWords(shown: shown).frame(maxWidth: .infinity, alignment: .leading)
@@ -33,5 +48,16 @@ struct HeyLifeActivityWidget: Widget {
             }
             .widgetURL(shown.link)
         }
+    }
+
+    private func cancelButton(askID: UUID) -> some View {
+        Button(intent: CancelHeyLifeIntent(askID: askID.uuidString)) {
+            Glyph(.close, size: 13)
+                .foregroundStyle(Palette.fg)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Palette.tint))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Cancel")
     }
 }

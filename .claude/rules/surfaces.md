@@ -12,7 +12,7 @@ paths:
 # What he sees: product, brand, designs
 
 Start from `.claude/skills/life-design/SKILL.md`; `docs/design/sources-of-truth.md` is the lookup.
-Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `liquid-glass`, `liquid-glass-motion` and `swiftui-ui-patterns`.
+Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`, `swiftui-animation`, `mobile-ios-design`, `swiftui-performance-audit`, `debugging-instruments` and `argent-profiler`.
 
 - Nightly mail's exception is in the brief; the report implementation is documented in `docs/operations.md`,
   "The nightly report".
@@ -48,3 +48,15 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 - Reuse one persistent Debug `DerivedData` path (e.g. `derived/ios-dev`) for fast incremental `xcodebuild` + `simctl install` + `agent-device open`, so each tweak appears live in seconds.
 - Defer full repo checks until the owner is happy with the batch of tweaks, then close the session cleanly.
 
+## Owner UI rulings (21 Dec 2026)
+
+- **Composer chrome:** slightly lighter Liquid Glass (`Metrics.Opacity.barTint = 0.18`), symmetrical outer padding (`Metrics.Spacing.s`), calm focused top padding (`Metrics.Spacing.m`) aligned with `+`, unfocused left breathing room (`Metrics.Spacing.xs`).
+- **Send button:** Lucide `arrow-up` (`size: 20`, weight `2.2`), hidden when empty and idle; fades in (`.opacity` on `Motion.keyboard`) inside a locked frame when typing, dictating, or sending, pushing the mic left.
+- **Loading & dictation:** keep the `Palette.tint` disc lit around Stop's `.regular` spinner; use a visible `track:` ring on inverted `SendKey`'s `.regular` spinner; no muted grey tentative words; live host previews stay still on Stop while non-live modes sweep in via `HeardWordsText`; keyboard stays put when starting dictation (focused stays up, unfocused stays down).
+- **Composer errors:** every error inside the composer wraps its content in the reusable concentric translucent `ComposerErrorCard` (`Palette.fg.opacity(0.04)` + `0.5 pt` hairline, `outerRadius - inset`); single-line `.threadCaption` title + muted subtitle, single-line `.fixedSize()` action chip (no mic icon), compact circular `×`.
+- **iPhone Duo rail & icons:** Pendant above Settings, split into separate glass pills via `ToolbarSpacer(.fixed, placement: .topBarTrailing)`; Settings uses Lucide's minimalist 6-tooth gear (`lucide-static 1.89.0`).
+- **Links:** subtle blue (`sky` for web/system, `Palette.ai` for `life:`), clean solid underline on the label only, non-wrapping `↗` with a hair space (`\u{2060}\u{200A}\u{2197}`) and no underline on the arrow.
+- **Fast phone iteration:** skip pushes, unit tests, and reviews until the owner ends the batch; copy edited Swift files into `derived/install-build` and run warm incremental Release USB builds straight to the iPhone (`devicectl`).
+
+- **Thread rhythm & glow:** `lineSpacing: 9`, owner bubble padding `18×14` (single-line) and `18×18` (multi-line, `height > 32 pt`), `speakerGap: 28`, `turnGap: 20` (visually `~30 pt` matching `speakerGap`), consecutive interrupting owner bubbles grouped at `12 pt`, streaming AI answers use the same `LiveWords` (`RevealInk`) glyph-by-glyph sweep as dictation preview (falling back to `AnswerView` for code fences/tables), a circular Liquid Glass Lucide `arrow-down` (`Glyph.arrowDown`) scroll-to-bottom button floats above `AgentWorkPill` and the composer once scrolled `> 1` screen height up, and original `OnboardingAmbientGlow()` sits behind the main chat.
+- **Wake-word ("Hey Life") composer & sent bubbles:** Live pendant listening/confirming lives inside the composer pill (not a separate bubble in the thread; only `.ended` error/offline notices appear in the thread). While active, `+` and the audio visualizer disappear; live pendant words fill the stacked top area (`"Hey Life…"` placeholder until words arrive), and the bottom foot row shows the animated `HeyLifeMark` bars while listening or the standard `Spinner(size: .small)` while confirming/transcribing + status label on the left with `×` cancel + `↑` send (`SendKey`) on the right. Sent pendant bubbles (`spoken != nil`) use the exact same bubble styling as regular owner bubbles, always show the full transcript (no `"Show full transcript"` / `"Show opening"` toggle), and display a quiet right-aligned `.meta` caption underneath: `Glyph(.wave, size: 12)` + italic `From the pendant`. Live Activity stays active even in-app; its Answered state uses `"Answered"` as an eyebrow title, a compact 3-line answer preview, and `"Tap to show more"`.

@@ -56,7 +56,7 @@ public enum Metrics {
         public static let well = 0.08
         /// The page colour laid into the bars' glass (`Glass.bar`), so it reads a touch lighter than the page without
         /// going grey (owner, 18 Dec 2026).
-        public static let barTint = 0.3
+        public static let barTint = 0.18
         /// A chat bubble that did not go, still in its place.
         public static let notSent = 0.7
         /// A bubble of his on its way, until it went.

@@ -103,6 +103,14 @@ public struct DictationRecoveryStore: Sendable {
         do { try fileManager.removeItem(at: metaURL(for: id)) } catch { /* ignore missing file */  }
     }
 
+    /// Deletes every pending recovery recording for `target` so an explicit discard or fresh dictation never
+    /// resurrects older failed recordings on the next app relaunch.
+    public func deleteAll(forTarget target: String) {
+        for entry in pending(forTarget: target) {
+            delete(id: entry.id)
+        }
+    }
+
     private func pcmURL(for id: UUID) -> URL {
         directory.appending(path: "\(id.uuidString).pcm")
     }

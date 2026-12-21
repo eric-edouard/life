@@ -13,7 +13,7 @@ import Foundation
 public struct HeyLifeSpeechEnd: Sendable, Equatable {
     /// How long a quiet after his speech ends it: the voice server's own wake pause (`WAKE_PAUSE_MS`), so a thinking
     /// pause ("remind me to… call the bank") never cuts his ask in two.
-    public static let quiet: TimeInterval = 2.0
+    public static let quiet: TimeInterval = 1.6
     /// How long a quiet ends his speech when Smart Turn says his turn is complete. 1 s, not 0.6 s: on his past asks
     /// (`scripts/voice/score-smart-turn.py`, 21 Dec 2026) 0.6 s split 28% of them, he spoke on within a second; 1 s,
     /// 12.5%; no threshold alone got under 15%.
