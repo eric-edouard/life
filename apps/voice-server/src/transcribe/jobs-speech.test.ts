@@ -16,6 +16,7 @@ import { oggOpusSeconds } from "../cut/index";
 import { coversWake } from "../store/index";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
+import { withDictationPriority } from "./speech-service";
 import { wakeClipOf } from "./transcript";
 
 const {
@@ -347,7 +348,7 @@ test("marked speech goes next without expanding cloud authority", async () => {
     [at, true],
     [jobRow(older).captureStart?.getTime() ?? 0, false],
   ]);
-  expect(speech.priorities).toEqual(["ordinary", "ordinary", "ordinary"]);
+  expect(speech.priorities).toEqual(["ordinary", "interactive", "ordinary"]);
   expect(uploads()).toHaveLength(0);
   // Its clip starts 100 ms in, at the greeting, and runs to the block's end.
   expect(
@@ -408,6 +409,101 @@ test("a wake's block is cut while a long send is still under way", async () => {
   await worker.work();
   expect(cutDuringSend).toBe(true);
   expect(markedJob()?.state).toBe("completed");
+});
+
+// A background block at the speech service that answers only once `released`; the marked block (proved by
+// the Mac, its mark posted meanwhile) beside it. What completes, in order, and each block's `X-Priority`.
+async function wakeBesideBackground(duringDictation: boolean) {
+  const app = appWith(withSpeech);
+  setSwitches(env.db, { heyLife: true });
+  speech.priorities.length = 0;
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  await admitFragment(app, speechAudio(5), 1);
+  const at = T0 + 1_200_000;
+  await keep(app, speechAudio(5, 2), 21, [[at, at + 5000]]);
+  const { worker } = app.s;
+  const order: [number, boolean][] = [];
+  let lease = Promise.resolve();
+  // A dictation lease, if any, begins once the background block is at the service and lasts until the wake is heard.
+  const { promise: released, resolve: release } = Promise.withResolvers<void>();
+  worker.onCompleted((job, isWake) => {
+    order.push([job.captureStart?.getTime() ?? 0, isWake]);
+    if (isWake) {
+      release();
+    }
+    return Promise.resolve();
+  });
+  speech.meanwhile = () => {
+    speech.meanwhile = () => undefined;
+    const through = new Date(at + 7000);
+    env.db
+      .insert(sources)
+      .values({ heardThrough: through, id: SOURCE, sentThrough: through })
+      .onConflictDoUpdate({
+        set: { heardThrough: through, sentThrough: through },
+        target: sources.id,
+      })
+      .run();
+    worker.markWake({ end: at + 700, sourceId: SOURCE, start: at + 100 });
+    if (duringDictation) {
+      lease = withDictationPriority(() => released);
+    }
+    worker.poke();
+    // Bounded, so a wake that never came fails the expectations, not the test's timeout.
+    return Promise.race([released, Bun.sleep(2000)]);
+  };
+  await worker.work();
+  await lease;
+  return { at, order };
+}
+
+test("a marked block overtakes a background block already at the speech service, at interactive priority", async () => {
+  const { at, order } = await wakeBesideBackground(false);
+  expect(order).toEqual([
+    [at, true],
+    [T0, false],
+  ]);
+  expect(speech.priorities).toEqual(["ordinary", "interactive"]);
+  expect(uploads()).toHaveLength(0);
+});
+
+test("a dictation lease turns background blocks back, never the marked one: the service lets dictation go first", async () => {
+  const { at, order } = await wakeBesideBackground(true);
+  expect(order).toEqual([
+    [at, true],
+    [T0, false],
+  ]);
+  expect(speech.priorities).toEqual(["ordinary", "interactive"]);
+});
+
+test("a marked block keeps its interactive priority when a later mark replaces the one it was claimed on", async () => {
+  const app = appWith(withSpeech);
+  setSwitches(env.db, { heyLife: true });
+  speech.priorities.length = 0;
+  speech.heard = {
+    durationSeconds: 5,
+    models: {},
+    turns: [turn(0, 5, "0", "en")],
+    words: [said(1, "Hello")],
+  };
+  await admitFragment(app, speechAudio(5), 1);
+  const { worker } = app.s;
+  expect(
+    worker.markWake({ end: T0 + 2600, sourceId: SOURCE, start: T0 + 2000 })
+  ).toBe(true);
+  // Claimed and launched as the wake's; a greeting elsewhere comes while its audio is read.
+  const read = app.audio.get.bind(app.audio);
+  app.audio.get = (key) => {
+    worker.markWake({ end: T0 + 9e6, sourceId: "pendant-2", start: T0 + 9e6 });
+    return read(key);
+  };
+  await worker.work();
+  expect(speech.priorities).toEqual(["interactive"]);
 });
 
 // One 5 s block heard locally ("Before" at 1 s, "Local" at 3 s), marked 2 s in: its wake clip is [2, 5].

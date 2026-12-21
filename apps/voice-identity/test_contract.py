@@ -386,6 +386,103 @@ class DictatePriorityAndSlicing(unittest.TestCase):
         self.assertIsNone(interactive_result["out"]["language"])
         self.assertEqual(app.interactive_active, 0)
 
+    def test_dictate_goes_before_the_next_slice_of_an_interactive_transcribe(self):
+        orig_slice = app.PARAKEET_SLICE_SECONDS
+        orig_overlap = app.PARAKEET_OVERLAP_SECONDS
+        app.PARAKEET_SLICE_SECONDS = 2.0
+        app.PARAKEET_OVERLAP_SECONDS = 0.5
+        self.addCleanup(setattr, app, "PARAKEET_SLICE_SECONDS", orig_slice)
+        self.addCleanup(setattr, app, "PARAKEET_OVERLAP_SECONDS", orig_overlap)
+
+        order = []
+        slice0_started = threading.Event()
+        release_slice0 = threading.Event()
+
+        class FakeParakeet:
+            def tokens(self, samples):
+                if len(samples) == int(0.5 * app.SAMPLE_RATE):
+                    order.append("dictation")
+                    return [(" hi", 0.0, 0.4)]
+                idx = len([x for x in order if x.startswith("wake:")])
+                order.append(f"wake:{idx}")
+                if idx == 0:
+                    slice0_started.set()
+                    release_slice0.wait(2.0)
+                return [(" word", 0.2, 0.8)]
+
+        class FakeModels:
+            parakeet = FakeParakeet()
+
+        def wake():
+            # The handler's interactive /transcribe: inside the gate, yielding to dictation alone.
+            with app.interactive_gate():
+                app.parakeet_tokens_sliced(FakeModels(), [0.0] * int(4.0 * app.SAMPLE_RATE), yield_to_dictation=True)
+
+        wake_thread = threading.Thread(target=wake)
+        wake_thread.start()
+        self.assertTrue(slice0_started.wait(2.0))
+        # Dictation is in its gate but not yet at Parakeet when the wake's slice ends: the wake still lets it go first.
+        late = iter([True])
+
+        def gone():
+            if next(late, False):
+                time.sleep(0.2)
+            return False
+
+        dictation = threading.Thread(
+            target=lambda: app.dictate(FakeModels(), [0.0] * int(0.5 * app.SAMPLE_RATE), preview=True, gone=gone)
+        )
+        dictation.start()
+        time.sleep(0.05)
+        self.assertEqual(app.dictation_active, 1)
+        release_slice0.set()
+        dictation.join(2.0)
+        wake_thread.join(2.0)
+
+        self.assertFalse(dictation.is_alive())
+        self.assertFalse(wake_thread.is_alive())
+        self.assertEqual(order[:2], ["wake:0", "dictation"])
+        self.assertIn("wake:1", order[2:])
+        self.assertEqual((app.interactive_active, app.dictation_active), (0, 0))
+
+    def test_an_interactive_transcribe_waits_for_dictation_before_its_speaker_pass(self):
+        waits = []
+
+        class Stop(Exception):
+            pass
+
+        class FakeModels:
+            @property
+            def processor(self):
+                waits.append("nemotron")
+                raise Stop
+
+        torch = type(sys)("torch")
+        torch.inference_mode = contextlib.nullcontext
+        with patch.dict(sys.modules, {"torch": torch}), \
+             patch.object(app, "wait_for_interactive_clear", lambda **kw: waits.append(kw)):
+            # The interactive /transcribe's pass: it yields to dictation alone.
+            with self.assertRaises(Stop):
+                app.speaker_segments(FakeModels(), [0.0], False, yield_to_dictation=True)
+            # Owner setup's pass, inside its own gate, waits on nothing.
+            with self.assertRaises(Stop):
+                app.speaker_segments(FakeModels(), [0.0], preemptible=False)
+        self.assertEqual(waits, [{"dictation_only": True}, "nemotron", "nemotron"])
+
+    def test_the_wait_limit_leaves_out_the_workers_pause_for_interactive_work(self):
+        wait, app.WAIT_SECONDS = app.WAIT_SECONDS, 0.1
+        self.addCleanup(setattr, app, "WAIT_SECONDS", wait)
+        began, paused_before = time.monotonic(), app.paused_total()
+        with app.interactive_gate():
+            worker = threading.Thread(target=app.wait_for_interactive_clear)  # the background work, paused
+            worker.start()
+            time.sleep(0.3)
+            self.assertFalse(app.wait_over(began, paused_before))  # past 0.1 s, all of it paused
+        worker.join(2.0)
+        self.assertFalse(app.wait_over(began, paused_before))
+        time.sleep(0.15)
+        self.assertTrue(app.wait_over(began, paused_before))
+
     def test_dictate_preview_skips_language_and_final_runs_clip_language(self):
         lang_calls = []
         orig_lang = app.language

@@ -178,8 +178,13 @@ function dispatch(
 // (reconcile). One for whole MAI stays queued until its audio is read and it holds its slot (`toMai`). Each is still
 // queued, ends where the Mac vouches and has no quiet range touching it: the cutter checks the same before a job
 // exists, on purpose: there a late range withdraws one fragment; here it withdraws the whole job, which a range
-// coming after its block closed (the phone's playback) still needs.
-function claim(w: Worker, inFlightIds: ReadonlySet<string>, room: number) {
+// coming after its block closed (the phone's playback) still needs. `wakeOnly`: the wake's own slot takes nothing else.
+function claim(
+  w: Worker,
+  inFlightIds: ReadonlySet<string>,
+  room: number,
+  wakeOnly = false
+) {
   const at = clock();
   const transcriber = transcriberNow(w.config);
   if (room <= 0) {
@@ -193,7 +198,10 @@ function claim(w: Worker, inFlightIds: ReadonlySet<string>, room: number) {
       room + inFlightIds.size,
       w.mark()
     )
-      .filter((job) => !inFlightIds.has(job.id))
+      .filter(
+        (job) =>
+          !inFlightIds.has(job.id) && (!wakeOnly || coversWake(job, w.mark()))
+      )
       .slice(0, room);
     const quiet = due
       .filter((job) => !!job.map && touchesQuiet(tx, job.map))
@@ -216,7 +224,8 @@ async function send(
   w: Worker,
   job: Job,
   transcriber: "mai" | "speech",
-  onAudioRead?: () => void
+  onAudioRead?: () => void,
+  isWake = false
 ) {
   let bytes: Uint8Array | null;
   try {
@@ -247,7 +256,7 @@ async function send(
   }
   if (transcriber === "speech") {
     onAudioRead?.();
-    await hear(w, job, bytes);
+    await hear(w, job, bytes, isWake);
     return;
   }
   await toMai(w, job, bytes, onAudioRead);
@@ -306,11 +315,17 @@ async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
 // A block through the speech service: its words, and MAI's only for identified nonlocal turns >= 1 s
 // in `hybrid` mode, cut from the block's own audio and sent once synchronously. Never promotes to
 // whole cloud and never falls back to cloud when the speech service fails.
-async function hear(w: Worker, job: Job, bytes: Uint8Array) {
+async function hear(w: Worker, job: Job, bytes: Uint8Array, isWake: boolean) {
   const { config, db } = w;
   const started = performance.now();
-  // Wake priority is decided at claim. Dictation keeps its lease and the next paid slot.
-  const said = await transcribeBlock(config, bytes);
+  // The block covering his greeting (`isWake`, fixed at launch) is his ask: it goes at the service's interactive
+  // priority, ahead of background blocks (which yield between steps) and behind dictation (which it yields to).
+  const said = await transcribeBlock(
+    config,
+    bytes,
+    undefined,
+    isWake ? "interactive" : "ordinary"
+  );
   if ("error" in said) {
     const outcome = onSpeechError(db, job, said);
     if (outcome === "failed") {
@@ -412,6 +427,9 @@ async function drainPool(
   const inFlightIds = new Set<string>();
   const pendingMaiAudio = new Set<string>();
   let speechInFlight = 0;
+  // The speech service takes one block at a time, plus one more for the block covering a greeting (`hear`'s
+  // interactive priority): the same loaded models, so no second copy of them.
+  let wakeInFlight = false;
 
   const track = (task: Promise<void>) => {
     const tracked = task.finally(() => {
@@ -421,9 +439,16 @@ async function drainPool(
   };
   const roomFor = (transcriber: "mai" | "speech") => {
     if (transcriber === "speech") {
-      return speechInFlight > 0 ? 0 : 1;
+      if (speechInFlight === 0) {
+        return { room: 1, wakeOnly: false };
+      }
+      const wakeRoom = speechInFlight === 1 && !wakeInFlight && !!w.mark();
+      return { room: wakeRoom ? 1 : 0, wakeOnly: true };
     }
-    return Math.max(0, w.slots.room() - pendingMaiAudio.size);
+    return {
+      room: Math.max(0, w.slots.room() - pendingMaiAudio.size),
+      wakeOnly: false,
+    };
   };
   const launchWithdraw = (id: string) => {
     inFlightIds.add(id);
@@ -437,21 +462,32 @@ async function drainPool(
   };
   const launchJob = (job: Job, transcriber: "mai" | "speech") => {
     inFlightIds.add(job.id);
+    const isWake = transcriber === "speech" && coversWake(job, w.mark());
     if (transcriber === "speech") {
       speechInFlight += 1;
+      wakeInFlight ||= isWake;
     } else {
       pendingMaiAudio.add(job.id);
     }
     track(
-      send(w, job, transcriber, () => {
-        pendingMaiAudio.delete(job.id);
-      })
+      send(
+        w,
+        job,
+        transcriber,
+        () => {
+          pendingMaiAudio.delete(job.id);
+        },
+        isWake
+      )
         .catch((error: unknown) => reportError(w.db, "send", error))
         .finally(() => {
           inFlightIds.delete(job.id);
           pendingMaiAudio.delete(job.id);
           if (transcriber === "speech") {
             speechInFlight -= 1;
+          }
+          if (isWake) {
+            wakeInFlight = false;
           }
         })
     );
@@ -464,7 +500,8 @@ async function drainPool(
     }
     if (sendable()) {
       const transcriber = transcriberNow(w.config);
-      const { picked, quiet } = claim(w, inFlightIds, roomFor(transcriber));
+      const { room, wakeOnly } = roomFor(transcriber);
+      const { picked, quiet } = claim(w, inFlightIds, room, wakeOnly);
       for (const id of quiet) {
         launchWithdraw(id);
       }
@@ -482,7 +519,8 @@ async function drainPool(
 // The one sender. `work()` first closes the due blocks (cutter.ts `cut`), releases any legacy
 // unsent credit-wait rows only under authorized cloud operation, then sends queued jobs whose next
 // attempt is due, oldest first, each read from the audio store: to MAI while it has a slot
-// (mai-slots.ts, shared with every other MAI send), or to the speech service one at a time. A
+// (mai-slots.ts, shared with every other MAI send), or to the speech service one at a time (and the
+// block covering a greeting beside it, `drainPool`). A
 // stored fragment, the phone's timeline, a freed MAI slot, each state the Mac sends, the switch
 // turned back on, the 5-minute tick and the time the next block may close start it (`poke`); a call
 // while it runs makes it go round once more. Nothing is sent while transcription is switched off.

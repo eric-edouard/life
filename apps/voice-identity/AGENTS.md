@@ -15,7 +15,8 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
   export drops up to 87% of the words (`docs/voice/research/transcription-bench.md`).
 - **Every model is pinned** to a revision in `MODELS`, loaded at startup for self-check, unloaded after `IDLE_UNLOAD_SECONDS` idle (default 300 s, `0` disables) and reloaded on demand; one worker thread runs background requests.
 - **Dictation goes next, nothing is cut.** `X-Priority: interactive` has one waiting place of its own and is taken
-  before the ordinary queue; each priority keeps arrival order. Work whose caller stopped waiting or hung up never runs, and the
+  before the ordinary queue; each priority keeps arrival order. An interactive `/transcribe` (the wake's block) runs
+  beside the worker on the same models and yields to `/dictate` between model steps. Work whose caller stopped waiting or hung up never runs, and the
   idle worker holds nothing of a request (`run_next`).
 - **Routing is the voice server's** (`apps/voice-server/src/transcribe/route-turns.ts`): the service answers what it heard, nothing
   about cloud routing.
