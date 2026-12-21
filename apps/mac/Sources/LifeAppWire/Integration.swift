@@ -28,10 +28,9 @@ extension Integration {
         isMissingFullDiskAccess && state == .waitingOnUser && storeAbsent != true
     }
 
-    /// Only offer bridge sign-in when the bridge itself needs it, never for missing disk access or a broken Desktop reader.
+    /// Only offer bridge sign-in when the bridge itself needs it, never for missing disk access.
     public var menuShowsSignIn: Bool {
         needsSignIn == true && !menuOpensDiskAccess && storeAbsent != true
-            && !(id == "network:whatsapp" && state == .broken)
     }
 
     public var menuStatus: String {
@@ -53,18 +52,6 @@ extension Integration {
         switch id {
         case "pendant":
             return "Open Life on your phone to check the pendant connection and sync progress."
-        case "network:whatsapp":
-            if state == .working { return privacy }
-            if storeAbsent == true {
-                return
-                    "Open WhatsApp Desktop on this Mac and link it if it shows a QR code. Life reads local chats separately from signing in to send."
-            }
-            if state == .connecting {
-                return
-                    "Life copies WhatsApp chats from this Mac in passes. Existing chats stay readable while it finishes."
-            }
-            return
-                "Open WhatsApp on this Mac and check that your chats are visible. Life reads the Mac app separately from signing in to send."
         case "source:photos":
             return
                 "Life looks in Pictures for Photos Library.photoslibrary. Check that the library is there and opens in Photos."

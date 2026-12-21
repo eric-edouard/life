@@ -122,7 +122,7 @@ test("Messaging only offers desktop setup for missing keys or an uninstalled bri
   });
 });
 
-test("native WhatsApp history does not count as installing the optional sending bridge", async () => {
+test("saved history alone does not count as a WhatsApp link", async () => {
   const steps = macStepsOf().filter((step) => step.id === "network:whatsapp");
   const statuses = await readMacStepStatuses(
     steps,

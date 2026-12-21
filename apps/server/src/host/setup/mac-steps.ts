@@ -214,7 +214,6 @@ export async function readMacStepStatuses(
         );
       })
       .map((s) => {
-        // A healthy native WhatsApp reader does not install its optional sending bridge.
         const status = s.page === "messaging" ? "needed" : readNow(s);
         const o = opened[s.id];
         const isWaiting =

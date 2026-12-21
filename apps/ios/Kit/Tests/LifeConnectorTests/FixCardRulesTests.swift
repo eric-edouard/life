@@ -254,35 +254,13 @@ private func decodeFixCard(
             == .reconnectNetwork("messenger"))
 }
 
-@Test func whatsappCanLinkForSendingWhileNativeReadsStayHealthy() throws {
-    let listed = try JSONDecoder.wire.decode(
-        ListedReach.self,
-        from: Data(
-            """
-            {"source":"whatsapp","label":"WhatsApp","unread":0,"state":"ready",
-             "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}
-            """.utf8))
-    for linked in [false, true] {
-        let integrations = try JSONDecoder.wire.decode(
-            IntegrationList.self,
-            from: Data(
-                """
-                [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"","requirements":[],"state":"working","bridgeLinked":\(linked),"canReconnectFromPhone":\(!linked)}]
-                """.utf8))
-        #expect(
-            listed.availability(in: integrations.integration("network:whatsapp")) == (linked ? "Ready" : "Read only"))
-        #expect(integrations.phoneSignIns.isEmpty == linked)
-        #expect(listed.notice == nil)
-    }
-}
-
-@Test func optionalWhatsAppSendingDoesNotTurnMissingDiskAccessIntoAChatLogin() throws {
+@Test func signedOutWhatsAppOffersPhoneRecovery() throws {
     let integrations = try JSONDecoder.wire.decode(
         IntegrationList.self,
         from: Data(
             """
             [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"",
-              "requirements":[{"kind":"permission","check":"full_disk_access","done":false}],
+              "requirements":[{"kind":"sign_in","with":"network","done":false}],
               "state":"waiting_on_user","bridgeLinked":false,"canReconnectFromPhone":true}]
             """.utf8))
     let listed = try JSONDecoder.wire.decode(
@@ -292,28 +270,9 @@ private func decodeFixCard(
             {"source":"whatsapp","label":"WhatsApp","unread":0,"state":"signed_out",
              "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}
             """.utf8))
-    #expect(listed.availability(in: integrations.integration("network:whatsapp")) == "Needs access")
-    #expect(listed.reach.reconnectPage(for: "whatsapp", integrations: integrations, card: nil) == nil)
+    #expect(listed.availability(in: integrations.integration("network:whatsapp")) == "Signed out")
+    #expect(
+        listed.reach.reconnectPage(for: "whatsapp", integrations: integrations, card: nil)
+            == .reconnectNetwork("whatsapp"))
     #expect(integrations.phoneSignIns.compactMap(\.network) == ["whatsapp"])
-}
-
-@Test func absentOrBrokenWhatsAppDesktopDoesNotOfferSendingSignIn() throws {
-    let absent = try JSONDecoder.wire.decode(
-        IntegrationList.self,
-        from: Data(
-            """
-            [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"",
-              "requirements":[{"kind":"permission","check":"full_disk_access","done":true}],
-              "state":"broken","storeAbsent":true,"bridgeLinked":false,"canReconnectFromPhone":true}]
-            """.utf8))
-    let down = try JSONDecoder.wire.decode(
-        ListedReach.self,
-        from: Data(
-            """
-            {"source":"whatsapp","label":"WhatsApp","unread":0,"state":"down",
-             "why":"Life can’t find WhatsApp’s local chats on this Mac. Open WhatsApp Desktop on this Mac and link it if it shows a QR code.",
-             "signals":{"readReceipts":false,"typing":false},"takes":{"readReceipts":false,"typing":false}}
-            """.utf8))
-    #expect(absent.phoneSignIns.isEmpty)
-    #expect(down.reach.reconnectPage(for: "whatsapp", integrations: absent, card: nil) == nil)
 }

@@ -216,6 +216,7 @@ test("a network whose login works is never signed in again: no account swapped, 
     network: "line",
     status: "done",
   });
+  expect(readSettings().sources).toContain("line");
   state = "LOGGED_OUT";
   expect(seen.some((s) => s.path.startsWith("login/"))).toBe(false);
 });

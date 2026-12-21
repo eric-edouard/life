@@ -31,35 +31,10 @@ extension Setup {
     public var permissionSources: [Integration] { sourceIntegrations.filter(\.requiresFullDiskAccess) }
     public var otherSources: [Integration] { sourceIntegrations.filter { !$0.requiresFullDiskAccess } }
 
-    /// Whether any messaging app is turned on (WhatsApp reader or a linked bridge).
+    /// Whether any messaging app is turned on.
     public var hasEnabledMessaging: Bool { messagingIntegrations.contains(where: \.isSwitchedOn) }
 
-    public var whatsAppSaved: Bool {
-        sources.contains("whatsapp") || savedSourceIDs.contains("network:whatsapp")
-    }
-
-    /// Enables WhatsApp's Mac app reader (under Full Disk Access) and restarts the supervisor so it starts reading.
-    public func enableWhatsAppReader() async {
-        guard sourceProgress == nil else { return }
-        sourceProgress = "Enabling WhatsApp…"
-        defer { sourceProgress = nil }
-        saveWhy = nil
-        let end = host.progress.start(.enable, at: .messaging)
-        var outcome = SetupProgress.Outcome.ok
-        defer { end(outcome) }
-        do {
-            let changed = try await addSources(["whatsapp"])
-            savedSourceIDs.insert("network:whatsapp")
-            sourceProgress = "Checking WhatsApp access…"
-            if changed { await supervisor.restart() }
-            await refresh()
-        } catch {
-            saveWhy = "Life couldn’t enable WhatsApp. Try again or continue without it."
-            outcome = .failed
-        }
-    }
-
-    /// Opens the Mac-native bridge sign-in window for `integration` (WhatsApp send bridge, Telegram, LINE, Instagram, Messenger, LinkedIn).
+    /// Opens the Mac-native bridge sign-in window for `integration` (WhatsApp, Telegram, LINE, Instagram, Messenger, LinkedIn).
     public func openNetworkSignIn(_ integration: Integration) {
         guard let network = integration.network else { return }
         host.signIn(network, integration.name, integration.isHomeserverMissing == true) { [weak self] in

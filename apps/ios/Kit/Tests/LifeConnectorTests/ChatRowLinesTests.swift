@@ -54,7 +54,7 @@ private func list(_ name: String) throws -> ChatList {
     #expect(try reach("unknown").notice == nil)
 }
 
-@Test func whatsappPhoneListAndSettingsDistinguishDesktopRecoveryProgressAndHealthyHoldings() throws {
+@Test func whatsappPhoneListAndSettingsDistinguishBridgeFailureAndHealthyHoldings() throws {
     func listed(_ state: String, reads: Bool = false, why: String? = nil) throws -> ListedReach {
         let whyField = why.map { #","why":"\#($0)""# } ?? ""
         return try JSONDecoder.wire.decode(
@@ -72,24 +72,11 @@ private func list(_ name: String) throws -> ChatList {
                     .utf8))
     }
 
-    // Missing permission: access guidance only.
-    let noAccess = try listed("signed_out", why: "Turn on Full Disk Access for Life in System Settings.")
-    let noAccessInt = try integration(
-        #""state":"waiting_on_user","requirements":[{"kind":"permission","check":"full_disk_access","done":false}],"why":"Turn on Full Disk Access for Life in System Settings.""#
-    )
-    #expect(noAccess.availability(in: noAccessInt) == "Needs access")
-    #expect(noAccess.isFlaggedInSettings(in: noAccessInt))
-    #expect(noAccess.settingsNote(in: noAccessInt)?.text == "Turn on Full Disk Access for Life in System Settings.")
-    #expect(
-        noAccess.reach.noticeMessage(for: "whatsapp", integration: noAccessInt, defaultMessage: "fallback")
-            == "Turn on Full Disk Access for Life in System Settings.")
-
-    // Absent Desktop file: Desktop recovery text, down, flagged, no sending sign-in.
     let absentWhy =
-        "Life can’t find WhatsApp’s local chats on this Mac. Open WhatsApp Desktop on this Mac and link it if it shows a QR code."
+        "The WhatsApp bridge stopped."
     let absent = try listed("down", reads: false, why: absentWhy)
     let absentInt = try integration(
-        #""state":"broken","requirements":[{"kind":"permission","check":"full_disk_access","done":true}],"storeAbsent":true,"why":"\#(absentWhy)""#
+        #""state":"broken","requirements":[{"kind":"sign_in","with":"network","done":true}],"why":"\#(absentWhy)""#
     )
     #expect(absent.notice == "WhatsApp isn’t connected")
     #expect(
@@ -99,38 +86,10 @@ private func list(_ name: String) throws -> ChatList {
     #expect(absent.settingsNote(in: absentInt)?.text == absentWhy)
     #expect(absent.settingsNote(in: absentInt)?.isFlagged == true)
 
-    // First copy in progress: connecting with saved record count.
-    let copying = try listed("connecting")
-    let copyingInt = try integration(
-        #""state":"connecting","requirements":[{"kind":"permission","check":"full_disk_access","done":true}],"backfill":"Copying WhatsApp chats (4,000 archived records saved)","holds":"4,000 messages since 2019""#
-    )
-    #expect(copying.notice == "WhatsApp is connecting")
-    #expect(
-        copying.reach.noticeMessage(for: "whatsapp", integration: copyingInt, defaultMessage: "fallback")
-            == "Copying WhatsApp chats (4,000 archived records saved)")
-    #expect(copying.availability(in: copyingInt) == "Connecting")
-    #expect(!copying.isFlaggedInSettings(in: copyingInt))
-    #expect(copying.settingsNote(in: copyingInt)?.text == "Copying WhatsApp chats (4,000 archived records saved)")
-    #expect(copying.settingsNote(in: copyingInt)?.isFlagged == false)
-
-    // Sending-only unavailable: read-only reach and reconnect message.
-    let readOnly = try listed(
-        "signed_out", reads: true, why: "Reconnect in Life → Settings → Messaging to send again.")
-    let readOnlyInt = try integration(
-        #""state":"waiting_on_user","requirements":[{"kind":"permission","check":"full_disk_access","done":true}],"bridgeLinked":false,"canReconnectFromPhone":true,"needsSignIn":true,"holds":"48,000 messages since 2014","why":"Reconnect in Life → Settings → Messaging to send again.""#
-    )
-    #expect(readOnly.notice == "WhatsApp sending paused")
-    #expect(
-        readOnly.reach.noticeMessage(
-            for: "whatsapp", integration: readOnlyInt, defaultMessage: "You can still read your chats")
-            == "You can still read your chats")
-    #expect(readOnly.availability(in: readOnlyInt) == "Read only")
-    #expect(readOnly.settingsNote(in: readOnlyInt)?.text == "Reconnect in Life → Settings → Messaging to send again.")
-
     // Healthy: ready, no list notice, holdings in settings, no troubleshooting notice.
     let healthy = try listed("ready")
     let healthyInt = try integration(
-        #""state":"working","requirements":[{"kind":"permission","check":"full_disk_access","done":true}],"bridgeLinked":true,"holds":"48,000 messages since 2014""#
+        #""state":"working","requirements":[{"kind":"sign_in","with":"network","done":true}],"bridgeLinked":true,"holds":"48,000 messages since 2014""#
     )
     #expect(healthy.notice == nil)
     #expect(healthy.availability(in: healthyInt) == "Ready")

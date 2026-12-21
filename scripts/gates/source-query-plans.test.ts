@@ -436,7 +436,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     },
   };
   const networks: readonly Network[] = NETWORKS;
-  for (const network of networks.filter((n) => !n.readByItsApp)) {
+  for (const network of networks.filter((n) => n.name !== "whatsapp")) {
     openBridged(network.name, archive).close();
     runs[`${network.name}.read`] = () => {
       readBridged(network, SINCE, BEFORE, { archive, synapse: hs.synapse });
@@ -497,13 +497,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
       SOURCES.filter((s) => s.messaging)
         .map((s): string => s.name)
         .toSorted()
-    ).toEqual(
-      [
-        "imessage",
-        "whatsapp",
-        ...networks.filter((n) => !n.readByItsApp).map((n) => n.name),
-      ].toSorted()
-    );
+    ).toEqual(["imessage", ...networks.map((n) => n.name)].toSorted());
     const problems: typeof BASELINE = {};
     for (const [name, run] of Object.entries(runs)) {
       const queries = explainedOf(run, name);

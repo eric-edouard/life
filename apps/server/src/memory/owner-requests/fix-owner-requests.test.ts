@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { readSettings, setSettings } from "../../core/settings";
 import { BRIDGES } from "../../sources/matrix/matrix-homeserver";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { inputs } from "../../test-data/owner-requests-test-inputs";
@@ -30,7 +31,7 @@ const budget = (spent: number, projected: number) => ({
   spent,
 });
 
-test("WhatsApp sign-in is for sending, independent of the saved history", () => {
+test("WhatsApp sign-in restores incoming messages and sending", () => {
   for (const state of ["never-linked", "signed-out"] as const) {
     const [card] = fixesOf(
       [{ label: "WhatsApp", name: "whatsapp", state }],
@@ -39,11 +40,7 @@ test("WhatsApp sign-in is for sending, independent of the saved history", () => 
     );
     expect(card).toMatchObject({
       title:
-        state === "signed-out"
-          ? "Reconnect WhatsApp to send messages"
-          : "Connect WhatsApp to send messages",
-      context:
-        "Life keeps your saved WhatsApp history. Sign in to send messages from Life.",
+        state === "signed-out" ? "Sign WhatsApp back in" : "Connect WhatsApp",
       ref:
         state === "signed-out"
           ? "fix:signed-out/whatsapp"
@@ -163,6 +160,31 @@ test("a PIN the watcher got shows at once, before the bridges' read sees LINE si
     ]);
   } finally {
     rmSync(started, { force: true });
+  }
+});
+
+test("turning off WhatsApp immediately hides an existing sign-in request", () => {
+  const { sources } = readSettings();
+  const stored = join(BRIDGES, "sign-ins.json");
+  mkdirSync(BRIDGES, { recursive: true });
+  writeFileSync(
+    stored,
+    JSON.stringify([
+      { label: "WhatsApp", name: "whatsapp", state: "signed-out" },
+    ])
+  );
+  const shown = () =>
+    fixesNow(undefined, "2026-12-04").some(
+      (f) => f.ref === "fix:signed-out/whatsapp"
+    );
+  try {
+    setSettings({ sources: ["whatsapp"] });
+    expect(shown()).toBe(true);
+    setSettings({ sources: sources.filter((s) => s !== "whatsapp") });
+    expect(shown()).toBe(false);
+  } finally {
+    setSettings({ sources });
+    rmSync(stored, { force: true });
   }
 });
 

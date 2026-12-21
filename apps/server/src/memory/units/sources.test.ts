@@ -174,12 +174,11 @@ test("table readers forward the exclusive storage end", () => {
   expect(received).toBe(before);
 });
 
-test("WhatsApp is a network on a bridge and still the Mac app's own source: one source, which can send and open a chat", () => {
-  expect(NETWORKS.find((n) => n.name === "whatsapp")).toMatchObject({
-    readByItsApp: true,
-  });
+test("WhatsApp has its own bridge archive: one source, which can send and open a chat", () => {
   const named = SOURCES.filter((s) => s.name === "whatsapp");
   expect(named).toHaveLength(1);
-  expect(named[0]?.store?.app).toBe("WhatsApp");
+  expect(named[0]?.bridge).toBe(NETWORKS.find((n) => n.name === "whatsapp"));
+  expect(named[0]?.store?.app).toBeUndefined();
+  expect(named[0]?.storeAbsent).toBeUndefined();
   expect(named[0]?.send?.opens).toBeDefined();
 });

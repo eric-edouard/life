@@ -742,3 +742,39 @@ exit 1
     }
   });
 });
+
+test("WhatsApp requests bounded history only when generating a new config", () => {
+  const options = { asToken: null, gate: OPEN, network: "whatsapp" as const };
+  const existing = {
+    ...GENERATED,
+    network: {
+      history_sync: {
+        full_sync_config: { size_mb: 100 },
+        request_full_sync: false,
+      },
+    },
+  };
+  expect(bridgeConfigOf(existing, options)).toEqual({
+    ...existing,
+    backfill: CAUGHT_UP,
+  });
+  expect(bridgeConfigOf(existing, { ...options, fresh: true })).toEqual({
+    ...existing,
+    backfill: {
+      ...CAUGHT_UP,
+      max_initial_messages: 200,
+      queue: { enabled: false },
+    },
+    network: {
+      history_sync: {
+        full_sync_config: { size_mb: 100 },
+        request_full_sync: true,
+        max_initial_conversations: 50,
+        media_requests: { auto_request_media: false },
+      },
+    },
+  });
+  expect(
+    bridgeConfigOf(GENERATED, { ...options, fresh: true, network: "line" })
+  ).toEqual({ ...GENERATED, backfill: CAUGHT_UP });
+});

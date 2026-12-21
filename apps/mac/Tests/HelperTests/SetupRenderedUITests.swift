@@ -214,8 +214,8 @@ internal struct SetupRenderedUITests {
         #expect(RenderedSetupHarness.findButton(named: "Remove Codex", in: hosting) == nil)
     }
 
-    @Test("rendered-skip-with-google-ticked-and-whatsapp-enable")
-    internal func renderedSkipWithGoogleTickedAdvancesAndWhatsAppEnableShowsProgress() async throws {
+    @Test("rendered-skip-with-google-ticked-and-whatsapp-link")
+    internal func renderedSkipWithGoogleTickedAdvancesAndWhatsAppOffersOneLink() async throws {
         _ = RenderedSetupHarness.launchAppOnce
         let suiteName: String = "test.rendered.messaging.\(UUID().uuidString)"
         let defaults: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
@@ -229,20 +229,14 @@ internal struct SetupRenderedUITests {
             overrides: [
                 "group": "messaging",
                 "sourceName": "whatsapp",
-                "requirements": [["check": "full_disk_access", "kind": "permission", "done": true]],
+                "requirements": [["with": "network", "kind": "sign_in", "done": false]],
             ])
         let supervisor: Supervisor = RenderedSetupHarness.makeSupervisor(info: info, integrations: [google, whatsapp])
         defer { supervisor.stop() }
-        let (waGate, waRelease): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
-        defer { waRelease.finish() }
         var ranCommands: [[String]] = []
         let host: SetupHost = RenderedSetupHarness.makeHost(defaults: defaults) { args, _ in
             ranCommands.append(args)
             if args == ["settings"] { return (0, #"{"sources":[]}"#, "") }
-            if args.starts(with: ["settings", "set"]) {
-                for await _ in waGate { break }
-                return (0, "{}", "")
-            }
             return (0, "{}", "")
         }
         let setup: Setup = .init(
@@ -267,16 +261,11 @@ internal struct SetupRenderedUITests {
         #expect(setup.step == .messaging)
         #expect(!ranCommands.contains { $0.first == "connect-google" })
 
-        // On MessagingStep, pressing WhatsApp's Enable button shows progress immediately and saves cleanly.
-        let enableButton: AnyObject = try #require(
-            RenderedSetupHarness.findButton(named: "Enable", in: hosting))
-        #expect(enableButton.accessibilityPerformPress?() == true)
+        let connectButton: AnyObject = try #require(
+            RenderedSetupHarness.findButton(named: "Connect", in: hosting))
+        #expect(connectButton.accessibilityPerformPress?() == true)
         await RenderedSetupHarness.pump(hosting)
-        #expect(setup.sourceProgress != nil)
-        waRelease.finish()
-        await RenderedSetupHarness.pump(hosting)
-        #expect(setup.sourceProgress == nil)
-        #expect(setup.whatsAppSaved)
+        #expect(!ranCommands.contains { $0.starts(with: ["settings", "set"]) })
     }
 
     @Test("rendered-pair-check-again-confirms-phone")

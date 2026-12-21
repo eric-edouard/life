@@ -3,10 +3,6 @@ import { describe, expect, it } from "bun:test";
 
 import { SOURCES } from "../../memory/units/sources";
 import type { IntegrationFacts } from "../integrations/integration-health";
-import {
-  WHATSAPP_COPY_FAILED_WHY,
-  WHATSAPP_STORE_ABSENT_WHY,
-} from "../integrations/integration-health";
 import type { NetworkReach } from "./network-reach";
 import {
   NETWORK_REACH_TABLE,
@@ -57,7 +53,7 @@ describe("network availability", () => {
     });
   });
 
-  it("a signed-out sending bridge never hides a failed native copy", () => {
+  it("a bridge outage never hides a failed archive read", () => {
     expect(
       networkReachOf(
         source({
@@ -77,95 +73,6 @@ describe("network availability", () => {
       state: "down",
       why: "bridge not running",
     });
-  });
-
-  it("WhatsApp Desktop storeAbsent is down without reads even with existing archive and bridgeDown; first copy stays connecting with no count-only reach movement", () => {
-    const fda = [
-      {
-        check: "full_disk_access" as const,
-        done: true,
-        kind: "permission" as const,
-      },
-    ];
-    // Absent Desktop file with existing archive + bridgeDown -> down, no reads: true.
-    expect(
-      networkReachOf(
-        source({
-          bridgeDown: "logged out",
-          canReconnectFromPhone: true,
-          requirements: fda,
-          isWhatsappDesktop: true,
-          storeAbsent: true,
-        })
-      )
-    ).toStrictEqual({
-      state: "down",
-      why: WHATSAPP_STORE_ABSENT_WHY,
-    });
-
-    // Missing FDA -> signed_out with access guidance only, no reads: true.
-    expect(
-      networkReachOf(
-        source({
-          bridgeDown: "logged out",
-          canReconnectFromPhone: true,
-          requirements: [
-            { check: "full_disk_access", done: false, kind: "permission" },
-          ],
-          isWhatsappDesktop: true,
-          storeAbsent: true,
-        })
-      )
-    ).toStrictEqual({
-      state: "signed_out",
-      why: "Turn on Full Disk Access for Life in System Settings.",
-    });
-
-    // Failed copy -> down with retry guidance, no raw error, no reads: true.
-    const failed = networkReachOf(
-      source({
-        firstCopyInProgress: true,
-        requirements: fda,
-        isWhatsappDesktop: true,
-        storeFailing: "SQLITE_BUSY: database is locked",
-      })
-    );
-    expect(failed).toStrictEqual({
-      state: "down",
-      why: WHATSAPP_COPY_FAILED_WHY,
-    });
-
-    // First copy stays connecting with no why/count; repeated passes cause zero network_reach movement.
-    const db = new Database(":memory:");
-    db.run(NETWORK_REACH_TABLE);
-    try {
-      const pass1 = networkReachOf(
-        source({
-          firstCopyInProgress: true,
-          read: { at: "2020-01-01T00:00:00.000Z", ok: true },
-          requirements: fda,
-          isWhatsappDesktop: true,
-        })
-      );
-      const pass2 = networkReachOf(
-        source({
-          firstCopyInProgress: true,
-          read: { at: "2024-06-01T00:00:00.000Z", ok: true },
-          requirements: fda,
-          isWhatsappDesktop: true,
-        })
-      );
-      expect(pass1).toStrictEqual({ state: "connecting" });
-      expect(pass2).toStrictEqual({ state: "connecting" });
-      expect(
-        recordNetworkReaches(db, new Map([["whatsapp", pass1]]))
-      ).toStrictEqual(["whatsapp"]);
-      expect(
-        recordNetworkReaches(db, new Map([["whatsapp", pass2]]))
-      ).toStrictEqual([]);
-    } finally {
-      db.close();
-    }
   });
 });
 
@@ -250,9 +157,8 @@ describe("messaging integration evidence", () => {
     expect(Object.fromEntries(reaches)).toStrictEqual({
       imessage: { state: "connecting" },
       whatsapp: {
-        reads: true,
         state: "signed_out",
-        why: "Reconnect in Life → Settings → Messaging to send again.",
+        why: "On your phone, open Life → Settings → Messaging.",
       },
       line: {
         state: "signed_out",

@@ -136,7 +136,7 @@ const linkedinOpenOf = (c: ChatOpenFacts) => {
  * what he calls it, the bridge's repository, its pinned git ref (`ref`, a release tag or full commit SHA it is built
  * from) and command to build, how its notices say a call (`callOf`), the config keys he must fill in himself (`appKeys`),
  * the bridge's login flow he signs in with on his Mac or the CLI (`loginFlow`, required: `networks.test.ts`, plus
- * optional `fallbackLoginFlow`), and whether its app is what Life reads (`readByItsApp`: WhatsApp's). The one list.
+ * optional `fallbackLoginFlow`). The one list.
  */
 export const NETWORKS = [
   {
@@ -265,8 +265,8 @@ export const NETWORKS = [
     fallbackLoginFlow: "phone",
     integration: {
       privacy:
-        "Read from the WhatsApp app on this Mac; its bridge on this computer only sends what you approve. What Life reads goes to the AI you chose.",
-      requirements: [{ check: "full_disk_access", kind: "permission" }],
+        "Link WhatsApp once to read chats and send messages you approve. What Life reads goes to the AI you chose.",
+      requirements: [],
       value: {
         answer: "Sam's message from Tuesday: dinner at 8, his place.",
         ask: "What did Sam say about Saturday?",
@@ -275,8 +275,6 @@ export const NETWORKS = [
     label: "WhatsApp",
     loginFlow: "qr",
     name: "whatsapp",
-    // Its reading stays the Mac app's source (`sources/whatsapp/whatsapp.ts`); the bridge is how Life sends and opens chats.
-    readByItsApp: true,
     ref: "v0.2611.0",
     repo: "mautrix/whatsapp",
   },
@@ -284,10 +282,6 @@ export const NETWORKS = [
   string,
   unknown
 >)[];
-
-/** WhatsApp's missing text before the Mac's first copy of its chats: the host tells it apart as "awaiting the archive". */
-export const WAITING_FOR_WHATSAPP =
-  "Waiting for the first copy of WhatsApp chats from this Mac.";
 
 /** The network named `name`: one of NETWORKS, by its typed name. */
 export const networkNamed = (name: Network["name"]): Network =>
@@ -308,7 +302,6 @@ export type Network = (typeof NETWORKS)[number] & {
   chatOpenOf?: (c: ChatOpenFacts) => string | undefined;
   fallbackLoginFlow?: string;
   reach?: { handles: (d: ReachHandles) => string[]; order: number };
-  readByItsApp?: true;
   /** The login step whose answers Life keeps (`sources/matrix/matrix-remembered-sign-in.ts`), to sign the network back in itself. */
   remembersForm?: string;
 };

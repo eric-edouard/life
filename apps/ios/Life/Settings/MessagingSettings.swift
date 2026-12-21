@@ -42,7 +42,7 @@ struct MessagingSignIns: View {
         let label = integration.name
         return NavigationLink(value: SettingsPath.reconnectNetwork(source: source, label: label)) {
             Row(
-                title: "Sign in to \(label)", detail: source == "whatsapp" ? "To send from Life" : "On this phone",
+                title: "Sign in to \(label)", detail: "On this phone",
                 isInList: true
             ) {
                 RowValue(text: integration.needsSignIn == true ? PhoneCopy.reconnect : "Connect")
@@ -159,12 +159,6 @@ struct MessagingSettings: View {
                     SettingsNote(text: note.text)
                         .padding(.horizontal, Metrics.Spacing.l)
                 }
-            }
-            if network.source == "whatsapp", network.reach.reads, let holds = integration?.holds, !holds.isEmpty,
-                note?.text != holds
-            {
-                SettingsNote(text: holds)
-                    .padding(.horizontal, Metrics.Spacing.l)
             }
             SettingsBlock {
                 SettingValueRow(
